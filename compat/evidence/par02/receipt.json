@@ -16,7 +16,7 @@
     }
   },
   "candidate": {
-    "sha256": "fbcfe0caed462779c74cdaaebf578a47ef3114a3df291abad68c4b15e3054ba3",
+    "sha256": "c5cdd674913194a571b15fd26dc93ca115f434e27a4411fd63c9e14b3e504191",
     "runtime": "candidate built executable"
   },
   "summary": {
@@ -67,7 +67,7 @@
         "config-list-final"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "fbcfe0caed462779c74cdaaebf578a47ef3114a3df291abad68c4b15e3054ba3"
+      "candidate_sha256": "c5cdd674913194a571b15fd26dc93ca115f434e27a4411fd63c9e14b3e504191"
     },
     {
       "id": "par02-discovery",
@@ -107,7 +107,7 @@
         "bad-root-directory"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "fbcfe0caed462779c74cdaaebf578a47ef3114a3df291abad68c4b15e3054ba3"
+      "candidate_sha256": "c5cdd674913194a571b15fd26dc93ca115f434e27a4411fd63c9e14b3e504191"
     },
     {
       "id": "par02-init-git",
@@ -146,7 +146,7 @@
         "task-list-empty"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "fbcfe0caed462779c74cdaaebf578a47ef3114a3df291abad68c4b15e3054ba3"
+      "candidate_sha256": "c5cdd674913194a571b15fd26dc93ca115f434e27a4411fd63c9e14b3e504191"
     },
     {
       "id": "par02-init-no-git",
@@ -189,7 +189,7 @@
         "config-list-final"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "fbcfe0caed462779c74cdaaebf578a47ef3114a3df291abad68c4b15e3054ba3"
+      "candidate_sha256": "c5cdd674913194a571b15fd26dc93ca115f434e27a4411fd63c9e14b3e504191"
     },
     {
       "id": "par02-invalid-config",
@@ -242,7 +242,7 @@
         "set-active-days-negative"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "fbcfe0caed462779c74cdaaebf578a47ef3114a3df291abad68c4b15e3054ba3"
+      "candidate_sha256": "c5cdd674913194a571b15fd26dc93ca115f434e27a4411fd63c9e14b3e504191"
     },
     {
       "id": "par02-legacy-read",
@@ -291,7 +291,7 @@
         "list-too-many-arguments"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "fbcfe0caed462779c74cdaaebf578a47ef3114a3df291abad68c4b15e3054ba3"
+      "candidate_sha256": "c5cdd674913194a571b15fd26dc93ca115f434e27a4411fd63c9e14b3e504191"
     },
     {
       "id": "par02-malformed-tasks",
@@ -332,7 +332,7 @@
         "view-8-json"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "fbcfe0caed462779c74cdaaebf578a47ef3114a3df291abad68c4b15e3054ba3"
+      "candidate_sha256": "c5cdd674913194a571b15fd26dc93ca115f434e27a4411fd63c9e14b3e504191"
     },
     {
       "id": "par02-migration",
@@ -364,7 +364,7 @@
         "config-list-final"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "fbcfe0caed462779c74cdaaebf578a47ef3114a3df291abad68c4b15e3054ba3"
+      "candidate_sha256": "c5cdd674913194a571b15fd26dc93ca115f434e27a4411fd63c9e14b3e504191"
     }
   ]
 }
