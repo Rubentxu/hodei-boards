@@ -168,7 +168,9 @@ async fn project_with_home_repo_and_two_code_repos_is_registered_and_selected_wi
     // Selecting again returns the same single-source scope without duplication.
     assert_eq!(
         selection,
-        h.service.select_project(&alice, project.hrn()).expect("select")
+        h.service
+            .select_project(&alice, project.hrn())
+            .expect("select")
     );
     let item = WorkItemRef::new("hodei", "global", "acme", "HDB-1").expect("item");
     let first = h.service.resolve_work_item(&alice, &item).expect("item");
@@ -189,7 +191,10 @@ async fn registering_a_view_never_turns_it_into_an_editable_source() {
         .expect("source");
     let project = h
         .service
-        .register_project(&alice, project_input("HDB", "Hodei Boards", "home-repo-hdb", &[]))
+        .register_project(
+            &alice,
+            project_input("HDB", "Hodei Boards", "home-repo-hdb", &[]),
+        )
         .expect("project");
     let view = h
         .service
@@ -245,7 +250,10 @@ async fn registry_preserves_source_location_authority_and_capabilities() {
         .service
         .register_source(
             &alice,
-            owner_source("home-repo-hdb", "git+https://evil.example/other.git#backlog"),
+            owner_source(
+                "home-repo-hdb",
+                "git+https://evil.example/other.git#backlog",
+            ),
         )
         .unwrap_err();
     assert!(matches!(conflict, ScopeError::Conflict(_)));
@@ -305,10 +313,7 @@ async fn cross_account_access_is_denied_without_revealing_existence() {
     assert!(h.service.select_source(&alice, source.source_id()).is_ok());
     assert!(h.service.resolve_work_item(&alice, &work_item).is_ok());
 
-    let foreign_project = h
-        .service
-        .select_project(&carol, project.hrn())
-        .unwrap_err();
+    let foreign_project = h.service.select_project(&carol, project.hrn()).unwrap_err();
     let absent_project = h
         .service
         .select_project(
@@ -352,10 +357,7 @@ async fn cross_account_access_is_denied_without_revealing_existence() {
     assert_eq!(foreign_source_hrn, ScopeError::NotFound);
     assert_eq!(foreign_source_hrn, absent_source_hrn);
 
-    let foreign_item = h
-        .service
-        .resolve_work_item(&carol, &work_item)
-        .unwrap_err();
+    let foreign_item = h.service.resolve_work_item(&carol, &work_item).unwrap_err();
     let absent_item = h
         .service
         .resolve_work_item(
@@ -396,7 +398,10 @@ async fn audit_records_actor_tenant_source_and_outcome() {
         .expect("source");
     let project = h
         .service
-        .register_project(&alice, project_input("HDB", "Hodei Boards", "home-repo-hdb", &[]))
+        .register_project(
+            &alice,
+            project_input("HDB", "Hodei Boards", "home-repo-hdb", &[]),
+        )
         .expect("project");
     h.service
         .select_project(&alice, project.hrn())
@@ -447,7 +452,10 @@ async fn verify_principal_accepts_real_principal_and_rejects_forged_claims() {
         .await
         .expect("real principal");
     assert_eq!(real.account().as_str(), "acme");
-    assert_eq!(real.subject().as_str(), "hrn:hodei:iam:global:acme:User/alice");
+    assert_eq!(
+        real.subject().as_str(),
+        "hrn:hodei:iam:global:acme:User/alice"
+    );
 
     let forged = verify_principal(
         &TestAuthenticator,

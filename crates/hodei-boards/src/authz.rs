@@ -147,7 +147,6 @@ impl AuthorizationTarget for ScopeTarget {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;

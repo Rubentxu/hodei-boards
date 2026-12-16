@@ -215,7 +215,9 @@ mod tests {
     #[test]
     fn lookups_are_scoped_by_account() {
         let store = InMemoryRegistryStore::new();
-        store.insert_source(source("acme", "git+https://host/acme/home.git")).expect("insert");
+        store
+            .insert_source(source("acme", "git+https://host/acme/home.git"))
+            .expect("insert");
         let id = SourceId::new("home-repo-hdb").expect("source id");
         assert!(store.source("acme", &id).expect("lookup").is_some());
         assert!(store.source("other", &id).expect("lookup").is_none());
@@ -225,8 +227,12 @@ mod tests {
     #[test]
     fn same_identity_with_different_content_conflicts() {
         let store = InMemoryRegistryStore::new();
-        store.insert_source(source("acme", "git+https://host/acme/home.git")).expect("insert");
-        store.insert_source(source("acme", "git+https://host/acme/home.git")).expect("idempotent");
+        store
+            .insert_source(source("acme", "git+https://host/acme/home.git"))
+            .expect("insert");
+        store
+            .insert_source(source("acme", "git+https://host/acme/home.git"))
+            .expect("idempotent");
         assert!(matches!(
             store.insert_source(source("acme", "git+https://host/acme/other.git")),
             Err(StoreError::Conflict(_))
@@ -237,7 +243,9 @@ mod tests {
     fn views_never_create_sources_and_projects_keep_all_repositories() {
         let store = InMemoryRegistryStore::new();
         let task_source = source("acme", "git+https://host/acme/home.git");
-        store.insert_source(task_source.clone()).expect("insert source");
+        store
+            .insert_source(task_source.clone())
+            .expect("insert source");
         let repo_a = RepositoryBinding::new(
             "hodei",
             "global",
@@ -264,7 +272,9 @@ mod tests {
             vec![repo_a, repo_b],
         )
         .expect("project");
-        store.insert_project(project.clone()).expect("insert project");
+        store
+            .insert_project(project.clone())
+            .expect("insert project");
         let view = BoardView::new(
             "hodei",
             "global",

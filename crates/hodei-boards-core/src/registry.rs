@@ -117,9 +117,7 @@ impl CanonicalLocation {
         let value = value.into();
         if value.is_empty()
             || value.len() > 1024
-            || value
-                .chars()
-                .any(|c| c.is_control() || c.is_whitespace())
+            || value.chars().any(|c| c.is_control() || c.is_whitespace())
         {
             return Err(RegistryError::InvalidLocation);
         }
@@ -602,8 +600,8 @@ mod tests {
 
     #[test]
     fn view_is_read_only_and_bound_to_same_account() {
-        let project = Hrn::new("hodei", "boards", "global", "acme", "Project", "HDB")
-            .expect("project hrn");
+        let project =
+            Hrn::new("hodei", "boards", "global", "acme", "Project", "HDB").expect("project hrn");
         let view = BoardView::new(
             "hodei",
             "global",
@@ -618,8 +616,8 @@ mod tests {
         assert!(!view.capabilities().can_write());
         assert!(!view.is_editable());
 
-        let foreign_project = Hrn::new("hodei", "boards", "global", "other", "Project", "HDB")
-            .expect("project hrn");
+        let foreign_project =
+            Hrn::new("hodei", "boards", "global", "other", "Project", "HDB").expect("project hrn");
         assert_eq!(
             BoardView::new(
                 "hodei",

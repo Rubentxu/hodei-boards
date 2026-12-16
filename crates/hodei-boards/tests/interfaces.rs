@@ -23,9 +23,7 @@ use hodei_boards::interfaces::{InterfaceError, ScopeRequest, ScopeResolution};
 use hodei_boards::registry::{
     RegisterProject, RegisterSource, RegisterView, RegistryService, RepositoryInput, ScopeError,
 };
-use hodei_boards_core::{
-    AuthorityMode, CanonicalLocation, SourceCapabilities, SourceId,
-};
+use hodei_boards_core::{AuthorityMode, CanonicalLocation, SourceCapabilities, SourceId};
 use hodei_boards_store::registry::InMemoryRegistryStore;
 use tower::ServiceExt;
 
@@ -40,8 +38,7 @@ struct TestAuthenticator;
 
 fn claims(account: &str, kind: &str, name: &str) -> PrincipalClaims {
     PrincipalClaims::new(
-        PrincipalId::new(format!("hrn:hodei:iam:global:{account}:{kind}/{name}"))
-            .expect("subject"),
+        PrincipalId::new(format!("hrn:hodei:iam:global:{account}:{kind}/{name}")).expect("subject"),
         AccountId::new(account).expect("account"),
     )
     .with_attributes(BTreeMap::new())
@@ -253,14 +250,7 @@ async fn http_route_consumes_verified_context_and_ignores_tenant_headers() {
 #[tokio::test]
 async fn http_rejects_missing_invalid_and_forged_credentials() {
     let f = fixture().await;
-    let (status, _) = http_call(
-        app(&f, POLICY),
-        "GET",
-        None,
-        "/projects/acme/HDB",
-        &[],
-    )
-    .await;
+    let (status, _) = http_call(app(&f, POLICY), "GET", None, "/projects/acme/HDB", &[]).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 
     let (status, _) = http_call(

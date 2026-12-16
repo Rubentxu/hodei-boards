@@ -280,19 +280,21 @@ impl RegistryService {
             input.owner_source.clone(),
             repositories,
         )?;
-        self.store.insert_project(project.clone()).map_err(|error| {
-            let outcome = match &error {
-                StoreError::Conflict(_) => "conflict",
-                StoreError::Poisoned => "error",
-            };
-            self.record(
-                "register_project",
-                context,
-                Some(input.owner_source.clone()),
-                outcome,
-            );
-            ScopeError::from(error)
-        })?;
+        self.store
+            .insert_project(project.clone())
+            .map_err(|error| {
+                let outcome = match &error {
+                    StoreError::Conflict(_) => "conflict",
+                    StoreError::Poisoned => "error",
+                };
+                self.record(
+                    "register_project",
+                    context,
+                    Some(input.owner_source.clone()),
+                    outcome,
+                );
+                ScopeError::from(error)
+            })?;
         self.record(
             "register_project",
             context,
@@ -513,12 +515,7 @@ impl RegistryService {
         let source = match self.store.source(account, &source_id)? {
             Some(source) if source.account() == account && source.hrn() == source_hrn => source,
             _ => {
-                self.record(
-                    "select_source",
-                    context,
-                    Some(source_id),
-                    "not_found",
-                );
+                self.record("select_source", context, Some(source_id), "not_found");
                 return Err(ScopeError::NotFound);
             }
         };

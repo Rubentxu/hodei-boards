@@ -18,14 +18,10 @@ use axum::routing::get;
 use axum::Router;
 use hodei_authz::{Authorizer, PrincipalAuthenticator, VerifiedContext};
 use hodei_authz_axum::authorize_with_state;
-use hodei_boards_core::{
-    WorkItemRef, HRN_BACKLOG_SOURCE_TYPE, HRN_PROJECT_TYPE, HRN_SERVICE,
-};
+use hodei_boards_core::{WorkItemRef, HRN_BACKLOG_SOURCE_TYPE, HRN_PROJECT_TYPE, HRN_SERVICE};
 use hodei_hrn::Hrn;
 
-use crate::authz::{
-    authorize_state, scope_authorize_state, DEFAULT_PARTITION, DEFAULT_REGION,
-};
+use crate::authz::{authorize_state, scope_authorize_state, DEFAULT_PARTITION, DEFAULT_REGION};
 use crate::registry::{RegistryService, ScopeError};
 
 /// Dependencies of the hosted HTTP router.
