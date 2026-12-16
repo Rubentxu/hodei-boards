@@ -1,0 +1,12 @@
+{
+  "build": [
+    "bun",
+    "src/cli.ts"
+  ],
+  "passed": 1,
+  "total": 1,
+  "skipped": 0,
+  "failures": [],
+  "fallback": null,
+  "report": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-pilot/rust/app-cases/replay-report.md"
+}

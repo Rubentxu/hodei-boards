@@ -1,0 +1,3 @@
+{"name": "task-create", "args": ["task", "create", "Pilot task", "--description", "Pilot body", "--status", "To Do", "--plain"]}
+{"name": "task-list-empty", "args": ["task", "list", "--plain"]}
+{"name": "task-view-seeded", "args": ["task", "view", "TASK-1", "--plain"], "files": {"backlog/tasks/task-1 - Seed task.md": "---\nid: TASK-1\ntitle: Seed task\nstatus: To Do\nassignee: []\ncreated_date: '2026-12-16T00:00:00Z'\nlabels: []\ndependencies: []\nordinal: 1000\n---\n\n## Description\n\n<!-- SECTION:DESCRIPTION:BEGIN -->\nSeed body\n<!-- SECTION:DESCRIPTION:END -->\n"}}

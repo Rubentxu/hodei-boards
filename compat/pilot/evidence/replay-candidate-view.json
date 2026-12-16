@@ -1,0 +1,76 @@
+{
+  "build": [
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/hodei-boards-candidate-cbc575c"
+  ],
+  "passed": 0,
+  "total": 1,
+  "skipped": 0,
+  "failures": [
+    {
+      "case": "task-view-seeded",
+      "args": [
+        "task",
+        "view",
+        "TASK-1",
+        "--plain"
+      ],
+      "problems": [
+        {
+          "field": "status",
+          "detail": "expected exit code 0, got exit code 2\n",
+          "at": {
+            "channel": "status",
+            "kind": "0→2"
+          }
+        },
+        {
+          "field": "stdout",
+          "detail": "- File: [CWD]/backlog/tasks/task-1 - Seed task.md\n- \n- Task TASK-1 - Seed task\n- ==================================================\n- \n- Status: ○ To Do\n- Ordinal: 1000\n- Created: [..] (UTC)\n- \n- Description:\n- --------------------------------------------------\n- Seed body\n- \n- Acceptance Criteria:\n- --------------------------------------------------\n- No acceptance criteria defined\n- \n- Definition of Done:\n- --------------------------------------------------\n- No Definition of Done items defined\n- \n",
+          "at": {
+            "channel": "stdout",
+            "kind": "lines missing",
+            "line": 1,
+            "expected_len": 461,
+            "actual_len": 0
+          }
+        },
+        {
+          "field": "stderr",
+          "detail": "+ error: unexpected argument 'task'\n+ \n+ hodei-boards 0.1.0 (revision cbc575ce7165, profile release)\n+ \n+ hodei-boards — Hodei Boards (bootstrap)\n+ \n+ Usage: hodei-boards [OPTIONS]\n+ \n+ Options:\n+   -h, --help     Print this help and exit\n+   -V, --version  Print version and build identity and exit\n+ \n",
+          "at": {
+            "channel": "stderr",
+            "kind": "lines added",
+            "line": 1,
+            "expected_len": 0,
+            "actual_len": 279
+          }
+        }
+      ]
+    }
+  ],
+  "fallback": null,
+  "report": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-pilot/rust/app-cases/replay-report.md",
+  "groups": [
+    {
+      "id": "5fd921fc",
+      "channel": "status",
+      "kind": "0→2",
+      "cases": 1,
+      "example": "task-view-seeded"
+    },
+    {
+      "id": "49c088c6",
+      "channel": "stdout",
+      "kind": "lines missing",
+      "cases": 1,
+      "example": "task-view-seeded"
+    },
+    {
+      "id": "dae662bd",
+      "channel": "stderr",
+      "kind": "lines added",
+      "cases": 1,
+      "example": "task-view-seeded"
+    }
+  ]
+}

@@ -1,0 +1,1488 @@
+{
+  "schema": "hodei-boards/derived-inventory@1",
+  "tool": {
+    "name": "rust-anything",
+    "version": "5.2.0",
+    "commit": "c77173a8d7ab8f6f4a7d6ea6ce8ea1abfae3ede9",
+    "executable_sha256": "3d62137065957db20f13c664786060d1c3332f29dc0fa43d91cd68c24330d237"
+  },
+  "baseline": {
+    "commit": "236629be15381f6c3694026854d6e53441b2280c",
+    "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c"
+  },
+  "provenance": {
+    "commands": [
+      "rust-anything analyze <lab/backlog-md-oracle> --json",
+      "rust-anything obligations <lab/backlog-md-oracle> --json"
+    ],
+    "raw_files": {
+      "analyze.json": {
+        "sha256": "f24ba59f6fb61934ad18697bb145fa53e227ba6847fd4a249224e265cd6abb65",
+        "bytes": 142673
+      },
+      "obligations.json": {
+        "sha256": "ff27559fc196cc2c9706dfebdb82a26c41d03166de8991d1ef9ae9a362fe816d",
+        "bytes": 670747
+      }
+    }
+  },
+  "analyze": {
+    "summary": {
+      "packages": 1,
+      "source_files": 213,
+      "test_files": 350,
+      "ui_files": 88,
+      "loc": 65077,
+      "units": 42,
+      "ready": 14,
+      "caution": 22,
+      "blocked": 1,
+      "keep": 5,
+      "parse_errors": 0
+    },
+    "units": [
+      {
+        "unit": "scripts/",
+        "owner": "PAR-20",
+        "related_owners": [
+          "PAR-02",
+          "PAR-19"
+        ],
+        "linked_behaviors": [],
+        "hdb_tasks": [
+          "HDB-14",
+          "HDB-28",
+          "HDB-3"
+        ],
+        "status": "caution",
+        "readiness": 0,
+        "loc": 1633,
+        "files_count": 10,
+        "risks_count": 14
+      },
+      {
+        "unit": "src/agent-instructions.ts",
+        "owner": "PAR-12",
+        "related_owners": [
+          "PAR-02"
+        ],
+        "linked_behaviors": [
+          "COMP-041",
+          "COMP-042"
+        ],
+        "hdb_tasks": [
+          "HDB-17",
+          "HDB-3"
+        ],
+        "status": "ready",
+        "readiness": 70,
+        "loc": 232,
+        "files_count": 1,
+        "risks_count": 3
+      },
+      {
+        "unit": "src/board.ts",
+        "owner": "PAR-15",
+        "related_owners": [
+          "PAR-16"
+        ],
+        "linked_behaviors": [
+          "COMP-037"
+        ],
+        "hdb_tasks": [
+          "HDB-18",
+          "HDB-26"
+        ],
+        "status": "ready",
+        "readiness": 76,
+        "loc": 265,
+        "files_count": 1,
+        "risks_count": 5
+      },
+      {
+        "unit": "src/cli.ts",
+        "owner": "PAR-02",
+        "related_owners": [
+          "PAR-03",
+          "PAR-09",
+          "PAR-12",
+          "PAR-13",
+          "PAR-18",
+          "PAR-19",
+          "PAR-20"
+        ],
+        "linked_behaviors": [
+          "COMP-001",
+          "COMP-002",
+          "COMP-009",
+          "COMP-031",
+          "COMP-032",
+          "COMP-033"
+        ],
+        "hdb_tasks": [
+          "HDB-14",
+          "HDB-15",
+          "HDB-16",
+          "HDB-17",
+          "HDB-25",
+          "HDB-28",
+          "HDB-3",
+          "HDB-5"
+        ],
+        "status": "caution",
+        "readiness": 0,
+        "loc": 5879,
+        "files_count": 1,
+        "risks_count": 10
+      },
+      {
+        "unit": "src/commands/",
+        "owner": "PAR-02",
+        "related_owners": [
+          "PAR-03",
+          "PAR-09",
+          "PAR-12",
+          "PAR-18",
+          "PAR-19",
+          "PAR-20"
+        ],
+        "linked_behaviors": [
+          "COMP-001",
+          "COMP-031",
+          "COMP-033",
+          "COMP-041"
+        ],
+        "hdb_tasks": [
+          "HDB-14",
+          "HDB-15",
+          "HDB-17",
+          "HDB-25",
+          "HDB-28",
+          "HDB-3",
+          "HDB-5"
+        ],
+        "status": "caution",
+        "readiness": 0,
+        "loc": 2575,
+        "files_count": 10,
+        "risks_count": 15
+      },
+      {
+        "unit": "src/completions/",
+        "owner": "PAR-20",
+        "related_owners": [
+          "PAR-02"
+        ],
+        "linked_behaviors": [],
+        "hdb_tasks": [
+          "HDB-28",
+          "HDB-3"
+        ],
+        "status": "ready",
+        "readiness": 65,
+        "loc": 379,
+        "files_count": 3,
+        "risks_count": 6
+      },
+      {
+        "unit": "src/constants/",
+        "owner": "PAR-02",
+        "related_owners": [],
+        "linked_behaviors": [
+          "COMP-007",
+          "COMP-008"
+        ],
+        "hdb_tasks": [
+          "HDB-3"
+        ],
+        "status": "ready",
+        "readiness": 94,
+        "loc": 41,
+        "files_count": 1,
+        "risks_count": 0
+      },
+      {
+        "unit": "src/core/",
+        "owner": "PAR-03",
+        "related_owners": [
+          "PAR-02",
+          "PAR-04",
+          "PAR-05",
+          "PAR-06",
+          "PAR-07",
+          "PAR-09",
+          "PAR-10",
+          "PAR-11",
+          "PAR-17"
+        ],
+        "linked_behaviors": [
+          "COMP-003",
+          "COMP-014",
+          "COMP-019",
+          "COMP-022",
+          "COMP-027",
+          "COMP-029",
+          "COMP-043",
+          "COMP-044"
+        ],
+        "hdb_tasks": [
+          "HDB-10",
+          "HDB-11",
+          "HDB-12",
+          "HDB-15",
+          "HDB-23",
+          "HDB-3",
+          "HDB-5",
+          "HDB-6",
+          "HDB-7",
+          "HDB-9"
+        ],
+        "status": "caution",
+        "readiness": 0,
+        "loc": 9749,
+        "files_count": 17,
+        "risks_count": 17
+      },
+      {
+        "unit": "src/file-system/",
+        "owner": "PAR-02",
+        "related_owners": [
+          "PAR-07",
+          "PAR-17",
+          "PAR-19"
+        ],
+        "linked_behaviors": [
+          "COMP-002",
+          "COMP-007",
+          "COMP-010",
+          "COMP-034",
+          "COMP-035",
+          "COMP-043"
+        ],
+        "hdb_tasks": [
+          "HDB-12",
+          "HDB-14",
+          "HDB-23",
+          "HDB-3"
+        ],
+        "status": "caution",
+        "readiness": 0,
+        "loc": 2679,
+        "files_count": 5,
+        "risks_count": 13
+      },
+      {
+        "unit": "src/formatters/",
+        "owner": "PAR-09",
+        "related_owners": [
+          "PAR-03",
+          "PAR-10",
+          "PAR-11"
+        ],
+        "linked_behaviors": [
+          "COMP-031"
+        ],
+        "hdb_tasks": [
+          "HDB-10",
+          "HDB-15",
+          "HDB-5",
+          "HDB-7"
+        ],
+        "status": "ready",
+        "readiness": 58,
+        "loc": 624,
+        "files_count": 4,
+        "risks_count": 5
+      },
+      {
+        "unit": "src/git/",
+        "owner": "PAR-07",
+        "related_owners": [
+          "PAR-08"
+        ],
+        "linked_behaviors": [
+          "COMP-010",
+          "COMP-011",
+          "COMP-034",
+          "COMP-035",
+          "COMP-036"
+        ],
+        "hdb_tasks": [
+          "HDB-12",
+          "HDB-13"
+        ],
+        "status": "caution",
+        "readiness": 0,
+        "loc": 1168,
+        "files_count": 1,
+        "risks_count": 13
+      },
+      {
+        "unit": "src/guidelines/",
+        "owner": "PAR-12",
+        "related_owners": [
+          "PAR-02"
+        ],
+        "linked_behaviors": [
+          "COMP-041",
+          "COMP-042"
+        ],
+        "hdb_tasks": [
+          "HDB-17",
+          "HDB-3"
+        ],
+        "status": "ready",
+        "readiness": 100,
+        "loc": 12,
+        "files_count": 1,
+        "risks_count": 0
+      },
+      {
+        "unit": "src/guidelines/cli-instructions/",
+        "owner": "PAR-12",
+        "related_owners": [
+          "PAR-02"
+        ],
+        "linked_behaviors": [
+          "COMP-041",
+          "COMP-042"
+        ],
+        "hdb_tasks": [
+          "HDB-17",
+          "HDB-3"
+        ],
+        "status": "ready",
+        "readiness": 100,
+        "loc": 10,
+        "files_count": 1,
+        "risks_count": 0
+      },
+      {
+        "unit": "src/guidelines/mcp/",
+        "owner": "PAR-12",
+        "related_owners": [
+          "PAR-02"
+        ],
+        "linked_behaviors": [
+          "COMP-041",
+          "COMP-042"
+        ],
+        "hdb_tasks": [
+          "HDB-17",
+          "HDB-3"
+        ],
+        "status": "ready",
+        "readiness": 100,
+        "loc": 12,
+        "files_count": 1,
+        "risks_count": 0
+      },
+      {
+        "unit": "src/index.ts",
+        "owner": "PAR-20",
+        "related_owners": [
+          "PAR-02"
+        ],
+        "linked_behaviors": [],
+        "hdb_tasks": [
+          "HDB-28",
+          "HDB-3"
+        ],
+        "status": "ready",
+        "readiness": 100,
+        "loc": 22,
+        "files_count": 1,
+        "risks_count": 0
+      },
+      {
+        "unit": "src/markdown/",
+        "owner": "PAR-03",
+        "related_owners": [
+          "PAR-04",
+          "PAR-10",
+          "PAR-11"
+        ],
+        "linked_behaviors": [
+          "COMP-003",
+          "COMP-004",
+          "COMP-005",
+          "COMP-006",
+          "COMP-027"
+        ],
+        "hdb_tasks": [
+          "HDB-10",
+          "HDB-5",
+          "HDB-6",
+          "HDB-7"
+        ],
+        "status": "caution",
+        "readiness": 0,
+        "loc": 2470,
+        "files_count": 7,
+        "risks_count": 10
+      },
+      {
+        "unit": "src/mcp/",
+        "owner": "PAR-12",
+        "related_owners": [
+          "PAR-17",
+          "PAR-10",
+          "PAR-11",
+          "PAR-06",
+          "PAR-03",
+          "PAR-04",
+          "PAR-05",
+          "PAR-09"
+        ],
+        "linked_behaviors": [
+          "COMP-041",
+          "COMP-042"
+        ],
+        "hdb_tasks": [
+          "HDB-10",
+          "HDB-11",
+          "HDB-15",
+          "HDB-17",
+          "HDB-23",
+          "HDB-5",
+          "HDB-6",
+          "HDB-7",
+          "HDB-9"
+        ],
+        "status": "caution",
+        "readiness": 47,
+        "loc": 591,
+        "files_count": 3,
+        "risks_count": 6
+      },
+      {
+        "unit": "src/mcp/errors/",
+        "owner": "PAR-12",
+        "related_owners": [
+          "PAR-17",
+          "PAR-10",
+          "PAR-11",
+          "PAR-06",
+          "PAR-03",
+          "PAR-04",
+          "PAR-05",
+          "PAR-09"
+        ],
+        "linked_behaviors": [
+          "COMP-041",
+          "COMP-042"
+        ],
+        "hdb_tasks": [
+          "HDB-10",
+          "HDB-11",
+          "HDB-15",
+          "HDB-17",
+          "HDB-23",
+          "HDB-5",
+          "HDB-6",
+          "HDB-7",
+          "HDB-9"
+        ],
+        "status": "ready",
+        "readiness": 73,
+        "loc": 109,
+        "files_count": 1,
+        "risks_count": 6
+      },
+      {
+        "unit": "src/mcp/resources/init-required/",
+        "owner": "PAR-12",
+        "related_owners": [
+          "PAR-17",
+          "PAR-10",
+          "PAR-11",
+          "PAR-06",
+          "PAR-03",
+          "PAR-04",
+          "PAR-05",
+          "PAR-09"
+        ],
+        "linked_behaviors": [
+          "COMP-041",
+          "COMP-042"
+        ],
+        "hdb_tasks": [
+          "HDB-10",
+          "HDB-11",
+          "HDB-15",
+          "HDB-17",
+          "HDB-23",
+          "HDB-5",
+          "HDB-6",
+          "HDB-7",
+          "HDB-9"
+        ],
+        "status": "caution",
+        "readiness": 100,
+        "loc": 29,
+        "files_count": 1,
+        "risks_count": 1
+      },
+      {
+        "unit": "src/mcp/resources/workflow/",
+        "owner": "PAR-12",
+        "related_owners": [
+          "PAR-17",
+          "PAR-10",
+          "PAR-11",
+          "PAR-06",
+          "PAR-03",
+          "PAR-04",
+          "PAR-05",
+          "PAR-09"
+        ],
+        "linked_behaviors": [
+          "COMP-041",
+          "COMP-042"
+        ],
+        "hdb_tasks": [
+          "HDB-10",
+          "HDB-11",
+          "HDB-15",
+          "HDB-17",
+          "HDB-23",
+          "HDB-5",
+          "HDB-6",
+          "HDB-7",
+          "HDB-9"
+        ],
+        "status": "caution",
+        "readiness": 100,
+        "loc": 23,
+        "files_count": 1,
+        "risks_count": 1
+      },
+      {
+        "unit": "src/mcp/tools/decisions/",
+        "owner": "PAR-12",
+        "related_owners": [
+          "PAR-17",
+          "PAR-10",
+          "PAR-11",
+          "PAR-06",
+          "PAR-03",
+          "PAR-04",
+          "PAR-05",
+          "PAR-09"
+        ],
+        "linked_behaviors": [
+          "COMP-041",
+          "COMP-042"
+        ],
+        "hdb_tasks": [
+          "HDB-10",
+          "HDB-11",
+          "HDB-15",
+          "HDB-17",
+          "HDB-23",
+          "HDB-5",
+          "HDB-6",
+          "HDB-7",
+          "HDB-9"
+        ],
+        "status": "caution",
+        "readiness": 90,
+        "loc": 115,
+        "files_count": 1,
+        "risks_count": 4
+      },
+      {
+        "unit": "src/mcp/tools/definition-of-done/",
+        "owner": "PAR-12",
+        "related_owners": [
+          "PAR-17",
+          "PAR-10",
+          "PAR-11",
+          "PAR-06",
+          "PAR-03",
+          "PAR-04",
+          "PAR-05",
+          "PAR-09"
+        ],
+        "linked_behaviors": [
+          "COMP-041",
+          "COMP-042"
+        ],
+        "hdb_tasks": [
+          "HDB-10",
+          "HDB-11",
+          "HDB-15",
+          "HDB-17",
+          "HDB-23",
+          "HDB-5",
+          "HDB-6",
+          "HDB-7",
+          "HDB-9"
+        ],
+        "status": "caution",
+        "readiness": 98,
+        "loc": 113,
+        "files_count": 3,
+        "risks_count": 2
+      },
+      {
+        "unit": "src/mcp/tools/documents/",
+        "owner": "PAR-12",
+        "related_owners": [
+          "PAR-17",
+          "PAR-10",
+          "PAR-11",
+          "PAR-06",
+          "PAR-03",
+          "PAR-04",
+          "PAR-05",
+          "PAR-09"
+        ],
+        "linked_behaviors": [
+          "COMP-041",
+          "COMP-042"
+        ],
+        "hdb_tasks": [
+          "HDB-10",
+          "HDB-11",
+          "HDB-15",
+          "HDB-17",
+          "HDB-23",
+          "HDB-5",
+          "HDB-6",
+          "HDB-7",
+          "HDB-9"
+        ],
+        "status": "caution",
+        "readiness": 78,
+        "loc": 460,
+        "files_count": 3,
+        "risks_count": 4
+      },
+      {
+        "unit": "src/mcp/tools/milestones/",
+        "owner": "PAR-12",
+        "related_owners": [
+          "PAR-17",
+          "PAR-10",
+          "PAR-11",
+          "PAR-06",
+          "PAR-03",
+          "PAR-04",
+          "PAR-05",
+          "PAR-09"
+        ],
+        "linked_behaviors": [
+          "COMP-041",
+          "COMP-042"
+        ],
+        "hdb_tasks": [
+          "HDB-10",
+          "HDB-11",
+          "HDB-15",
+          "HDB-17",
+          "HDB-23",
+          "HDB-5",
+          "HDB-6",
+          "HDB-7",
+          "HDB-9"
+        ],
+        "status": "caution",
+        "readiness": 37,
+        "loc": 828,
+        "files_count": 3,
+        "risks_count": 7
+      },
+      {
+        "unit": "src/mcp/tools/tasks/",
+        "owner": "PAR-12",
+        "related_owners": [
+          "PAR-17",
+          "PAR-10",
+          "PAR-11",
+          "PAR-06",
+          "PAR-03",
+          "PAR-04",
+          "PAR-05",
+          "PAR-09"
+        ],
+        "linked_behaviors": [
+          "COMP-041",
+          "COMP-042"
+        ],
+        "hdb_tasks": [
+          "HDB-10",
+          "HDB-11",
+          "HDB-15",
+          "HDB-17",
+          "HDB-23",
+          "HDB-5",
+          "HDB-6",
+          "HDB-7",
+          "HDB-9"
+        ],
+        "status": "caution",
+        "readiness": 60,
+        "loc": 740,
+        "files_count": 3,
+        "risks_count": 4
+      },
+      {
+        "unit": "src/mcp/tools/workflow/",
+        "owner": "PAR-12",
+        "related_owners": [
+          "PAR-17",
+          "PAR-10",
+          "PAR-11",
+          "PAR-06",
+          "PAR-03",
+          "PAR-04",
+          "PAR-05",
+          "PAR-09"
+        ],
+        "linked_behaviors": [
+          "COMP-041",
+          "COMP-042"
+        ],
+        "hdb_tasks": [
+          "HDB-10",
+          "HDB-11",
+          "HDB-15",
+          "HDB-17",
+          "HDB-23",
+          "HDB-5",
+          "HDB-6",
+          "HDB-7",
+          "HDB-9"
+        ],
+        "status": "caution",
+        "readiness": 100,
+        "loc": 70,
+        "files_count": 1,
+        "risks_count": 2
+      },
+      {
+        "unit": "src/mcp/tools/workspace/",
+        "owner": "PAR-12",
+        "related_owners": [
+          "PAR-17",
+          "PAR-10",
+          "PAR-11",
+          "PAR-06",
+          "PAR-03",
+          "PAR-04",
+          "PAR-05",
+          "PAR-09"
+        ],
+        "linked_behaviors": [
+          "COMP-041",
+          "COMP-042"
+        ],
+        "hdb_tasks": [
+          "HDB-10",
+          "HDB-11",
+          "HDB-15",
+          "HDB-17",
+          "HDB-23",
+          "HDB-5",
+          "HDB-6",
+          "HDB-7",
+          "HDB-9"
+        ],
+        "status": "caution",
+        "readiness": 86,
+        "loc": 149,
+        "files_count": 2,
+        "risks_count": 4
+      },
+      {
+        "unit": "src/mcp/utils/",
+        "owner": "PAR-12",
+        "related_owners": [
+          "PAR-17",
+          "PAR-10",
+          "PAR-11",
+          "PAR-06",
+          "PAR-03",
+          "PAR-04",
+          "PAR-05",
+          "PAR-09"
+        ],
+        "linked_behaviors": [
+          "COMP-041",
+          "COMP-042"
+        ],
+        "hdb_tasks": [
+          "HDB-10",
+          "HDB-11",
+          "HDB-15",
+          "HDB-17",
+          "HDB-23",
+          "HDB-5",
+          "HDB-6",
+          "HDB-7",
+          "HDB-9"
+        ],
+        "status": "ready",
+        "readiness": 61,
+        "loc": 742,
+        "files_count": 4,
+        "risks_count": 4
+      },
+      {
+        "unit": "src/mcp/validation/",
+        "owner": "PAR-12",
+        "related_owners": [
+          "PAR-17",
+          "PAR-10",
+          "PAR-11",
+          "PAR-06",
+          "PAR-03",
+          "PAR-04",
+          "PAR-05",
+          "PAR-09"
+        ],
+        "linked_behaviors": [
+          "COMP-041",
+          "COMP-042"
+        ],
+        "hdb_tasks": [
+          "HDB-10",
+          "HDB-11",
+          "HDB-15",
+          "HDB-17",
+          "HDB-23",
+          "HDB-5",
+          "HDB-6",
+          "HDB-7",
+          "HDB-9"
+        ],
+        "status": "ready",
+        "readiness": 64,
+        "loc": 309,
+        "files_count": 2,
+        "risks_count": 9
+      },
+      {
+        "unit": "src/readme.ts",
+        "owner": "PAR-18",
+        "related_owners": [
+          "PAR-19"
+        ],
+        "linked_behaviors": [
+          "COMP-045"
+        ],
+        "hdb_tasks": [
+          "HDB-14",
+          "HDB-25"
+        ],
+        "status": "caution",
+        "readiness": 88,
+        "loc": 35,
+        "files_count": 1,
+        "risks_count": 4
+      },
+      {
+        "unit": "src/server/",
+        "owner": "PAR-13",
+        "related_owners": [
+          "PAR-14",
+          "PAR-17",
+          "PAR-18",
+          "PAR-21"
+        ],
+        "linked_behaviors": [
+          "COMP-038",
+          "COMP-039",
+          "COMP-040",
+          "COMP-045"
+        ],
+        "hdb_tasks": [
+          "HDB-16",
+          "HDB-20",
+          "HDB-23",
+          "HDB-24",
+          "HDB-25"
+        ],
+        "status": "blocked",
+        "readiness": 0,
+        "loc": 2674,
+        "files_count": 7,
+        "risks_count": 14
+      },
+      {
+        "unit": "src/types/",
+        "owner": "PAR-02",
+        "related_owners": [
+          "PAR-03",
+          "PAR-09"
+        ],
+        "linked_behaviors": [
+          "COMP-006",
+          "COMP-031"
+        ],
+        "hdb_tasks": [
+          "HDB-15",
+          "HDB-3",
+          "HDB-5"
+        ],
+        "status": "ready",
+        "readiness": 84,
+        "loc": 424,
+        "files_count": 2,
+        "risks_count": 0
+      },
+      {
+        "unit": "src/ui/",
+        "owner": "PAR-15",
+        "related_owners": [
+          "PAR-16",
+          "PAR-09",
+          "PAR-11",
+          "PAR-17"
+        ],
+        "linked_behaviors": [
+          "COMP-037",
+          "COMP-033",
+          "COMP-044"
+        ],
+        "hdb_tasks": [
+          "HDB-10",
+          "HDB-15",
+          "HDB-18",
+          "HDB-23",
+          "HDB-26"
+        ],
+        "status": "caution",
+        "readiness": 0,
+        "loc": 5425,
+        "files_count": 21,
+        "risks_count": 13
+      },
+      {
+        "unit": "src/ui/components/",
+        "owner": "PAR-15",
+        "related_owners": [
+          "PAR-16",
+          "PAR-09",
+          "PAR-11",
+          "PAR-17"
+        ],
+        "linked_behaviors": [
+          "COMP-037",
+          "COMP-033",
+          "COMP-044"
+        ],
+        "hdb_tasks": [
+          "HDB-10",
+          "HDB-15",
+          "HDB-18",
+          "HDB-23",
+          "HDB-26"
+        ],
+        "status": "caution",
+        "readiness": 0,
+        "loc": 2672,
+        "files_count": 8,
+        "risks_count": 9
+      },
+      {
+        "unit": "src/ui/utils/",
+        "owner": "PAR-15",
+        "related_owners": [
+          "PAR-16",
+          "PAR-09",
+          "PAR-11",
+          "PAR-17"
+        ],
+        "linked_behaviors": [
+          "COMP-037",
+          "COMP-033",
+          "COMP-044"
+        ],
+        "hdb_tasks": [
+          "HDB-10",
+          "HDB-15",
+          "HDB-18",
+          "HDB-23",
+          "HDB-26"
+        ],
+        "status": "ready",
+        "readiness": 95,
+        "loc": 66,
+        "files_count": 1,
+        "risks_count": 1
+      },
+      {
+        "unit": "src/utils/",
+        "owner": "PAR-02",
+        "related_owners": [
+          "PAR-05",
+          "PAR-13",
+          "PAR-19"
+        ],
+        "linked_behaviors": [
+          "COMP-001",
+          "COMP-002",
+          "COMP-009",
+          "COMP-040"
+        ],
+        "hdb_tasks": [
+          "HDB-14",
+          "HDB-16",
+          "HDB-3",
+          "HDB-9"
+        ],
+        "status": "caution",
+        "readiness": 0,
+        "loc": 4380,
+        "files_count": 58,
+        "risks_count": 16
+      },
+      {
+        "unit": "src/web/",
+        "owner": "PAR-14",
+        "related_owners": [
+          "PAR-21",
+          "PAR-17",
+          "PAR-10",
+          "PAR-11"
+        ],
+        "linked_behaviors": [
+          "COMP-038",
+          "COMP-045"
+        ],
+        "hdb_tasks": [
+          "HDB-10",
+          "HDB-20",
+          "HDB-23",
+          "HDB-24",
+          "HDB-7"
+        ],
+        "status": "keep",
+        "readiness": 64,
+        "loc": 740,
+        "files_count": 2,
+        "risks_count": 4
+      },
+      {
+        "unit": "src/web/components/",
+        "owner": "PAR-14",
+        "related_owners": [
+          "PAR-21",
+          "PAR-17",
+          "PAR-10",
+          "PAR-11"
+        ],
+        "linked_behaviors": [
+          "COMP-038",
+          "COMP-045"
+        ],
+        "hdb_tasks": [
+          "HDB-10",
+          "HDB-20",
+          "HDB-23",
+          "HDB-24",
+          "HDB-7"
+        ],
+        "status": "keep",
+        "readiness": 0,
+        "loc": 13951,
+        "files_count": 79,
+        "risks_count": 13
+      },
+      {
+        "unit": "src/web/contexts/",
+        "owner": "PAR-14",
+        "related_owners": [
+          "PAR-21",
+          "PAR-17",
+          "PAR-10",
+          "PAR-11"
+        ],
+        "linked_behaviors": [
+          "COMP-038",
+          "COMP-045"
+        ],
+        "hdb_tasks": [
+          "HDB-10",
+          "HDB-20",
+          "HDB-23",
+          "HDB-24",
+          "HDB-7"
+        ],
+        "status": "keep",
+        "readiness": 89,
+        "loc": 252,
+        "files_count": 6,
+        "risks_count": 3
+      },
+      {
+        "unit": "src/web/hooks/",
+        "owner": "PAR-14",
+        "related_owners": [
+          "PAR-21",
+          "PAR-17",
+          "PAR-10",
+          "PAR-11"
+        ],
+        "linked_behaviors": [
+          "COMP-038",
+          "COMP-045"
+        ],
+        "hdb_tasks": [
+          "HDB-10",
+          "HDB-20",
+          "HDB-23",
+          "HDB-24",
+          "HDB-7"
+        ],
+        "status": "keep",
+        "readiness": 78,
+        "loc": 141,
+        "files_count": 3,
+        "risks_count": 6
+      },
+      {
+        "unit": "src/web/lib/",
+        "owner": "PAR-14",
+        "related_owners": [
+          "PAR-21",
+          "PAR-17",
+          "PAR-10",
+          "PAR-11"
+        ],
+        "linked_behaviors": [
+          "COMP-038",
+          "COMP-045"
+        ],
+        "hdb_tasks": [
+          "HDB-10",
+          "HDB-20",
+          "HDB-23",
+          "HDB-24",
+          "HDB-7"
+        ],
+        "status": "keep",
+        "readiness": 0,
+        "loc": 1724,
+        "files_count": 11,
+        "risks_count": 13
+      },
+      {
+        "unit": "src/web/utils/",
+        "owner": "PAR-14",
+        "related_owners": [
+          "PAR-21",
+          "PAR-17",
+          "PAR-10",
+          "PAR-11"
+        ],
+        "linked_behaviors": [
+          "COMP-038",
+          "COMP-045"
+        ],
+        "hdb_tasks": [
+          "HDB-10",
+          "HDB-20",
+          "HDB-23",
+          "HDB-24",
+          "HDB-7"
+        ],
+        "status": "caution",
+        "readiness": 17,
+        "loc": 565,
+        "files_count": 9,
+        "risks_count": 11
+      }
+    ]
+  },
+  "obligations": {
+    "shape": "server",
+    "families": [
+      {
+        "family": "export",
+        "completeness": "partial",
+        "count": 1219,
+        "reason": "8 sites could not be enumerated (first at completions/backlog.ps1:1)",
+        "detectors": [
+          "oxc-exports"
+        ],
+        "owners": [
+          "PAR-03",
+          "PAR-09",
+          "PAR-12",
+          "PAR-13",
+          "PAR-20"
+        ],
+        "hdb_tasks": [
+          "HDB-15",
+          "HDB-16",
+          "HDB-17",
+          "HDB-28",
+          "HDB-5"
+        ],
+        "linked_behaviors": [
+          "COMP-014",
+          "COMP-029",
+          "COMP-031",
+          "COMP-039",
+          "COMP-041"
+        ],
+        "unknown_or_partial": true
+      },
+      {
+        "family": "command",
+        "completeness": "partial",
+        "count": 49,
+        "reason": "150 sites could not be enumerated (first at completions/backlog.ps1:1)",
+        "detectors": [
+          "oxc-surface",
+          "commander"
+        ],
+        "owners": [
+          "PAR-02",
+          "PAR-03",
+          "PAR-05",
+          "PAR-09",
+          "PAR-12",
+          "PAR-19",
+          "PAR-20"
+        ],
+        "hdb_tasks": [
+          "HDB-14",
+          "HDB-15",
+          "HDB-17",
+          "HDB-28",
+          "HDB-3",
+          "HDB-5",
+          "HDB-9"
+        ],
+        "linked_behaviors": [
+          "COMP-001",
+          "COMP-009",
+          "COMP-031",
+          "COMP-032",
+          "COMP-044",
+          "COMP-045"
+        ],
+        "unknown_or_partial": true
+      },
+      {
+        "family": "flag",
+        "completeness": "partial",
+        "count": 174,
+        "reason": "194 sites could not be enumerated (first at completions/backlog.ps1:1)",
+        "detectors": [
+          "oxc-surface",
+          "commander"
+        ],
+        "owners": [
+          "PAR-02",
+          "PAR-03",
+          "PAR-04",
+          "PAR-06",
+          "PAR-09",
+          "PAR-12",
+          "PAR-13"
+        ],
+        "hdb_tasks": [
+          "HDB-11",
+          "HDB-15",
+          "HDB-16",
+          "HDB-17",
+          "HDB-3",
+          "HDB-5",
+          "HDB-6"
+        ],
+        "linked_behaviors": [
+          "COMP-015",
+          "COMP-016",
+          "COMP-017",
+          "COMP-018",
+          "COMP-031"
+        ],
+        "unknown_or_partial": true
+      },
+      {
+        "family": "route",
+        "completeness": "unknown",
+        "count": 0,
+        "reason": "21 sites could not be enumerated (first at completions/backlog.ps1:1)",
+        "detectors": [
+          "oxc-surface"
+        ],
+        "owners": [
+          "PAR-13",
+          "PAR-14",
+          "PAR-17",
+          "PAR-21"
+        ],
+        "hdb_tasks": [
+          "HDB-16",
+          "HDB-20",
+          "HDB-23",
+          "HDB-24"
+        ],
+        "linked_behaviors": [
+          "COMP-039",
+          "COMP-040",
+          "COMP-045"
+        ],
+        "unknown_or_partial": true
+      },
+      {
+        "family": "env",
+        "completeness": "partial",
+        "count": 23,
+        "reason": "28 sites could not be enumerated (first at completions/backlog.ps1:1)",
+        "detectors": [
+          "oxc-surface",
+          "process.env"
+        ],
+        "owners": [
+          "PAR-02",
+          "PAR-14",
+          "PAR-17",
+          "PAR-18"
+        ],
+        "hdb_tasks": [
+          "HDB-20",
+          "HDB-23",
+          "HDB-25",
+          "HDB-3"
+        ],
+        "linked_behaviors": [
+          "COMP-043",
+          "COMP-045"
+        ],
+        "unknown_or_partial": true
+      },
+      {
+        "family": "error-path",
+        "completeness": "partial",
+        "count": 643,
+        "reason": "8 sites could not be scanned, so error paths may be missing (first at completions/backlog.ps1:1)",
+        "detectors": [
+          "oxc-throw"
+        ],
+        "owners": [
+          "PAR-03",
+          "PAR-07",
+          "PAR-13",
+          "PAR-19",
+          "PAR-21"
+        ],
+        "hdb_tasks": [
+          "HDB-12",
+          "HDB-14",
+          "HDB-16",
+          "HDB-24",
+          "HDB-5"
+        ],
+        "linked_behaviors": [
+          "COMP-012",
+          "COMP-036",
+          "COMP-040",
+          "COMP-045"
+        ],
+        "unknown_or_partial": true
+      }
+    ],
+    "route_unresolved_count": 21,
+    "route_unresolved_sites": [
+      {
+        "site": "completions/backlog.ps1:1",
+        "reason": "1 PowerShell file is not read by the TypeScript/JavaScript scan (completions/backlog.ps1)"
+      },
+      {
+        "site": "scripts/build.ts:3",
+        "reason": "package bun-plugin-tailwind is not one rust-anything knows: it may declare commands, flags or routes, or read the environment"
+      },
+      {
+        "site": "scripts/prepare-bun-runtime.cjs:23",
+        "reason": "route-shaped call on an object from https, which is not a known server framework"
+      },
+      {
+        "site": "scripts/smoke-compiled-build.ts:5",
+        "reason": "package @modelcontextprotocol/sdk is not one rust-anything knows: it may declare commands, flags or routes, or read the environment (imported by 2 files)"
+      },
+      {
+        "site": "src/cli.ts:7",
+        "reason": "package @clack/prompts is not one rust-anything knows: it may declare commands, flags or routes, or read the environment (imported by 5 files)"
+      },
+      {
+        "site": "src/cli.ts:9",
+        "reason": "package neo-neo-bblessed is not one rust-anything knows: it may declare commands, flags or routes, or read the environment (imported by 15 files)"
+      },
+      {
+        "site": "src/commands/task-wizard.ts:1",
+        "reason": "package @clack/core is not one rust-anything knows: it may declare commands, flags or routes, or read the environment"
+      },
+      {
+        "site": "src/core/archived-task-move.ts:156",
+        "reason": "route-shaped call to .link() on an object of unknown origin; only some frameworks declare LINK routes this way"
+      },
+      {
+        "site": "src/file-system/operations.ts:5",
+        "reason": "package proper-lockfile is not one rust-anything knows: it may declare commands, flags or routes, or read the environment (imported by 2 files)"
+      },
+      {
+        "site": "src/git/operations.ts:4",
+        "reason": "import \"bun\" is not followed: it is neither a relative path, a resolved alias nor a declared package"
+      },
+      {
+        "site": "src/markdown/document-file.ts:2",
+        "reason": "package mdast-util-from-markdown is not one rust-anything knows: it may declare commands, flags or routes, or read the environment (imported by 4 files)"
+      },
+      {
+        "site": "src/markdown/document-file.ts:3",
+        "reason": "package mdast-util-to-string is not one rust-anything knows: it may declare commands, flags or routes, or read the environment"
+      },
+      {
+        "site": "src/markdown/frontmatter.ts:2",
+        "reason": "package gray-matter is not one rust-anything knows: it may declare commands, flags or routes, or read the environment"
+      },
+      {
+        "site": "src/server/browser-export.ts:93",
+        "reason": "an import whose specifier is not a literal: the module it loads is not known"
+      },
+      {
+        "site": "src/server/index.ts:345",
+        "reason": "requests are handled by a raw http server; routes cannot be enumerated"
+      },
+      {
+        "site": "src/utils/browser-launch.ts:1",
+        "reason": "import \"bun\" is not followed: it is neither a relative path, a resolved alias nor a declared package"
+      },
+      {
+        "site": "src/utils/find-backlog-root.ts:3",
+        "reason": "import \"bun\" is not followed: it is neither a relative path, a resolved alias nor a declared package"
+      },
+      {
+        "site": "src/utils/mcp-client-setup.ts:1",
+        "reason": "import \"bun\" is not followed: it is neither a relative path, a resolved alias nor a declared package"
+      },
+      {
+        "site": "src/utils/status-callback.ts:1",
+        "reason": "import \"bun\" is not followed: it is neither a relative path, a resolved alias nor a declared package"
+      },
+      {
+        "site": "src/web/App.tsx:1",
+        "reason": "88 UI files are not read and may export, read the environment or throw (src/web/App.tsx, src/web/components/AcceptanceCriteriaEditor.tsx, src/web/components/AcceptanceCriteriaProgress.tsx, and 85 more)"
+      },
+      {
+        "site": "src/web/utils/mermaid.ts:85",
+        "reason": "package mermaid is not one rust-anything knows: it may declare commands, flags or routes, or read the environment"
+      }
+    ],
+    "manual_http_inventory_covers": "all routes listed in compat/parity/surfaces.json (http_endpoints); Bun.serve handlers at src/server/index.ts:345 are declared unenumerable by the detector"
+  },
+  "non_claims": [
+    "obligations without blockers does not prove full parity",
+    "N/N recorded captures cover only the recorded cases and do not prove full parity",
+    "analyze and obligations are derived discovery inventory, not acceptance evidence",
+    "route family count 0 with completeness unknown is a detector limitation, not absence of HTTP routes or Bun.serve handlers",
+    "families marked partial or unknown remain covered by the manual survey in surfaces.json; unenumerated sites stay visible in raw obligations.json"
+  ]
+}

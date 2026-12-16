@@ -1,0 +1,59 @@
+# Recibo fijo del oraculo de compatibilidad de Hodei Boards
+# Artefacto versionado del producto: identifica el snapshot de Backlog.md que
+# define el comportamiento de referencia del port. No es una dependencia de
+# build, runtime ni test del workspace.
+
+[snapshot]
+upstream = "https://github.com/MrLesk/Backlog.md"
+commit = "236629be15381f6c3694026854d6e53441b2280c"
+package = "backlog.md"
+package_version = "1.57.4"
+source_digest_algorithm = "sha256"
+source_digest = "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c"
+source_digest_command = "git archive 236629be15381f6c3694026854d6e53441b2280c | sha256sum"
+checkout = "lab/backlog-md-oracle"
+checkout_root = "raiz del workspace (fuera de este repo; no se modifica)"
+revision_policy = "el commit, no la version npm, identifica el oraculo"
+
+[npm_package]
+name = "backlog.md"
+version = "1.57.4"
+bundled_prebuilt_binary = "backlog.md-linux-x64@1.55.3 (NO usado: version distinta del snapshot)"
+note = "El host declara bun 1.3.13 y node v25.9.0; el ejecutable del oraculo compila e incrusta el runtime Bun del host."
+
+[host]
+os = "Linux 7.3.6-ogc4.1.fc45.x86_64 x86_64 (Bazzite 45)"
+bun = "1.3.13"
+node = "v25.9.0"
+
+[executable]
+role = "oraculo ejecutable realmente usado por el runner"
+path = "lab/oracle-bin/backlog-oracle-236629be"
+path_root = "raiz del workspace (fuera de este repo)"
+build_command = "cd lab/backlog-md-oracle && BACKLOG_BUILD_OUTFILE=<raiz-workspace>/lab/oracle-bin/backlog-oracle-236629be bun scripts/build.ts"
+build_script_observed = "scripts/build.ts (define __EMBEDDED_VERSION__=1.57.4, minify, bytecode, compile)"
+source_entrypoint = "src/cli.ts"
+sha256 = "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
+size_bytes = 132217152
+version_output = "1.57.4 (observado dentro del checkout y sobre una copia del fixture; la version se incrusta en build)"
+rebuild_note = "dos compilaciones consecutivas del mismo snapshot produjeron digests distintos; este lock fija el digest del artefacto ejecutado, no promete un rebuild bit-identico"
+source_invocation_equivalent = "bun src/cli.ts bajo Bun 1.3.13 desde el checkout fijado (sin version incrustada fuera del checkout: reporta 0.0.0)"
+
+[configuration_profile]
+description = "proyecto fixture minimo inicializado con backlog init --no-git --defaults; filesystem_only=true; auto_commit=false; sin TTY; stdin cerrado"
+fixture = "compat/fixtures/minimal-project"
+fixture_config = "compat/fixtures/minimal-project/backlog/config.yml"
+fixture_config_sha256 = "3f8038bf03cb622418e193353519a2485ed4d8dfad1107cf1846f0f1a81f4610"
+env_NO_COLOR = "1"
+env_TZ = "UTC"
+env_LC_ALL = "C.UTF-8"
+env_BACKLOG_CWD = "unset"
+git_capture = "cada copia se inicializa con git init -b compat y un commit base del fixture; no se ejecuta red ni auto-commit"
+command_flags = "--plain en create/view/edit"
+scenario = "compat/scenarios/create-view-edit.json"
+
+[runner]
+implementation = "compat/runner/run_compat.py"
+contracts = "crates/hodei-boards-core/src/compat.rs"
+states = "PASS, FAIL, BLOCKED, NOT_RUN, STALE"
+stale_rule = "si el escenario o el ejecutable difieren del commit/digest fijados aqui, no se evalua: se reporta STALE"

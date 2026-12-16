@@ -1,0 +1,49 @@
+{
+  "build": [
+    "bash",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-2/compat/pilot/mutants/mutant_stderr.sh",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be"
+  ],
+  "passed": 0,
+  "total": 1,
+  "skipped": 0,
+  "failures": [
+    {
+      "case": "task-create",
+      "args": [
+        "task",
+        "create",
+        "Pilot task",
+        "--description",
+        "Pilot body",
+        "--status",
+        "To Do",
+        "--plain"
+      ],
+      "problems": [
+        {
+          "field": "stderr",
+          "detail": "+ error: synthetic stderr mismatch\n",
+          "at": {
+            "channel": "stderr",
+            "kind": "lines added",
+            "line": 1,
+            "expected_len": 0,
+            "actual_len": 33
+          }
+        }
+      ]
+    }
+  ],
+  "fallback": null,
+  "report": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-pilot/rust/app-cases/replay-report.md",
+  "groups": [
+    {
+      "id": "dae662bd",
+      "channel": "stderr",
+      "kind": "lines added",
+      "cases": 1,
+      "example": "task-create"
+    }
+  ]
+}

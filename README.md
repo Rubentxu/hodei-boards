@@ -60,6 +60,30 @@ separado (`lab/rust-anything` en la raíz del workspace), no se instala
 globalmente, no es dependencia runtime del producto y su MSRV declarada
 (Rust 1.97) no se impone al workspace de Boards.
 
+## Compatibilidad y oráculo
+
+`compat/` fija el snapshot de Backlog.md que define el comportamiento de
+referencia y conserva la evidencia ejecutable de la paridad. La identidad
+completa del oráculo (commit `236629be15381f6c3694026854d6e53441b2280c`,
+digest del árbol, runtime Bun/Node, SO, perfil de configuración y SHA-256 del
+ejecutable realmente usado) está en `compat/oracle.lock`; no se identifica por
+la versión npm `1.57.4` a secas. El detalle de artefactos, inventario de
+superficies, normalizaciones revisadas y límites honestos está en
+[`compat/README.md`](compat/README.md).
+
+```bash
+python3 compat/runner/run_compat.py oracle-selfcheck
+python3 compat/runner/run_compat.py self-test
+cargo test --offline -p hodei-boards-core compat
+```
+
+`pipeline.kts` ejecuta esa validación local desde PipelineK con los fixtures
+versionados en `compat/fixtures/`, sin GitHub Actions ni descargas implícitas.
+Los contratos puros de identidad de escenario, resultado, comparador explícito
+y recibo viven en `crates/hodei-boards-core/src/compat.rs`. El piloto de
+`rust-anything` y su recibo están en `compat/pilot/`; el inventario y las
+salidas derivadas de `analyze`/`obligations` están en `compat/parity/`.
+
 ## Estructura
 
 | Pieza | Responsabilidad |

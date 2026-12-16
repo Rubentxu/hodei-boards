@@ -1,0 +1,80 @@
+{
+  "scenario": {
+    "id": "create-view-edit",
+    "reference_commit": "236629be15381f6c3694026854d6e53441b2280c",
+    "reference_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+    "fixture": "compat/fixtures/minimal-project",
+    "steps": [
+      "create",
+      "view",
+      "edit"
+    ],
+    "normalizations": [
+      "workdir",
+      "timestamps"
+    ]
+  },
+  "workdir": "/tmp/hodei-compat-oracle-b-3a3x6qhf/work",
+  "steps": [
+    {
+      "step": "create",
+      "exit_code": 0,
+      "stdout": "File: /tmp/hodei-compat-oracle-b-3a3x6qhf/work/backlog/tasks/task-1 - Compat-scenario-task.md\n\nTask TASK-1 - Compat scenario task\n==================================================\n\nStatus: ○ To Do\nOrdinal: 1000\nCreated: 2026-12-16 20:57 (UTC)\n\nDescription:\n--------------------------------------------------\nInitial description\n\nAcceptance Criteria:\n--------------------------------------------------\nNo acceptance criteria defined\n\nDefinition of Done:\n--------------------------------------------------\nNo Definition of Done items defined\n\n",
+      "stderr": "",
+      "files": {
+        "AGENTS.md": "\n<!-- BACKLOG.MD GUIDELINES START -->\n<!-- backlog.md-instructions-version: 1.57.4 -->\n<CRITICAL_INSTRUCTION>\n\n## Backlog.md Workflow\n\nRun Backlog.md commands from the current working directory.\n\n**At the beginning of each conversation in this project, run `backlog instructions overview` before answering or taking action. Re-read it only if you have not read it yet in the current conversation.**\n\nUse the overview to decide whether to search, read, create, or update Backlog tasks.\n\nBefore task lifecycle actions, read the matching detailed guide:\n- `backlog instructions task-creation` before creating or splitting tasks\n- `backlog instructions task-execution` before planning, changing status or assignee, adding a plan or implementation notes, or implementing task work\n- `backlog instructions task-finalization` before checking acceptance criteria, writing final summaries, or moving tasks to terminal statuses\n\nUse `backlog <command> --help` before running unfamiliar commands. Help shows options, fields, and examples.\n\nDo not edit Backlog task, draft, document, decision, or milestone markdown files directly. Use the `backlog` CLI so metadata, relationships, and history stay consistent.\n\n</CRITICAL_INSTRUCTION>\n<!-- BACKLOG.MD GUIDELINES END -->\n",
+        "backlog/archive/drafts/.gitkeep": "",
+        "backlog/archive/milestones/.gitkeep": "",
+        "backlog/archive/tasks/.gitkeep": "",
+        "backlog/config.yml": "project_name: \"Compat Fixture\"\ndefault_status: \"To Do\"\nstatuses: [\"To Do\", \"In Progress\", \"Done\"]\nlabels: []\ndate_format: \"yyyy-mm-dd\"\nmax_column_width: 20\ndefault_editor: '/usr/bin/msedit'\nauto_open_browser: true\ndefault_port: 6420\nbrowser_hostname: \"127.0.0.1\"\nremote_operations: false\nauto_commit: false\nfilesystem_only: true\nbypass_git_hooks: false\ncheck_active_branches: false\nactive_branch_days: 30\ntask_prefix: \"task\"\n",
+        "backlog/decisions/.gitkeep": "",
+        "backlog/docs/.gitkeep": "",
+        "backlog/drafts/.gitkeep": "",
+        "backlog/milestones/.gitkeep": "",
+        "backlog/tasks/.gitkeep": "",
+        "backlog/tasks/task-1 - Compat-scenario-task.md": "---\nid: TASK-1\ntitle: Compat scenario task\nstatus: To Do\nassignee: []\ncreated_date: '2026-12-16T20:57:28Z'\nlabels: []\ndependencies: []\nordinal: 1000\n---\n\n## Description\n\n<!-- SECTION:DESCRIPTION:BEGIN -->\nInitial description\n<!-- SECTION:DESCRIPTION:END -->\n"
+      },
+      "git_status": "?? \"backlog/tasks/task-1 - Compat-scenario-task.md\"\n"
+    },
+    {
+      "step": "view",
+      "exit_code": 0,
+      "stdout": "File: /tmp/hodei-compat-oracle-b-3a3x6qhf/work/backlog/tasks/task-1 - Compat-scenario-task.md\n\nTask TASK-1 - Compat scenario task\n==================================================\n\nStatus: ○ To Do\nOrdinal: 1000\nCreated: 2026-12-16 20:57 (UTC)\n\nDescription:\n--------------------------------------------------\nInitial description\n\nAcceptance Criteria:\n--------------------------------------------------\nNo acceptance criteria defined\n\nDefinition of Done:\n--------------------------------------------------\nNo Definition of Done items defined\n\n",
+      "stderr": "",
+      "files": {
+        "AGENTS.md": "\n<!-- BACKLOG.MD GUIDELINES START -->\n<!-- backlog.md-instructions-version: 1.57.4 -->\n<CRITICAL_INSTRUCTION>\n\n## Backlog.md Workflow\n\nRun Backlog.md commands from the current working directory.\n\n**At the beginning of each conversation in this project, run `backlog instructions overview` before answering or taking action. Re-read it only if you have not read it yet in the current conversation.**\n\nUse the overview to decide whether to search, read, create, or update Backlog tasks.\n\nBefore task lifecycle actions, read the matching detailed guide:\n- `backlog instructions task-creation` before creating or splitting tasks\n- `backlog instructions task-execution` before planning, changing status or assignee, adding a plan or implementation notes, or implementing task work\n- `backlog instructions task-finalization` before checking acceptance criteria, writing final summaries, or moving tasks to terminal statuses\n\nUse `backlog <command> --help` before running unfamiliar commands. Help shows options, fields, and examples.\n\nDo not edit Backlog task, draft, document, decision, or milestone markdown files directly. Use the `backlog` CLI so metadata, relationships, and history stay consistent.\n\n</CRITICAL_INSTRUCTION>\n<!-- BACKLOG.MD GUIDELINES END -->\n",
+        "backlog/archive/drafts/.gitkeep": "",
+        "backlog/archive/milestones/.gitkeep": "",
+        "backlog/archive/tasks/.gitkeep": "",
+        "backlog/config.yml": "project_name: \"Compat Fixture\"\ndefault_status: \"To Do\"\nstatuses: [\"To Do\", \"In Progress\", \"Done\"]\nlabels: []\ndate_format: \"yyyy-mm-dd\"\nmax_column_width: 20\ndefault_editor: '/usr/bin/msedit'\nauto_open_browser: true\ndefault_port: 6420\nbrowser_hostname: \"127.0.0.1\"\nremote_operations: false\nauto_commit: false\nfilesystem_only: true\nbypass_git_hooks: false\ncheck_active_branches: false\nactive_branch_days: 30\ntask_prefix: \"task\"\n",
+        "backlog/decisions/.gitkeep": "",
+        "backlog/docs/.gitkeep": "",
+        "backlog/drafts/.gitkeep": "",
+        "backlog/milestones/.gitkeep": "",
+        "backlog/tasks/.gitkeep": "",
+        "backlog/tasks/task-1 - Compat-scenario-task.md": "---\nid: TASK-1\ntitle: Compat scenario task\nstatus: To Do\nassignee: []\ncreated_date: '2026-12-16T20:57:28Z'\nlabels: []\ndependencies: []\nordinal: 1000\n---\n\n## Description\n\n<!-- SECTION:DESCRIPTION:BEGIN -->\nInitial description\n<!-- SECTION:DESCRIPTION:END -->\n"
+      },
+      "git_status": "?? \"backlog/tasks/task-1 - Compat-scenario-task.md\"\n"
+    },
+    {
+      "step": "edit",
+      "exit_code": 0,
+      "stdout": "File: /tmp/hodei-compat-oracle-b-3a3x6qhf/work/backlog/tasks/task-1 - Compat-scenario-task.md\n\nTask TASK-1 - Compat scenario task\n==================================================\n\nStatus: ◒ In Progress\nOrdinal: 1000\nCreated: 2026-12-16 20:57 (UTC)\nUpdated: 2026-12-16 20:57 (UTC)\n\nDescription:\n--------------------------------------------------\nInitial description\n\nAcceptance Criteria:\n--------------------------------------------------\nNo acceptance criteria defined\n\nDefinition of Done:\n--------------------------------------------------\nNo Definition of Done items defined\n\nImplementation Notes:\n--------------------------------------------------\nEdited implementation note\n\n",
+      "stderr": "",
+      "files": {
+        "AGENTS.md": "\n<!-- BACKLOG.MD GUIDELINES START -->\n<!-- backlog.md-instructions-version: 1.57.4 -->\n<CRITICAL_INSTRUCTION>\n\n## Backlog.md Workflow\n\nRun Backlog.md commands from the current working directory.\n\n**At the beginning of each conversation in this project, run `backlog instructions overview` before answering or taking action. Re-read it only if you have not read it yet in the current conversation.**\n\nUse the overview to decide whether to search, read, create, or update Backlog tasks.\n\nBefore task lifecycle actions, read the matching detailed guide:\n- `backlog instructions task-creation` before creating or splitting tasks\n- `backlog instructions task-execution` before planning, changing status or assignee, adding a plan or implementation notes, or implementing task work\n- `backlog instructions task-finalization` before checking acceptance criteria, writing final summaries, or moving tasks to terminal statuses\n\nUse `backlog <command> --help` before running unfamiliar commands. Help shows options, fields, and examples.\n\nDo not edit Backlog task, draft, document, decision, or milestone markdown files directly. Use the `backlog` CLI so metadata, relationships, and history stay consistent.\n\n</CRITICAL_INSTRUCTION>\n<!-- BACKLOG.MD GUIDELINES END -->\n",
+        "backlog/archive/drafts/.gitkeep": "",
+        "backlog/archive/milestones/.gitkeep": "",
+        "backlog/archive/tasks/.gitkeep": "",
+        "backlog/config.yml": "project_name: \"Compat Fixture\"\ndefault_status: \"To Do\"\nstatuses: [\"To Do\", \"In Progress\", \"Done\"]\nlabels: []\ndate_format: \"yyyy-mm-dd\"\nmax_column_width: 20\ndefault_editor: '/usr/bin/msedit'\nauto_open_browser: true\ndefault_port: 6420\nbrowser_hostname: \"127.0.0.1\"\nremote_operations: false\nauto_commit: false\nfilesystem_only: true\nbypass_git_hooks: false\ncheck_active_branches: false\nactive_branch_days: 30\ntask_prefix: \"task\"\n",
+        "backlog/decisions/.gitkeep": "",
+        "backlog/docs/.gitkeep": "",
+        "backlog/drafts/.gitkeep": "",
+        "backlog/milestones/.gitkeep": "",
+        "backlog/tasks/.gitkeep": "",
+        "backlog/tasks/task-1 - Compat-scenario-task.md": "---\nid: TASK-1\ntitle: Compat scenario task\nstatus: In Progress\nassignee: []\ncreated_date: '2026-12-16T20:57:28Z'\nupdated_date: '2026-12-16T20:57:28Z'\nlabels: []\ndependencies: []\nordinal: 1000\n---\n\n## Description\n\n<!-- SECTION:DESCRIPTION:BEGIN -->\nInitial description\n<!-- SECTION:DESCRIPTION:END -->\n\n## Implementation Notes\n\n<!-- SECTION:NOTES:BEGIN -->\nEdited implementation note\n<!-- SECTION:NOTES:END -->\n"
+      },
+      "git_status": "?? \"backlog/tasks/task-1 - Compat-scenario-task.md\"\n"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+File: /tmp/hodei-compat-oracle-a-zlfi1n3a/work/backlog/tasks/task-1 - Compat-scenario-task.md
+
+Task TASK-1 - Compat scenario task
+==================================================
+
+Status: ◒ In Progress
+Ordinal: 1000
+Created: 2026-12-16 20:57 (UTC)
+Updated: 2026-12-16 20:57 (UTC)
+
+Description:
+--------------------------------------------------
+Initial description
+
+Acceptance Criteria:
+--------------------------------------------------
+No acceptance criteria defined
+
+Definition of Done:
+--------------------------------------------------
+No Definition of Done items defined
+
+Implementation Notes:
+--------------------------------------------------
+Edited implementation note
+
