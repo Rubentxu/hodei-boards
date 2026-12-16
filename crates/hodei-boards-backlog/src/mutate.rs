@@ -1141,13 +1141,59 @@ fn decode_hex_escape(chars: &[char], index: &mut usize, digits: usize) -> Option
     Some(value)
 }
 
+fn split_mapping_key_value(line: &str) -> Option<(&str, &str)> {
+    let bytes = line.as_bytes();
+    let mut index = 0usize;
+    let mut quote: Option<u8> = None;
+    let mut escaped = false;
+    let mut in_tag_uri = false;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        if let Some(active) = quote {
+            if active == b'"' && escaped {
+                escaped = false;
+                index += 1;
+                continue;
+            }
+            if active == b'"' && byte == b'\\' {
+                escaped = true;
+                index += 1;
+                continue;
+            }
+            if byte == active {
+                quote = None;
+            }
+            index += 1;
+            continue;
+        }
+        if in_tag_uri {
+            if byte == b'>' {
+                in_tag_uri = false;
+            }
+            index += 1;
+            continue;
+        }
+        match byte {
+            b'\'' | b'"' => quote = Some(byte),
+            b'!' if bytes.get(index + 1) == Some(&b'<') => {
+                in_tag_uri = true;
+                index += 1;
+            }
+            b':' => return Some((&line[..index], &line[index + 1..])),
+            _ => {}
+        }
+        index += 1;
+    }
+    None
+}
+
 fn merge_key_value(line: &str) -> Option<String> {
     let cleaned = strip_yaml_comment(line.trim_end_matches('\r'));
     let trimmed = cleaned.trim();
     if trimmed.starts_with('?') {
         return None;
     }
-    let (key_part, value_part) = trimmed.split_once(':')?;
+    let (key_part, value_part) = split_mapping_key_value(trimmed)?;
     if decode_yaml_key(key_part) == "<<" {
         Some(value_part.trim().to_string())
     } else {
@@ -1178,8 +1224,8 @@ fn top_level_key_of(line: &str) -> Option<String> {
     if trimmed.is_empty() || trimmed.starts_with('#') {
         return None;
     }
-    let colon = raw.find(':')?;
-    let key = decode_yaml_key(&raw[..colon]);
+    let (raw_key, _) = split_mapping_key_value(raw)?;
+    let key = decode_yaml_key(raw_key);
     if key.is_empty() {
         None
     } else {
@@ -1436,7 +1482,7 @@ fn strip_yaml_comment(line: &str) -> &str {
 }
 
 fn is_block_scalar_header(line: &str) -> bool {
-    let Some((_, value)) = line.split_once(':') else {
+    let Some((_, value)) = split_mapping_key_value(line) else {
         return false;
     };
     let value = value.trim();
@@ -1574,7 +1620,7 @@ fn record_flow_mapping_pairs(body: &str, refs: &mut YamlRefs, anchor: &str) {
         if pair.is_empty() {
             continue;
         }
-        if let Some((key, value)) = pair.split_once(':') {
+        if let Some((key, value)) = split_mapping_key_value(pair) {
             let raw_key = key.trim();
             let raw_key = raw_key
                 .strip_prefix('?')
@@ -1655,7 +1701,7 @@ fn collect_yaml_refs(text: &str) -> YamlRefs {
     for (line_index, raw_line) in lines.iter().enumerate() {
         let line = raw_line.trim_end_matches('\r');
         if !line.starts_with(' ') && !line.starts_with('\t') {
-            if let Some((key, _)) = line.split_once(':') {
+            if let Some((key, _)) = split_mapping_key_value(line) {
                 if key_is_ambiguous(key) {
                     refs.ambiguous_keys = true;
                 }
@@ -1727,7 +1773,7 @@ fn collect_yaml_refs(text: &str) -> YamlRefs {
                             record_flow_mapping_pairs(&body, &mut refs, &name);
                             continue;
                         }
-                        if !effective.contains(':') {
+                        if split_mapping_key_value(effective).is_none() {
                             if let Some(alias_text) = effective.strip_prefix('*') {
                                 let target: String = alias_text
                                     .chars()
@@ -1744,7 +1790,7 @@ fn collect_yaml_refs(text: &str) -> YamlRefs {
                                 continue;
                             }
                         }
-                        if let Some((key, value)) = effective.split_once(':') {
+                        if let Some((key, value)) = split_mapping_key_value(effective) {
                             if key_is_ambiguous(key) {
                                 refs.ambiguous_keys = true;
                             }
@@ -2166,7 +2212,7 @@ fn milestone_refs_in_dir(dir: &Path) -> Vec<(String, String)> {
             if line.starts_with(' ') || line.starts_with('\t') {
                 continue;
             }
-            let Some((key, value)) = line.split_once(':') else {
+            let Some((key, value)) = split_mapping_key_value(line) else {
                 continue;
             };
             let key = decode_yaml_key(key);
