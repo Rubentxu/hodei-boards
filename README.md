@@ -167,8 +167,9 @@ con representación de documento preservadora y mutación mínima:
   el cambio solicitado, con el mensaje del contrato y el árbol intacto; los
   comentarios y el contenido de escalares de bloque no cuentan como anclas.
   También se rechaza fail-closed un campo propio que use ancla, alias o merge
-  (para no reescribirlo con otro valor) y un merge, incluso transitivo, que
-  aporte una clave propia siempre serializada sin campo explícito. El rechazo
+  (para no reescribirlo con otro valor) y un merge, incluso transitivo o en
+  secuencia de bloque (`<<:` con lista de aliases), que aporte una clave
+  propia siempre serializada sin campo explícito. El rechazo
   ocurre antes de adquirir el lock de tarea, por lo que el candidato deja el
   árbol completo idéntico (ficheros, directorios, modos y symlinks) y no crea
   `backlog/.locks`; el oráculo deja ese directorio vacío como residuo de su
@@ -191,8 +192,11 @@ con representación de documento preservadora y mutación mínima:
   propiedad se perdió. La ventana entre comprobar y liberar es la misma que
   admite el protocolo de directorios de upstream; el margen de frescura evita
   que un holder conforme considere stale el lock durante la comprobación.
-  Varios procesos de creación obtienen IDs únicos; varias ediciones
-  concurrentes del mismo fichero nunca pierden silenciosamente una
+  Inmediatamente antes de cada `rename` de la escritura se re-verifica la
+  propiedad del lock y que los bytes del fichero sigan siendo los releídos bajo
+  lock (si otro proceso escribió, la edición falla con `TaskChanged` y no
+  pisa el cambio). Varios procesos de creación obtienen IDs únicos; varias
+  ediciones concurrentes del mismo fichero nunca pierden silenciosamente una
   actualización confirmada.
 - **Tareas enlazadas por symlink.** Si el fichero de tarea es un symlink, la
   lectura lo sigue y la escritura atómica se hace sobre el destino real
@@ -239,7 +243,9 @@ con representación de documento preservadora y mutación mínima:
   desconocida, anclas/aliases preservados, CRLF, Markdown fuera del cambio y
   árbol completo idéntico del candidato en rechazos está en
   `compat/evidence/hdb-5/roundtrip.json`; la política de symlinks se verifica
-  en el escenario `par03-symlink-task`.
+  en el escenario `par03-symlink-task`; la ejecución de los tests del workspace
+  en la revisión revisada queda atribuida en
+  `compat/evidence/hdb-5/workspace-tests.json` y su log.
 
 Límites de este corte: checklists interactivos, comentarios y lotes avanzados
 pertenecen a PAR-04/HDB-6; la reclamación stale de locks en Rust y la
@@ -277,6 +283,7 @@ cargo test --offline -p hodei-boards-core compat
 cargo test --offline -p hodei-boards --test task_mutations
 python3 compat/runner/check_lock_interop.py
 python3 compat/runner/check_par03_roundtrip.py --candidate-bin <bin>
+python3 compat/runner/check_workspace_tests.py
 ```
 
 Los escenarios PAR-03 se ejecutan con el mismo runner; el escenario

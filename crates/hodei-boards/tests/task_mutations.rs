@@ -893,3 +893,26 @@ fn symlink_title_rename_failure_restores_link() {
     fs::set_permissions(&storage, restore).expect("restore storage dir");
     let _ = fs::remove_dir_all(project);
 }
+
+#[test]
+fn block_sequence_merge_supplying_owned_key_is_rejected() {
+    let project = unique_project("merge-block-seq");
+    let content = TASK_BASE
+        .replace("title: Original\n", "")
+        .replace(
+            "dependencies: []",
+            "dependencies: []\nbase: &base {title: MergeTitle}\ndefaults: &defaults {<<: *base}\n<<:\n  - *defaults",
+        );
+    let path = write_task(&project, "task-1 - Original.md", &content);
+    let before = fs::read(&path).expect("read block sequence merge task");
+    let output = run(&project, &["task", "edit", "1", "--status", "In Progress"]);
+    assert_eq!(output.status.code(), Some(1));
+    let error = stderr(&output);
+    assert!(
+        error.contains("Cannot save TASK-1: a preserved YAML merge supplies \"title\""),
+        "{error}"
+    );
+    assert_eq!(fs::read(&path).expect("unchanged"), before);
+    assert!(!project.join("backlog/.locks").exists());
+    let _ = fs::remove_dir_all(project);
+}

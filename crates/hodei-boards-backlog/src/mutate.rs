@@ -1182,6 +1182,39 @@ fn aliases_in_merge_value(value: &str) -> Vec<String> {
     out
 }
 
+fn merge_aliases_in_lines(
+    lines: &[&str],
+    line_index: usize,
+    indent: usize,
+    head_value: &str,
+) -> Vec<String> {
+    let mut out = aliases_in_merge_value(head_value);
+    let mut cursor = line_index + 1;
+    while cursor < lines.len() {
+        let candidate = lines[cursor].trim_end_matches('\r');
+        let trimmed = candidate.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            cursor += 1;
+            continue;
+        }
+        let candidate_indent = candidate.len() - candidate.trim_start().len();
+        if candidate_indent <= indent {
+            break;
+        }
+        let content = candidate.trim_start();
+        let Some(item) = content.strip_prefix('-') else {
+            break;
+        };
+        for name in aliases_in_merge_value(item) {
+            if !out.iter().any(|existing| existing == &name) {
+                out.push(name);
+            }
+        }
+        cursor += 1;
+    }
+    out
+}
+
 fn resolved_merge_keys(preserved: &YamlRefs, alias: &str) -> BTreeSet<String> {
     let mut keys = BTreeSet::new();
     let mut seen = BTreeSet::new();
@@ -1336,18 +1369,12 @@ fn collect_yaml_refs(text: &str) -> YamlRefs {
     for (line_index, raw_line) in lines.iter().enumerate() {
         let line = raw_line.trim_end_matches('\r');
         let trimmed = line.trim();
-        if trimmed.starts_with("<<:") {
+        if trimmed.starts_with("<<:") && !line.starts_with(' ') && !line.starts_with('\t') {
             let rest = trimmed.trim_start_matches("<<:").trim();
             let value = rest.split('#').next().unwrap_or("").trim();
-            for token in value.split(|ch: char| {
-                !(ch.is_ascii_alphanumeric() || ch == '_' || ch == '-' || ch == '*')
-            }) {
-                if let Some(name) = token.strip_prefix('*') {
-                    if !name.is_empty() {
-                        if !line.starts_with(' ') && !line.starts_with('\t') {
-                            refs.top_level_merge_aliases.push(name.to_string());
-                        }
-                    }
+            for name in merge_aliases_in_lines(&lines, line_index, 0, value) {
+                if !refs.top_level_merge_aliases.contains(&name) {
+                    refs.top_level_merge_aliases.push(name);
                 }
             }
         }
@@ -1383,7 +1410,9 @@ fn collect_yaml_refs(text: &str) -> YamlRefs {
                         }
                     }
                 } else {
-                    for following in lines.iter().skip(line_index + 1) {
+                    for (following_index, following) in
+                        lines.iter().enumerate().skip(line_index + 1)
+                    {
                         let candidate = following.trim_end_matches('\r');
                         if candidate.trim().is_empty() || candidate.trim().starts_with('#') {
                             continue;
@@ -1399,7 +1428,12 @@ fn collect_yaml_refs(text: &str) -> YamlRefs {
                         if let Some((key, value)) = content.split_once(':') {
                             let key = decode_yaml_key(key.trim());
                             if key == "<<" {
-                                let targets = aliases_in_merge_value(value);
+                                let targets = merge_aliases_in_lines(
+                                    &lines,
+                                    following_index,
+                                    following_indent,
+                                    value.trim(),
+                                );
                                 if !targets.is_empty() {
                                     refs.anchor_merge_aliases
                                         .entry(name.clone())
@@ -2305,7 +2339,11 @@ fn temporary_path(target: &Path) -> PathBuf {
     parent.join(format!(".{name}.{}.{stamp}.tmp", std::process::id()))
 }
 
-fn write_existing_file_atomically(real_path: &Path, content: &str) -> Result<(), MutationError> {
+fn write_existing_file_atomically(
+    real_path: &Path,
+    content: &str,
+    verify: &dyn Fn() -> Result<(), MutationError>,
+) -> Result<(), MutationError> {
     let temp = temporary_path(real_path);
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
@@ -2321,6 +2359,10 @@ fn write_existing_file_atomically(real_path: &Path, content: &str) -> Result<(),
     if let Ok(metadata) = fs::metadata(real_path) {
         let _ = fs::set_permissions(&temp, metadata.permissions());
     }
+    if let Err(error) = verify() {
+        let _ = fs::remove_file(&temp);
+        return Err(error);
+    }
     if let Err(error) = fs::rename(&temp, real_path) {
         let _ = fs::remove_file(&temp);
         return Err(io_error(real_path, error));
@@ -2332,6 +2374,7 @@ fn write_document_atomically(
     old_path: &Path,
     target_path: &Path,
     content: &str,
+    verify: &dyn Fn() -> Result<(), MutationError>,
 ) -> Result<(), MutationError> {
     let old_is_symlink = fs::symlink_metadata(old_path)
         .map(|meta| meta.file_type().is_symlink())
@@ -2346,49 +2389,37 @@ fn write_document_atomically(
                     target_path.display()
                 )));
             }
+            if let Err(error) = verify() {
+                return Err(error);
+            }
             if let Err(error) = fs::rename(old_path, target_path) {
                 return Err(io_error(target_path, error));
             }
         }
-        let result = write_existing_file_atomically(&real_target, content);
+        let result = write_existing_file_atomically(&real_target, content, verify);
         if result.is_err() && renamed_link {
             let _ = fs::rename(target_path, old_path);
         }
         return result;
     }
     if old_path == target_path {
-        return write_existing_file_atomically(old_path, content);
+        return write_existing_file_atomically(old_path, content, verify);
     }
-    let temp = temporary_path(target_path);
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
-    let mut file = options
-        .open(&temp)
-        .map_err(|error| io_error(&temp, error))?;
-    if let Err(error) = file.write_all(content.as_bytes()) {
-        drop(file);
-        let _ = fs::remove_file(&temp);
-        return Err(io_error(&temp, error));
-    }
-    drop(file);
-    if let Ok(metadata) = fs::metadata(old_path) {
-        let _ = fs::set_permissions(&temp, metadata.permissions());
-    }
-    if target_path.exists() {
-        let _ = fs::remove_file(&temp);
+    if target_path.exists() || fs::symlink_metadata(target_path).is_ok() {
         return Err(MutationError::Validation(format!(
             "Cannot write {}: another file already exists at that path and was left unchanged. Move or rename the existing file, then try again.",
             target_path.display()
         )));
     }
+    if let Err(error) = verify() {
+        return Err(error);
+    }
     if let Err(error) = fs::rename(old_path, target_path) {
-        let _ = fs::remove_file(&temp);
         return Err(io_error(target_path, error));
     }
-    if let Err(error) = fs::rename(&temp, target_path) {
+    if let Err(error) = write_existing_file_atomically(target_path, content, verify) {
         let _ = fs::rename(target_path, old_path);
-        let _ = fs::remove_file(&temp);
-        return Err(io_error(target_path, error));
+        return Err(error);
     }
     Ok(())
 }
@@ -3129,8 +3160,22 @@ pub fn edit_task(
     let document = build_document(&task, &body, &unknown, eol, split.bom);
     let target_path =
         resolve_target_path(&loaded_path, &task, original_body_task.title != task.title)?;
-    guard.ensure_owned()?;
-    write_document_atomically(&loaded_path, &target_path, &document)?;
+    let expected_revision = revision.clone();
+    let verify = || -> Result<(), MutationError> {
+        guard.ensure_owned()?;
+        let current_path = if loaded_path.exists() {
+            &loaded_path
+        } else {
+            &target_path
+        };
+        let current_bytes =
+            fs::read(current_path).map_err(|error| io_error(current_path, error))?;
+        if sha256_hex(&current_bytes) != expected_revision {
+            return Err(MutationError::TaskChanged { id: log_id.clone() });
+        }
+        Ok(())
+    };
+    write_document_atomically(&loaded_path, &target_path, &document, &verify)?;
     let mut saved = parse_task(&document, Some(&target_path))?;
     saved.file_path = Some(target_path.clone());
     Ok(MutatedTask {

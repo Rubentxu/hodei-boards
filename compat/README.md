@@ -162,13 +162,19 @@ El inventario versionado está en `compat/parity/`:
   dentro para no romper su `rmdir`): el heartbeat verifica que el mtime sigue
   siendo el propio y tiene menos de la mitad del intervalo stale antes de
   refrescar, un guard no borra ni refresca un lock ajeno o vencido y la
-  mutación falla cerrada antes de escribir si la propiedad se perdió. La
-  ventana entre comprobar y liberar es la misma que admite proper-lockfile y
+  mutación falla cerrada antes de escribir si la propiedad se perdió; antes de
+  cada `rename` se re-verifica la propiedad y que los bytes del fichero sigan
+  siendo los releídos bajo lock (si no, `TaskChanged`). La ventana residual
+  entre comprobar y liberar/escribir es la misma que admite proper-lockfile y
   queda acotada por el margen de frescura. Limitaciones explícitas registradas en el recibo: no se declara
   coexistencia simultánea de dos escritores; Rust no reclama locks obsoletos
   de un proceso caído (el oráculo sí aplica recuperación stale sobre el
   directorio vacío); la contención cruzada del lock de creación (timeout de
   30s) no se ejecuta por coste.
+- **Evidencia de tests atribuible (DoD1).** `compat/runner/check_workspace_tests.py`
+  ejecuta `cargo test --offline --workspace` sobre el árbol revisado y guarda
+  `compat/evidence/hdb-5/workspace-tests.json` con `workspace.head`, `dirty`,
+  suma de tests y resultado, más el log crudo en `workspace-tests.log`.
 - **Roundtrip y casos bridge (AC7).** `compat/pilot/par03-bridge-cases.json`
   registra los casos de parseo/serialización aptos para bridge, la comparación
   de mensajes (ancla/merge, ambigüedad, no encontrado) y los huecos declarados
