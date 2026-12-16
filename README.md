@@ -201,9 +201,11 @@ con representación de documento preservadora y mutación mínima:
   la ventana entre comprobar y escribir no es atómica: un proceso suspendido
   tras comprobar puede ser superado por la recuperación stale del oráculo, y
   esa limitación se conserva explícita en vez de declarar garantía total.
-  Varios procesos de creación obtienen IDs únicos; varias ediciones
-  concurrentes del mismo fichero nunca pierden silenciosamente una
-  actualización confirmada.
+  Varios procesos de creación obtienen IDs únicos; en las ediciones
+  concurrentes observadas, la contención, la revisión SHA-256 y la
+  re-verificación previa al rename hacen fallar la edición perdedora en vez de
+  perder una actualización confirmada, pero la ventana TOCTOU residual descrita
+  arriba impide declarar garantía absoluta con el protocolo actual.
 - **Tareas enlazadas por symlink.** Si el fichero de tarea es un symlink, la
   lectura lo sigue y la escritura atómica se hace sobre el destino real
   conservando el enlace (también al renombrar por cambio de título: se mueve

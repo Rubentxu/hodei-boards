@@ -1182,6 +1182,36 @@ fn aliases_in_merge_value(value: &str) -> Vec<String> {
     out
 }
 
+fn flow_collection_delta(text: &str) -> i32 {
+    let cleaned = strip_yaml_comment(text);
+    let mut delta = 0i32;
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    for ch in cleaned.chars() {
+        if let Some(active) = quote {
+            if active == '"' && escaped {
+                escaped = false;
+                continue;
+            }
+            if active == '"' && ch == '\\' {
+                escaped = true;
+                continue;
+            }
+            if ch == active {
+                quote = None;
+            }
+            continue;
+        }
+        match ch {
+            '\'' | '"' => quote = Some(ch),
+            '[' | '{' => delta += 1,
+            ']' | '}' => delta -= 1,
+            _ => {}
+        }
+    }
+    delta
+}
+
 fn merge_aliases_in_lines(
     lines: &[&str],
     line_index: usize,
@@ -1190,6 +1220,18 @@ fn merge_aliases_in_lines(
 ) -> Vec<String> {
     let mut out = aliases_in_merge_value(head_value);
     let mut cursor = line_index + 1;
+    let mut flow_depth = flow_collection_delta(head_value);
+    while flow_depth > 0 && cursor < lines.len() {
+        let candidate = lines[cursor].trim_end_matches('\r');
+        let cleaned = strip_yaml_comment(candidate);
+        for name in aliases_in_merge_value(cleaned) {
+            if !out.iter().any(|existing| existing == &name) {
+                out.push(name);
+            }
+        }
+        flow_depth += flow_collection_delta(cleaned);
+        cursor += 1;
+    }
     while cursor < lines.len() {
         let candidate = lines[cursor].trim_end_matches('\r');
         let trimmed = candidate.trim();
