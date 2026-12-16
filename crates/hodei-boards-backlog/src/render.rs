@@ -9,8 +9,35 @@ use serde::Serialize;
 use crate::config::BacklogConfig;
 use crate::task::{
     canonical_task_id, compare_task_ids, is_terminal_status, section_tasks, sort_tasks,
-    task_readiness, ChecklistItem, Task,
+    task_ids_equal, task_readiness, ChecklistItem, Task,
 };
+
+pub(crate) fn default_task_prefix(config: &BacklogConfig) -> &str {
+    config
+        .task_prefix
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or("task")
+}
+
+pub(crate) fn direct_subtask_tasks<'a>(
+    task: &Task,
+    all_tasks: &'a [Task],
+    prefix: &str,
+) -> Vec<&'a Task> {
+    let mut subtasks: Vec<&Task> = all_tasks
+        .iter()
+        .filter(|candidate| {
+            candidate
+                .parent_task_id
+                .as_deref()
+                .is_some_and(|parent| task_ids_equal(parent, &task.id, prefix))
+        })
+        .collect();
+    subtasks.sort_by(|left, right| compare_task_ids(&left.id, &right.id));
+    subtasks
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -847,12 +874,11 @@ fn details_of(
             missing_dependencies: readiness_value.missing_dependencies,
         },
         documentation: task.documentation.clone(),
-        subtasks: task
-            .subtasks
-            .iter()
-            .map(|id| SubtaskJson {
-                id: id.clone(),
-                title: String::new(),
+        subtasks: direct_subtask_tasks(task, all_tasks, default_task_prefix(config))
+            .into_iter()
+            .map(|subtask| SubtaskJson {
+                id: subtask.id.clone(),
+                title: subtask.title.clone(),
             })
             .collect(),
         acceptance_criteria: checklist_json(&task.acceptance_criteria_items),
@@ -1160,6 +1186,7 @@ pub fn render_task_view_plain(
     all_tasks: &[Task],
     config: &BacklogConfig,
     project_root: &Path,
+    include_relations: bool,
 ) -> String {
     let mut lines: Vec<String> = Vec::new();
     if let Some(path) = &task.file_path {
@@ -1238,10 +1265,34 @@ pub fn render_task_view_plain(
     if let Some(milestone) = &task.milestone {
         lines.push(format!("Milestone: {milestone}"));
     }
+    let prefix = default_task_prefix(config);
     if let Some(parent) = &task.parent_task_id {
-        lines.push(format!("Parent: {parent}"));
+        let parent_title = if include_relations {
+            all_tasks
+                .iter()
+                .find(|candidate| task_ids_equal(&candidate.id, parent, prefix))
+                .map(|candidate| candidate.title.as_str())
+        } else {
+            None
+        };
+        match parent_title {
+            Some(title) if !title.is_empty() => {
+                lines.push(format!("Parent: {parent} - {title}"));
+            }
+            _ => lines.push(format!("Parent: {parent}")),
+        }
     }
-    if !task.subtasks.is_empty() {
+    let subtasks = if include_relations {
+        direct_subtask_tasks(task, all_tasks, prefix)
+    } else {
+        Vec::new()
+    };
+    if !subtasks.is_empty() {
+        lines.push(format!("Subtasks ({}):", subtasks.len()));
+        for subtask in subtasks {
+            lines.push(format!("- {} - {}", subtask.id, subtask.title));
+        }
+    } else if !task.subtasks.is_empty() {
         lines.push(format!("Subtasks: {}", task.subtasks.len()));
     }
     if !task.references.is_empty() {

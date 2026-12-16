@@ -13,15 +13,17 @@ continuar desde el último hecho confirmado.
 
 ## Estado
 
-**Bootstrap + HST-01 + corte local PAR-02 (2026-12-16).** El workspace Cargo
-compila y el binario responde `--help`/`--version` con su identidad de build.
-Se añaden la frontera alojada de identidad verificada y registro de tenants,
-proyectos y fuentes (HST-01) y la superficie local no interactiva de `init`,
-`config` y lectura de tareas `task list`/`task view` en texto y JSON
-(PAR-02). No hay todavía escrituras de tarea ni protocolos completos de
-API/MCP/TUI (pertenecen a PAR-03, PAR-12, PAR-13 y siguientes): el programa
-de trabajo es el backlog `HDB-*`. No afirmes compatibilidad por la sola
-presencia de los crates.
+**Bootstrap + HST-01 + cortes locales PAR-02 y PAR-03 (2026-12-16).** El
+workspace Cargo compila y el binario responde `--help`/`--version` con su
+identidad de build. Se añaden la frontera alojada de identidad verificada y
+registro de tenants, proyectos y fuentes (HST-01), la superficie local no
+interactiva de `init`, `config` y lectura de tareas `task list`/`task view`
+en texto y JSON (PAR-02), y la escritura preservadora `task create`/`task edit`
+con locks interproceso, resolución fail-closed de IDs y revisión SHA-256
+opcional (PAR-03). No hay todavía protocolos completos de API/MCP/TUI ni el
+resto de superficies de edición (pertenecen a PAR-04, PAR-12, PAR-13 y
+siguientes): el programa de trabajo es el backlog `HDB-*`. No afirmes
+compatibilidad por la sola presencia de los crates.
 
 ## Identidad de build
 
@@ -132,18 +134,88 @@ interactiva, compatible con el oráculo fijado de Backlog.md:
   leen con salida idéntica en texto y JSON (verificado sobre una copia
   temporal, sin datos privados como fixtures).
 
-Límites de este corte: no hay escrituras de tareas, checklists ni notas
-(PAR-03/HDB-5); el asistente interactivo de `config` sin subcomando y la vista
-en vivo `task list --watch` quedan fuera de la superficie no interactiva
-(PAR-08/HDB-13); el diagnóstico de IDs duplicados pertenece a PAR-19/HDB-14.
-Los escenarios reproducibles viven en `compat/scenarios/par02-*.json` y los
-tests en `crates/hodei-boards/tests/local_project.rs`.
+Límites de este corte: no había escrituras de tareas, checklists ni notas (la
+creación y edición preservadora se añaden en PAR-03/HDB-5); el asistente
+interactivo de `config` sin subcomando y la vista en vivo `task list --watch`
+quedan fuera de la superficie no interactiva (PAR-08/HDB-13); el diagnóstico
+de IDs duplicados pertenece a PAR-19/HDB-14. Los escenarios reproducibles
+viven en `compat/scenarios/par02-*.json` y los tests en
+`crates/hodei-boards/tests/local_project.rs`.
 
 El ejemplo de despliegue de este corte vive en
 [`deploy/example/`](deploy/example/README.md): fija las versiones publicadas
 observadas (`hodei-hrn` 0.2.1, `hodei-authz` 0.1.2, `hodei-authz-axum`
 0.2.1), usa una política Cedar con las acciones implementadas sin inventar
 claims o roles y declara almacenamiento propio de Boards.
+
+## Corte local PAR-03 (2026-12-16)
+
+El binario incorpora `task create` y `task edit` sobre el oráculo fijado,
+con representación de documento preservadora y mutación mínima:
+
+- **Creación y edición preservadoras.** `task create` admite los metadatos
+  upstream (estado, prioridad, tipo, proyecto, fechas, labels, milestone,
+  dependencias, referencias, documentación, ficheros modificados, ordinal,
+  padre, AC/DoD y secciones de plan/notas/resumen). `task edit` modifica solo
+  los campos y secciones solicitados: la metadata desconocida del frontmatter
+  se conserva como fuente cruda, los comentarios y el estilo de flujo se
+  mantienen, las secciones ajenas del cuerpo conservan sus bytes y los finales
+  de línea del fichero se preservan. Una edición no-op no reescribe el fichero.
+- **Anclas/aliases/merges YAML fail-closed.** Antes de escribir se rechazan
+  las referencias YAML preservadas que se romperían o que prevendrían aplicar
+  el cambio solicitado, con el mensaje del contrato y el árbol intacto. La
+  metadata con anclas/aliases externos que no interfiere se conserva y el
+  oráculo la lee igual (escenarios `par03-create-edit-preserve` y
+  `par03-anchor-merge-rejection`).
+- **Identidad de tareas.** La resolución por prefijo, ceros a la izquierda,
+  rutas numéricas y subtareas con puntos coincide con el oráculo; una
+  identidad ambigua falla cerrada sin elegir un fichero por orden y sugiere
+  `backlog doctor`. `task view` usa la misma resolución estricta.
+- **Locks interproceso.** El lock de creación usa la convención del oráculo
+  (`<git-common-dir>/backlog.md/locks/create` o `backlog/.locks/create`) y el
+  lock por tarea `backlog/.locks/task-<id>` se adquiere con `mkdir` atómico y
+  falla rápido en contención con el mensaje del contrato. Varios procesos de
+  creación obtienen IDs únicos; varias ediciones concurrentes del mismo
+  fichero nunca pierden silenciosamente una actualización confirmada.
+- **Revisión SHA-256.** `task edit --expected-revision <sha256>` es una
+  extensión Hodei: compara el SHA-256 de los bytes releídos bajo lock y
+  rechaza la edición obsoleta aunque el cambio externo esté en metadata
+  desconocida. El CLI original no expone esta opción; el núcleo upstream sí
+  conserva la comprobación de revisión interna.
+- **Interoperabilidad de locks (caracterizada).** Un caso cruzado real
+  demuestra exclusión mutua en ambas direcciones: un lock de
+  `proper-lockfile` del oráculo bloquea a Rust y un lock Rust bloquea al
+  oráculo, con el mensaje de contención esperado. Evidencia:
+  `compat/evidence/hdb-5/lock-interop.json`. Limitaciones explícitas: no se
+  declara coexistencia simultánea de dos escritores; el lock Rust no mantiene
+  heartbeat y si se retiene más de `stale=10s` puede ser reclamado como stale;
+  la contención cruzada del lock de creación (timeout de 30s) no se ejecuta
+  como caso cruzado. Queda pendiente de resolución para la paridad completa.
+- **CRLF y divergencia de integridad observada.** El candidato conserva
+  CRLF y bytes ajenos exactos; el oráculo mezcla finales de línea de campos
+  propios con el contenido y elimina una línea en blanco. Ambos programas leen
+  el resultado del otro con los mismos campos/IDs (escenario
+  `par03-crlf-semantic`, `PASS`), pero el comparador ordinario de texto no ve
+  la diferencia de bytes: `par03-raw-observer-divergence` falla solo en el
+  observador `raw_files` y deja constancia en
+  `compat/evidence/hdb-5/raw-observer-divergence.json`.
+- **Roundtrip y casos bridge (rust-anything).** Los casos aptos para bridge
+  están registrados en `compat/pilot/par03-bridge-cases.json` con inputs
+  representativos, comparación de mensajes y huecos declarados (revisión CLI,
+  heartbeat de locks, resolución de lectura de anchors/merge que sobrescriben
+  campos propios y valores YAML no representables en JSON normalizado). El
+  roundtrip cruzado de metadata desconocida, anclas/aliases preservados, CRLF
+  y Markdown fuera del cambio está en
+  `compat/evidence/hdb-5/roundtrip.json`.
+
+Límites de este corte: checklists interactivos, comentarios y lotes avanzados
+pertenecen a PAR-04/HDB-6; la edición concurrente de larga duración con
+heartbeat y el lock de creación cruzado quedan como pendientes explícitos de
+la paridad comprometida; el asistente interactivo de `config`, la TUI y las
+superficies API/MCP pertenecen a tareas posteriores. Tests:
+`crates/hodei-boards/tests/task_mutations.rs` y
+`crates/hodei-boards/tests/lock_interop.rs` (activado por variables de
+entorno para el laboratorio). Escenarios: `compat/scenarios/par03-*.json`.
 
 ## Herramienta de porting (rust-anything)
 
@@ -169,7 +241,15 @@ superficies, normalizaciones revisadas y límites honestos está en
 python3 compat/runner/run_compat.py oracle-selfcheck
 python3 compat/runner/run_compat.py self-test
 cargo test --offline -p hodei-boards-core compat
+cargo test --offline -p hodei-boards --test task_mutations
+python3 compat/runner/check_lock_interop.py
+python3 compat/runner/check_par03_roundtrip.py --candidate-bin <bin>
 ```
+
+Los escenarios PAR-03 se ejecutan con el mismo runner; el escenario
+`par03-raw-observer-divergence` produce un `FAIL` intencional únicamente en
+el canal `raw_files`, que demuestra la divergencia de integridad que el
+comparador de texto ordinario no observa.
 
 `pipeline.kts` ejecuta esa validación local desde PipelineK con los fixtures
 versionados en `compat/fixtures/`, sin GitHub Actions ni descargas implícitas.

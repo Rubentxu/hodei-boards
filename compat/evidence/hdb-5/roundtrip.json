@@ -1,0 +1,704 @@
+{
+  "schema": "hodei-boards/par03-roundtrip@1",
+  "generated_at": "2026-12-16T22:14:25Z",
+  "oracle": {
+    "commit": "236629be15381f6c3694026854d6e53441b2280c",
+    "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+    "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
+    "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
+  },
+  "candidate": {
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
+    "sha256": "af219e256b1ed9baf05c2dba486e992d62ab92108a891a106cdbb1a2ad3fca2f"
+  },
+  "bridge_cases": "compat/pilot/par03-bridge-cases.json",
+  "cases": {
+    "unknown_metadata": {
+      "programs": {
+        "oracle": {
+          "edit": {
+            "exit_code": 0,
+            "stdout": "Updated task TASK-1\n",
+            "stderr": ""
+          },
+          "unknown_block_preserved": true,
+          "extra_notes_preserved": true,
+          "views": {
+            "plain": {
+              "oracle": {
+                "exit_code": 0,
+                "stdout": "File: <WORKDIR>/backlog/tasks/task-1 - Original.md\n\nTask TASK-1 - Original\n==================================================\n\nStatus: ◒ In Progress\nAssignee: @alex\nCreated: <TIMESTAMP> (UTC)\nUpdated: <TIMESTAMP> (UTC)\n\nDescription:\n--------------------------------------------------\nOriginal body\n\nAcceptance Criteria:\n--------------------------------------------------\nNo acceptance criteria defined\n\nDefinition of Done:\n--------------------------------------------------\nNo Definition of Done items defined\n\n",
+                "stderr": ""
+              },
+              "candidate": {
+                "exit_code": 0,
+                "stdout": "File: <WORKDIR>/backlog/tasks/task-1 - Original.md\n\nTask TASK-1 - Original\n==================================================\n\nStatus: ◒ In Progress\nAssignee: @alex\nCreated: <TIMESTAMP> (UTC)\nUpdated: <TIMESTAMP> (UTC)\n\nDescription:\n--------------------------------------------------\nOriginal body\n\nAcceptance Criteria:\n--------------------------------------------------\nNo acceptance criteria defined\n\nDefinition of Done:\n--------------------------------------------------\nNo Definition of Done items defined\n\n",
+                "stderr": ""
+              },
+              "equal": true
+            },
+            "json": {
+              "oracle": {
+                "exit_code": 0,
+                "stdout": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"task-view\",\n  \"task\": {\n    \"id\": \"TASK-1\",\n    \"title\": \"Original\",\n    \"status\": \"In Progress\",\n    \"archived\": false,\n    \"type\": null,\n    \"priority\": null,\n    \"project\": null,\n    \"assignees\": [\n      \"@alex\"\n    ],\n    \"reporter\": null,\n    \"labels\": [],\n    \"milestone\": null,\n    \"parentTaskId\": null,\n    \"acceptanceCriteriaCompleted\": 0,\n    \"acceptanceCriteriaCount\": 0,\n    \"dependencies\": [],\n    \"references\": [],\n    \"modifiedFiles\": [],\n    \"ordinal\": null,\n    \"createdAt\": \"<TIMESTAMP>\",\n    \"updatedAt\": \"<TIMESTAMP>\",\n    \"dueDate\": null,\n    \"isReady\": false,\n    \"needsFeedback\": false,\n    \"path\": \"backlog/tasks/task-1 - Original.md\",\n    \"description\": \"Original body\",\n    \"dependencyGraph\": {\n      \"root\": \"TASK-1\",\n      \"nodes\": [\n        {\n          \"id\": \"TASK-1\",\n          \"title\": \"Original\",\n          \"status\": \"In Progress\",\n          \"state\": \"resolved\",\n          \"completed\": false,\n          \"dependencyDepth\": 0,\n          \"dependentDepth\": 0\n        }\n      ],\n      \"edges\": []\n    },\n    \"readiness\": {\n      \"isReady\": false,\n      \"isBlocked\": false,\n      \"blockingDependencies\": [],\n      \"missingDependencies\": []\n    },\n    \"documentation\": [],\n    \"subtasks\": [],\n    \"acceptanceCriteria\": [],\n    \"definitionOfDone\": [],\n    \"implementationPlan\": null,\n    \"implementationNotes\": null,\n    \"comments\": [],\n    \"questions\": [],\n    \"finalSummary\": null\n  }\n}\n",
+                "stderr": ""
+              },
+              "candidate": {
+                "exit_code": 0,
+                "stdout": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"task-view\",\n  \"task\": {\n    \"id\": \"TASK-1\",\n    \"title\": \"Original\",\n    \"status\": \"In Progress\",\n    \"archived\": false,\n    \"type\": null,\n    \"priority\": null,\n    \"project\": null,\n    \"assignees\": [\n      \"@alex\"\n    ],\n    \"reporter\": null,\n    \"labels\": [],\n    \"milestone\": null,\n    \"parentTaskId\": null,\n    \"acceptanceCriteriaCompleted\": 0,\n    \"acceptanceCriteriaCount\": 0,\n    \"dependencies\": [],\n    \"references\": [],\n    \"modifiedFiles\": [],\n    \"ordinal\": null,\n    \"createdAt\": \"<TIMESTAMP>\",\n    \"updatedAt\": \"<TIMESTAMP>\",\n    \"dueDate\": null,\n    \"isReady\": false,\n    \"needsFeedback\": false,\n    \"path\": \"backlog/tasks/task-1 - Original.md\",\n    \"description\": \"Original body\",\n    \"dependencyGraph\": {\n      \"root\": \"TASK-1\",\n      \"nodes\": [\n        {\n          \"id\": \"TASK-1\",\n          \"title\": \"Original\",\n          \"status\": \"In Progress\",\n          \"state\": \"resolved\",\n          \"completed\": false,\n          \"dependencyDepth\": 0,\n          \"dependentDepth\": 0\n        }\n      ],\n      \"edges\": []\n    },\n    \"readiness\": {\n      \"isReady\": false,\n      \"isBlocked\": false,\n      \"blockingDependencies\": [],\n      \"missingDependencies\": []\n    },\n    \"documentation\": [],\n    \"subtasks\": [],\n    \"acceptanceCriteria\": [],\n    \"definitionOfDone\": [],\n    \"implementationPlan\": null,\n    \"implementationNotes\": null,\n    \"comments\": [],\n    \"questions\": [],\n    \"finalSummary\": null\n  }\n}\n",
+                "stderr": ""
+              },
+              "equal": true
+            }
+          },
+          "views_equal": true,
+          "file_sha256": "0566cc3e8a1b8212328220c73ce871cc9c6bbf58440ac73d9f8537c0e85a5f88"
+        },
+        "candidate": {
+          "edit": {
+            "exit_code": 0,
+            "stdout": "Updated task TASK-1\n",
+            "stderr": ""
+          },
+          "unknown_block_preserved": true,
+          "extra_notes_preserved": true,
+          "views": {
+            "plain": {
+              "oracle": {
+                "exit_code": 0,
+                "stdout": "File: <WORKDIR>/backlog/tasks/task-1 - Original.md\n\nTask TASK-1 - Original\n==================================================\n\nStatus: ◒ In Progress\nAssignee: @alex\nCreated: <TIMESTAMP> (UTC)\nUpdated: <TIMESTAMP> (UTC)\n\nDescription:\n--------------------------------------------------\nOriginal body\n\nAcceptance Criteria:\n--------------------------------------------------\nNo acceptance criteria defined\n\nDefinition of Done:\n--------------------------------------------------\nNo Definition of Done items defined\n\n",
+                "stderr": ""
+              },
+              "candidate": {
+                "exit_code": 0,
+                "stdout": "File: <WORKDIR>/backlog/tasks/task-1 - Original.md\n\nTask TASK-1 - Original\n==================================================\n\nStatus: ◒ In Progress\nAssignee: @alex\nCreated: <TIMESTAMP> (UTC)\nUpdated: <TIMESTAMP> (UTC)\n\nDescription:\n--------------------------------------------------\nOriginal body\n\nAcceptance Criteria:\n--------------------------------------------------\nNo acceptance criteria defined\n\nDefinition of Done:\n--------------------------------------------------\nNo Definition of Done items defined\n\n",
+                "stderr": ""
+              },
+              "equal": true
+            },
+            "json": {
+              "oracle": {
+                "exit_code": 0,
+                "stdout": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"task-view\",\n  \"task\": {\n    \"id\": \"TASK-1\",\n    \"title\": \"Original\",\n    \"status\": \"In Progress\",\n    \"archived\": false,\n    \"type\": null,\n    \"priority\": null,\n    \"project\": null,\n    \"assignees\": [\n      \"@alex\"\n    ],\n    \"reporter\": null,\n    \"labels\": [],\n    \"milestone\": null,\n    \"parentTaskId\": null,\n    \"acceptanceCriteriaCompleted\": 0,\n    \"acceptanceCriteriaCount\": 0,\n    \"dependencies\": [],\n    \"references\": [],\n    \"modifiedFiles\": [],\n    \"ordinal\": null,\n    \"createdAt\": \"<TIMESTAMP>\",\n    \"updatedAt\": \"<TIMESTAMP>\",\n    \"dueDate\": null,\n    \"isReady\": false,\n    \"needsFeedback\": false,\n    \"path\": \"backlog/tasks/task-1 - Original.md\",\n    \"description\": \"Original body\",\n    \"dependencyGraph\": {\n      \"root\": \"TASK-1\",\n      \"nodes\": [\n        {\n          \"id\": \"TASK-1\",\n          \"title\": \"Original\",\n          \"status\": \"In Progress\",\n          \"state\": \"resolved\",\n          \"completed\": false,\n          \"dependencyDepth\": 0,\n          \"dependentDepth\": 0\n        }\n      ],\n      \"edges\": []\n    },\n    \"readiness\": {\n      \"isReady\": false,\n      \"isBlocked\": false,\n      \"blockingDependencies\": [],\n      \"missingDependencies\": []\n    },\n    \"documentation\": [],\n    \"subtasks\": [],\n    \"acceptanceCriteria\": [],\n    \"definitionOfDone\": [],\n    \"implementationPlan\": null,\n    \"implementationNotes\": null,\n    \"comments\": [],\n    \"questions\": [],\n    \"finalSummary\": null\n  }\n}\n",
+                "stderr": ""
+              },
+              "candidate": {
+                "exit_code": 0,
+                "stdout": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"task-view\",\n  \"task\": {\n    \"id\": \"TASK-1\",\n    \"title\": \"Original\",\n    \"status\": \"In Progress\",\n    \"archived\": false,\n    \"type\": null,\n    \"priority\": null,\n    \"project\": null,\n    \"assignees\": [\n      \"@alex\"\n    ],\n    \"reporter\": null,\n    \"labels\": [],\n    \"milestone\": null,\n    \"parentTaskId\": null,\n    \"acceptanceCriteriaCompleted\": 0,\n    \"acceptanceCriteriaCount\": 0,\n    \"dependencies\": [],\n    \"references\": [],\n    \"modifiedFiles\": [],\n    \"ordinal\": null,\n    \"createdAt\": \"<TIMESTAMP>\",\n    \"updatedAt\": \"<TIMESTAMP>\",\n    \"dueDate\": null,\n    \"isReady\": false,\n    \"needsFeedback\": false,\n    \"path\": \"backlog/tasks/task-1 - Original.md\",\n    \"description\": \"Original body\",\n    \"dependencyGraph\": {\n      \"root\": \"TASK-1\",\n      \"nodes\": [\n        {\n          \"id\": \"TASK-1\",\n          \"title\": \"Original\",\n          \"status\": \"In Progress\",\n          \"state\": \"resolved\",\n          \"completed\": false,\n          \"dependencyDepth\": 0,\n          \"dependentDepth\": 0\n        }\n      ],\n      \"edges\": []\n    },\n    \"readiness\": {\n      \"isReady\": false,\n      \"isBlocked\": false,\n      \"blockingDependencies\": [],\n      \"missingDependencies\": []\n    },\n    \"documentation\": [],\n    \"subtasks\": [],\n    \"acceptanceCriteria\": [],\n    \"definitionOfDone\": [],\n    \"implementationPlan\": null,\n    \"implementationNotes\": null,\n    \"comments\": [],\n    \"questions\": [],\n    \"finalSummary\": null\n  }\n}\n",
+                "stderr": ""
+              },
+              "equal": true
+            }
+          },
+          "views_equal": true,
+          "file_sha256": "abc6bf9f9e0086faf310c5d63164f19037ce8dc868add02ff1ff613059a728e7"
+        }
+      },
+      "files_equal_after_timestamp_normalization": true
+    },
+    "markdown_outside_change": {
+      "programs": {
+        "oracle": {
+          "edit": {
+            "exit_code": 0,
+            "stdout": "Updated task TASK-1\n",
+            "stderr": ""
+          },
+          "extra_notes_preserved": true,
+          "description_updated": true,
+          "views": {
+            "plain": {
+              "oracle": {
+                "exit_code": 0,
+                "stdout": "File: <WORKDIR>/backlog/tasks/task-1 - Original.md\n\nTask TASK-1 - Original\n==================================================\n\nStatus: ○ To Do\nAssignee: @alex\nCreated: <TIMESTAMP> (UTC)\nUpdated: <TIMESTAMP> (UTC)\n\nDescription:\n--------------------------------------------------\nReplacement body.\n\nAcceptance Criteria:\n--------------------------------------------------\nNo acceptance criteria defined\n\nDefinition of Done:\n--------------------------------------------------\nNo Definition of Done items defined\n\n",
+                "stderr": ""
+              },
+              "candidate": {
+                "exit_code": 0,
+                "stdout": "File: <WORKDIR>/backlog/tasks/task-1 - Original.md\n\nTask TASK-1 - Original\n==================================================\n\nStatus: ○ To Do\nAssignee: @alex\nCreated: <TIMESTAMP> (UTC)\nUpdated: <TIMESTAMP> (UTC)\n\nDescription:\n--------------------------------------------------\nReplacement body.\n\nAcceptance Criteria:\n--------------------------------------------------\nNo acceptance criteria defined\n\nDefinition of Done:\n--------------------------------------------------\nNo Definition of Done items defined\n\n",
+                "stderr": ""
+              },
+              "equal": true
+            },
+            "json": {
+              "oracle": {
+                "exit_code": 0,
+                "stdout": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"task-view\",\n  \"task\": {\n    \"id\": \"TASK-1\",\n    \"title\": \"Original\",\n    \"status\": \"To Do\",\n    \"archived\": false,\n    \"type\": null,\n    \"priority\": null,\n    \"project\": null,\n    \"assignees\": [\n      \"@alex\"\n    ],\n    \"reporter\": null,\n    \"labels\": [],\n    \"milestone\": null,\n    \"parentTaskId\": null,\n    \"acceptanceCriteriaCompleted\": 0,\n    \"acceptanceCriteriaCount\": 0,\n    \"dependencies\": [],\n    \"references\": [],\n    \"modifiedFiles\": [],\n    \"ordinal\": null,\n    \"createdAt\": \"<TIMESTAMP>\",\n    \"updatedAt\": \"<TIMESTAMP>\",\n    \"dueDate\": null,\n    \"isReady\": true,\n    \"needsFeedback\": false,\n    \"path\": \"backlog/tasks/task-1 - Original.md\",\n    \"description\": \"Replacement body.\",\n    \"dependencyGraph\": {\n      \"root\": \"TASK-1\",\n      \"nodes\": [\n        {\n          \"id\": \"TASK-1\",\n          \"title\": \"Original\",\n          \"status\": \"To Do\",\n          \"state\": \"resolved\",\n          \"completed\": false,\n          \"dependencyDepth\": 0,\n          \"dependentDepth\": 0\n        }\n      ],\n      \"edges\": []\n    },\n    \"readiness\": {\n      \"isReady\": true,\n      \"isBlocked\": false,\n      \"blockingDependencies\": [],\n      \"missingDependencies\": []\n    },\n    \"documentation\": [],\n    \"subtasks\": [],\n    \"acceptanceCriteria\": [],\n    \"definitionOfDone\": [],\n    \"implementationPlan\": null,\n    \"implementationNotes\": null,\n    \"comments\": [],\n    \"questions\": [],\n    \"finalSummary\": null\n  }\n}\n",
+                "stderr": ""
+              },
+              "candidate": {
+                "exit_code": 0,
+                "stdout": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"task-view\",\n  \"task\": {\n    \"id\": \"TASK-1\",\n    \"title\": \"Original\",\n    \"status\": \"To Do\",\n    \"archived\": false,\n    \"type\": null,\n    \"priority\": null,\n    \"project\": null,\n    \"assignees\": [\n      \"@alex\"\n    ],\n    \"reporter\": null,\n    \"labels\": [],\n    \"milestone\": null,\n    \"parentTaskId\": null,\n    \"acceptanceCriteriaCompleted\": 0,\n    \"acceptanceCriteriaCount\": 0,\n    \"dependencies\": [],\n    \"references\": [],\n    \"modifiedFiles\": [],\n    \"ordinal\": null,\n    \"createdAt\": \"<TIMESTAMP>\",\n    \"updatedAt\": \"<TIMESTAMP>\",\n    \"dueDate\": null,\n    \"isReady\": true,\n    \"needsFeedback\": false,\n    \"path\": \"backlog/tasks/task-1 - Original.md\",\n    \"description\": \"Replacement body.\",\n    \"dependencyGraph\": {\n      \"root\": \"TASK-1\",\n      \"nodes\": [\n        {\n          \"id\": \"TASK-1\",\n          \"title\": \"Original\",\n          \"status\": \"To Do\",\n          \"state\": \"resolved\",\n          \"completed\": false,\n          \"dependencyDepth\": 0,\n          \"dependentDepth\": 0\n        }\n      ],\n      \"edges\": []\n    },\n    \"readiness\": {\n      \"isReady\": true,\n      \"isBlocked\": false,\n      \"blockingDependencies\": [],\n      \"missingDependencies\": []\n    },\n    \"documentation\": [],\n    \"subtasks\": [],\n    \"acceptanceCriteria\": [],\n    \"definitionOfDone\": [],\n    \"implementationPlan\": null,\n    \"implementationNotes\": null,\n    \"comments\": [],\n    \"questions\": [],\n    \"finalSummary\": null\n  }\n}\n",
+                "stderr": ""
+              },
+              "equal": true
+            }
+          },
+          "views_equal": true
+        },
+        "candidate": {
+          "edit": {
+            "exit_code": 0,
+            "stdout": "Updated task TASK-1\n",
+            "stderr": ""
+          },
+          "extra_notes_preserved": true,
+          "description_updated": true,
+          "views": {
+            "plain": {
+              "oracle": {
+                "exit_code": 0,
+                "stdout": "File: <WORKDIR>/backlog/tasks/task-1 - Original.md\n\nTask TASK-1 - Original\n==================================================\n\nStatus: ○ To Do\nAssignee: @alex\nCreated: <TIMESTAMP> (UTC)\nUpdated: <TIMESTAMP> (UTC)\n\nDescription:\n--------------------------------------------------\nReplacement body.\n\nAcceptance Criteria:\n--------------------------------------------------\nNo acceptance criteria defined\n\nDefinition of Done:\n--------------------------------------------------\nNo Definition of Done items defined\n\n",
+                "stderr": ""
+              },
+              "candidate": {
+                "exit_code": 0,
+                "stdout": "File: <WORKDIR>/backlog/tasks/task-1 - Original.md\n\nTask TASK-1 - Original\n==================================================\n\nStatus: ○ To Do\nAssignee: @alex\nCreated: <TIMESTAMP> (UTC)\nUpdated: <TIMESTAMP> (UTC)\n\nDescription:\n--------------------------------------------------\nReplacement body.\n\nAcceptance Criteria:\n--------------------------------------------------\nNo acceptance criteria defined\n\nDefinition of Done:\n--------------------------------------------------\nNo Definition of Done items defined\n\n",
+                "stderr": ""
+              },
+              "equal": true
+            },
+            "json": {
+              "oracle": {
+                "exit_code": 0,
+                "stdout": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"task-view\",\n  \"task\": {\n    \"id\": \"TASK-1\",\n    \"title\": \"Original\",\n    \"status\": \"To Do\",\n    \"archived\": false,\n    \"type\": null,\n    \"priority\": null,\n    \"project\": null,\n    \"assignees\": [\n      \"@alex\"\n    ],\n    \"reporter\": null,\n    \"labels\": [],\n    \"milestone\": null,\n    \"parentTaskId\": null,\n    \"acceptanceCriteriaCompleted\": 0,\n    \"acceptanceCriteriaCount\": 0,\n    \"dependencies\": [],\n    \"references\": [],\n    \"modifiedFiles\": [],\n    \"ordinal\": null,\n    \"createdAt\": \"<TIMESTAMP>\",\n    \"updatedAt\": \"<TIMESTAMP>\",\n    \"dueDate\": null,\n    \"isReady\": true,\n    \"needsFeedback\": false,\n    \"path\": \"backlog/tasks/task-1 - Original.md\",\n    \"description\": \"Replacement body.\",\n    \"dependencyGraph\": {\n      \"root\": \"TASK-1\",\n      \"nodes\": [\n        {\n          \"id\": \"TASK-1\",\n          \"title\": \"Original\",\n          \"status\": \"To Do\",\n          \"state\": \"resolved\",\n          \"completed\": false,\n          \"dependencyDepth\": 0,\n          \"dependentDepth\": 0\n        }\n      ],\n      \"edges\": []\n    },\n    \"readiness\": {\n      \"isReady\": true,\n      \"isBlocked\": false,\n      \"blockingDependencies\": [],\n      \"missingDependencies\": []\n    },\n    \"documentation\": [],\n    \"subtasks\": [],\n    \"acceptanceCriteria\": [],\n    \"definitionOfDone\": [],\n    \"implementationPlan\": null,\n    \"implementationNotes\": null,\n    \"comments\": [],\n    \"questions\": [],\n    \"finalSummary\": null\n  }\n}\n",
+                "stderr": ""
+              },
+              "candidate": {
+                "exit_code": 0,
+                "stdout": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"task-view\",\n  \"task\": {\n    \"id\": \"TASK-1\",\n    \"title\": \"Original\",\n    \"status\": \"To Do\",\n    \"archived\": false,\n    \"type\": null,\n    \"priority\": null,\n    \"project\": null,\n    \"assignees\": [\n      \"@alex\"\n    ],\n    \"reporter\": null,\n    \"labels\": [],\n    \"milestone\": null,\n    \"parentTaskId\": null,\n    \"acceptanceCriteriaCompleted\": 0,\n    \"acceptanceCriteriaCount\": 0,\n    \"dependencies\": [],\n    \"references\": [],\n    \"modifiedFiles\": [],\n    \"ordinal\": null,\n    \"createdAt\": \"<TIMESTAMP>\",\n    \"updatedAt\": \"<TIMESTAMP>\",\n    \"dueDate\": null,\n    \"isReady\": true,\n    \"needsFeedback\": false,\n    \"path\": \"backlog/tasks/task-1 - Original.md\",\n    \"description\": \"Replacement body.\",\n    \"dependencyGraph\": {\n      \"root\": \"TASK-1\",\n      \"nodes\": [\n        {\n          \"id\": \"TASK-1\",\n          \"title\": \"Original\",\n          \"status\": \"To Do\",\n          \"state\": \"resolved\",\n          \"completed\": false,\n          \"dependencyDepth\": 0,\n          \"dependentDepth\": 0\n        }\n      ],\n      \"edges\": []\n    },\n    \"readiness\": {\n      \"isReady\": true,\n      \"isBlocked\": false,\n      \"blockingDependencies\": [],\n      \"missingDependencies\": []\n    },\n    \"documentation\": [],\n    \"subtasks\": [],\n    \"acceptanceCriteria\": [],\n    \"definitionOfDone\": [],\n    \"implementationPlan\": null,\n    \"implementationNotes\": null,\n    \"comments\": [],\n    \"questions\": [],\n    \"finalSummary\": null\n  }\n}\n",
+                "stderr": ""
+              },
+              "equal": true
+            }
+          },
+          "views_equal": true
+        }
+      },
+      "files_equal_after_timestamp_normalization": true
+    },
+    "crlf_roundtrip": {
+      "programs": {
+        "oracle": {
+          "edit": {
+            "exit_code": 0,
+            "stdout": "Updated task TASK-1\n",
+            "stderr": ""
+          },
+          "raw_sha256": "3c4fb867b3eb2c2a67f5204a9c441e4b0e0f2de68bcb05b2111ffb7ce48b5219",
+          "fixture_lf_facts": {
+            "crlf_lines": 14,
+            "lone_lf": 0
+          },
+          "edited_lf_facts": {
+            "crlf_lines": 4,
+            "lone_lf": 12
+          },
+          "candidate_preserves_crlf": false,
+          "unknown_crlf_preserved": true,
+          "body_crlf_preserved": false,
+          "views": {
+            "plain": {
+              "oracle": {
+                "exit_code": 0,
+                "stdout": "File: <WORKDIR>/backlog/tasks/task-1 - Original.md\n\nTask TASK-1 - Original\n==================================================\n\nStatus: ◒ In Progress\nAssignee: @alex\nCreated: <TIMESTAMP> (UTC)\nUpdated: <TIMESTAMP> (UTC)\n\nDescription:\n--------------------------------------------------\nOriginal body.\n\nAcceptance Criteria:\n--------------------------------------------------\nNo acceptance criteria defined\n\nDefinition of Done:\n--------------------------------------------------\nNo Definition of Done items defined\n\n",
+                "stderr": ""
+              },
+              "candidate": {
+                "exit_code": 0,
+                "stdout": "File: <WORKDIR>/backlog/tasks/task-1 - Original.md\n\nTask TASK-1 - Original\n==================================================\n\nStatus: ◒ In Progress\nAssignee: @alex\nCreated: <TIMESTAMP> (UTC)\nUpdated: <TIMESTAMP> (UTC)\n\nDescription:\n--------------------------------------------------\nOriginal body.\n\nAcceptance Criteria:\n--------------------------------------------------\nNo acceptance criteria defined\n\nDefinition of Done:\n--------------------------------------------------\nNo Definition of Done items defined\n\n",
+                "stderr": ""
+              },
+              "equal": true
+            },
+            "json": {
+              "oracle": {
+                "exit_code": 0,
+                "stdout": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"task-view\",\n  \"task\": {\n    \"id\": \"TASK-1\",\n    \"title\": \"Original\",\n    \"status\": \"In Progress\",\n    \"archived\": false,\n    \"type\": null,\n    \"priority\": null,\n    \"project\": null,\n    \"assignees\": [\n      \"@alex\"\n    ],\n    \"reporter\": null,\n    \"labels\": [],\n    \"milestone\": null,\n    \"parentTaskId\": null,\n    \"acceptanceCriteriaCompleted\": 0,\n    \"acceptanceCriteriaCount\": 0,\n    \"dependencies\": [],\n    \"references\": [],\n    \"modifiedFiles\": [],\n    \"ordinal\": null,\n    \"createdAt\": \"<TIMESTAMP>\",\n    \"updatedAt\": \"<TIMESTAMP>\",\n    \"dueDate\": null,\n    \"isReady\": false,\n    \"needsFeedback\": false,\n    \"path\": \"backlog/tasks/task-1 - Original.md\",\n    \"description\": \"Original body.\",\n    \"dependencyGraph\": {\n      \"root\": \"TASK-1\",\n      \"nodes\": [\n        {\n          \"id\": \"TASK-1\",\n          \"title\": \"Original\",\n          \"status\": \"In Progress\",\n          \"state\": \"resolved\",\n          \"completed\": false,\n          \"dependencyDepth\": 0,\n          \"dependentDepth\": 0\n        }\n      ],\n      \"edges\": []\n    },\n    \"readiness\": {\n      \"isReady\": false,\n      \"isBlocked\": false,\n      \"blockingDependencies\": [],\n      \"missingDependencies\": []\n    },\n    \"documentation\": [],\n    \"subtasks\": [],\n    \"acceptanceCriteria\": [],\n    \"definitionOfDone\": [],\n    \"implementationPlan\": null,\n    \"implementationNotes\": null,\n    \"comments\": [],\n    \"questions\": [],\n    \"finalSummary\": null\n  }\n}\n",
+                "stderr": ""
+              },
+              "candidate": {
+                "exit_code": 0,
+                "stdout": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"task-view\",\n  \"task\": {\n    \"id\": \"TASK-1\",\n    \"title\": \"Original\",\n    \"status\": \"In Progress\",\n    \"archived\": false,\n    \"type\": null,\n    \"priority\": null,\n    \"project\": null,\n    \"assignees\": [\n      \"@alex\"\n    ],\n    \"reporter\": null,\n    \"labels\": [],\n    \"milestone\": null,\n    \"parentTaskId\": null,\n    \"acceptanceCriteriaCompleted\": 0,\n    \"acceptanceCriteriaCount\": 0,\n    \"dependencies\": [],\n    \"references\": [],\n    \"modifiedFiles\": [],\n    \"ordinal\": null,\n    \"createdAt\": \"<TIMESTAMP>\",\n    \"updatedAt\": \"<TIMESTAMP>\",\n    \"dueDate\": null,\n    \"isReady\": false,\n    \"needsFeedback\": false,\n    \"path\": \"backlog/tasks/task-1 - Original.md\",\n    \"description\": \"Original body.\",\n    \"dependencyGraph\": {\n      \"root\": \"TASK-1\",\n      \"nodes\": [\n        {\n          \"id\": \"TASK-1\",\n          \"title\": \"Original\",\n          \"status\": \"In Progress\",\n          \"state\": \"resolved\",\n          \"completed\": false,\n          \"dependencyDepth\": 0,\n          \"dependentDepth\": 0\n        }\n      ],\n      \"edges\": []\n    },\n    \"readiness\": {\n      \"isReady\": false,\n      \"isBlocked\": false,\n      \"blockingDependencies\": [],\n      \"missingDependencies\": []\n    },\n    \"documentation\": [],\n    \"subtasks\": [],\n    \"acceptanceCriteria\": [],\n    \"definitionOfDone\": [],\n    \"implementationPlan\": null,\n    \"implementationNotes\": null,\n    \"comments\": [],\n    \"questions\": [],\n    \"finalSummary\": null\n  }\n}\n",
+                "stderr": ""
+              },
+              "equal": true
+            }
+          },
+          "views_equal": true
+        },
+        "candidate": {
+          "edit": {
+            "exit_code": 0,
+            "stdout": "Updated task TASK-1\n",
+            "stderr": ""
+          },
+          "raw_sha256": "f1428a942af6462b7312656a7b33e69c8209e2d5115cd0276f4755b5a6691310",
+          "fixture_lf_facts": {
+            "crlf_lines": 14,
+            "lone_lf": 0
+          },
+          "edited_lf_facts": {
+            "crlf_lines": 16,
+            "lone_lf": 0
+          },
+          "candidate_preserves_crlf": true,
+          "unknown_crlf_preserved": true,
+          "body_crlf_preserved": true,
+          "views": {
+            "plain": {
+              "oracle": {
+                "exit_code": 0,
+                "stdout": "File: <WORKDIR>/backlog/tasks/task-1 - Original.md\n\nTask TASK-1 - Original\n==================================================\n\nStatus: ◒ In Progress\nAssignee: @alex\nCreated: <TIMESTAMP> (UTC)\nUpdated: <TIMESTAMP> (UTC)\n\nDescription:\n--------------------------------------------------\nOriginal body.\n\nAcceptance Criteria:\n--------------------------------------------------\nNo acceptance criteria defined\n\nDefinition of Done:\n--------------------------------------------------\nNo Definition of Done items defined\n\n",
+                "stderr": ""
+              },
+              "candidate": {
+                "exit_code": 0,
+                "stdout": "File: <WORKDIR>/backlog/tasks/task-1 - Original.md\n\nTask TASK-1 - Original\n==================================================\n\nStatus: ◒ In Progress\nAssignee: @alex\nCreated: <TIMESTAMP> (UTC)\nUpdated: <TIMESTAMP> (UTC)\n\nDescription:\n--------------------------------------------------\nOriginal body.\n\nAcceptance Criteria:\n--------------------------------------------------\nNo acceptance criteria defined\n\nDefinition of Done:\n--------------------------------------------------\nNo Definition of Done items defined\n\n",
+                "stderr": ""
+              },
+              "equal": true
+            },
+            "json": {
+              "oracle": {
+                "exit_code": 0,
+                "stdout": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"task-view\",\n  \"task\": {\n    \"id\": \"TASK-1\",\n    \"title\": \"Original\",\n    \"status\": \"In Progress\",\n    \"archived\": false,\n    \"type\": null,\n    \"priority\": null,\n    \"project\": null,\n    \"assignees\": [\n      \"@alex\"\n    ],\n    \"reporter\": null,\n    \"labels\": [],\n    \"milestone\": null,\n    \"parentTaskId\": null,\n    \"acceptanceCriteriaCompleted\": 0,\n    \"acceptanceCriteriaCount\": 0,\n    \"dependencies\": [],\n    \"references\": [],\n    \"modifiedFiles\": [],\n    \"ordinal\": null,\n    \"createdAt\": \"<TIMESTAMP>\",\n    \"updatedAt\": \"<TIMESTAMP>\",\n    \"dueDate\": null,\n    \"isReady\": false,\n    \"needsFeedback\": false,\n    \"path\": \"backlog/tasks/task-1 - Original.md\",\n    \"description\": \"Original body.\",\n    \"dependencyGraph\": {\n      \"root\": \"TASK-1\",\n      \"nodes\": [\n        {\n          \"id\": \"TASK-1\",\n          \"title\": \"Original\",\n          \"status\": \"In Progress\",\n          \"state\": \"resolved\",\n          \"completed\": false,\n          \"dependencyDepth\": 0,\n          \"dependentDepth\": 0\n        }\n      ],\n      \"edges\": []\n    },\n    \"readiness\": {\n      \"isReady\": false,\n      \"isBlocked\": false,\n      \"blockingDependencies\": [],\n      \"missingDependencies\": []\n    },\n    \"documentation\": [],\n    \"subtasks\": [],\n    \"acceptanceCriteria\": [],\n    \"definitionOfDone\": [],\n    \"implementationPlan\": null,\n    \"implementationNotes\": null,\n    \"comments\": [],\n    \"questions\": [],\n    \"finalSummary\": null\n  }\n}\n",
+                "stderr": ""
+              },
+              "candidate": {
+                "exit_code": 0,
+                "stdout": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"task-view\",\n  \"task\": {\n    \"id\": \"TASK-1\",\n    \"title\": \"Original\",\n    \"status\": \"In Progress\",\n    \"archived\": false,\n    \"type\": null,\n    \"priority\": null,\n    \"project\": null,\n    \"assignees\": [\n      \"@alex\"\n    ],\n    \"reporter\": null,\n    \"labels\": [],\n    \"milestone\": null,\n    \"parentTaskId\": null,\n    \"acceptanceCriteriaCompleted\": 0,\n    \"acceptanceCriteriaCount\": 0,\n    \"dependencies\": [],\n    \"references\": [],\n    \"modifiedFiles\": [],\n    \"ordinal\": null,\n    \"createdAt\": \"<TIMESTAMP>\",\n    \"updatedAt\": \"<TIMESTAMP>\",\n    \"dueDate\": null,\n    \"isReady\": false,\n    \"needsFeedback\": false,\n    \"path\": \"backlog/tasks/task-1 - Original.md\",\n    \"description\": \"Original body.\",\n    \"dependencyGraph\": {\n      \"root\": \"TASK-1\",\n      \"nodes\": [\n        {\n          \"id\": \"TASK-1\",\n          \"title\": \"Original\",\n          \"status\": \"In Progress\",\n          \"state\": \"resolved\",\n          \"completed\": false,\n          \"dependencyDepth\": 0,\n          \"dependentDepth\": 0\n        }\n      ],\n      \"edges\": []\n    },\n    \"readiness\": {\n      \"isReady\": false,\n      \"isBlocked\": false,\n      \"blockingDependencies\": [],\n      \"missingDependencies\": []\n    },\n    \"documentation\": [],\n    \"subtasks\": [],\n    \"acceptanceCriteria\": [],\n    \"definitionOfDone\": [],\n    \"implementationPlan\": null,\n    \"implementationNotes\": null,\n    \"comments\": [],\n    \"questions\": [],\n    \"finalSummary\": null\n  }\n}\n",
+                "stderr": ""
+              },
+              "equal": true
+            }
+          },
+          "views_equal": true
+        }
+      },
+      "raw_files_equal": false,
+      "files_equal_after_eol_and_timestamp_normalization": true,
+      "known_divergence": "El candidato conserva CRLF exacto; el original mezcla EOL por campos propios y elimina una linea en blanco. Ambos programas leen el resultado del otro con salida identica."
+    },
+    "anchor_merge_rejection": {
+      "programs": {
+        "oracle": {
+          "anchor": {
+            "command": [
+              "task",
+              "edit",
+              "1",
+              "--status",
+              "In Progress"
+            ],
+            "result": {
+              "exit_code": 1,
+              "stdout": "",
+              "stderr": "Cannot save TASK-1: the update would break a YAML reference in preserved frontmatter. Edit the reference or its anchor in the file, then try again.\nNo changes were applied.\n"
+            },
+            "tree_unchanged": true
+          },
+          "merge": {
+            "command": [
+              "task",
+              "edit",
+              "2",
+              "--clear-due-date"
+            ],
+            "result": {
+              "exit_code": 1,
+              "stdout": "",
+              "stderr": "Cannot save TASK-2: a preserved YAML reference prevents applying the requested change to \"due_date\". Edit the reference or its anchor in the file, then try again.\nNo changes were applied.\n"
+            },
+            "tree_unchanged": true
+          }
+        },
+        "candidate": {
+          "anchor": {
+            "command": [
+              "task",
+              "edit",
+              "1",
+              "--status",
+              "In Progress"
+            ],
+            "result": {
+              "exit_code": 1,
+              "stdout": "",
+              "stderr": "Cannot save TASK-1: the update would break a YAML reference in preserved frontmatter. Edit the reference or its anchor in the file, then try again.\nNo changes were applied.\n"
+            },
+            "tree_unchanged": true
+          },
+          "merge": {
+            "command": [
+              "task",
+              "edit",
+              "2",
+              "--clear-due-date"
+            ],
+            "result": {
+              "exit_code": 1,
+              "stdout": "",
+              "stderr": "Cannot save TASK-2: a preserved YAML reference prevents applying the requested change to \"due_date\". Edit the reference or its anchor in the file, then try again.\nNo changes were applied.\n"
+            },
+            "tree_unchanged": true
+          }
+        }
+      },
+      "messages_equal": {
+        "anchor": true,
+        "merge": true
+      }
+    },
+    "messages": {
+      "ambiguous": {
+        "oracle": {
+          "exit_code": 1,
+          "stdout": "",
+          "stderr": "Task ID TASK-1 is ambiguous; 2 files match:\n  - <WORKDIR>/backlog/tasks/task-001 - B.md\n  - <WORKDIR>/backlog/tasks/task-1 - A.md\nRun 'backlog doctor' to preview a safe repair.\nNo changes were applied.\n"
+        },
+        "candidate": {
+          "exit_code": 1,
+          "stdout": "",
+          "stderr": "Task ID TASK-1 is ambiguous; 2 files match:\n  - <WORKDIR>/backlog/tasks/task-001 - B.md\n  - <WORKDIR>/backlog/tasks/task-1 - A.md\nRun 'backlog doctor' to preview a safe repair.\nNo changes were applied.\n"
+        },
+        "equal": true
+      },
+      "not_found": {
+        "oracle": {
+          "exit_code": 1,
+          "stdout": "",
+          "stderr": "Task 99 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n"
+        },
+        "candidate": {
+          "exit_code": 1,
+          "stdout": "",
+          "stderr": "Task 99 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n"
+        },
+        "equal": true
+      }
+    }
+  },
+  "checks": [
+    {
+      "id": "unknown_metadata.oracle.edit_ok",
+      "outcome": "PASS",
+      "detail": {
+        "exit_code": 0,
+        "stdout": "Updated task TASK-1\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "unknown_metadata.oracle.unknown_block_preserved",
+      "outcome": "PASS",
+      "detail": null
+    },
+    {
+      "id": "unknown_metadata.oracle.extra_notes_preserved",
+      "outcome": "PASS",
+      "detail": null
+    },
+    {
+      "id": "unknown_metadata.oracle.cross_read_equal",
+      "outcome": "PASS",
+      "detail": null
+    },
+    {
+      "id": "unknown_metadata.candidate.edit_ok",
+      "outcome": "PASS",
+      "detail": {
+        "exit_code": 0,
+        "stdout": "Updated task TASK-1\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "unknown_metadata.candidate.unknown_block_preserved",
+      "outcome": "PASS",
+      "detail": null
+    },
+    {
+      "id": "unknown_metadata.candidate.extra_notes_preserved",
+      "outcome": "PASS",
+      "detail": null
+    },
+    {
+      "id": "unknown_metadata.candidate.cross_read_equal",
+      "outcome": "PASS",
+      "detail": null
+    },
+    {
+      "id": "unknown_metadata.files_equal_after_timestamp_normalization",
+      "outcome": "PASS",
+      "detail": null
+    },
+    {
+      "id": "markdown_outside_change.oracle.edit_ok",
+      "outcome": "PASS",
+      "detail": {
+        "exit_code": 0,
+        "stdout": "Updated task TASK-1\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "markdown_outside_change.oracle.extra_notes_preserved",
+      "outcome": "PASS",
+      "detail": null
+    },
+    {
+      "id": "markdown_outside_change.oracle.description_updated",
+      "outcome": "PASS",
+      "detail": null
+    },
+    {
+      "id": "markdown_outside_change.oracle.cross_read_equal",
+      "outcome": "PASS",
+      "detail": null
+    },
+    {
+      "id": "markdown_outside_change.candidate.edit_ok",
+      "outcome": "PASS",
+      "detail": {
+        "exit_code": 0,
+        "stdout": "Updated task TASK-1\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "markdown_outside_change.candidate.extra_notes_preserved",
+      "outcome": "PASS",
+      "detail": null
+    },
+    {
+      "id": "markdown_outside_change.candidate.description_updated",
+      "outcome": "PASS",
+      "detail": null
+    },
+    {
+      "id": "markdown_outside_change.candidate.cross_read_equal",
+      "outcome": "PASS",
+      "detail": null
+    },
+    {
+      "id": "markdown_outside_change.files_equal_after_timestamp_normalization",
+      "outcome": "PASS",
+      "detail": null
+    },
+    {
+      "id": "crlf_roundtrip.oracle.edit_ok",
+      "outcome": "PASS",
+      "detail": {
+        "exit_code": 0,
+        "stdout": "Updated task TASK-1\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "crlf_roundtrip.oracle.cross_read_equal",
+      "outcome": "PASS",
+      "detail": null
+    },
+    {
+      "id": "crlf_roundtrip.candidate.edit_ok",
+      "outcome": "PASS",
+      "detail": {
+        "exit_code": 0,
+        "stdout": "Updated task TASK-1\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "crlf_roundtrip.candidate.cross_read_equal",
+      "outcome": "PASS",
+      "detail": null
+    },
+    {
+      "id": "crlf_roundtrip.candidate.no_lone_lf",
+      "outcome": "PASS",
+      "detail": {
+        "crlf_lines": 16,
+        "lone_lf": 0
+      }
+    },
+    {
+      "id": "crlf_roundtrip.candidate.unknown_crlf_preserved",
+      "outcome": "PASS",
+      "detail": null
+    },
+    {
+      "id": "crlf_roundtrip.candidate.body_crlf_preserved",
+      "outcome": "PASS",
+      "detail": null
+    },
+    {
+      "id": "crlf_roundtrip.files_equal_after_eol_and_timestamp_normalization",
+      "outcome": "PASS",
+      "detail": null
+    },
+    {
+      "id": "crlf_roundtrip.oracle_raw_differs_expected",
+      "outcome": "PASS",
+      "detail": null
+    },
+    {
+      "id": "anchor_merge_rejection.oracle.anchor.rejected",
+      "outcome": "PASS",
+      "detail": {
+        "exit_code": 1,
+        "stdout": "",
+        "stderr": "Cannot save TASK-1: the update would break a YAML reference in preserved frontmatter. Edit the reference or its anchor in the file, then try again.\nNo changes were applied.\n"
+      }
+    },
+    {
+      "id": "anchor_merge_rejection.oracle.anchor.tree_unchanged",
+      "outcome": "PASS",
+      "detail": null
+    },
+    {
+      "id": "anchor_merge_rejection.oracle.merge.rejected",
+      "outcome": "PASS",
+      "detail": {
+        "exit_code": 1,
+        "stdout": "",
+        "stderr": "Cannot save TASK-2: a preserved YAML reference prevents applying the requested change to \"due_date\". Edit the reference or its anchor in the file, then try again.\nNo changes were applied.\n"
+      }
+    },
+    {
+      "id": "anchor_merge_rejection.oracle.merge.tree_unchanged",
+      "outcome": "PASS",
+      "detail": null
+    },
+    {
+      "id": "anchor_merge_rejection.candidate.anchor.rejected",
+      "outcome": "PASS",
+      "detail": {
+        "exit_code": 1,
+        "stdout": "",
+        "stderr": "Cannot save TASK-1: the update would break a YAML reference in preserved frontmatter. Edit the reference or its anchor in the file, then try again.\nNo changes were applied.\n"
+      }
+    },
+    {
+      "id": "anchor_merge_rejection.candidate.anchor.tree_unchanged",
+      "outcome": "PASS",
+      "detail": null
+    },
+    {
+      "id": "anchor_merge_rejection.candidate.merge.rejected",
+      "outcome": "PASS",
+      "detail": {
+        "exit_code": 1,
+        "stdout": "",
+        "stderr": "Cannot save TASK-2: a preserved YAML reference prevents applying the requested change to \"due_date\". Edit the reference or its anchor in the file, then try again.\nNo changes were applied.\n"
+      }
+    },
+    {
+      "id": "anchor_merge_rejection.candidate.merge.tree_unchanged",
+      "outcome": "PASS",
+      "detail": null
+    },
+    {
+      "id": "anchor_merge_rejection.anchor.messages_equal",
+      "outcome": "PASS",
+      "detail": {
+        "oracle": "Cannot save TASK-1: the update would break a YAML reference in preserved frontmatter. Edit the reference or its anchor in the file, then try again.\nNo changes were applied.\n",
+        "candidate": "Cannot save TASK-1: the update would break a YAML reference in preserved frontmatter. Edit the reference or its anchor in the file, then try again.\nNo changes were applied.\n"
+      }
+    },
+    {
+      "id": "anchor_merge_rejection.merge.messages_equal",
+      "outcome": "PASS",
+      "detail": {
+        "oracle": "Cannot save TASK-2: a preserved YAML reference prevents applying the requested change to \"due_date\". Edit the reference or its anchor in the file, then try again.\nNo changes were applied.\n",
+        "candidate": "Cannot save TASK-2: a preserved YAML reference prevents applying the requested change to \"due_date\". Edit the reference or its anchor in the file, then try again.\nNo changes were applied.\n"
+      }
+    },
+    {
+      "id": "messages.ambiguous.oracle.rejected_with_prefix",
+      "outcome": "PASS",
+      "detail": "Task ID TASK-1 is ambiguous; 2 files match:\n  - <WORKDIR>/backlog/tasks/task-001 - B.md\n  - <WORKDIR>/backlog/tasks/task-1 - A.md\nRun 'backlog doctor' to preview a safe repair.\nNo changes were applied.\n"
+    },
+    {
+      "id": "messages.ambiguous.candidate.rejected_with_prefix",
+      "outcome": "PASS",
+      "detail": "Task ID TASK-1 is ambiguous; 2 files match:\n  - <WORKDIR>/backlog/tasks/task-001 - B.md\n  - <WORKDIR>/backlog/tasks/task-1 - A.md\nRun 'backlog doctor' to preview a safe repair.\nNo changes were applied.\n"
+    },
+    {
+      "id": "messages.ambiguous.equal",
+      "outcome": "PASS",
+      "detail": {
+        "oracle": {
+          "exit_code": 1,
+          "stdout": "",
+          "stderr": "Task ID TASK-1 is ambiguous; 2 files match:\n  - <WORKDIR>/backlog/tasks/task-001 - B.md\n  - <WORKDIR>/backlog/tasks/task-1 - A.md\nRun 'backlog doctor' to preview a safe repair.\nNo changes were applied.\n"
+        },
+        "candidate": {
+          "exit_code": 1,
+          "stdout": "",
+          "stderr": "Task ID TASK-1 is ambiguous; 2 files match:\n  - <WORKDIR>/backlog/tasks/task-001 - B.md\n  - <WORKDIR>/backlog/tasks/task-1 - A.md\nRun 'backlog doctor' to preview a safe repair.\nNo changes were applied.\n"
+        }
+      }
+    },
+    {
+      "id": "messages.not_found.oracle.rejected_with_prefix",
+      "outcome": "PASS",
+      "detail": "Task 99 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n"
+    },
+    {
+      "id": "messages.not_found.candidate.rejected_with_prefix",
+      "outcome": "PASS",
+      "detail": "Task 99 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n"
+    },
+    {
+      "id": "messages.not_found.equal",
+      "outcome": "PASS",
+      "detail": {
+        "oracle": {
+          "exit_code": 1,
+          "stdout": "",
+          "stderr": "Task 99 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n"
+        },
+        "candidate": {
+          "exit_code": 1,
+          "stdout": "",
+          "stderr": "Task 99 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n"
+        }
+      }
+    },
+    {
+      "id": "bridge_cases.anchor_message_registered",
+      "outcome": "PASS",
+      "detail": "Cannot save TASK-1: the update would break a YAML reference in preserved frontmatter. Edit the reference or its anchor in the file, then try again.\nNo changes were applied.\n"
+    },
+    {
+      "id": "bridge_cases.merge_message_registered",
+      "outcome": "PASS",
+      "detail": "Cannot save TASK-2: a preserved YAML reference prevents applying the requested change to \"due_date\". Edit the reference or its anchor in the file, then try again.\nNo changes were applied.\n"
+    }
+  ],
+  "gaps": [
+    {
+      "id": "expected-revision-cli",
+      "reason": "El CLI original no expone --expected-revision; el core upstream mantiene la revision interna pero no la opcion de CLI. Es una extension Hodei verificada por proceso Rust.",
+      "covered_by": "crates/hodei-boards/tests/task_mutations.rs::expected_revision_rejects_external_change_after_lock_reread"
+    },
+    {
+      "id": "anchor-merge-read-resolution",
+      "reason": "La lectura de anchors/merge keys que sobrescriben campos propios diverge del parser original (que resuelve el valor); las escrituras que alterarian esos campos se rechazan fail-closed y el ancla/alias preservado en metadata desconocida se conserva y se lee igual.",
+      "covered_by": "compat/scenarios/par03-anchor-merge-rejection.json"
+    },
+    {
+      "id": "lock-heartbeat-node-specific",
+      "reason": "proper-lockfile usa heartbeat y opciones de Node no representables en el puente Rust; la interoperabilidad se verifica por procesos cruzados y la falta de heartbeat queda como limitacion explicita.",
+      "covered_by": "compat/evidence/hdb-5/lock-interop.json"
+    },
+    {
+      "id": "yaml-js-values",
+      "reason": "Valores YAML no representables en JSON normalizado (anclas/alias, estilo de flujo, CRLF) se conservan como texto crudo y se verifican por roundtrip de fichero y lectura cruzada, no por JSON normalizado.",
+      "covered_by": "compat/evidence/hdb-5/roundtrip.json"
+    }
+  ],
+  "outcome": "PASS",
+  "reason": null
+}

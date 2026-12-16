@@ -1,0 +1,164 @@
+{
+  "schema": "hodei-boards/par03-bridge-cases@1",
+  "task": "HDB-5",
+  "tool": {
+    "name": "rust-anything",
+    "commit": "c77173a8d7ab8f6f4a7d6ea6ce8ea1abfae3ede9",
+    "policy": "Scaffold temporal de laboratorio; el nucleo portado vive sin runtime Node en hodei-boards-backlog con API propia."
+  },
+  "cases": [
+    {
+      "id": "parse-task-unknown-metadata",
+      "kind": "parse",
+      "oracle_symbol": "src/markdown/parser.ts:parseTask",
+      "candidate_symbol": "hodei_boards_backlog::task::parse_task",
+      "fixture": "compat/fixtures/par03-unknown-metadata/backlog/tasks/task-1 - Original.md",
+      "representative_input": "Frontmatter con comentarios, listas en flujo, escalar de bloque con --- interno, ancla/alias externos y seccion Extra Notes.",
+      "expected_fields": {
+        "id": "TASK-1",
+        "title": "Original",
+        "unknown_preserved": [
+          "approval",
+          "reviewed",
+          "code",
+          "ratio",
+          "values",
+          "external",
+          "external_copy"
+        ]
+      },
+      "message_comparison": "not-applicable",
+      "evidence": "compat/evidence/hdb-5/roundtrip.json#unknown_metadata"
+    },
+    {
+      "id": "serialize-edit-preserve-unknown-metadata",
+      "kind": "serialize",
+      "oracle_symbol": "src/markdown/serializer.ts:serializeTask",
+      "candidate_symbol": "hodei_boards_backlog::mutate::edit_task",
+      "fixture": "compat/fixtures/par03-unknown-metadata/backlog/tasks/task-1 - Original.md",
+      "representative_input": "task edit 1 --status In Progress conservando metadata desconocida, comentarios, ancla/alias y cuerpo ajeno.",
+      "message_comparison": "not-applicable",
+      "evidence": "compat/evidence/hdb-5/roundtrip.json#unknown_metadata"
+    },
+    {
+      "id": "reject-anchor-owned-key",
+      "kind": "validate",
+      "oracle_symbol": "src/core/backlog.ts:updateTaskFromInput",
+      "candidate_symbol": "hodei_boards_backlog::mutate::edit_task",
+      "fixture": "compat/fixtures/par03-anchor-merge/backlog/tasks/task-1 - Anchor.md",
+      "command": [
+        "task",
+        "edit",
+        "1",
+        "--status",
+        "In Progress"
+      ],
+      "message_comparison": {
+        "equal": true,
+        "oracle": "Cannot save TASK-1: the update would break a YAML reference in preserved frontmatter. Edit the reference or its anchor in the file, then try again.",
+        "candidate": "Cannot save TASK-1: the update would break a YAML reference in preserved frontmatter. Edit the reference or its anchor in the file, then try again."
+      },
+      "evidence": "compat/evidence/hdb-5/roundtrip.json#anchor_merge_rejection"
+    },
+    {
+      "id": "reject-merge-owned-key",
+      "kind": "validate",
+      "oracle_symbol": "src/core/backlog.ts:updateTaskFromInput",
+      "candidate_symbol": "hodei_boards_backlog::mutate::edit_task",
+      "fixture": "compat/fixtures/par03-anchor-merge/backlog/tasks/task-2 - Merge.md",
+      "command": [
+        "task",
+        "edit",
+        "2",
+        "--clear-due-date"
+      ],
+      "message_comparison": {
+        "equal": true,
+        "oracle": "Cannot save TASK-2: a preserved YAML reference prevents applying the requested change to \"due_date\". Edit the reference or its anchor in the file, then try again.",
+        "candidate": "Cannot save TASK-2: a preserved YAML reference prevents applying the requested change to \"due_date\". Edit the reference or its anchor in the file, then try again."
+      },
+      "evidence": "compat/evidence/hdb-5/roundtrip.json#anchor_merge_rejection"
+    },
+    {
+      "id": "crlf-roundtrip",
+      "kind": "parse+serialize",
+      "oracle_symbol": "src/file-system/operations.ts:writeTaskFile",
+      "candidate_symbol": "hodei_boards_backlog::mutate::edit_task",
+      "fixture": "compat/fixtures/par03-crlf/backlog/tasks/task-1 - Original.md",
+      "representative_input": "Tarea con finales CRLF y symlink en backlog/docs.",
+      "known_divergence": "El candidato conserva CRLF y bytes ajenos exactos; el original mezcla EOL y elimina una linea en blanco. Ambos se leen mutuamente con los mismos campos/IDs.",
+      "message_comparison": "not-applicable",
+      "evidence": "compat/evidence/hdb-5/roundtrip.json#crlf_roundtrip"
+    },
+    {
+      "id": "markdown-outside-change",
+      "kind": "parse+serialize",
+      "oracle_symbol": "src/markdown/parser.ts:sections",
+      "candidate_symbol": "hodei_boards_backlog::mutate::edit_task",
+      "fixture": "compat/fixtures/par03-unknown-metadata/backlog/tasks/task-1 - Original.md",
+      "command": [
+        "task",
+        "edit",
+        "1",
+        "--description",
+        "Replacement body."
+      ],
+      "representative_input": "Edicion de Description preservando integra la seccion Extra Notes.",
+      "message_comparison": "not-applicable",
+      "evidence": "compat/evidence/hdb-5/roundtrip.json#markdown_outside_change"
+    }
+  ],
+  "message_comparisons": [
+    {
+      "id": "ambiguous-task-id",
+      "command": [
+        "task",
+        "edit",
+        "1",
+        "--status",
+        "Done"
+      ],
+      "fixture": "compat/fixtures/par03-ambiguous",
+      "expected_prefix": "Task ID TASK-1 is ambiguous; 2 files match:",
+      "equal": true,
+      "evidence": "compat/evidence/hdb-5/roundtrip.json#messages"
+    },
+    {
+      "id": "not-found",
+      "command": [
+        "task",
+        "edit",
+        "99",
+        "--status",
+        "Done"
+      ],
+      "fixture": "compat/fixtures/par03-unknown-metadata",
+      "expected_prefix": "Task 99 not found.",
+      "equal": true,
+      "evidence": "compat/evidence/hdb-5/roundtrip.json#messages"
+    }
+  ],
+  "gaps": [
+    {
+      "id": "expected-revision-cli",
+      "reason": "El CLI original no expone --expected-revision; el core upstream mantiene la revision interna pero no la opcion de CLI. Es una extension Hodei verificada por proceso Rust.",
+      "covered_by": "crates/hodei-boards/tests/task_mutations.rs::expected_revision_rejects_external_change_after_lock_reread"
+    },
+    {
+      "id": "anchor-merge-read-resolution",
+      "reason": "La lectura de anchors/merge keys que sobrescriben campos propios diverge del parser original (que resuelve el valor); las escrituras que alterarian esos campos se rechazan fail-closed y el ancla/alias preservado en metadata desconocida se conserva y se lee igual.",
+      "covered_by": "compat/scenarios/par03-anchor-merge-rejection.json"
+    },
+    {
+      "id": "lock-heartbeat-node-specific",
+      "reason": "proper-lockfile usa heartbeat y opciones de Node no representables en el puente Rust; la interoperabilidad se verifica por procesos cruzados y la falta de heartbeat queda como limitacion explicita.",
+      "covered_by": "compat/evidence/hdb-5/lock-interop.json"
+    },
+    {
+      "id": "yaml-js-values",
+      "reason": "Valores YAML no representables en JSON normalizado (anclas/alias, estilo de flujo, CRLF) se conservan como texto crudo y se verifican por roundtrip de fichero y lectura cruzada, no por JSON normalizado.",
+      "covered_by": "compat/evidence/hdb-5/roundtrip.json"
+    }
+  ],
+  "evidence": "compat/evidence/hdb-5/roundtrip.json"
+}

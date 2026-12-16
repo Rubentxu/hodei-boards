@@ -197,6 +197,82 @@ def capture_directories(workdir: Path) -> list[str]:
     return directories
 
 
+def capture_raw_texts(workdir: Path) -> dict[str, str]:
+    """Read files without universal-newline conversion for byte-level observers."""
+    raw: dict[str, str] = {}
+    for path in sorted(workdir.rglob("*")):
+        if path.is_symlink() or not path.is_file():
+            continue
+        relative = path.relative_to(workdir)
+        if relative.parts and relative.parts[0] == ".git":
+            continue
+        raw[relative.as_posix()] = path.read_bytes().decode("utf-8", errors="replace")
+    return raw
+
+
+def capture_symlinks(workdir: Path) -> list[str]:
+    links: list[str] = []
+    for path in sorted(workdir.rglob("*")):
+        if not path.is_symlink():
+            continue
+        relative = path.relative_to(workdir)
+        if relative.parts and relative.parts[0] == ".git":
+            continue
+        try:
+            target = os.readlink(path)
+        except OSError:
+            target = "<unreadable>"
+        links.append(f"{relative.as_posix()} -> {target}")
+    return sorted(links)
+
+
+def capture_modes(workdir: Path) -> list[str]:
+    modes: list[str] = []
+    for path in sorted(workdir.rglob("*")):
+        if path.is_symlink() or not path.is_file():
+            continue
+        relative = path.relative_to(workdir)
+        if relative.parts and relative.parts[0] == ".git":
+            continue
+        try:
+            mode = path.stat().st_mode & 0o777
+        except OSError:
+            continue
+        modes.append(f"{relative.as_posix()} {mode:04o}")
+    return sorted(modes)
+
+
+def capture_locks(workdir: Path) -> list[str]:
+    entries: list[str] = []
+    for path in sorted(workdir.rglob("*")):
+        relative = path.relative_to(workdir)
+        posix = relative.as_posix()
+        if not (posix == "backlog/.locks" or posix.startswith("backlog/.locks/") or "/backlog.md/locks" in f"/{posix}"):
+            continue
+        if path.is_symlink():
+            kind = "symlink"
+        elif path.is_dir():
+            kind = "dir"
+        elif path.is_file():
+            kind = "file"
+        else:
+            kind = "other"
+        entries.append(f"{posix} ({kind})")
+    return sorted(entries)
+
+
+def capture_residue(workdir: Path) -> list[str]:
+    residue: list[str] = []
+    for path in sorted(workdir.rglob("*")):
+        relative = path.relative_to(workdir)
+        if relative.parts and relative.parts[0] == ".git":
+            continue
+        name = path.name
+        if ".tmp" in name or name.endswith("~") or name.startswith(".~"):
+            residue.append(relative.as_posix())
+    return sorted(residue)
+
+
 def step_environment(
     base_env: dict[str, str], step: dict[str, Any], workdir: Path
 ) -> dict[str, str]:
@@ -230,6 +306,21 @@ def prepare_copy(fixture: Path, workdir: Path, scenario: dict[str, Any], env: di
     if git.get("commit_fixture", True):
         git_command(["add", "-A"], workdir, env)
         git_command(["commit", "-q", "--no-verify", "-m", "fixture baseline"], workdir, env)
+    for action in scenario.get("fixture_prepare", []):
+        kind = action.get("action")
+        target = workdir / action["path"]
+        if kind == "mkdir":
+            target.mkdir(parents=True, exist_ok=True)
+        elif kind == "write":
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(action.get("content", ""), encoding="utf-8")
+        elif kind == "symlink":
+            target.parent.mkdir(parents=True, exist_ok=True)
+            os.symlink(action["target"], target)
+        elif kind == "chmod":
+            os.chmod(target, int(str(action["mode"]), 8))
+        else:
+            raise RunnerStop(STATE_BLOCKED, f"unsupported fixture_prepare action: {action}")
 
 
 def run_scenario(
@@ -279,6 +370,17 @@ def run_scenario(
                 status = ""
             files = capture_files(workdir)
             directories = capture_directories(workdir)
+            raw_texts = capture_raw_texts(workdir)
+            raw_files = {
+                path: hashlib.sha256(
+                    normalize_text(content, scenario, str(workdir.resolve())).encode("utf-8")
+                ).hexdigest()
+                for path, content in sorted(raw_texts.items())
+            }
+            symlinks = capture_symlinks(workdir)
+            modes = capture_modes(workdir)
+            locks = capture_locks(workdir)
+            residue = capture_residue(workdir)
             steps.append(
                 {
                     "step": step["name"],
@@ -286,6 +388,11 @@ def run_scenario(
                     "stdout": stdout,
                     "stderr": stderr,
                     "files": files,
+                    "raw_files": raw_files,
+                    "symlinks": symlinks,
+                    "modes": modes,
+                    "locks": locks,
+                    "residue": residue,
                     "directories": directories,
                     "git_status": status,
                 }
@@ -301,6 +408,22 @@ def run_scenario(
             )
             (step_dir / "directories.txt").write_text(
                 "\n".join(directories) + "\n", encoding="utf-8"
+            )
+            (step_dir / "raw_files.txt").write_text(
+                "".join(f"{digest}  {path}\n" for path, digest in sorted(raw_files.items())),
+                encoding="utf-8",
+            )
+            (step_dir / "symlinks.txt").write_text(
+                ("\n".join(symlinks) + "\n") if symlinks else "", encoding="utf-8"
+            )
+            (step_dir / "modes.txt").write_text(
+                ("\n".join(modes) + "\n") if modes else "", encoding="utf-8"
+            )
+            (step_dir / "locks.txt").write_text(
+                ("\n".join(locks) + "\n") if locks else "", encoding="utf-8"
+            )
+            (step_dir / "residue.txt").write_text(
+                ("\n".join(residue) + "\n") if residue else "", encoding="utf-8"
             )
         evidence = {
             "scenario": scenario_identity(scenario),
@@ -356,6 +479,11 @@ def normalized_evidence(evidence: dict[str, Any], scenario: dict[str, Any]) -> d
                     path: normalize_text(content, scenario, workdir)
                     for path, content in sorted(step["files"].items())
                 },
+                "raw_files": dict(sorted(step.get("raw_files", {}).items())),
+                "symlinks": sorted(step.get("symlinks", [])),
+                "modes": sorted(step.get("modes", [])),
+                "locks": sorted(step.get("locks", [])),
+                "residue": sorted(step.get("residue", [])),
                 "directories": sorted(step.get("directories", [])),
                 "git_status": normalize_text(step["git_status"], scenario, workdir),
             }
@@ -435,6 +563,30 @@ def compare_evidence(
                             "actual": "present",
                         }
                     )
+        if "raw_files" in channels:
+            expected_raw = expected_step.get("raw_files", {})
+            actual_raw = actual_step.get("raw_files", {})
+            lines: list[str] = []
+            expected_lines = [
+                f"{digest}  {path}" for path, digest in sorted(expected_raw.items())
+            ]
+            actual_lines = [
+                f"{digest}  {path}" for path, digest in sorted(actual_raw.items())
+            ]
+            compare_channel(
+                differences,
+                f"{prefix}.raw_files",
+                "\n".join(expected_lines),
+                "\n".join(actual_lines),
+            )
+        for observer in ("symlinks", "modes", "locks", "residue"):
+            if observer in channels:
+                compare_channel(
+                    differences,
+                    f"{prefix}.{observer}",
+                    "\n".join(expected_step.get(observer, [])),
+                    "\n".join(actual_step.get(observer, [])),
+                )
         if "directories" in channels:
             compare_channel(
                 differences,

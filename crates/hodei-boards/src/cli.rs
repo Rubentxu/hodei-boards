@@ -1481,7 +1481,8 @@ fn task_view(args: &[String]) -> ExitCode {
             render_task_view_json(task, &all_tasks, &project.config, &project.root)
         );
     } else {
-        let rendered = render_task_view_plain(task, &all_tasks, &project.config, &project.root);
+        let rendered =
+            render_task_view_plain(task, &all_tasks, &project.config, &project.root, true);
         println!("{rendered}");
     }
     ExitCode::SUCCESS
@@ -1683,8 +1684,13 @@ fn task_create(args: &[String]) -> ExitCode {
     };
     if plain {
         let all_tasks = load_all_tasks(&project).unwrap_or_else(|_| vec![result.task.clone()]);
-        let rendered =
-            render_task_view_plain(&result.task, &all_tasks, &project.config, &project.root);
+        let rendered = render_task_view_plain(
+            &result.task,
+            &all_tasks,
+            &project.config,
+            &project.root,
+            false,
+        );
         println!("{rendered}");
     } else {
         println!("Created task {}", result.task.id);
@@ -2040,8 +2046,13 @@ fn task_edit(args: &[String]) -> ExitCode {
     };
     if plain {
         let all_tasks = load_all_tasks(&project).unwrap_or_else(|_| vec![result.task.clone()]);
-        let rendered =
-            render_task_view_plain(&result.task, &all_tasks, &project.config, &project.root);
+        let rendered = render_task_view_plain(
+            &result.task,
+            &all_tasks,
+            &project.config,
+            &project.root,
+            false,
+        );
         println!("{rendered}");
     } else {
         println!("Updated task {}", result.task.id);

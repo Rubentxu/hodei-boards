@@ -1,0 +1,597 @@
+//! Integration tests for preserving task creation/editing, identity resolution,
+//! lock contention and expected-revision checks.
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use hodei_boards_backlog::locks::{acquire_task_lock, sha256_hex};
+use hodei_boards_backlog::{parse_task, ProjectContext};
+
+static COUNTER: AtomicU64 = AtomicU64::new(0);
+
+const CONFIG: &str = r#"project_name: "Mutation Tests"
+default_status: "To Do"
+statuses: ["To Do", "In Progress", "Done"]
+labels: []
+date_format: "yyyy-mm-dd"
+max_column_width: 20
+default_editor: "/usr/bin/msedit"
+auto_open_browser: true
+default_port: 6420
+browser_hostname: "127.0.0.1"
+remote_operations: false
+auto_commit: false
+filesystem_only: true
+bypass_git_hooks: false
+check_active_branches: false
+active_branch_days: 30
+task_prefix: "task"
+"#;
+
+const TASK_BASE: &str = r#"---
+id: TASK-1
+title: Original
+status: To Do
+assignee: []
+created_date: '2026-01-01T00:00:00Z'
+labels: []
+dependencies: []
+---
+
+## Description
+
+Original description.
+"#;
+
+fn unique_project(tag: &str) -> PathBuf {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0);
+    let counter = COUNTER.fetch_add(1, Ordering::SeqCst);
+    let root = std::env::temp_dir().join(format!(
+        "hodei-boards-{tag}-{}-{nanos}-{counter}",
+        std::process::id()
+    ));
+    fs::create_dir_all(root.join("backlog/tasks")).expect("create tasks dir");
+    fs::create_dir_all(root.join("backlog/archive/tasks")).expect("create archive dir");
+    fs::write(root.join("backlog/config.yml"), CONFIG).expect("write config");
+    root
+}
+
+fn write_task(project: &Path, name: &str, content: &str) -> PathBuf {
+    let path = project.join("backlog/tasks").join(name);
+    fs::write(&path, content).expect("write task fixture");
+    path
+}
+
+fn command(project: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_hodei-boards"));
+    command
+        .current_dir(project)
+        .env_remove("BACKLOG_CWD")
+        .env("NO_COLOR", "1")
+        .env("TZ", "UTC")
+        .env("LC_ALL", "C.UTF-8")
+        .args(args);
+    command
+}
+
+fn run(project: &Path, args: &[&str]) -> Output {
+    command(project, args).output().expect("run hodei-boards")
+}
+
+fn stderr(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stderr).into_owned()
+}
+
+fn stdout(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+fn collect_files(root: &Path) -> BTreeSet<PathBuf> {
+    fn visit(base: &Path, current: &Path, found: &mut BTreeSet<PathBuf>) {
+        for entry in fs::read_dir(current).expect("read dir") {
+            let entry = entry.expect("dir entry");
+            let path = entry.path();
+            if path.is_dir() {
+                visit(base, &path, found);
+            } else if path.is_file() {
+                found.insert(path.strip_prefix(base).expect("relative").to_path_buf());
+            }
+        }
+    }
+    let mut found = BTreeSet::new();
+    visit(root, root, &mut found);
+    found
+}
+
+#[test]
+fn edit_preserves_unknown_metadata_and_crlf_bytes() {
+    let project = unique_project("crlf");
+    let lf = r#"---
+id: TASK-1
+title: Original
+status: To Do
+assignee: [@alex]
+created_date: '2026-01-01'
+labels: []
+dependencies: []
+# external approval
+approval:
+  origin:
+    app: example-capture
+  state: awaiting
+  version: 1.10
+  checks: [one, 'two']
+  note: |
+    title: text inside a value
+    ---
+reviewed: 2026-02-01
+code: 007
+ratio: 1.10
+values: [one, 'two'] # keep flow style
+external: &external {ratio: 1.10}
+external_copy: *external
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Original body
+<!-- SECTION:DESCRIPTION:END -->
+
+## Extra Notes
+
+Keep this section.
+"#;
+    let crlf = lf.replace('\n', "\r\n");
+    let path = write_task(&project, "task-1 - Original.md", &crlf);
+    let output = run(&project, &["task", "edit", "1", "--status", "In Progress"]);
+    assert!(output.status.success(), "stderr: {}", stderr(&output));
+    assert!(stdout(&output).contains("Updated task TASK-1"));
+
+    let bytes = fs::read(&path).expect("read edited task");
+    assert!(
+        !bytes
+            .iter()
+            .enumerate()
+            .any(|(index, byte)| *byte == b'\n' && (index == 0 || bytes[index - 1] != b'\r')),
+        "edited file must keep CRLF line endings: {}",
+        String::from_utf8_lossy(&bytes)
+    );
+    let text = String::from_utf8(bytes.clone()).expect("utf8");
+    let unknown = "# external approval\r\napproval:\r\n  origin:\r\n    app: example-capture\r\n  state: awaiting\r\n  version: 1.10\r\n  checks: [one, 'two']\r\n  note: |\r\n    title: text inside a value\r\n    ---\r\nreviewed: 2026-02-01\r\ncode: 007\r\nratio: 1.10\r\nvalues: [one, 'two'] # keep flow style\r\nexternal: &external {ratio: 1.10}\r\nexternal_copy: *external\r\n";
+    assert!(
+        text.contains(unknown),
+        "unknown frontmatter must keep raw bytes: {text}"
+    );
+    let body = "## Description\r\n\r\n<!-- SECTION:DESCRIPTION:BEGIN -->\r\nOriginal body\r\n<!-- SECTION:DESCRIPTION:END -->\r\n\r\n## Extra Notes\r\n\r\nKeep this section.\r\n";
+    assert!(
+        text.contains(body),
+        "untouched body must keep bytes: {text}"
+    );
+    let parsed = parse_task(&text, Some(&path)).expect("parse edited task");
+    assert_eq!(parsed.id, "TASK-1");
+    assert_eq!(parsed.title, "Original");
+    assert_eq!(parsed.status, "In Progress");
+    let _ = fs::remove_dir_all(project);
+}
+
+#[test]
+fn zero_padded_ids_prefixes_and_dotted_routes_resolve() {
+    let project = unique_project("padded");
+    let config = CONFIG.replace(
+        "task_prefix: \"task\"\n",
+        "task_prefix: \"BACK\"\nzero_padded_ids: 3\n",
+    );
+    fs::write(project.join("backlog/config.yml"), config).expect("write config");
+
+    let created = run(&project, &["task", "create", "First"]);
+    assert!(created.status.success(), "stderr: {}", stderr(&created));
+    assert!(stdout(&created).contains("Created task BACK-001"));
+
+    let child = run(&project, &["task", "create", "Child", "--parent", "1"]);
+    assert!(child.status.success(), "stderr: {}", stderr(&child));
+    assert!(stdout(&child).contains("Created task BACK-001.01"));
+
+    let child_plain = run(
+        &project,
+        &["task", "create", "PlainChild", "--parent", "1", "--plain"],
+    );
+    assert!(
+        child_plain.status.success(),
+        "stderr: {}",
+        stderr(&child_plain)
+    );
+    let plain = stdout(&child_plain);
+    assert!(plain.contains("Parent: BACK-001\n"), "plain: {plain}");
+    assert!(
+        !plain.contains("Parent: BACK-001 - First"),
+        "create plain must not attach parent title: {plain}"
+    );
+
+    let view_numeric = run(&project, &["task", "view", "001.01", "--plain"]);
+    assert!(
+        view_numeric.status.success(),
+        "stderr: {}",
+        stderr(&view_numeric)
+    );
+    let view_text = stdout(&view_numeric);
+    assert!(
+        view_text.contains("Task BACK-001.01 - Child"),
+        "{view_text}"
+    );
+    assert!(
+        view_text.contains("Parent: BACK-001 - First"),
+        "{view_text}"
+    );
+
+    let view_prefix = run(&project, &["task", "view", "back-001", "--plain"]);
+    assert!(
+        view_prefix.status.success(),
+        "stderr: {}",
+        stderr(&view_prefix)
+    );
+    assert!(stdout(&view_prefix).contains("Task BACK-001 - First"));
+
+    let edit = run(
+        &project,
+        &[
+            "task",
+            "edit",
+            "1.1",
+            "--assignee",
+            "@bob",
+            "--add-label",
+            "alpha",
+        ],
+    );
+    assert!(edit.status.success(), "stderr: {}", stderr(&edit));
+    assert!(stdout(&edit).contains("Updated task BACK-001.01"));
+
+    let edit_case = run(
+        &project,
+        &["task", "edit", "back-001.01", "--add-label", "beta"],
+    );
+    assert!(edit_case.status.success(), "stderr: {}", stderr(&edit_case));
+
+    let child_path = project.join("backlog/tasks/back-001.01 - Child.md");
+    let child_text = fs::read_to_string(&child_path).expect("read child");
+    let parsed = parse_task(&child_text, Some(&child_path)).expect("parse child");
+    assert_eq!(parsed.id, "BACK-001.01");
+    assert!(parsed.assignee.iter().any(|value| value == "@bob"));
+    assert!(parsed.labels.iter().any(|value| value == "alpha"));
+    assert!(parsed.labels.iter().any(|value| value == "beta"));
+    let _ = fs::remove_dir_all(project);
+}
+
+#[test]
+fn ambiguous_identity_fails_closed_without_touching_files() {
+    let project = unique_project("ambiguous");
+    let first = write_task(
+        &project,
+        "task-1 - A.md",
+        &TASK_BASE.replace("title: Original", "title: A"),
+    );
+    let second = write_task(
+        &project,
+        "task-001 - B.md",
+        &TASK_BASE
+            .replace("id: TASK-1", "id: TASK-001")
+            .replace("title: Original", "title: B"),
+    );
+    let first_bytes = fs::read(&first).expect("read first");
+    let second_bytes = fs::read(&second).expect("read second");
+    let before_files = collect_files(&project);
+
+    let edit = run(&project, &["task", "edit", "1", "--status", "Done"]);
+    assert_eq!(edit.status.code(), Some(1));
+    let edit_err = stderr(&edit);
+    assert!(
+        edit_err.contains("Task ID TASK-1 is ambiguous; 2 files match:"),
+        "{edit_err}"
+    );
+    assert!(edit_err.contains("Run 'backlog doctor' to preview a safe repair."));
+    assert_eq!(fs::read(&first).expect("first"), first_bytes);
+    assert_eq!(fs::read(&second).expect("second"), second_bytes);
+    assert_eq!(collect_files(&project), before_files);
+
+    let view = run(&project, &["task", "view", "1", "--plain"]);
+    assert_eq!(view.status.code(), Some(1));
+    assert!(stderr(&view).contains("Task ID TASK-1 is ambiguous; 2 files match:"));
+    assert_eq!(fs::read(&first).expect("first"), first_bytes);
+    assert_eq!(fs::read(&second).expect("second"), second_bytes);
+    let _ = fs::remove_dir_all(project);
+}
+
+#[test]
+fn anchor_and_merge_references_are_rejected_before_writing() {
+    let anchor_project = unique_project("anchor");
+    let anchor_content = TASK_BASE
+        .replace("title: Original", "title: &title Original")
+        .replace("dependencies: []", "dependencies: []\nowner: *title");
+    let anchor_path = write_task(&anchor_project, "task-1 - Original.md", &anchor_content);
+    let anchor_bytes = fs::read(&anchor_path).expect("read anchor task");
+    let anchor_files = collect_files(&anchor_project);
+    let anchor = run(
+        &anchor_project,
+        &["task", "edit", "1", "--status", "In Progress"],
+    );
+    assert_eq!(anchor.status.code(), Some(1));
+    let anchor_err = stderr(&anchor);
+    assert!(
+        anchor_err.contains(
+            "Cannot save TASK-1: the update would break a YAML reference in preserved frontmatter."
+        ),
+        "{anchor_err}"
+    );
+    assert!(anchor_err.contains("No changes were applied."));
+    assert_eq!(fs::read(&anchor_path).expect("anchor bytes"), anchor_bytes);
+    assert_eq!(collect_files(&anchor_project), anchor_files);
+    let _ = fs::remove_dir_all(anchor_project);
+
+    let merge_project = unique_project("merge");
+    let merge_content = TASK_BASE.replace(
+        "dependencies: []",
+        "dependencies: []\ndefaults: &defaults {due_date: 2026-02-01}\n<<: *defaults",
+    );
+    let merge_path = write_task(&merge_project, "task-1 - Original.md", &merge_content);
+    let merge_bytes = fs::read(&merge_path).expect("read merge task");
+    let merge_files = collect_files(&merge_project);
+    let merge = run(&merge_project, &["task", "edit", "1", "--clear-due-date"]);
+    assert_eq!(merge.status.code(), Some(1));
+    let merge_err = stderr(&merge);
+    assert!(
+        merge_err.contains(
+            "Cannot save TASK-1: a preserved YAML reference prevents applying the requested change to \"due_date\"."
+        ),
+        "{merge_err}"
+    );
+    assert!(merge_err.contains("No changes were applied."));
+    assert_eq!(fs::read(&merge_path).expect("merge bytes"), merge_bytes);
+    assert_eq!(collect_files(&merge_project), merge_files);
+    let _ = fs::remove_dir_all(merge_project);
+}
+
+#[test]
+fn expected_revision_rejects_external_change_after_lock_reread() {
+    let project = unique_project("revision");
+    let path = write_task(&project, "task-1 - Original.md", TASK_BASE);
+
+    let revision = sha256_hex(&fs::read(&path).expect("read initial"));
+    let valid = run(
+        &project,
+        &[
+            "task",
+            "edit",
+            "1",
+            "--expected-revision",
+            &revision,
+            "--add-label",
+            "fresh",
+        ],
+    );
+    assert!(valid.status.success(), "stderr: {}", stderr(&valid));
+    let after_valid = fs::read(&path).expect("read after valid edit");
+    let valid_parsed = parse_task(
+        std::str::from_utf8(&after_valid).expect("utf8"),
+        Some(&path),
+    )
+    .expect("parse");
+    assert!(valid_parsed.labels.iter().any(|label| label == "fresh"));
+    let stale_revision = sha256_hex(&after_valid);
+
+    let original = String::from_utf8(after_valid).expect("utf8");
+    let externally_changed = original.replace(
+        "dependencies: []\n",
+        "dependencies: []\nexternal_note: changed-outside\n",
+    );
+    assert_ne!(original, externally_changed);
+    fs::write(&path, &externally_changed).expect("external change");
+    let external_bytes = fs::read(&path).expect("read external");
+    let stale = run(
+        &project,
+        &[
+            "task",
+            "edit",
+            "1",
+            "--expected-revision",
+            &stale_revision,
+            "--add-label",
+            "stale",
+        ],
+    );
+    assert_eq!(stale.status.code(), Some(1));
+    let stale_err = stderr(&stale);
+    assert!(
+        stale_err
+            .contains("Task TASK-1 has changed. Refresh and discard your edits before saving."),
+        "{stale_err}"
+    );
+    assert!(stale_err.contains("No changes were applied."));
+    assert_eq!(fs::read(&path).expect("stale read"), external_bytes);
+    let rejected = parse_task(&externally_changed, Some(&path)).expect("parse rejected");
+    assert!(!rejected.labels.iter().any(|label| label == "stale"));
+
+    let external_revision = sha256_hex(&external_bytes);
+    let context = ProjectContext::open(&project).expect("open project");
+    let guard = acquire_task_lock(&context, "TASK-1", &path).expect("hold task lock");
+    let blocked = run(
+        &project,
+        &[
+            "task",
+            "edit",
+            "1",
+            "--expected-revision",
+            &external_revision,
+            "--add-label",
+            "blocked",
+        ],
+    );
+    assert_eq!(blocked.status.code(), Some(1));
+    let blocked_err = stderr(&blocked);
+    assert!(
+        blocked_err.contains(
+            "Edit failed: TASK-1 is being modified by another process; retry if appropriate."
+        ),
+        "lock contention must be reported before revision comparison: {blocked_err}"
+    );
+    assert_eq!(fs::read(&path).expect("blocked read"), external_bytes);
+    drop(guard);
+
+    let retried = run(
+        &project,
+        &[
+            "task",
+            "edit",
+            "1",
+            "--expected-revision",
+            &external_revision,
+            "--add-label",
+            "blocked",
+        ],
+    );
+    assert!(retried.status.success(), "stderr: {}", stderr(&retried));
+    let final_text = fs::read_to_string(&path).expect("read final");
+    assert!(final_text.contains("external_note: changed-outside"));
+    let final_parsed = parse_task(&final_text, Some(&path)).expect("parse final");
+    assert!(final_parsed.labels.iter().any(|label| label == "blocked"));
+    let _ = fs::remove_dir_all(project);
+}
+
+#[test]
+fn held_task_lock_returns_contract_error_and_releases() {
+    let project = unique_project("lock");
+    let path = write_task(&project, "task-1 - Original.md", TASK_BASE);
+    let before = fs::read(&path).expect("read before");
+
+    let context = ProjectContext::open(&project).expect("open project");
+    let guard = acquire_task_lock(&context, "TASK-1", &path).expect("acquire lock");
+    let contended = run(&project, &["task", "edit", "1", "--status", "Done"]);
+    assert_eq!(contended.status.code(), Some(1));
+    assert!(stderr(&contended).contains(
+        "Edit failed: TASK-1 is being modified by another process; retry if appropriate."
+    ));
+    assert_eq!(fs::read(&path).expect("unchanged"), before);
+    drop(guard);
+
+    let retried = run(&project, &["task", "edit", "1", "--status", "Done"]);
+    assert!(retried.status.success(), "stderr: {}", stderr(&retried));
+    let after = fs::read_to_string(&path).expect("read after");
+    let parsed = parse_task(&after, Some(&path)).expect("parse after");
+    assert_eq!(parsed.status, "Done");
+    let _ = fs::remove_dir_all(project);
+}
+
+#[test]
+fn concurrent_creates_allocate_unique_ids() {
+    let project = unique_project("create-race");
+    let mut children = Vec::new();
+    for index in 0..8 {
+        let title = format!("Concurrent {index}");
+        let child = command(&project, &["task", "create", &title])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("spawn create");
+        children.push(child);
+    }
+    let mut ids = BTreeSet::new();
+    for child in children {
+        let output = child.wait_with_output().expect("wait create");
+        assert!(
+            output.status.success(),
+            "create failed: {}",
+            stderr(&output)
+        );
+        let text = stdout(&output);
+        let id = text
+            .lines()
+            .find_map(|line| line.strip_prefix("Created task "))
+            .map(str::trim)
+            .expect("created id")
+            .to_string();
+        assert!(ids.insert(id), "duplicate ID allocated: {text}");
+    }
+    assert_eq!(ids.len(), 8);
+    let expected: BTreeSet<String> = (1..=8).map(|number| format!("TASK-{number}")).collect();
+    assert_eq!(ids, expected);
+    let tasks: Vec<PathBuf> = fs::read_dir(project.join("backlog/tasks"))
+        .expect("read tasks")
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "md"))
+        .collect();
+    assert_eq!(tasks.len(), 8);
+    let _ = fs::remove_dir_all(project);
+}
+
+#[test]
+fn concurrent_edits_never_lose_successful_updates() {
+    let project = unique_project("edit-race");
+    let created = run(&project, &["task", "create", "Race target"]);
+    assert!(created.status.success(), "stderr: {}", stderr(&created));
+    let task_path = fs::read_dir(project.join("backlog/tasks"))
+        .expect("read tasks")
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .find(|path| path.extension().is_some_and(|ext| ext == "md"))
+        .expect("created task file");
+
+    let mut children = Vec::new();
+    for index in 0..16 {
+        let label = format!("label-{index}");
+        let child = command(&project, &["task", "edit", "1", "--add-label", &label])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("spawn edit");
+        children.push((label, child));
+    }
+
+    let mut succeeded = Vec::new();
+    let mut contended = Vec::new();
+    for (label, child) in children {
+        let output = child.wait_with_output().expect("wait edit");
+        if output.status.success() {
+            assert!(stdout(&output).contains("Updated task TASK-1"));
+            succeeded.push(label);
+        } else {
+            assert_eq!(output.status.code(), Some(1), "unexpected exit");
+            let error = stderr(&output);
+            assert!(
+                error.contains(
+                    "Edit failed: TASK-1 is being modified by another process; retry if appropriate."
+                ),
+                "unexpected contention error: {error}"
+            );
+            contended.push(label);
+        }
+    }
+    assert!(
+        !succeeded.is_empty(),
+        "at least one process must edit successfully"
+    );
+
+    let final_text = fs::read_to_string(&task_path).expect("read final task");
+    let parsed = parse_task(&final_text, Some(&task_path)).expect("parse final task");
+    for label in &succeeded {
+        assert!(
+            parsed.labels.iter().any(|value| value == label),
+            "successful update {label} was lost: {final_text}"
+        );
+    }
+    for label in &contended {
+        assert!(
+            !parsed.labels.iter().any(|value| value == label),
+            "contended edit {label} must not be applied: {final_text}"
+        );
+    }
+    assert_eq!(parsed.labels.len(), succeeded.len());
+    let _ = fs::remove_dir_all(project);
+}
