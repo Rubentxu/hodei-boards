@@ -11,6 +11,8 @@
 #![forbid(unsafe_code)]
 
 pub mod config;
+pub mod locks;
+pub mod mutate;
 pub mod project;
 pub mod render;
 pub mod task;

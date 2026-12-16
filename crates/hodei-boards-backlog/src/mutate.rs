@@ -1,0 +1,2872 @@
+//! Preserving task creation and editing with concurrency guarantees.
+//!
+//! Edits are minimal mutations of the Markdown document: owned frontmatter
+//! fields are serialized in the upstream canonical order, unknown frontmatter
+//! entries are preserved as raw source text, body sections that are not the
+//! edit target keep their original bytes and line endings, and YAML anchors or
+//! aliases that would break preserved fields are rejected before writing.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+use std::fs::{self, OpenOptions};
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use crate::config::{priority_options, project_values, task_type_values, BacklogConfig};
+use crate::locks::{
+    acquire_create_lock, acquire_task_lock, sha256_hex, utc_now_timestamp, LockError,
+};
+use crate::project::ProjectContext;
+use crate::task::{canonical_task_id, parse_task, task_ids_equal, ChecklistItem, Task, TaskError};
+
+/// Hint appended to local task lookup failures.
+pub const LOCAL_TASK_LOOKUP_HINT: &str =
+    "Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.";
+
+const DEFAULT_ORDINAL_STEP: i64 = 1000;
+const OWNED_KEYS: [&str; 21] = [
+    "id",
+    "title",
+    "status",
+    "assignee",
+    "reporter",
+    "created_date",
+    "updated_date",
+    "due_date",
+    "labels",
+    "milestone",
+    "dependencies",
+    "references",
+    "documentation",
+    "modified_files",
+    "parent_task_id",
+    "subtasks",
+    "priority",
+    "type",
+    "project",
+    "ordinal",
+    "onStatusChange",
+];
+
+/// Typed failures of task creation and editing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MutationError {
+    /// No task in the working copy claims the requested ID.
+    NotFound {
+        /// Requested identifier.
+        id: String,
+    },
+    /// More than one task claims the identifier.
+    Ambiguous {
+        /// Canonical identifier shown in the message.
+        id: String,
+        /// Conflicting task file paths.
+        candidates: Vec<String>,
+    },
+    /// The requested identifier is not a valid task route.
+    InvalidId {
+        /// Requested identifier.
+        id: String,
+    },
+    /// Task parsing failed.
+    Parse(TaskError),
+    /// A field value failed validation; the message matches the contract.
+    Validation(String),
+    /// A preserved YAML reference would be broken by the update.
+    FrontmatterReference {
+        /// Task identifier.
+        id: String,
+        /// Contract message.
+        message: String,
+    },
+    /// The reread file revision differs from `expectedRevision`.
+    TaskChanged {
+        /// Task identifier.
+        id: String,
+    },
+    /// A lock operation failed.
+    Lock(LockError),
+    /// A filesystem operation failed.
+    Io {
+        /// Path involved.
+        path: String,
+        /// Operating-system error message.
+        message: String,
+    },
+}
+
+impl fmt::Display for MutationError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotFound { id } => write!(f, "Task {id} not found. {LOCAL_TASK_LOOKUP_HINT}"),
+            Self::Ambiguous { id, candidates } => {
+                let sorted = {
+                    let mut values = candidates.clone();
+                    values.sort();
+                    values
+                };
+                writeln!(
+                    f,
+                    "Task ID {id} is ambiguous; {} files match:",
+                    sorted.len()
+                )?;
+                for candidate in &sorted {
+                    writeln!(f, "  - {candidate}")?;
+                }
+                f.write_str("Run 'backlog doctor' to preview a safe repair.")
+            }
+            Self::InvalidId { id } => write!(f, "Task {id} not found. {LOCAL_TASK_LOOKUP_HINT}"),
+            Self::Parse(error) => error.fmt(f),
+            Self::Validation(message) | Self::FrontmatterReference { message, .. } => {
+                f.write_str(message)
+            }
+            Self::TaskChanged { id } => write!(
+                f,
+                "Task {id} has changed. Refresh and discard your edits before saving."
+            ),
+            Self::Lock(error) => error.fmt(f),
+            Self::Io { path, message } => write!(f, "Cannot access {path}: {message}"),
+        }
+    }
+}
+
+impl std::error::Error for MutationError {}
+
+impl From<TaskError> for MutationError {
+    fn from(error: TaskError) -> Self {
+        Self::Parse(error)
+    }
+}
+
+impl From<LockError> for MutationError {
+    fn from(error: LockError) -> Self {
+        Self::Lock(error)
+    }
+}
+
+/// Result of resolving a human-facing task route.
+#[derive(Debug, Clone)]
+pub enum TaskResolution<'a> {
+    /// Exactly one task matches.
+    Found(&'a Task),
+    /// Several tasks match the same canonical identity.
+    Ambiguous(Vec<&'a Task>),
+    /// The route is not a valid task ID.
+    Invalid,
+    /// No task matches.
+    NotFound,
+}
+
+/// Validates a route as a numeric or legacy task ID, mirroring upstream.
+#[must_use]
+pub fn is_valid_task_id(value: &str) -> bool {
+    let trimmed = value.trim();
+    is_numeric_task_id(trimmed) || is_legacy_task_id(trimmed)
+}
+
+fn is_numeric_task_id(value: &str) -> bool {
+    let rest = match value.find('-') {
+        Some(dash) => {
+            let prefix = &value[..dash];
+            if prefix.is_empty() || !prefix.chars().all(|ch| ch.is_ascii_alphabetic()) {
+                return false;
+            }
+            &value[dash + 1..]
+        }
+        None => value,
+    };
+    if rest.is_empty() {
+        return false;
+    }
+    rest.split('.')
+        .all(|segment| !segment.is_empty() && segment.chars().all(|ch| ch.is_ascii_digit()))
+}
+
+fn is_legacy_task_id(value: &str) -> bool {
+    let Some(dash) = value.find('-') else {
+        return false;
+    };
+    let prefix = &value[..dash];
+    let rest = &value[dash + 1..];
+    if prefix.is_empty() || !prefix.chars().all(|ch| ch.is_ascii_alphabetic()) || rest.is_empty() {
+        return false;
+    }
+    rest.split(['.', '_', '-'])
+        .all(|segment| !segment.is_empty() && segment.chars().all(|ch| ch.is_ascii_alphanumeric()))
+}
+
+/// Resolves a task ID failing closed on ambiguity instead of picking a winner.
+#[must_use]
+pub fn resolve_task_strict<'a>(tasks: &'a [Task], input: &str, prefix: &str) -> TaskResolution<'a> {
+    if !is_valid_task_id(input) {
+        return TaskResolution::Invalid;
+    }
+    let matches: Vec<&Task> = tasks
+        .iter()
+        .filter(|task| task_ids_equal(input, &task.id, prefix))
+        .collect();
+    match matches.len() {
+        0 => TaskResolution::NotFound,
+        1 => TaskResolution::Found(matches[0]),
+        _ => TaskResolution::Ambiguous(matches),
+    }
+}
+
+/// Input accepted by task creation.
+#[derive(Debug, Clone, Default)]
+pub struct CreateTaskInput {
+    /// Task title.
+    pub title: String,
+    /// Description body.
+    pub description: Option<String>,
+    /// Requested status.
+    pub status: Option<String>,
+    /// Explicit assignee list; `None` uses the configured default.
+    pub assignee: Option<Vec<String>>,
+    /// Labels.
+    pub labels: Vec<String>,
+    /// Priority.
+    pub priority: Option<String>,
+    /// Task type.
+    pub task_type: Option<String>,
+    /// Project.
+    pub project: Option<String>,
+    /// Due date in YYYY-MM-DD.
+    pub due_date: Option<String>,
+    /// Milestone identifier or title.
+    pub milestone: Option<String>,
+    /// Parent task ID for a subtask.
+    pub parent: Option<String>,
+    /// Dependencies.
+    pub dependencies: Vec<String>,
+    /// Reference URLs or paths.
+    pub references: Vec<String>,
+    /// Documentation links.
+    pub documentation: Vec<String>,
+    /// Modified files.
+    pub modified_files: Vec<String>,
+    /// Manual ordering ordinal.
+    pub ordinal: Option<i64>,
+    /// Single-line acceptance criteria to add.
+    pub acceptance_criteria: Vec<String>,
+    /// Definition of Done items to add.
+    pub definition_of_done_add: Vec<String>,
+    /// Disables configured Definition of Done defaults.
+    pub disable_definition_of_done_defaults: bool,
+    /// Implementation plan body.
+    pub implementation_plan: Option<String>,
+    /// Implementation notes body.
+    pub implementation_notes: Option<String>,
+    /// Final summary body.
+    pub final_summary: Option<String>,
+}
+
+/// Input accepted by task editing; absent fields leave the current value.
+#[derive(Debug, Clone, Default)]
+pub struct EditTaskInput {
+    /// Replacement title.
+    pub title: Option<String>,
+    /// Replacement description.
+    pub description: Option<String>,
+    /// Replacement status.
+    pub status: Option<String>,
+    /// Replacement assignee list (empty clears).
+    pub assignee: Option<Vec<String>>,
+    /// Replacement labels.
+    pub labels: Option<Vec<String>>,
+    /// Labels to add.
+    pub add_labels: Vec<String>,
+    /// Labels to remove.
+    pub remove_labels: Vec<String>,
+    /// Replacement priority.
+    pub priority: Option<String>,
+    /// Replacement type (empty clears).
+    pub task_type: Option<String>,
+    /// Replacement project (empty clears).
+    pub project: Option<String>,
+    /// Due date update; `Some(None)` clears.
+    pub due_date: Option<Option<String>>,
+    /// Milestone update; `Some(None)` clears.
+    pub milestone: Option<Option<String>>,
+    /// Replacement ordinal.
+    pub ordinal: Option<i64>,
+    /// Replacement dependencies.
+    pub dependencies: Option<Vec<String>>,
+    /// Dependencies to add.
+    pub add_dependencies: Vec<String>,
+    /// Dependencies to remove.
+    pub remove_dependencies: Vec<String>,
+    /// Replacement references.
+    pub references: Option<Vec<String>>,
+    /// References to add.
+    pub add_references: Vec<String>,
+    /// References to remove.
+    pub remove_references: Vec<String>,
+    /// Replacement documentation links.
+    pub documentation: Option<Vec<String>>,
+    /// Documentation links to add.
+    pub add_documentation: Vec<String>,
+    /// Documentation links to remove.
+    pub remove_documentation: Vec<String>,
+    /// Replacement modified files.
+    pub modified_files: Option<Vec<String>>,
+    /// Replacement acceptance criteria.
+    pub acceptance_criteria_set: Option<Vec<String>>,
+    /// Acceptance criteria to add.
+    pub add_acceptance_criteria: Vec<String>,
+    /// Acceptance criteria indexes to remove (1-based).
+    pub remove_acceptance_criteria: Vec<usize>,
+    /// Acceptance criteria indexes to check.
+    pub check_acceptance_criteria: Vec<usize>,
+    /// Acceptance criteria indexes to uncheck.
+    pub uncheck_acceptance_criteria: Vec<usize>,
+    /// Definition of Done items to add.
+    pub add_definition_of_done: Vec<String>,
+    /// Definition of Done indexes to remove.
+    pub remove_definition_of_done: Vec<usize>,
+    /// Definition of Done indexes to check.
+    pub check_definition_of_done: Vec<usize>,
+    /// Definition of Done indexes to uncheck.
+    pub uncheck_definition_of_done: Vec<usize>,
+    /// Replacement implementation plan.
+    pub implementation_plan: Option<String>,
+    /// Plan chunks to append.
+    pub append_implementation_plan: Vec<String>,
+    /// Replacement implementation notes.
+    pub implementation_notes: Option<String>,
+    /// Notes chunks to append.
+    pub append_implementation_notes: Vec<String>,
+    /// Replacement final summary.
+    pub final_summary: Option<String>,
+    /// Final summary chunks to append.
+    pub append_final_summary: Vec<String>,
+    /// Clears the final summary.
+    pub clear_final_summary: bool,
+    /// Expected SHA-256 of the full file, checked after rereading under lock.
+    pub expected_revision: Option<String>,
+}
+
+/// Outcome of creating or editing a task.
+#[derive(Debug, Clone)]
+pub struct MutatedTask {
+    /// Task parsed from the written document.
+    pub task: Task,
+    /// Absolute path of the relevant task file.
+    pub file_path: PathBuf,
+}
+
+fn io_error(path: &Path, error: std::io::Error) -> MutationError {
+    MutationError::Io {
+        path: path.display().to_string(),
+        message: error.to_string(),
+    }
+}
+
+fn task_prefix(config: &BacklogConfig) -> String {
+    config
+        .task_prefix
+        .clone()
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| "task".to_string())
+}
+
+fn normalize_list(values: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for value in values {
+        for part in value.split(',') {
+            let trimmed = part.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let candidate = trimmed.to_string();
+            if !out.iter().any(|existing| existing == &candidate) {
+                out.push(candidate);
+            }
+        }
+    }
+    out
+}
+
+fn split_csv_or_repeat(values: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    for value in values {
+        for part in value.split(',') {
+            let trimmed = part.trim();
+            if !trimmed.is_empty() {
+                out.push(trimmed.to_string());
+            }
+        }
+    }
+    out
+}
+
+fn validate_status(value: &str, config: &BacklogConfig) -> Result<String, MutationError> {
+    let trimmed = value.trim();
+    if let Some(found) = config
+        .statuses
+        .iter()
+        .find(|status| status.trim().eq_ignore_ascii_case(trimmed))
+    {
+        return Ok(found.clone());
+    }
+    Err(MutationError::Validation(format!(
+        "Invalid status: {value}. Valid statuses are: {}",
+        config.statuses.join(", ")
+    )))
+}
+
+fn validate_priority(value: &str, config: &BacklogConfig) -> Result<String, MutationError> {
+    let options = priority_options(config);
+    let normalized = value.trim().to_lowercase();
+    if let Some((_, canonical)) = options.iter().find(|(label, value)| {
+        label.to_lowercase() == normalized || value.to_lowercase() == normalized
+    }) {
+        return Ok(canonical.clone());
+    }
+    let labels = options
+        .iter()
+        .map(|(label, _)| label.clone())
+        .collect::<Vec<_>>()
+        .join(", ");
+    Err(MutationError::Validation(format!(
+        "Invalid priority: {value}. Valid values are: {labels}"
+    )))
+}
+
+fn validate_task_type(
+    value: &str,
+    config: &BacklogConfig,
+) -> Result<Option<String>, MutationError> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    let configured = task_type_values(config);
+    if let Some(found) = configured
+        .iter()
+        .find(|candidate| candidate.eq_ignore_ascii_case(trimmed))
+    {
+        return Ok(Some(found.clone()));
+    }
+    Err(MutationError::Validation(format!(
+        "Invalid type: {value}. Valid types are: {}",
+        configured.join(", ")
+    )))
+}
+
+fn validate_project(
+    value: &str,
+    config: &BacklogConfig,
+    config_path: &Path,
+) -> Result<Option<String>, MutationError> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    let configured = project_values(config);
+    if configured.is_empty() {
+        return Err(MutationError::Validation(format!(
+            "No projects are configured. Add a 'projects:' list to {}.",
+            config_path.display()
+        )));
+    }
+    if let Some(found) = configured
+        .iter()
+        .find(|candidate| candidate.eq_ignore_ascii_case(trimmed))
+    {
+        return Ok(Some(found.clone()));
+    }
+    Err(MutationError::Validation(format!(
+        "Invalid project: {value}. Valid projects are: {}",
+        configured.join(", ")
+    )))
+}
+
+fn validate_due_date(value: &str) -> Result<String, MutationError> {
+    let trimmed = value.trim();
+    let invalid = || {
+        MutationError::Validation(
+            "Due date must be a date in YYYY-MM-DD format (for example, 2026-08-10).".to_string(),
+        )
+    };
+    let bytes = trimmed.as_bytes();
+    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+        return Err(invalid());
+    }
+    let year: i32 = trimmed[0..4].parse().map_err(|_| invalid())?;
+    let month: u32 = trimmed[5..7].parse().map_err(|_| invalid())?;
+    let day: u32 = trimmed[8..10].parse().map_err(|_| invalid())?;
+    if !(1..=12).contains(&month) {
+        return Err(invalid());
+    }
+    let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    let max_day = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => 0,
+    };
+    if day == 0 || day > max_day {
+        return Err(invalid());
+    }
+    Ok(trimmed.to_string())
+}
+
+fn normalize_criteria(value: &str) -> Result<String, MutationError> {
+    if value.contains('\n') || value.contains('\r') {
+        return Err(MutationError::Validation(
+            "Acceptance criteria must be single-line values; line breaks are not allowed."
+                .to_string(),
+        ));
+    }
+    Ok(value.trim().to_string())
+}
+
+fn canonical_default_status(config: &BacklogConfig) -> String {
+    config
+        .default_status
+        .clone()
+        .filter(|value| !value.trim().is_empty())
+        .or_else(|| config.statuses.first().cloned())
+        .unwrap_or_else(|| "To Do".to_string())
+}
+
+fn collect_task_dirs(project: &ProjectContext) -> Vec<(PathBuf, bool)> {
+    vec![
+        (project.tasks_dir(), false),
+        (project.archived_tasks_dir(), true),
+        (project.backlog_path.join("completed"), true),
+    ]
+}
+
+fn generate_next_decimal(body: &str) -> String {
+    let bytes = body.as_bytes();
+    if bytes.is_empty() {
+        return "1".to_string();
+    }
+    let mut digits: Vec<u8> = bytes.to_vec();
+    let mut carry = true;
+    for digit in digits.iter_mut().rev() {
+        if !carry {
+            break;
+        }
+        if *digit == b'9' {
+            *digit = b'0';
+        } else {
+            *digit += 1;
+            carry = false;
+        }
+    }
+    if carry {
+        digits.insert(0, b'1');
+    }
+    String::from_utf8(digits).unwrap_or_else(|_| "1".to_string())
+}
+
+fn compare_decimal_strings(left: &str, right: &str) -> std::cmp::Ordering {
+    let left = left.trim_start_matches('0');
+    let right = right.trim_start_matches('0');
+    let left = if left.is_empty() { "0" } else { left };
+    let right = if right.is_empty() { "0" } else { right };
+    left.len().cmp(&right.len()).then_with(|| left.cmp(right))
+}
+
+fn pad_number(value: &str, width: Option<u32>) -> String {
+    match width {
+        Some(width) if width > 0 => {
+            let target = width as usize;
+            if value.len() >= target {
+                value.to_string()
+            } else {
+                format!("{}{}", "0".repeat(target - value.len()), value)
+            }
+        }
+        _ => value.to_string(),
+    }
+}
+
+fn strip_prefix_case_insensitive<'a>(value: &'a str, prefix: &str) -> Option<&'a str> {
+    let dash = format!("{prefix}-");
+    if value.len() > dash.len()
+        && value.is_char_boundary(dash.len())
+        && value[..dash.len()].eq_ignore_ascii_case(&dash)
+    {
+        Some(&value[dash.len()..])
+    } else {
+        None
+    }
+}
+
+fn occupied_ids(project: &ProjectContext) -> Result<Vec<String>, MutationError> {
+    let mut ids: BTreeSet<String> = BTreeSet::new();
+    let mut all_tasks: Vec<Task> = Vec::new();
+    for (dir, archived) in collect_task_dirs(project) {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut paths: Vec<PathBuf> = entries
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "md"))
+            .collect();
+        paths.sort();
+        for path in paths {
+            let raw_name = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or_default();
+            if let Some(id) = extract_task_id_from_filename(raw_name) {
+                ids.insert(id);
+            }
+            let content = fs::read_to_string(&path).map_err(|error| io_error(&path, error))?;
+            if let Ok(mut task) = parse_task(&content, Some(&path)) {
+                task.archived = archived;
+                if !task.id.trim().is_empty() {
+                    ids.insert(task.id.trim().to_string());
+                }
+                all_tasks.push(task);
+            }
+        }
+    }
+    Ok(ids.into_iter().collect())
+}
+
+fn extract_task_id_from_filename(filename: &str) -> Option<String> {
+    let dash = filename.find('-')?;
+    if dash == 0 {
+        return None;
+    }
+    let prefix = &filename[..dash];
+    if !prefix.chars().all(|ch| ch.is_ascii_alphabetic()) {
+        return None;
+    }
+    let rest = &filename[dash + 1..];
+    let end = rest.find(" -").unwrap_or(rest.len());
+    let body = &rest[..end];
+    if body.is_empty() {
+        return None;
+    }
+    if !body
+        .split(['.', '_', '-'])
+        .all(|segment| !segment.is_empty() && segment.chars().all(|ch| ch.is_ascii_alphanumeric()))
+    {
+        return None;
+    }
+    Some(format!("{}-{}", prefix, body))
+}
+
+fn generate_next_task_id(
+    ids: &[String],
+    prefix: &str,
+    padding: Option<u32>,
+    parent: Option<&str>,
+) -> String {
+    let upper_prefix = prefix.to_uppercase();
+    if let Some(parent_id) = parent {
+        let normalized_parent = normalize_id_case(parent_id, prefix);
+        let parent_body = strip_prefix_case_insensitive(&normalized_parent, prefix)
+            .unwrap_or(&normalized_parent)
+            .to_string();
+        let parent_segments: Vec<String> = parent_body.split('.').map(str::to_string).collect();
+        let canonicalize = |segments: &[String]| -> Option<Vec<String>> {
+            if segments
+                .iter()
+                .all(|segment| !segment.is_empty() && segment.chars().all(|ch| ch.is_ascii_digit()))
+            {
+                Some(
+                    segments
+                        .iter()
+                        .map(|segment| {
+                            let stripped = segment.trim_start_matches('0');
+                            if stripped.is_empty() {
+                                "0".to_string()
+                            } else {
+                                stripped.to_string()
+                            }
+                        })
+                        .collect(),
+                )
+            } else {
+                None
+            }
+        };
+        let canonical_parent = canonicalize(&parent_segments);
+        let mut max = "0".to_string();
+        for id in ids {
+            let body = strip_prefix_case_insensitive(id.trim(), prefix).unwrap_or(id.trim());
+            let segments: Vec<String> = body.split('.').map(str::to_string).collect();
+            if segments.len() <= parent_segments.len() {
+                continue;
+            }
+            let candidate_parent = &segments[..parent_segments.len()];
+            let matches = match (&canonical_parent, canonicalize(candidate_parent)) {
+                (Some(left), Some(right)) => left == &right,
+                _ => candidate_parent
+                    .join(".")
+                    .eq_ignore_ascii_case(&parent_body),
+            };
+            if !matches {
+                continue;
+            }
+            let first = &segments[parent_segments.len()];
+            if !first.is_empty() && first.chars().all(|ch| ch.is_ascii_digit()) {
+                if compare_decimal_strings(first, &max) == std::cmp::Ordering::Greater {
+                    max = first.clone();
+                }
+            }
+        }
+        let next = generate_next_decimal(&max);
+        let rendered = if padding.is_some_and(|value| value > 0) {
+            pad_number(&next, Some(2))
+        } else {
+            next
+        };
+        return format!("{normalized_parent}.{rendered}");
+    }
+    let mut max = "0".to_string();
+    for id in ids {
+        let trimmed = id.trim();
+        let Some(body) = strip_prefix_case_insensitive(trimmed, prefix) else {
+            continue;
+        };
+        if body.contains('.') || body.is_empty() || !body.chars().all(|ch| ch.is_ascii_digit()) {
+            continue;
+        }
+        if compare_decimal_strings(body, &max) == std::cmp::Ordering::Greater {
+            max = body.to_string();
+        }
+    }
+    let next = generate_next_decimal(&max);
+    format!("{upper_prefix}-{}", pad_number(&next, padding))
+}
+
+fn normalize_id_case(id: &str, prefix: &str) -> String {
+    let trimmed = id.trim();
+    let upper_prefix = prefix.to_uppercase();
+    let body = strip_prefix_case_insensitive(trimmed, prefix).unwrap_or(trimmed);
+    format!("{upper_prefix}-{}", body.to_uppercase())
+}
+
+fn sanitize_filename(title: &str) -> String {
+    let mut sanitized = String::new();
+    for ch in title.chars() {
+        if matches!(ch, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') {
+            sanitized.push('-');
+        } else if !matches!(
+            ch,
+            '\'' | '('
+                | ')'
+                | ','
+                | '!'
+                | '@'
+                | '#'
+                | '$'
+                | '%'
+                | '^'
+                | '&'
+                | '+'
+                | '='
+                | '['
+                | ']'
+                | '{'
+                | '}'
+                | ';'
+        ) {
+            sanitized.push(ch);
+        }
+    }
+    let mut collapsed = String::new();
+    let mut previous_dash = false;
+    for ch in sanitized.chars() {
+        if ch.is_whitespace() {
+            if !previous_dash {
+                collapsed.push('-');
+                previous_dash = true;
+            }
+        } else if ch == '-' {
+            if !previous_dash {
+                collapsed.push('-');
+                previous_dash = true;
+            }
+        } else {
+            collapsed.push(ch);
+            previous_dash = false;
+        }
+    }
+    let trimmed = collapsed.trim_matches('-');
+    if trimmed.is_empty() {
+        "untitled".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+fn yaml_needs_quote(value: &str) -> bool {
+    if value.is_empty() {
+        return true;
+    }
+    if value.trim() != value {
+        return true;
+    }
+    if value
+        .chars()
+        .any(|ch| ch == '\n' || ch == '\r' || ch == '\t')
+    {
+        return true;
+    }
+    let first = value.chars().next().unwrap_or(' ');
+    if matches!(
+        first,
+        '!' | '&'
+            | '*'
+            | '-'
+            | '?'
+            | '|'
+            | '>'
+            | '@'
+            | '`'
+            | '\''
+            | '"'
+            | '%'
+            | '#'
+            | '['
+            | ']'
+            | '{'
+            | '}'
+            | ','
+            | ' '
+    ) && !(first == '-' && value.len() > 1 && !value.starts_with("- "))
+    {
+        if first != '-' || value == "-" || value.starts_with("- ") {
+            return true;
+        }
+    }
+    if value.contains(": ") || value.ends_with(':') || value.contains(" #") {
+        return true;
+    }
+    let lower = value.to_lowercase();
+    if matches!(
+        lower.as_str(),
+        "true" | "false" | "null" | "~" | "yes" | "no" | "on" | "off"
+    ) {
+        return true;
+    }
+    if value.parse::<i64>().is_ok() || value.parse::<f64>().is_ok() {
+        return true;
+    }
+    let bytes = value.as_bytes();
+    if bytes.len() >= 10
+        && bytes[4] == b'-'
+        && bytes[7] == b'-'
+        && value[0..4].chars().all(|ch| ch.is_ascii_digit())
+        && value[5..7].chars().all(|ch| ch.is_ascii_digit())
+        && value[8..10].chars().all(|ch| ch.is_ascii_digit())
+    {
+        return true;
+    }
+    if value.starts_with('[') || value.starts_with('{') {
+        return true;
+    }
+    false
+}
+
+fn yaml_scalar(value: &str) -> String {
+    if yaml_needs_quote(value) {
+        format!("'{}'", value.replace('\'', "''"))
+    } else {
+        value.to_string()
+    }
+}
+
+fn yaml_list(key: &str, items: &[String], eol: &str) -> String {
+    if items.is_empty() {
+        return format!("{key}: []{eol}");
+    }
+    let mut out = format!("{key}:{eol}");
+    for item in items {
+        out.push_str("  - ");
+        out.push_str(&yaml_scalar(item));
+        out.push_str(eol);
+    }
+    out
+}
+
+fn serialize_owned_frontmatter(task: &Task, eol: &str) -> String {
+    let mut out = String::new();
+    out.push_str(&format!("id: {}{eol}", yaml_scalar(&task.id)));
+    out.push_str(&format!("title: {}{eol}", yaml_scalar(&task.title)));
+    out.push_str(&format!("status: {}{eol}", yaml_scalar(&task.status)));
+    out.push_str(&yaml_list("assignee", &task.assignee, eol));
+    if let Some(reporter) = task.reporter.as_ref().filter(|value| !value.is_empty()) {
+        out.push_str(&format!("reporter: {}{eol}", yaml_scalar(reporter)));
+    }
+    out.push_str(&format!(
+        "created_date: {}{eol}",
+        yaml_scalar(&task.created_date)
+    ));
+    if let Some(updated) = task.updated_date.as_ref().filter(|value| !value.is_empty()) {
+        out.push_str(&format!("updated_date: {}{eol}", yaml_scalar(updated)));
+    }
+    if let Some(due) = task.due_date.as_ref().filter(|value| !value.is_empty()) {
+        out.push_str(&format!("due_date: {}{eol}", yaml_scalar(due)));
+    }
+    out.push_str(&yaml_list("labels", &task.labels, eol));
+    if let Some(milestone) = task.milestone.as_ref().filter(|value| !value.is_empty()) {
+        out.push_str(&format!("milestone: {}{eol}", yaml_scalar(milestone)));
+    }
+    out.push_str(&yaml_list("dependencies", &task.dependencies, eol));
+    if !task.references.is_empty() {
+        out.push_str(&yaml_list("references", &task.references, eol));
+    }
+    if !task.documentation.is_empty() {
+        out.push_str(&yaml_list("documentation", &task.documentation, eol));
+    }
+    if !task.modified_files.is_empty() {
+        out.push_str(&yaml_list("modified_files", &task.modified_files, eol));
+    }
+    if let Some(parent) = task
+        .parent_task_id
+        .as_ref()
+        .filter(|value| !value.is_empty())
+    {
+        out.push_str(&format!("parent_task_id: {}{eol}", yaml_scalar(parent)));
+    }
+    if !task.subtasks.is_empty() {
+        out.push_str(&yaml_list("subtasks", &task.subtasks, eol));
+    }
+    if let Some(priority) = task.priority.as_ref().filter(|value| !value.is_empty()) {
+        out.push_str(&format!("priority: {}{eol}", yaml_scalar(priority)));
+    }
+    if let Some(task_type) = task.task_type.as_ref().filter(|value| !value.is_empty()) {
+        out.push_str(&format!("type: {}{eol}", yaml_scalar(task_type)));
+    }
+    if let Some(project) = task.project.as_ref().filter(|value| !value.is_empty()) {
+        out.push_str(&format!("project: {}{eol}", yaml_scalar(project)));
+    }
+    if let Some(ordinal) = task.ordinal {
+        out.push_str(&format!("ordinal: {ordinal}{eol}"));
+    }
+    if let Some(hook) = task
+        .on_status_change
+        .as_ref()
+        .filter(|value| !value.is_empty())
+    {
+        out.push_str(&format!("onStatusChange: {}{eol}", yaml_scalar(hook)));
+    }
+    out
+}
+
+struct DocumentSplit<'a> {
+    header: &'a str,
+    body: &'a str,
+    eol: &'static str,
+}
+
+fn is_frontmatter_delimiter(line: &str) -> bool {
+    let trimmed = line.trim_end_matches('\r').trim_end();
+    !line.starts_with(' ') && !line.starts_with('\t') && trimmed == "---"
+}
+
+fn split_document(content: &str) -> Option<DocumentSplit<'_>> {
+    let first_line_end = content.find('\n')?;
+    let first_line = content[..first_line_end].trim_end_matches('\r');
+    if !is_frontmatter_delimiter(first_line) {
+        return None;
+    }
+    let opening_end = first_line_end + 1;
+    let mut cursor = opening_end;
+    while cursor <= content.len() {
+        let next_end = content[cursor..].find('\n').map(|index| cursor + index);
+        let line_end = next_end.unwrap_or(content.len());
+        let line = &content[cursor..line_end];
+        if is_frontmatter_delimiter(line) {
+            let header = &content[opening_end..cursor];
+            let body_start = next_end.map(|index| index + 1).unwrap_or(content.len());
+            let body = &content[body_start..];
+            let eol = if content[..opening_end].ends_with("\r\n") {
+                "\r\n"
+            } else if content.contains("\r\n") {
+                "\r\n"
+            } else {
+                "\n"
+            };
+            return Some(DocumentSplit { header, body, eol });
+        }
+        match next_end {
+            Some(index) => cursor = index + 1,
+            None => break,
+        }
+    }
+    None
+}
+
+fn decode_yaml_key(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.len() >= 2 {
+        let bytes = trimmed.as_bytes();
+        if (bytes[0] == b'\'' && bytes[trimmed.len() - 1] == b'\'')
+            || (bytes[0] == b'"' && bytes[trimmed.len() - 1] == b'"')
+        {
+            return trimmed[1..trimmed.len() - 1].to_string();
+        }
+    }
+    trimmed.to_string()
+}
+
+fn is_owned_key(key: &str) -> bool {
+    OWNED_KEYS.contains(&key)
+}
+
+fn split_raw_lines(text: &str) -> Vec<&str> {
+    text.split_inclusive('\n').collect()
+}
+
+fn line_without_eol(line: &str) -> &str {
+    line.strip_suffix("\r\n")
+        .or_else(|| line.strip_suffix('\n'))
+        .unwrap_or(line)
+}
+
+fn top_level_key_of(line: &str) -> Option<String> {
+    let raw = line_without_eol(line);
+    if raw.is_empty() || raw.starts_with(' ') || raw.starts_with('\t') {
+        return None;
+    }
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.starts_with('#') {
+        return None;
+    }
+    let colon = raw.find(':')?;
+    let key = decode_yaml_key(&raw[..colon]);
+    if key.is_empty() {
+        None
+    } else {
+        Some(key)
+    }
+}
+
+fn collect_unknown_frontmatter(header: &str, eol: &str) -> String {
+    let lines = split_raw_lines(header);
+    let mut key_lines: Vec<(usize, String)> = Vec::new();
+    for (index, line) in lines.iter().enumerate() {
+        if let Some(key) = top_level_key_of(line) {
+            key_lines.push((index, key));
+        }
+    }
+    if key_lines.is_empty() {
+        if header.trim().is_empty() {
+            return String::new();
+        }
+        let mut out = header.to_string();
+        if !out.ends_with('\n') {
+            out.push_str(eol);
+        }
+        return out;
+    }
+    let mut starts: Vec<usize> = Vec::with_capacity(key_lines.len());
+    for (position, (index, _)) in key_lines.iter().enumerate() {
+        let previous_key = if position == 0 {
+            0
+        } else {
+            key_lines[position - 1].0 + 1
+        };
+        let mut start = *index;
+        while start > previous_key {
+            let candidate = line_without_eol(lines[start - 1]);
+            let trimmed = candidate.trim();
+            if trimmed.is_empty() || (!candidate.starts_with(' ') && trimmed.starts_with('#')) {
+                start -= 1;
+            } else {
+                break;
+            }
+        }
+        starts.push(start);
+    }
+    let mut out = String::new();
+    let first_start = starts.first().copied().unwrap_or(0);
+    if first_start > 0 {
+        let prefix = &lines[..first_start];
+        let has_comment = prefix
+            .iter()
+            .any(|line| line_without_eol(line).trim_start().starts_with('#'));
+        if has_comment {
+            for line in prefix {
+                out.push_str(line);
+                if !line.ends_with('\n') {
+                    out.push_str(eol);
+                }
+            }
+        }
+    }
+    for (position, (index, key)) in key_lines.iter().enumerate() {
+        if is_owned_key(key) {
+            continue;
+        }
+        let start = starts[position];
+        let end = if position + 1 < starts.len() {
+            starts[position + 1]
+        } else {
+            lines.len()
+        };
+        let _ = index;
+        for line in &lines[start..end] {
+            out.push_str(line);
+            if !line.ends_with('\n') {
+                out.push_str(eol);
+            }
+        }
+    }
+    out
+}
+
+#[derive(Default)]
+struct YamlRefs {
+    anchors: BTreeSet<String>,
+    aliases: BTreeSet<String>,
+    top_level_merge_aliases: Vec<String>,
+    anchor_mapping_keys: BTreeMap<String, BTreeSet<String>>,
+}
+
+fn collect_yaml_refs(text: &str) -> YamlRefs {
+    let mut refs = YamlRefs::default();
+    let chars: Vec<char> = text.chars().collect();
+    let mut index = 0usize;
+    let mut quote: Option<char> = None;
+    while index < chars.len() {
+        let ch = chars[index];
+        if let Some(active) = quote {
+            if active == '"' && ch == '\\' {
+                index += 2;
+                continue;
+            }
+            if ch == active {
+                quote = None;
+            }
+            index += 1;
+            continue;
+        }
+        if ch == '\'' || ch == '"' {
+            quote = Some(ch);
+            index += 1;
+            continue;
+        }
+        let boundary = index == 0
+            || matches!(
+                chars[index - 1],
+                ' ' | '\t' | '\n' | '\r' | ':' | '-' | '[' | '{' | ','
+            );
+        if (ch == '&' || ch == '*') && boundary {
+            let mut end = index + 1;
+            while end < chars.len()
+                && (chars[end].is_ascii_alphanumeric() || matches!(chars[end], '_' | '-'))
+            {
+                end += 1;
+            }
+            if end > index + 1 {
+                let name: String = chars[index + 1..end].iter().collect();
+                if ch == '&' {
+                    refs.anchors.insert(name);
+                } else {
+                    refs.aliases.insert(name);
+                }
+                index = end;
+                continue;
+            }
+        }
+        index += 1;
+    }
+    let lines: Vec<&str> = text.split('\n').collect();
+    for (line_index, raw_line) in lines.iter().enumerate() {
+        let line = raw_line.trim_end_matches('\r');
+        let trimmed = line.trim();
+        if trimmed.starts_with("<<:") {
+            let rest = trimmed.trim_start_matches("<<:").trim();
+            let value = rest.split('#').next().unwrap_or("").trim();
+            for token in value.split(|ch: char| {
+                !(ch.is_ascii_alphanumeric() || ch == '_' || ch == '-' || ch == '*')
+            }) {
+                if let Some(name) = token.strip_prefix('*') {
+                    if !name.is_empty() {
+                        if !line.starts_with(' ') && !line.starts_with('\t') {
+                            refs.top_level_merge_aliases.push(name.to_string());
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(anchor_pos) = line.find('&') {
+            let after = &line[anchor_pos + 1..];
+            let name_end = after
+                .find(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_' || ch == '-'))
+                .unwrap_or(after.len());
+            let name = after[..name_end].to_string();
+            if !name.is_empty() {
+                let indent = line.len() - line.trim_start().len();
+                let rest = after[name_end..].trim();
+                let entry = refs.anchor_mapping_keys.entry(name).or_default();
+                if let Some(flow_start) = rest.find('{') {
+                    if let Some(flow_end) = rest.rfind('}') {
+                        for pair in rest[flow_start + 1..flow_end].split(',') {
+                            if let Some((key, _)) = pair.split_once(':') {
+                                let key = decode_yaml_key(key.trim());
+                                if !key.is_empty() {
+                                    entry.insert(key);
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    for following in lines.iter().skip(line_index + 1) {
+                        let candidate = following.trim_end_matches('\r');
+                        if candidate.trim().is_empty() || candidate.trim().starts_with('#') {
+                            continue;
+                        }
+                        let following_indent = candidate.len() - candidate.trim_start().len();
+                        if following_indent <= indent {
+                            break;
+                        }
+                        let content = candidate.trim_start();
+                        if content.starts_with("- ") {
+                            continue;
+                        }
+                        if let Some((key, _)) = content.split_once(':') {
+                            let key = decode_yaml_key(key.trim());
+                            if !key.is_empty() {
+                                entry.insert(key);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    refs
+}
+
+fn validate_preserved_yaml(
+    task_id: &str,
+    unknown: &str,
+    changed_keys: &[String],
+) -> Result<(), MutationError> {
+    let preserved = collect_yaml_refs(unknown);
+    for alias in &preserved.aliases {
+        if !preserved.anchors.contains(alias) {
+            return Err(MutationError::FrontmatterReference {
+                id: task_id.to_string(),
+                message: format!(
+                    "Cannot save {task_id}: the update would break a YAML reference in preserved frontmatter. Edit the reference or its anchor in the file, then try again."
+                ),
+            });
+        }
+    }
+    for alias in &preserved.top_level_merge_aliases {
+        if let Some(keys) = preserved.anchor_mapping_keys.get(alias) {
+            for key in keys {
+                if is_owned_key(key) && changed_keys.iter().any(|changed| changed == key) {
+                    return Err(MutationError::FrontmatterReference {
+                        id: task_id.to_string(),
+                        message: format!(
+                            "Cannot save {task_id}: a preserved YAML reference prevents applying the requested change to \"{key}\". Edit the reference or its anchor in the file, then try again."
+                        ),
+                    });
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn push_unique(values: &mut Vec<String>, value: &str) {
+    if !values.iter().any(|existing| existing == value) {
+        values.push(value.to_string());
+    }
+}
+
+fn preserved_merge_conflict(unknown: &str, requested_keys: &[String]) -> Option<String> {
+    let preserved = collect_yaml_refs(unknown);
+    for alias in &preserved.top_level_merge_aliases {
+        if let Some(keys) = preserved.anchor_mapping_keys.get(alias) {
+            for key in keys {
+                if is_owned_key(key) && requested_keys.iter().any(|requested| requested == key) {
+                    return Some(key.clone());
+                }
+            }
+        }
+    }
+    None
+}
+
+fn build_document(task: &Task, original_body: &str, unknown: &str, eol: &str) -> String {
+    let mut out = String::new();
+    out.push_str("---");
+    out.push_str(eol);
+    out.push_str(&serialize_owned_frontmatter(task, eol));
+    out.push_str(unknown);
+    out.push_str("---");
+    out.push_str(eol);
+    out.push_str(original_body);
+    out
+}
+
+fn section_lines(text: &str, eol: &str) -> Vec<String> {
+    let trimmed = text.trim_end_matches(['\n', '\r']);
+    if trimmed.is_empty() {
+        return Vec::new();
+    }
+    trimmed
+        .split('\n')
+        .map(|line| format!("{}{}", line.trim_end_matches('\r'), eol))
+        .collect()
+}
+
+fn line_text(line: &str) -> &str {
+    line_without_eol(line)
+}
+
+fn find_section(lines: &[String], titles: &[&str]) -> Option<(usize, usize)> {
+    let mut start = None;
+    for (index, line) in lines.iter().enumerate() {
+        let text = line_text(line);
+        if let Some(rest) = text.strip_prefix("## ") {
+            if start.is_some() {
+                return start.map(|start_index| (start_index, index));
+            }
+            let heading = rest.trim();
+            if titles
+                .iter()
+                .any(|title| heading.eq_ignore_ascii_case(title))
+            {
+                start = Some(index);
+            }
+        } else if text.starts_with("# ") && start.is_some() {
+            return start.map(|start_index| (start_index, index));
+        }
+    }
+    start.map(|start_index| (start_index, lines.len()))
+}
+
+fn write_section(
+    body: &mut String,
+    titles: &[&str],
+    canonical_title: &str,
+    marker: &str,
+    content: Option<Vec<String>>,
+    blank_after_heading: bool,
+    eol: &str,
+) {
+    let mut lines: Vec<String> = body.split_inclusive('\n').map(str::to_string).collect();
+    if body.is_empty() {
+        lines.clear();
+    }
+    let begin_marker = format!("<!-- {marker}:BEGIN -->");
+    let end_marker = format!("<!-- {marker}:END -->");
+    let existing = find_section(&lines, titles);
+    match (existing, content) {
+        (Some((heading, end)), Some(content_lines)) => {
+            let mut begin_index = None;
+            let mut end_index = None;
+            for index in heading + 1..end {
+                let trimmed = line_text(&lines[index]).trim();
+                if trimmed == begin_marker {
+                    begin_index = Some(index);
+                } else if trimmed == end_marker && begin_index.is_some() {
+                    end_index = Some(index);
+                    break;
+                }
+            }
+            if let (Some(begin), Some(end_marker_index)) = (begin_index, end_index) {
+                let mut replacement: Vec<String> = Vec::new();
+                for line in content_lines {
+                    replacement.push(line);
+                }
+                lines.splice(begin + 1..end_marker_index, replacement);
+            } else {
+                let mut replacement: Vec<String> = Vec::new();
+                if blank_after_heading {
+                    replacement.push(eol.to_string());
+                }
+                replacement.push(format!("{begin_marker}{eol}"));
+                replacement.extend(content_lines);
+                replacement.push(format!("{end_marker}{eol}"));
+                lines.splice(heading + 1..end, replacement);
+            }
+        }
+        (Some((heading, end)), None) => {
+            let mut start = heading;
+            if start > 0 && line_text(&lines[start - 1]).trim().is_empty() {
+                start -= 1;
+            }
+            lines.drain(start..end);
+        }
+        (None, Some(content_lines)) => {
+            if content_lines.is_empty() {
+                return;
+            }
+            if !lines.is_empty()
+                && !line_text(lines.last().map(String::as_str).unwrap_or(""))
+                    .trim()
+                    .is_empty()
+            {
+                lines.push(eol.to_string());
+            }
+            lines.push(format!("## {canonical_title}{eol}"));
+            if blank_after_heading {
+                lines.push(eol.to_string());
+            }
+            lines.push(format!("{begin_marker}{eol}"));
+            lines.extend(content_lines);
+            lines.push(format!("{end_marker}{eol}"));
+        }
+        (None, None) => {}
+    }
+    let mut rebuilt = lines.concat();
+    if !rebuilt.is_empty() && !rebuilt.ends_with('\n') {
+        rebuilt.push_str(eol);
+    }
+    *body = rebuilt;
+}
+
+fn checklist_lines(items: &[ChecklistItem], eol: &str) -> Vec<String> {
+    items
+        .iter()
+        .enumerate()
+        .map(|(index, item)| {
+            let text = item.text.trim();
+            let stripped = text
+                .strip_prefix('#')
+                .and_then(|rest| {
+                    let digits = rest.chars().take_while(char::is_ascii_digit).count();
+                    if digits > 0 {
+                        rest[digits..].strip_prefix(' ').map(str::to_string)
+                    } else {
+                        None
+                    }
+                })
+                .unwrap_or_else(|| text.to_string());
+            format!(
+                "- [{}] #{} {}{eol}",
+                if item.checked { "x" } else { " " },
+                index + 1,
+                stripped
+            )
+        })
+        .collect()
+}
+
+fn reindex(items: &mut [ChecklistItem]) {
+    for (index, item) in items.iter_mut().enumerate() {
+        item.index = index as u32 + 1;
+    }
+}
+
+fn validate_index(index: usize, len: usize, label: &str) -> Result<(), MutationError> {
+    if index == 0 || index > len {
+        return Err(MutationError::Validation(format!(
+            "Invalid index: {index}. {label} index {index} not found."
+        )));
+    }
+    Ok(())
+}
+
+fn parse_checklist_items(items: &[String]) -> Vec<ChecklistItem> {
+    items
+        .iter()
+        .enumerate()
+        .map(|(index, text)| ChecklistItem {
+            index: index as u32 + 1,
+            text: text.trim().to_string(),
+            checked: false,
+        })
+        .collect()
+}
+
+fn format_missing_dependency_message(dependencies: &[String]) -> MutationError {
+    MutationError::Validation(format!(
+        "The following dependencies do not exist: {}. Please create these tasks first or verify the IDs. {LOCAL_TASK_LOOKUP_HINT}",
+        dependencies.join(", ")
+    ))
+}
+
+fn resolve_dependencies(
+    requested: &[String],
+    tasks: &[Task],
+    prefix: &str,
+) -> Result<Vec<String>, MutationError> {
+    let mut valid = Vec::new();
+    let mut invalid = Vec::new();
+    for dependency in requested {
+        let trimmed = dependency.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        match resolve_task_strict(tasks, trimmed, prefix) {
+            TaskResolution::Found(task) => {
+                if !valid.iter().any(|existing| existing == &task.id) {
+                    valid.push(task.id.clone());
+                }
+            }
+            _ => invalid.push(trimmed.to_string()),
+        }
+    }
+    if !invalid.is_empty() {
+        return Err(format_missing_dependency_message(&invalid));
+    }
+    Ok(valid)
+}
+
+fn milestone_refs_in_dir(dir: &Path) -> Vec<(String, String)> {
+    let mut milestones = Vec::new();
+    let Ok(entries) = fs::read_dir(dir) else {
+        return milestones;
+    };
+    let mut paths: Vec<PathBuf> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "md"))
+        .collect();
+    paths.sort();
+    for path in paths {
+        let Ok(content) = fs::read_to_string(&path) else {
+            continue;
+        };
+        let Some(split) = split_document(&content) else {
+            continue;
+        };
+        let mut id: Option<String> = None;
+        let mut title: Option<String> = None;
+        for raw_line in split.header.lines() {
+            let line = raw_line.trim_end_matches('\r');
+            if line.starts_with(' ') || line.starts_with('\t') {
+                continue;
+            }
+            let Some((key, value)) = line.split_once(':') else {
+                continue;
+            };
+            let key = decode_yaml_key(key);
+            let value = value.trim();
+            let unquoted = if value.len() >= 2
+                && ((value.starts_with('\'') && value.ends_with('\''))
+                    || (value.starts_with('"') && value.ends_with('"')))
+            {
+                value[1..value.len() - 1].to_string()
+            } else {
+                value.to_string()
+            };
+            match key.as_str() {
+                "id" => id = Some(unquoted),
+                "title" => title = Some(unquoted),
+                _ => {}
+            }
+        }
+        if let (Some(id), Some(title)) = (id, title) {
+            milestones.push((id, title));
+        }
+    }
+    milestones
+}
+
+fn milestone_alias_keys(value: &str) -> BTreeSet<String> {
+    let normalized = value.trim();
+    let mut keys = BTreeSet::new();
+    let base_key = normalized.to_lowercase();
+    if base_key.is_empty() {
+        return keys;
+    }
+    keys.insert(base_key);
+    if !normalized.is_empty() && normalized.chars().all(|ch| ch.is_ascii_digit()) {
+        let numeric = canonical_decimal_string(normalized);
+        keys.insert(numeric.clone());
+        keys.insert(format!("m-{numeric}"));
+        return keys;
+    }
+    let lower = normalized.to_lowercase();
+    if let Some(rest) = lower.strip_prefix("m-") {
+        if !rest.is_empty() && rest.chars().all(|ch| ch.is_ascii_digit()) {
+            let numeric = canonical_decimal_string(rest);
+            keys.insert(numeric.clone());
+            keys.insert(format!("m-{numeric}"));
+        }
+    }
+    keys
+}
+
+fn canonical_decimal_string(value: &str) -> String {
+    let stripped = value.trim_start_matches('0');
+    if stripped.is_empty() {
+        "0".to_string()
+    } else {
+        stripped.to_string()
+    }
+}
+
+fn canonical_milestone_alias(value: &str) -> Option<String> {
+    let normalized = value.trim();
+    if !normalized.is_empty() && normalized.chars().all(|ch| ch.is_ascii_digit()) {
+        return Some(format!("m-{}", canonical_decimal_string(normalized)));
+    }
+    let lower = normalized.to_lowercase();
+    if let Some(rest) = lower.strip_prefix("m-") {
+        if !rest.is_empty() && rest.chars().all(|ch| ch.is_ascii_digit()) {
+            return Some(format!("m-{}", canonical_decimal_string(rest)));
+        }
+    }
+    None
+}
+
+fn find_milestone_id_match(
+    input: &str,
+    milestones: &[(String, String)],
+    alias_keys: &BTreeSet<String>,
+) -> Option<String> {
+    let input_key = input.trim().to_lowercase();
+    if let Some((id, _)) = milestones
+        .iter()
+        .find(|(id, _)| id.trim().to_lowercase() == input_key)
+    {
+        return Some(id.clone());
+    }
+    if let Some(canonical) = canonical_milestone_alias(input) {
+        if let Some((id, _)) = milestones
+            .iter()
+            .find(|(id, _)| id.trim().to_lowercase() == canonical)
+        {
+            return Some(id.clone());
+        }
+    }
+    for (id, _) in milestones {
+        let keys = milestone_alias_keys(id);
+        if keys.iter().any(|key| alias_keys.contains(key)) {
+            return Some(id.clone());
+        }
+    }
+    None
+}
+
+fn find_milestone_unique_title(input: &str, milestones: &[(String, String)]) -> Option<String> {
+    let input_key = input.trim().to_lowercase();
+    let matches: Vec<&(String, String)> = milestones
+        .iter()
+        .filter(|(_, title)| title.trim().to_lowercase() == input_key)
+        .collect();
+    if matches.len() == 1 {
+        matches[0].0.clone().into()
+    } else {
+        None
+    }
+}
+
+fn resolve_milestone_input(project: &ProjectContext, milestone: &str) -> String {
+    let normalized = milestone.trim();
+    if normalized.is_empty() {
+        return normalized.to_string();
+    }
+    let active = milestone_refs_in_dir(&project.backlog_path.join("milestones"));
+    let archived = milestone_refs_in_dir(&project.backlog_path.join("archive").join("milestones"));
+    let alias_keys = milestone_alias_keys(normalized);
+    let looks_like_id = !normalized.is_empty()
+        && (normalized.chars().all(|ch| ch.is_ascii_digit()) || {
+            let lower = normalized.to_lowercase();
+            lower
+                .strip_prefix("m-")
+                .is_some_and(|rest| !rest.is_empty() && rest.chars().all(|ch| ch.is_ascii_digit()))
+        });
+    let resolve_by_alias = |milestones: &[(String, String)]| -> Option<String> {
+        let id_match = find_milestone_id_match(normalized, milestones, &alias_keys);
+        let title_match = find_milestone_unique_title(normalized, milestones);
+        if looks_like_id {
+            id_match
+        } else {
+            title_match.or(id_match)
+        }
+    };
+    let input_key = normalized.to_lowercase();
+    let active_title_matches = active
+        .iter()
+        .filter(|(_, title)| title.trim().to_lowercase() == input_key)
+        .count();
+    let ambiguous_active_title = active_title_matches > 1;
+    if looks_like_id {
+        if let Some(id) = find_milestone_id_match(normalized, &active, &alias_keys) {
+            return id;
+        }
+        if let Some(id) = find_milestone_id_match(normalized, &archived, &alias_keys) {
+            return id;
+        }
+        if active_title_matches == 1 {
+            if let Some((id, _)) = active
+                .iter()
+                .find(|(_, title)| title.trim().to_lowercase() == input_key)
+            {
+                return id.clone();
+            }
+        }
+        if ambiguous_active_title {
+            return normalized.to_string();
+        }
+        if let Some(id) = find_milestone_unique_title(normalized, &archived) {
+            return id;
+        }
+        return normalized.to_string();
+    }
+    if let Some(id) = resolve_by_alias(&active) {
+        return id;
+    }
+    if ambiguous_active_title {
+        return normalized.to_string();
+    }
+    resolve_by_alias(&archived).unwrap_or_else(|| normalized.to_string())
+}
+
+fn default_definition_of_done(config: &BacklogConfig) -> Vec<String> {
+    config
+        .definition_of_done
+        .clone()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|item| item.trim().to_string())
+        .filter(|item| !item.is_empty())
+        .collect()
+}
+
+/// Creates a task atomically under the project create lock.
+///
+/// The ID is allocated inside the lock from the occupied task namespace, the
+/// file is created with exclusive creation semantics, and all metadata is
+/// serialized in the upstream document layout.
+pub fn create_task(
+    project: &ProjectContext,
+    input: CreateTaskInput,
+) -> Result<MutatedTask, MutationError> {
+    let title = input.title.trim().to_string();
+    if title.is_empty() {
+        return Err(MutationError::Validation(
+            "Title is required to create a task.".to_string(),
+        ));
+    }
+    let config = &project.config;
+    let prefix = task_prefix(config);
+    let status = match input.status.as_deref() {
+        Some(value) => validate_status(value, config)?,
+        None => canonical_default_status(config),
+    };
+    let priority = match input.priority.as_deref() {
+        Some(value) if !value.trim().is_empty() => Some(validate_priority(value, config)?),
+        _ => None,
+    };
+    let task_type = match input.task_type.as_deref() {
+        Some(value) => validate_task_type(value, config)?,
+        None => None,
+    };
+    let project_value = match input.project.as_deref() {
+        Some(value) => validate_project(value, config, &project.config_path)?,
+        None => None,
+    };
+    let due_date = match input.due_date.as_deref() {
+        Some(value) if !value.trim().is_empty() => Some(validate_due_date(value)?),
+        _ => None,
+    };
+    let milestone = input
+        .milestone
+        .as_deref()
+        .map(|value| resolve_milestone_input(project, value))
+        .filter(|value| !value.is_empty());
+    if let Some(ordinal) = input.ordinal {
+        if ordinal < 0 {
+            return Err(MutationError::Validation(
+                "Ordinal must be a non-negative number.".to_string(),
+            ));
+        }
+    }
+    let assignee = match input.assignee.as_ref() {
+        Some(values) => normalize_list(values),
+        None => config
+            .default_assignee
+            .clone()
+            .map(|values| normalize_list(&values))
+            .unwrap_or_default(),
+    };
+    let labels = normalize_list(&input.labels);
+    let references = normalize_list(&input.references);
+    let documentation = normalize_list(&input.documentation);
+    let modified_files = normalize_list(&input.modified_files);
+    let mut criteria = Vec::new();
+    for criterion in &input.acceptance_criteria {
+        let normalized = normalize_criteria(criterion)?;
+        if !normalized.is_empty() {
+            criteria.push(normalized);
+        }
+    }
+    let mut dod_items = if input.disable_definition_of_done_defaults {
+        Vec::new()
+    } else {
+        default_definition_of_done(config)
+    };
+    for item in &input.definition_of_done_add {
+        let normalized = normalize_criteria(item)?;
+        if !normalized.is_empty() && !dod_items.contains(&normalized) {
+            dod_items.push(normalized);
+        }
+    }
+    let description = input
+        .description
+        .clone()
+        .filter(|value| !value.trim().is_empty());
+    let plan = input
+        .implementation_plan
+        .clone()
+        .filter(|value| !value.trim().is_empty());
+    let notes = input
+        .implementation_notes
+        .clone()
+        .filter(|value| !value.trim().is_empty());
+    let final_summary = input
+        .final_summary
+        .clone()
+        .filter(|value| !value.trim().is_empty());
+
+    let _guard = acquire_create_lock(project)?;
+    let occupied = occupied_ids(project)?;
+    let prefix_for_ids = prefix.as_str();
+    let parent_id = match input.parent.as_deref() {
+        Some(parent) => {
+            let all_tasks = occupied_task_records(project)?;
+            match resolve_task_strict(&all_tasks, parent, prefix_for_ids) {
+                TaskResolution::Found(task) => Some(task.id.clone()),
+                TaskResolution::Ambiguous(items) => {
+                    return Err(MutationError::Ambiguous {
+                        id: canonical_task_id(parent, prefix_for_ids),
+                        candidates: items
+                            .iter()
+                            .filter_map(|task| task.file_path.as_ref())
+                            .map(|path| path.display().to_string())
+                            .collect(),
+                    });
+                }
+                _ => {
+                    return Err(MutationError::Validation(format!(
+                        "Parent task {} not found. {LOCAL_TASK_LOOKUP_HINT} Use an existing task ID with --parent; use --milestone to assign a task to a milestone.",
+                        canonical_task_id(parent, prefix_for_ids)
+                    )));
+                }
+            }
+        }
+        None => None,
+    };
+    let id = generate_next_task_id(
+        &occupied,
+        prefix_for_ids,
+        config.zero_padded_ids,
+        parent_id.as_deref(),
+    );
+    let all_tasks = occupied_task_records(project)?;
+    let dependencies = resolve_dependencies(&input.dependencies, &all_tasks, prefix_for_ids)?;
+    let active_ordinals: Vec<i64> = all_tasks
+        .iter()
+        .filter(|task| !task.archived)
+        .filter_map(|task| task.ordinal)
+        .collect();
+    let ordinal = match input.ordinal {
+        Some(value) => Some(value),
+        None => {
+            if active_ordinals.is_empty() {
+                if all_tasks.iter().all(|task| task.archived) {
+                    Some(DEFAULT_ORDINAL_STEP)
+                } else {
+                    None
+                }
+            } else {
+                Some(active_ordinals.iter().copied().max().unwrap_or(0) + DEFAULT_ORDINAL_STEP)
+            }
+        }
+    };
+    let created_date = utc_now_timestamp();
+    let task = Task {
+        id: id.clone(),
+        title: title.clone(),
+        status,
+        assignee,
+        reporter: None,
+        created_date: created_date.clone(),
+        updated_date: None,
+        due_date,
+        labels,
+        milestone,
+        dependencies,
+        references,
+        documentation,
+        modified_files,
+        description: description.clone().unwrap_or_default(),
+        implementation_plan: plan.clone(),
+        implementation_notes: notes.clone(),
+        final_summary: final_summary.clone(),
+        acceptance_criteria_items: parse_checklist_items(&criteria),
+        definition_of_done_items: parse_checklist_items(&dod_items),
+        parent_task_id: parent_id,
+        subtasks: Vec::new(),
+        priority,
+        task_type,
+        project: project_value,
+        ordinal,
+        on_status_change: None,
+        unknown_fields: BTreeMap::new(),
+        archived: false,
+        file_path: None,
+        raw_content: String::new(),
+    };
+    let body = build_create_body(
+        &task,
+        description.as_deref(),
+        plan.as_deref(),
+        notes.as_deref(),
+        final_summary.as_deref(),
+    );
+    let eol = "\n";
+    let document = build_document(&task, &body, "", eol);
+    let file_name = format!("{} - {}.md", id.to_lowercase(), sanitize_filename(&title));
+    let tasks_dir = project.tasks_dir();
+    fs::create_dir_all(&tasks_dir).map_err(|error| io_error(&tasks_dir, error))?;
+    let path = tasks_dir.join(file_name);
+    write_new_file(&path, &document)?;
+    let mut saved = parse_task(&document, Some(&path))?;
+    saved.file_path = Some(path.clone());
+    Ok(MutatedTask {
+        task: saved,
+        file_path: path,
+    })
+}
+
+fn occupied_task_records(project: &ProjectContext) -> Result<Vec<Task>, MutationError> {
+    let mut tasks = Vec::new();
+    for (dir, archived) in collect_task_dirs(project) {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut paths: Vec<PathBuf> = entries
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "md"))
+            .collect();
+        paths.sort();
+        for path in paths {
+            let content = fs::read_to_string(&path).map_err(|error| io_error(&path, error))?;
+            if let Ok(mut task) = parse_task(&content, Some(&path)) {
+                task.archived = archived;
+                tasks.push(task);
+            }
+        }
+    }
+    Ok(tasks)
+}
+
+fn build_create_body(
+    task: &Task,
+    description: Option<&str>,
+    plan: Option<&str>,
+    notes: Option<&str>,
+    final_summary: Option<&str>,
+) -> String {
+    let eol = "\n";
+    let mut body = String::new();
+    let mut push_section = |block: String| {
+        if block.is_empty() {
+            return;
+        }
+        if !body.is_empty() {
+            body.push_str(eol);
+            body.push_str(eol);
+        }
+        body.push_str(&block);
+    };
+    if let Some(text) = description {
+        if !text.trim().is_empty() {
+            let content = section_lines(text, eol).concat();
+            push_section(format!(
+                "## Description{eol}{eol}<!-- SECTION:DESCRIPTION:BEGIN -->{eol}{content}<!-- SECTION:DESCRIPTION:END -->"
+            ));
+        }
+    }
+    if !task.acceptance_criteria_items.is_empty() {
+        let content = checklist_lines(&task.acceptance_criteria_items, eol).concat();
+        push_section(format!(
+            "## Acceptance Criteria{eol}<!-- AC:BEGIN -->{eol}{content}<!-- AC:END -->"
+        ));
+    }
+    if !task.definition_of_done_items.is_empty() {
+        let content = checklist_lines(&task.definition_of_done_items, eol).concat();
+        push_section(format!(
+            "## Definition of Done{eol}<!-- DOD:BEGIN -->{eol}{content}<!-- DOD:END -->"
+        ));
+    }
+    if let Some(text) = plan {
+        if !text.trim().is_empty() {
+            let content = section_lines(text, eol).concat();
+            push_section(format!(
+                "## Implementation Plan{eol}{eol}<!-- SECTION:PLAN:BEGIN -->{eol}{content}<!-- SECTION:PLAN:END -->"
+            ));
+        }
+    }
+    if let Some(text) = notes {
+        if !text.trim().is_empty() {
+            let content = section_lines(text, eol).concat();
+            push_section(format!(
+                "## Implementation Notes{eol}{eol}<!-- SECTION:NOTES:BEGIN -->{eol}{content}<!-- SECTION:NOTES:END -->"
+            ));
+        }
+    }
+    if let Some(text) = final_summary {
+        if !text.trim().is_empty() {
+            let content = section_lines(text, eol).concat();
+            push_section(format!(
+                "## Final Summary{eol}{eol}<!-- SECTION:FINAL_SUMMARY:BEGIN -->{eol}{content}<!-- SECTION:FINAL_SUMMARY:END -->"
+            ));
+        }
+    }
+    if body.is_empty() {
+        format!("{eol}{eol}")
+    } else {
+        format!("{eol}{body}{eol}")
+    }
+}
+
+fn write_new_file(path: &Path, content: &str) -> Result<(), MutationError> {
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    match options.open(path) {
+        Ok(mut file) => {
+            if let Err(error) = file.write_all(content.as_bytes()) {
+                drop(file);
+                let _ = fs::remove_file(path);
+                return Err(io_error(path, error));
+            }
+            Ok(())
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            Err(MutationError::Validation(format!(
+                "Cannot write {}: another file already exists at that path and was left unchanged. Move or rename the existing file, then try again.",
+                path.display()
+            )))
+        }
+        Err(error) => Err(io_error(path, error)),
+    }
+}
+
+fn temporary_path(target: &Path) -> PathBuf {
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0);
+    let name = target
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or("task.md");
+    let parent = target.parent().unwrap_or_else(|| Path::new("."));
+    parent.join(format!(".{name}.{}.{stamp}.tmp", std::process::id()))
+}
+
+fn write_document_atomically(
+    old_path: &Path,
+    target_path: &Path,
+    content: &str,
+) -> Result<(), MutationError> {
+    let temp = temporary_path(target_path);
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    let mut file = options
+        .open(&temp)
+        .map_err(|error| io_error(&temp, error))?;
+    if let Err(error) = file.write_all(content.as_bytes()) {
+        drop(file);
+        let _ = fs::remove_file(&temp);
+        return Err(io_error(&temp, error));
+    }
+    drop(file);
+    if let Ok(metadata) = fs::metadata(old_path) {
+        let _ = fs::set_permissions(&temp, metadata.permissions());
+    }
+    if old_path == target_path {
+        if let Err(error) = fs::rename(&temp, target_path) {
+            let _ = fs::remove_file(&temp);
+            return Err(io_error(target_path, error));
+        }
+        return Ok(());
+    }
+    if target_path.exists() {
+        let _ = fs::remove_file(&temp);
+        return Err(MutationError::Validation(format!(
+            "Cannot write {}: another file already exists at that path and was left unchanged. Move or rename the existing file, then try again.",
+            target_path.display()
+        )));
+    }
+    if let Err(error) = fs::rename(old_path, target_path) {
+        let _ = fs::remove_file(&temp);
+        return Err(io_error(target_path, error));
+    }
+    if let Err(error) = fs::rename(&temp, target_path) {
+        let _ = fs::rename(target_path, old_path);
+        let _ = fs::remove_file(&temp);
+        return Err(io_error(target_path, error));
+    }
+    Ok(())
+}
+
+fn normalize_remove_list(items: &[String]) -> Vec<String> {
+    items
+        .iter()
+        .map(|item| item.trim().to_string())
+        .filter(|item| !item.is_empty())
+        .collect()
+}
+
+fn apply_list_changes(
+    current: &[String],
+    replacement: Option<&Vec<String>>,
+    add: &[String],
+    remove: &[String],
+    case_insensitive: bool,
+) -> Vec<String> {
+    let equals = |left: &str, right: &str| {
+        if case_insensitive {
+            left.eq_ignore_ascii_case(right)
+        } else {
+            left == right
+        }
+    };
+    let mut result: Vec<String> = match replacement {
+        Some(values) => normalize_list(values),
+        None => current.to_vec(),
+    };
+    for value in normalize_list(add) {
+        if !result.iter().any(|existing| equals(existing, &value)) {
+            result.push(value);
+        }
+    }
+    let removals = normalize_remove_list(remove);
+    if !removals.is_empty() {
+        result.retain(|existing| !removals.iter().any(|removal| equals(existing, removal)));
+    }
+    result
+}
+
+fn apply_checklist_ops(
+    items: &mut Vec<ChecklistItem>,
+    replacement: Option<&Vec<String>>,
+    add: &[String],
+    remove: &[usize],
+    check: &[usize],
+    uncheck: &[usize],
+) -> Result<bool, MutationError> {
+    let before: Vec<(String, bool)> = items
+        .iter()
+        .map(|item| (item.text.clone(), item.checked))
+        .collect();
+    let mut next = match replacement {
+        Some(values) => {
+            let mut result = Vec::new();
+            for value in values {
+                let normalized = normalize_criteria(value)?;
+                if normalized.is_empty() {
+                    continue;
+                }
+                let existing_checked = items
+                    .iter()
+                    .find(|item| item.text.trim() == normalized)
+                    .map(|item| item.checked);
+                let checked = existing_checked.unwrap_or(false);
+                result.push(ChecklistItem {
+                    index: result.len() as u32 + 1,
+                    text: normalized,
+                    checked,
+                });
+            }
+            result
+        }
+        None => items.clone(),
+    };
+    for value in add {
+        let normalized = normalize_criteria(value)?;
+        if !normalized.is_empty() {
+            next.push(ChecklistItem {
+                index: next.len() as u32 + 1,
+                text: normalized,
+                checked: false,
+            });
+        }
+    }
+    for &index in remove {
+        validate_index(index, next.len(), "Index")?;
+        next.remove(index - 1);
+    }
+    for &index in check {
+        validate_index(index, next.len(), "Index")?;
+        next[index - 1].checked = true;
+    }
+    for &index in uncheck {
+        validate_index(index, next.len(), "Index")?;
+        next[index - 1].checked = false;
+    }
+    reindex(&mut next);
+    *items = next;
+    let after: Vec<(String, bool)> = items
+        .iter()
+        .map(|item| (item.text.clone(), item.checked))
+        .collect();
+    Ok(before != after)
+}
+
+fn append_chunks(current: Option<&str>, chunks: &[String]) -> Option<String> {
+    let cleaned: Vec<String> = chunks
+        .iter()
+        .map(|chunk| chunk.replace("\r\n", "\n").trim().to_string())
+        .filter(|chunk| !chunk.is_empty())
+        .collect();
+    if cleaned.is_empty() {
+        return current.map(str::to_string);
+    }
+    let joined = cleaned.join("\n\n");
+    match current.map(str::trim).filter(|value| !value.is_empty()) {
+        Some(existing) => Some(format!("{existing}\n\n{joined}")),
+        None => Some(joined),
+    }
+}
+
+fn changed_field_names(original: &Task, updated: &Task) -> Vec<String> {
+    let mut changed = Vec::new();
+    if original.title != updated.title {
+        changed.push("title".to_string());
+    }
+    if original.status != updated.status {
+        changed.push("status".to_string());
+    }
+    if original.assignee != updated.assignee {
+        changed.push("assignee".to_string());
+    }
+    if original.reporter != updated.reporter {
+        changed.push("reporter".to_string());
+    }
+    if original.due_date != updated.due_date {
+        changed.push("due_date".to_string());
+    }
+    if original.labels != updated.labels {
+        changed.push("labels".to_string());
+    }
+    if original.milestone != updated.milestone {
+        changed.push("milestone".to_string());
+    }
+    if original.dependencies != updated.dependencies {
+        changed.push("dependencies".to_string());
+    }
+    if original.references != updated.references {
+        changed.push("references".to_string());
+    }
+    if original.documentation != updated.documentation {
+        changed.push("documentation".to_string());
+    }
+    if original.modified_files != updated.modified_files {
+        changed.push("modified_files".to_string());
+    }
+    if original.parent_task_id != updated.parent_task_id {
+        changed.push("parent_task_id".to_string());
+    }
+    if original.subtasks != updated.subtasks {
+        changed.push("subtasks".to_string());
+    }
+    if original.priority != updated.priority {
+        changed.push("priority".to_string());
+    }
+    if original.task_type != updated.task_type {
+        changed.push("type".to_string());
+    }
+    if original.project != updated.project {
+        changed.push("project".to_string());
+    }
+    if original.ordinal != updated.ordinal {
+        changed.push("ordinal".to_string());
+    }
+    if original.on_status_change != updated.on_status_change {
+        changed.push("onStatusChange".to_string());
+    }
+    changed
+}
+
+/// Edits one task by ID under the per-task lock.
+///
+/// The document is re-read inside the lock, `expectedRevision` is verified
+/// against the SHA-256 of the full file bytes, and any external change even in
+/// unknown metadata rejects the stale edit before writing.
+pub fn edit_task(
+    project: &ProjectContext,
+    task_id: &str,
+    input: EditTaskInput,
+) -> Result<MutatedTask, MutationError> {
+    let config = &project.config;
+    let prefix = task_prefix(config);
+    let tasks = occupied_task_records(project)?;
+    let resolved = match resolve_task_strict(&tasks, task_id, &prefix) {
+        TaskResolution::Found(task) => task.clone(),
+        TaskResolution::Ambiguous(items) => {
+            return Err(MutationError::Ambiguous {
+                id: canonical_task_id(task_id, &prefix),
+                candidates: items
+                    .iter()
+                    .filter_map(|task| task.file_path.as_ref())
+                    .map(|path| path.display().to_string())
+                    .collect(),
+            });
+        }
+        TaskResolution::Invalid => {
+            return Err(MutationError::NotFound {
+                id: task_id.to_string(),
+            });
+        }
+        TaskResolution::NotFound => {
+            return Err(MutationError::NotFound {
+                id: task_id.to_string(),
+            });
+        }
+    };
+    let loaded_path = resolved
+        .file_path
+        .clone()
+        .ok_or_else(|| MutationError::Io {
+            path: "<unknown>".to_string(),
+            message: "task has no file path".to_string(),
+        })?;
+    let log_id = resolved.id.clone();
+    if let Some(status) = input.status.as_deref() {
+        validate_status(status, config)?;
+    }
+    if let Some(priority) = input
+        .priority
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+    {
+        validate_priority(priority, config)?;
+    }
+    if let Some(task_type) = input.task_type.as_deref() {
+        validate_task_type(task_type, config)?;
+    }
+    if let Some(project_value) = input.project.as_deref() {
+        validate_project(project_value, config, &project.config_path)?;
+    }
+    if let Some(Some(value)) = input.due_date.as_ref() {
+        validate_due_date(value)?;
+    }
+    if let Some(ordinal) = input.ordinal {
+        if ordinal < 0 {
+            return Err(MutationError::Validation(
+                "Ordinal must be a non-negative number.".to_string(),
+            ));
+        }
+    }
+    let _guard = acquire_task_lock(project, &log_id, &loaded_path)?;
+    let raw_bytes = fs::read(&loaded_path).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            MutationError::Lock(LockError::TaskMoved {
+                task_id: log_id.clone(),
+            })
+        } else {
+            io_error(&loaded_path, error)
+        }
+    })?;
+    let revision = sha256_hex(&raw_bytes);
+    if let Some(expected) = input.expected_revision.as_deref() {
+        if expected != revision {
+            return Err(MutationError::TaskChanged { id: log_id });
+        }
+    }
+    let original_content = String::from_utf8(raw_bytes).map_err(|error| MutationError::Io {
+        path: loaded_path.display().to_string(),
+        message: format!("file is not valid UTF-8: {error}"),
+    })?;
+    let original_task = parse_task(&original_content, Some(&loaded_path))?;
+    let mut task = original_task.clone();
+    let mut body_changed = false;
+    let mut changed_keys: Vec<String> = Vec::new();
+    let mut requested_keys: Vec<String> = Vec::new();
+    if input
+        .title
+        .as_deref()
+        .is_some_and(|value| !value.trim().is_empty())
+    {
+        push_unique(&mut requested_keys, "title");
+    }
+    if input.status.is_some() {
+        push_unique(&mut requested_keys, "status");
+    }
+    if input.assignee.is_some() {
+        push_unique(&mut requested_keys, "assignee");
+    }
+    if input
+        .priority
+        .as_deref()
+        .is_some_and(|value| !value.trim().is_empty())
+    {
+        push_unique(&mut requested_keys, "priority");
+    }
+    if input.task_type.is_some() {
+        push_unique(&mut requested_keys, "type");
+    }
+    if input.project.is_some() {
+        push_unique(&mut requested_keys, "project");
+    }
+    if input.due_date.is_some() {
+        push_unique(&mut requested_keys, "due_date");
+    }
+    if input.milestone.is_some() {
+        push_unique(&mut requested_keys, "milestone");
+    }
+    if input.ordinal.is_some() {
+        push_unique(&mut requested_keys, "ordinal");
+    }
+    if input.labels.is_some() || !input.add_labels.is_empty() || !input.remove_labels.is_empty() {
+        push_unique(&mut requested_keys, "labels");
+    }
+    if input.dependencies.is_some()
+        || !input.add_dependencies.is_empty()
+        || !input.remove_dependencies.is_empty()
+    {
+        push_unique(&mut requested_keys, "dependencies");
+    }
+    if input.references.is_some()
+        || !input.add_references.is_empty()
+        || !input.remove_references.is_empty()
+    {
+        push_unique(&mut requested_keys, "references");
+    }
+    if input.documentation.is_some()
+        || !input.add_documentation.is_empty()
+        || !input.remove_documentation.is_empty()
+    {
+        push_unique(&mut requested_keys, "documentation");
+    }
+    if input.modified_files.is_some() {
+        push_unique(&mut requested_keys, "modified_files");
+    }
+
+    if let Some(new_title) = input.title.as_deref() {
+        let trimmed = new_title.trim();
+        if !trimmed.is_empty() && trimmed != task.title {
+            task.title = trimmed.to_string();
+            changed_keys.push("title".to_string());
+        }
+    }
+    if let Some(description) = input.description.as_deref() {
+        if description != task.description {
+            task.description = description.to_string();
+            body_changed = true;
+        }
+    }
+    if let Some(status) = input.status.as_deref() {
+        let canonical = validate_status(status, config)?;
+        if canonical != task.status {
+            task.status = canonical;
+            changed_keys.push("status".to_string());
+        }
+    }
+    if let Some(assignee) = input.assignee.as_ref() {
+        let normalized = normalize_list(assignee);
+        if normalized != task.assignee {
+            task.assignee = normalized;
+            changed_keys.push("assignee".to_string());
+        }
+    }
+    if let Some(priority) = input
+        .priority
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+    {
+        let normalized = validate_priority(priority, config)?;
+        if task.priority.as_deref() != Some(normalized.as_str()) {
+            task.priority = Some(normalized);
+            changed_keys.push("priority".to_string());
+        }
+    }
+    if let Some(task_type) = input.task_type.as_deref() {
+        let normalized = validate_task_type(task_type, config)?;
+        if task.task_type != normalized {
+            task.task_type = normalized;
+            changed_keys.push("type".to_string());
+        }
+    }
+    if let Some(project_value) = input.project.as_deref() {
+        let normalized = validate_project(project_value, config, &project.config_path)?;
+        if task.project != normalized {
+            task.project = normalized;
+            changed_keys.push("project".to_string());
+        }
+    }
+    if let Some(due) = input.due_date.as_ref() {
+        let normalized = match due {
+            Some(value) => Some(validate_due_date(value)?),
+            None => None,
+        };
+        if task.due_date != normalized {
+            task.due_date = normalized;
+            changed_keys.push("due_date".to_string());
+        }
+    }
+    if let Some(milestone) = input.milestone.as_ref() {
+        let normalized = milestone
+            .as_deref()
+            .map(|value| resolve_milestone_input(project, value))
+            .filter(|value| !value.is_empty());
+        if task.milestone != normalized {
+            task.milestone = normalized;
+            changed_keys.push("milestone".to_string());
+        }
+    }
+    if let Some(ordinal) = input.ordinal {
+        if ordinal < 0 {
+            return Err(MutationError::Validation(
+                "Ordinal must be a non-negative number.".to_string(),
+            ));
+        }
+        if task.ordinal != Some(ordinal) {
+            task.ordinal = Some(ordinal);
+            changed_keys.push("ordinal".to_string());
+        }
+    }
+    if input.labels.is_some() || !input.add_labels.is_empty() || !input.remove_labels.is_empty() {
+        let next = apply_list_changes(
+            &task.labels,
+            input.labels.as_ref(),
+            &input.add_labels,
+            &input.remove_labels,
+            true,
+        );
+        if next != task.labels {
+            task.labels = next;
+            changed_keys.push("labels".to_string());
+        }
+    }
+    if input.dependencies.is_some()
+        || !input.add_dependencies.is_empty()
+        || !input.remove_dependencies.is_empty()
+    {
+        let mut next = match input.dependencies.as_ref() {
+            Some(values) => {
+                let requested = split_csv_or_repeat(values);
+                resolve_dependencies(&requested, &tasks, &prefix)?
+            }
+            None => task.dependencies.clone(),
+        };
+        if !input.add_dependencies.is_empty() {
+            let extra = split_csv_or_repeat(&input.add_dependencies);
+            let valid = resolve_dependencies(&extra, &tasks, &prefix)?;
+            for dependency in valid {
+                if !next
+                    .iter()
+                    .any(|existing| task_ids_equal(existing, &dependency, &prefix))
+                {
+                    next.push(dependency);
+                }
+            }
+        }
+        for removal in split_csv_or_repeat(&input.remove_dependencies) {
+            next.retain(|dep| !task_ids_equal(&removal, dep, &prefix));
+        }
+        if next != task.dependencies {
+            task.dependencies = next;
+            changed_keys.push("dependencies".to_string());
+        }
+    }
+    if input.references.is_some()
+        || !input.add_references.is_empty()
+        || !input.remove_references.is_empty()
+    {
+        let next = apply_list_changes(
+            &task.references,
+            input.references.as_ref(),
+            &input.add_references,
+            &input.remove_references,
+            false,
+        );
+        if next != task.references {
+            task.references = next;
+            changed_keys.push("references".to_string());
+        }
+    }
+    if input.documentation.is_some()
+        || !input.add_documentation.is_empty()
+        || !input.remove_documentation.is_empty()
+    {
+        let next = apply_list_changes(
+            &task.documentation,
+            input.documentation.as_ref(),
+            &input.add_documentation,
+            &input.remove_documentation,
+            false,
+        );
+        if next != task.documentation {
+            task.documentation = next;
+            changed_keys.push("documentation".to_string());
+        }
+    }
+    if let Some(modified_files) = input.modified_files.as_ref() {
+        let next = normalize_list(modified_files);
+        if next != task.modified_files {
+            task.modified_files = next;
+            changed_keys.push("modified_files".to_string());
+        }
+    }
+
+    let ac_changed = apply_checklist_ops(
+        &mut task.acceptance_criteria_items,
+        input.acceptance_criteria_set.as_ref(),
+        &input.add_acceptance_criteria,
+        &input.remove_acceptance_criteria,
+        &input.check_acceptance_criteria,
+        &input.uncheck_acceptance_criteria,
+    )?;
+    if ac_changed {
+        body_changed = true;
+    }
+    let dod_changed = apply_checklist_ops(
+        &mut task.definition_of_done_items,
+        None,
+        &input.add_definition_of_done,
+        &input.remove_definition_of_done,
+        &input.check_definition_of_done,
+        &input.uncheck_definition_of_done,
+    )?;
+    if dod_changed {
+        body_changed = true;
+    }
+    if let Some(plan) = input.implementation_plan.as_deref() {
+        if task.implementation_plan.as_deref().unwrap_or("") != plan {
+            task.implementation_plan = if plan.trim().is_empty() {
+                None
+            } else {
+                Some(plan.to_string())
+            };
+            body_changed = true;
+        }
+    }
+    if !input.append_implementation_plan.is_empty() {
+        let next = append_chunks(
+            task.implementation_plan.as_deref(),
+            &input.append_implementation_plan,
+        );
+        if next != task.implementation_plan {
+            task.implementation_plan = next;
+            body_changed = true;
+        }
+    }
+    if let Some(notes) = input.implementation_notes.as_deref() {
+        if task.implementation_notes.as_deref().unwrap_or("") != notes {
+            task.implementation_notes = if notes.trim().is_empty() {
+                None
+            } else {
+                Some(notes.to_string())
+            };
+            body_changed = true;
+        }
+    }
+    if !input.append_implementation_notes.is_empty() {
+        let next = append_chunks(
+            task.implementation_notes.as_deref(),
+            &input.append_implementation_notes,
+        );
+        if next != task.implementation_notes {
+            task.implementation_notes = next;
+            body_changed = true;
+        }
+    }
+    if let Some(summary) = input.final_summary.as_deref() {
+        if task.final_summary.as_deref().unwrap_or("") != summary {
+            task.final_summary = if summary.trim().is_empty() {
+                None
+            } else {
+                Some(summary.to_string())
+            };
+            body_changed = true;
+        }
+    }
+    if !input.append_final_summary.is_empty() {
+        let next = append_chunks(task.final_summary.as_deref(), &input.append_final_summary);
+        if next != task.final_summary {
+            task.final_summary = next;
+            body_changed = true;
+        }
+    }
+    if input.clear_final_summary && task.final_summary.is_some() {
+        task.final_summary = None;
+        body_changed = true;
+    }
+
+    let field_changes = changed_field_names(&original_task, &task);
+    for key in &field_changes {
+        if !changed_keys.contains(key) {
+            changed_keys.push(key.clone());
+        }
+    }
+    let mutated = !changed_keys.is_empty() || body_changed;
+    let split = split_document(&original_content).unwrap_or(DocumentSplit {
+        header: "",
+        body: &original_content,
+        eol: "\n",
+    });
+    let eol = split.eol;
+    let unknown = collect_unknown_frontmatter(split.header, eol);
+    if !mutated {
+        if let Some(key) = preserved_merge_conflict(&unknown, &requested_keys) {
+            return Err(MutationError::FrontmatterReference {
+                id: task.id.clone(),
+                message: format!(
+                    "Cannot save {}: a preserved YAML reference prevents applying the requested change to \"{key}\". Edit the reference or its anchor in the file, then try again.",
+                    task.id
+                ),
+            });
+        }
+        return Ok(MutatedTask {
+            task: original_task,
+            file_path: loaded_path,
+        });
+    }
+    task.updated_date = Some(utc_now_timestamp());
+    validate_preserved_yaml(&task.id, &unknown, &changed_keys)?;
+    let mut body = split.body.to_string();
+    let original_body_task = parse_task(&original_content, Some(&loaded_path))?;
+    if task.description != original_body_task.description {
+        let content = if task.description.trim().is_empty() {
+            Vec::new()
+        } else {
+            section_lines(&task.description, eol)
+        };
+        write_section(
+            &mut body,
+            &["Description"],
+            "Description",
+            "SECTION:DESCRIPTION",
+            Some(content),
+            true,
+            eol,
+        );
+    }
+    if task.acceptance_criteria_items != original_body_task.acceptance_criteria_items {
+        let content = if task.acceptance_criteria_items.is_empty() {
+            Vec::new()
+        } else {
+            checklist_lines(&task.acceptance_criteria_items, eol)
+        };
+        write_section(
+            &mut body,
+            &["Acceptance Criteria", "Acceptance Criteria (Optional)"],
+            "Acceptance Criteria",
+            "AC",
+            Some(content),
+            false,
+            eol,
+        );
+    }
+    if task.definition_of_done_items != original_body_task.definition_of_done_items {
+        let content = if task.definition_of_done_items.is_empty() {
+            Vec::new()
+        } else {
+            checklist_lines(&task.definition_of_done_items, eol)
+        };
+        write_section(
+            &mut body,
+            &["Definition of Done"],
+            "Definition of Done",
+            "DOD",
+            Some(content),
+            false,
+            eol,
+        );
+    }
+    if task.implementation_plan != original_body_task.implementation_plan {
+        let content = task
+            .implementation_plan
+            .as_deref()
+            .filter(|value| !value.trim().is_empty())
+            .map(|text| section_lines(text, eol));
+        write_section(
+            &mut body,
+            &["Implementation Plan", "Implementation Plan (Optional)"],
+            "Implementation Plan",
+            "SECTION:PLAN",
+            content,
+            true,
+            eol,
+        );
+    }
+    if task.implementation_notes != original_body_task.implementation_notes {
+        let content = task
+            .implementation_notes
+            .as_deref()
+            .filter(|value| !value.trim().is_empty())
+            .map(|text| section_lines(text, eol));
+        write_section(
+            &mut body,
+            &[
+                "Implementation Notes",
+                "Implementation Notes (Optional)",
+                "Notes",
+                "Notes & Comments (Optional)",
+            ],
+            "Implementation Notes",
+            "SECTION:NOTES",
+            content,
+            true,
+            eol,
+        );
+    }
+    if task.final_summary != original_body_task.final_summary {
+        let content = task
+            .final_summary
+            .as_deref()
+            .filter(|value| !value.trim().is_empty())
+            .map(|text| section_lines(text, eol));
+        write_section(
+            &mut body,
+            &["Final Summary"],
+            "Final Summary",
+            "SECTION:FINAL_SUMMARY",
+            content,
+            true,
+            eol,
+        );
+    }
+    let document = build_document(&task, &body, &unknown, eol);
+    let target_path =
+        resolve_target_path(&loaded_path, &task, original_body_task.title != task.title)?;
+    write_document_atomically(&loaded_path, &target_path, &document)?;
+    let mut saved = parse_task(&document, Some(&target_path))?;
+    saved.file_path = Some(target_path.clone());
+    Ok(MutatedTask {
+        task: saved,
+        file_path: target_path,
+    })
+}
+
+fn resolve_target_path(
+    loaded_path: &Path,
+    task: &Task,
+    title_changed: bool,
+) -> Result<PathBuf, MutationError> {
+    let Some(file_name) = loaded_path.file_name().and_then(|value| value.to_str()) else {
+        return Ok(loaded_path.to_path_buf());
+    };
+    let filename_id = extract_task_id_from_filename(file_name);
+    let directory = loaded_path.parent().unwrap_or_else(|| Path::new("."));
+    let prefix = task.id.split('-').next().unwrap_or("task");
+    let matches = filename_id
+        .as_deref()
+        .is_some_and(|id| task_ids_equal(id, &task.id, prefix));
+    if !matches {
+        return Ok(loaded_path.to_path_buf());
+    }
+    let name_id = filename_id.unwrap_or_else(|| task.id.to_lowercase());
+    let target = directory.join(format!(
+        "{} - {}.md",
+        name_id.to_lowercase(),
+        sanitize_filename(&task.title)
+    ));
+    if !title_changed {
+        return Ok(loaded_path.to_path_buf());
+    }
+    Ok(target)
+}
