@@ -1,14 +1,14 @@
 
 running 11 tests
-test authz::tests::rejects_foreign_paths_invalid_accounts_and_methods ... ok
 test authz::tests::get_maps_to_read_action_and_work_item_hrn ... ok
+test authz::tests::rejects_foreign_paths_invalid_accounts_and_methods ... ok
+test authz::tests::write_methods_map_to_write_action_and_nested_paths_are_preserved ... ok
 test build_identity::tests::detect_revision_reports_clean_and_dirty_heads ... ok
 test build_identity::tests::detect_revision_without_git_command_is_unknown ... ok
 test build_identity::tests::failed_status_probe_is_reported_as_dirty ... ok
 test build_identity::tests::format_revision_falls_back_to_unknown_for_unusable_head ... ok
 test build_identity::tests::format_revision_keeps_twelve_lowercase_hex_chars ... ok
 test build_identity::tests::format_revision_marks_dirty_worktree ... ok
-test authz::tests::write_methods_map_to_write_action_and_nested_paths_are_preserved ... ok
 test build_identity::tests::is_dirty_reads_porcelain_output ... ok
 test build_identity::tests::detect_revision_without_git_repository_is_unknown ... ok
 
@@ -30,17 +30,17 @@ test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 running 5 tests
 test help_prints_identity_and_usage ... ok
-test version_line_matches_library_identity ... ok
-test version_reports_name_version_revision_and_profile ... ok
 test unknown_argument_fails_with_usage_on_stderr ... ok
+test version_reports_name_version_revision_and_profile ... ok
+test version_line_matches_library_identity ... ok
 test no_args_prints_usage ... ok
 
 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
 
 running 8 tests
-test deployment_example_uses_observed_contract_versions_and_boards_owned_storage ... ok
 test background_job_entry_uses_verified_service_principal ... ok
+test deployment_example_uses_observed_contract_versions_and_boards_owned_storage ... ok
 test mcp_entry_derives_tenant_from_verified_principal ... ok
 test remote_cli_entry_derives_tenant_from_verified_principal ... ok
 test http_denies_cross_account_even_when_policy_permits_it ... ok
@@ -83,12 +83,12 @@ test verify_principal_accepts_real_principal_and_rejects_forged_claims ... ok
 test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
 
-running 31 tests
-test alias_mapping_key_is_rejected_before_lock ... ok
-test anchored_block_key_supplying_owned_key_is_rejected ... ok
+running 32 tests
 test anchor_reference_is_rejected_even_with_decoy_comment ... ok
-test block_sequence_merge_supplying_owned_key_is_rejected ... ok
+test alias_mapping_key_is_rejected_before_lock ... ok
 test block_sequence_anchor_supplying_owned_key_is_rejected ... ok
+test block_sequence_merge_supplying_owned_key_is_rejected ... ok
+test anchored_block_key_supplying_owned_key_is_rejected ... ok
 test block_sequence_merge_at_key_indentation_supplying_owned_key_is_rejected ... ok
 test ambiguous_identity_fails_closed_without_touching_files ... ok
 test anchor_and_merge_references_are_rejected_before_writing ... ok
@@ -98,47 +98,48 @@ test edit_preserves_unknown_metadata_and_crlf_bytes ... ok
 test flow_sequence_alias_anchor_supplying_owned_key_is_rejected ... ok
 test edit_follows_task_symlink_and_preserves_the_link ... ok
 test merge_supplying_always_serialized_owned_key_is_rejected ... ok
-test merge_due_date_does_not_block_unrelated_status_edit ... ok
 test multiline_flow_mapping_anchor_supplying_owned_key_is_rejected ... ok
-test held_task_lock_returns_contract_error_and_releases ... ok
+test merge_due_date_does_not_block_unrelated_status_edit ... ok
 test multiline_flow_sequence_merge_supplying_owned_key_is_rejected ... ok
+test held_task_lock_returns_contract_error_and_releases ... ok
+test concurrent_edits_never_lose_successful_updates ... ok
 test quoted_block_key_escape_supplying_owned_key_is_rejected ... ok
-test owned_field_anchor_and_alias_are_rejected_fail_closed ... ok
 test quoted_flow_key_escape_supplying_owned_key_is_rejected ... ok
 test expected_revision_rejects_external_change_after_lock_reread ... ok
 test tagged_flow_key_supplying_owned_key_is_rejected ... ok
-test concurrent_edits_never_lose_successful_updates ... ok
+test owned_field_anchor_and_alias_are_rejected_fail_closed ... ok
 test symlink_title_rename_failure_restores_link ... ok
 test tagged_merge_key_supplying_owned_key_is_rejected ... ok
+test title_rename_collision_with_existing_path_leaves_both_untouched ... ok
 test transitive_merge_supplying_owned_key_is_rejected ... ok
 test unparseable_duplicate_fails_closed ... ok
-test title_rename_collision_with_existing_path_leaves_both_untouched ... ok
+test uri_tagged_merge_key_supplying_owned_key_is_rejected ... ok
 test zero_padded_ids_prefixes_and_dotted_routes_resolve ... ok
 test concurrent_creates_allocate_unique_ids ... ok
 
-test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.41s
 
 
 running 20 tests
 test config::tests::migration_fills_missing_oracle_defaults ... ok
 test config::tests::parses_defaults_and_rejects_scalar_list ... ok
 test config::tests::roundtrip_preserves_comments_custom_keys_and_aliases ... ok
-test mutate::rollback_tests::move_to_new_path_preserves_symlink ... ok
 test mutate::rollback_tests::move_to_new_path_moves_regular_file ... ok
-test mutate::rollback_tests::rollback_refuses_when_original_path_is_occupied ... ok
-test locks::tests::guard_releases_own_lock_on_drop ... ok
 test mutate::rollback_tests::move_to_new_path_refuses_existing_destination ... ok
+test mutate::rollback_tests::move_to_new_path_preserves_symlink ... ok
+test locks::tests::guard_releases_own_lock_on_drop ... ok
+test mutate::rollback_tests::rollback_refuses_when_original_path_is_occupied ... ok
 test locks::tests::stale_owned_lock_fails_closed_without_refresh_or_removal ... ok
 test locks::tests::guard_keeps_replaced_foreign_lock_and_reports_lost_ownership ... ok
+test mutate::rollback_tests::rollback_refuses_when_ownership_check_fails ... ok
 test project::tests::normalizes_and_rejects_backlog_directories ... ok
 test mutate::rollback_tests::rollback_refuses_when_path_identity_changed ... ok
-test mutate::rollback_tests::rollback_refuses_when_ownership_check_fails ... ok
 test mutate::rollback_tests::rollback_restores_owned_path_with_matching_identity ... ok
 test task::tests::default_order_uses_ordinal_then_priority_then_id ... ok
 test task::tests::task_ids_match_numeric_shorthand_and_custom_prefix ... ok
+test project::tests::resolution_prefers_backlog_over_hidden ... ok
 test task::tests::parses_folded_block_scalar_title_and_reference_items ... ok
 test task::tests::parses_crlf_legacy_dates_and_sections ... ok
-test project::tests::resolution_prefers_backlog_over_hidden ... ok
 test locks::tests::heartbeat_refreshes_own_lock_and_stops_after_replacement ... ok
 
 test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.20s
@@ -149,17 +150,17 @@ test compat::tests::fails_on_changed_error_message_in_stderr ... ok
 test compat::tests::fails_on_changed_exit_code ... ok
 test compat::tests::fails_on_changed_git_status ... ok
 test compat::tests::fails_on_changed_significant_field_in_file ... ok
-test compat::tests::fails_on_changed_task_id_with_stdout_location ... ok
-test compat::tests::fails_on_reordered_output_lines ... ok
-test compat::tests::passes_when_only_declared_workdir_and_timestamps_differ ... ok
-test compat::tests::receipt_records_identity_runtime_config_and_outcome ... ok
 test compat::tests::outcome_vocabulary_is_explicit_and_distinct ... ok
+test compat::tests::fails_on_reordered_output_lines ... ok
+test compat::tests::fails_on_changed_task_id_with_stdout_location ... ok
+test compat::tests::receipt_records_identity_runtime_config_and_outcome ... ok
+test compat::tests::passes_when_only_declared_workdir_and_timestamps_differ ... ok
 test compat::tests::reference_mismatch_is_stale_and_never_pass ... ok
 test compat::tests::timestamp_normalization_keeps_field_names_and_identifiers ... ok
 test registry::tests::source_id_and_location_validation ... ok
 test registry::tests::project_allows_multiple_repositories_and_rejects_duplicates ... ok
-test work_item::tests::canonicalizes_service_case_from_contract ... ok
 test registry::tests::view_is_read_only_and_bound_to_same_account ... ok
+test work_item::tests::canonicalizes_service_case_from_contract ... ok
 test work_item::tests::constructs_canonical_work_item_hrn ... ok
 test work_item::tests::rejects_hrn_of_another_resource_type_or_service ... ok
 test work_item::tests::round_trips_through_parser ... ok
@@ -197,7 +198,7 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 --- stderr ---
    Compiling hodei-boards v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/crates/hodei-boards)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.89s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.02s
      Running unittests src/lib.rs (/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/deps/hodei_boards-e5afae11f96ae023)
      Running unittests src/main.rs (/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/deps/hodei_boards-8695ba1e6d23bd21)
      Running tests/authorization.rs (/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/deps/authorization-54a9880c7f246084)
