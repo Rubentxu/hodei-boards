@@ -1141,6 +1141,20 @@ fn decode_hex_escape(chars: &[char], index: &mut usize, digits: usize) -> Option
     Some(value)
 }
 
+fn merge_key_value(line: &str) -> Option<String> {
+    let cleaned = strip_yaml_comment(line.trim_end_matches('\r'));
+    let trimmed = cleaned.trim();
+    if trimmed.starts_with('?') {
+        return None;
+    }
+    let (key_part, value_part) = trimmed.split_once(':')?;
+    if decode_yaml_key(key_part) == "<<" {
+        Some(value_part.trim().to_string())
+    } else {
+        None
+    }
+}
+
 fn is_owned_key(key: &str) -> bool {
     OWNED_KEYS.contains(&key)
 }
@@ -1640,20 +1654,17 @@ fn collect_yaml_refs(text: &str) -> YamlRefs {
     let lines: Vec<&str> = cleaned.split('\n').collect();
     for (line_index, raw_line) in lines.iter().enumerate() {
         let line = raw_line.trim_end_matches('\r');
-        let trimmed = line.trim();
         if !line.starts_with(' ') && !line.starts_with('\t') {
             if let Some((key, _)) = line.split_once(':') {
                 if key_is_ambiguous(key) {
                     refs.ambiguous_keys = true;
                 }
             }
-        }
-        if trimmed.starts_with("<<:") && !line.starts_with(' ') && !line.starts_with('\t') {
-            let rest = trimmed.trim_start_matches("<<:").trim();
-            let value = rest.split('#').next().unwrap_or("").trim();
-            for name in merge_aliases_in_lines(&lines, line_index, 0, value) {
-                if !refs.top_level_merge_aliases.contains(&name) {
-                    refs.top_level_merge_aliases.push(name);
+            if let Some(value) = merge_key_value(line) {
+                for name in merge_aliases_in_lines(&lines, line_index, 0, &value) {
+                    if !refs.top_level_merge_aliases.contains(&name) {
+                        refs.top_level_merge_aliases.push(name);
+                    }
                 }
             }
         }
@@ -1805,11 +1816,9 @@ fn validate_owned_yaml_fields(task_id: &str, header: &str) -> Result<(), Mutatio
     }
     let owned_text = owned_frontmatter_subset(header);
     let refs = collect_yaml_refs(&owned_text);
-    let has_merge = owned_text.lines().any(|line| {
-        strip_yaml_comment(line.trim_end_matches('\r'))
-            .trim()
-            .starts_with("<<:")
-    });
+    let has_merge = owned_text
+        .lines()
+        .any(|line| merge_key_value(line.trim_end_matches('\r')).is_some());
     if !refs.anchors.is_empty() || !refs.aliases.is_empty() || has_merge {
         return Err(MutationError::FrontmatterReference {
             id: task_id.to_string(),

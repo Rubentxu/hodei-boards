@@ -172,9 +172,9 @@ con representación de documento preservadora y mutación mínima:
   multilínea o en mapa de flujo multilínea, que aporte una clave propia siempre
   serializada sin campo explícito. Las claves YAML entre comillas se decodifican
   con sus escapes (`"sta\u0074us"`, `'ti''tle'`), las claves con propiedades
-  YAML (`!!str title`, `&key title`) se normalizan a su clave real y una
-  cabecera preservada con claves explícitas (`?` / `:`) o claves alias o
-  complejas ambiguas se rechaza de forma conservadora. El rechazo
+  YAML (`!!str title`, `&key title`, `!!merge <<`) se normalizan a su clave
+  real y una cabecera preservada con claves explícitas (`?` / `:`) o claves
+  alias o complejas ambiguas se rechaza de forma conservadora. El rechazo
   ocurre antes de adquirir el lock de tarea, por lo que el candidato deja el
   árbol completo idéntico (ficheros, directorios, modos y symlinks) y no crea
   `backlog/.locks`; el oráculo deja ese directorio vacío como residuo de su
