@@ -1,0 +1,6 @@
+/target
+.DS_Store
+*.swp
+.env
+.env.*
+!.env.example

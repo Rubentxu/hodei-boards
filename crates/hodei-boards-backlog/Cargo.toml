@@ -1,0 +1,11 @@
+[package]
+name = "hodei-boards-backlog"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Backlog.md-compatible format and Git/Markdown adaptation for Hodei Boards"
+
+[lints]
+workspace = true
+
+[dependencies]

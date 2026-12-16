@@ -1,0 +1,11 @@
+[package]
+name = "hodei-boards-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Pure domain model and rules for Hodei Boards work items"
+
+[lints]
+workspace = true
+
+[dependencies]

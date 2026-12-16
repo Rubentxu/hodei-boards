@@ -1,0 +1,12 @@
+[package]
+name = "hodei-boards"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Hodei Boards application: composition, use cases, CLI/MCP/HTTP surfaces"
+
+[lints]
+workspace = true
+
+[dependencies]
+hodei-boards-core = { path = "../hodei-boards-core" }
