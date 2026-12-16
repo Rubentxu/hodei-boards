@@ -1153,6 +1153,57 @@ struct YamlRefs {
     aliases: BTreeSet<String>,
     top_level_merge_aliases: Vec<String>,
     anchor_mapping_keys: BTreeMap<String, BTreeSet<String>>,
+    anchor_merge_aliases: BTreeMap<String, Vec<String>>,
+}
+
+fn aliases_in_merge_value(value: &str) -> Vec<String> {
+    let chars: Vec<char> = value.chars().collect();
+    let mut out = Vec::new();
+    let mut index = 0;
+    while index < chars.len() {
+        if chars[index] == '*' {
+            let mut end = index + 1;
+            while end < chars.len()
+                && (chars[end].is_ascii_alphanumeric() || matches!(chars[end], '_' | '-'))
+            {
+                end += 1;
+            }
+            if end > index + 1 {
+                let name: String = chars[index + 1..end].iter().collect();
+                if !out.contains(&name) {
+                    out.push(name);
+                }
+                index = end;
+                continue;
+            }
+        }
+        index += 1;
+    }
+    out
+}
+
+fn resolved_merge_keys(preserved: &YamlRefs, alias: &str) -> BTreeSet<String> {
+    let mut keys = BTreeSet::new();
+    let mut seen = BTreeSet::new();
+    let mut stack = vec![alias.to_string()];
+    while let Some(current) = stack.pop() {
+        if !seen.insert(current.clone()) {
+            continue;
+        }
+        if let Some(mapped) = preserved.anchor_mapping_keys.get(&current) {
+            for key in mapped {
+                if key != "<<" {
+                    keys.insert(key.clone());
+                }
+            }
+        }
+        if let Some(targets) = preserved.anchor_merge_aliases.get(&current) {
+            for target in targets {
+                stack.push(target.clone());
+            }
+        }
+    }
+    keys
 }
 
 fn strip_yaml_comment(line: &str) -> &str {
@@ -1309,14 +1360,24 @@ fn collect_yaml_refs(text: &str) -> YamlRefs {
             if !name.is_empty() {
                 let indent = line.len() - line.trim_start().len();
                 let rest = after[name_end..].trim();
-                let entry = refs.anchor_mapping_keys.entry(name).or_default();
                 if let Some(flow_start) = rest.find('{') {
                     if let Some(flow_end) = rest.rfind('}') {
                         for pair in rest[flow_start + 1..flow_end].split(',') {
-                            if let Some((key, _)) = pair.split_once(':') {
+                            if let Some((key, value)) = pair.split_once(':') {
                                 let key = decode_yaml_key(key.trim());
-                                if !key.is_empty() {
-                                    entry.insert(key);
+                                if key == "<<" {
+                                    let targets = aliases_in_merge_value(value);
+                                    if !targets.is_empty() {
+                                        refs.anchor_merge_aliases
+                                            .entry(name.clone())
+                                            .or_default()
+                                            .extend(targets);
+                                    }
+                                } else if !key.is_empty() {
+                                    refs.anchor_mapping_keys
+                                        .entry(name.clone())
+                                        .or_default()
+                                        .insert(key);
                                 }
                             }
                         }
@@ -1335,10 +1396,21 @@ fn collect_yaml_refs(text: &str) -> YamlRefs {
                         if content.starts_with("- ") {
                             continue;
                         }
-                        if let Some((key, _)) = content.split_once(':') {
+                        if let Some((key, value)) = content.split_once(':') {
                             let key = decode_yaml_key(key.trim());
-                            if !key.is_empty() {
-                                entry.insert(key);
+                            if key == "<<" {
+                                let targets = aliases_in_merge_value(value);
+                                if !targets.is_empty() {
+                                    refs.anchor_merge_aliases
+                                        .entry(name.clone())
+                                        .or_default()
+                                        .extend(targets);
+                                }
+                            } else if !key.is_empty() {
+                                refs.anchor_mapping_keys
+                                    .entry(name.clone())
+                                    .or_default()
+                                    .insert(key);
                             }
                         }
                     }
@@ -1394,11 +1466,8 @@ fn validate_merged_owned_fields(
         .filter_map(top_level_key_of)
         .collect();
     for alias in &preserved.top_level_merge_aliases {
-        let Some(keys) = preserved.anchor_mapping_keys.get(alias) else {
-            continue;
-        };
-        for key in keys {
-            if !is_owned_key(key) || explicit.contains(key) {
+        for key in resolved_merge_keys(&preserved, alias) {
+            if !is_owned_key(&key) || explicit.contains(&key) {
                 continue;
             }
             if ALWAYS_SERIALIZED_OWNED_KEYS.contains(&key.as_str()) {
@@ -1431,16 +1500,14 @@ fn validate_preserved_yaml(
         }
     }
     for alias in &preserved.top_level_merge_aliases {
-        if let Some(keys) = preserved.anchor_mapping_keys.get(alias) {
-            for key in keys {
-                if is_owned_key(key) && changed_keys.iter().any(|changed| changed == key) {
-                    return Err(MutationError::FrontmatterReference {
-                        id: task_id.to_string(),
-                        message: format!(
-                            "Cannot save {task_id}: a preserved YAML reference prevents applying the requested change to \"{key}\". Edit the reference or its anchor in the file, then try again."
-                        ),
-                    });
-                }
+        for key in resolved_merge_keys(&preserved, alias) {
+            if is_owned_key(&key) && changed_keys.iter().any(|changed| changed == &key) {
+                return Err(MutationError::FrontmatterReference {
+                    id: task_id.to_string(),
+                    message: format!(
+                        "Cannot save {task_id}: a preserved YAML reference prevents applying the requested change to \"{key}\". Edit the reference or its anchor in the file, then try again."
+                    ),
+                });
             }
         }
     }
@@ -1456,11 +1523,9 @@ fn push_unique(values: &mut Vec<String>, value: &str) {
 fn preserved_merge_conflict(unknown: &str, requested_keys: &[String]) -> Option<String> {
     let preserved = collect_yaml_refs(unknown);
     for alias in &preserved.top_level_merge_aliases {
-        if let Some(keys) = preserved.anchor_mapping_keys.get(alias) {
-            for key in keys {
-                if is_owned_key(key) && requested_keys.iter().any(|requested| requested == key) {
-                    return Some(key.clone());
-                }
+        for key in resolved_merge_keys(&preserved, alias) {
+            if is_owned_key(&key) && requested_keys.iter().any(|requested| requested == &key) {
+                return Some(key);
             }
         }
     }
@@ -2240,6 +2305,29 @@ fn temporary_path(target: &Path) -> PathBuf {
     parent.join(format!(".{name}.{}.{stamp}.tmp", std::process::id()))
 }
 
+fn write_existing_file_atomically(real_path: &Path, content: &str) -> Result<(), MutationError> {
+    let temp = temporary_path(real_path);
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    let mut file = options
+        .open(&temp)
+        .map_err(|error| io_error(&temp, error))?;
+    if let Err(error) = file.write_all(content.as_bytes()) {
+        drop(file);
+        let _ = fs::remove_file(&temp);
+        return Err(io_error(&temp, error));
+    }
+    drop(file);
+    if let Ok(metadata) = fs::metadata(real_path) {
+        let _ = fs::set_permissions(&temp, metadata.permissions());
+    }
+    if let Err(error) = fs::rename(&temp, real_path) {
+        let _ = fs::remove_file(&temp);
+        return Err(io_error(real_path, error));
+    }
+    Ok(())
+}
+
 fn write_document_atomically(
     old_path: &Path,
     target_path: &Path,
@@ -2250,7 +2338,8 @@ fn write_document_atomically(
         .unwrap_or(false);
     if old_is_symlink {
         let real_target = fs::canonicalize(old_path).map_err(|error| io_error(old_path, error))?;
-        if old_path != target_path {
+        let renamed_link = old_path != target_path;
+        if renamed_link {
             if fs::symlink_metadata(target_path).is_ok() {
                 return Err(MutationError::Validation(format!(
                     "Cannot write {}: another file already exists at that path and was left unchanged. Move or rename the existing file, then try again.",
@@ -2261,26 +2350,14 @@ fn write_document_atomically(
                 return Err(io_error(target_path, error));
             }
         }
-        let temp = temporary_path(&real_target);
-        let mut options = OpenOptions::new();
-        options.write(true).create_new(true);
-        let mut file = options
-            .open(&temp)
-            .map_err(|error| io_error(&temp, error))?;
-        if let Err(error) = file.write_all(content.as_bytes()) {
-            drop(file);
-            let _ = fs::remove_file(&temp);
-            return Err(io_error(&temp, error));
+        let result = write_existing_file_atomically(&real_target, content);
+        if result.is_err() && renamed_link {
+            let _ = fs::rename(target_path, old_path);
         }
-        drop(file);
-        if let Ok(metadata) = fs::metadata(&real_target) {
-            let _ = fs::set_permissions(&temp, metadata.permissions());
-        }
-        if let Err(error) = fs::rename(&temp, &real_target) {
-            let _ = fs::remove_file(&temp);
-            return Err(io_error(&real_target, error));
-        }
-        return Ok(());
+        return result;
+    }
+    if old_path == target_path {
+        return write_existing_file_atomically(old_path, content);
     }
     let temp = temporary_path(target_path);
     let mut options = OpenOptions::new();
@@ -2296,13 +2373,6 @@ fn write_document_atomically(
     drop(file);
     if let Ok(metadata) = fs::metadata(old_path) {
         let _ = fs::set_permissions(&temp, metadata.permissions());
-    }
-    if old_path == target_path {
-        if let Err(error) = fs::rename(&temp, target_path) {
-            let _ = fs::remove_file(&temp);
-            return Err(io_error(target_path, error));
-        }
-        return Ok(());
     }
     if target_path.exists() {
         let _ = fs::remove_file(&temp);
@@ -2572,30 +2642,6 @@ pub fn edit_task(
             ));
         }
     }
-    let guard = acquire_task_lock(project, &log_id, &loaded_path)?;
-    let raw_bytes = fs::read(&loaded_path).map_err(|error| {
-        if error.kind() == std::io::ErrorKind::NotFound {
-            MutationError::Lock(LockError::TaskMoved {
-                task_id: log_id.clone(),
-            })
-        } else {
-            io_error(&loaded_path, error)
-        }
-    })?;
-    let revision = sha256_hex(&raw_bytes);
-    if let Some(expected) = input.expected_revision.as_deref() {
-        if expected != revision {
-            return Err(MutationError::TaskChanged { id: log_id });
-        }
-    }
-    let original_content = String::from_utf8(raw_bytes).map_err(|error| MutationError::Io {
-        path: loaded_path.display().to_string(),
-        message: format!("file is not valid UTF-8: {error}"),
-    })?;
-    let original_task = parse_task(&original_content, Some(&loaded_path))?;
-    let mut task = original_task.clone();
-    let mut body_changed = false;
-    let mut changed_keys: Vec<String> = Vec::new();
     let mut requested_keys: Vec<String> = Vec::new();
     if input
         .title
@@ -2656,6 +2702,41 @@ pub fn edit_task(
     if input.modified_files.is_some() {
         push_unique(&mut requested_keys, "modified_files");
     }
+    // Reject YAML reference conflicts before acquiring the task lock so a
+    // rejected edit leaves the project tree untouched, including not creating
+    // `backlog/.locks`. The locked reread validates again below.
+    if let Ok(pre_content) = fs::read_to_string(&loaded_path) {
+        if let Some(pre_split) = split_document(&pre_content) {
+            let pre_unknown = collect_unknown_frontmatter(pre_split.header, pre_split.eol);
+            validate_preserved_yaml(&log_id, &pre_unknown, &requested_keys)?;
+            validate_owned_yaml_fields(&log_id, pre_split.header)?;
+            validate_merged_owned_fields(&log_id, pre_split.header, &pre_unknown)?;
+        }
+    }
+    let guard = acquire_task_lock(project, &log_id, &loaded_path)?;
+    let raw_bytes = fs::read(&loaded_path).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            MutationError::Lock(LockError::TaskMoved {
+                task_id: log_id.clone(),
+            })
+        } else {
+            io_error(&loaded_path, error)
+        }
+    })?;
+    let revision = sha256_hex(&raw_bytes);
+    if let Some(expected) = input.expected_revision.as_deref() {
+        if expected != revision {
+            return Err(MutationError::TaskChanged { id: log_id });
+        }
+    }
+    let original_content = String::from_utf8(raw_bytes).map_err(|error| MutationError::Io {
+        path: loaded_path.display().to_string(),
+        message: format!("file is not valid UTF-8: {error}"),
+    })?;
+    let original_task = parse_task(&original_content, Some(&loaded_path))?;
+    let mut task = original_task.clone();
+    let mut body_changed = false;
+    let mut changed_keys: Vec<String> = Vec::new();
 
     if let Some(new_title) = input.title.as_deref() {
         let trimmed = new_title.trim();

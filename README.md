@@ -167,12 +167,14 @@ con representación de documento preservadora y mutación mínima:
   el cambio solicitado, con el mensaje del contrato y el árbol intacto; los
   comentarios y el contenido de escalares de bloque no cuentan como anclas.
   También se rechaza fail-closed un campo propio que use ancla, alias o merge
-  (para no reescribirlo con otro valor) y un merge que aporte una clave propia
-  siempre serializada sin campo explícito. La metadata con anclas/aliases
-  externos que no interfiere se conserva y el oráculo la lee igual (escenarios
-  `par03-create-edit-preserve` y `par03-anchor-merge-rejection`); el árbol
-  completo se verifica intacto salvo el directorio `backlog/.locks` vacío que
-  ambos programas dejan como residuo del protocolo de lock.
+  (para no reescribirlo con otro valor) y un merge, incluso transitivo, que
+  aporte una clave propia siempre serializada sin campo explícito. El rechazo
+  ocurre antes de adquirir el lock de tarea, por lo que el candidato deja el
+  árbol completo idéntico (ficheros, directorios, modos y symlinks) y no crea
+  `backlog/.locks`; el oráculo deja ese directorio vacío como residuo de su
+  lock helper y se registra aparte. La metadata con anclas/aliases externos que
+  no interfiere se conserva y el oráculo la lee igual (escenarios
+  `par03-create-edit-preserve` y `par03-anchor-merge-rejection`).
 - **Identidad de tareas.** La resolución por prefijo, ceros a la izquierda,
   rutas numéricas y subtareas con puntos coincide con el oráculo; una
   identidad ambigua falla cerrada sin elegir un fichero por orden y sugiere
@@ -183,16 +185,21 @@ con representación de documento preservadora y mutación mínima:
   falla rápido en contención con el mensaje del contrato. La propiedad se
   sigue por el mtime del directorio (la misma señal que upstream, sin escribir
   entradas dentro para no romper su `rmdir`): un heartbeat cada 2s refresca
-  solo si el mtime sigue siendo el propio, un guard no borra ni refresca un
-  lock ajeno y la mutación falla cerrada antes de escribir si la propiedad se
-  perdió. Varios procesos de creación obtienen IDs únicos; varias ediciones
+  solo si el mtime sigue siendo el propio y tiene menos de la mitad del
+  intervalo stale (margen de frescura), un guard no borra ni refresca un lock
+  ajeno o vencido y la mutación falla cerrada antes de escribir si la
+  propiedad se perdió. La ventana entre comprobar y liberar es la misma que
+  admite el protocolo de directorios de upstream; el margen de frescura evita
+  que un holder conforme considere stale el lock durante la comprobación.
+  Varios procesos de creación obtienen IDs únicos; varias ediciones
   concurrentes del mismo fichero nunca pierden silenciosamente una
   actualización confirmada.
 - **Tareas enlazadas por symlink.** Si el fichero de tarea es un symlink, la
   lectura lo sigue y la escritura atómica se hace sobre el destino real
   conservando el enlace (también al renombrar por cambio de título: se mueve
-  el enlace y se actualiza el destino), igual que el oráculo. Evidencia:
-  escenario `par03-symlink-task`.
+  el enlace y se actualiza el destino; si la escritura falla, el enlace
+  vuelve a su nombre anterior), igual que el oráculo. Evidencia: escenario
+  `par03-symlink-task` y test de rollback en `task_mutations.rs`.
 - **Revisión SHA-256.** `task edit --expected-revision <sha256>` es una
   extensión Hodei: compara el SHA-256 de los bytes releídos bajo lock y
   rechaza la edición obsoleta aunque el cambio externo esté en metadata
@@ -205,13 +212,15 @@ con representación de documento preservadora y mutación mínima:
   (más que `stale=10s`) sigue bloqueando al oráculo gracias al heartbeat de
   mtime. Evidencia: `compat/evidence/hdb-5/lock-interop.json`. Limitaciones
   explícitas: no se declara coexistencia simultánea de dos escritores; Rust
-  refresca su mtime y detecta si el lock fue sustituido (no borra ni refresca
-  locks ajenos y falla cerrado antes de escribir), pero no reclama locks
-  obsoletos dejados por un proceso caído (el oráculo sí aplica recuperación
-  stale sobre el directorio vacío), por lo que puede requerir limpieza manual
-  o del oráculo; la contención cruzada del lock de creación (timeout de 30s)
-  no se ejecuta como caso cruzado. Queda pendiente de resolución para la
-  paridad completa.
+  refresca su mtime, exige margen de frescura (mitad del intervalo stale) y
+  detecta si el lock fue sustituido (no borra ni refresca locks ajenos o
+  vencidos y falla cerrado antes de escribir), pero no reclama locks obsoletos
+  dejados por un proceso caído (el oráculo sí aplica recuperación stale sobre
+  el directorio vacío), por lo que puede requerir limpieza manual o del
+  oráculo; la comprobación y la liberación no son atómicas entre sí, igual que
+  en proper-lockfile, y el margen de frescura acota esa ventana; la contención
+  cruzada del lock de creación (timeout de 30s) no se ejecuta como caso
+  cruzado. Queda pendiente de resolución para la paridad completa.
 - **CRLF y divergencia de integridad observada.** El candidato conserva
   CRLF y bytes ajenos exactos; el oráculo mezcla finales de línea de campos
   propios con el contenido y elimina una línea en blanco. Ambos programas leen
@@ -224,11 +233,13 @@ con representación de documento preservadora y mutación mínima:
   están registrados en `compat/pilot/par03-bridge-cases.json` con inputs
   representativos, comparación de mensajes y huecos declarados (revisión CLI,
   heartbeat de locks, resolución de lectura de anchors/merge que sobrescriben
-  campos propios, rechazo fail-closed YAML en campos propios/merge y valores
-  YAML no representables en JSON normalizado). El roundtrip cruzado de metadata
+  campos propios, rechazo fail-closed YAML en campos propios/merge (incluido
+  merge transitivo), rollback de renombrado symlink y valores YAML no
+  representables en JSON normalizado). El roundtrip cruzado de metadata
   desconocida, anclas/aliases preservados, CRLF, Markdown fuera del cambio y
-  árbol intacto en rechazos está en `compat/evidence/hdb-5/roundtrip.json`;
-  la política de symlinks se verifica en el escenario `par03-symlink-task`.
+  árbol completo idéntico del candidato en rechazos está en
+  `compat/evidence/hdb-5/roundtrip.json`; la política de symlinks se verifica
+  en el escenario `par03-symlink-task`.
 
 Límites de este corte: checklists interactivos, comentarios y lotes avanzados
 pertenecen a PAR-04/HDB-6; la reclamación stale de locks en Rust y la

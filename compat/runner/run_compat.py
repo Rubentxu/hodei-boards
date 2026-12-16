@@ -297,15 +297,14 @@ def git_command(args: list[str], cwd: Path, env: dict[str, str]) -> subprocess.C
 def prepare_copy(fixture: Path, workdir: Path, scenario: dict[str, Any], env: dict[str, str]) -> None:
     shutil.copytree(fixture, workdir, dirs_exist_ok=True)
     git = scenario.get("git", {})
-    if not git.get("init", True):
-        return
-    branch = git.get("branch", "compat")
-    git_command(["init", "-q", "-b", branch], workdir, env)
-    git_command(["config", "user.email", "compat@example.invalid"], workdir, env)
-    git_command(["config", "user.name", "Compat Runner"], workdir, env)
-    if git.get("commit_fixture", True):
-        git_command(["add", "-A"], workdir, env)
-        git_command(["commit", "-q", "--no-verify", "-m", "fixture baseline"], workdir, env)
+    if git.get("init", True):
+        branch = git.get("branch", "compat")
+        git_command(["init", "-q", "-b", branch], workdir, env)
+        git_command(["config", "user.email", "compat@example.invalid"], workdir, env)
+        git_command(["config", "user.name", "Compat Runner"], workdir, env)
+        if git.get("commit_fixture", True):
+            git_command(["add", "-A"], workdir, env)
+            git_command(["commit", "-q", "--no-verify", "-m", "fixture baseline"], workdir, env)
     for action in scenario.get("fixture_prepare", []):
         kind = action.get("action")
         target = workdir / action["path"]

@@ -50,7 +50,7 @@ el binario candidato sobre una copia fresca equivalente y compara los mismos
 canales; los pasos pueden declarar `cwd`, `environment` con sustitución de
 `{WORKDIR}`, `channels` propios y `fixture_prepare` (`mkdir`, `write`,
 `symlink`, `chmod`) para preparar estado reproducible como locks frescos o
-symlinks. Se niega a evaluar si el escenario, el fixture o el ejecutable no
+symlinks, con o sin inicialización Git del escenario. Se niega a evaluar si el escenario, el fixture o el ejecutable no
 coinciden con `compat/oracle.lock` (`STALE`) y marca `BLOCKED` si falta el
 ejecutable o el fixture. La evidencia de la última ejecución queda en
 `compat/evidence/latest/` con `receipt.json`, `comparison.json` y las
@@ -138,10 +138,11 @@ El inventario versionado está en `compat/parity/`:
   fuera de `backlog/tasks`, conservando el enlace y actualizando el destino).
 - **Árbol intacto en rechazos YAML (AC2).** `check_par03_roundtrip.py` compara
   el árbol completo antes y después de cada rechazo (ficheros con SHA-256,
-  directorios, symlinks y modos). La única diferencia admitida es la
-  aparición de `backlog/.locks` vacío (residuo del protocolo de lock que el
-  oráculo también deja); no cambia ningún fichero, symlink, modo ni queda
-  ninguna entrada de lock.
+  directorios con modo, symlinks y modos). El candidato valida las referencias
+  YAML antes de adquirir el lock de tarea y debe dejar el árbol idéntico sin
+  ninguna adición (tampoco `backlog/.locks`); el oráculo registra aparte su
+  residuo conocido `backlog/.locks` vacío, sin presentarlo como PASS del
+  candidato.
 - **Extensión Hodei no comparable en CLI original.** `--expected-revision`
   compara SHA-256 de los bytes releídos bajo lock; el CLI original no expone
   la opción. Se verifica por proceso en
@@ -159,9 +160,11 @@ El inventario versionado está en `compat/parity/`:
   oráculo por el heartbeat de mtime. La propiedad del lock se sigue por el
   mtime del directorio (la misma señal que upstream, sin escribir entradas
   dentro para no romper su `rmdir`): el heartbeat verifica que el mtime sigue
-  siendo el propio antes de refrescar, un guard no borra ni refresca un lock
-  ajeno y la mutación falla cerrada antes de escribir si la propiedad se
-  perdió. Limitaciones explícitas registradas en el recibo: no se declara
+  siendo el propio y tiene menos de la mitad del intervalo stale antes de
+  refrescar, un guard no borra ni refresca un lock ajeno o vencido y la
+  mutación falla cerrada antes de escribir si la propiedad se perdió. La
+  ventana entre comprobar y liberar es la misma que admite proper-lockfile y
+  queda acotada por el margen de frescura. Limitaciones explícitas registradas en el recibo: no se declara
   coexistencia simultánea de dos escritores; Rust no reclama locks obsoletos
   de un proceso caído (el oráculo sí aplica recuperación stale sobre el
   directorio vacío); la contención cruzada del lock de creación (timeout de

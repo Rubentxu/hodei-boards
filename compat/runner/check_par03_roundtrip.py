@@ -176,7 +176,10 @@ def full_tree_snapshot(root: Path) -> dict[str, dict[str, Any]]:
             if path.is_symlink():
                 snapshot[rel] = {"kind": "symlink", "target": os.readlink(path)}
             else:
-                snapshot[rel] = {"kind": "dir"}
+                snapshot[rel] = {
+                    "kind": "dir",
+                    "mode": stat.S_IMODE(path.stat().st_mode),
+                }
         for name in filenames:
             path = base / name
             rel = path.relative_to(root).as_posix()
@@ -428,21 +431,38 @@ def main() -> int:
             after = task_files_bytes(workdir)
             after_tree = full_tree_snapshot(workdir)
             changes = tree_change(before_tree, after_tree)
-            intact = only_allowed_lock_residue(changes, after_tree)
-            results[name] = {
-                "command": command,
-                "result": result,
-                "tree_unchanged": before == after,
-                "full_tree_changes": changes,
-                "full_tree_unchanged": intact,
-            }
-            record(f"anchor_merge_rejection.{label}.{name}.rejected", result["exit_code"] == 1, result)
-            record(f"anchor_merge_rejection.{label}.{name}.tree_unchanged", before == after)
-            record(
-                f"anchor_merge_rejection.{label}.{name}.full_tree_unchanged",
-                intact,
-                {"changes": changes, "allowed_residue": "backlog/.locks (empty dir)"},
-            )
+            if label == "candidate":
+                intact = not changes["added"] and not changes["removed"] and not changes["modified"]
+                results[name] = {
+                    "command": command,
+                    "result": result,
+                    "tree_unchanged": before == after,
+                    "full_tree_changes": changes,
+                    "full_tree_unchanged": intact,
+                }
+                record(f"anchor_merge_rejection.{label}.{name}.rejected", result["exit_code"] == 1, result)
+                record(f"anchor_merge_rejection.{label}.{name}.tree_unchanged", before == after)
+                record(
+                    f"anchor_merge_rejection.{label}.{name}.full_tree_unchanged",
+                    intact,
+                    {"changes": changes},
+                )
+            else:
+                intact = only_allowed_lock_residue(changes, after_tree)
+                results[name] = {
+                    "command": command,
+                    "result": result,
+                    "tree_unchanged": before == after,
+                    "full_tree_changes": changes,
+                    "full_tree_unchanged_except_known_lock_dir": intact,
+                }
+                record(f"anchor_merge_rejection.{label}.{name}.rejected", result["exit_code"] == 1, result)
+                record(f"anchor_merge_rejection.{label}.{name}.tree_unchanged", before == after)
+                record(
+                    f"anchor_merge_rejection.{label}.{name}.full_tree_unchanged_except_known_lock_dir",
+                    intact,
+                    {"changes": changes, "known_residue": "backlog/.locks (empty dir emitted by oracle lock helper)"},
+                )
         anchor[label] = results
         shutil.rmtree(temp, ignore_errors=True)
     messages_equal = {}
@@ -455,7 +475,8 @@ def main() -> int:
     receipt["cases"]["anchor_merge_rejection"] = {
         "programs": anchor,
         "messages_equal": messages_equal,
-        "full_tree_allowance": "Solo se permite la aparicion de backlog/.locks vacio (residuo del protocolo de lock que el oraculo tambien deja); ningun fichero, symlink, modo ni entrada de lock cambia.",
+        "full_tree_policy": "El candidato debe dejar el arbol identico (ficheros, directorios, modos y symlinks; cero cambios). El oraculo registra aparte su residuo conocido backlog/.locks vacio para comparar el mismo alcance sin presentarlo como PASS del candidato.",
+        "full_tree_allowance": "Solo el registro del oraculo admite la aparicion de backlog/.locks vacio (residuo de su lock helper); el candidato se valida estricto y rechaza antes de crear el lock.",
     }
 
     # 5. Message comparisons for ambiguity and not-found.

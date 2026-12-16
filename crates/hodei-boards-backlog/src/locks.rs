@@ -115,16 +115,29 @@ impl Default for CreateLockOptions {
 #[derive(Debug)]
 struct LockOwnership {
     last_mtime: Mutex<SystemTime>,
+    /// Maximum age allowed for the recorded mtime while we still claim the
+    /// lock: half of the upstream stale interval leaves a wide margin so no
+    /// compliant holder can consider the lock stale during our check, write
+    /// or release.
+    freshness_window: Duration,
     compromised: AtomicBool,
 }
 
 impl LockOwnership {
-    fn new(lock_dir: &Path) -> std::io::Result<Arc<Self>> {
+    fn new(lock_dir: &Path, stale_ms: u64) -> std::io::Result<Arc<Self>> {
         let mtime = fs::metadata(lock_dir)?.modified()?;
+        let stale = Duration::from_millis(stale_ms.max(2_000));
         Ok(Arc::new(Self {
             last_mtime: Mutex::new(mtime),
+            freshness_window: stale / 2,
             compromised: AtomicBool::new(false),
         }))
+    }
+
+    fn is_fresh(&self, current: SystemTime) -> bool {
+        SystemTime::now()
+            .duration_since(current)
+            .map_or(true, |age| age < self.freshness_window)
     }
 
     fn is_owned(&self, lock_dir: &Path) -> bool {
@@ -135,7 +148,7 @@ impl LockOwnership {
             return false;
         }
         match fs::metadata(lock_dir).and_then(|meta| meta.modified()) {
-            Ok(current) => current == *last,
+            Ok(current) => current == *last && self.is_fresh(current),
             Err(_) => false,
         }
     }
@@ -149,7 +162,7 @@ impl LockOwnership {
             return false;
         }
         match fs::metadata(lock_dir).and_then(|meta| meta.modified()) {
-            Ok(current) if current == *last => {}
+            Ok(current) if current == *last && self.is_fresh(current) => {}
             _ => {
                 self.compromised.store(true, Ordering::SeqCst);
                 return false;
@@ -222,13 +235,13 @@ struct OwnedLock {
 }
 
 impl OwnedLock {
-    fn create(lock_dir: &Path) -> Result<Option<Self>, LockError> {
+    fn create(lock_dir: &Path, stale_ms: u64) -> Result<Option<Self>, LockError> {
         if let Some(parent) = lock_dir.parent() {
             fs::create_dir_all(parent).map_err(|error| io(parent, error))?;
         }
         match fs::create_dir(lock_dir) {
             Ok(()) => {
-                let ownership = match LockOwnership::new(lock_dir) {
+                let ownership = match LockOwnership::new(lock_dir, stale_ms) {
                     Ok(ownership) => ownership,
                     Err(error) => {
                         let _ = fs::remove_dir(lock_dir);
@@ -378,8 +391,11 @@ pub fn task_lock_path(project: &ProjectContext, task_id: &str) -> PathBuf {
         .join(task_lock_name(task_id))
 }
 
-fn try_create_lock_dir(lock_dir: &Path) -> Result<Option<CreateLockGuard>, LockError> {
-    Ok(OwnedLock::create(lock_dir)?.map(|inner| CreateLockGuard { inner }))
+fn try_create_lock_dir(
+    lock_dir: &Path,
+    stale_ms: u64,
+) -> Result<Option<CreateLockGuard>, LockError> {
+    Ok(OwnedLock::create(lock_dir, stale_ms)?.map(|inner| CreateLockGuard { inner }))
 }
 
 /// Acquires the project create lock with the default timeout policy.
@@ -400,7 +416,7 @@ pub fn acquire_create_lock_with(
     let timeout = Duration::from_millis(options.timeout_ms);
     let delay = Duration::from_millis(options.retry_delay_ms.max(1));
     loop {
-        if let Some(guard) = try_create_lock_dir(&lock_dir)? {
+        if let Some(guard) = try_create_lock_dir(&lock_dir, options.stale_ms)? {
             return Ok(guard);
         }
         if started.elapsed() >= timeout {
@@ -425,7 +441,7 @@ pub fn acquire_task_lock(
         });
     }
     let lock_dir = task_lock_path(project, task_id);
-    match OwnedLock::create(&lock_dir)? {
+    match OwnedLock::create(&lock_dir, DEFAULT_LOCK_STALE_MS)? {
         Some(inner) => Ok(TaskLockGuard {
             inner,
             task_id: task_id.to_string(),
@@ -594,7 +610,7 @@ mod tests {
     #[test]
     fn guard_releases_own_lock_on_drop() {
         let lock_dir = temp_lock_dir("own");
-        let lock = OwnedLock::create(&lock_dir)
+        let lock = OwnedLock::create(&lock_dir, DEFAULT_LOCK_STALE_MS)
             .expect("create lock")
             .expect("acquired");
         assert!(lock.is_owned());
@@ -607,7 +623,7 @@ mod tests {
     #[test]
     fn guard_keeps_replaced_foreign_lock_and_reports_lost_ownership() {
         let lock_dir = temp_lock_dir("foreign");
-        let mut lock = OwnedLock::create(&lock_dir)
+        let mut lock = OwnedLock::create(&lock_dir, DEFAULT_LOCK_STALE_MS)
             .expect("create lock")
             .expect("acquired");
         let foreign = SystemTime::now() + Duration::from_secs(60);
@@ -626,7 +642,7 @@ mod tests {
     #[test]
     fn heartbeat_refreshes_own_lock_and_stops_after_replacement() {
         let lock_dir = temp_lock_dir("heartbeat");
-        let lock = OwnedLock::create(&lock_dir)
+        let lock = OwnedLock::create(&lock_dir, DEFAULT_LOCK_STALE_MS)
             .expect("create lock")
             .expect("acquired");
         let initial = fs::metadata(&lock_dir)
@@ -651,6 +667,36 @@ mod tests {
         assert_eq!(after, stored, "heartbeat must not refresh a foreign lock");
         drop(lock);
         assert!(lock_dir.is_dir(), "lost lock must not be removed on drop");
+        cleanup(&lock_dir);
+    }
+
+    #[test]
+    fn stale_owned_lock_fails_closed_without_refresh_or_removal() {
+        let lock_dir = temp_lock_dir("stale");
+        let lock = OwnedLock::create(&lock_dir, DEFAULT_LOCK_STALE_MS)
+            .expect("create lock")
+            .expect("acquired");
+        let old = SystemTime::now() - Duration::from_secs(6);
+        fs::File::open(&lock_dir)
+            .expect("open lock dir")
+            .set_modified(old)
+            .expect("age lock");
+        let stored = fs::metadata(&lock_dir)
+            .expect("metadata")
+            .modified()
+            .expect("modified");
+        *lock.ownership.last_mtime.lock().expect("mutex") = stored;
+        assert!(
+            !lock.is_owned(),
+            "lock older than half the stale interval is not owned"
+        );
+        assert!(
+            !lock.ownership.refresh(&lock_dir),
+            "heartbeat must not revive a stale lock"
+        );
+        assert!(lock.ownership.compromised.load(Ordering::SeqCst));
+        drop(lock);
+        assert!(lock_dir.is_dir(), "stale lock must not be removed on drop");
         cleanup(&lock_dir);
     }
 }

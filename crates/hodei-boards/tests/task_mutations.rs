@@ -706,6 +706,10 @@ fn owned_field_anchor_and_alias_are_rejected_fail_closed() {
     );
     assert!(anchor_err.contains("No changes were applied."));
     assert_eq!(fs::read(&anchor_path).expect("unchanged"), anchor_before);
+    assert!(
+        !anchor_project.join("backlog/.locks").exists(),
+        "rejected YAML edit must not create backlog/.locks"
+    );
     let _ = fs::remove_dir_all(anchor_project);
 
     let alias_project = unique_project("owned-alias");
@@ -818,5 +822,74 @@ fn edit_follows_task_symlink_and_preserves_the_link() {
     assert!(fs::symlink_metadata(&link).is_err(), "old link is renamed");
     let target = fs::read_to_string(&real).expect("read target after rename");
     assert!(target.contains("title: Renamed Title"), "{target}");
+    let _ = fs::remove_dir_all(project);
+}
+
+#[test]
+fn transitive_merge_supplying_owned_key_is_rejected() {
+    let project = unique_project("merge-transitive");
+    let content = TASK_BASE
+        .replace("title: Original\n", "")
+        .replace(
+            "dependencies: []",
+            "dependencies: []\nbase: &base {title: MergeTitle}\ndefaults: &defaults {<<: *base}\n<<: *defaults",
+        );
+    let path = write_task(&project, "task-1 - Original.md", &content);
+    let before = fs::read(&path).expect("read transitive merge task");
+    let output = run(&project, &["task", "edit", "1", "--status", "In Progress"]);
+    assert_eq!(output.status.code(), Some(1));
+    let error = stderr(&output);
+    assert!(
+        error.contains("Cannot save TASK-1: a preserved YAML merge supplies \"title\""),
+        "{error}"
+    );
+    assert_eq!(fs::read(&path).expect("unchanged"), before);
+    assert!(!project.join("backlog/.locks").exists());
+    let _ = fs::remove_dir_all(project);
+}
+
+#[test]
+fn symlink_title_rename_failure_restores_link() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+
+    let project = unique_project("symlink-fail");
+    let storage = project.join("storage");
+    fs::create_dir_all(&storage).expect("create storage dir");
+    let real = storage.join("task-1.md");
+    fs::write(&real, TASK_BASE).expect("write target task");
+    let link = project.join("backlog/tasks/task-1 - Original.md");
+    symlink("../../storage/task-1.md", &link).expect("create task symlink");
+    let target_before = fs::read(&real).expect("read target");
+
+    let mut permissions = fs::metadata(&storage).expect("stat storage").permissions();
+    permissions.set_mode(0o555);
+    fs::set_permissions(&storage, permissions).expect("lock storage dir");
+
+    let output = run(&project, &["task", "edit", "1", "--title", "Renamed Title"]);
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "edit should fail: {output:?}"
+    );
+    assert!(
+        fs::symlink_metadata(&link)
+            .expect("link meta")
+            .file_type()
+            .is_symlink(),
+        "failed rename must restore the original link path"
+    );
+    assert_eq!(
+        fs::read_link(&link).expect("link target"),
+        PathBuf::from("../../storage/task-1.md")
+    );
+    assert!(
+        fs::symlink_metadata(project.join("backlog/tasks/task-1 - Renamed-Title.md")).is_err(),
+        "failed rename must not leave the renamed link behind"
+    );
+    assert_eq!(fs::read(&real).expect("target unchanged"), target_before);
+
+    let mut restore = fs::metadata(&storage).expect("stat storage").permissions();
+    restore.set_mode(0o755);
+    fs::set_permissions(&storage, restore).expect("restore storage dir");
     let _ = fs::remove_dir_all(project);
 }

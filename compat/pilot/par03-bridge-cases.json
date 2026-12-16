@@ -113,7 +113,7 @@
       "oracle_symbol": "src/file-system/operations.ts:writeTaskFile",
       "candidate_symbol": "hodei_boards_backlog::mutate::edit_task",
       "fixture": "compat/fixtures/par03-symlink-task",
-      "representative_input": "Tarea enlazada por symlink fuera de backlog/tasks (fixture_prepare): edicion de estado y de titulo conservando el enlace y escribiendo el destino real.",
+      "representative_input": "Tarea enlazada por symlink fuera de backlog/tasks (fixture_prepare): edicion de estado y de titulo conservando el enlace y escribiendo el destino real; el rollback si falla la escritura se cubre en task_mutations.rs.",
       "message_comparison": "not-applicable",
       "evidence": "compat/scenarios/par03-symlink-task.json"
     }
@@ -156,12 +156,12 @@
     },
     {
       "id": "anchor-merge-read-resolution",
-      "reason": "La lectura de anchors/merge keys que sobrescriben campos propios diverge del parser original (que resuelve el valor). Las escrituras se rechazan fail-closed antes de tocar el fichero cuando la referencia preservada se romperia, cuando un campo propio usa ancla/alias/merge o cuando un merge aporta una clave propia siempre serializada sin campo explicito. La metadata con anclas/aliases externos que no interfiere se conserva y se lee igual.",
-      "covered_by": "compat/scenarios/par03-anchor-merge-rejection.json; crates/hodei-boards/tests/task_mutations.rs::owned_field_anchor_and_alias_are_rejected_fail_closed"
+      "reason": "La lectura de anchors/merge keys que sobrescriben campos propios diverge del parser original (que resuelve el valor). Las escrituras se rechazan fail-closed antes de tocar el fichero o crear el lock de tarea cuando la referencia preservada se romperia, cuando un campo propio usa ancla/alias/merge o cuando un merge (incluso transitivo) aporta una clave propia siempre serializada sin campo explicito. La metadata con anclas/aliases externos que no interfiere se conserva y se lee igual.",
+      "covered_by": "compat/scenarios/par03-anchor-merge-rejection.json; crates/hodei-boards/tests/task_mutations.rs::owned_field_anchor_and_alias_are_rejected_fail_closed; crates/hodei-boards/tests/task_mutations.rs::transitive_merge_supplying_owned_key_is_rejected"
     },
     {
       "id": "lock-heartbeat-node-specific",
-      "reason": "proper-lockfile usa heartbeat y recuperacion stale con opciones de Node no representables en el puente Rust; Rust refresca mtime (heartbeat cada 2s), detecta si el lock fue sustituido, falla cerrado antes de escribir, no borra ni refresca locks ajenos y no reclama locks stale de procesos caidos. La reclamacion stale queda como limitacion explicita aunque el oraculo puede recuperar el directorio vacio.",
+      "reason": "proper-lockfile usa heartbeat y recuperacion stale con opciones de Node no representables en el puente Rust; Rust refresca mtime (heartbeat cada 2s), exige margen de frescura de la mitad del intervalo stale, detecta si el lock fue sustituido, falla cerrado antes de escribir, no borra ni refresca locks ajenos o vencidos y no reclama locks stale de procesos caidos. La reclamacion stale queda como limitacion explicita aunque el oraculo puede recuperar el directorio vacio; la ventana comprobar-liberar es inherente al protocolo de directorios de upstream.",
       "covered_by": "compat/evidence/hdb-5/lock-interop.json"
     },
     {
@@ -171,8 +171,8 @@
     },
     {
       "id": "yaml-owned-field-fail-closed",
-      "reason": "El parser original normaliza anclas/alias en campos propios o resuelve merge keys; el candidato rechaza fail-closed antes de escribir cuando un campo propio usa ancla/alias/merge o un merge aporta una clave propia siempre serializada sin campo explicito, para no reescribir el valor con otro contenido. La metadata desconocida con anclas externas que no interfiere se conserva.",
-      "covered_by": "crates/hodei-boards/tests/task_mutations.rs::owned_field_anchor_and_alias_are_rejected_fail_closed; crates/hodei-boards/tests/task_mutations.rs::merge_supplying_always_serialized_owned_key_is_rejected"
+      "reason": "El parser original normaliza anclas/alias en campos propios o resuelve merge keys; el candidato rechaza fail-closed antes de adquirir el lock cuando un campo propio usa ancla/alias/merge o un merge (incluso transitivo) aporta una clave propia siempre serializada sin campo explicito, para no reescribir el valor con otro contenido. La metadata desconocida con anclas externas que no interfiere se conserva.",
+      "covered_by": "crates/hodei-boards/tests/task_mutations.rs::owned_field_anchor_and_alias_are_rejected_fail_closed; crates/hodei-boards/tests/task_mutations.rs::merge_supplying_always_serialized_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::transitive_merge_supplying_owned_key_is_rejected"
     }
   ],
   "evidence": "compat/evidence/hdb-5/roundtrip.json"
