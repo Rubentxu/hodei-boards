@@ -63,7 +63,7 @@ def git_state() -> dict[str, Any]:
             check=True,
         ).stdout.strip()
         status = subprocess.run(
-            ["git", "status", "--porcelain", "--untracked-files=no"],
+            ["git", "status", "--porcelain", "--untracked-files=normal"],
             cwd=REPO_ROOT,
             capture_output=True,
             text=True,

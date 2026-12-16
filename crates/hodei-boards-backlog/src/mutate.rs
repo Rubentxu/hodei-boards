@@ -1198,10 +1198,11 @@ fn merge_aliases_in_lines(
             continue;
         }
         let candidate_indent = candidate.len() - candidate.trim_start().len();
-        if candidate_indent <= indent {
+        if candidate_indent < indent {
             break;
         }
         let content = candidate.trim_start();
+        // YAML allows block sequences at the same indentation as their mapping key.
         let Some(item) = content.strip_prefix('-') else {
             break;
         };
@@ -2370,6 +2371,43 @@ fn write_existing_file_atomically(
     Ok(())
 }
 
+type PathIdentity = Option<(u64, u64)>;
+
+fn path_identity(path: &Path) -> PathIdentity {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        fs::symlink_metadata(path)
+            .ok()
+            .map(|meta| (meta.dev(), meta.ino()))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+        None
+    }
+}
+
+/// Rolls a rename back only while ownership and path identity still hold.
+fn rollback_renamed_path(
+    from: &Path,
+    to: &Path,
+    expected: PathIdentity,
+    verify: &dyn Fn() -> Result<(), MutationError>,
+) -> bool {
+    if verify().is_err() {
+        return false;
+    }
+    match (expected, path_identity(from)) {
+        (Some(expected), Some(current)) if expected == current => {}
+        _ => return false,
+    }
+    if fs::symlink_metadata(to).is_ok() {
+        return false;
+    }
+    fs::rename(from, to).is_ok()
+}
+
 fn write_document_atomically(
     old_path: &Path,
     target_path: &Path,
@@ -2382,6 +2420,7 @@ fn write_document_atomically(
     if old_is_symlink {
         let real_target = fs::canonicalize(old_path).map_err(|error| io_error(old_path, error))?;
         let renamed_link = old_path != target_path;
+        let mut moved_identity = None;
         if renamed_link {
             if fs::symlink_metadata(target_path).is_ok() {
                 return Err(MutationError::Validation(format!(
@@ -2392,13 +2431,14 @@ fn write_document_atomically(
             if let Err(error) = verify() {
                 return Err(error);
             }
+            moved_identity = path_identity(old_path);
             if let Err(error) = fs::rename(old_path, target_path) {
                 return Err(io_error(target_path, error));
             }
         }
         let result = write_existing_file_atomically(&real_target, content, verify);
         if result.is_err() && renamed_link {
-            let _ = fs::rename(target_path, old_path);
+            let _ = rollback_renamed_path(target_path, old_path, moved_identity, verify);
         }
         return result;
     }
@@ -2414,11 +2454,12 @@ fn write_document_atomically(
     if let Err(error) = verify() {
         return Err(error);
     }
+    let moved_identity = path_identity(old_path);
     if let Err(error) = fs::rename(old_path, target_path) {
         return Err(io_error(target_path, error));
     }
     if let Err(error) = write_existing_file_atomically(target_path, content, verify) {
-        let _ = fs::rename(target_path, old_path);
+        let _ = rollback_renamed_path(target_path, old_path, moved_identity, verify);
         return Err(error);
     }
     Ok(())
@@ -3211,4 +3252,96 @@ fn resolve_target_path(
         return Ok(loaded_path.to_path_buf());
     }
     Ok(target)
+}
+
+#[cfg(test)]
+mod rollback_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static ROLLBACK_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    fn temp_root(tag: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        let counter = ROLLBACK_COUNTER.fetch_add(1, Ordering::SeqCst);
+        let root = std::env::temp_dir().join(format!(
+            "hodei-rollback-{tag}-{}-{nanos}-{counter}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&root).expect("create temp root");
+        root
+    }
+
+    #[test]
+    fn rollback_refuses_when_ownership_check_fails() {
+        let root = temp_root("lost");
+        let renamed = root.join("renamed.md");
+        let original = root.join("original.md");
+        fs::write(&renamed, "content").expect("write renamed path");
+        let identity = path_identity(&renamed);
+        let restored = rollback_renamed_path(&renamed, &original, identity, &|| {
+            Err(MutationError::TaskChanged {
+                id: "TASK-1".to_string(),
+            })
+        });
+        assert!(!restored, "rollback must not run without ownership");
+        assert!(renamed.exists(), "renamed path stays untouched");
+        assert!(!original.exists(), "original path is not recreated");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn rollback_refuses_when_path_identity_changed() {
+        let root = temp_root("identity");
+        let renamed = root.join("renamed.md");
+        let original = root.join("original.md");
+        fs::write(&renamed, "content").expect("write renamed path");
+        let expected = path_identity(&renamed);
+        let foreign = root.join("foreign.md");
+        fs::write(&foreign, "foreign").expect("write foreign path");
+        fs::rename(&foreign, &renamed).expect("replace renamed path");
+        let restored = rollback_renamed_path(&renamed, &original, expected, &|| Ok(()));
+        assert!(!restored, "rollback must not move a foreign file");
+        assert!(renamed.exists(), "foreign path stays untouched");
+        assert!(!original.exists(), "original path is not recreated");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn rollback_refuses_when_original_path_is_occupied() {
+        let root = temp_root("occupied");
+        let renamed = root.join("renamed.md");
+        let original = root.join("original.md");
+        fs::write(&renamed, "content").expect("write renamed path");
+        let identity = path_identity(&renamed);
+        fs::write(&original, "concurrent").expect("write original path");
+        let restored = rollback_renamed_path(&renamed, &original, identity, &|| Ok(()));
+        assert!(!restored, "rollback must not overwrite a concurrent file");
+        assert_eq!(
+            fs::read_to_string(&original).expect("read original path"),
+            "concurrent"
+        );
+        assert!(renamed.exists(), "renamed path stays in place");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn rollback_restores_owned_path_with_matching_identity() {
+        let root = temp_root("restore");
+        let renamed = root.join("renamed.md");
+        let original = root.join("original.md");
+        fs::write(&renamed, "content").expect("write renamed path");
+        let identity = path_identity(&renamed);
+        let restored = rollback_renamed_path(&renamed, &original, identity, &|| Ok(()));
+        assert!(restored, "owned matching path is restored");
+        assert!(!renamed.exists(), "renamed path is moved back");
+        assert_eq!(
+            fs::read_to_string(&original).expect("read original path"),
+            "content"
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
 }

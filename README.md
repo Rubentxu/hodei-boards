@@ -195,14 +195,21 @@ con representación de documento preservadora y mutación mínima:
   Inmediatamente antes de cada `rename` de la escritura se re-verifica la
   propiedad del lock y que los bytes del fichero sigan siendo los releídos bajo
   lock (si otro proceso escribió, la edición falla con `TaskChanged` y no
-  pisa el cambio). Varios procesos de creación obtienen IDs únicos; varias
-  ediciones concurrentes del mismo fichero nunca pierden silenciosamente una
+  pisa el cambio). El rollback de un renombrado fallido solo se ejecuta si la
+  propiedad del lock y la identidad del fichero siguen siendo las propias y el
+  destino está libre. Sin protocolo cooperativo/fencing entre ambos escritores,
+  la ventana entre comprobar y escribir no es atómica: un proceso suspendido
+  tras comprobar puede ser superado por la recuperación stale del oráculo, y
+  esa limitación se conserva explícita en vez de declarar garantía total.
+  Varios procesos de creación obtienen IDs únicos; varias ediciones
+  concurrentes del mismo fichero nunca pierden silenciosamente una
   actualización confirmada.
 - **Tareas enlazadas por symlink.** Si el fichero de tarea es un symlink, la
   lectura lo sigue y la escritura atómica se hace sobre el destino real
   conservando el enlace (también al renombrar por cambio de título: se mueve
-  el enlace y se actualiza el destino; si la escritura falla, el enlace
-  vuelve a su nombre anterior), igual que el oráculo. Evidencia: escenario
+  el enlace y se actualiza el destino; si la escritura falla y el lock y la
+  identidad del enlace siguen siendo propios, el enlace vuelve a su nombre
+  anterior), igual que el oráculo. Evidencia: escenario
   `par03-symlink-task` y test de rollback en `task_mutations.rs`.
 - **Revisión SHA-256.** `task edit --expected-revision <sha256>` es una
   extensión Hodei: compara el SHA-256 de los bytes releídos bajo lock y
@@ -238,14 +245,16 @@ con representación de documento preservadora y mutación mínima:
   representativos, comparación de mensajes y huecos declarados (revisión CLI,
   heartbeat de locks, resolución de lectura de anchors/merge que sobrescriben
   campos propios, rechazo fail-closed YAML en campos propios/merge (incluido
-  merge transitivo), rollback de renombrado symlink y valores YAML no
+  merge transitivo y secuencias de bloque al mismo nivel), rollback de
+  renombrado symlink y valores YAML no
   representables en JSON normalizado). El roundtrip cruzado de metadata
   desconocida, anclas/aliases preservados, CRLF, Markdown fuera del cambio y
   árbol completo idéntico del candidato en rechazos está en
   `compat/evidence/hdb-5/roundtrip.json`; la política de symlinks se verifica
   en el escenario `par03-symlink-task`; la ejecución de los tests del workspace
   en la revisión revisada queda atribuida en
-  `compat/evidence/hdb-5/workspace-tests.json` y su log.
+  `compat/evidence/hdb-5/workspace-tests.json` y su log, con el árbol limpio
+  comprobado incluyendo ficheros sin seguimiento.
 
 Límites de este corte: checklists interactivos, comentarios y lotes avanzados
 pertenecen a PAR-04/HDB-6; la reclamación stale de locks en Rust y la
