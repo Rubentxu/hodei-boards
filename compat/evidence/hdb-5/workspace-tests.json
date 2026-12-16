@@ -1,8 +1,8 @@
 {
   "schema": "hodei-boards/workspace-tests@1",
-  "generated_at": "2026-12-16T23:22:53Z",
+  "generated_at": "2026-12-16T23:26:42Z",
   "workspace": {
-    "head": "28ae039bf74d4e8b747bed5bc393493cd31f2b54",
+    "head": "bd4ec6c6a5cd7fc5a0a8b04f9f242a4b3b54e73b",
     "dirty": false
   },
   "command": [
@@ -14,7 +14,7 @@
   "exit_code": 0,
   "summary": {
     "test_binaries": 16,
-    "passed": 112,
+    "passed": 115,
     "failed": 0,
     "ignored": 0
   },
