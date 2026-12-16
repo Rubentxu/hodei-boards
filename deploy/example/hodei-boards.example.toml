@@ -1,0 +1,29 @@
+# Example hosted deployment contract for Hodei Boards (HST-01).
+# Contract versions are the published versions observed in this workspace's
+# Cargo.lock; Boards consumes them from crates.io without importing hodei-iam,
+# the kernel or hodei-graph-client.
+
+[contracts]
+hodei-hrn = "=0.2.1"
+hodei-authz = "=0.1.2"
+hodei-authz-axum = "=0.2.1"
+
+[identity]
+# Authentication is delegated to the Hodei provider through the published
+# PrincipalAuthenticator port and verify_principal. Boards stores no
+# credentials, roles or claims directory; IAM references in the registry are
+# HRNs only.
+provider = "hodei-provider"
+port = "hodei_authz::PrincipalAuthenticator"
+registry-iam-references = "hrn-only"
+
+[policy]
+file = "policy.cedar"
+# Only actions implemented and evaluated by Boards are named.
+actions = ["ReadWorkItem", "WriteWorkItem", "ReadProject", "WriteProject", "ReadSource", "WriteSource"]
+
+[storage]
+# Boards owns its storage; it does not reuse another product's database.
+owner = "hodei-boards"
+engine = "sqlite"
+dsn = "sqlite:///var/lib/hodei-boards/boards.db"

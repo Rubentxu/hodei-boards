@@ -13,11 +13,13 @@ continuar desde el último hecho confirmado.
 
 ## Estado
 
-**Bootstrap (2026-12-16).** El workspace Cargo compila y el binario
-responde `--help`/`--version` con su identidad de build. No hay paridad
-con Backlog.md ni capacidad de producto implementada todavía: eso es el
-programa de trabajo del backlog `HDB-*`. No afirmes compatibilidad por la
-sola presencia de los crates.
+**Bootstrap + corte HST-01 (2026-12-16).** El workspace Cargo compila y el
+binario responde `--help`/`--version` con su identidad de build. Se añade
+la frontera alojada de identidad verificada y registro de tenants, proyectos y
+fuentes (HST-01). No hay paridad con Backlog.md ni protocolos completos de
+API/MCP/CLI todavía (eso pertenece a PAR-12/PAR-13): el programa de trabajo es
+el backlog `HDB-*`. No afirmes compatibilidad por la sola presencia de los
+crates.
 
 ## Identidad de build
 
@@ -42,14 +44,56 @@ hodei-boards 0.1.0 (revision <sha-corto-12>, profile release)
 
 | Crate | Contrato publicado | Uso en el bootstrap |
 | --- | --- | --- |
-| `hodei-boards-core` | `hodei-hrn = "=0.2.1"` | `WorkItemRef`: HRN canónico `boards/WorkItem` sin IO ni Cedar |
-| `hodei-boards` | `hodei-authz = "=0.1.2"`, `hodei-authz-axum = "=0.2.1"` | `authz::authorize_state` y `WorkItemTarget`: composición Axum + política Cedar para `/work-items/{account}/{*path}` |
+| `hodei-boards-core` | `hodei-hrn = "=0.2.1"` | `WorkItemRef` y tipos puros de registro (`Project`, `BacklogSource`, `RepositoryBinding`, `BoardView`) sobre HRN canónico sin IO ni Cedar |
+| `hodei-boards-store` | `hodei-hrn = "=0.2.1"` | Puerto `RegistryStore` y adaptador en memoria con claves acotadas por cuenta |
+| `hodei-boards` | `hodei-authz = "=0.1.2"`, `hodei-authz-axum = "=0.2.1"` | `authz::authorize_state`/`scope_authorize_state`, middleware Axum fail-closed, casos de uso de registro y entradas HTTP/MCP/CLI remota/trabajos |
 
 Los contratos se consumen desde crates.io; no hay dependencias `path`
 hacia repos hermanos. `hodei-boards-core` mantiene modelos y reglas puras
 (sin SQL, HTTP, Git ni evaluadores); la aplicación y la autorización viven
-en `hodei-boards`. No se incorporan el SDK legacy ni el kernel de
-Artifacts.
+en `hodei-boards`. No se incorporan el SDK legacy, `hodei-iam`, el kernel
+ni `hodei-graph-client` de Artifacts.
+
+## Identidad verificada y registro (HST-01)
+
+- **Autenticación por contrato.** Las entradas alojadas consumen el puerto
+  publicado `PrincipalAuthenticator` y su verificación `verify_principal`:
+  producen un `VerifiedContext` del que se deriva el tenant. Un header
+  (`x-tenant-id`, `x-account`), un assignee, un claim o una bandera/hint del
+  cliente (`--account`, cuenta pedida en una llamada MCP o en un payload de
+  trabajo) nunca cambia la pertenencia.
+- **Frontera entre cuentas explícita.** Los casos de uso comparan el
+  `account` del HRN del recurso con la cuenta del principal verificado y
+  deniegan la discrepancia con el mismo `ScopeError::NotFound` que un recurso
+  ausente; la respuesta HTTP no revela existencia (404 uniforme; el middleware
+  `hodei-authz-axum` devuelve 403 fail-closed y su opción
+  `allow_cross_account` está desactivada por defecto). No se delega esta
+  comprobación en construir `AuthorizationRequest`.
+- **Registro.** Un `Project` (HRN `boards/Project`) vincula una única fuente
+  propietaria de tareas (`BacklogSource`, HRN `boards/BacklogSource`) y cero
+  o más repositorios de código (`RepositoryBinding`, HRN `boards/Repository`);
+  enlazar repositorios no crea fuentes ni duplica tareas. La fuente conserva
+  `sourceId` estable, ubicación canónica, modo de autoridad
+  (`Owner`/`Federated`) y capacidades disponibles. Un `BoardView` (HRN
+  `boards/BoardView`) es una vista de solo lectura en otra colección:
+  registrar una vista no la convierte en fuente editable.
+- **Auditoría.** Cada caso de uso registra actor (subject verificado), tenant
+  (cuenta verificada), fuente referenciada y resultado mediante el puerto
+  `AuditSink`.
+- **Interfaces alojadas.** Fronteras finas en `hodei-boards::interfaces`:
+  rutas HTTP `/work-items/{account}/{*path}`, `/projects/{account}/{*path}`
+  y `/sources/{account}/{*path}` con middleware Axum; entrada de llamada MCP;
+  entrada de CLI remota; entrada de trabajo de fondo. Los protocolos completos
+  de API/MCP/CLI pertenecen a PAR-12/PAR-13.
+- **Referencias IAM.** Las referencias IAM del registro son HRN; no forman un
+  directorio nuevo de credenciales ni roles globales. No se importan
+  `hodei-iam`, el kernel ni `hodei-graph-client`.
+
+El ejemplo de despliegue de este corte vive en
+[`deploy/example/`](deploy/example/README.md): fija las versiones publicadas
+observadas (`hodei-hrn` 0.2.1, `hodei-authz` 0.1.2, `hodei-authz-axum`
+0.2.1), usa una política Cedar con las acciones implementadas sin inventar
+claims o roles y declara almacenamiento propio de Boards.
 
 ## Herramienta de porting (rust-anything)
 
@@ -90,7 +134,7 @@ salidas derivadas de `analyze`/`obligations` están en `compat/parity/`.
 | --- | --- |
 | `hodei-boards-core` | Modelo de trabajo, identidad y reglas puras, sin SQL, HTTP ni Cedar |
 | `hodei-boards-backlog` | Formato compatible y adaptación de Git/Markdown |
-| `hodei-boards-store` | Proyecciones y estado operacional durable |
+| `hodei-boards-store` | Puerto `RegistryStore` con adaptador en memoria; proyecciones y estado operacional durable |
 | `hodei-boards` | Composición, casos de uso, CLI/MCP/HTTP y conectores |
 
 Cada repo conserva su propio historial y su propio `Cargo.toml`.

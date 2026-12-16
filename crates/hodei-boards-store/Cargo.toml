@@ -9,3 +9,5 @@ description = "Durable operational projections and store adapters for Hodei Boar
 workspace = true
 
 [dependencies]
+hodei-boards-core = { path = "../hodei-boards-core" }
+hodei-hrn = "=0.2.1"

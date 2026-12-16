@@ -7,8 +7,14 @@
 #![forbid(unsafe_code)]
 
 pub mod compat;
+pub mod registry;
 pub mod work_item;
 
+pub use registry::{
+    AuthorityMode, BacklogSource, BoardView, CanonicalLocation, Project, RegistryError,
+    RepositoryBinding, SourceCapabilities, SourceId, HRN_BACKLOG_SOURCE_TYPE, HRN_BOARD_VIEW_TYPE,
+    HRN_PROJECT_TYPE, HRN_REPOSITORY_TYPE,
+};
 pub use work_item::{WorkItemRef, HRN_RESOURCE_TYPE, HRN_SERVICE};
 
 /// Product name reported by the composed binary.
