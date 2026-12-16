@@ -1,14 +1,14 @@
 {
   "schema": "hodei-boards/hdb-5-scenarios@1",
-  "generated_at": "2026-12-16T22:47:06Z",
+  "generated_at": "2026-12-16T22:55:59Z",
   "workspace": {
-    "head": "738f0dc4da0d7fd805e9eced3d8ce6ff236fb440",
+    "head": "a51cd028003b0988629bb0e3142144b9805aed86",
     "dirty": false
   },
   "candidate": {
     "path": "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
-    "sha256": "2927ca0e77aa2e8ebaee829d976b3f7d8f5ebb84fa8f8b334ac92c7c43ce675f",
-    "version": "hodei-boards 0.1.0 (revision 738f0dc4da0d, profile debug)"
+    "sha256": "453033a362b71dc063c89e4e710bff33e70c97d6071ef6fd487d870e00daaceb",
+    "version": "hodei-boards 0.1.0 (revision a51cd028003b, profile debug)"
   },
   "all_ok": true,
   "expected_failure_note": "par03-raw-observer-divergence falla de forma intencional solo en raw_files: el comparador de texto ordinario (files) iguala ambos resultados (AC8).",
@@ -29,7 +29,7 @@
         "--candidate-bin",
         "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
         "--output",
-        "/tmp/hdb5-scenario-95r20kjf"
+        "/tmp/hdb5-scenario-btvp8mh7"
       ]
     },
     {
@@ -48,7 +48,7 @@
         "--candidate-bin",
         "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
         "--output",
-        "/tmp/hdb5-scenario-3pb3adgj"
+        "/tmp/hdb5-scenario-einhkv3p"
       ]
     },
     {
@@ -67,7 +67,7 @@
         "--candidate-bin",
         "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
         "--output",
-        "/tmp/hdb5-scenario-fr3xy3fk"
+        "/tmp/hdb5-scenario-82ji_ozg"
       ]
     },
     {
@@ -86,7 +86,7 @@
         "--candidate-bin",
         "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
         "--output",
-        "/tmp/hdb5-scenario-o4w1hhh1"
+        "/tmp/hdb5-scenario-seyif513"
       ]
     },
     {
@@ -105,7 +105,7 @@
         "--candidate-bin",
         "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
         "--output",
-        "/tmp/hdb5-scenario-2frhk5ej"
+        "/tmp/hdb5-scenario-2q9ph63z"
       ]
     },
     {
@@ -124,7 +124,7 @@
         "--candidate-bin",
         "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
         "--output",
-        "/tmp/hdb5-scenario-dzypa9jq"
+        "/tmp/hdb5-scenario-jskqo0o6"
       ]
     },
     {
@@ -154,7 +154,7 @@
         "--candidate-bin",
         "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
         "--output",
-        "/tmp/hdb5-scenario-n3_l0nyr"
+        "/tmp/hdb5-scenario-h2q5gdgw"
       ]
     },
     {
@@ -173,7 +173,7 @@
         "--candidate-bin",
         "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
         "--output",
-        "/tmp/hdb5-scenario-ayp351gb"
+        "/tmp/hdb5-scenario-rzs8qim7"
       ]
     },
     {
@@ -192,7 +192,7 @@
         "--candidate-bin",
         "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
         "--output",
-        "/tmp/hdb5-scenario-5ggpnjf8"
+        "/tmp/hdb5-scenario-ss5rhzzj"
       ]
     },
     {
@@ -211,7 +211,7 @@
         "--candidate-bin",
         "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
         "--output",
-        "/tmp/hdb5-scenario-uk6dpp4u"
+        "/tmp/hdb5-scenario-aqu50w1x"
       ]
     }
   ]
