@@ -1,0 +1,419 @@
+[PipelineK] Run correlated: 8c00b29f-a95d-4336-987d-6efb0ca75cd9
+{"schema":"pipelinek.launch/1","runId":"dedac0e9-6c9b-4411-8d66-da15264a864c","correlationId":"8c00b29f-a95d-4336-987d-6efb0ca75cd9","ownerId":"cli-1493939-a0deff8d","startedAtMs":1797454968509,"controlDir":"/tmp/hdb1-pipelinek/control","status":"Launched"}
+[PipelineK] Compiling pipeline
+[PipelineK] Compilation finished (compiled)
+Discovered external Step plugins: example.uppercase, example.repeat, example.saga, utilities, scm-git, http, junit
+Discovered external directive plugins: example.uppercase.UppercaseDirectiveContributor, example.lock.LockContributor
+Discovered external event definitions: example.uppercase.applied
+[PipelineK] Run started: pipeline.kts
+[PipelineK] [stage: compat]
+[PipelineK] [step: compat] compat/sh-0
+{
+  "schema": "hodei-boards/compat-self-test@1",
+  "scenario": "create-view-edit",
+  "reference_commit": "236629be15381f6c3694026854d6e53441b2280c",
+  "all_pass": true,
+  "checks": [
+    {
+      "name": "oracle-vs-oracle",
+      "expected_outcome": "PASS",
+      "actual_outcome": "PASS",
+      "pass": true,
+      "locations": [],
+      "reason": null
+    },
+    {
+      "name": "mutant-output-id",
+      "expected_outcome": "FAIL",
+      "actual_outcome": "FAIL",
+      "pass": true,
+      "locations": [
+        "step[0:create].stdout:L3"
+      ],
+      "reason": null
+    },
+    {
+      "name": "mutant-order",
+      "expected_outcome": "FAIL",
+      "actual_outcome": "FAIL",
+      "pass": true,
+      "locations": [
+        "step[0:create].stdout:L1"
+      ],
+      "reason": null
+    },
+    {
+      "name": "mutant-file-field",
+      "expected_outcome": "FAIL",
+      "actual_outcome": "FAIL",
+      "pass": true,
+      "locations": [
+        "step[2:edit].files[backlog/tasks/task-1 - Compat-scenario-task.md]:L4"
+      ],
+      "reason": null
+    },
+    {
+      "name": "mutant-stderr",
+      "expected_outcome": "FAIL",
+      "actual_outcome": "FAIL",
+      "pass": true,
+      "locations": [
+        "step[0:create].stderr:L1"
+      ],
+      "reason": null
+    },
+    {
+      "name": "mutant-exit",
+      "expected_outcome": "FAIL",
+      "actual_outcome": "FAIL",
+      "pass": true,
+      "locations": [
+        "step[0:create].exit_code"
+      ],
+      "reason": null
+    },
+    {
+      "name": "reference-mismatch",
+      "expected_outcome": "STALE",
+      "actual_outcome": "STALE",
+      "pass": true,
+      "locations": [],
+      "reason": "scenario commit 0000000000000000000000000000000000000000 differs from oracle.lock 236629be15381f6c3694026854d6e53441b2280c"
+    },
+    {
+      "name": "missing-executable",
+      "expected_outcome": "BLOCKED",
+      "actual_outcome": "BLOCKED",
+      "pass": true,
+      "locations": [],
+      "reason": "oracle executable not found: /nonexistent/backlog-oracle"
+    },
+    {
+      "name": "skip-execution",
+      "expected_outcome": "NOT_RUN",
+      "actual_outcome": "NOT_RUN",
+      "pass": true,
+      "locations": [],
+      "reason": "execution skipped by request; no claim is made"
+    }
+  ]
+}
+[PipelineK] [step: compat] compat/sh-0 finished -> success
+[PipelineK] [stage: compat] -> success
+[PipelineK] [stage: contracts]
+[PipelineK] [step: contracts] contracts/sh-0
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+
+running 11 tests
+...........
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.00s
+
+[PipelineK] [step: contracts] contracts/sh-0 finished -> success
+[PipelineK] [stage: contracts] -> success
+[PipelineK] [stage: workspace-tests]
+[PipelineK] [step: workspace-tests] workspace-tests/sh-0
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+   Compiling hodei-boards v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-1-gaps/crates/hodei-boards)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.72s
+     Running unittests src/lib.rs (/var/mnt/DiscoChino2-fast/cargo-targets/debug/deps/hodei_boards-2b7787f044d9332b)
+
+running 11 tests
+test authz::tests::get_maps_to_read_action_and_work_item_hrn ... ok
+test authz::tests::write_methods_map_to_write_action_and_nested_paths_are_preserved ... ok
+test authz::tests::rejects_foreign_paths_invalid_accounts_and_methods ... ok
+test build_identity::tests::detect_revision_without_git_command_is_unknown ... ok
+test build_identity::tests::detect_revision_reports_clean_and_dirty_heads ... ok
+test build_identity::tests::failed_status_probe_is_reported_as_dirty ... ok
+test build_identity::tests::format_revision_falls_back_to_unknown_for_unusable_head ... ok
+test build_identity::tests::format_revision_keeps_twelve_lowercase_hex_chars ... ok
+test build_identity::tests::format_revision_marks_dirty_worktree ... ok
+test build_identity::tests::is_dirty_reads_porcelain_output ... ok
+test build_identity::tests::detect_revision_without_git_repository_is_unknown ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src/main.rs (/var/mnt/DiscoChino2-fast/cargo-targets/debug/deps/hodei_boards-cee551fdf6f30c49)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/authorization.rs (/var/mnt/DiscoChino2-fast/cargo-targets/debug/deps/authorization-9da7bdd92bf5a542)
+
+running 3 tests
+test missing_or_invalid_credentials_are_unauthenticated ... ok
+test permitted_read_reaches_handler_with_verified_context ... ok
+test denied_actions_and_resources_never_reach_handler ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/cli.rs (/var/mnt/DiscoChino2-fast/cargo-targets/debug/deps/cli-614d5d08b88a735b)
+
+running 5 tests
+test help_prints_identity_and_usage ... ok
+     Running tests/interfaces.rs (/var/mnt/DiscoChino2-fast/cargo-targets/debug/deps/interfaces-063c791303a47dae)
+test no_args_prints_usage ... ok
+test version_line_matches_library_identity ... ok
+test version_reports_name_version_revision_and_profile ... ok
+test unknown_argument_fails_with_usage_on_stderr ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 8 tests
+test deployment_example_uses_observed_contract_versions_and_boards_owned_storage ... ok
+test background_job_entry_uses_verified_service_principal ... ok
+test remote_cli_entry_derives_tenant_from_verified_principal ... ok
+test mcp_entry_derives_tenant_from_verified_principal ... ok
+test http_denies_cross_account_even_when_policy_permits_it ... ok
+test http_rejects_missing_invalid_and_forged_credentials ... ok
+test http_denies_cross_account_without_revealing_existence ... ok
+test http_route_consumes_verified_context_and_ignores_tenant_headers ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/registry.rs (/var/mnt/DiscoChino2-fast/cargo-targets/debug/deps/registry-ca34258d2bf7196f)
+
+running 6 tests
+     Running unittests src/lib.rs (/var/mnt/DiscoChino2-fast/cargo-targets/debug/deps/hodei_boards_backlog-6b53978dffb5291b)
+test audit_records_actor_tenant_source_and_outcome ... ok
+test cross_account_access_is_denied_without_revealing_existence ... ok
+test registering_a_view_never_turns_it_into_an_editable_source ... ok
+test registry_preserves_source_location_authority_and_capabilities ... ok
+test verify_principal_accepts_real_principal_and_rejects_forged_claims ... ok
+test project_with_home_repo_and_two_code_repos_is_registered_and_selected_without_duplication ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/var/mnt/DiscoChino2-fast/cargo-targets/debug/deps/hodei_boards_core-b5a9ad10e07f69aa)
+
+running 18 tests
+     Running unittests src/lib.rs (/var/mnt/DiscoChino2-fast/cargo-targets/debug/deps/hodei_boards_store-c4d7b10c067db9f9)
+test compat::tests::fails_on_changed_error_message_in_stderr ... ok
+test compat::tests::fails_on_changed_exit_code ... ok
+test compat::tests::fails_on_changed_git_status ... ok
+test compat::tests::fails_on_reordered_output_lines ... ok
+test compat::tests::fails_on_changed_task_id_with_stdout_location ... ok
+test compat::tests::fails_on_changed_significant_field_in_file ... ok
+test compat::tests::outcome_vocabulary_is_explicit_and_distinct ... ok
+test compat::tests::receipt_records_identity_runtime_config_and_outcome ... ok
+test compat::tests::reference_mismatch_is_stale_and_never_pass ... ok
+test compat::tests::timestamp_normalization_keeps_field_names_and_identifiers ... ok
+test registry::tests::source_id_and_location_validation ... ok
+test registry::tests::view_is_read_only_and_bound_to_same_account ... ok
+test registry::tests::project_allows_multiple_repositories_and_rejects_duplicates ... ok
+test work_item::tests::canonicalizes_service_case_from_contract ... ok
+test compat::tests::passes_when_only_declared_workdir_and_timestamps_differ ... ok
+test work_item::tests::constructs_canonical_work_item_hrn ... ok
+test work_item::tests::rejects_hrn_of_another_resource_type_or_service ... ok
+test work_item::tests::round_trips_through_parser ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 3 tests
+test registry::tests::lookups_are_scoped_by_account ... ok
+test registry::tests::same_identity_with_different_content_conflicts ... ok
+   Doc-tests hodei_boards
+test registry::tests::views_never_create_sources_and_projects_keep_all_repositories ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests hodei_boards_backlog
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests hodei_boards_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests hodei_boards_store
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[PipelineK] [step: workspace-tests] workspace-tests/sh-0 finished -> success
+[PipelineK] [stage: workspace-tests] -> success
+[PipelineK] [stage: release-build]
+[PipelineK] [step: release-build] release-build/sh-0
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
+   Compiling hodei-boards-core v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-1-gaps/crates/hodei-boards-core)
+   Compiling hodei-boards v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-1-gaps/crates/hodei-boards)
+   Compiling hodei-boards-backlog v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-1-gaps/crates/hodei-boards-backlog)
+   Compiling hodei-boards-store v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-1-gaps/crates/hodei-boards-store)
+    Finished `release` profile [optimized] target(s) in 5.57s
+[PipelineK] [step: release-build] release-build/sh-0 finished -> success
+[PipelineK] [stage: release-build] -> success
+[PipelineK] [stage: binary-identity]
+[PipelineK] [step: binary-identity] binary-identity/sh-0
+hodei-boards 0.1.0 (revision 748a86b6596e-dirty, profile release)
+hodei-boards 0.1.0 (revision 748a86b6596e-dirty, profile release)
+
+hodei-boards — Hodei Boards (bootstrap)
+
+Usage: hodei-boards [OPTIONS]
+
+Options:
+  -h, --help     Print this help and exit
+  -V, --version  Print version and build identity and exit
+[PipelineK] [step: binary-identity] binary-identity/sh-0 finished -> success
+[PipelineK] [stage: binary-identity] -> success
+[PipelineK] Finished: success
+Pipeline finished with SUCCESS

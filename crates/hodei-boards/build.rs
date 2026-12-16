@@ -1,54 +1,56 @@
-//! Embeds the Git revision and Cargo profile into the binary.
+//! Embeds the Git revision, dirty state and Cargo profile into the binary.
 //!
-//! The revision is read at compile time with `git rev-parse`. When Git is
-//! missing or the checkout has no metadata the script reports `unknown`
-//! instead of inventing a revision.
+//! The revision is read at compile time with `git rev-parse`, and
+//! `git status --porcelain` adds the `-dirty` suffix when the worktree has
+//! uncommitted changes. When Git is missing or the checkout has no metadata
+//! the script reports `unknown` instead of inventing a revision.
+
+#[path = "src/build_identity.rs"]
+mod build_identity;
 
 use std::path::Path;
 use std::process::Command;
 
-const UNKNOWN: &str = "unknown";
-const SHORT_LEN: usize = 12;
+use build_identity::{detect_revision, UNKNOWN};
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=src/build_identity.rs");
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default();
 
-    let revision = git_revision(&manifest_dir);
+    announce_git_rerun_paths(&manifest_dir);
+    let revision = detect_revision(|args| run_git(&manifest_dir, args));
     let profile = std::env::var("PROFILE").unwrap_or_else(|_| UNKNOWN.to_string());
 
     println!("cargo:rustc-env=HODEI_BUILD_REVISION={revision}");
     println!("cargo:rustc-env=HODEI_BUILD_PROFILE={profile}");
 }
 
-fn git_revision(manifest_dir: &str) -> String {
+fn announce_git_rerun_paths(manifest_dir: &str) {
     let git_dir = match run_git(manifest_dir, &["rev-parse", "--absolute-git-dir"]) {
         Some(path) if !path.is_empty() => path,
-        _ => return UNKNOWN.to_string(),
+        _ => return,
     };
+    let git_dir = Path::new(&git_dir);
 
-    // Re-run when HEAD or the branch it points to moves, so a rebuild after a
-    // commit records the new revision.
-    let head = Path::new(&git_dir).join("HEAD");
+    // Re-run when HEAD, the branch it points to, or the index changes, so a
+    // rebuild after a commit or status change records the current state.
+    let head = git_dir.join("HEAD");
     println!("cargo:rerun-if-changed={}", head.display());
     if let Ok(contents) = std::fs::read_to_string(&head) {
         if let Some(reference) = contents.trim().strip_prefix("ref:") {
-            let ref_path = Path::new(&git_dir).join(reference.trim());
+            let ref_path = git_dir.join(reference.trim());
             println!("cargo:rerun-if-changed={}", ref_path.display());
         }
     }
-    let packed = Path::new(&git_dir).join("packed-refs");
-    println!("cargo:rerun-if-changed={}", packed.display());
-
-    let full = match run_git(manifest_dir, &["rev-parse", "--verify", "HEAD"]) {
-        Some(sha) => sha,
-        None => return UNKNOWN.to_string(),
-    };
-    let full = full.trim();
-    if full.len() < SHORT_LEN || !full.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return UNKNOWN.to_string();
+    for name in ["packed-refs", "index"] {
+        println!("cargo:rerun-if-changed={}", git_dir.join(name).display());
     }
-    full[..SHORT_LEN].to_ascii_lowercase()
+    if let Some(root) = run_git(manifest_dir, &["rev-parse", "--show-toplevel"]) {
+        if !root.is_empty() {
+            println!("cargo:rerun-if-changed={root}");
+        }
+    }
 }
 
 fn run_git(manifest_dir: &str, args: &[&str]) -> Option<String> {

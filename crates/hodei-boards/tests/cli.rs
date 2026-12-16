@@ -23,10 +23,12 @@ fn version_reports_name_version_revision_and_profile() {
     let (revision, profile_part) = rest.split_once(", profile ").expect("profile field");
     let profile = profile_part.strip_suffix(')').expect("closing paren");
 
+    let clean_revision = revision.strip_suffix("-dirty").unwrap_or(revision);
     assert!(
-        revision == "unknown"
-            || (revision.len() == 12 && revision.bytes().all(|b| b.is_ascii_hexdigit())),
-        "revision must be a 12-char hex SHA or unknown: {revision}"
+        (clean_revision == "unknown" && revision == "unknown")
+            || (clean_revision.len() == 12
+                && clean_revision.bytes().all(|b| b.is_ascii_hexdigit())),
+        "revision must be a 12-char hex SHA with optional -dirty suffix or unknown: {revision}"
     );
     assert!(
         profile == "debug" || profile == "release",

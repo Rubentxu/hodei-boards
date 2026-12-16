@@ -52,7 +52,12 @@ salida, orden, campo significativo en fichero, stderr y código de salida
 `BLOCKED` y ejecución omitida `NOT_RUN`.
 
 `pipeline.kts` invoca esta validación local desde PipelineK con fixtures ya
-adquiridos y sin GitHub Actions ni descargas implícitas.
+adquiridos y sin GitHub Actions ni descargas implícitas. Los stages `compat`
+y `contracts` son los de paridad; los stages `workspace-tests`,
+`release-build` y `binary-identity` cubren la validación de bootstrap
+(`cargo test --offline --workspace`, `cargo build --offline --release` y
+`--version`/`--help` del binario release). La ejecución reproducible de
+referencia y su recibo están en `compat/evidence/pipelinek/hdb-1.json`.
 
 ## Contratos Rust
 
