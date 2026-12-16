@@ -20,6 +20,12 @@ del home repo y cada superficie tiene un propietario `PAR-*`.
   localmente y nunca descarga nada.
 - `compat/scenarios/create-view-edit.json`: escenario create → view → edit,
   canales capturados y normalizaciones declaradas.
+- `compat/fixtures/{empty-project,config-roundtrip,legacy-config,legacy-project,discovery-project}/`
+  y `compat/scenarios/par02-*.json`: casos reproducibles de PAR-02 para
+  `init` con y sin Git, roundtrip de configuración con comentarios/aliases,
+  migraciones, lectura legacy (CRLF, fechas antiguas, escalares de bloque
+  plegados `>-` y referencias en bloque) y descubrimiento de proyecto,
+  incluidas configuración inválida y ausencia de Git.
 
 ## Runner local
 
@@ -31,7 +37,10 @@ python3 compat/runner/run_compat.py self-test
 El runner prepara dos copias independientes del fixture, ejecuta el oráculo,
 captura salida, errores, código de salida, árbol de ficheros y `git status`,
 normaliza solo lo declarado, compara y clasifica en `PASS`, `FAIL`,
-`BLOCKED`, `NOT_RUN` o `STALE`. Se niega a evaluar si el escenario, el
+`BLOCKED`, `NOT_RUN` o `STALE`. Con `--candidate-bin <ruta>` ejecuta además
+el binario candidato sobre una copia fresca equivalente y compara los mismos
+canales; los pasos pueden declarar `cwd`, `environment` con sustitución de
+`{WORKDIR}` y `channels` propios. Se niega a evaluar si el escenario, el
 fixture o el ejecutable no coinciden con `compat/oracle.lock` (`STALE`) y
 marca `BLOCKED` si falta el ejecutable o el fixture. La evidencia de la
 última ejecución queda en `compat/evidence/latest/` con `receipt.json`,

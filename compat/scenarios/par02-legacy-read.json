@@ -1,0 +1,238 @@
+{
+  "schema": "hodei-boards/compat-scenario@1",
+  "id": "par02-legacy-read",
+  "reference": {
+    "commit": "236629be15381f6c3694026854d6e53441b2280c",
+    "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+    "package_version": "1.57.4"
+  },
+  "fixture": "compat/fixtures/legacy-project",
+  "git": {
+    "init": false,
+    "commit_fixture": false
+  },
+  "timeout_seconds": 30,
+  "environment": {
+    "NO_COLOR": "1",
+    "TZ": "UTC",
+    "LC_ALL": "C.UTF-8",
+    "remove": [
+      "BACKLOG_CWD"
+    ]
+  },
+  "channels": [
+    "exit_code",
+    "stdout",
+    "stderr",
+    "files",
+    "directories",
+    "git_status"
+  ],
+  "normalizations": [
+    {
+      "name": "workdir",
+      "kind": "literal-prefix",
+      "replacement": "<WORKDIR>",
+      "contract": "Sustituye solo la ruta absoluta raiz de la copia de trabajo por <WORKDIR>; no toca nombres de fichero ni contenido relativo."
+    }
+  ],
+  "steps": [
+    {
+      "name": "list-plain",
+      "args": [
+        "task",
+        "list",
+        "--plain"
+      ]
+    },
+    {
+      "name": "list-json",
+      "args": [
+        "task",
+        "list",
+        "--json"
+      ]
+    },
+    {
+      "name": "list-count",
+      "args": [
+        "task",
+        "list",
+        "--count"
+      ]
+    },
+    {
+      "name": "list-filter-priority",
+      "args": [
+        "task",
+        "list",
+        "--priority",
+        "critical",
+        "--plain"
+      ]
+    },
+    {
+      "name": "list-filter-type",
+      "args": [
+        "task",
+        "list",
+        "--type",
+        "feature",
+        "--plain"
+      ]
+    },
+    {
+      "name": "list-filter-status",
+      "args": [
+        "task",
+        "list",
+        "--status",
+        "Backlog",
+        "--plain"
+      ]
+    },
+    {
+      "name": "list-invalid-priority",
+      "args": [
+        "task",
+        "list",
+        "--priority",
+        "urgent",
+        "--plain"
+      ]
+    },
+    {
+      "name": "list-invalid-type",
+      "args": [
+        "task",
+        "list",
+        "--type",
+        "research",
+        "--plain"
+      ]
+    },
+    {
+      "name": "list-count-json-error",
+      "args": [
+        "task",
+        "list",
+        "--count",
+        "--json"
+      ]
+    },
+    {
+      "name": "view-1-plain",
+      "args": [
+        "task",
+        "view",
+        "1",
+        "--plain"
+      ]
+    },
+    {
+      "name": "view-1-json",
+      "args": [
+        "task",
+        "view",
+        "1",
+        "--json"
+      ]
+    },
+    {
+      "name": "view-2-plain",
+      "args": [
+        "task",
+        "view",
+        "TASK-2",
+        "--plain"
+      ]
+    },
+    {
+      "name": "view-2-json",
+      "args": [
+        "task",
+        "view",
+        "TASK-2",
+        "--json"
+      ]
+    },
+    {
+      "name": "view-3-plain",
+      "args": [
+        "task",
+        "view",
+        "3",
+        "--plain"
+      ]
+    },
+    {
+      "name": "view-3-json",
+      "args": [
+        "task",
+        "view",
+        "3",
+        "--json"
+      ]
+    },
+    {
+      "name": "view-9-json",
+      "args": [
+        "task",
+        "view",
+        "9",
+        "--json"
+      ]
+    },
+    {
+      "name": "view-missing",
+      "args": [
+        "task",
+        "view",
+        "42",
+        "--plain"
+      ]
+    },
+    {
+      "name": "view-4-plain",
+      "args": [
+        "task",
+        "view",
+        "4",
+        "--plain"
+      ]
+    },
+    {
+      "name": "view-4-json",
+      "args": [
+        "task",
+        "view",
+        "4",
+        "--json"
+      ]
+    },
+    {
+      "name": "shorthand-4-json",
+      "args": [
+        "task",
+        "TASK-4",
+        "--json"
+      ]
+    },
+    {
+      "name": "config-list-unknown-option",
+      "args": [
+        "config",
+        "list",
+        "--json"
+      ]
+    },
+    {
+      "name": "list-too-many-arguments",
+      "args": [
+        "task",
+        "list",
+        "extra"
+      ]
+    }
+  ]
+}

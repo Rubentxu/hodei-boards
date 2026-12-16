@@ -13,6 +13,7 @@ workspace = true
 axum = "0.8"
 hodei-authz = "=0.1.2"
 hodei-authz-axum = "=0.2.1"
+hodei-boards-backlog = { path = "../hodei-boards-backlog" }
 hodei-boards-core = { path = "../hodei-boards-core" }
 hodei-boards-store = { path = "../hodei-boards-store" }
 hodei-hrn = "=0.2.1"

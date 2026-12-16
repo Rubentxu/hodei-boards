@@ -1,0 +1,80 @@
+{
+  "schema": "hodei-boards/compat-scenario@1",
+  "id": "par02-migration",
+  "reference": {
+    "commit": "236629be15381f6c3694026854d6e53441b2280c",
+    "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+    "package_version": "1.57.4"
+  },
+  "fixture": "compat/fixtures/legacy-config",
+  "git": {
+    "init": false,
+    "commit_fixture": false
+  },
+  "timeout_seconds": 30,
+  "environment": {
+    "NO_COLOR": "1",
+    "TZ": "UTC",
+    "LC_ALL": "C.UTF-8",
+    "remove": [
+      "BACKLOG_CWD"
+    ]
+  },
+  "channels": [
+    "exit_code",
+    "stdout",
+    "stderr",
+    "files",
+    "directories",
+    "git_status"
+  ],
+  "normalizations": [
+    {
+      "name": "workdir",
+      "kind": "literal-prefix",
+      "replacement": "<WORKDIR>",
+      "contract": "Sustituye solo la ruta absoluta raiz de la copia de trabajo por <WORKDIR>; no toca nombres de fichero ni contenido relativo."
+    }
+  ],
+  "steps": [
+    {
+      "name": "config-list-migrated",
+      "args": [
+        "config",
+        "list"
+      ]
+    },
+    {
+      "name": "config-get-project",
+      "args": [
+        "config",
+        "get",
+        "projectName"
+      ]
+    },
+    {
+      "name": "set-autocommit",
+      "args": [
+        "config",
+        "set",
+        "autoCommit",
+        "false"
+      ]
+    },
+    {
+      "name": "task-list-empty",
+      "args": [
+        "task",
+        "list",
+        "--plain"
+      ]
+    },
+    {
+      "name": "config-list-final",
+      "args": [
+        "config",
+        "list"
+      ]
+    }
+  ]
+}

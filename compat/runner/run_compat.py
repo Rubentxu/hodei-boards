@@ -101,16 +101,23 @@ def check_reference(scenario: dict[str, Any], lock: dict[str, Any]) -> None:
 
 def check_fixture_profile(scenario: dict[str, Any], lock: dict[str, Any]) -> None:
     fixture = REPO_ROOT / scenario["fixture"]
-    config_path = fixture / "backlog" / "config.yml"
+    lock_fixture = lock["configuration_profile"]["fixture"]
+    config_relative = scenario.get("fixture_config", "backlog/config.yml")
+    config_path = fixture / config_relative
+    expected = scenario.get("fixture_config_sha256")
     if not config_path.is_file():
-        raise RunnerStop(STATE_BLOCKED, f"fixture config is missing: {config_path}")
-    expected = lock["configuration_profile"]["fixture_config_sha256"]
-    actual = sha256_file(config_path)
-    if actual != expected:
-        raise RunnerStop(
-            STATE_STALE,
-            f"fixture config digest {actual} differs from oracle.lock {expected}",
-        )
+        if scenario["fixture"] == lock_fixture or expected is not None:
+            raise RunnerStop(STATE_BLOCKED, f"fixture config is missing: {config_path}")
+        return
+    if expected is None and scenario["fixture"] == lock_fixture:
+        expected = lock["configuration_profile"]["fixture_config_sha256"]
+    if expected is not None:
+        actual = sha256_file(config_path)
+        if actual != expected:
+            raise RunnerStop(
+                STATE_STALE,
+                f"fixture config digest {actual} differs from oracle.lock {expected}",
+            )
 
 
 def resolve_oracle(lock: dict[str, Any], override: str | None) -> dict[str, str]:
@@ -178,6 +185,28 @@ def capture_files(workdir: Path) -> dict[str, str]:
     return files
 
 
+def capture_directories(workdir: Path) -> list[str]:
+    directories: list[str] = []
+    for path in sorted(workdir.rglob("*")):
+        if not path.is_dir():
+            continue
+        relative = path.relative_to(workdir)
+        if relative.parts and relative.parts[0] == ".git":
+            continue
+        directories.append(relative.as_posix())
+    return directories
+
+
+def step_environment(
+    base_env: dict[str, str], step: dict[str, Any], workdir: Path
+) -> dict[str, str]:
+    env = dict(base_env)
+    resolved = str(workdir.resolve())
+    for key, value in step.get("environment", {}).items():
+        env[key] = str(value).replace("{WORKDIR}", resolved)
+    return env
+
+
 def git_command(args: list[str], cwd: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["git", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args],
@@ -204,11 +233,12 @@ def prepare_copy(fixture: Path, workdir: Path, scenario: dict[str, Any], env: di
 
 
 def run_scenario(
-    oracle: dict[str, str],
+    binary: dict[str, str],
     scenario: dict[str, Any],
     fixture: Path,
     label: str,
     evidence_root: Path,
+    candidate_mode: bool = False,
 ) -> dict[str, Any]:
     timeout = int(scenario.get("timeout_seconds", 30))
     env = run_environment(scenario)
@@ -221,12 +251,14 @@ def run_scenario(
             shutil.rmtree(run_dir)
         run_dir.mkdir(parents=True, exist_ok=True)
         for index, step in enumerate(scenario["steps"], start=1):
-            command = [oracle["path"], *step["args"]]
+            command = [binary["path"], *step["args"]]
+            cwd = workdir / step.get("cwd", ".")
+            env_for_step = step_environment(env, step, workdir)
             try:
                 process = subprocess.run(
                     command,
-                    cwd=workdir,
-                    env=env,
+                    cwd=cwd,
+                    env=env_for_step,
                     stdin=subprocess.DEVNULL,
                     capture_output=True,
                     text=True,
@@ -238,11 +270,15 @@ def run_scenario(
             except subprocess.TimeoutExpired as error:
                 raise RunnerStop(STATE_FAIL, f"step {step['name']} timed out after {timeout}s") from error
             except OSError as error:
-                raise RunnerStop(STATE_BLOCKED, f"could not execute oracle: {error}") from error
-            status = git_command(
-                ["status", "--short", "--untracked-files=all"], workdir, env
-            ).stdout
+                raise RunnerStop(STATE_BLOCKED, f"could not execute binary: {error}") from error
+            if (workdir / ".git").exists():
+                status = git_command(
+                    ["status", "--short", "--untracked-files=all"], workdir, env_for_step
+                ).stdout
+            else:
+                status = ""
             files = capture_files(workdir)
+            directories = capture_directories(workdir)
             steps.append(
                 {
                     "step": step["name"],
@@ -250,6 +286,7 @@ def run_scenario(
                     "stdout": stdout,
                     "stderr": stderr,
                     "files": files,
+                    "directories": directories,
                     "git_status": status,
                 }
             )
@@ -261,6 +298,9 @@ def run_scenario(
             (step_dir / "git_status.txt").write_text(status, encoding="utf-8")
             (step_dir / "tree.txt").write_text(
                 "\n".join(sorted(files)) + "\n", encoding="utf-8"
+            )
+            (step_dir / "directories.txt").write_text(
+                "\n".join(directories) + "\n", encoding="utf-8"
             )
         evidence = {
             "scenario": scenario_identity(scenario),
@@ -316,6 +356,7 @@ def normalized_evidence(evidence: dict[str, Any], scenario: dict[str, Any]) -> d
                     path: normalize_text(content, scenario, workdir)
                     for path, content in sorted(step["files"].items())
                 },
+                "directories": sorted(step.get("directories", [])),
                 "git_status": normalize_text(step["git_status"], scenario, workdir),
             }
         )
@@ -352,7 +393,9 @@ def compare_evidence(
         zip(expected["steps"], actual["steps"])
     ):
         prefix = f"step[{index}:{expected_step['step']}]"
-        if expected_step["exit_code"] != actual_step["exit_code"]:
+        scenario_step = scenario["steps"][index] if index < len(scenario["steps"]) else {}
+        channels = set(scenario_step.get("channels", scenario["channels"]))
+        if "exit_code" in channels and expected_step["exit_code"] != actual_step["exit_code"]:
             differences.append(
                 {
                     "location": f"{prefix}.exit_code",
@@ -360,38 +403,49 @@ def compare_evidence(
                     "actual": str(actual_step["exit_code"]),
                 }
             )
-        compare_channel(differences, f"{prefix}.stdout", expected_step["stdout"], actual_step["stdout"])
-        compare_channel(differences, f"{prefix}.stderr", expected_step["stderr"], actual_step["stderr"])
-        expected_files = expected_step["files"]
-        actual_files = actual_step["files"]
-        for path, expected_content in expected_files.items():
-            if path in actual_files:
-                compare_channel(
-                    differences,
-                    f"{prefix}.files[{path}]",
-                    expected_content,
-                    actual_files[path],
-                )
-            else:
-                differences.append(
-                    {
-                        "location": f"{prefix}.files[{path}]",
-                        "expected": "present",
-                        "actual": "missing",
-                    }
-                )
-        for path in actual_files:
-            if path not in expected_files:
-                differences.append(
-                    {
-                        "location": f"{prefix}.files[{path}]",
-                        "expected": "missing",
-                        "actual": "present",
-                    }
-                )
-        compare_channel(
-            differences, f"{prefix}.git_status", expected_step["git_status"], actual_step["git_status"]
-        )
+        if "stdout" in channels:
+            compare_channel(differences, f"{prefix}.stdout", expected_step["stdout"], actual_step["stdout"])
+        if "stderr" in channels:
+            compare_channel(differences, f"{prefix}.stderr", expected_step["stderr"], actual_step["stderr"])
+        if "files" in channels:
+            expected_files = expected_step["files"]
+            actual_files = actual_step["files"]
+            for path, expected_content in expected_files.items():
+                if path in actual_files:
+                    compare_channel(
+                        differences,
+                        f"{prefix}.files[{path}]",
+                        expected_content,
+                        actual_files[path],
+                    )
+                else:
+                    differences.append(
+                        {
+                            "location": f"{prefix}.files[{path}]",
+                            "expected": "present",
+                            "actual": "missing",
+                        }
+                    )
+            for path in actual_files:
+                if path not in expected_files:
+                    differences.append(
+                        {
+                            "location": f"{prefix}.files[{path}]",
+                            "expected": "missing",
+                            "actual": "present",
+                        }
+                    )
+        if "directories" in channels:
+            compare_channel(
+                differences,
+                f"{prefix}.directories",
+                "\n".join(expected_step.get("directories", [])),
+                "\n".join(actual_step.get("directories", [])),
+            )
+        if "git_status" in channels:
+            compare_channel(
+                differences, f"{prefix}.git_status", expected_step["git_status"], actual_step["git_status"]
+            )
     if differences:
         return result_payload(scenario_id, STATE_FAIL, differences, None)
     return result_payload(scenario_id, STATE_PASS, [], None)
@@ -418,6 +472,19 @@ def compare_scenario_evidence(
     return compare_evidence(normalized_expected, normalized_actual, scenario)
 
 
+def resolve_candidate(override: str) -> dict[str, str]:
+    path = Path(override)
+    if not path.is_file():
+        raise RunnerStop(STATE_BLOCKED, f"candidate executable not found: {path}")
+    if not os.access(path, os.X_OK):
+        raise RunnerStop(STATE_BLOCKED, f"candidate executable is not executable: {path}")
+    return {
+        "path": str(path.resolve()),
+        "sha256": sha256_file(path),
+        "runtime": "candidate built executable",
+    }
+
+
 def build_receipt(
     scenario: dict[str, Any],
     oracle: dict[str, str],
@@ -426,6 +493,7 @@ def build_receipt(
     commands: list[list[str]],
     evidence_path: Path,
     comparison: dict[str, Any],
+    candidate_commands: list[list[str]] | None = None,
 ) -> dict[str, Any]:
     profile = lock["configuration_profile"]
     return {
@@ -450,8 +518,14 @@ def build_receipt(
             },
         },
         "commands": commands,
+        "candidate_commands": candidate_commands,
         "normalizations": scenario["normalizations"],
         "channels": scenario["channels"],
+        "step_channels": {
+            step["name"]: step["channels"]
+            for step in scenario["steps"]
+            if "channels" in step
+        },
         "evidence_path": str(evidence_path),
         "outcome": comparison["outcome"],
         "reason": comparison["reason"],
@@ -465,11 +539,11 @@ def evaluate(
     oracle_override: str | None,
     output: Path,
     skip_execution: bool,
+    candidate_override: str | None = None,
 ) -> dict[str, Any]:
     lock = load_toml(lock_path)
     scenario = load_json(scenario_path)
     scenario_id = scenario["id"]
-    identity = scenario_identity(scenario)
     target = output / scenario_id
     if target.exists():
         shutil.rmtree(target)
@@ -482,6 +556,8 @@ def evaluate(
         "sha256": "not-resolved",
         "runtime": f"bun {lock['host']['bun']} embedded",
     }
+    candidate_for_receipt = None
+    candidate_commands = None
     try:
         check_reference(scenario, lock)
         check_fixture_profile(scenario, lock)
@@ -491,19 +567,46 @@ def evaluate(
         oracle_for_receipt = oracle
         commands = [[oracle["path"], *step["args"]] for step in scenario["steps"]]
         fixture = REPO_ROOT / scenario["fixture"]
-        evidence_a = run_scenario(oracle, scenario, fixture, "oracle-a", target)
-        evidence_b = run_scenario(oracle, scenario, fixture, "oracle-b", target)
+        if candidate_override:
+            candidate = resolve_candidate(candidate_override)
+            candidate_for_receipt = candidate
+            candidate_commands = [
+                [candidate["path"], *step["args"]] for step in scenario["steps"]
+            ]
+            evidence_a = run_scenario(oracle, scenario, fixture, "oracle-a", target)
+            evidence_b = run_scenario(
+                candidate, scenario, fixture, "candidate", target, candidate_mode=True
+            )
+        else:
+            evidence_a = run_scenario(oracle, scenario, fixture, "oracle-a", target)
+            evidence_b = run_scenario(oracle, scenario, fixture, "oracle-b", target)
         comparison = compare_scenario_evidence(evidence_a, evidence_b, scenario)
     except RunnerStop as stop:
         comparison = result_payload(scenario_id, stop.outcome, [], stop.reason)
         write_json(target / "comparison.json", comparison)
         receipt = build_receipt(
-            scenario, oracle_for_receipt, None, lock, commands, target, comparison
+            scenario,
+            oracle_for_receipt,
+            candidate_for_receipt,
+            lock,
+            commands,
+            target,
+            comparison,
+            candidate_commands,
         )
         write_json(target / "receipt.json", receipt)
         return receipt
     write_json(target / "comparison.json", comparison)
-    receipt = build_receipt(scenario, oracle, None, lock, commands, target, comparison)
+    receipt = build_receipt(
+        scenario,
+        oracle,
+        candidate_for_receipt,
+        lock,
+        commands,
+        target,
+        comparison,
+        candidate_commands,
+    )
     write_json(target / "receipt.json", receipt)
     return receipt
 
@@ -621,6 +724,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--lock", default=str(DEFAULT_LOCK))
     parser.add_argument("--scenario", default=str(DEFAULT_SCENARIO))
     parser.add_argument("--oracle-bin", default=None)
+    parser.add_argument("--candidate-bin", default=None)
     parser.add_argument("--output", default=str(DEFAULT_OUTPUT))
     parser.add_argument("--expected")
     parser.add_argument("--actual")
@@ -641,7 +745,14 @@ def main() -> int:
             return compare_mode(args)
         if args.mode == "self-test":
             return self_test(lock_path, scenario_path, output)
-        receipt = evaluate(lock_path, scenario_path, args.oracle_bin, output, args.skip_execution)
+        receipt = evaluate(
+            lock_path,
+            scenario_path,
+            args.oracle_bin,
+            output,
+            args.skip_execution,
+            args.candidate_bin,
+        )
         print(json.dumps(receipt, indent=2, ensure_ascii=False))
         return 0 if receipt["outcome"] == STATE_PASS else 1
     except RunnerStop as stop:

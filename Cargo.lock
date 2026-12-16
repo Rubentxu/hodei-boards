@@ -548,6 +548,7 @@ dependencies = [
  "cedar-policy",
  "hodei-authz",
  "hodei-authz-axum",
+ "hodei-boards-backlog",
  "hodei-boards-core",
  "hodei-boards-store",
  "hodei-hrn",
@@ -558,6 +559,10 @@ dependencies = [
 [[package]]
 name = "hodei-boards-backlog"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "hodei-boards-core"
