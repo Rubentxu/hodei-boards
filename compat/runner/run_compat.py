@@ -99,8 +99,25 @@ def check_reference(scenario: dict[str, Any], lock: dict[str, Any]) -> None:
         )
 
 
+def fixture_tree_digest(directory: Path) -> str:
+    digest = hashlib.sha256()
+    for path in sorted(directory.rglob("*")):
+        if not path.is_file():
+            continue
+        relative = path.relative_to(directory)
+        if relative.parts and relative.parts[0] == ".git":
+            continue
+        digest.update(relative.as_posix().encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(sha256_file(path).encode("utf-8"))
+        digest.update(b"\n")
+    return digest.hexdigest()
+
+
 def check_fixture_profile(scenario: dict[str, Any], lock: dict[str, Any]) -> None:
     fixture = REPO_ROOT / scenario["fixture"]
+    if not fixture.is_dir():
+        raise RunnerStop(STATE_BLOCKED, f"fixture directory is missing: {fixture}")
     lock_fixture = lock["configuration_profile"]["fixture"]
     config_relative = scenario.get("fixture_config", "backlog/config.yml")
     config_path = fixture / config_relative
@@ -108,15 +125,23 @@ def check_fixture_profile(scenario: dict[str, Any], lock: dict[str, Any]) -> Non
     if not config_path.is_file():
         if scenario["fixture"] == lock_fixture or expected is not None:
             raise RunnerStop(STATE_BLOCKED, f"fixture config is missing: {config_path}")
-        return
-    if expected is None and scenario["fixture"] == lock_fixture:
-        expected = lock["configuration_profile"]["fixture_config_sha256"]
-    if expected is not None:
-        actual = sha256_file(config_path)
-        if actual != expected:
+    else:
+        if expected is None and scenario["fixture"] == lock_fixture:
+            expected = lock["configuration_profile"]["fixture_config_sha256"]
+        if expected is not None:
+            actual = sha256_file(config_path)
+            if actual != expected:
+                raise RunnerStop(
+                    STATE_STALE,
+                    f"fixture config digest {actual} differs from oracle.lock {expected}",
+                )
+    expected_tree = scenario.get("fixture_tree_sha256")
+    if expected_tree is not None:
+        actual_tree = fixture_tree_digest(fixture)
+        if actual_tree != expected_tree:
             raise RunnerStop(
                 STATE_STALE,
-                f"fixture config digest {actual} differs from oracle.lock {expected}",
+                f"fixture tree digest {actual_tree} differs from scenario {expected_tree}",
             )
 
 

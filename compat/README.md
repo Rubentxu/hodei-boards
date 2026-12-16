@@ -20,12 +20,17 @@ del home repo y cada superficie tiene un propietario `PAR-*`.
   localmente y nunca descarga nada.
 - `compat/scenarios/create-view-edit.json`: escenario create → view → edit,
   canales capturados y normalizaciones declaradas.
-- `compat/fixtures/{empty-project,config-roundtrip,legacy-config,legacy-project,discovery-project}/`
+- `compat/fixtures/{empty-project,config-roundtrip,legacy-config,legacy-project,discovery-project,invalid-config,malformed-tasks}/`
   y `compat/scenarios/par02-*.json`: casos reproducibles de PAR-02 para
   `init` con y sin Git, roundtrip de configuración con comentarios/aliases,
   migraciones, lectura legacy (CRLF, fechas antiguas, escalares de bloque
-  plegados `>-` y referencias en bloque) y descubrimiento de proyecto,
-  incluidas configuración inválida y ausencia de Git.
+  plegados `>-` y referencias en bloque), descubrimiento de proyecto,
+  validación de configuración inválida (valores de `browser_hostname` con
+  etiquetas DNS, IPv4/IPv6 y corchetes; listas flow sin cerrar; numéricos
+  `max_column_width`/`default_port` inválidos o negativos; errores de
+  `config set defaultPort`) y tareas Markdown malformadas (sin frontmatter,
+  frontmatter sin cierre, apertura no YAML y `dependencies` con mapeos o
+  listas anidadas).
 
 ## Runner local
 
@@ -42,9 +47,35 @@ el binario candidato sobre una copia fresca equivalente y compara los mismos
 canales; los pasos pueden declarar `cwd`, `environment` con sustitución de
 `{WORKDIR}` y `channels` propios. Se niega a evaluar si el escenario, el
 fixture o el ejecutable no coinciden con `compat/oracle.lock` (`STALE`) y
-marca `BLOCKED` si falta el ejecutable o el fixture. La evidencia de la
-última ejecución queda en `compat/evidence/latest/` con `receipt.json`,
-`comparison.json` y las capturas por paso.
+marca `BLOCKED` si falta el ejecutable o el fixture. Los escenarios
+`par02-*` declaran `fixture_config_sha256` cuando el fixture tiene
+`backlog/config.yml` y `fixture_tree_sha256` sobre todo el árbol del
+fixture; alterar cualquier fichero de esos fixtures produce `STALE`. La
+evidencia de la última ejecución queda en `compat/evidence/latest/` con
+`receipt.json`, `comparison.json` y las capturas por paso.
+
+En los pasos `init` de `par02-init-git` y `par02-init-no-git` el canal
+`stdout` se excluye expresamente de la comparación: se captura en la
+evidencia por paso, pero no se compara ni se normaliza, porque el oráculo
+imprime un resumen con ANSI y marca propia y el candidato texto plano. Los
+canales comparados en esos pasos son `exit_code`, `stderr`, `files`,
+`directories` y `git_status`. El resto de pasos y escenarios compara los
+seis canales, incluido `stdout`.
+
+## Evidencia PAR-02 reproducible
+
+El recibo versionado `compat/evidence/par02/receipt.json` se regenera con el
+script versionado `compat/runner/par02_receipt.py`, que ejecuta todos los
+escenarios `compat/scenarios/par02-*.json` contra el oráculo fijado y el
+binario candidato indicado, y agrega resultado, diferencias, canales y
+digests de referencia y de fixtures:
+
+```bash
+python3 compat/runner/par02_receipt.py --candidate-bin <ruta-al-binario-release>
+```
+
+El script no deja evidencia temporal en el repositorio y devuelve exit 0 solo
+si todos los escenarios terminan en `PASS`.
 
 La autoprueba demuestra: original-contra-original `PASS`, mutantes de ID de
 salida, orden, campo significativo en fichero, stderr y código de salida

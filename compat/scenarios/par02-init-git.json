@@ -7,6 +7,7 @@
     "package_version": "1.57.4"
   },
   "fixture": "compat/fixtures/empty-project",
+  "fixture_tree_sha256": "1e302466493852777f802b90f5cae344a3f385768291cfa765dda8a32d076661",
   "git": {
     "init": true,
     "branch": "compat",

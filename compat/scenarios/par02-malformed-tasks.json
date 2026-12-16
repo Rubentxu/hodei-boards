@@ -1,0 +1,180 @@
+{
+  "schema": "hodei-boards/compat-scenario@1",
+  "id": "par02-malformed-tasks",
+  "reference": {
+    "commit": "236629be15381f6c3694026854d6e53441b2280c",
+    "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+    "package_version": "1.57.4"
+  },
+  "fixture": "compat/fixtures/malformed-tasks",
+  "fixture_config_sha256": "ee43e0eb03d88a6a1a28019cc949f7742bfdd8454da99d68bedf07126a1e2d28",
+  "fixture_tree_sha256": "bc8a0610472a54715766764653c18ed95cd90ae31fd533a52992a5493d2a79bf",
+  "git": {
+    "init": false,
+    "commit_fixture": false
+  },
+  "timeout_seconds": 30,
+  "environment": {
+    "NO_COLOR": "1",
+    "TZ": "UTC",
+    "LC_ALL": "C.UTF-8",
+    "remove": [
+      "BACKLOG_CWD"
+    ]
+  },
+  "channels": [
+    "exit_code",
+    "stdout",
+    "stderr",
+    "files",
+    "directories",
+    "git_status"
+  ],
+  "normalizations": [
+    {
+      "name": "workdir",
+      "kind": "literal-prefix",
+      "replacement": "<WORKDIR>",
+      "contract": "Sustituye solo la ruta absoluta raiz de la copia de trabajo por <WORKDIR>; no toca nombres de fichero ni contenido relativo."
+    }
+  ],
+  "steps": [
+    {
+      "name": "list-plain",
+      "cwd": ".",
+      "args": [
+        "task",
+        "list",
+        "--plain"
+      ]
+    },
+    {
+      "name": "list-json",
+      "cwd": ".",
+      "args": [
+        "task",
+        "list",
+        "--json"
+      ]
+    },
+    {
+      "name": "list-count",
+      "cwd": ".",
+      "args": [
+        "task",
+        "list",
+        "--count"
+      ]
+    },
+    {
+      "name": "view-1-plain",
+      "cwd": ".",
+      "args": [
+        "task",
+        "view",
+        "1",
+        "--plain"
+      ]
+    },
+    {
+      "name": "view-1-json",
+      "cwd": ".",
+      "args": [
+        "task",
+        "view",
+        "1",
+        "--json"
+      ]
+    },
+    {
+      "name": "view-2-plain",
+      "cwd": ".",
+      "args": [
+        "task",
+        "view",
+        "2",
+        "--plain"
+      ]
+    },
+    {
+      "name": "view-2-json",
+      "cwd": ".",
+      "args": [
+        "task",
+        "view",
+        "2",
+        "--json"
+      ]
+    },
+    {
+      "name": "view-3-json",
+      "cwd": ".",
+      "args": [
+        "task",
+        "view",
+        "3",
+        "--json"
+      ]
+    },
+    {
+      "name": "view-4-plain",
+      "cwd": ".",
+      "args": [
+        "task",
+        "view",
+        "4",
+        "--plain"
+      ]
+    },
+    {
+      "name": "view-4-json",
+      "cwd": ".",
+      "args": [
+        "task",
+        "view",
+        "4",
+        "--json"
+      ]
+    },
+    {
+      "name": "view-5-json",
+      "cwd": ".",
+      "args": [
+        "task",
+        "view",
+        "5",
+        "--json"
+      ]
+    },
+    {
+      "name": "view-6-json",
+      "cwd": ".",
+      "args": [
+        "task",
+        "view",
+        "6",
+        "--json"
+      ]
+    },
+    {
+      "name": "view-7-json",
+      "cwd": ".",
+      "args": [
+        "task",
+        "view",
+        "7",
+        "--json"
+      ]
+    },
+    {
+      "name": "view-8-json",
+      "cwd": ".",
+      "args": [
+        "task",
+        "view",
+        "8",
+        "--json"
+      ]
+    }
+  ]
+}

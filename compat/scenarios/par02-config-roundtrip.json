@@ -7,6 +7,8 @@
     "package_version": "1.57.4"
   },
   "fixture": "compat/fixtures/config-roundtrip",
+  "fixture_config_sha256": "db5a017f716f57f0082bda786fd84644663fa45c802f3e938d2f9c6d97e7ba35",
+  "fixture_tree_sha256": "ff65a0621d66d7c22cff16e31f5d892dafbd13ed8de6ba6b2a989a1c83d28b04",
   "git": {
     "init": false,
     "commit_fixture": false

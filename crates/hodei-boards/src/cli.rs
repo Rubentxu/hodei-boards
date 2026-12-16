@@ -11,6 +11,7 @@ use std::process::ExitCode;
 
 use hodei_boards_backlog::config::{
     decision_status_values, priority_options, project_values, task_type_values, BacklogConfig,
+    ConfigNumber,
 };
 use hodei_boards_backlog::project::{
     has_git_repository, initialize_project, normalize_project_backlog_directory,
@@ -20,7 +21,9 @@ use hodei_boards_backlog::render::{
     render_task_list_json, render_task_list_plain, render_task_view_json, render_task_view_plain,
     sort_for_list,
 };
-use hodei_boards_backlog::task::{load_all_tasks, resolve_task, task_readiness, Task, TaskError};
+use hodei_boards_backlog::task::{
+    load_all_tasks, resolve_task_for_view, task_readiness, Task, TaskError,
+};
 use hodei_boards_backlog::write_agent_instruction_file;
 
 macro_rules! println {
@@ -80,18 +83,30 @@ fn parse_bool(value: &str, key: &str) -> Result<bool, String> {
     }
 }
 
-fn parse_positive(value: &str, key: &str) -> Result<u32, String> {
-    match value.trim().parse::<u32>() {
-        Ok(number) if number > 0 => Ok(number),
+fn parse_positive(value: &str, key: &str) -> Result<i64, String> {
+    match ConfigNumber::parse_decimal_prefix(value) {
+        ConfigNumber::Int(number) if number > 0 => Ok(number),
         _ => Err(format!("{key} must be a positive number")),
     }
 }
 
-fn parse_non_negative(value: &str, key: &str) -> Result<u32, String> {
-    match value.trim().parse::<u32>() {
-        Ok(number) => Ok(number),
-        Err(_) => Err(format!("{key} must be a non-negative number.")),
+fn parse_non_negative(value: &str, key: &str) -> Result<i64, String> {
+    match ConfigNumber::parse_decimal_prefix(value) {
+        ConfigNumber::Int(number) if number >= 0 => Ok(number),
+        _ => Err(format!("{key} must be a non-negative number.")),
     }
+}
+
+fn is_negative_number(value: &str) -> bool {
+    let Some(rest) = value.strip_prefix('-') else {
+        return false;
+    };
+    !rest.is_empty()
+        && rest
+            .chars()
+            .next()
+            .is_some_and(|ch| ch.is_ascii_digit() || ch == '.')
+        && rest.parse::<f64>().is_ok()
 }
 
 /// Runs the CLI with arguments without the program name.
@@ -232,7 +247,10 @@ fn run_init(args: &[String]) -> ExitCode {
             },
             "--branch-days" => match next_value(args, &mut index, "--branch-days") {
                 Ok(value) => match parse_non_negative(&value, "branchDays") {
-                    Ok(number) => options.branch_days = Some(number),
+                    Ok(number) => match u32::try_from(number) {
+                        Ok(number) => options.branch_days = Some(number),
+                        Err(_) => return fail("branchDays must be a non-negative number."),
+                    },
                     Err(message) => return fail(&message),
                 },
                 Err(code) => return code,
@@ -246,7 +264,10 @@ fn run_init(args: &[String]) -> ExitCode {
             },
             "--zero-padded-ids" => match next_value(args, &mut index, "--zero-padded-ids") {
                 Ok(value) => match parse_non_negative(&value, "zeroPaddedIds") {
-                    Ok(number) => options.zero_padded_ids = Some(number),
+                    Ok(number) => match u32::try_from(number) {
+                        Ok(number) => options.zero_padded_ids = Some(number),
+                        Err(_) => return fail("zeroPaddedIds must be a non-negative number."),
+                    },
                     Err(message) => return fail(&message),
                 },
                 Err(code) => return code,
@@ -460,10 +481,13 @@ fn run_config(args: &[String]) -> ExitCode {
     if rest.iter().any(|arg| arg == "-h" || arg == "--help") {
         return print_help(CONFIG_HELP);
     }
-    if subcommand.starts_with('-') {
+    if subcommand.starts_with('-') && !is_negative_number(subcommand) {
         return config_usage_error(&format!("error: unknown option '{subcommand}'"));
     }
-    if let Some(option) = rest.iter().find(|arg| arg.starts_with('-')) {
+    if let Some(option) = rest
+        .iter()
+        .find(|arg| arg.starts_with('-') && !is_negative_number(arg))
+    {
         return config_usage_error(&format!("error: unknown option '{option}'"));
     }
     match subcommand.as_str() {
@@ -715,11 +739,10 @@ fn config_list(args: &[String]) -> ExitCode {
     println!("  dateFormat: {}", config.date_format);
     println!(
         "  maxColumnWidth: {}",
-        config
-            .max_column_width
-            .map(|value| value.to_string())
-            .filter(|value| value != "0")
-            .unwrap_or_else(|| "(not set)".to_string())
+        match config.max_column_width {
+            Some(ConfigNumber::Int(value)) if value != 0 => value.to_string(),
+            _ => "(not set)".to_string(),
+        }
     );
     println!(
         "  autoOpenBrowser: {}",
@@ -834,16 +857,18 @@ fn config_set(args: &[String]) -> ExitCode {
         "defaultStatus" => config.default_status = Some(value.clone()),
         "dateFormat" => config.date_format = value.clone(),
         "maxColumnWidth" => match parse_positive(value, "maxColumnWidth") {
-            Ok(width) => config.max_column_width = Some(width),
+            Ok(width) => config.max_column_width = Some(ConfigNumber::Int(width)),
             Err(message) => return fail(&message),
         },
         "autoOpenBrowser" => match parse_bool(value, "autoOpenBrowser") {
             Ok(flag) => config.auto_open_browser = Some(flag),
             Err(message) => return fail(&message),
         },
-        "defaultPort" => match value.trim().parse::<u16>() {
-            Ok(port) if port > 0 => config.default_port = Some(port),
-            _ => return fail("defaultPort must be a valid port number."),
+        "defaultPort" => match ConfigNumber::parse_decimal_prefix(value) {
+            ConfigNumber::Int(port) if (1..=65535).contains(&port) => {
+                config.default_port = Some(ConfigNumber::Int(port));
+            }
+            _ => return fail("defaultPort must be a valid port number (1-65535)"),
         },
         "remoteOperations" => match parse_bool(value, "remoteOperations") {
             Ok(flag) => config.remote_operations = Some(flag),
@@ -870,7 +895,7 @@ fn config_set(args: &[String]) -> ExitCode {
         },
         "zeroPaddedIds" => match parse_non_negative(value, "zeroPaddedIds") {
             Ok(0) => config.zero_padded_ids = None,
-            Ok(digits) => config.zero_padded_ids = Some(digits),
+            Ok(digits) => config.zero_padded_ids = Some(ConfigNumber::Int(digits)),
             Err(message) => return fail(&message),
         },
         "checkActiveBranches" => match parse_bool(value, "checkActiveBranches") {
@@ -878,7 +903,7 @@ fn config_set(args: &[String]) -> ExitCode {
             Err(message) => return fail(&message),
         },
         "activeBranchDays" => match parse_non_negative(value, "activeBranchDays") {
-            Ok(days) => config.active_branch_days = Some(days),
+            Ok(days) => config.active_branch_days = Some(ConfigNumber::Int(days)),
             Err(message) => return fail(&message),
         },
         "statuses" | "decisionStatuses" | "labels" | "types" | "priorities" | "projects" => {
@@ -1439,18 +1464,22 @@ fn task_view(args: &[String]) -> ExitCode {
         Ok(tasks) => tasks,
         Err(error) => return fail(&error.to_string()),
     };
-    let Some(task) = resolve_task(&all_tasks, &id, &project.config) else {
-        return fail(&format!(
-            "Task {id} not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches."
-        ));
+    let task = match resolve_task_for_view(&project, &all_tasks, &id) {
+        Ok(Some(task)) => task,
+        Ok(None) => {
+            return fail(&format!(
+                "Task {id} not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches."
+            ));
+        }
+        Err(error) => return fail(&error.to_string()),
     };
     if json {
         print!(
             "{}",
-            render_task_view_json(task, &all_tasks, &project.config, &project.root)
+            render_task_view_json(&task, &all_tasks, &project.config, &project.root)
         );
     } else {
-        let rendered = render_task_view_plain(task, &all_tasks, &project.config, &project.root);
+        let rendered = render_task_view_plain(&task, &all_tasks, &project.config, &project.root);
         println!("{rendered}");
     }
     ExitCode::SUCCESS

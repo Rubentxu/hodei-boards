@@ -1,0 +1,270 @@
+{
+  "schema": "hodei-boards/compat-scenario@1",
+  "id": "par02-invalid-config",
+  "reference": {
+    "commit": "236629be15381f6c3694026854d6e53441b2280c",
+    "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+    "package_version": "1.57.4"
+  },
+  "fixture": "compat/fixtures/invalid-config",
+  "fixture_tree_sha256": "924dc0983f56555971864b0200191acf2b80aa0721678e201c2624fdfe5ad51c",
+  "git": {
+    "init": false,
+    "commit_fixture": false
+  },
+  "timeout_seconds": 30,
+  "environment": {
+    "NO_COLOR": "1",
+    "TZ": "UTC",
+    "LC_ALL": "C.UTF-8",
+    "remove": [
+      "BACKLOG_CWD"
+    ]
+  },
+  "channels": [
+    "exit_code",
+    "stdout",
+    "stderr",
+    "files",
+    "directories",
+    "git_status"
+  ],
+  "normalizations": [
+    {
+      "name": "workdir",
+      "kind": "literal-prefix",
+      "replacement": "<WORKDIR>",
+      "contract": "Sustituye solo la ruta absoluta raiz de la copia de trabajo por <WORKDIR>; no toca nombres de fichero ni contenido relativo."
+    }
+  ],
+  "steps": [
+    {
+      "name": "invalid-browser-empty",
+      "cwd": "browser-empty",
+      "args": [
+        "config",
+        "list"
+      ]
+    },
+    {
+      "name": "invalid-browser-space",
+      "cwd": "browser-space",
+      "args": [
+        "config",
+        "list"
+      ]
+    },
+    {
+      "name": "invalid-browser-negative",
+      "cwd": "browser-neg",
+      "args": [
+        "config",
+        "list"
+      ]
+    },
+    {
+      "name": "invalid-browser-array",
+      "cwd": "browser-array",
+      "args": [
+        "config",
+        "list"
+      ]
+    },
+    {
+      "name": "invalid-browser-object",
+      "cwd": "browser-object",
+      "args": [
+        "config",
+        "list"
+      ]
+    },
+    {
+      "name": "invalid-browser-ipv4",
+      "cwd": "browser-bad-ipv4",
+      "args": [
+        "config",
+        "list"
+      ]
+    },
+    {
+      "name": "invalid-browser-underscore",
+      "cwd": "browser-underscore",
+      "args": [
+        "config",
+        "list"
+      ]
+    },
+    {
+      "name": "accepted-browser-ipv6-list",
+      "cwd": "browser-ipv6-ok",
+      "args": [
+        "config",
+        "list"
+      ]
+    },
+    {
+      "name": "accepted-browser-ipv6-set",
+      "cwd": "browser-ipv6-ok",
+      "args": [
+        "config",
+        "set",
+        "projectName",
+        "Z"
+      ]
+    },
+    {
+      "name": "accepted-browser-bracket-list",
+      "cwd": "browser-ipv6-bracket",
+      "args": [
+        "config",
+        "list"
+      ]
+    },
+    {
+      "name": "accepted-browser-bracket-set",
+      "cwd": "browser-ipv6-bracket",
+      "args": [
+        "config",
+        "set",
+        "projectName",
+        "Z"
+      ]
+    },
+    {
+      "name": "accepted-browser-localhost-list",
+      "cwd": "browser-localhost-upper",
+      "args": [
+        "config",
+        "list"
+      ]
+    },
+    {
+      "name": "accepted-browser-localhost-set",
+      "cwd": "browser-localhost-upper",
+      "args": [
+        "config",
+        "set",
+        "projectName",
+        "Z"
+      ]
+    },
+    {
+      "name": "invalid-labels-unclosed",
+      "cwd": "labels-unclosed",
+      "args": [
+        "config",
+        "list"
+      ]
+    },
+    {
+      "name": "invalid-max-width-list",
+      "cwd": "numeric-max-invalid",
+      "args": [
+        "config",
+        "list"
+      ]
+    },
+    {
+      "name": "invalid-max-width-get",
+      "cwd": "numeric-max-invalid",
+      "args": [
+        "config",
+        "get",
+        "maxColumnWidth"
+      ]
+    },
+    {
+      "name": "negative-max-width-list",
+      "cwd": "numeric-max-negative",
+      "args": [
+        "config",
+        "list"
+      ]
+    },
+    {
+      "name": "invalid-port-list",
+      "cwd": "numeric-port-invalid",
+      "args": [
+        "config",
+        "list"
+      ]
+    },
+    {
+      "name": "invalid-port-get",
+      "cwd": "numeric-port-invalid",
+      "args": [
+        "config",
+        "get",
+        "defaultPort"
+      ]
+    },
+    {
+      "name": "zero-port-list",
+      "cwd": "numeric-port-zero",
+      "args": [
+        "config",
+        "list"
+      ]
+    },
+    {
+      "name": "set-port-abc",
+      "cwd": "set-invalid",
+      "args": [
+        "config",
+        "set",
+        "defaultPort",
+        "abc"
+      ]
+    },
+    {
+      "name": "set-port-zero",
+      "cwd": "set-invalid",
+      "args": [
+        "config",
+        "set",
+        "defaultPort",
+        "0"
+      ]
+    },
+    {
+      "name": "set-port-too-high",
+      "cwd": "set-invalid",
+      "args": [
+        "config",
+        "set",
+        "defaultPort",
+        "65536"
+      ]
+    },
+    {
+      "name": "set-port-negative",
+      "cwd": "set-invalid",
+      "args": [
+        "config",
+        "set",
+        "defaultPort",
+        "-5"
+      ]
+    },
+    {
+      "name": "set-max-width-invalid",
+      "cwd": "set-invalid",
+      "args": [
+        "config",
+        "set",
+        "maxColumnWidth",
+        "abc"
+      ]
+    },
+    {
+      "name": "set-active-days-negative",
+      "cwd": "set-invalid",
+      "args": [
+        "config",
+        "set",
+        "activeBranchDays",
+        "-5"
+      ]
+    }
+  ]
+}

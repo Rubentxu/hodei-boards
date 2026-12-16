@@ -7,6 +7,9 @@
     "package_version": "1.57.4"
   },
   "fixture": "compat/fixtures/discovery-project",
+  "fixture_config": "backlog.config.yml",
+  "fixture_config_sha256": "3d7d1ee6006f4969c45659de50844938a0ecaa35ddf87e3bbbc2b7f1de8ae0fa",
+  "fixture_tree_sha256": "36bf58482c149cca08b0d2dae76689ecd24a068b9fc3191517c3f46fd616bdc1",
   "git": {
     "init": false,
     "commit_fixture": false

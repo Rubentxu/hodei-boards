@@ -40,6 +40,15 @@ pub enum ConfigError {
         /// What was found instead of a list.
         detail: String,
     },
+    /// A key's YAML value could not be parsed at all.
+    InvalidYaml {
+        /// Configuration file path reported in the message.
+        path: String,
+        /// Configuration key.
+        key: String,
+        /// YAML parser detail reported in the message.
+        detail: String,
+    },
     /// The browser hostname contains a protocol, port, path or whitespace.
     InvalidBrowserHostname {
         /// Configuration file path reported in the message.
@@ -61,6 +70,10 @@ impl fmt::Display for ConfigError {
                 f,
                 "Backlog could not start because {path} has an invalid value for \"{key}\": {detail}. Edit that key so its value is a list, then run the command again."
             ),
+            Self::InvalidYaml { path, key, detail } => write!(
+                f,
+                "Backlog could not start because {path} has an invalid value for \"{key}\": {detail}. Edit that key so its value is valid YAML, then run the command again."
+            ),
             Self::InvalidBrowserHostname { path } => write!(
                 f,
                 "Backlog could not start because {path} has an invalid value for \"browser_hostname\": Invalid browser hostname: use a hostname or IP address without a protocol, port, or path.. Use a quoted hostname or IP address without a protocol, port, or path."
@@ -71,6 +84,48 @@ impl fmt::Display for ConfigError {
 }
 
 impl std::error::Error for ConfigError {}
+
+/// Numeric configuration value with the oracle's `Number.parseInt` semantics.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConfigNumber {
+    /// An integer parsed from the decimal prefix of the value.
+    Int(i64),
+    /// An unparseable value, equivalent to JavaScript `NaN`.
+    NotANumber,
+}
+
+impl ConfigNumber {
+    /// Parses the leading base-10 integer of a scalar like JavaScript `parseInt(value, 10)`.
+    #[must_use]
+    pub fn parse_decimal_prefix(value: &str) -> Self {
+        let trimmed = value.trim_start();
+        let bytes = trimmed.as_bytes();
+        let mut end = 0;
+        if end < bytes.len() && (bytes[end] == b'-' || bytes[end] == b'+') {
+            end += 1;
+        }
+        let digits_start = end;
+        while end < bytes.len() && bytes[end].is_ascii_digit() {
+            end += 1;
+        }
+        if end == digits_start {
+            return Self::NotANumber;
+        }
+        match trimmed[..end].parse::<i64>() {
+            Ok(number) => Self::Int(number),
+            Err(_) => Self::NotANumber,
+        }
+    }
+}
+
+impl fmt::Display for ConfigNumber {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Int(number) => write!(f, "{number}"),
+            Self::NotANumber => write!(f, "NaN"),
+        }
+    }
+}
 
 /// Parsed project configuration.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -100,7 +155,7 @@ pub struct BacklogConfig {
     /// Display date format.
     pub date_format: String,
     /// Preferred maximum column width.
-    pub max_column_width: Option<u32>,
+    pub max_column_width: Option<ConfigNumber>,
     /// Default editor command.
     pub default_editor: Option<String>,
     /// Whether the web UI opens a browser automatically.
@@ -108,7 +163,7 @@ pub struct BacklogConfig {
     /// Whether empty board columns are hidden.
     pub hide_empty_columns: Option<bool>,
     /// Default web UI port.
-    pub default_port: Option<u16>,
+    pub default_port: Option<ConfigNumber>,
     /// Browser hostname used by the local web UI.
     pub browser_hostname: Option<String>,
     /// Whether Git remote operations are enabled.
@@ -118,13 +173,13 @@ pub struct BacklogConfig {
     /// Whether the project works without Git integration.
     pub filesystem_only: Option<bool>,
     /// Number of digits used when zero-padding task IDs.
-    pub zero_padded_ids: Option<u32>,
+    pub zero_padded_ids: Option<ConfigNumber>,
     /// Whether Git hooks are bypassed on commits.
     pub bypass_git_hooks: Option<bool>,
     /// Whether active branches are checked for task state.
     pub check_active_branches: Option<bool>,
     /// Number of days a branch remains active.
-    pub active_branch_days: Option<u32>,
+    pub active_branch_days: Option<ConfigNumber>,
     /// Hook command run on status changes.
     pub on_status_change: Option<String>,
     /// Task ID prefix.
@@ -222,7 +277,7 @@ fn decode_scalar(raw: &str) -> String {
     trimmed.to_string()
 }
 
-fn parse_flow_list(body: &str) -> Vec<String> {
+fn parse_flow_list(body: &str) -> Result<Vec<String>, &'static str> {
     let mut items = Vec::new();
     let mut current = String::new();
     let mut quote: Option<char> = None;
@@ -258,32 +313,26 @@ fn parse_flow_list(body: &str) -> Vec<String> {
             _ => current.push(ch),
         }
     }
+    if quote.is_some() {
+        return Err("YAML Parse error: Unexpected EOF");
+    }
     let item = decode_scalar(&current);
     if !item.is_empty() || !current.trim().is_empty() {
         items.push(item);
     }
-    items
-}
-
-fn parse_int(raw: &str) -> Option<i64> {
-    let trimmed = raw.trim();
-    let mut end = 0;
-    let bytes = trimmed.as_bytes();
-    if end < bytes.len() && (bytes[end] == b'-' || bytes[end] == b'+') {
-        end += 1;
-    }
-    let digits_start = end;
-    while end < bytes.len() && bytes[end].is_ascii_digit() {
-        end += 1;
-    }
-    if end == digits_start {
-        return None;
-    }
-    trimmed[..end].parse::<i64>().ok()
+    Ok(items)
 }
 
 fn invalid_list(path: &Path, key: &str, detail: &str) -> ConfigError {
     ConfigError::InvalidList {
+        path: path.display().to_string(),
+        key: key.to_string(),
+        detail: detail.to_string(),
+    }
+}
+
+fn invalid_yaml(path: &Path, key: &str, detail: &str) -> ConfigError {
+    ConfigError::InvalidYaml {
         path: path.display().to_string(),
         key: key.to_string(),
         detail: detail.to_string(),
@@ -352,9 +401,17 @@ pub fn parse_config(content: &str, path: &Path) -> Result<ConfigDocument, Config
                 let mut closed = value_trimmed.ends_with(']');
                 let mut lookahead = index + 1;
                 while !closed && lookahead < lines.len() {
-                    let (segment, _) = split_inline_comment(lines[lookahead].trim());
-                    combined.push_str(segment.trim());
-                    if segment.trim().ends_with(']') {
+                    let next_line = lines[lookahead];
+                    let next_indent = next_line.len() - next_line.trim_start().len();
+                    let (segment, _) = split_inline_comment(next_line.trim());
+                    let segment_trimmed = segment.trim();
+                    let is_blank_or_comment = segment_trimmed.is_empty();
+                    if next_indent == 0 && !is_blank_or_comment && !segment_trimmed.starts_with(']')
+                    {
+                        break;
+                    }
+                    combined.push_str(segment_trimmed);
+                    if segment_trimmed.ends_with(']') {
                         closed = true;
                         index = lookahead;
                         break;
@@ -362,14 +419,23 @@ pub fn parse_config(content: &str, path: &Path) -> Result<ConfigDocument, Config
                     lookahead += 1;
                 }
                 if !closed {
-                    return Err(invalid_list(path, &key, "expected a list, got a scalar"));
+                    return Err(invalid_yaml(
+                        path,
+                        &key,
+                        "YAML Parse error: Unexpected token",
+                    ));
                 }
                 let open = combined.find('[').unwrap_or(0);
                 let close = combined.rfind(']').unwrap_or(combined.len());
                 if close <= open {
-                    return Err(invalid_list(path, &key, "expected a list, got a scalar"));
+                    return Err(invalid_yaml(
+                        path,
+                        &key,
+                        "YAML Parse error: Unexpected token",
+                    ));
                 }
-                parsed_list = parse_flow_list(&combined[open + 1..close]);
+                parsed_list = parse_flow_list(&combined[open + 1..close])
+                    .map_err(|detail| invalid_yaml(path, &key, detail))?;
             } else if !value_trimmed.is_empty() {
                 let detail = if value_trimmed.starts_with('{') {
                     "expected a list, got a mapping"
@@ -429,7 +495,7 @@ pub fn parse_config(content: &str, path: &Path) -> Result<ConfigDocument, Config
             "default_status" => config.default_status = Some(scalar.clone()),
             "date_format" => config.date_format = scalar.clone(),
             "max_column_width" => {
-                config.max_column_width = parse_int(&scalar).and_then(|v| u32::try_from(v).ok());
+                config.max_column_width = Some(ConfigNumber::parse_decimal_prefix(&scalar));
             }
             "default_editor" => config.default_editor = Some(scalar.clone()),
             "auto_open_browser" => {
@@ -439,7 +505,7 @@ pub fn parse_config(content: &str, path: &Path) -> Result<ConfigDocument, Config
                 config.hide_empty_columns = Some(scalar.eq_ignore_ascii_case("true"))
             }
             "default_port" => {
-                config.default_port = parse_int(&scalar).and_then(|v| u16::try_from(v).ok());
+                config.default_port = Some(ConfigNumber::parse_decimal_prefix(&scalar));
             }
             "remote_operations" => {
                 config.remote_operations = Some(scalar.eq_ignore_ascii_case("true"))
@@ -447,7 +513,7 @@ pub fn parse_config(content: &str, path: &Path) -> Result<ConfigDocument, Config
             "auto_commit" => config.auto_commit = Some(scalar.eq_ignore_ascii_case("true")),
             "filesystem_only" => config.filesystem_only = Some(scalar.eq_ignore_ascii_case("true")),
             "zero_padded_ids" => {
-                config.zero_padded_ids = parse_int(&scalar).and_then(|v| u32::try_from(v).ok());
+                config.zero_padded_ids = Some(ConfigNumber::parse_decimal_prefix(&scalar));
             }
             "bypass_git_hooks" => {
                 config.bypass_git_hooks = Some(scalar.eq_ignore_ascii_case("true"))
@@ -456,7 +522,7 @@ pub fn parse_config(content: &str, path: &Path) -> Result<ConfigDocument, Config
                 config.check_active_branches = Some(scalar.eq_ignore_ascii_case("true"))
             }
             "active_branch_days" => {
-                config.active_branch_days = parse_int(&scalar).and_then(|v| u32::try_from(v).ok());
+                config.active_branch_days = Some(ConfigNumber::parse_decimal_prefix(&scalar));
             }
             "onStatusChange" => config.on_status_change = Some(scalar.clone()),
             "task_prefix" => config.task_prefix = Some(scalar.clone()),
@@ -464,16 +530,12 @@ pub fn parse_config(content: &str, path: &Path) -> Result<ConfigDocument, Config
             _ => {}
         }
         if key == "browser_hostname" {
-            let hostname = scalar.trim().to_string();
-            if hostname.contains("://")
-                || hostname.contains('/')
-                || hostname.contains(':')
-                || hostname.chars().any(char::is_whitespace)
-            {
-                return Err(ConfigError::InvalidBrowserHostname {
-                    path: path.display().to_string(),
-                });
-            }
+            let hostname =
+                crate::browser_host::normalize_browser_hostname(&scalar).map_err(|()| {
+                    ConfigError::InvalidBrowserHostname {
+                        path: path.display().to_string(),
+                    }
+                })?;
             config.browser_hostname = Some(hostname);
         }
         index += 1;
@@ -509,14 +571,14 @@ impl BacklogConfig {
             },
             labels: self.labels,
             date_format: self.date_format,
-            max_column_width: self.max_column_width.or(Some(80)),
+            max_column_width: self.max_column_width.or(Some(ConfigNumber::Int(80))),
             auto_open_browser: self.auto_open_browser.or(Some(true)),
-            default_port: self.default_port.or(Some(6420)),
+            default_port: self.default_port.or(Some(ConfigNumber::Int(6420))),
             remote_operations: self.remote_operations.or(Some(true)),
             auto_commit: self.auto_commit.or(Some(false)),
             bypass_git_hooks: self.bypass_git_hooks.or(Some(false)),
             check_active_branches: self.check_active_branches.or(Some(true)),
-            active_branch_days: self.active_branch_days.or(Some(30)),
+            active_branch_days: self.active_branch_days.or(Some(ConfigNumber::Int(30))),
             ..self
         }
     }
@@ -527,6 +589,7 @@ enum SerValue {
     Single(String),
     Bool(bool),
     Int(i64),
+    Nan,
     List(Vec<String>),
 }
 
@@ -540,6 +603,7 @@ fn format_ser_value(value: &SerValue) -> String {
         SerValue::Single(text) => format!("'{}'", text.replace('\'', "''")),
         SerValue::Bool(flag) => flag.to_string(),
         SerValue::Int(number) => number.to_string(),
+        SerValue::Nan => ".nan".to_string(),
         SerValue::List(items) => {
             let rendered: Vec<String> = items.iter().map(|item| double_quoted(item)).collect();
             format!("[{}]", rendered.join(", "))
@@ -622,10 +686,10 @@ fn owned_entries(
         ),
         (
             "max_column_width",
-            config
-                .max_column_width
-                .filter(|width| *width > 0)
-                .map(|width| SerValue::Int(i64::from(width))),
+            match config.max_column_width {
+                Some(ConfigNumber::Int(width)) if width != 0 => Some(SerValue::Int(width)),
+                _ => None,
+            },
         ),
         (
             "default_editor",
@@ -641,10 +705,10 @@ fn owned_entries(
         ),
         (
             "default_port",
-            config
-                .default_port
-                .filter(|port| *port > 0)
-                .map(|port| SerValue::Int(i64::from(port))),
+            match config.default_port {
+                Some(ConfigNumber::Int(port)) if port != 0 => Some(SerValue::Int(port)),
+                _ => None,
+            },
         ),
         (
             "browser_hostname",
@@ -661,9 +725,10 @@ fn owned_entries(
         ),
         (
             "zero_padded_ids",
-            config
-                .zero_padded_ids
-                .map(|digits| SerValue::Int(i64::from(digits))),
+            config.zero_padded_ids.map(|digits| match digits {
+                ConfigNumber::Int(value) => SerValue::Int(value),
+                ConfigNumber::NotANumber => SerValue::Nan,
+            }),
         ),
         (
             "bypass_git_hooks",
@@ -675,9 +740,10 @@ fn owned_entries(
         ),
         (
             "active_branch_days",
-            config
-                .active_branch_days
-                .map(|days| SerValue::Int(i64::from(days))),
+            config.active_branch_days.map(|days| match days {
+                ConfigNumber::Int(value) => SerValue::Int(value),
+                ConfigNumber::NotANumber => SerValue::Nan,
+            }),
         ),
         (
             "onStatusChange",
@@ -805,7 +871,31 @@ pub fn serialize_config(
             Some(value) => {
                 if let Some(&position) = positions.last() {
                     let existing = lines[position].clone();
+                    let raw_value = existing
+                        .find(':')
+                        .map(|colon| existing[colon + 1..].trim_start().to_string())
+                        .unwrap_or_default();
+                    let flow_open =
+                        raw_value.starts_with('[') && !raw_value.trim_end().ends_with(']');
                     lines[position] = serialize_line(key, &value, Some(&existing));
+                    let cursor = position + 1;
+                    if flow_open {
+                        while cursor < lines.len() {
+                            let removed = lines.remove(cursor);
+                            if removed.trim_end().ends_with(']') {
+                                break;
+                            }
+                        }
+                    } else {
+                        while cursor < lines.len() {
+                            let candidate = &lines[cursor];
+                            if candidate.starts_with(' ') || candidate.starts_with('\t') {
+                                lines.remove(cursor);
+                            } else {
+                                break;
+                            }
+                        }
+                    }
                 } else {
                     lines.push(format!("{key}: {}", format_ser_value(&value)));
                 }
@@ -965,9 +1055,108 @@ mod tests {
         .expect("parse");
         assert!(parsed.config.requires_schema_migration());
         let migrated = parsed.config.migrate();
-        assert_eq!(migrated.max_column_width, Some(80));
-        assert_eq!(migrated.default_port, Some(6420));
+        assert_eq!(migrated.max_column_width, Some(ConfigNumber::Int(80)));
+        assert_eq!(migrated.default_port, Some(ConfigNumber::Int(6420)));
         assert_eq!(migrated.remote_operations, Some(true));
         assert_eq!(migrated.auto_commit, Some(false));
+    }
+
+    #[test]
+    fn validates_browser_hostname_like_oracle() {
+        for (value, expected) in [
+            ("::1", "::1"),
+            ("[::1]", "::1"),
+            ("localhost", "localhost"),
+            ("LOCALHOST", "localhost"),
+            ("127.0.0.1 ", "127.0.0.1"),
+            ("fe80::1", "fe80::1"),
+            ("a.b.", "a.b."),
+        ] {
+            let doc = parse_config(
+                &format!("project_name: \"P\"\nbrowser_hostname: \"{value}\"\n"),
+                Path::new("/x/config.yml"),
+            )
+            .unwrap_or_else(|error| panic!("{value}: {error}"));
+            assert_eq!(
+                doc.config.browser_hostname.as_deref(),
+                Some(expected),
+                "{value}"
+            );
+        }
+        for value in [
+            "",
+            " ",
+            "-5",
+            "[]",
+            "{}",
+            "999.999.999.999",
+            "a_b",
+            "my_host",
+            "a..b",
+            "256.1.1.1",
+            "1.2.3.4.5",
+        ] {
+            let error = parse_config(
+                &format!("project_name: \"P\"\nbrowser_hostname: \"{value}\"\n"),
+                Path::new("/x/config.yml"),
+            )
+            .expect_err(value);
+            assert_eq!(
+                error.to_string(),
+                "Backlog could not start because /x/config.yml has an invalid value for \"browser_hostname\": Invalid browser hostname: use a hostname or IP address without a protocol, port, or path.. Use a quoted hostname or IP address without a protocol, port, or path.",
+                "{value}"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_unclosed_flow_list_and_accepts_multiline_flow() {
+        let error = parse_config(
+            "labels: [unclosed\nstatuses: [\"To Do\", \"Done\"]\n",
+            Path::new("/x/config.yml"),
+        )
+        .expect_err("unclosed");
+        assert_eq!(
+            error.to_string(),
+            "Backlog could not start because /x/config.yml has an invalid value for \"labels\": YAML Parse error: Unexpected token. Edit that key so its value is valid YAML, then run the command again."
+        );
+        let multiline = parse_config(
+            "labels: [\n  \"one\",\n  \"two\"\n]\nstatuses: [\"To Do\", \"Done\"]\n",
+            Path::new("/x/config.yml"),
+        )
+        .expect("multiline");
+        assert_eq!(multiline.config.labels, vec!["one", "two"]);
+        let error = parse_config("labels: [\"one]\n", Path::new("/x/config.yml"))
+            .expect_err("unterminated quote");
+        assert!(error
+            .to_string()
+            .contains("YAML Parse error: Unexpected EOF."));
+    }
+
+    #[test]
+    fn preserves_oracle_numeric_parsing_and_serialization() {
+        let doc = parse_config(
+            "project_name: \"P\"\nmax_column_width: -5\ndefault_port: abc\nzero_padded_ids: abc\nactive_branch_days: -5\nauto_open_browser: true\nremote_operations: false\nauto_commit: false\n",
+            Path::new("/x/config.yml"),
+        )
+        .expect("parse");
+        assert_eq!(doc.config.max_column_width, Some(ConfigNumber::Int(-5)));
+        assert_eq!(doc.config.default_port, Some(ConfigNumber::NotANumber));
+        assert_eq!(doc.config.zero_padded_ids, Some(ConfigNumber::NotANumber));
+        assert_eq!(doc.config.active_branch_days, Some(ConfigNumber::Int(-5)));
+        assert!(!doc.config.requires_schema_migration());
+        let written = serialize_config(&doc.config, None, false);
+        assert!(written.contains("max_column_width: -5\n"));
+        assert!(!written.contains("default_port:"));
+        assert!(written.contains("zero_padded_ids: .nan\n"));
+        assert!(written.contains("active_branch_days: -5\n"));
+        let zero = parse_config(
+            "max_column_width: 0\ndefault_port: 0\n",
+            Path::new("/x/config.yml"),
+        )
+        .expect("zero");
+        let written = serialize_config(&zero.config, None, false);
+        assert!(!written.contains("max_column_width:"));
+        assert!(!written.contains("default_port:"));
     }
 }
