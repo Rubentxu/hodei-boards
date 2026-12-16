@@ -1,8 +1,8 @@
 {
   "schema": "hodei-boards/par03-roundtrip@1",
-  "generated_at": "2026-12-16T23:26:06Z",
+  "generated_at": "2026-12-16T23:29:58Z",
   "workspace": {
-    "head": "bd4ec6c6a5cd7fc5a0a8b04f9f242a4b3b54e73b",
+    "head": "723387dce2332d83bc2df86d38d858d84198a6fe",
     "dirty": false
   },
   "oracle": {
@@ -13,8 +13,8 @@
   },
   "candidate": {
     "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/hodei-boards",
-    "sha256": "4966db7039efc86ac949bb30a341704e79f96aaa0fb668b4efa5b8455e777c5e",
-    "version": "hodei-boards 0.1.0 (revision bd4ec6c6a5cd, profile debug)"
+    "sha256": "b129793ee655e5fec41438d4c42f87ff7d00005cf13d999a391464acd852342f",
+    "version": "hodei-boards 0.1.0 (revision 723387dce233, profile debug)"
   },
   "bridge_cases": "compat/pilot/par03-bridge-cases.json",
   "cases": {
@@ -57,7 +57,7 @@
             }
           },
           "views_equal": true,
-          "file_sha256": "36d213e66e056fba718d12b98d99a86bfc4ae48754f06bfc0b75053e8977cc10"
+          "file_sha256": "f3ba5bea4055d7feb180fd052662d81a3c8bf285c7bbc5075d70d1fb4560e13e"
         },
         "candidate": {
           "edit": {
@@ -96,7 +96,7 @@
             }
           },
           "views_equal": true,
-          "file_sha256": "36d213e66e056fba718d12b98d99a86bfc4ae48754f06bfc0b75053e8977cc10"
+          "file_sha256": "f3ba5bea4055d7feb180fd052662d81a3c8bf285c7bbc5075d70d1fb4560e13e"
         }
       },
       "files_equal_after_timestamp_normalization": true
@@ -190,7 +190,7 @@
             "stdout": "Updated task TASK-1\n",
             "stderr": ""
           },
-          "raw_sha256": "76c12bf0f3735dc0527a49373925578432513a9c0735c3f4848746d1e97d56fb",
+          "raw_sha256": "a56d132f36f17a21b507e2d310657a40c5864cbdb76988e33b239c582fb1808a",
           "fixture_lf_facts": {
             "crlf_lines": 14,
             "lone_lf": 0
@@ -238,7 +238,7 @@
             "stdout": "Updated task TASK-1\n",
             "stderr": ""
           },
-          "raw_sha256": "f5f4370e8d51981fd4bf07cd73c8cdd57ea048cf2f760970f2d6d86404d0d9b3",
+          "raw_sha256": "91fcf180c615c0dc0920f184a7db8e185fe488ce6bc4d6a9b4ac14f67f1e4e7c",
           "fixture_lf_facts": {
             "crlf_lines": 14,
             "lone_lf": 0
@@ -771,7 +771,7 @@
     {
       "id": "anchor-merge-read-resolution",
       "reason": "La lectura de anchors/merge keys que sobrescriben campos propios diverge del parser original (que resuelve el valor). Las escrituras se rechazan fail-closed antes de tocar el fichero o crear el lock de tarea cuando la referencia preservada se romperia, cuando un campo propio usa ancla/alias/merge o cuando un merge (incluso transitivo, en secuencia de bloque al mismo nivel o en flujo multilinea) aporta una clave propia siempre serializada sin campo explicito; las claves entre comillas se decodifican con sus escapes YAML, las claves con propiedades YAML se normalizan y las claves explicitas, alias o complejas ambiguas se rechazan de forma conservadora antes de adquirir el lock. La metadata con anclas/aliases externos que no interfiere se conserva y se lee igual.",
-      "covered_by": "compat/scenarios/par03-anchor-merge-rejection.json; crates/hodei-boards/tests/task_mutations.rs::owned_field_anchor_and_alias_are_rejected_fail_closed; crates/hodei-boards/tests/task_mutations.rs::transitive_merge_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::block_sequence_merge_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::multiline_flow_sequence_merge_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::multiline_flow_mapping_anchor_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::quoted_flow_key_escape_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::quoted_block_key_escape_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::explicit_yaml_key_supplying_owned_key_is_rejected_before_lock; crates/hodei-boards/tests/task_mutations.rs::tagged_flow_key_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::anchored_block_key_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::alias_mapping_key_is_rejected_before_lock"
+      "covered_by": "compat/scenarios/par03-anchor-merge-rejection.json; crates/hodei-boards/tests/task_mutations.rs::owned_field_anchor_and_alias_are_rejected_fail_closed; crates/hodei-boards/tests/task_mutations.rs::transitive_merge_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::block_sequence_merge_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::multiline_flow_sequence_merge_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::multiline_flow_mapping_anchor_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::quoted_flow_key_escape_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::quoted_block_key_escape_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::explicit_yaml_key_supplying_owned_key_is_rejected_before_lock; crates/hodei-boards/tests/task_mutations.rs::tagged_flow_key_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::anchored_block_key_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::alias_mapping_key_is_rejected_before_lock; crates/hodei-boards/tests/task_mutations.rs::tagged_merge_key_supplying_owned_key_is_rejected"
     },
     {
       "id": "lock-heartbeat-node-specific",
@@ -786,7 +786,7 @@
     {
       "id": "yaml-owned-field-fail-closed",
       "reason": "El parser original normaliza anclas/alias en campos propios o resuelve merge keys; el candidato rechaza fail-closed antes de adquirir el lock cuando un campo propio usa ancla/alias/merge o un merge (incluso transitivo, en secuencia de bloque al mismo nivel o en flujo multilinea) aporta una clave propia siempre serializada sin campo explicito, para no reescribir el valor con otro contenido; las claves entre comillas se decodifican con sus escapes YAML, las claves con propiedades YAML se normalizan y las claves explicitas, alias o complejas ambiguas se rechazan de forma conservadora antes de adquirir el lock. La metadata desconocida con anclas externas que no interfiere se conserva.",
-      "covered_by": "crates/hodei-boards/tests/task_mutations.rs::owned_field_anchor_and_alias_are_rejected_fail_closed; crates/hodei-boards/tests/task_mutations.rs::merge_supplying_always_serialized_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::transitive_merge_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::block_sequence_merge_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::multiline_flow_sequence_merge_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::multiline_flow_mapping_anchor_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::quoted_flow_key_escape_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::quoted_block_key_escape_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::explicit_yaml_key_supplying_owned_key_is_rejected_before_lock; crates/hodei-boards/tests/task_mutations.rs::tagged_flow_key_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::anchored_block_key_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::alias_mapping_key_is_rejected_before_lock"
+      "covered_by": "crates/hodei-boards/tests/task_mutations.rs::owned_field_anchor_and_alias_are_rejected_fail_closed; crates/hodei-boards/tests/task_mutations.rs::merge_supplying_always_serialized_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::transitive_merge_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::block_sequence_merge_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::multiline_flow_sequence_merge_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::multiline_flow_mapping_anchor_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::quoted_flow_key_escape_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::quoted_block_key_escape_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::explicit_yaml_key_supplying_owned_key_is_rejected_before_lock; crates/hodei-boards/tests/task_mutations.rs::tagged_flow_key_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::anchored_block_key_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::alias_mapping_key_is_rejected_before_lock; crates/hodei-boards/tests/task_mutations.rs::tagged_merge_key_supplying_owned_key_is_rejected"
     }
   ],
   "outcome": "PASS",
