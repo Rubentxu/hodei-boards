@@ -1039,3 +1039,65 @@ fn title_rename_collision_with_existing_path_leaves_both_untouched() {
     );
     let _ = fs::remove_dir_all(project);
 }
+
+#[test]
+fn block_sequence_anchor_supplying_owned_key_is_rejected() {
+    let project = unique_project("merge-seq-anchor");
+    let content = TASK_BASE.replace("title: Original\n", "").replace(
+        "dependencies: []",
+        "dependencies: []\ndefaults: &defaults\n  - title: MergeTitle\n<<: *defaults",
+    );
+    let path = write_task(&project, "task-1 - Original.md", &content);
+    let before = fs::read(&path).expect("read sequence anchor task");
+    let files = collect_files(&project);
+    let output = run(&project, &["task", "edit", "1", "--status", "In Progress"]);
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "stdout: {} stderr: {}",
+        stdout(&output),
+        stderr(&output)
+    );
+    let error = stderr(&output);
+    assert!(
+        error.contains("Cannot save TASK-1: a preserved YAML merge supplies \"title\""),
+        "{error}"
+    );
+    assert!(error.contains("No changes were applied."), "{error}");
+    assert_eq!(fs::read(&path).expect("unchanged"), before);
+    assert_eq!(collect_files(&project), files);
+    assert!(!project.join("backlog/.locks").exists());
+    let _ = fs::remove_dir_all(project);
+}
+
+#[test]
+fn flow_sequence_alias_anchor_supplying_owned_key_is_rejected() {
+    let project = unique_project("merge-flow-seq-anchor");
+    let content = TASK_BASE
+        .replace("title: Original\n", "")
+        .replace(
+            "dependencies: []",
+            "dependencies: []\nbase: &base {title: MergeTitle}\ndefaults: &defaults [*base]\n<<: *defaults",
+        );
+    let path = write_task(&project, "task-1 - Original.md", &content);
+    let before = fs::read(&path).expect("read flow sequence anchor task");
+    let files = collect_files(&project);
+    let output = run(&project, &["task", "edit", "1", "--status", "In Progress"]);
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "stdout: {} stderr: {}",
+        stdout(&output),
+        stderr(&output)
+    );
+    let error = stderr(&output);
+    assert!(
+        error.contains("Cannot save TASK-1: a preserved YAML merge supplies \"title\""),
+        "{error}"
+    );
+    assert!(error.contains("No changes were applied."), "{error}");
+    assert_eq!(fs::read(&path).expect("unchanged"), before);
+    assert_eq!(collect_files(&project), files);
+    assert!(!project.join("backlog/.locks").exists());
+    let _ = fs::remove_dir_all(project);
+}

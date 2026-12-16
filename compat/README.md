@@ -144,8 +144,8 @@ El inventario versionado está en `compat/parity/`:
   residuo conocido `backlog/.locks` vacío, sin presentarlo como PASS del
   candidato. El rechazo cubre anclas/aliases en campos propios, merges
   transitivos, secuencias de bloque (indentadas o al mismo nivel), secuencias de
-  flujo multilínea y mapas de flujo multilínea anclados que aportarían una clave
-  propia siempre serializada sin campo explícito.
+  flujo multilínea, mapas de flujo multilínea y anclas de secuencia o alias que
+  aportarían una clave propia siempre serializada sin campo explícito.
 - **Extensión Hodei no comparable en CLI original.** `--expected-revision`
   compara SHA-256 de los bytes releídos bajo lock; el CLI original no expone
   la opción. Se verifica por proceso en

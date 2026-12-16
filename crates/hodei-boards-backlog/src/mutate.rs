@@ -1549,6 +1549,25 @@ fn collect_yaml_refs(text: &str) -> YamlRefs {
                     let body = multiline_flow_mapping_body(rest, flow_start, &lines, line_index);
                     record_flow_mapping_pairs(&body, &mut refs, &name);
                 } else {
+                    let mut flow_depth = flow_collection_delta(rest);
+                    let mut rest_aliases = aliases_in_merge_value(rest);
+                    let mut rest_cursor = line_index + 1;
+                    while flow_depth > 0 && rest_cursor < lines.len() {
+                        let cleaned = strip_yaml_comment(lines[rest_cursor].trim_end_matches('\r'));
+                        for target in aliases_in_merge_value(cleaned) {
+                            if !rest_aliases.contains(&target) {
+                                rest_aliases.push(target);
+                            }
+                        }
+                        flow_depth += flow_collection_delta(cleaned);
+                        rest_cursor += 1;
+                    }
+                    for target in rest_aliases {
+                        refs.anchor_merge_aliases
+                            .entry(name.clone())
+                            .or_default()
+                            .push(target);
+                    }
                     for (following_index, following) in
                         lines.iter().enumerate().skip(line_index + 1)
                     {
@@ -1561,16 +1580,37 @@ fn collect_yaml_refs(text: &str) -> YamlRefs {
                             break;
                         }
                         let content = candidate.trim_start();
-                        if content.starts_with("- ") {
-                            continue;
-                        }
-                        if content.starts_with('{') {
-                            let body =
-                                multiline_flow_mapping_body(content, 0, &lines, following_index);
+                        let effective = content
+                            .strip_prefix('-')
+                            .map(str::trim_start)
+                            .unwrap_or(content);
+                        if effective.starts_with('{') {
+                            let flow_start = content.find('{').unwrap_or(0);
+                            let body = multiline_flow_mapping_body(
+                                content,
+                                flow_start,
+                                &lines,
+                                following_index,
+                            );
                             record_flow_mapping_pairs(&body, &mut refs, &name);
                             continue;
                         }
-                        if let Some((key, value)) = content.split_once(':') {
+                        if let Some(alias_text) = effective.strip_prefix('*') {
+                            let target: String = alias_text
+                                .chars()
+                                .take_while(|ch| {
+                                    ch.is_ascii_alphanumeric() || *ch == '_' || *ch == '-'
+                                })
+                                .collect();
+                            if !target.is_empty() {
+                                refs.anchor_merge_aliases
+                                    .entry(name.clone())
+                                    .or_default()
+                                    .push(target);
+                            }
+                            continue;
+                        }
+                        if let Some((key, value)) = effective.split_once(':') {
                             let key = decode_yaml_key(key.trim());
                             if key == "<<" {
                                 let targets = merge_aliases_in_lines(
