@@ -145,9 +145,11 @@ El inventario versionado está en `compat/parity/`:
   candidato. El rechazo cubre anclas/aliases en campos propios, merges
   transitivos, secuencias de bloque (indentadas o al mismo nivel), secuencias de
   flujo multilínea, mapas de flujo multilínea, anclas de secuencia o alias y
-  claves entre comillas con escapes que aportarían una clave propia siempre
-  serializada sin campo explícito; las cabeceras con claves explícitas (`?` /
-  `:`) se rechazan de forma conservadora antes de adquirir el lock.
+  claves entre comillas con escapes o con propiedades YAML (`!!str title`,
+  `&key title`) que aportarían una clave propia siempre serializada sin campo
+  explícito; las cabeceras con claves explícitas (`?` / `:`) o claves alias o
+  complejas ambiguas se rechazan de forma conservadora antes de adquirir el
+  lock.
 - **Extensión Hodei no comparable en CLI original.** `--expected-revision`
   compara SHA-256 de los bytes releídos bajo lock; el CLI original no expone
   la opción. Se verifica por proceso en

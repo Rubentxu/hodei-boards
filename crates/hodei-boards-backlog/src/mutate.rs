@@ -1028,8 +1028,36 @@ fn split_document(content: &str) -> Option<DocumentSplit<'_>> {
     None
 }
 
+fn strip_yaml_key_properties(mut raw: &str) -> &str {
+    loop {
+        raw = raw.trim_start();
+        if let Some(rest) = raw.strip_prefix('&') {
+            let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+            if end == 0 {
+                break;
+            }
+            raw = &rest[end..];
+            continue;
+        }
+        if let Some(rest) = raw.strip_prefix("!<") {
+            if let Some(end) = rest.find('>') {
+                raw = &rest[end + 1..];
+                continue;
+            }
+            break;
+        }
+        if let Some(rest) = raw.strip_prefix('!') {
+            let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+            raw = &rest[end..];
+            continue;
+        }
+        break;
+    }
+    raw.trim()
+}
+
 fn decode_yaml_key(raw: &str) -> String {
-    let trimmed = raw.trim();
+    let trimmed = strip_yaml_key_properties(raw.trim());
     if trimmed.len() >= 2 {
         let bytes = trimmed.as_bytes();
         if bytes[0] == b'\'' && bytes[trimmed.len() - 1] == b'\'' {
@@ -1226,6 +1254,12 @@ struct YamlRefs {
     top_level_merge_aliases: Vec<String>,
     anchor_mapping_keys: BTreeMap<String, BTreeSet<String>>,
     anchor_merge_aliases: BTreeMap<String, Vec<String>>,
+    ambiguous_keys: bool,
+}
+
+fn key_is_ambiguous(raw_key: &str) -> bool {
+    let stripped = strip_yaml_key_properties(raw_key.trim());
+    stripped.starts_with('*') || stripped.starts_with('[') || stripped.starts_with('{')
 }
 
 fn aliases_in_merge_value(value: &str) -> Vec<String> {
@@ -1532,6 +1566,9 @@ fn record_flow_mapping_pairs(body: &str, refs: &mut YamlRefs, anchor: &str) {
                 .strip_prefix('?')
                 .map(str::trim_start)
                 .unwrap_or(raw_key);
+            if key_is_ambiguous(raw_key) {
+                refs.ambiguous_keys = true;
+            }
             let key = decode_yaml_key(raw_key);
             if key == "<<" {
                 let targets = aliases_in_merge_value(value);
@@ -1604,6 +1641,13 @@ fn collect_yaml_refs(text: &str) -> YamlRefs {
     for (line_index, raw_line) in lines.iter().enumerate() {
         let line = raw_line.trim_end_matches('\r');
         let trimmed = line.trim();
+        if !line.starts_with(' ') && !line.starts_with('\t') {
+            if let Some((key, _)) = line.split_once(':') {
+                if key_is_ambiguous(key) {
+                    refs.ambiguous_keys = true;
+                }
+            }
+        }
         if trimmed.starts_with("<<:") && !line.starts_with(' ') && !line.starts_with('\t') {
             let rest = trimmed.trim_start_matches("<<:").trim();
             let value = rest.split('#').next().unwrap_or("").trim();
@@ -1672,22 +1716,27 @@ fn collect_yaml_refs(text: &str) -> YamlRefs {
                             record_flow_mapping_pairs(&body, &mut refs, &name);
                             continue;
                         }
-                        if let Some(alias_text) = effective.strip_prefix('*') {
-                            let target: String = alias_text
-                                .chars()
-                                .take_while(|ch| {
-                                    ch.is_ascii_alphanumeric() || *ch == '_' || *ch == '-'
-                                })
-                                .collect();
-                            if !target.is_empty() {
-                                refs.anchor_merge_aliases
-                                    .entry(name.clone())
-                                    .or_default()
-                                    .push(target);
+                        if !effective.contains(':') {
+                            if let Some(alias_text) = effective.strip_prefix('*') {
+                                let target: String = alias_text
+                                    .chars()
+                                    .take_while(|ch| {
+                                        ch.is_ascii_alphanumeric() || *ch == '_' || *ch == '-'
+                                    })
+                                    .collect();
+                                if !target.is_empty() {
+                                    refs.anchor_merge_aliases
+                                        .entry(name.clone())
+                                        .or_default()
+                                        .push(target);
+                                }
+                                continue;
                             }
-                            continue;
                         }
                         if let Some((key, value)) = effective.split_once(':') {
+                            if key_is_ambiguous(key) {
+                                refs.ambiguous_keys = true;
+                            }
                             let key = decode_yaml_key(key.trim());
                             if key == "<<" {
                                 let targets = merge_aliases_in_lines(
@@ -1772,12 +1821,24 @@ fn validate_owned_yaml_fields(task_id: &str, header: &str) -> Result<(), Mutatio
     Ok(())
 }
 
+fn ambiguous_yaml_key_error(task_id: &str) -> MutationError {
+    MutationError::FrontmatterReference {
+        id: task_id.to_string(),
+        message: format!(
+            "Cannot save {task_id}: preserved frontmatter uses an ambiguous YAML mapping key that cannot be preserved safely. Rewrite it with a plain key, then try again."
+        ),
+    }
+}
+
 fn validate_merged_owned_fields(
     task_id: &str,
     header: &str,
     unknown: &str,
 ) -> Result<(), MutationError> {
     let preserved = collect_yaml_refs(unknown);
+    if preserved.ambiguous_keys {
+        return Err(ambiguous_yaml_key_error(task_id));
+    }
     let explicit: BTreeSet<String> = header
         .split_inclusive('\n')
         .filter_map(top_level_key_of)
@@ -1806,6 +1867,9 @@ fn validate_preserved_yaml(
     changed_keys: &[String],
 ) -> Result<(), MutationError> {
     let preserved = collect_yaml_refs(unknown);
+    if preserved.ambiguous_keys {
+        return Err(ambiguous_yaml_key_error(task_id));
+    }
     for alias in &preserved.aliases {
         if !preserved.anchors.contains(alias) {
             return Err(MutationError::FrontmatterReference {

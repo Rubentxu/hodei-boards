@@ -1163,6 +1163,100 @@ fn explicit_yaml_key_supplying_owned_key_is_rejected_before_lock() {
 }
 
 #[test]
+fn tagged_flow_key_supplying_owned_key_is_rejected() {
+    let project = unique_project("merge-tagged-key");
+    let content = TASK_BASE.replace("title: Original\n", "").replace(
+        "dependencies: []",
+        "dependencies: []\nbase: &base { !!str title: MergeTitle }\n<<: *base",
+    );
+    let path = write_task(&project, "task-1 - Original.md", &content);
+    let before = fs::read(&path).expect("read tagged key task");
+    let files = collect_files(&project);
+    let output = run(&project, &["task", "edit", "1", "--status", "In Progress"]);
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "stdout: {} stderr: {}",
+        stdout(&output),
+        stderr(&output)
+    );
+    let error = stderr(&output);
+    assert!(
+        error.contains("Cannot save TASK-1: a preserved YAML merge supplies \"title\""),
+        "{error}"
+    );
+    assert!(error.contains("No changes were applied."), "{error}");
+    assert_eq!(fs::read(&path).expect("unchanged"), before);
+    assert_eq!(collect_files(&project), files);
+    assert!(!project.join("backlog/.locks").exists());
+    let _ = fs::remove_dir_all(project);
+}
+
+#[test]
+fn anchored_block_key_supplying_owned_key_is_rejected() {
+    let project = unique_project("merge-anchored-key");
+    let content = TASK_BASE.replace("title: Original\n", "").replace(
+        "dependencies: []",
+        "dependencies: []\nbase: &base\n  &key title: MergeTitle\n<<: *base",
+    );
+    let path = write_task(&project, "task-1 - Original.md", &content);
+    let before = fs::read(&path).expect("read anchored key task");
+    let files = collect_files(&project);
+    let output = run(&project, &["task", "edit", "1", "--status", "In Progress"]);
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "stdout: {} stderr: {}",
+        stdout(&output),
+        stderr(&output)
+    );
+    let error = stderr(&output);
+    assert!(
+        error.contains("Cannot save TASK-1: a preserved YAML merge supplies \"title\""),
+        "{error}"
+    );
+    assert!(error.contains("No changes were applied."), "{error}");
+    assert_eq!(fs::read(&path).expect("unchanged"), before);
+    assert_eq!(collect_files(&project), files);
+    assert!(!project.join("backlog/.locks").exists());
+    let _ = fs::remove_dir_all(project);
+}
+
+#[test]
+fn alias_mapping_key_is_rejected_before_lock() {
+    let project = unique_project("merge-alias-key");
+    let content = TASK_BASE
+        .replace("title: Original\n", "")
+        .replace(
+            "dependencies: []",
+            "dependencies: []\nkey_name: &keyname title\nbase: &base\n  *keyname: MergeTitle\n<<: *base",
+        );
+    let path = write_task(&project, "task-1 - Original.md", &content);
+    let before = fs::read(&path).expect("read alias key task");
+    let files = collect_files(&project);
+    let output = run(&project, &["task", "edit", "1", "--status", "In Progress"]);
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "stdout: {} stderr: {}",
+        stdout(&output),
+        stderr(&output)
+    );
+    let error = stderr(&output);
+    assert!(
+        error.contains(
+            "Cannot save TASK-1: preserved frontmatter uses an ambiguous YAML mapping key that cannot be preserved safely."
+        ),
+        "{error}"
+    );
+    assert!(error.contains("No changes were applied."), "{error}");
+    assert_eq!(fs::read(&path).expect("unchanged"), before);
+    assert_eq!(collect_files(&project), files);
+    assert!(!project.join("backlog/.locks").exists());
+    let _ = fs::remove_dir_all(project);
+}
+
+#[test]
 fn flow_sequence_alias_anchor_supplying_owned_key_is_rejected() {
     let project = unique_project("merge-flow-seq-anchor");
     let content = TASK_BASE
