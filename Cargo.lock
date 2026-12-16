@@ -549,6 +549,8 @@ dependencies = [
  "hodei-authz",
  "hodei-authz-axum",
  "hodei-boards-core",
+ "hodei-boards-store",
+ "hodei-hrn",
  "tokio",
  "tower",
 ]
@@ -567,6 +569,10 @@ dependencies = [
 [[package]]
 name = "hodei-boards-store"
 version = "0.1.0"
+dependencies = [
+ "hodei-boards-core",
+ "hodei-hrn",
+]
 
 [[package]]
 name = "hodei-derive"

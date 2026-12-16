@@ -6,3 +6,5 @@
 //! implemented yet and none may be claimed from its mere presence.
 
 #![forbid(unsafe_code)]
+
+pub mod registry;

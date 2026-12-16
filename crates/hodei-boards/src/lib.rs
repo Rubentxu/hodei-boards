@@ -8,3 +8,6 @@
 
 pub mod authz;
 pub mod build_info;
+pub mod audit;
+pub mod interfaces;
+pub mod registry;
