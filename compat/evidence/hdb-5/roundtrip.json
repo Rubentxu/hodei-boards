@@ -1,8 +1,8 @@
 {
   "schema": "hodei-boards/par03-roundtrip@1",
-  "generated_at": "2026-12-16T22:55:29Z",
+  "generated_at": "2026-12-16T23:03:22Z",
   "workspace": {
-    "head": "a51cd028003b0988629bb0e3142144b9805aed86",
+    "head": "4a7c20d21bd603968ba392d9e1b620a504956d74",
     "dirty": false
   },
   "oracle": {
@@ -12,9 +12,9 @@
     "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
   },
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
-    "sha256": "453033a362b71dc063c89e4e710bff33e70c97d6071ef6fd487d870e00daaceb",
-    "version": "hodei-boards 0.1.0 (revision a51cd028003b, profile debug)"
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/hodei-boards",
+    "sha256": "be594dc96cc095505771e6664bad7d5354d1bab825c1ec1300071fec76404d53",
+    "version": "hodei-boards 0.1.0 (revision 4a7c20d21bd6, profile debug)"
   },
   "bridge_cases": "compat/pilot/par03-bridge-cases.json",
   "cases": {
@@ -57,7 +57,7 @@
             }
           },
           "views_equal": true,
-          "file_sha256": "95f6a417731be62f600977712f0656d970bec280bdadb7c4e8971f67387f7de3"
+          "file_sha256": "ed0aa3c47b5e1a3b871d7ad2d159a76d07dc2e205b6c501facae69036fcfd8fa"
         },
         "candidate": {
           "edit": {
@@ -96,7 +96,7 @@
             }
           },
           "views_equal": true,
-          "file_sha256": "4c0d1e501a9a502c7990904f7f5275af320c6702eaa4c16d6bac3ee16b02e962"
+          "file_sha256": "ed0aa3c47b5e1a3b871d7ad2d159a76d07dc2e205b6c501facae69036fcfd8fa"
         }
       },
       "files_equal_after_timestamp_normalization": true
@@ -190,7 +190,7 @@
             "stdout": "Updated task TASK-1\n",
             "stderr": ""
           },
-          "raw_sha256": "ea87fcd4e5a40b0a3f16ee181caddd8527f5337ab68a08001cb2e983d9070d2d",
+          "raw_sha256": "b0ecbf5e4ecd3a233229268ec667e19af9530849155b9f6b5e9e73b136c5d943",
           "fixture_lf_facts": {
             "crlf_lines": 14,
             "lone_lf": 0
@@ -238,7 +238,7 @@
             "stdout": "Updated task TASK-1\n",
             "stderr": ""
           },
-          "raw_sha256": "917ebc2a2c2b0d335631061c2d93aeff8dcca6437d5f989e5d409a896f4cc081",
+          "raw_sha256": "9c271e81338506cd8b6fc2749aac23df5b48e7526c92340600fedecd6b6c4489",
           "fixture_lf_facts": {
             "crlf_lines": 14,
             "lone_lf": 0

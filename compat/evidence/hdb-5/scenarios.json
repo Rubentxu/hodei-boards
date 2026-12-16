@@ -1,14 +1,14 @@
 {
   "schema": "hodei-boards/hdb-5-scenarios@1",
-  "generated_at": "2026-12-16T22:55:59Z",
+  "generated_at": "2026-12-16T23:03:54Z",
   "workspace": {
-    "head": "a51cd028003b0988629bb0e3142144b9805aed86",
+    "head": "4a7c20d21bd603968ba392d9e1b620a504956d74",
     "dirty": false
   },
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
-    "sha256": "453033a362b71dc063c89e4e710bff33e70c97d6071ef6fd487d870e00daaceb",
-    "version": "hodei-boards 0.1.0 (revision a51cd028003b, profile debug)"
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/hodei-boards",
+    "sha256": "be594dc96cc095505771e6664bad7d5354d1bab825c1ec1300071fec76404d53",
+    "version": "hodei-boards 0.1.0 (revision 4a7c20d21bd6, profile debug)"
   },
   "all_ok": true,
   "expected_failure_note": "par03-raw-observer-divergence falla de forma intencional solo en raw_files: el comparador de texto ordinario (files) iguala ambos resultados (AC8).",
@@ -27,9 +27,9 @@
         "--scenario",
         "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/scenarios/par03-ambiguous-ids.json",
         "--candidate-bin",
-        "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
+        "/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/hodei-boards",
         "--output",
-        "/tmp/hdb5-scenario-btvp8mh7"
+        "/tmp/hdb5-scenario-0al4w6j3"
       ]
     },
     {
@@ -46,9 +46,9 @@
         "--scenario",
         "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/scenarios/par03-anchor-merge-rejection.json",
         "--candidate-bin",
-        "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
+        "/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/hodei-boards",
         "--output",
-        "/tmp/hdb5-scenario-einhkv3p"
+        "/tmp/hdb5-scenario-qp6v6m2n"
       ]
     },
     {
@@ -65,9 +65,9 @@
         "--scenario",
         "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/scenarios/par03-create-edit-preserve.json",
         "--candidate-bin",
-        "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
+        "/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/hodei-boards",
         "--output",
-        "/tmp/hdb5-scenario-82ji_ozg"
+        "/tmp/hdb5-scenario-u3awmimq"
       ]
     },
     {
@@ -84,9 +84,9 @@
         "--scenario",
         "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/scenarios/par03-crlf-semantic.json",
         "--candidate-bin",
-        "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
+        "/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/hodei-boards",
         "--output",
-        "/tmp/hdb5-scenario-seyif513"
+        "/tmp/hdb5-scenario-h5462g_w"
       ]
     },
     {
@@ -103,9 +103,9 @@
         "--scenario",
         "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/scenarios/par03-id-resolution.json",
         "--candidate-bin",
-        "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
+        "/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/hodei-boards",
         "--output",
-        "/tmp/hdb5-scenario-2q9ph63z"
+        "/tmp/hdb5-scenario-vz88d889"
       ]
     },
     {
@@ -122,9 +122,9 @@
         "--scenario",
         "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/scenarios/par03-lock-contention.json",
         "--candidate-bin",
-        "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
+        "/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/hodei-boards",
         "--output",
-        "/tmp/hdb5-scenario-jskqo0o6"
+        "/tmp/hdb5-scenario-pb73qy8b"
       ]
     },
     {
@@ -152,9 +152,9 @@
         "--scenario",
         "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/scenarios/par03-raw-observer-divergence.json",
         "--candidate-bin",
-        "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
+        "/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/hodei-boards",
         "--output",
-        "/tmp/hdb5-scenario-h2q5gdgw"
+        "/tmp/hdb5-scenario-0yl2hya2"
       ]
     },
     {
@@ -171,9 +171,9 @@
         "--scenario",
         "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/scenarios/par03-symlink-task.json",
         "--candidate-bin",
-        "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
+        "/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/hodei-boards",
         "--output",
-        "/tmp/hdb5-scenario-rzs8qim7"
+        "/tmp/hdb5-scenario-04mravry"
       ]
     },
     {
@@ -190,9 +190,9 @@
         "--scenario",
         "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/scenarios/par03-validation-errors.json",
         "--candidate-bin",
-        "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
+        "/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/hodei-boards",
         "--output",
-        "/tmp/hdb5-scenario-ss5rhzzj"
+        "/tmp/hdb5-scenario-ogv7yctk"
       ]
     },
     {
@@ -209,9 +209,9 @@
         "--scenario",
         "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/scenarios/create-view-edit.json",
         "--candidate-bin",
-        "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
+        "/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/hodei-boards",
         "--output",
-        "/tmp/hdb5-scenario-aqu50w1x"
+        "/tmp/hdb5-scenario-q6gjul7m"
       ]
     }
   ]

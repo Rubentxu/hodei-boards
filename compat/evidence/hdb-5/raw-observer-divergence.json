@@ -1,14 +1,14 @@
 {
   "schema": "hodei-boards/raw-observer-divergence@1",
-  "generated_at": "2026-12-16T22:55:37Z",
+  "generated_at": "2026-12-16T23:03:31Z",
   "workspace": {
-    "head": "a51cd028003b0988629bb0e3142144b9805aed86",
+    "head": "4a7c20d21bd603968ba392d9e1b620a504956d74",
     "dirty": false
   },
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
-    "sha256": "453033a362b71dc063c89e4e710bff33e70c97d6071ef6fd487d870e00daaceb",
-    "version": "hodei-boards 0.1.0 (revision a51cd028003b, profile debug)"
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/hodei-boards",
+    "sha256": "be594dc96cc095505771e6664bad7d5354d1bab825c1ec1300071fec76404d53",
+    "version": "hodei-boards 0.1.0 (revision 4a7c20d21bd6, profile debug)"
   },
   "scenario": "compat/scenarios/par03-raw-observer-divergence.json",
   "fixture": "compat/fixtures/par03-crlf",
@@ -18,9 +18,9 @@
     "--scenario",
     "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/scenarios/par03-raw-observer-divergence.json",
     "--candidate-bin",
-    "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
+    "/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/hodei-boards",
     "--output",
-    "/tmp/hdb5-evid-dse7hppi"
+    "/tmp/hdb5-evid-hgy1coh6"
   ],
   "channels": [
     "exit_code",
@@ -59,9 +59,9 @@
       "--scenario",
       "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/scenarios/par03-crlf-semantic.json",
       "--candidate-bin",
-      "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
+      "/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/hodei-boards",
       "--output",
-      "/tmp/hdb5-evid-zwck64ji"
+      "/tmp/hdb5-evid-yl6duwy6"
     ],
     "differences": []
   },
