@@ -1,0 +1,370 @@
+{
+  "schema": "hodei-boards/par02-receipt@1",
+  "program": "PAR-02/HDB-3",
+  "lock": {
+    "path": "compat/oracle.lock",
+    "sha256": "9b51ce3b5d46abf4e8d5a6aff4a1883104181a84cb24504fbf625c12bf3ed363",
+    "snapshot": {
+      "commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+      "package_version": "1.57.4"
+    },
+    "host": {
+      "os": "Linux 7.3.6-ogc4.1.fc45.x86_64 x86_64 (Bazzite 45)",
+      "bun": "1.3.13",
+      "node": "v25.9.0"
+    }
+  },
+  "candidate": {
+    "sha256": "fbcfe0caed462779c74cdaaebf578a47ef3114a3df291abad68c4b15e3054ba3",
+    "runtime": "candidate built executable"
+  },
+  "summary": {
+    "total": 8,
+    "pass": 8,
+    "all_pass": true,
+    "non_pass": []
+  },
+  "scenarios": [
+    {
+      "id": "par02-config-roundtrip",
+      "path": "compat/scenarios/par02-config-roundtrip.json",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "fixture": "compat/fixtures/config-roundtrip",
+      "fixture_config": "backlog/config.yml",
+      "fixture_config_sha256": "db5a017f716f57f0082bda786fd84644663fa45c802f3e938d2f9c6d97e7ba35",
+      "fixture_tree_sha256": "ff65a0621d66d7c22cff16e31f5d892dafbd13ed8de6ba6b2a989a1c83d28b04",
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "directories",
+        "git_status"
+      ],
+      "step_channels": {},
+      "normalizations": [
+        "workdir"
+      ],
+      "steps": [
+        "config-list-initial",
+        "set-autocommit",
+        "set-port",
+        "set-project",
+        "set-assignee",
+        "set-labels",
+        "set-statuses-forbidden",
+        "set-dateformat",
+        "set-maxwidth",
+        "set-editor",
+        "set-browser",
+        "set-check-branches",
+        "set-branch-days",
+        "set-bypass-hooks",
+        "get-unknown-key",
+        "config-list-final"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "fbcfe0caed462779c74cdaaebf578a47ef3114a3df291abad68c4b15e3054ba3"
+    },
+    {
+      "id": "par02-discovery",
+      "path": "compat/scenarios/par02-discovery.json",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "fixture": "compat/fixtures/discovery-project",
+      "fixture_config": "backlog.config.yml",
+      "fixture_config_sha256": "3d7d1ee6006f4969c45659de50844938a0ecaa35ddf87e3bbbc2b7f1de8ae0fa",
+      "fixture_tree_sha256": "36bf58482c149cca08b0d2dae76689ecd24a068b9fc3191517c3f46fd616bdc1",
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "directories",
+        "git_status"
+      ],
+      "step_channels": {},
+      "normalizations": [
+        "workdir"
+      ],
+      "steps": [
+        "root-custom-list",
+        "root-custom-config",
+        "nested-cwd-list",
+        "hidden-backlog-list",
+        "both-prefers-backlog",
+        "nometa-root-config",
+        "invalid-statuses",
+        "invalid-browser",
+        "custom-dir-without-root",
+        "no-project",
+        "env-cwd-project",
+        "env-cwd-invalid",
+        "bad-root-directory"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "fbcfe0caed462779c74cdaaebf578a47ef3114a3df291abad68c4b15e3054ba3"
+    },
+    {
+      "id": "par02-init-git",
+      "path": "compat/scenarios/par02-init-git.json",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "fixture": "compat/fixtures/empty-project",
+      "fixture_config": "backlog/config.yml",
+      "fixture_config_sha256": null,
+      "fixture_tree_sha256": "1e302466493852777f802b90f5cae344a3f385768291cfa765dda8a32d076661",
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "directories",
+        "git_status"
+      ],
+      "step_channels": {
+        "init-git": [
+          "exit_code",
+          "stderr",
+          "files",
+          "directories",
+          "git_status"
+        ]
+      },
+      "normalizations": [
+        "workdir"
+      ],
+      "steps": [
+        "init-git",
+        "config-list",
+        "config-get-remote",
+        "task-list-empty"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "fbcfe0caed462779c74cdaaebf578a47ef3114a3df291abad68c4b15e3054ba3"
+    },
+    {
+      "id": "par02-init-no-git",
+      "path": "compat/scenarios/par02-init-no-git.json",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "fixture": "compat/fixtures/empty-project",
+      "fixture_config": "backlog/config.yml",
+      "fixture_config_sha256": null,
+      "fixture_tree_sha256": "1e302466493852777f802b90f5cae344a3f385768291cfa765dda8a32d076661",
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "directories",
+        "git_status"
+      ],
+      "step_channels": {
+        "init-no-git": [
+          "exit_code",
+          "stderr",
+          "files",
+          "directories",
+          "git_status"
+        ]
+      },
+      "normalizations": [
+        "workdir"
+      ],
+      "steps": [
+        "init-no-git",
+        "config-list",
+        "config-get-project",
+        "config-set-autocommit",
+        "config-set-port",
+        "task-list-empty",
+        "task-list-empty-json",
+        "config-list-final"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "fbcfe0caed462779c74cdaaebf578a47ef3114a3df291abad68c4b15e3054ba3"
+    },
+    {
+      "id": "par02-invalid-config",
+      "path": "compat/scenarios/par02-invalid-config.json",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "fixture": "compat/fixtures/invalid-config",
+      "fixture_config": "backlog/config.yml",
+      "fixture_config_sha256": null,
+      "fixture_tree_sha256": "924dc0983f56555971864b0200191acf2b80aa0721678e201c2624fdfe5ad51c",
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "directories",
+        "git_status"
+      ],
+      "step_channels": {},
+      "normalizations": [
+        "workdir"
+      ],
+      "steps": [
+        "invalid-browser-empty",
+        "invalid-browser-space",
+        "invalid-browser-negative",
+        "invalid-browser-array",
+        "invalid-browser-object",
+        "invalid-browser-ipv4",
+        "invalid-browser-underscore",
+        "accepted-browser-ipv6-list",
+        "accepted-browser-ipv6-set",
+        "accepted-browser-bracket-list",
+        "accepted-browser-bracket-set",
+        "accepted-browser-localhost-list",
+        "accepted-browser-localhost-set",
+        "invalid-labels-unclosed",
+        "invalid-max-width-list",
+        "invalid-max-width-get",
+        "negative-max-width-list",
+        "invalid-port-list",
+        "invalid-port-get",
+        "zero-port-list",
+        "set-port-abc",
+        "set-port-zero",
+        "set-port-too-high",
+        "set-port-negative",
+        "set-max-width-invalid",
+        "set-active-days-negative"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "fbcfe0caed462779c74cdaaebf578a47ef3114a3df291abad68c4b15e3054ba3"
+    },
+    {
+      "id": "par02-legacy-read",
+      "path": "compat/scenarios/par02-legacy-read.json",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "fixture": "compat/fixtures/legacy-project",
+      "fixture_config": "backlog/config.yml",
+      "fixture_config_sha256": "79ff8fc868f431816b2d07de61cd1d5314c6146fdf64d01ca60c2075490e796c",
+      "fixture_tree_sha256": "0051c1988732d9f7bc064c49ac93bf1a88ba544321f09a88afc700f12e0f75fc",
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "directories",
+        "git_status"
+      ],
+      "step_channels": {},
+      "normalizations": [
+        "workdir"
+      ],
+      "steps": [
+        "list-plain",
+        "list-json",
+        "list-count",
+        "list-filter-priority",
+        "list-filter-type",
+        "list-filter-status",
+        "list-invalid-priority",
+        "list-invalid-type",
+        "list-count-json-error",
+        "view-1-plain",
+        "view-1-json",
+        "view-2-plain",
+        "view-2-json",
+        "view-3-plain",
+        "view-3-json",
+        "view-9-json",
+        "view-missing",
+        "view-4-plain",
+        "view-4-json",
+        "shorthand-4-json",
+        "config-list-unknown-option",
+        "list-too-many-arguments"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "fbcfe0caed462779c74cdaaebf578a47ef3114a3df291abad68c4b15e3054ba3"
+    },
+    {
+      "id": "par02-malformed-tasks",
+      "path": "compat/scenarios/par02-malformed-tasks.json",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "fixture": "compat/fixtures/malformed-tasks",
+      "fixture_config": "backlog/config.yml",
+      "fixture_config_sha256": "ee43e0eb03d88a6a1a28019cc949f7742bfdd8454da99d68bedf07126a1e2d28",
+      "fixture_tree_sha256": "bc8a0610472a54715766764653c18ed95cd90ae31fd533a52992a5493d2a79bf",
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "directories",
+        "git_status"
+      ],
+      "step_channels": {},
+      "normalizations": [
+        "workdir"
+      ],
+      "steps": [
+        "list-plain",
+        "list-json",
+        "list-count",
+        "view-1-plain",
+        "view-1-json",
+        "view-2-plain",
+        "view-2-json",
+        "view-3-json",
+        "view-4-plain",
+        "view-4-json",
+        "view-5-json",
+        "view-6-json",
+        "view-7-json",
+        "view-8-json"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "fbcfe0caed462779c74cdaaebf578a47ef3114a3df291abad68c4b15e3054ba3"
+    },
+    {
+      "id": "par02-migration",
+      "path": "compat/scenarios/par02-migration.json",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "fixture": "compat/fixtures/legacy-config",
+      "fixture_config": "backlog/config.yml",
+      "fixture_config_sha256": "bceaf45394f8693ad2e6d8349369bfccb3342c390316249cdd3db5bdb437c0b1",
+      "fixture_tree_sha256": "c09baa5d752075eeffecd36961c99ec6084f5ffcb6c034366db43ae49df61f7c",
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "directories",
+        "git_status"
+      ],
+      "step_channels": {},
+      "normalizations": [
+        "workdir"
+      ],
+      "steps": [
+        "config-list-migrated",
+        "config-get-project",
+        "set-autocommit",
+        "task-list-empty",
+        "config-list-final"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "fbcfe0caed462779c74cdaaebf578a47ef3114a3df291abad68c4b15e3054ba3"
+    }
+  ]
+}
