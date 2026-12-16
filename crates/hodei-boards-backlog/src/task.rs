@@ -1,0 +1,1201 @@
+//! Backlog.md task Markdown reading and normalized task model.
+
+use std::collections::{BTreeMap, HashMap};
+use std::fmt;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use crate::config::BacklogConfig;
+use crate::project::ProjectContext;
+
+/// Typed task reading failures.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TaskError {
+    /// The task frontmatter opening line is not a YAML header.
+    Frontmatter {
+        /// Task file path.
+        path: String,
+        /// Explanation of the rejected opening.
+        message: String,
+    },
+    /// A dependency entry is a mapping or nested list.
+    Dependencies {
+        /// Task ID or placeholder.
+        task_id: String,
+        /// Entry index when known.
+        entry_index: Option<usize>,
+    },
+    /// A filesystem operation failed while reading tasks.
+    Io {
+        /// Path involved.
+        path: String,
+        /// Operating-system error message.
+        message: String,
+    },
+}
+
+impl fmt::Display for TaskError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Frontmatter { path, message } => write!(f, "Failed to parse task {path}: {message}"),
+            Self::Dependencies { task_id, entry_index } => {
+                let location = match entry_index {
+                    Some(index) => format!("entry {}", index + 1),
+                    None => "the field".to_string(),
+                };
+                write!(
+                    f,
+                    "Invalid dependencies in task {}: {} contains a mapping or nested list. Use a list of task IDs in the task Markdown.",
+                    if task_id.is_empty() { "(missing id)" } else { task_id.as_str() },
+                    location
+                )
+            }
+            Self::Io { path, message } => write!(f, "Cannot read {path}: {message}"),
+        }
+    }
+}
+
+impl std::error::Error for TaskError {}
+
+/// A parsed checklist item (acceptance criterion or Definition of Done item).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChecklistItem {
+    /// 1-based display index.
+    pub index: u32,
+    /// Criterion text.
+    pub text: String,
+    /// Whether the item is checked.
+    pub checked: bool,
+}
+
+/// A task read from the local working copy.
+#[derive(Debug, Clone, Default)]
+pub struct Task {
+    /// Task identifier (for example TASK-1).
+    pub id: String,
+    /// Task title.
+    pub title: String,
+    /// Task status as written in frontmatter.
+    pub status: String,
+    /// Assignees without a leading @ added.
+    pub assignee: Vec<String>,
+    /// Optional reporter.
+    pub reporter: Option<String>,
+    /// Normalized creation date.
+    pub created_date: String,
+    /// Normalized update date.
+    pub updated_date: Option<String>,
+    /// Normalized due date.
+    pub due_date: Option<String>,
+    /// Labels.
+    pub labels: Vec<String>,
+    /// Milestone identifier or title.
+    pub milestone: Option<String>,
+    /// Direct dependency IDs.
+    pub dependencies: Vec<String>,
+    /// Reference URLs or paths.
+    pub references: Vec<String>,
+    /// Linked documentation entries.
+    pub documentation: Vec<String>,
+    /// Modified files recorded on the task.
+    pub modified_files: Vec<String>,
+    /// Description body.
+    pub description: String,
+    /// Implementation plan body.
+    pub implementation_plan: Option<String>,
+    /// Implementation notes body.
+    pub implementation_notes: Option<String>,
+    /// Final summary body.
+    pub final_summary: Option<String>,
+    /// Acceptance criteria checklist.
+    pub acceptance_criteria_items: Vec<ChecklistItem>,
+    /// Definition of Done checklist.
+    pub definition_of_done_items: Vec<ChecklistItem>,
+    /// Parent task ID.
+    pub parent_task_id: Option<String>,
+    /// Subtask IDs.
+    pub subtasks: Vec<String>,
+    /// Normalized priority value.
+    pub priority: Option<String>,
+    /// Task type value.
+    pub task_type: Option<String>,
+    /// Project name.
+    pub project: Option<String>,
+    /// Ordering ordinal.
+    pub ordinal: Option<i64>,
+    /// Status-change hook configured on the task.
+    pub on_status_change: Option<String>,
+    /// Unknown frontmatter fields preserved as raw scalar values.
+    pub unknown_fields: BTreeMap<String, String>,
+    /// Skips status handling when true.
+    pub archived: bool,
+    /// Absolute path to the task file when loaded from disk.
+    pub file_path: Option<PathBuf>,
+    /// Raw Markdown body without frontmatter.
+    pub raw_content: String,
+}
+
+enum FrontValue {
+    Scalar(String),
+    List(Vec<String>),
+    Null,
+}
+
+fn strip_bom(content: &str) -> &str {
+    content.strip_prefix('\u{feff}').unwrap_or(content)
+}
+
+fn split_comment(raw: &str) -> String {
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    let mut previous_ws = true;
+    let chars: Vec<(usize, char)> = raw.char_indices().collect();
+    for &(index, ch) in &chars {
+        if let Some(active) = quote {
+            if active == '"' && escaped {
+                escaped = false;
+                continue;
+            }
+            if active == '"' && ch == '\\' {
+                escaped = true;
+                continue;
+            }
+            if ch == active {
+                quote = None;
+            }
+            previous_ws = false;
+            continue;
+        }
+        match ch {
+            '"' | '\'' => {
+                quote = Some(ch);
+                previous_ws = false;
+            }
+            '#' if previous_ws => return raw[..index].trim_end().to_string(),
+            _ => previous_ws = ch.is_whitespace(),
+        }
+    }
+    raw.trim_end().to_string()
+}
+
+fn decode_scalar(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.len() >= 2 {
+        let bytes = trimmed.as_bytes();
+        let first = bytes[0];
+        let last = bytes[trimmed.len() - 1];
+        if first == b'\'' && last == b'\'' {
+            return trimmed[1..trimmed.len() - 1].replace("''", "'");
+        }
+        if first == b'"' && last == b'"' {
+            if let Ok(value) = serde_json::from_str::<String>(trimmed) {
+                return value;
+            }
+            return trimmed[1..trimmed.len() - 1].to_string();
+        }
+    }
+    trimmed.to_string()
+}
+
+fn parse_flow_items(body: &str) -> Vec<String> {
+    let mut items = Vec::new();
+    let mut current = String::new();
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    for ch in body.chars() {
+        if let Some(active) = quote {
+            current.push(ch);
+            if active == '"' && escaped {
+                escaped = false;
+                continue;
+            }
+            if active == '"' && ch == '\\' {
+                escaped = true;
+                continue;
+            }
+            if ch == active {
+                quote = None;
+            }
+            continue;
+        }
+        match ch {
+            '"' | '\'' => {
+                quote = Some(ch);
+                current.push(ch);
+            }
+            ',' => {
+                if !current.trim().is_empty() {
+                    items.push(decode_scalar(&current));
+                }
+                current.clear();
+            }
+            _ => current.push(ch),
+        }
+    }
+    if !current.trim().is_empty() {
+        items.push(decode_scalar(&current));
+    }
+    items
+}
+
+fn normalize_opening(content: &str) -> Result<String, String> {
+    const MESSAGE: &str = "Markdown frontmatter must use YAML. Use a plain --- opening line and YAML fields.";
+    if content.starts_with("---\n") || content.starts_with("---\r\n") {
+        return Ok(content.to_string());
+    }
+    let stripped = content.strip_prefix('\u{feff}').unwrap_or(content);
+    if stripped.starts_with("---") && !stripped.starts_with("----") {
+        let newline = stripped.find('\n').map(|index| {
+            if index > 0 && stripped.as_bytes()[index - 1] == b'\r' {
+                index + 1
+            } else {
+                index + 1
+            }
+        });
+        let line_end = stripped.find('\n').unwrap_or(stripped.len());
+        let label = stripped[3..line_end].trim().trim_end_matches('\r').trim().to_lowercase();
+        if !label.is_empty() && label != "yaml" && label != "yml" {
+            return Err(MESSAGE.to_string());
+        }
+        let rest = match newline {
+            Some(end) => &stripped[end..],
+            None => "",
+        };
+        return Ok(format!("---\n{rest}"));
+    }
+    Ok(stripped.to_string())
+}
+
+struct Frontmatter {
+    values: BTreeMap<String, FrontValue>,
+    body: String,
+}
+
+fn parse_frontmatter(content: &str) -> Result<Frontmatter, String> {
+    let normalized = normalize_opening(strip_bom(content))?;
+    let normalized = normalized.replace("\r\n", "\n");
+    let mut lines = normalized.split('\n');
+    let first = lines.next().unwrap_or("");
+    if first.trim() != "---" {
+        return Ok(Frontmatter {
+            values: BTreeMap::new(),
+            body: normalized.trim().to_string(),
+        });
+    }
+    let mut header_lines: Vec<&str> = Vec::new();
+    let mut body_lines: Vec<&str> = Vec::new();
+    let mut in_header = true;
+    let mut found_close = false;
+    for line in lines {
+        if in_header {
+            if line.trim_end() == "---" {
+                in_header = false;
+                found_close = true;
+                continue;
+            }
+            header_lines.push(line);
+        } else {
+            body_lines.push(line);
+        }
+    }
+    if !found_close {
+        return Ok(Frontmatter {
+            values: BTreeMap::new(),
+            body: normalized.trim().to_string(),
+        });
+    }
+    let mut values: BTreeMap<String, FrontValue> = BTreeMap::new();
+    let mut index = 0;
+    while index < header_lines.len() {
+        let line = header_lines[index];
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            index += 1;
+            continue;
+        }
+        let indent = line.len() - line.trim_start().len();
+        if indent > 0 {
+            index += 1;
+            continue;
+        }
+        let Some(colon) = line.find(':') else {
+            index += 1;
+            continue;
+        };
+        let key = decode_scalar(&line[..colon]);
+        let raw_rest = line[colon + 1..].trim_start();
+        let clean_rest = split_comment(raw_rest);
+        let value_trimmed = clean_rest.trim();
+        if value_trimmed.starts_with('[') {
+            let mut combined = value_trimmed.to_string();
+            let mut closed = value_trimmed.ends_with(']');
+            let mut lookahead = index + 1;
+            while !closed && lookahead < header_lines.len() {
+                let segment = split_comment(header_lines[lookahead].trim());
+                combined.push_str(segment.trim());
+                if segment.trim().ends_with(']') {
+                    closed = true;
+                    index = lookahead;
+                    break;
+                }
+                lookahead += 1;
+            }
+            let open = combined.find('[').unwrap_or(0);
+            let close = combined.rfind(']').unwrap_or(combined.len());
+            let items = if close > open {
+                parse_flow_items(&combined[open + 1..close])
+            } else {
+                Vec::new()
+            };
+            values.insert(key, FrontValue::List(items));
+        } else if value_trimmed.is_empty() {
+            let mut items = Vec::new();
+            let mut lookahead = index + 1;
+            let mut consumed_until = index;
+            while lookahead < header_lines.len() {
+                let candidate = header_lines[lookahead];
+                let candidate_trimmed = candidate.trim();
+                if candidate_trimmed.is_empty() {
+                    lookahead += 1;
+                    continue;
+                }
+                let candidate_indent = candidate.len() - candidate.trim_start().len();
+                if candidate_indent == 0 {
+                    break;
+                }
+                if let Some(item) = candidate_trimmed.strip_prefix('-') {
+                    items.push(decode_scalar(&split_comment(item)));
+                    consumed_until = lookahead;
+                    lookahead += 1;
+                } else {
+                    break;
+                }
+            }
+            if consumed_until > index {
+                index = consumed_until;
+                values.insert(key, FrontValue::List(items));
+            } else {
+                values.insert(key, FrontValue::Null);
+            }
+        } else {
+            values.insert(key, FrontValue::Scalar(decode_scalar(value_trimmed)));
+        }
+        index += 1;
+    }
+    Ok(Frontmatter {
+        values,
+        body: body_lines.join("\n").trim().to_string(),
+    })
+}
+
+fn scalar_of(values: &BTreeMap<String, FrontValue>, key: &str) -> Option<String> {
+    match values.get(key) {
+        Some(FrontValue::Scalar(value)) => Some(value.clone()),
+        Some(FrontValue::Null) => None,
+        _ => None,
+    }
+}
+
+fn list_of(values: &BTreeMap<String, FrontValue>, key: &str) -> Vec<String> {
+    match values.get(key) {
+        Some(FrontValue::List(items)) => items.clone(),
+        _ => Vec::new(),
+    }
+}
+
+fn is_date_only(value: &str, pattern: &[usize]) -> Option<Vec<String>> {
+    let parts: Vec<&str> = value.split(['-', '/', '.']).collect();
+    if parts.len() != pattern.len() {
+        return None;
+    }
+    for (part, width) in parts.iter().zip(pattern.iter()) {
+        if part.len() != *width || !part.chars().all(|ch| ch.is_ascii_digit()) {
+            return None;
+        }
+    }
+    Some(parts.into_iter().map(str::to_string).collect())
+}
+
+fn normalize_date(value: Option<&str>) -> String {
+    let Some(raw) = value else {
+        return String::new();
+    };
+    let trimmed = raw.trim().trim_matches(|c| c == '\'' || c == '"').trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    if let Some(parts) = is_date_only(trimmed, &[4, 2, 2]) {
+        return format!("{}-{}-{}", parts[0], parts[1], parts[2]);
+    }
+    if let Some(parts) = is_date_only(trimmed, &[2, 2, 2]) {
+        return format!("20{}-{}-{}", parts[2], parts[1], parts[0]);
+    }
+    trimmed.to_string()
+}
+
+fn normalize_priority(value: Option<&str>) -> Option<String> {
+    let normalized = value
+        .unwrap_or("")
+        .trim()
+        .to_lowercase()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    if normalized.is_empty() {
+        None
+    } else {
+        Some(normalized)
+    }
+}
+
+fn extract_marked_or_section(body: &str, title: &str, marker: &str) -> Option<String> {
+    let lines: Vec<&str> = body.split('\n').collect();
+    let mut section_lines: Vec<&str> = Vec::new();
+    let mut in_section = false;
+    for line in &lines {
+        if let Some(rest) = line.strip_prefix("## ") {
+            let heading = rest.trim();
+            if in_section {
+                break;
+            }
+            if heading == title {
+                in_section = true;
+                continue;
+            }
+        } else if line.starts_with("# ") && in_section {
+            break;
+        }
+        if in_section {
+            section_lines.push(line);
+        }
+    }
+    if !in_section {
+        return None;
+    }
+    let begin = format!("<!-- SECTION:{marker}:BEGIN -->");
+    let end = format!("<!-- SECTION:{marker}:END -->");
+    let begin_index = section_lines.iter().position(|line| line.trim() == begin);
+    if let Some(begin_index) = begin_index {
+        let end_index = section_lines
+            .iter()
+            .skip(begin_index + 1)
+            .position(|line| line.trim() == end)
+            .map(|offset| begin_index + 1 + offset)
+            .unwrap_or(section_lines.len());
+        let content = section_lines[begin_index + 1..end_index].join("\n");
+        let trimmed = content.trim();
+        return Some(trimmed.to_string());
+    }
+    Some(section_lines.join("\n").trim().to_string())
+}
+
+fn extract_section_any(body: &str, titles: &[&str], marker: &str) -> Option<String> {
+    for title in titles {
+        if let Some(content) = extract_marked_or_section(body, title, marker) {
+            return Some(content);
+        }
+    }
+    None
+}
+
+fn strip_checklist_number(text: &str) -> &str {
+    let Some(rest) = text.strip_prefix('#') else {
+        return text;
+    };
+    let digits_len = rest.chars().take_while(char::is_ascii_digit).count();
+    if digits_len == 0 {
+        return text;
+    }
+    match rest[digits_len..].strip_prefix(' ') {
+        Some(after) => after,
+        None => text,
+    }
+}
+
+fn parse_checklist_line(line: &str, marked: bool) -> Option<(bool, String)> {
+    let (checked, rest) = if let Some(rest) = line.strip_prefix("- [ ] ") {
+        (false, rest)
+    } else if let Some(rest) = line.strip_prefix("- [x] ") {
+        (true, rest)
+    } else {
+        return None;
+    };
+    let text = if marked { strip_checklist_number(rest) } else { rest };
+    if text.is_empty() {
+        return None;
+    }
+    Some((checked, text.to_string()))
+}
+
+fn parse_checklist(body: &str, titles: &[&str], marker: &str) -> Vec<ChecklistItem> {
+    let begin = format!("<!-- {marker}:BEGIN -->");
+    let end = format!("<!-- {marker}:END -->");
+    let lines: Vec<&str> = body.split('\n').collect();
+    let mut items = Vec::new();
+    let mut line_index = 0usize;
+    while line_index < lines.len() {
+        let line = lines[line_index];
+        let Some(rest) = line.strip_prefix("## ") else {
+            line_index += 1;
+            continue;
+        };
+        let heading = rest.trim();
+        if !titles.iter().any(|title| *title == heading) {
+            line_index += 1;
+            continue;
+        }
+        let section_start = line_index + 1;
+        let mut section_end = section_start;
+        while section_end < lines.len() && !lines[section_end].starts_with("## ") {
+            section_end += 1;
+        }
+        let section_lines = &lines[section_start..section_end];
+        let mut bodies: Vec<Vec<&str>> = Vec::new();
+        let mut cursor = 0usize;
+        while cursor < section_lines.len() {
+            if section_lines[cursor].trim() == begin {
+                let mut close = cursor + 1;
+                while close < section_lines.len() && section_lines[close].trim() != end {
+                    close += 1;
+                }
+                if close < section_lines.len() {
+                    bodies.push(section_lines[cursor + 1..close].to_vec());
+                    cursor = close + 1;
+                    continue;
+                }
+            }
+            cursor += 1;
+        }
+        let marked = !bodies.is_empty();
+        let parse_lines: Vec<&str> = if marked {
+            bodies.into_iter().flatten().collect()
+        } else {
+            section_lines.to_vec()
+        };
+        for entry in parse_lines {
+            let Some((checked, text)) = parse_checklist_line(entry, marked) else {
+                continue;
+            };
+            items.push(ChecklistItem {
+                index: items.len() as u32 + 1,
+                text,
+                checked,
+            });
+        }
+        line_index = section_end;
+    }
+    items
+}
+
+/// Parses a task Markdown file, including CRLF line endings, legacy date
+/// formats and unknown frontmatter fields.
+pub fn parse_task(content: &str, path: Option<&Path>) -> Result<Task, TaskError> {
+    let parsed = parse_frontmatter(content).map_err(|message| TaskError::Frontmatter {
+        path: path.map(|p| p.display().to_string()).unwrap_or_default(),
+        message,
+    })?;
+    let values = parsed.values;
+    let id = scalar_of(&values, "id").unwrap_or_default();
+    let dependencies = list_of(&values, "dependencies");
+    if matches!(values.get("dependencies"), Some(FrontValue::Scalar(_))) {
+        return Err(TaskError::Dependencies {
+            task_id: id,
+            entry_index: None,
+        });
+    }
+    let body = parsed.body;
+    let description = extract_section_any(&body, &["Description"], "DESCRIPTION").unwrap_or_default();
+    let implementation_plan =
+        extract_section_any(&body, &["Implementation Plan", "Implementation Plan (Optional)"], "PLAN")
+            .filter(|text| !text.trim().is_empty());
+    let implementation_notes = extract_section_any(
+        &body,
+        &[
+            "Implementation Notes",
+            "Implementation Notes (Optional)",
+            "Notes",
+            "Notes & Comments (Optional)",
+        ],
+        "NOTES",
+    )
+    .filter(|text| !text.trim().is_empty());
+    let final_summary = extract_section_any(&body, &["Final Summary"], "FINAL_SUMMARY")
+        .filter(|text| !text.trim().is_empty());
+    let acceptance_criteria_items = parse_checklist(
+        &body,
+        &["Acceptance Criteria", "Acceptance Criteria (Optional)"],
+        "AC",
+    );
+    let definition_of_done_items = parse_checklist(&body, &["Definition of Done"], "DOD");
+    let assignee = match values.get("assignee") {
+        Some(FrontValue::List(items)) => items.clone(),
+        Some(FrontValue::Scalar(value)) if !value.is_empty() => vec![value.clone()],
+        _ => Vec::new(),
+    };
+    let mut unknown_fields = BTreeMap::new();
+    let known = [
+        "id",
+        "title",
+        "status",
+        "assignee",
+        "reporter",
+        "created_date",
+        "updated_date",
+        "due_date",
+        "labels",
+        "milestone",
+        "dependencies",
+        "references",
+        "documentation",
+        "modified_files",
+        "parent_task_id",
+        "subtasks",
+        "priority",
+        "type",
+        "project",
+        "ordinal",
+        "onStatusChange",
+    ];
+    for (key, value) in &values {
+        if known.contains(&key.as_str()) {
+            continue;
+        }
+        let rendered = match value {
+            FrontValue::Scalar(text) => text.clone(),
+            FrontValue::List(items) => format!("[{}]", items.join(", ")),
+            FrontValue::Null => String::new(),
+        };
+        unknown_fields.insert(key.clone(), rendered);
+    }
+    let ordinal = scalar_of(&values, "ordinal").and_then(|text| text.trim().parse::<i64>().ok());
+    let task_type = scalar_of(&values, "type").filter(|value| !value.is_empty());
+    let project = scalar_of(&values, "project").filter(|value| !value.is_empty());
+    let reporter = scalar_of(&values, "reporter").filter(|value| !value.is_empty());
+    let milestone = scalar_of(&values, "milestone").filter(|value| !value.is_empty());
+    let parent_task_id = scalar_of(&values, "parent_task_id").filter(|value| !value.is_empty());
+    let on_status_change = scalar_of(&values, "onStatusChange").filter(|value| !value.is_empty());
+    let created_date = normalize_date(scalar_of(&values, "created_date").as_deref());
+    let updated_date = scalar_of(&values, "updated_date")
+        .map(|value| normalize_date(Some(value.as_str())))
+        .filter(|value| !value.is_empty());
+    let due_date = scalar_of(&values, "due_date")
+        .map(|value| normalize_date(Some(value.as_str())))
+        .filter(|value| !value.is_empty());
+    let subtasks = match values.get("subtasks") {
+        Some(FrontValue::List(items)) => items.clone(),
+        _ => Vec::new(),
+    };
+    let priority = normalize_priority(scalar_of(&values, "priority").as_deref());
+    Ok(Task {
+        id,
+        title: scalar_of(&values, "title").unwrap_or_default(),
+        status: scalar_of(&values, "status").unwrap_or_default(),
+        assignee,
+        reporter,
+        created_date,
+        updated_date,
+        due_date,
+        labels: list_of(&values, "labels"),
+        milestone,
+        dependencies,
+        references: list_of(&values, "references"),
+        documentation: list_of(&values, "documentation"),
+        modified_files: list_of(&values, "modified_files"),
+        description,
+        implementation_plan,
+        implementation_notes,
+        final_summary,
+        acceptance_criteria_items,
+        definition_of_done_items,
+        parent_task_id,
+        subtasks,
+        priority,
+        task_type,
+        project,
+        ordinal,
+        on_status_change,
+        unknown_fields,
+        archived: false,
+        file_path: path.map(Path::to_path_buf),
+        raw_content: body,
+    })
+}
+
+fn read_task_dir(directory: &Path, archived: bool) -> Result<Vec<Task>, TaskError> {
+    if !directory.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut entries: Vec<PathBuf> = fs::read_dir(directory)
+        .map_err(|error| TaskError::Io {
+            path: directory.display().to_string(),
+            message: error.to_string(),
+        })?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "md"))
+        .collect();
+    entries.sort();
+    let mut tasks = Vec::new();
+    for path in entries {
+        let content = fs::read_to_string(&path).map_err(|error| TaskError::Io {
+            path: path.display().to_string(),
+            message: error.to_string(),
+        })?;
+        let mut task = parse_task(&content, Some(&path))?;
+        task.archived = archived;
+        tasks.push(task);
+    }
+    Ok(tasks)
+}
+
+/// Loads active tasks from the project's tasks directory.
+pub fn load_tasks(project: &ProjectContext) -> Result<Vec<Task>, TaskError> {
+    read_task_dir(&project.tasks_dir(), false)
+}
+
+/// Loads archived tasks from archive/tasks and legacy completed directories.
+pub fn load_archived_tasks(project: &ProjectContext) -> Result<Vec<Task>, TaskError> {
+    let mut tasks = read_task_dir(&project.archived_tasks_dir(), true)?;
+    let legacy = project.backlog_path.join("completed");
+    tasks.extend(read_task_dir(&legacy, true)?);
+    Ok(tasks)
+}
+
+/// Loads all tasks visible for lookup (active first, then archived).
+pub fn load_all_tasks(project: &ProjectContext) -> Result<Vec<Task>, TaskError> {
+    let mut tasks = load_tasks(project)?;
+    tasks.extend(load_archived_tasks(project)?);
+    Ok(tasks)
+}
+
+fn extract_prefix(value: &str) -> Option<&str> {
+    let trimmed = value.trim();
+    let dash = trimmed.find('-')?;
+    let prefix = &trimmed[..dash];
+    if !prefix.is_empty() && prefix.chars().all(|ch| ch.is_ascii_alphabetic()) {
+        Some(prefix)
+    } else {
+        None
+    }
+}
+
+fn canonical_segment(segment: &str) -> String {
+    let trimmed = segment.trim_start_matches('0');
+    if trimmed.is_empty() {
+        "0".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+fn numeric_task_body(value: &str, prefix: Option<&str>) -> Option<String> {
+    let trimmed = value.trim();
+    let candidate = match prefix {
+        Some(prefix) => {
+            let prefix_dash = format!("{prefix}-");
+            if trimmed.len() > prefix_dash.len()
+                && trimmed[..prefix_dash.len()].eq_ignore_ascii_case(&prefix_dash)
+            {
+                &trimmed[prefix_dash.len()..]
+            } else {
+                trimmed
+            }
+        }
+        None => trimmed,
+    };
+    if candidate.is_empty() {
+        return None;
+    }
+    let segments: Vec<&str> = candidate.split('.').collect();
+    if segments
+        .iter()
+        .all(|segment| !segment.is_empty() && segment.chars().all(|ch| ch.is_ascii_digit()))
+    {
+        Some(segments.join("."))
+    } else {
+        None
+    }
+}
+
+/// Compares two task IDs with the oracle's prefix and numeric-segment rules.
+#[must_use]
+pub fn task_ids_equal(left: &str, right: &str, default_prefix: &str) -> bool {
+    let left_prefix = extract_prefix(left);
+    let right_prefix = extract_prefix(right);
+    let effective_prefix = left_prefix.or(right_prefix).unwrap_or(default_prefix);
+    let left_body = numeric_task_body(left, Some(effective_prefix))
+        .or_else(|| numeric_task_body(left, left_prefix));
+    let right_body = numeric_task_body(right, Some(effective_prefix))
+        .or_else(|| numeric_task_body(right, right_prefix));
+    if let (Some(left_body), Some(right_body)) = (left_body, right_body) {
+        let left_segments: Vec<String> = left_body.split('.').map(canonical_segment).collect();
+        let right_segments: Vec<String> = right_body.split('.').map(canonical_segment).collect();
+        if left_segments.len() == right_segments.len() && left_segments == right_segments {
+            return true;
+        }
+        if left_prefix.is_some() && right_prefix.is_some() {
+            return false;
+        }
+    }
+    let left_norm = if extract_prefix(left).is_some() {
+        left.trim().to_uppercase()
+    } else {
+        format!("{}-{}", default_prefix.to_uppercase(), left.trim()).to_uppercase()
+    };
+    let right_norm = if extract_prefix(right).is_some() {
+        right.trim().to_uppercase()
+    } else {
+        format!("{}-{}", default_prefix.to_uppercase(), right.trim()).to_uppercase()
+    };
+    left_norm == right_norm
+}
+
+/// Extracts an arbitrary alphabetic prefix from a task ID, lowercased.
+#[must_use]
+pub fn extract_any_prefix(id: &str) -> Option<String> {
+    let trimmed = id.trim();
+    let dash = trimmed.find('-')?;
+    let prefix = &trimmed[..dash];
+    if !prefix.is_empty() && prefix.chars().all(|ch| ch.is_ascii_alphabetic()) {
+        Some(prefix.to_ascii_lowercase())
+    } else {
+        None
+    }
+}
+
+fn normalize_id(id: &str, prefix: &str) -> String {
+    let trimmed = id.trim();
+    let upper_prefix = prefix.to_uppercase();
+    let prefix_dash = format!("{prefix}-");
+    let body = if trimmed.len() > prefix_dash.len()
+        && trimmed.is_char_boundary(prefix_dash.len())
+        && trimmed[..prefix_dash.len()].eq_ignore_ascii_case(&prefix_dash)
+    {
+        &trimmed[prefix_dash.len()..]
+    } else {
+        trimmed
+    };
+    format!("{upper_prefix}-{}", body.to_uppercase())
+}
+
+fn extract_task_body(value: &str, prefix: &str) -> Option<String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let prefix_dash = format!("{prefix}-");
+    let candidate = if trimmed.len() > prefix_dash.len()
+        && trimmed.is_char_boundary(prefix_dash.len())
+        && trimmed[..prefix_dash.len()].eq_ignore_ascii_case(&prefix_dash)
+    {
+        &trimmed[prefix_dash.len()..]
+    } else {
+        trimmed
+    };
+    let parts: Vec<&str> = candidate.split('.').collect();
+    if parts
+        .iter()
+        .all(|part| !part.is_empty() && part.chars().all(|ch| ch.is_ascii_digit()))
+    {
+        Some(candidate.to_string())
+    } else {
+        None
+    }
+}
+
+/// Returns the stable canonical identity used to group task IDs without numeric coercion.
+#[must_use]
+pub fn canonical_task_id(task_id: &str, prefix: &str) -> String {
+    let trimmed = task_id.trim();
+    let inferred_prefix = extract_any_prefix(trimmed);
+    let effective_prefix = inferred_prefix.unwrap_or_else(|| prefix.to_string());
+    if let Some(body) = extract_task_body(trimmed, &effective_prefix) {
+        let canonical = body
+            .split('.')
+            .map(|segment| {
+                let trimmed_segment = segment.trim_start_matches('0');
+                if trimmed_segment.is_empty() {
+                    "0".to_string()
+                } else {
+                    trimmed_segment.to_string()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(".");
+        return format!("{}-{canonical}", effective_prefix.to_uppercase());
+    }
+    normalize_id(trimmed, &effective_prefix).to_uppercase()
+}
+
+/// Resolves a task lookup against a task corpus.
+#[must_use]
+pub fn resolve_task<'a>(tasks: &'a [Task], input: &str, config: &BacklogConfig) -> Option<&'a Task> {
+    let prefix = config.task_prefix.clone().unwrap_or_else(|| "task".to_string());
+    tasks
+        .iter()
+        .find(|task| task_ids_equal(input, &task.id, &prefix))
+}
+
+/// Readiness verdict derived from dependencies and configured statuses.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TaskReadiness {
+    /// Work can start now.
+    pub is_ready: bool,
+    /// At least one dependency is unfinished or unresolved.
+    pub is_blocked: bool,
+    /// Resolved dependencies not yet finished.
+    pub blocking_dependencies: Vec<String>,
+    /// Dependency IDs that did not resolve exactly once.
+    pub missing_dependencies: Vec<String>,
+}
+
+/// Terminal status is the last configured status.
+#[must_use]
+pub fn terminal_status(config: &BacklogConfig) -> Option<&str> {
+    config
+        .statuses
+        .last()
+        .map(String::as_str)
+        .filter(|status| !status.trim().is_empty())
+}
+
+/// Initial status is the first configured status.
+#[must_use]
+pub fn initial_status(config: &BacklogConfig) -> Option<&str> {
+    config
+        .statuses
+        .first()
+        .map(String::as_str)
+        .filter(|status| !status.trim().is_empty())
+}
+
+fn status_equals(left: &str, right: &str) -> bool {
+    left.trim().eq_ignore_ascii_case(right.trim())
+}
+
+/// Whether a task status equals the configured terminal status.
+#[must_use]
+pub fn is_terminal_status(status: &str, config: &BacklogConfig) -> bool {
+    terminal_status(config).is_some_and(|terminal| status_equals(status, terminal))
+}
+
+/// Whether a task status equals the configured initial status.
+#[must_use]
+pub fn is_initial_status(status: &str, config: &BacklogConfig) -> bool {
+    initial_status(config).is_some_and(|initial| status_equals(status, initial))
+}
+
+/// Computes readiness for one task across the whole visible corpus.
+#[must_use]
+pub fn task_readiness(task: &Task, all_tasks: &[Task], config: &BacklogConfig) -> TaskReadiness {
+    let empty = TaskReadiness {
+        is_ready: false,
+        is_blocked: false,
+        blocking_dependencies: Vec::new(),
+        missing_dependencies: Vec::new(),
+    };
+    if task.archived || is_terminal_status(&task.status, config) {
+        return empty;
+    }
+    let prefix = config.task_prefix.clone().unwrap_or_else(|| "task".to_string());
+    let mut blocking = Vec::new();
+    let mut missing = Vec::new();
+    for dependency in &task.dependencies {
+        let matches: Vec<&Task> = all_tasks
+            .iter()
+            .filter(|candidate| task_ids_equal(dependency, &candidate.id, &prefix))
+            .collect();
+        if matches.len() != 1 {
+            missing.push(dependency.clone());
+        } else if !is_terminal_status(&matches[0].status, config) {
+            blocking.push(matches[0].id.clone());
+        }
+    }
+    let is_blocked = !blocking.is_empty() || !missing.is_empty();
+    TaskReadiness {
+        is_ready: !is_blocked && is_initial_status(&task.status, config),
+        is_blocked,
+        blocking_dependencies: blocking,
+        missing_dependencies: missing,
+    }
+}
+
+fn priority_rank(priority: Option<&str>, config: &BacklogConfig) -> usize {
+    let Some(priority) = priority else {
+        return 0;
+    };
+    let normalized = priority.trim().to_lowercase();
+    let options = crate::config::priority_options(config);
+    match options.iter().position(|(_, value)| *value == normalized) {
+        Some(index) => options.len() - index,
+        None => 0,
+    }
+}
+
+fn parse_task_id(value: &str) -> Vec<i64> {
+    let trimmed = value.trim();
+    let body = match trimmed.find('-') {
+        Some(dash) if trimmed[..dash].chars().all(|ch| ch.is_ascii_alphabetic()) => &trimmed[dash + 1..],
+        _ => trimmed,
+    };
+    let parts: Vec<i64> = body
+        .split('.')
+        .map(|part| part.parse::<i64>().ok())
+        .take_while(Option::is_some)
+        .flatten()
+        .collect();
+    if !parts.is_empty() && parts.len() == body.split('.').count() {
+        return parts;
+    }
+    let digits: String = body.chars().rev().take_while(|ch| ch.is_ascii_digit()).collect::<String>().chars().rev().collect();
+    if digits.is_empty() {
+        vec![0]
+    } else {
+        vec![digits.parse::<i64>().unwrap_or(0)]
+    }
+}
+
+/// Compares two task IDs numerically, matching the oracle's ordering.
+#[must_use]
+pub fn compare_task_ids(left: &str, right: &str) -> std::cmp::Ordering {
+    let left_parts = parse_task_id(left);
+    let right_parts = parse_task_id(right);
+    let length = left_parts.len().max(right_parts.len());
+    for index in 0..length {
+        let left_value = left_parts.get(index).copied().unwrap_or(0);
+        let right_value = right_parts.get(index).copied().unwrap_or(0);
+        let ordering = left_value.cmp(&right_value);
+        if ordering != std::cmp::Ordering::Equal {
+            return ordering;
+        }
+    }
+    left.to_lowercase().cmp(&right.to_lowercase())
+}
+
+/// Sorts tasks according to the oracle's named orders.
+#[must_use]
+pub fn sort_tasks(tasks: &[Task], sort_field: Option<&str>, config: &BacklogConfig) -> Vec<Task> {
+    let mut sorted = tasks.to_vec();
+    let field = sort_field.map(|value| value.to_lowercase());
+    sorted.sort_by(|left, right| {
+        match field.as_deref() {
+            Some("id") => compare_task_ids(&left.id, &right.id),
+            Some("priority") => {
+                let left_weight = priority_rank(left.priority.as_deref(), config);
+                let right_weight = priority_rank(right.priority.as_deref(), config);
+                right_weight
+                    .cmp(&left_weight)
+                    .then_with(|| compare_task_ids(&left.id, &right.id))
+            }
+            Some("ordinal") => match (left.ordinal, right.ordinal) {
+                (Some(left_ordinal), Some(right_ordinal)) => left_ordinal
+                    .cmp(&right_ordinal)
+                    .then_with(|| compare_task_ids(&left.id, &right.id)),
+                (Some(_), None) => std::cmp::Ordering::Less,
+                (None, Some(_)) => std::cmp::Ordering::Greater,
+                (None, None) => compare_task_ids(&left.id, &right.id),
+            },
+            _ => match (left.ordinal, right.ordinal) {
+                (Some(left_ordinal), Some(right_ordinal)) => {
+                    if left_ordinal != right_ordinal {
+                        return left_ordinal.cmp(&right_ordinal);
+                    }
+                    let left_weight = priority_rank(left.priority.as_deref(), config);
+                    let right_weight = priority_rank(right.priority.as_deref(), config);
+                    right_weight
+                        .cmp(&left_weight)
+                        .then_with(|| compare_task_ids(&left.id, &right.id))
+                }
+                (Some(_), None) => std::cmp::Ordering::Less,
+                (None, Some(_)) => std::cmp::Ordering::Greater,
+                (None, None) => {
+                    let left_weight = priority_rank(left.priority.as_deref(), config);
+                    let right_weight = priority_rank(right.priority.as_deref(), config);
+                    right_weight
+                        .cmp(&left_weight)
+                        .then_with(|| compare_task_ids(&left.id, &right.id))
+                }
+            },
+        }
+    });
+    sorted
+}
+
+#[allow(dead_code)]
+fn _keep_hashmap_import() -> HashMap<(), ()> {
+    HashMap::new()
+}
+
+/// Groups ordered tasks into the sections the plain list prints.
+#[must_use]
+pub fn section_tasks(tasks: &[Task], sort_field: Option<&str>, statuses: &[String]) -> Vec<(Option<String>, Vec<Task>)> {
+    if sort_field.is_some_and(|field| field.eq_ignore_ascii_case("priority")) {
+        return vec![(None, tasks.to_vec())];
+    }
+    let mut groups: Vec<(String, Vec<Task>)> = Vec::new();
+    let canonical_for = |status: &str| -> String {
+        statuses
+            .iter()
+            .find(|configured| status_equals(configured, status))
+            .cloned()
+            .unwrap_or_else(|| status.trim().to_string())
+    };
+    for task in tasks {
+        let canonical = canonical_for(&task.status);
+        if let Some((_, bucket)) = groups.iter_mut().find(|(name, _)| *name == canonical) {
+            bucket.push(task.clone());
+        } else {
+            groups.push((canonical, vec![task.clone()]));
+        }
+    }
+    let mut ordered: Vec<(Option<String>, Vec<Task>)> = Vec::new();
+    for status in statuses {
+        if let Some(position) = groups.iter().position(|(name, _)| name == status) {
+            let (_, bucket) = groups.remove(position);
+            ordered.push((Some(status.clone()), bucket));
+        }
+    }
+    for (name, bucket) in groups {
+        ordered.push((Some(name), bucket));
+    }
+    ordered
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_crlf_legacy_dates_and_sections() {
+        let content = "---\r\nid: TASK-2\r\ntitle: Legacy\r\nstatus: In Progress\r\ncreated_date: 15-03-24\r\nupdated_date: 2024-03-16\r\nlabels: [legacy, crlf]\r\npriority: medium\r\ntype: bug\r\nproject: alpha\r\ncustom_field: keep\r\n---\r\n\r\n## Description\r\n\r\nLegacy body\r\n";
+        let task = parse_task(content, None).expect("parse");
+        assert_eq!(task.id, "TASK-2");
+        assert_eq!(task.created_date, "2024-03-15");
+        assert_eq!(task.updated_date.as_deref(), Some("2024-03-16"));
+        assert_eq!(task.labels, vec!["legacy", "crlf"]);
+        assert_eq!(task.priority.as_deref(), Some("medium"));
+        assert_eq!(task.task_type.as_deref(), Some("bug"));
+        assert_eq!(task.description, "Legacy body");
+        assert_eq!(task.unknown_fields.get("custom_field").map(String::as_str), Some("keep"));
+    }
+
+    #[test]
+    fn task_ids_match_numeric_shorthand_and_custom_prefix() {
+        assert!(task_ids_equal("1", "TASK-1", "task"));
+        assert!(task_ids_equal("task-1", "TASK-01", "task"));
+        assert!(task_ids_equal("1", "JIRA-1", "task"));
+        assert!(!task_ids_equal("2", "TASK-1", "task"));
+    }
+
+    #[test]
+    fn default_order_uses_ordinal_then_priority_then_id() {
+        let mut low = Task { id: "TASK-1".into(), title: "Low".into(), status: "To Do".into(), priority: Some("low".into()), ordinal: Some(1000), ..Task::default() };
+        let high = Task { id: "TASK-2".into(), title: "High".into(), status: "To Do".into(), priority: Some("high".into()), ordinal: Some(1000), ..Task::default() };
+        let config = BacklogConfig::default();
+        let sorted = sort_tasks(&[low.clone(), high.clone()], None, &config);
+        assert_eq!(sorted[0].id, "TASK-2");
+        low.ordinal = Some(500);
+        let sorted = sort_tasks(&[low, high], None, &config);
+        assert_eq!(sorted[0].id, "TASK-1");
+    }
+}
