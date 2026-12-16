@@ -26,8 +26,8 @@ DEFAULT_OUTPUT = REPO_ROOT / "compat" / "evidence" / "hdb-5" / "lock-interop.jso
 HOLDER = REPO_ROOT / "compat" / "runner" / "proper_lock_holder.cjs"
 
 LIMITATIONS = [
-    "La exclusión cruzada se demuestra para el lock de edición por tarea en backlog/.locks/task-<id> en ambas direcciones (proper-lockfile del oráculo bloquea a Rust y el lock Rust bloquea al oráculo). No se declara coexistencia simultánea de dos escritores sobre la misma tarea.",
-    "El lock Rust no mantiene heartbeat: si un proceso Rust retiene el lock más allá de stale=10s, proper-lockfile (u otro proceso Rust) puede reclamarlo como stale. Las ediciones actuales son cortas; queda limitación explícita pendiente de resolución para la paridad completa.",
+    "La exclusión cruzada se demuestra para el lock de edición por tarea en backlog/.locks/task-<id> en tres casos: proper-lockfile bloquea a Rust, Rust bloquea al oráculo y un lock Rust retenido 11s (más que stale=10s) sigue bloqueando al oráculo gracias al heartbeat de mtime. No se declara coexistencia simultánea de dos escritores sobre la misma tarea.",
+    "Rust no reclama locks obsoletos dejados por un proceso caído: cualquier directorio existente es contención fail-closed. El oráculo proper-lockfile sí aplica recuperación stale; si un proceso Rust muere, su lock puede requerir limpieza manual o del propio oráculo. Queda limitación explícita pendiente de resolución para la paridad completa.",
     "El lock de creación (backlog/.locks/create o <git-common-dir>/backlog.md/locks/create) comparte la convención de directorio en ambas implementaciones, pero la contención cruzada con timeout de 30s no se ejecuta como caso cruzado por coste; los escenarios compat cubren la contención de cada implementación por separado.",
 ]
 
@@ -78,6 +78,27 @@ def resolve_proper_lockfile(override: str | None) -> Path:
     return workspace_root() / "lab" / "backlog-md-oracle" / "node_modules" / "proper-lockfile"
 
 
+def git_state() -> dict[str, Any]:
+    try:
+        head = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        status = subprocess.run(
+            ["git", "status", "--porcelain", "--untracked-files=no"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        return {"head": head, "dirty": bool(status)}
+    except Exception as exc:  # pragma: no cover - lab attribution only
+        return {"error": str(exc)}
+
+
 def parse_field(output: str, prefix: str) -> str | None:
     for line in output.splitlines():
         stripped = line.strip()
@@ -111,6 +132,7 @@ def main() -> int:
     receipt: dict[str, Any] = {
         "schema": "hodei-boards/lock-interop@1",
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "workspace": git_state(),
         "oracle": {
             "commit": lock["snapshot"]["commit"],
             "source_digest": lock["snapshot"]["source_digest"],
@@ -180,12 +202,23 @@ def main() -> int:
     candidate = parse_field(raw_output, "lock_interop candidate=")
     if candidate:
         candidate_path = Path(candidate.split(" oracle=")[0].strip())
+        version = None
+        if candidate_path.is_file():
+            version_run = subprocess.run(
+                [str(candidate_path), "--version"],
+                cwd=REPO_ROOT,
+                capture_output=True,
+                text=True,
+            )
+            version = version_run.stdout.strip()
         receipt["candidate"] = {
             "path": str(candidate_path),
             "sha256": sha256_file(candidate_path) if candidate_path.is_file() else None,
+            "version": version,
         }
     direction_a = parse_field(raw_output, "direction_a=")
     direction_b = parse_field(raw_output, "direction_b=")
+    direction_c = parse_field(raw_output, "direction_c=")
     receipt["cases"] = [
         {
             "id": "oracle-proper-lockfile-blocks-rust-edit",
@@ -199,6 +232,12 @@ def main() -> int:
             "outcome": "PASS" if direction_b and direction_b.startswith("PASS") else "FAIL",
             "detail": direction_b,
         },
+        {
+            "id": "rust-heartbeat-keeps-lock-fresh-beyond-stale",
+            "direction": "rust held 11s -> oracle",
+            "outcome": "PASS" if direction_c and direction_c.startswith("PASS") else "FAIL",
+            "detail": direction_c,
+        },
     ]
     if "lock_interop=SKIP" in raw_output:
         receipt["outcome"] = "BLOCKED"
@@ -206,7 +245,7 @@ def main() -> int:
     elif (
         result.returncode == 0
         and all(case["outcome"] == "PASS" for case in receipt["cases"])
-        and len(receipt["cases"]) == 2
+        and len(receipt["cases"]) == 3
     ):
         receipt["outcome"] = "PASS"
     else:

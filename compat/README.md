@@ -144,11 +144,13 @@ El inventario versionado está en `compat/parity/`:
   `proper-lockfile` del snapshot. El recibo
   `compat/evidence/hdb-5/lock-interop.json` demuestra en ambas direcciones
   que el lock `backlog/.locks/task-<id>` bloquea al otro programa con el
-  mensaje de contención del contrato y que al liberar la edición funciona.
-  Limitaciones explícitas registradas en el recibo: no se declara coexistencia
-  simultánea de dos escritores; el lock Rust no tiene heartbeat y pasados
-  `stale=10s` puede ser reclamado como stale; la contención cruzada del lock
-  de creación (timeout de 30s) no se ejecuta por coste.
+  mensaje de contención del contrato, que al liberar la edición funciona y
+  que un lock Rust retenido 11s (más que `stale=10s`) sigue bloqueando al
+  oráculo por el heartbeat de mtime. Limitaciones explícitas registradas en
+  el recibo: no se declara coexistencia simultánea de dos escritores; Rust
+  refresca su mtime pero no reclama locks obsoletos de un proceso caído (el
+  oráculo sí aplica recuperación stale); la contención cruzada del lock de
+  creación (timeout de 30s) no se ejecuta por coste.
 - **Roundtrip y casos bridge (AC7).** `compat/pilot/par03-bridge-cases.json`
   registra los casos de parseo/serialización aptos para bridge, la comparación
   de mensajes (ancla/merge, ambigüedad, no encontrado) y los huecos declarados

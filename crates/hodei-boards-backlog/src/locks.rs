@@ -3,13 +3,18 @@
 //! Lock files use the same filesystem representation as the pinned upstream
 //! implementation (a directory under the backlog `.locks` folder; creation
 //! locks use the Git common directory when available). A lock directory is
-//! created atomically with `mkdir`; contention follows an explicit timeout
-//! policy and stale locks are recovered after their stale interval.
+//! created atomically with `mkdir` and the holder refreshes its mtime while
+//! held (heartbeat) so the upstream `proper-lockfile` implementation does not
+//! treat an active lock as stale. Rust locks never reclaim an existing lock
+//! directory: any existing directory is contention. Reclaiming stale locks
+//! left by a crashed process is an explicit parity limitation documented in
+//! `compat/evidence/hdb-5/lock-interop.json`.
 
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -19,8 +24,10 @@ use crate::project::ProjectContext;
 pub const DEFAULT_CREATE_LOCK_TIMEOUT_MS: u64 = 30_000;
 /// Default delay between create-lock retries.
 pub const DEFAULT_CREATE_LOCK_RETRY_DELAY_MS: u64 = 100;
-/// Default stale interval for both lock kinds.
+/// Default stale interval understood by the upstream lock implementation.
 pub const DEFAULT_LOCK_STALE_MS: u64 = 10_000;
+/// Interval at which a held Rust lock refreshes its directory mtime.
+const LOCK_HEARTBEAT_INTERVAL_MS: u64 = 2_000;
 
 /// Message reported when the create lock is held past its timeout.
 pub const CREATE_LOCK_ERROR_MESSAGE: &str =
@@ -81,7 +88,8 @@ pub struct CreateLockOptions {
     pub timeout_ms: u64,
     /// Delay between acquisition attempts.
     pub retry_delay_ms: u64,
-    /// Age after which an existing lock is considered stale.
+    /// Retained for API compatibility; Rust locks never reclaim existing
+    /// lock directories as stale in this cut.
     pub stale_ms: u64,
 }
 
@@ -95,14 +103,61 @@ impl Default for CreateLockOptions {
     }
 }
 
+struct LockHeartbeat {
+    sender: Option<mpsc::Sender<()>>,
+    handle: Option<thread::JoinHandle<()>>,
+}
+
+impl fmt::Debug for LockHeartbeat {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("LockHeartbeat")
+    }
+}
+
+impl LockHeartbeat {
+    fn start(lock_dir: &Path) -> Self {
+        let (sender, receiver) = mpsc::channel::<()>();
+        let path = lock_dir.to_path_buf();
+        let handle = thread::spawn(move || loop {
+            match receiver.recv_timeout(Duration::from_millis(LOCK_HEARTBEAT_INTERVAL_MS)) {
+                Err(RecvTimeoutError::Timeout) => {
+                    let refreshed =
+                        fs::File::open(&path).and_then(|file| file.set_modified(SystemTime::now()));
+                    if refreshed.is_err() {
+                        break;
+                    }
+                }
+                Ok(()) | Err(RecvTimeoutError::Disconnected) => break,
+            }
+        });
+        Self {
+            sender: Some(sender),
+            handle: Some(handle),
+        }
+    }
+}
+
+impl Drop for LockHeartbeat {
+    fn drop(&mut self) {
+        if let Some(sender) = self.sender.take() {
+            let _ = sender.send(());
+        }
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
 /// Guard that releases the create lock when dropped.
 #[derive(Debug)]
 pub struct CreateLockGuard {
     lock_dir: PathBuf,
+    heartbeat: Option<LockHeartbeat>,
 }
 
 impl Drop for CreateLockGuard {
     fn drop(&mut self) {
+        drop(self.heartbeat.take());
         let _ = fs::remove_dir_all(&self.lock_dir);
     }
 }
@@ -111,10 +166,12 @@ impl Drop for CreateLockGuard {
 #[derive(Debug)]
 pub struct TaskLockGuard {
     lock_dir: PathBuf,
+    heartbeat: Option<LockHeartbeat>,
 }
 
 impl Drop for TaskLockGuard {
     fn drop(&mut self) {
+        drop(self.heartbeat.take());
         let _ = fs::remove_dir_all(&self.lock_dir);
     }
 }
@@ -190,40 +247,16 @@ pub fn task_lock_path(project: &ProjectContext, task_id: &str) -> PathBuf {
         .join(task_lock_name(task_id))
 }
 
-fn is_stale(path: &Path, stale_ms: u64) -> bool {
-    let stale = Duration::from_millis(stale_ms.max(2_000));
-    fs::metadata(path)
-        .and_then(|meta| meta.modified())
-        .ok()
-        .and_then(|modified| SystemTime::now().duration_since(modified).ok())
-        .is_some_and(|age| age >= stale)
-}
-
-fn try_create_lock_dir(
-    lock_dir: &Path,
-    stale_ms: u64,
-) -> Result<Option<CreateLockGuard>, LockError> {
+fn try_create_lock_dir(lock_dir: &Path) -> Result<Option<CreateLockGuard>, LockError> {
     if let Some(parent) = lock_dir.parent() {
         fs::create_dir_all(parent).map_err(|error| io(parent, error))?;
     }
     match fs::create_dir(lock_dir) {
         Ok(()) => Ok(Some(CreateLockGuard {
             lock_dir: lock_dir.to_path_buf(),
+            heartbeat: Some(LockHeartbeat::start(lock_dir)),
         })),
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-            if is_stale(lock_dir, stale_ms) {
-                let _ = fs::remove_dir_all(lock_dir);
-                match fs::create_dir(lock_dir) {
-                    Ok(()) => Ok(Some(CreateLockGuard {
-                        lock_dir: lock_dir.to_path_buf(),
-                    })),
-                    Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(None),
-                    Err(error) => Err(io(lock_dir, error)),
-                }
-            } else {
-                Ok(None)
-            }
-        }
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(None),
         Err(error) => Err(io(lock_dir, error)),
     }
 }
@@ -246,7 +279,7 @@ pub fn acquire_create_lock_with(
     let timeout = Duration::from_millis(options.timeout_ms);
     let delay = Duration::from_millis(options.retry_delay_ms.max(1));
     loop {
-        if let Some(guard) = try_create_lock_dir(&lock_dir, options.stale_ms)? {
+        if let Some(guard) = try_create_lock_dir(&lock_dir)? {
             return Ok(guard);
         }
         if started.elapsed() >= timeout {
@@ -275,24 +308,14 @@ pub fn acquire_task_lock(
         fs::create_dir_all(parent).map_err(|error| io(parent, error))?;
     }
     match fs::create_dir(&lock_dir) {
-        Ok(()) => Ok(TaskLockGuard { lock_dir }),
+        Ok(()) => Ok(TaskLockGuard {
+            heartbeat: Some(LockHeartbeat::start(&lock_dir)),
+            lock_dir,
+        }),
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-            if is_stale(&lock_dir, DEFAULT_LOCK_STALE_MS) {
-                let _ = fs::remove_dir_all(&lock_dir);
-                match fs::create_dir(&lock_dir) {
-                    Ok(()) => Ok(TaskLockGuard { lock_dir }),
-                    Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-                        Err(LockError::TaskContended {
-                            task_id: task_id.to_string(),
-                        })
-                    }
-                    Err(error) => Err(io(&lock_dir, error)),
-                }
-            } else {
-                Err(LockError::TaskContended {
-                    task_id: task_id.to_string(),
-                })
-            }
+            Err(LockError::TaskContended {
+                task_id: task_id.to_string(),
+            })
         }
         Err(error) => Err(io(&lock_dir, error)),
     }

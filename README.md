@@ -160,10 +160,12 @@ con representación de documento preservadora y mutación mínima:
   los campos y secciones solicitados: la metadata desconocida del frontmatter
   se conserva como fuente cruda, los comentarios y el estilo de flujo se
   mantienen, las secciones ajenas del cuerpo conservan sus bytes y los finales
-  de línea del fichero se preservan. Una edición no-op no reescribe el fichero.
+  de línea del fichero se preservan (incluido el BOM UTF-8 si estaba presente).
+  Una edición no-op no reescribe el fichero.
 - **Anclas/aliases/merges YAML fail-closed.** Antes de escribir se rechazan
   las referencias YAML preservadas que se romperían o que prevendrían aplicar
-  el cambio solicitado, con el mensaje del contrato y el árbol intacto. La
+  el cambio solicitado, con el mensaje del contrato y el árbol intacto; los
+  comentarios y el contenido de escalares de bloque no cuentan como anclas. La
   metadata con anclas/aliases externos que no interfiere se conserva y el
   oráculo la lee igual (escenarios `par03-create-edit-preserve` y
   `par03-anchor-merge-rejection`).
@@ -185,12 +187,15 @@ con representación de documento preservadora y mutación mínima:
 - **Interoperabilidad de locks (caracterizada).** Un caso cruzado real
   demuestra exclusión mutua en ambas direcciones: un lock de
   `proper-lockfile` del oráculo bloquea a Rust y un lock Rust bloquea al
-  oráculo, con el mensaje de contención esperado. Evidencia:
-  `compat/evidence/hdb-5/lock-interop.json`. Limitaciones explícitas: no se
-  declara coexistencia simultánea de dos escritores; el lock Rust no mantiene
-  heartbeat y si se retiene más de `stale=10s` puede ser reclamado como stale;
-  la contención cruzada del lock de creación (timeout de 30s) no se ejecuta
-  como caso cruzado. Queda pendiente de resolución para la paridad completa.
+  oráculo, con el mensaje de contención esperado; un lock Rust retenido 11s
+  (más que `stale=10s`) sigue bloqueando al oráculo gracias al heartbeat de
+  mtime. Evidencia: `compat/evidence/hdb-5/lock-interop.json`. Limitaciones
+  explícitas: no se declara coexistencia simultánea de dos escritores; Rust
+  refresca su mtime pero no reclama locks obsoletos dejados por un proceso
+  caído (el oráculo sí aplica recuperación stale), por lo que puede requerir
+  limpieza manual o del oráculo; la contención cruzada del lock de creación
+  (timeout de 30s) no se ejecuta como caso cruzado. Queda pendiente de
+  resolución para la paridad completa.
 - **CRLF y divergencia de integridad observada.** El candidato conserva
   CRLF y bytes ajenos exactos; el oráculo mezcla finales de línea de campos
   propios con el contenido y elimina una línea en blanco. Ambos programas leen

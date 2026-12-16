@@ -959,6 +959,7 @@ fn serialize_owned_frontmatter(task: &Task, eol: &str) -> String {
 }
 
 struct DocumentSplit<'a> {
+    bom: &'a str,
     header: &'a str,
     body: &'a str,
     eol: &'static str,
@@ -970,29 +971,40 @@ fn is_frontmatter_delimiter(line: &str) -> bool {
 }
 
 fn split_document(content: &str) -> Option<DocumentSplit<'_>> {
-    let first_line_end = content.find('\n')?;
-    let first_line = content[..first_line_end].trim_end_matches('\r');
+    let bom = if content.starts_with('\u{feff}') {
+        "\u{feff}"
+    } else {
+        ""
+    };
+    let rest = &content[bom.len()..];
+    let first_line_end = rest.find('\n')?;
+    let first_line = rest[..first_line_end].trim_end_matches('\r');
     if !is_frontmatter_delimiter(first_line) {
         return None;
     }
     let opening_end = first_line_end + 1;
     let mut cursor = opening_end;
-    while cursor <= content.len() {
-        let next_end = content[cursor..].find('\n').map(|index| cursor + index);
-        let line_end = next_end.unwrap_or(content.len());
-        let line = &content[cursor..line_end];
+    while cursor <= rest.len() {
+        let next_end = rest[cursor..].find('\n').map(|index| cursor + index);
+        let line_end = next_end.unwrap_or(rest.len());
+        let line = &rest[cursor..line_end];
         if is_frontmatter_delimiter(line) {
-            let header = &content[opening_end..cursor];
-            let body_start = next_end.map(|index| index + 1).unwrap_or(content.len());
-            let body = &content[body_start..];
-            let eol = if content[..opening_end].ends_with("\r\n") {
+            let header = &rest[opening_end..cursor];
+            let body_start = next_end.map(|index| index + 1).unwrap_or(rest.len());
+            let body = &rest[body_start..];
+            let eol = if rest[..opening_end].ends_with("\r\n") {
                 "\r\n"
-            } else if content.contains("\r\n") {
+            } else if rest.contains("\r\n") {
                 "\r\n"
             } else {
                 "\n"
             };
-            return Some(DocumentSplit { header, body, eol });
+            return Some(DocumentSplit {
+                bom,
+                header,
+                body,
+                eol,
+            });
         }
         match next_end {
             Some(index) => cursor = index + 1,
@@ -1129,9 +1141,87 @@ struct YamlRefs {
     anchor_mapping_keys: BTreeMap<String, BTreeSet<String>>,
 }
 
+fn strip_yaml_comment(line: &str) -> &str {
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    let mut previous_whitespace = true;
+    for (index, ch) in line.char_indices() {
+        if let Some(active) = quote {
+            if active == '"' && escaped {
+                escaped = false;
+                continue;
+            }
+            if active == '"' && ch == '\\' {
+                escaped = true;
+                continue;
+            }
+            if ch == active {
+                quote = None;
+            }
+            continue;
+        }
+        match ch {
+            '\'' | '"' => {
+                quote = Some(ch);
+                previous_whitespace = false;
+            }
+            '#' if previous_whitespace => return &line[..index],
+            _ => {
+                previous_whitespace = ch == ' ' || ch == '\t';
+            }
+        }
+    }
+    line
+}
+
+fn is_block_scalar_header(line: &str) -> bool {
+    let Some((_, value)) = line.split_once(':') else {
+        return false;
+    };
+    let value = value.trim();
+    let Some(first) = value.chars().next() else {
+        return false;
+    };
+    if first != '|' && first != '>' {
+        return false;
+    }
+    value
+        .chars()
+        .skip(1)
+        .all(|ch| ch.is_ascii_digit() || ch == '+' || ch == '-')
+}
+
+fn sanitize_yaml_for_refs(text: &str) -> String {
+    let lines: Vec<&str> = text.split('\n').collect();
+    let mut cleaned: Vec<String> = Vec::with_capacity(lines.len());
+    let mut block_indent: Option<usize> = None;
+    for raw_line in &lines {
+        let line = raw_line.trim_end_matches('\r');
+        let indent = line.len() - line.trim_start().len();
+        if let Some(header_indent) = block_indent {
+            if line.trim().is_empty() {
+                cleaned.push(String::new());
+                continue;
+            }
+            if indent > header_indent {
+                cleaned.push(String::new());
+                continue;
+            }
+            block_indent = None;
+        }
+        let uncommented = strip_yaml_comment(line);
+        if is_block_scalar_header(uncommented) {
+            block_indent = Some(indent);
+        }
+        cleaned.push(uncommented.to_string());
+    }
+    cleaned.join("\n")
+}
+
 fn collect_yaml_refs(text: &str) -> YamlRefs {
+    let cleaned = sanitize_yaml_for_refs(text);
     let mut refs = YamlRefs::default();
-    let chars: Vec<char> = text.chars().collect();
+    let chars: Vec<char> = cleaned.chars().collect();
     let mut index = 0usize;
     let mut quote: Option<char> = None;
     while index < chars.len() {
@@ -1177,7 +1267,7 @@ fn collect_yaml_refs(text: &str) -> YamlRefs {
         }
         index += 1;
     }
-    let lines: Vec<&str> = text.split('\n').collect();
+    let lines: Vec<&str> = cleaned.split('\n').collect();
     for (line_index, raw_line) in lines.iter().enumerate() {
         let line = raw_line.trim_end_matches('\r');
         let trimmed = line.trim();
@@ -1298,8 +1388,9 @@ fn preserved_merge_conflict(unknown: &str, requested_keys: &[String]) -> Option<
     None
 }
 
-fn build_document(task: &Task, original_body: &str, unknown: &str, eol: &str) -> String {
+fn build_document(task: &Task, original_body: &str, unknown: &str, eol: &str, bom: &str) -> String {
     let mut out = String::new();
+    out.push_str(bom);
     out.push_str("---");
     out.push_str(eol);
     out.push_str(&serialize_owned_frontmatter(task, eol));
@@ -1923,7 +2014,7 @@ pub fn create_task(
         final_summary.as_deref(),
     );
     let eol = "\n";
-    let document = build_document(&task, &body, "", eol);
+    let document = build_document(&task, &body, "", eol, "");
     let file_name = format!("{} - {}.md", id.to_lowercase(), sanitize_filename(&title));
     let tasks_dir = project.tasks_dir();
     fs::create_dir_all(&tasks_dir).map_err(|error| io_error(&tasks_dir, error))?;
@@ -1940,21 +2031,25 @@ pub fn create_task(
 fn occupied_task_records(project: &ProjectContext) -> Result<Vec<Task>, MutationError> {
     let mut tasks = Vec::new();
     for (dir, archived) in collect_task_dirs(project) {
-        let Ok(entries) = fs::read_dir(&dir) else {
-            continue;
+        let entries = match fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(io_error(&dir, error)),
         };
-        let mut paths: Vec<PathBuf> = entries
-            .flatten()
-            .map(|entry| entry.path())
-            .filter(|path| path.extension().is_some_and(|ext| ext == "md"))
-            .collect();
+        let mut paths: Vec<PathBuf> = Vec::new();
+        for entry in entries {
+            let entry = entry.map_err(|error| io_error(&dir, error))?;
+            let path = entry.path();
+            if path.extension().is_some_and(|ext| ext == "md") {
+                paths.push(path);
+            }
+        }
         paths.sort();
         for path in paths {
             let content = fs::read_to_string(&path).map_err(|error| io_error(&path, error))?;
-            if let Ok(mut task) = parse_task(&content, Some(&path)) {
-                task.archived = archived;
-                tasks.push(task);
-            }
+            let mut task = parse_task(&content, Some(&path))?;
+            task.archived = archived;
+            tasks.push(task);
         }
     }
     Ok(tasks)
@@ -2704,6 +2799,7 @@ pub fn edit_task(
     }
     let mutated = !changed_keys.is_empty() || body_changed;
     let split = split_document(&original_content).unwrap_or(DocumentSplit {
+        bom: "",
         header: "",
         body: &original_content,
         eol: "\n",
@@ -2830,7 +2926,7 @@ pub fn edit_task(
             eol,
         );
     }
-    let document = build_document(&task, &body, &unknown, eol);
+    let document = build_document(&task, &body, &unknown, eol, split.bom);
     let target_path =
         resolve_target_path(&loaded_path, &task, original_body_task.title != task.title)?;
     write_document_atomically(&loaded_path, &target_path, &document)?;

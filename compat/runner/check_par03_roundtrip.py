@@ -52,6 +52,27 @@ UNKNOWN_BLOCK = (
 EXTRA_NOTES = "## Extra Notes\n\nKeep this section.\n"
 
 
+def git_state() -> dict[str, Any]:
+    try:
+        head = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        status = subprocess.run(
+            ["git", "status", "--porcelain", "--untracked-files=no"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        return {"head": head, "dirty": bool(status)}
+    except Exception as exc:  # pragma: no cover - lab attribution only
+        return {"error": str(exc)}
+
+
 def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
@@ -170,9 +191,13 @@ def main() -> int:
     candidate = args.candidate_bin
     output = Path(args.output)
     bridge = json.loads(BRIDGE_CASES.read_text(encoding="utf-8"))
+    version_run = subprocess.run(
+        [candidate, "--version"], cwd=REPO_ROOT, capture_output=True, text=True
+    )
     receipt: dict[str, Any] = {
         "schema": "hodei-boards/par03-roundtrip@1",
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "workspace": git_state(),
         "oracle": {
             "commit": lock["snapshot"]["commit"],
             "source_digest": lock["snapshot"]["source_digest"],
@@ -182,6 +207,7 @@ def main() -> int:
         "candidate": {
             "path": candidate,
             "sha256": sha256_file(Path(candidate)) if Path(candidate).is_file() else None,
+            "version": version_run.stdout.strip(),
         },
         "bridge_cases": "compat/pilot/par03-bridge-cases.json",
         "cases": {},

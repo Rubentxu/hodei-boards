@@ -151,7 +151,7 @@
     },
     {
       "id": "lock-heartbeat-node-specific",
-      "reason": "proper-lockfile usa heartbeat y opciones de Node no representables en el puente Rust; la interoperabilidad se verifica por procesos cruzados y la falta de heartbeat queda como limitacion explicita.",
+      "reason": "proper-lockfile usa heartbeat y recuperacion stale con opciones de Node no representables en el puente Rust; Rust refresca mtime (heartbeat) pero no reclama locks stale de procesos caidos, asi que la interoperabilidad se verifica por procesos cruzados y la reclamacion stale queda como limitacion explicita.",
       "covered_by": "compat/evidence/hdb-5/lock-interop.json"
     },
     {

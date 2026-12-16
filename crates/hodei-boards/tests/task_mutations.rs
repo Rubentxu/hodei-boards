@@ -183,6 +183,96 @@ Keep this section.
 }
 
 #[test]
+fn edit_preserves_utf8_bom_and_unknown_metadata() {
+    let project = unique_project("bom");
+    let content = format!(
+        "\u{feff}{}",
+        TASK_BASE.replace(
+            "dependencies: []",
+            "dependencies: []\ncustom_field: keep-me\n"
+        )
+    );
+    let path = write_task(&project, "task-1 - Original.md", &content);
+    let output = run(&project, &["task", "edit", "1", "--status", "In Progress"]);
+    assert!(output.status.success(), "stderr: {}", stderr(&output));
+
+    let bytes = fs::read(&path).expect("read edited BOM task");
+    assert!(
+        bytes.starts_with(&[0xEF, 0xBB, 0xBF]),
+        "BOM must remain at the start of the file"
+    );
+    let text = String::from_utf8(bytes[3..].to_vec()).expect("utf8 after BOM");
+    assert!(
+        text.starts_with("---\n"),
+        "frontmatter must stay frontmatter after BOM: {text}"
+    );
+    assert!(
+        text.contains("custom_field: keep-me\n"),
+        "unknown metadata must stay in frontmatter: {text}"
+    );
+    assert!(
+        text.contains("## Description\n\nOriginal description.\n"),
+        "body must stay in the body section: {text}"
+    );
+    let parsed = parse_task(&String::from_utf8(bytes).expect("utf8"), Some(&path))
+        .expect("parse edited BOM task");
+    assert_eq!(parsed.id, "TASK-1");
+    assert_eq!(parsed.status, "In Progress");
+    let _ = fs::remove_dir_all(project);
+}
+
+#[test]
+fn anchor_reference_is_rejected_even_with_decoy_comment() {
+    let project = unique_project("anchor-comment");
+    let content = TASK_BASE
+        .replace("title: Original", "title: &title Original")
+        .replace(
+            "dependencies: []",
+            "dependencies: []\n# &title\nnote: |\n  &title\nowner: *title",
+        );
+    let path = write_task(&project, "task-1 - Original.md", &content);
+    let before = fs::read(&path).expect("read anchor task");
+    let output = run(&project, &["task", "edit", "1", "--status", "In Progress"]);
+    assert_eq!(output.status.code(), Some(1));
+    let error = stderr(&output);
+    assert!(
+        error.contains(
+            "Cannot save TASK-1: the update would break a YAML reference in preserved frontmatter."
+        ),
+        "{error}"
+    );
+    assert_eq!(fs::read(&path).expect("unchanged anchor task"), before);
+    let _ = fs::remove_dir_all(project);
+}
+
+#[test]
+fn unparseable_duplicate_fails_closed() {
+    let project = unique_project("unparseable");
+    let valid = write_task(
+        &project,
+        "task-1 - A.md",
+        &TASK_BASE.replace("title: Original", "title: A"),
+    );
+    let broken = write_task(
+        &project,
+        "task-001 - B.md",
+        &TASK_BASE
+            .replace("id: TASK-1", "id: TASK-001")
+            .replace("title: Original", "title: B")
+            .replace("dependencies: []", "dependencies: not-a-list"),
+    );
+    let valid_before = fs::read(&valid).expect("read valid");
+    let broken_before = fs::read(&broken).expect("read broken");
+
+    let output = run(&project, &["task", "edit", "1", "--status", "Done"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(!stderr(&output).is_empty());
+    assert_eq!(fs::read(&valid).expect("valid unchanged"), valid_before);
+    assert_eq!(fs::read(&broken).expect("broken unchanged"), broken_before);
+    let _ = fs::remove_dir_all(project);
+}
+
+#[test]
 fn zero_padded_ids_prefixes_and_dotted_routes_resolve() {
     let project = unique_project("padded");
     let config = CONFIG.replace(

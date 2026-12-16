@@ -10,7 +10,8 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::thread;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use hodei_boards_backlog::locks::acquire_task_lock;
 use hodei_boards_backlog::{parse_task, ProjectContext};
@@ -237,6 +238,49 @@ fn lock_interop_task_lock_both_directions() {
     assert_eq!(parsed_b.status, "In Progress");
     let _ = fs::remove_dir_all(&project_b);
 
+    // Direction C: the Rust heartbeat keeps the lock fresh past the upstream
+    // stale interval, so proper-lockfile does not reclaim it while held.
+    let project_c = project("c");
+    let task_c = project_c.join("backlog/tasks/task-1 - Original.md");
+    let before_c = fs::read(&task_c).expect("read task C");
+    let context_c = ProjectContext::open(&project_c).expect("open project C");
+    let guard_c = acquire_task_lock(&context_c, "TASK-1", &task_c).expect("acquire long Rust lock");
+    thread::sleep(Duration::from_millis(11_000));
+    let blocked_c = run_oracle(
+        &oracle,
+        &project_c,
+        &["task", "edit", "1", "--status", "In Progress"],
+    );
+    assert_eq!(
+        blocked_c.status.code(),
+        Some(1),
+        "heartbeat must keep the Rust lock fresh beyond the stale interval"
+    );
+    assert!(
+        stderr(&blocked_c).contains(CONTENTION_MESSAGE),
+        "unexpected oracle stderr: {}",
+        stderr(&blocked_c)
+    );
+    assert_eq!(fs::read(&task_c).expect("read blocked C"), before_c);
+    drop(guard_c);
+    let after_c = run_oracle(
+        &oracle,
+        &project_c,
+        &["task", "edit", "1", "--status", "In Progress"],
+    );
+    assert!(
+        after_c.status.success(),
+        "oracle stderr: {}",
+        stderr(&after_c)
+    );
+    let parsed_c = parse_task(
+        &fs::read_to_string(&task_c).expect("read released C"),
+        Some(&task_c),
+    )
+    .expect("parse released C");
+    assert_eq!(parsed_c.status, "In Progress");
+    let _ = fs::remove_dir_all(&project_c);
+
     println!(
         "lock_interop candidate={} oracle={} node={} proper_lockfile={}",
         env!("CARGO_BIN_EXE_hodei-boards"),
@@ -248,4 +292,7 @@ fn lock_interop_task_lock_both_directions() {
         "direction_a=PASS oracle_proper_lockfile_blocks_rust_edit lock=backlog/.locks/task-task-1"
     );
     println!("direction_b=PASS rust_lock_blocks_oracle_edit lock=backlog/.locks/task-task-1");
+    println!(
+        "direction_c=PASS rust_heartbeat_keeps_lock_fresh_beyond_stale_interval hold_ms=11000"
+    );
 }
