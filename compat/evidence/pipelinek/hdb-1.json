@@ -1,0 +1,61 @@
+{
+  "schema": "hodei-boards/pipelinek-evidence@1",
+  "task": "HDB-1",
+  "gap": "AC3/DoD1 evidencia PipelineK durable",
+  "date_utc": "2026-12-16T21:03:40Z",
+  "git_revision": "748a86b6596e8221ad0efc3fe960f7522c18266d",
+  "git_short": "748a86b6596e",
+  "tree_clean_at_run_start": true,
+  "pipelinek": {
+    "version": "0.103.0",
+    "build_commit": "2df4497a2737bb660f3543182cc832877ddaec46",
+    "validate_command": "pipelinek validate --compile-only pipeline.kts",
+    "validate_result": "VALIDATION SUCCESSFUL (compile only: the script was not run)",
+    "validate_exit_code": 0,
+    "run_command": "pipelinek run --db /tmp/hdb1-pipelinek/pipeline.db --control-root /tmp/hdb1-pipelinek/control pipeline.kts",
+    "run_id": "dedac0e9-6c9b-4411-8d66-da15264a864c",
+    "correlation_id": "8c00b29f-a95d-4336-987d-6efb0ca75cd9",
+    "run_exit_code": 0,
+    "run_result": "Pipeline finished with SUCCESS",
+    "stages": [
+      {
+        "name": "compat",
+        "status": "success"
+      },
+      {
+        "name": "contracts",
+        "status": "success"
+      },
+      {
+        "name": "workspace-tests",
+        "status": "success"
+      },
+      {
+        "name": "release-build",
+        "status": "success"
+      },
+      {
+        "name": "binary-identity",
+        "status": "success"
+      }
+    ],
+    "output_file": "compat/evidence/pipelinek/hdb-1-run.log",
+    "output_sha256": "b192eef943748ba1ed1fd3a333d865b85c9a243ba4e76fd50362ee1c962c036c",
+    "pipeline_kts_sha256": "37cbdb309cf322a744b2429241a1bd6c629bdc4057f7f82cbbf4eac8388712f3",
+    "journal_db": "/tmp/hdb1-pipelinek/pipeline.db (transitorio, fuera del repo)"
+  },
+  "clean_tree_release_check": {
+    "note": "El stage compat reescribe ficheros versionados de compat/evidence/latest antes de release-build, por lo que la identidad del log del pipeline lleva sufijo -dirty; restaurados esos ficheros, el release compilado desde arbol limpio reporta la revision limpia.",
+    "command_build": "cargo build --offline --release",
+    "command_version": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards --version",
+    "version_stdout": "hodei-boards 0.1.0 (revision 748a86b6596e, profile release)",
+    "version_exit_code": 0,
+    "command_help": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards --help",
+    "help_first_line": "hodei-boards 0.1.0 (revision 748a86b6596e, profile release)",
+    "help_exit_code": 0,
+    "pipeline_binary_identity_stdout": "hodei-boards 0.1.0 (revision 748a86b6596e-dirty, profile release)"
+  },
+  "toolchain": {
+    "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)"
+  }
+}
