@@ -18,10 +18,13 @@ workspace): lee su `AGENTS.md` antes de tocar nada.
    `hodei-authz-axum = "=0.2.1"` en la composición).
 3. **`hodei-boards-core` es puro:** sin SQL, HTTP, Git ni evaluadores de
    autorización. Los efectos viven en los adaptadores y en la composición.
-4. **Identidad de build honesta.** `build.rs` embebe revisión Git corta y
-   perfil de Cargo; sin Git utilizable se reporta `unknown`. `--version` y
-   `--help` muestran `hodei-boards <versión> (revision <sha>, profile
-   <perfil>)`; los tests de contrato viven en `crates/hodei-boards/tests/`.
+4. **Identidad de build honesta.** `build.rs` embebe revisión Git corta
+   (con sufijo `-dirty` si el árbol tiene cambios sin commitear) y perfil
+   de Cargo; sin Git utilizable se reporta `unknown`. `--version` y
+   `--help` muestran `hodei-boards <versión> (revision <sha>[-dirty],
+   profile <perfil>)`; la lógica de formato y fallback sin Git se prueba en
+   `crates/hodei-boards/src/build_identity.rs` y los tests de contrato
+   viven en `crates/hodei-boards/tests/`.
 5. **Herramienta de porting aislada.** `rust-anything` está fijada en
    `compat/locks/rust-anything.lock`; su checkout vive en `lab/` de la
    raíz del workspace, no se instala globalmente ni se añade como

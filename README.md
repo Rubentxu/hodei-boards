@@ -24,13 +24,17 @@ crates.
 ## Identidad de build
 
 `build.rs` embebe en la compilación la revisión corta de Git (12
-caracteres hexadecimales de `HEAD`) y el perfil de Cargo:
+caracteres hexadecimales de `HEAD`), el estado del árbol y el perfil de
+Cargo:
 
 ```text
 $ hodei-boards --version
-hodei-boards 0.1.0 (revision <sha-corto-12>, profile release)
+hodei-boards 0.1.0 (revision <sha-corto-12>[-dirty], profile release)
 ```
 
+- Si el árbol tiene cambios sin commitear (`git status --porcelain` no
+  vacío), la revisión lleva el sufijo `-dirty`. Si la consulta de estado
+  falla se marca `-dirty`; nunca se afirma un árbol limpio sin comprobarlo.
 - Si el árbol no tiene metadatos Git utilizables o `git` no está
   disponible en tiempo de build, la revisión se reporta como `unknown`;
   nunca se inventa un valor.
@@ -38,7 +42,10 @@ hodei-boards 0.1.0 (revision <sha-corto-12>, profile release)
 - `--help` imprime la misma línea de identidad como primera línea.
 - Para que el binario entregado declare la revisión exacta del commit,
   compila desde el árbol limpio ya commiteado; `build.rs` recompila cuando
-  cambia `HEAD` o la referencia de la rama.
+  cambia `HEAD`, la referencia de la rama, `packed-refs` o el índice.
+- La lógica de formato y el fallback sin Git viven en
+  `crates/hodei-boards/src/build_identity.rs`, con pruebas unitarias
+  propias y de contrato en `crates/hodei-boards/tests/cli.rs`.
 
 ## Contratos publicados
 
@@ -123,6 +130,11 @@ cargo test --offline -p hodei-boards-core compat
 
 `pipeline.kts` ejecuta esa validación local desde PipelineK con los fixtures
 versionados en `compat/fixtures/`, sin GitHub Actions ni descargas implícitas.
+Además de los stages `compat` y `contracts`, añade `workspace-tests`
+(`cargo test --offline --workspace`), `release-build`
+(`cargo build --offline --release`) y `binary-identity` (`--version` y
+`--help` del binario release). La evidencia durable de la ejecución de
+bootstrap está en `compat/evidence/pipelinek/hdb-1.json`.
 Los contratos puros de identidad de escenario, resultado, comparador explícito
 y recibo viven en `crates/hodei-boards-core/src/compat.rs`. El piloto de
 `rust-anything` y su recibo están en `compat/pilot/`; el inventario y las
