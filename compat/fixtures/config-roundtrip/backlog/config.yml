@@ -1,0 +1,24 @@
+# top comment
+project_name: "Roundtrip Project"
+# statuses comment
+statuses: ["To Do", "In Progress", "Done"]
+labels: ["one", "two"]
+date_format: "yyyy-mm-dd"
+max_column_width: 40
+default_editor: "nano"
+auto_open_browser: true
+default_port: 6420
+browser_hostname: "127.0.0.1"
+remote_operations: false
+auto_commit: false
+filesystem_only: true
+bypass_git_hooks: false
+check_active_branches: false
+active_branch_days: 30
+task_prefix: "task"
+custom_unknown: "keep me"
+# alias comment
+filesystemOnly: true
+on_status_change: "echo hi"
+backlogDirectory: "backlog"
+# trailing comment

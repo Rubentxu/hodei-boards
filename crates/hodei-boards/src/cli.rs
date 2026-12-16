@@ -13,17 +13,36 @@ use hodei_boards_backlog::config::{
     decision_status_values, priority_options, project_values, task_type_values, BacklogConfig,
 };
 use hodei_boards_backlog::project::{
-    has_git_repository, initialize_project, resolve_runtime_cwd, ConfigLocation, InitOptions,
-    ProjectContext, ProjectError,
+    has_git_repository, initialize_project, normalize_project_backlog_directory,
+    resolve_runtime_cwd, ConfigLocation, InitOptions, ProjectContext, ProjectError,
 };
 use hodei_boards_backlog::render::{
     render_task_list_json, render_task_list_plain, render_task_view_json, render_task_view_plain,
     sort_for_list,
 };
-use hodei_boards_backlog::task::{
-    load_all_tasks, resolve_task, task_readiness, Task, TaskError,
-};
-use hodei_boards_backlog::write_agents_guidelines;
+use hodei_boards_backlog::task::{load_all_tasks, resolve_task, task_readiness, Task, TaskError};
+use hodei_boards_backlog::write_agent_instruction_file;
+
+macro_rules! println {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stdout(), $($arg)*);
+    }};
+}
+
+macro_rules! print {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = write!(std::io::stdout(), $($arg)*);
+    }};
+}
+
+macro_rules! eprintln {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), $($arg)*);
+    }};
+}
 
 use crate::build_info::version_line;
 
@@ -87,9 +106,12 @@ pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
         "-V" | "--version" => println!("{}", version_line()),
         "init" => return run_init(&args[1..]),
         "config" => return run_config(&args[1..]),
-        "task" => return run_task(&args[1..]),
+        "task" | "tasks" => return run_task(&args[1..]),
         other if other.starts_with('-') => {
-            return fail_exit2(&format!("error: unexpected argument '{other}'\n\n{}", top_usage()));
+            return fail_exit2(&format!(
+                "error: unexpected argument '{other}'\n\n{}",
+                top_usage()
+            ));
         }
         other => {
             return fail(&format!(
@@ -109,6 +131,53 @@ fn next_value(args: &[String], index: &mut usize, option: &str) -> Result<String
         .ok_or_else(|| fail(&format!("error: option '{option}' argument missing")))
 }
 
+fn fail_to_stdout(message: &str) -> ExitCode {
+    println!("{message}");
+    ExitCode::from(1)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum IntegrationMode {
+    Mcp,
+    Cli,
+    None,
+}
+
+fn normalize_integration_mode(value: &str) -> Option<IntegrationMode> {
+    let normalized = value.trim().to_lowercase();
+    match normalized.as_str() {
+        "mcp" | "connector" | "model-context-protocol" | "model_context_protocol" => {
+            Some(IntegrationMode::Mcp)
+        }
+        "cli" | "legacy" | "commands" | "command" | "instructions" | "instruction" | "agent"
+        | "agents" => Some(IntegrationMode::Cli),
+        "none" | "skip" | "manual" | "later" | "no" => Some(IntegrationMode::None),
+        _ => None,
+    }
+}
+
+fn agent_instruction_files(value: &str) -> Result<Vec<&'static str>, ExitCode> {
+    let mut files: Vec<&'static str> = Vec::new();
+    for instruction in value.split(',').map(|entry| entry.trim().to_lowercase()) {
+        let mapped = match instruction.as_str() {
+            "cursor" | "agents" => "AGENTS.md",
+            "claude" => "CLAUDE.md",
+            "gemini" => "GEMINI.md",
+            "copilot" => ".github/copilot-instructions.md",
+            "none" => "none",
+            _ => {
+                eprintln!("Invalid agent instruction: {instruction}");
+                eprintln!("Valid options are: cursor, claude, agents, gemini, copilot, none");
+                return Err(ExitCode::from(1));
+            }
+        };
+        if mapped != "none" && !files.contains(&mapped) {
+            files.push(mapped);
+        }
+    }
+    Ok(files)
+}
+
 fn run_init(args: &[String]) -> ExitCode {
     let mut options = InitOptions::default();
     let mut project_name: Option<String> = None;
@@ -126,10 +195,12 @@ fn run_init(args: &[String]) -> ExitCode {
                 Err(code) => return code,
             },
             "--config-location" => match next_value(args, &mut index, "--config-location") {
-                Ok(value) => match value.as_str() {
+                Ok(value) => match value.trim().to_lowercase().as_str() {
                     "folder" => options.config_location = Some(ConfigLocation::Folder),
                     "root" => options.config_location = Some(ConfigLocation::Root),
-                    _ => return fail(&format!("Invalid config location: {value}. Valid values are: folder, root")),
+                    _ => {
+                        return fail("Invalid --config-location value. Use 'folder' or 'root'.");
+                    }
                 },
                 Err(code) => return code,
             },
@@ -209,7 +280,9 @@ fn run_init(args: &[String]) -> ExitCode {
                 }
             }
             other if other.starts_with('-') => {
-                return fail(&format!("error: unknown option '{other}'\nRun 'hodei-boards init --help' to see accepted fields and examples."));
+                return fail(&format!(
+                    "error: unknown option '{other}'\nRun with --help to see accepted fields and examples."
+                ));
             }
             positional => {
                 if project_name.is_none() {
@@ -221,24 +294,80 @@ fn run_init(args: &[String]) -> ExitCode {
         }
         index += 1;
     }
+    let integration_option = match integration_mode.as_deref() {
+        Some(value) => match normalize_integration_mode(value) {
+            Some(mode) => Some(mode),
+            None => {
+                return fail(&format!(
+                    "Invalid integration mode: {value}. Valid options are: mcp, cli, none"
+                ));
+            }
+        },
+        None => None,
+    };
+    let mut effective_integration = integration_option.unwrap_or(IntegrationMode::Cli);
+    if integration_option.is_none() && agent_instructions.is_some() {
+        effective_integration = IntegrationMode::Cli;
+    }
+    if effective_integration == IntegrationMode::Mcp && agent_instructions.is_some() {
+        return fail(
+            "The MCP connector option cannot be combined with --agent-instructions or --install-claude-agent.",
+        );
+    }
+    if effective_integration == IntegrationMode::None && agent_instructions.is_some() {
+        return fail(
+            "Skipping AI integration cannot be combined with --agent-instructions or --install-claude-agent.",
+        );
+    }
+    let agent_files: Vec<&'static str> = if effective_integration == IntegrationMode::Cli {
+        match agent_instructions.as_deref() {
+            Some(value) => match agent_instruction_files(value) {
+                Ok(files) => files,
+                Err(code) => return code,
+            },
+            None => vec!["AGENTS.md"],
+        }
+    } else {
+        Vec::new()
+    };
+    if let Some(raw_directory) = options.backlog_directory.as_deref() {
+        if normalize_project_backlog_directory(raw_directory).is_none() {
+            return fail(
+                "Invalid --backlog-dir value. Use 'backlog', '.backlog', or a project-relative path inside the project.",
+            );
+        }
+    }
+    let custom_directory = options
+        .backlog_directory
+        .as_deref()
+        .and_then(normalize_project_backlog_directory)
+        .is_some_and(|directory| directory != "backlog" && directory != ".backlog");
+    if custom_directory {
+        if options.config_location == Some(ConfigLocation::Folder) {
+            return fail("Custom backlog directories require --config-location root.");
+        }
+        options.config_location = Some(ConfigLocation::Root);
+    }
     let Some(project_name) = project_name else {
-        return fail("Project name is required when no interactive terminal is available. Supply it with \x60backlog init \"My Project\" --defaults\x60.");
+        return fail_to_stdout("Project name is required when no interactive terminal is available. Supply it with `backlog init \"My Project\" --defaults`.");
     };
     let cwd = match resolve_runtime_cwd(None) {
         Ok(path) => path,
         Err(error) => return fail(&error.to_string()),
     };
     if !options.no_git && !has_git_repository(&cwd) {
-        return fail(&ProjectError::GitRepositoryRequired.to_string());
+        return fail_to_stdout(&ProjectError::GitRepositoryRequired.to_string());
     }
-    if let Some(prefix) = &options.task_prefix {
-        let trimmed = prefix.trim();
-        let reserved = ["draft", "doc", "decision"];
-        if trimmed.is_empty()
-            || !trimmed.chars().all(|ch| ch.is_ascii_alphabetic())
-            || reserved.contains(&trimmed.to_lowercase().as_str())
-        {
-            return fail("Task prefix must contain letters only and cannot be draft, doc, or decision.");
+    if let Some(prefix) = options.task_prefix.as_deref() {
+        if !prefix.is_empty() {
+            if !prefix.chars().all(|ch| ch.is_ascii_alphabetic()) {
+                return fail("Task prefix must contain only letters (a-z, A-Z).");
+            }
+            if ["draft", "doc", "decision"].contains(&prefix.to_lowercase().as_str()) {
+                return fail(&format!(
+                    "Task prefix \"{prefix}\" is reserved for drafts, docs, or decisions. Choose a different prefix."
+                ));
+            }
         }
     }
     options.project_name = project_name.clone();
@@ -246,19 +375,8 @@ fn run_init(args: &[String]) -> ExitCode {
         Ok(outcome) => outcome,
         Err(error) => return fail(&error.to_string()),
     };
-    let mode = integration_mode.as_deref().unwrap_or("cli").trim().to_lowercase();
-    let skip_agent = mode == "none"
-        || agent_instructions
-            .as_deref()
-            .is_some_and(|value| value.split(',').any(|entry| entry.trim().eq_ignore_ascii_case("none")));
-    let writes_agents = !skip_agent
-        && agent_instructions.as_deref().map_or(true, |value| {
-            value.split(',').any(|entry| {
-                matches!(entry.trim().to_lowercase().as_str(), "agents" | "cursor")
-            })
-        });
-    if writes_agents {
-        if let Err(error) = write_agents_guidelines(&cwd) {
+    for file in &agent_files {
+        if let Err(error) = write_agent_instruction_file(&cwd, file) {
             return fail(&error.to_string());
         }
     }
@@ -278,13 +396,10 @@ fn run_init(args: &[String]) -> ExitCode {
             "enabled"
         }
     );
-    if !writes_agents {
+    if agent_files.is_empty() {
         println!("Agent instructions: skipped");
     }
-    if !options.no_git
-        && outcome.config.remote_operations == Some(true)
-        && !has_git_remote(&cwd)
-    {
+    if !options.no_git && outcome.config.remote_operations == Some(true) && !has_git_remote(&cwd) {
         eprintln!("Warning: remoteOperations is enabled but no git remotes are configured. Remote features will be skipped until a remote is added (e.g., 'git remote add origin <url>') or disable remoteOperations via 'backlog config set remoteOperations false'.");
     }
     ExitCode::SUCCESS
@@ -316,13 +431,23 @@ fn has_git_remote(root: &Path) -> bool {
         return false;
     };
     std::fs::read_to_string(git_dir.join("config"))
-        .map(|content| content.lines().any(|line| line.trim_start().starts_with("[remote ")))
+        .map(|content| {
+            content
+                .lines()
+                .any(|line| line.trim_start().starts_with("[remote "))
+        })
         .unwrap_or(false)
 }
 
 const CONFIG_AVAILABLE_KEYS: &str = "Available keys: defaultEditor, projectName, defaultAssignee, defaultStatus, statuses, decisionStatuses, labels, priorities, types, projects, milestones, definitionOfDone, dateFormat, maxColumnWidth, defaultPort, autoOpenBrowser, hideEmptyColumns, remoteOperations, autoCommit, filesystemOnly, bypassGitHooks, zeroPaddedIds, checkActiveBranches, activeBranchDays";
 
 const CONFIG_HELP: &str = "Usage: hodei-boards config [options] [command]\n\nManage project configuration.\n\nCommands:\n  get <key>          Print a configuration value\n  set <key> <value>  Update a configuration value (preserves comments and custom keys)\n  list               List all configuration values\n\nExamples:\n  hodei-boards config get projectName\n  hodei-boards config set autoCommit true\n  hodei-boards config list\n\nExit 1 when no project is found, when a key is unknown, or when a value is invalid.\n";
+
+fn config_usage_error(message: &str) -> ExitCode {
+    fail(&format!(
+        "{message}\nRun with --help to see accepted fields and examples."
+    ))
+}
 
 fn run_config(args: &[String]) -> ExitCode {
     let Some(subcommand) = args.first() else {
@@ -335,30 +460,58 @@ fn run_config(args: &[String]) -> ExitCode {
     if rest.iter().any(|arg| arg == "-h" || arg == "--help") {
         return print_help(CONFIG_HELP);
     }
+    if subcommand.starts_with('-') {
+        return config_usage_error(&format!("error: unknown option '{subcommand}'"));
+    }
+    if let Some(option) = rest.iter().find(|arg| arg.starts_with('-')) {
+        return config_usage_error(&format!("error: unknown option '{option}'"));
+    }
     match subcommand.as_str() {
         "get" => config_get(rest),
         "set" => config_set(rest),
         "list" => config_list(rest),
-        other => fail(&format!("error: unknown config command '{other}'")),
+        _ => config_usage_error(&format!(
+            "error: too many arguments for 'config'. Expected 0 arguments but got {}: {}.",
+            args.len(),
+            args.join(", ")
+        )),
     }
 }
 
 fn config_get(args: &[String]) -> ExitCode {
     let Some(key) = args.first() else {
-        return fail("error: missing required argument 'key'");
+        return config_usage_error("error: missing required argument 'key'");
     };
+    if args.len() > 1 {
+        return config_usage_error(&format!(
+            "error: too many arguments for 'get'. Expected 1 argument but got {}: {}.",
+            args.len(),
+            args.join(", ")
+        ));
+    }
     let project = match project_context() {
         Ok(project) => project,
         Err(code) => return code,
     };
     let config = &project.config;
     match key.as_str() {
-        "defaultEditor" => match config.default_editor.clone().filter(|value| !value.is_empty()) {
+        "defaultEditor" => match config
+            .default_editor
+            .clone()
+            .filter(|value| !value.is_empty())
+        {
             Some(value) => println!("{value}"),
             None => return fail("defaultEditor is not set"),
         },
         "projectName" => println!("{}", config.project_name),
-        "defaultAssignee" => println!("{}", config.default_assignee.clone().unwrap_or_default().join(", ")),
+        "defaultAssignee" => println!(
+            "{}",
+            config
+                .default_assignee
+                .clone()
+                .unwrap_or_default()
+                .join(", ")
+        ),
         "defaultStatus" => println!("{}", config.default_status.clone().unwrap_or_default()),
         "statuses" => println!("{}", config.statuses.join(", ")),
         "decisionStatuses" => println!("{}", decision_status_values(config).join(", ")),
@@ -374,13 +527,35 @@ fn config_get(args: &[String]) -> ExitCode {
         "types" => println!("{}", task_type_values(config).join(", ")),
         "projects" => println!("{}", project_values(config).join(", ")),
         "milestones" => println!("{}", list_milestone_ids(&project)),
-        "definitionOfDone" => println!("{}", config.definition_of_done.clone().unwrap_or_default().join(", ")),
+        "definitionOfDone" => println!(
+            "{}",
+            config
+                .definition_of_done
+                .clone()
+                .unwrap_or_default()
+                .join(", ")
+        ),
         "dateFormat" => println!("{}", config.date_format),
-        "maxColumnWidth" => println!("{}", config.max_column_width.map(|value| value.to_string()).unwrap_or_default()),
-        "defaultPort" => println!("{}", config.default_port.map(|value| value.to_string()).unwrap_or_default()),
+        "maxColumnWidth" => println!(
+            "{}",
+            config
+                .max_column_width
+                .map(|value| value.to_string())
+                .unwrap_or_default()
+        ),
+        "defaultPort" => println!(
+            "{}",
+            config
+                .default_port
+                .map(|value| value.to_string())
+                .unwrap_or_default()
+        ),
         "autoOpenBrowser" => println!(
             "{}",
-            config.auto_open_browser.map(|value| value.to_string()).unwrap_or_default()
+            config
+                .auto_open_browser
+                .map(|value| value.to_string())
+                .unwrap_or_default()
         ),
         "hideEmptyColumns" => println!(
             "{}",
@@ -391,9 +566,18 @@ fn config_get(args: &[String]) -> ExitCode {
         ),
         "remoteOperations" => println!(
             "{}",
-            config.remote_operations.map(|value| value.to_string()).unwrap_or_default()
+            config
+                .remote_operations
+                .map(|value| value.to_string())
+                .unwrap_or_default()
         ),
-        "autoCommit" => println!("{}", config.auto_commit.map(|value| value.to_string()).unwrap_or_default()),
+        "autoCommit" => println!(
+            "{}",
+            config
+                .auto_commit
+                .map(|value| value.to_string())
+                .unwrap_or_default()
+        ),
         "filesystemOnly" => println!(
             "{}",
             config
@@ -403,7 +587,10 @@ fn config_get(args: &[String]) -> ExitCode {
         ),
         "bypassGitHooks" => println!(
             "{}",
-            config.bypass_git_hooks.map(|value| value.to_string()).unwrap_or_default()
+            config
+                .bypass_git_hooks
+                .map(|value| value.to_string())
+                .unwrap_or_default()
         ),
         "zeroPaddedIds" => println!(
             "{}",
@@ -461,7 +648,14 @@ fn list_milestone_ids(project: &ProjectContext) -> String {
     ids.join(", ")
 }
 
-fn config_list(_args: &[String]) -> ExitCode {
+fn config_list(args: &[String]) -> ExitCode {
+    if !args.is_empty() {
+        return config_usage_error(&format!(
+            "error: too many arguments for 'list'. Expected 0 arguments but got {}: {}.",
+            args.len(),
+            args.join(", ")
+        ));
+    }
     let project = match project_context() {
         Ok(project) => project,
         Err(code) => return code,
@@ -471,15 +665,33 @@ fn config_list(_args: &[String]) -> ExitCode {
     println!("  projectName: {}", config.project_name);
     println!(
         "  defaultEditor: {}",
-        config.default_editor.clone().filter(|value| !value.is_empty()).unwrap_or_else(|| "(not set)".to_string())
+        config
+            .default_editor
+            .clone()
+            .filter(|value| !value.is_empty())
+            .unwrap_or_else(|| "(not set)".to_string())
     );
-    println!("  defaultAssignee: [{}]", config.default_assignee.clone().unwrap_or_default().join(", "));
+    println!(
+        "  defaultAssignee: [{}]",
+        config
+            .default_assignee
+            .clone()
+            .unwrap_or_default()
+            .join(", ")
+    );
     println!(
         "  defaultStatus: {}",
-        config.default_status.clone().filter(|value| !value.is_empty()).unwrap_or_else(|| "(not set)".to_string())
+        config
+            .default_status
+            .clone()
+            .filter(|value| !value.is_empty())
+            .unwrap_or_else(|| "(not set)".to_string())
     );
     println!("  statuses: [{}]", config.statuses.join(", "));
-    println!("  decisionStatuses: [{}]", decision_status_values(config).join(", "));
+    println!(
+        "  decisionStatuses: [{}]",
+        decision_status_values(config).join(", ")
+    );
     println!("  labels: [{}]", config.labels.join(", "));
     println!(
         "  priorities: [{}]",
@@ -494,7 +706,11 @@ fn config_list(_args: &[String]) -> ExitCode {
     println!("  milestones: [{}]", list_milestone_ids(&project));
     println!(
         "  definitionOfDone: [{}]",
-        config.definition_of_done.clone().unwrap_or_default().join(", ")
+        config
+            .definition_of_done
+            .clone()
+            .unwrap_or_default()
+            .join(", ")
     );
     println!("  dateFormat: {}", config.date_format);
     println!(
@@ -542,7 +758,10 @@ fn config_list(_args: &[String]) -> ExitCode {
     );
     println!(
         "  filesystemOnly: {}",
-        config.filesystem_only.map(|value| value.to_string()).unwrap_or_else(|| "false".to_string())
+        config
+            .filesystem_only
+            .map(|value| value.to_string())
+            .unwrap_or_else(|| "false".to_string())
     );
     println!(
         "  bypassGitHooks: {}",
@@ -560,7 +779,10 @@ fn config_list(_args: &[String]) -> ExitCode {
     );
     println!(
         "  taskPrefix: {} (read-only)",
-        config.task_prefix.clone().unwrap_or_else(|| "task".to_string())
+        config
+            .task_prefix
+            .clone()
+            .unwrap_or_else(|| "task".to_string())
     );
     println!(
         "  checkActiveBranches: {}",
@@ -580,11 +802,19 @@ fn config_list(_args: &[String]) -> ExitCode {
 }
 
 fn config_set(args: &[String]) -> ExitCode {
-    if args.len() < 2 {
-        return fail("error: config set requires <key> <value>");
+    let Some(key) = args.first() else {
+        return config_usage_error("error: missing required argument 'key'");
+    };
+    let Some(value) = args.get(1) else {
+        return config_usage_error("error: missing required argument 'value'");
+    };
+    if args.len() > 2 {
+        return config_usage_error(&format!(
+            "error: too many arguments for 'set'. Expected 2 arguments but got {}: {}.",
+            args.len(),
+            args.join(", ")
+        ));
     }
-    let key = &args[0];
-    let value = &args[1];
     let mut project = match project_context() {
         Ok(project) => project,
         Err(code) => return code,
@@ -750,30 +980,102 @@ fn split_values(value: &str) -> Vec<String> {
         .collect()
 }
 
-fn parse_usize(value: &str, option: &str) -> Result<usize, String> {
-    value
-        .trim()
-        .parse::<usize>()
-        .map_err(|_| format!("Invalid value for {option}: {value}. Expected a non-negative integer."))
+fn parse_list_positive(value: &str, option: &str) -> Result<usize, String> {
+    match value.trim().parse::<usize>() {
+        Ok(number) if number >= 1 => Ok(number),
+        _ => Err(format!(
+            "{option} must be a positive integer (1 or greater). Try 'backlog task list --help' for options."
+        )),
+    }
+}
+
+fn parse_list_skip(value: &str) -> Result<usize, String> {
+    match value.trim().parse::<usize>() {
+        Ok(number) => Ok(number),
+        _ => Err(
+            "--skip must be a non-negative integer (0 or greater). Try 'backlog task list --help' for options."
+                .to_string(),
+        ),
+    }
+}
+
+fn task_usage_error(message: &str) -> ExitCode {
+    fail(&format!(
+        "{message}\nRun with --help to see accepted fields and examples."
+    ))
 }
 
 fn run_task(args: &[String]) -> ExitCode {
-    let Some(subcommand) = args.first() else {
-        return fail("task requires a subcommand: list or view. Run 'hodei-boards task --help' for details.");
-    };
-    if subcommand == "-h" || subcommand == "--help" {
+    if args.is_empty() {
         return print_help(TASK_HELP);
     }
-    let rest = &args[1..];
-    match subcommand.as_str() {
-        "list" => task_list(rest),
-        "view" => task_view(rest),
-        other => fail(&format!("error: unknown task command '{other}'")),
+    let mut plain = false;
+    let mut json = false;
+    let mut cursor = 0usize;
+    while cursor < args.len() {
+        match args[cursor].as_str() {
+            "-h" | "--help" => return print_help(TASK_HELP),
+            "--plain" => {
+                plain = true;
+                cursor += 1;
+            }
+            "--json" => {
+                json = true;
+                cursor += 1;
+            }
+            _ => break,
+        }
     }
+    if cursor < args.len() && matches!(args[cursor].as_str(), "list" | "view") {
+        let subcommand = args[cursor].as_str();
+        let mut rest: Vec<String> = Vec::new();
+        if plain {
+            rest.push("--plain".to_string());
+        }
+        if json {
+            rest.push("--json".to_string());
+        }
+        rest.extend(args[cursor + 1..].iter().cloned());
+        return match subcommand {
+            "list" => task_list(&rest),
+            _ => task_view(&rest),
+        };
+    }
+    let mut positionals: Vec<String> = Vec::new();
+    for arg in &args[cursor..] {
+        match arg.as_str() {
+            "-h" | "--help" => return print_help(TASK_HELP),
+            "--plain" => plain = true,
+            "--json" => json = true,
+            other if other.starts_with('-') => {
+                return task_usage_error(&format!("error: unknown option '{other}'"));
+            }
+            positional => positionals.push(positional.to_string()),
+        }
+    }
+    if positionals.len() > 1 {
+        return task_usage_error(&format!(
+            "error: too many arguments for 'task'. Expected 1 argument but got {}: {}.",
+            positionals.len(),
+            positionals.join(", ")
+        ));
+    }
+    if json && plain {
+        return fail("--json cannot be combined with --plain.");
+    }
+    let Some(id) = positionals.first() else {
+        return print_help(TASK_HELP);
+    };
+    let mut view_args = vec![id.clone()];
+    if json {
+        view_args.push("--json".to_string());
+    }
+    task_view(&view_args)
 }
 
 fn task_list(args: &[String]) -> ExitCode {
     let mut options = ListOptions::default();
+    let mut positionals: Vec<String> = Vec::new();
     let mut index = 0;
     while index < args.len() {
         let arg = &args[index];
@@ -781,14 +1083,17 @@ fn task_list(args: &[String]) -> ExitCode {
             Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
             _ => (arg.as_str(), None),
         };
-        let take_value = |option: &str, index: &mut usize| -> Result<String, String> {
+        let take_value = |label: &str, index: &mut usize| -> Result<String, String> {
             if let Some(value) = inline_value.clone() {
                 return Ok(value);
             }
             *index += 1;
-            args.get(*index)
-                .cloned()
-                .ok_or_else(|| format!("error: option '{option}' argument missing"))
+            match args.get(*index) {
+                Some(value) if !value.starts_with("--") => Ok(value.clone()),
+                _ => Err(format!(
+                    "error: option '{label}' argument missing\nRun with --help to see accepted fields and examples."
+                )),
+            }
         };
         match name {
             "-h" | "--help" => return print_help(TASK_LIST_HELP),
@@ -799,79 +1104,110 @@ fn task_list(args: &[String]) -> ExitCode {
             "--needs-feedback" => options.needs_feedback = true,
             "--ready" => options.ready = true,
             "--count" => options.count = true,
-            "-s" | "--status" => match take_value(name, &mut index) {
+            "-s" | "--status" => match take_value("-s, --status <status>", &mut index) {
                 Ok(value) => options.status.extend(split_values(&value)),
                 Err(message) => return fail(&message),
             },
-            "--exclude-status" => match take_value(name, &mut index) {
+            "--exclude-status" => match take_value("--exclude-status <status>", &mut index) {
                 Ok(value) => options.exclude_status.extend(split_values(&value)),
                 Err(message) => return fail(&message),
             },
-            "-a" | "--assignee" => match take_value(name, &mut index) {
+            "-a" | "--assignee" => match take_value("-a, --assignee <assignee>", &mut index) {
                 Ok(value) => options.assignee = Some(value),
                 Err(message) => return fail(&message),
             },
-            "-m" | "--milestone" => match take_value(name, &mut index) {
+            "-m" | "--milestone" => match take_value("-m, --milestone <milestone>", &mut index) {
                 Ok(value) => options.milestone = Some(value),
                 Err(message) => return fail(&message),
             },
-            "-p" | "--parent" => match take_value(name, &mut index) {
+            "-p" | "--parent" => match take_value("-p, --parent <taskId>", &mut index) {
                 Ok(value) => options.parent = Some(value),
                 Err(message) => return fail(&message),
             },
-            "--priority" => match take_value(name, &mut index) {
+            "--priority" => match take_value("--priority <priority>", &mut index) {
                 Ok(value) => options.priority = Some(value),
                 Err(message) => return fail(&message),
             },
-            "--type" => match take_value(name, &mut index) {
+            "--type" => match take_value("--type <type>", &mut index) {
                 Ok(value) => options.task_type.extend(split_values(&value)),
                 Err(message) => return fail(&message),
             },
-            "--project" => match take_value(name, &mut index) {
+            "--project" => match take_value("--project <project>", &mut index) {
                 Ok(value) => options.project.extend(split_values(&value)),
                 Err(message) => return fail(&message),
             },
-            "-l" | "--labels" => match take_value(name, &mut index) {
+            "-l" | "--labels" => match take_value("-l, --labels <labels>", &mut index) {
                 Ok(value) => options.labels.extend(split_values(&value)),
                 Err(message) => return fail(&message),
             },
-            "--search" => match take_value(name, &mut index) {
+            "--search" => match take_value("--search <query>", &mut index) {
                 Ok(value) => options.search = Some(value),
                 Err(message) => return fail(&message),
             },
-            "--limit" => match take_value(name, &mut index).and_then(|value| parse_usize(&value, "--limit")) {
+            "--limit" => match take_value("--limit <number>", &mut index)
+                .and_then(|value| parse_list_positive(&value, "--limit"))
+            {
                 Ok(value) => options.limit = Some(value),
                 Err(message) => return fail(&message),
             },
-            "--sort" => match take_value(name, &mut index) {
+            "--sort" => match take_value("--sort <field>", &mut index) {
                 Ok(value) => {
                     let lower = value.to_lowercase();
                     if !matches!(lower.as_str(), "priority" | "id" | "ordinal") {
                         return fail(&format!(
-                            "Invalid sort: {value}. Valid values are: priority, id, ordinal"
+                            "Invalid sort field: {value}. Valid values are: priority, id, ordinal"
                         ));
                     }
                     options.sort = Some(lower);
                 }
                 Err(message) => return fail(&message),
             },
-            "--max-count" => match take_value(name, &mut index).and_then(|value| parse_usize(&value, "--max-count")) {
+            "--max-count" => match take_value("--max-count <n>", &mut index)
+                .and_then(|value| parse_list_positive(&value, "--max-count"))
+            {
                 Ok(value) => options.max_count = Some(value),
                 Err(message) => return fail(&message),
             },
-            "--skip" => match take_value(name, &mut index).and_then(|value| parse_usize(&value, "--skip")) {
+            "--skip" => match take_value("--skip <n>", &mut index)
+                .and_then(|value| parse_list_skip(&value))
+            {
                 Ok(value) => options.skip = Some(value),
                 Err(message) => return fail(&message),
             },
-            other => return fail(&format!("error: unknown option '{other}'\nRun 'hodei-boards task list --help' to see accepted fields and examples.")),
+            other if other.starts_with('-') => {
+                return task_usage_error(&format!("error: unknown option '{other}'"));
+            }
+            positional => positionals.push(positional.to_string()),
         }
         index += 1;
+    }
+    if !positionals.is_empty() {
+        return task_usage_error(&format!(
+            "error: too many arguments for 'list'. Expected 0 arguments but got {}: {}.",
+            positionals.len(),
+            positionals.join(", ")
+        ));
+    }
+    let mut flag_errors: Vec<&str> = Vec::new();
+    if options.json && options.plain {
+        flag_errors.push("--json cannot be combined with --plain.");
+    }
+    if options.watch && (!options.json || options.plain) {
+        flag_errors.push("--watch requires --json and cannot be combined with --plain.");
+    }
+    if !flag_errors.is_empty() {
+        for message in flag_errors {
+            eprintln!("{message}");
+        }
+        return ExitCode::from(1);
     }
     if options.assignee.is_some() && options.unassigned {
         return fail("--unassigned cannot be combined with --assignee.");
     }
     if options.json && options.count {
-        return fail("--count cannot be combined with --json. Try 'backlog task list --help' for options.");
+        return fail(
+            "--count cannot be combined with --json. Try 'backlog task list --help' for options.",
+        );
     }
     if options.watch {
         return fail("--watch is not supported by this build; use --json for a snapshot.");
@@ -884,7 +1220,11 @@ fn task_list(args: &[String]) -> ExitCode {
         Ok(tasks) => tasks,
         Err(error) => return fail(&error.to_string()),
     };
-    let active_tasks: Vec<Task> = all_tasks.iter().filter(|task| !task.archived).cloned().collect();
+    let active_tasks: Vec<Task> = all_tasks
+        .iter()
+        .filter(|task| !task.archived)
+        .cloned()
+        .collect();
     let config = &project.config;
     let mut filtered = active_tasks;
     if !options.status.is_empty() {
@@ -923,11 +1263,14 @@ fn task_list(args: &[String]) -> ExitCode {
         });
     }
     if let Some(parent) = &options.parent {
-        let prefix = config.task_prefix.clone().unwrap_or_else(|| "task".to_string());
+        let prefix = config
+            .task_prefix
+            .clone()
+            .unwrap_or_else(|| "task".to_string());
         filtered.retain(|task| {
-            task.parent_task_id
-                .as_ref()
-                .is_some_and(|existing| hodei_boards_backlog::task_ids_equal(parent, existing, &prefix))
+            task.parent_task_id.as_ref().is_some_and(|existing| {
+                hodei_boards_backlog::task_ids_equal(parent, existing, &prefix)
+            })
         });
     }
     if let Some(priority) = &options.priority {
@@ -942,7 +1285,9 @@ fn task_list(args: &[String]) -> ExitCode {
                 .map(|(label, _)| label.clone())
                 .collect::<Vec<_>>()
                 .join(", ");
-            return fail(&format!("Invalid priority: {priority}. Valid values are: {labels}"));
+            return fail(&format!(
+                "Invalid priority: {priority}. Valid values are: {labels}"
+            ));
         };
         filtered.retain(|task| task.priority.as_deref() == Some(canonical.as_str()));
     }
@@ -993,9 +1338,9 @@ fn task_list(args: &[String]) -> ExitCode {
             }
         }
         filtered.retain(|task| {
-            task.project
-                .as_ref()
-                .is_some_and(|project_value| canonical_projects.contains(&project_value.to_lowercase()))
+            task.project.as_ref().is_some_and(|project_value| {
+                canonical_projects.contains(&project_value.to_lowercase())
+            })
         });
     }
     if !options.labels.is_empty() {
@@ -1048,7 +1393,10 @@ fn task_list(args: &[String]) -> ExitCode {
     if options.json {
         print!("{}", render_task_list_json(&windowed, &all_tasks, config));
     } else {
-        print!("{}", render_task_list_plain(&windowed, options.sort.as_deref(), config));
+        print!(
+            "{}",
+            render_task_list_plain(&windowed, options.sort.as_deref(), config)
+        );
     }
     let _ = options.plain;
     ExitCode::SUCCESS
@@ -1057,30 +1405,32 @@ fn task_list(args: &[String]) -> ExitCode {
 fn task_view(args: &[String]) -> ExitCode {
     let mut plain = false;
     let mut json = false;
-    let mut id: Option<String> = None;
+    let mut positionals: Vec<String> = Vec::new();
     for arg in args {
         match arg.as_str() {
             "-h" | "--help" => return print_help(TASK_VIEW_HELP),
             "--plain" => plain = true,
             "--json" => json = true,
             other if other.starts_with('-') => {
-                return fail(&format!("error: unknown option '{other}'\nRun 'hodei-boards task view --help' to see accepted fields and examples."));
+                return task_usage_error(&format!("error: unknown option '{other}'"));
             }
-            positional => {
-                if id.is_none() {
-                    id = Some(positional.to_string());
-                } else {
-                    return fail(&format!("error: unexpected argument '{positional}'"));
-                }
-            }
+            positional => positionals.push(positional.to_string()),
         }
     }
-    if json && plain {
-        return fail("--plain cannot be combined with --json");
+    if positionals.is_empty() {
+        return task_usage_error("error: missing required argument 'taskId'");
     }
-    let Some(id) = id else {
-        return fail("error: missing required argument 'id'");
-    };
+    if positionals.len() > 1 {
+        return task_usage_error(&format!(
+            "error: too many arguments for 'view'. Expected 1 argument but got {}: {}.",
+            positionals.len(),
+            positionals.join(", ")
+        ));
+    }
+    if json && plain {
+        return fail("--json cannot be combined with --plain.");
+    }
+    let id = positionals.remove(0);
     let project = match project_context() {
         Ok(project) => project,
         Err(code) => return code,
@@ -1095,7 +1445,10 @@ fn task_view(args: &[String]) -> ExitCode {
         ));
     };
     if json {
-        print!("{}", render_task_view_json(task, &all_tasks, &project.config, &project.root));
+        print!(
+            "{}",
+            render_task_view_json(task, &all_tasks, &project.config, &project.root)
+        );
     } else {
         let rendered = render_task_view_plain(task, &all_tasks, &project.config, &project.root);
         println!("{rendered}");

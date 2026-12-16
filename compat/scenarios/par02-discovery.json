@@ -1,0 +1,161 @@
+{
+  "schema": "hodei-boards/compat-scenario@1",
+  "id": "par02-discovery",
+  "reference": {
+    "commit": "236629be15381f6c3694026854d6e53441b2280c",
+    "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+    "package_version": "1.57.4"
+  },
+  "fixture": "compat/fixtures/discovery-project",
+  "git": {
+    "init": false,
+    "commit_fixture": false
+  },
+  "timeout_seconds": 30,
+  "environment": {
+    "NO_COLOR": "1",
+    "TZ": "UTC",
+    "LC_ALL": "C.UTF-8",
+    "remove": [
+      "BACKLOG_CWD"
+    ]
+  },
+  "channels": [
+    "exit_code",
+    "stdout",
+    "stderr",
+    "files",
+    "directories",
+    "git_status"
+  ],
+  "normalizations": [
+    {
+      "name": "workdir",
+      "kind": "literal-prefix",
+      "replacement": "<WORKDIR>",
+      "contract": "Sustituye solo la ruta absoluta raiz de la copia de trabajo por <WORKDIR>; no toca nombres de fichero ni contenido relativo."
+    }
+  ],
+  "steps": [
+    {
+      "name": "root-custom-list",
+      "cwd": ".",
+      "args": [
+        "task",
+        "list",
+        "--plain"
+      ]
+    },
+    {
+      "name": "root-custom-config",
+      "cwd": ".",
+      "args": [
+        "config",
+        "get",
+        "projectName"
+      ]
+    },
+    {
+      "name": "nested-cwd-list",
+      "cwd": "nested/deep",
+      "args": [
+        "task",
+        "list",
+        "--plain"
+      ]
+    },
+    {
+      "name": "hidden-backlog-list",
+      "cwd": "hidden",
+      "args": [
+        "task",
+        "list",
+        "--plain"
+      ]
+    },
+    {
+      "name": "both-prefers-backlog",
+      "cwd": "both",
+      "args": [
+        "task",
+        "list",
+        "--plain"
+      ]
+    },
+    {
+      "name": "nometa-root-config",
+      "cwd": "nometa",
+      "args": [
+        "task",
+        "list",
+        "--plain"
+      ]
+    },
+    {
+      "name": "invalid-statuses",
+      "cwd": "invalid",
+      "args": [
+        "config",
+        "list"
+      ]
+    },
+    {
+      "name": "invalid-browser",
+      "cwd": "invalidbrowser",
+      "args": [
+        "config",
+        "list"
+      ]
+    },
+    {
+      "name": "custom-dir-without-root",
+      "cwd": "customonly",
+      "args": [
+        "task",
+        "list",
+        "--plain"
+      ]
+    },
+    {
+      "name": "no-project",
+      "cwd": "empty",
+      "args": [
+        "task",
+        "list",
+        "--plain"
+      ]
+    },
+    {
+      "name": "env-cwd-project",
+      "cwd": "empty",
+      "environment": {
+        "BACKLOG_CWD": "{WORKDIR}"
+      },
+      "args": [
+        "task",
+        "list",
+        "--plain"
+      ]
+    },
+    {
+      "name": "env-cwd-invalid",
+      "cwd": ".",
+      "environment": {
+        "BACKLOG_CWD": "{WORKDIR}/missing"
+      },
+      "args": [
+        "config",
+        "list"
+      ]
+    },
+    {
+      "name": "bad-root-directory",
+      "cwd": "badroot",
+      "args": [
+        "task",
+        "list",
+        "--plain"
+      ]
+    }
+  ]
+}

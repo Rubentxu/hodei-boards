@@ -37,8 +37,13 @@ pub enum TaskError {
 impl fmt::Display for TaskError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Frontmatter { path, message } => write!(f, "Failed to parse task {path}: {message}"),
-            Self::Dependencies { task_id, entry_index } => {
+            Self::Frontmatter { path, message } => {
+                write!(f, "Failed to parse task {path}: {message}")
+            }
+            Self::Dependencies {
+                task_id,
+                entry_index,
+            } => {
                 let location = match entry_index {
                     Some(index) => format!("entry {}", index + 1),
                     None => "the field".to_string(),
@@ -238,8 +243,153 @@ fn parse_flow_items(body: &str) -> Vec<String> {
     items
 }
 
+#[derive(Clone, Copy)]
+struct BlockScalarHeader {
+    folded: bool,
+    chomping: i8,
+    indent_indicator: Option<usize>,
+}
+
+fn parse_block_header(text: &str) -> Option<BlockScalarHeader> {
+    let mut chars = text.chars();
+    let indicator = chars.next()?;
+    let folded = match indicator {
+        '>' => true,
+        '|' => false,
+        _ => return None,
+    };
+    let mut chomping = 0i8;
+    let mut indent_indicator = None;
+    for ch in chars {
+        match ch {
+            '-' => {
+                if chomping != 0 {
+                    return None;
+                }
+                chomping = -1;
+            }
+            '+' => {
+                if chomping != 0 {
+                    return None;
+                }
+                chomping = 1;
+            }
+            digit if digit.is_ascii_digit() && digit != '0' => {
+                if indent_indicator.is_some() {
+                    return None;
+                }
+                indent_indicator = Some(digit as usize - '0' as usize);
+            }
+            _ => return None,
+        }
+    }
+    Some(BlockScalarHeader {
+        folded,
+        chomping,
+        indent_indicator,
+    })
+}
+
+fn fold_block_lines(lines: &[String]) -> String {
+    let mut output = String::new();
+    let mut pending_empty = 0usize;
+    let mut previous_more_indented = false;
+    let mut has_content = false;
+    for line in lines {
+        if line.trim().is_empty() {
+            pending_empty += 1;
+            continue;
+        }
+        let more_indented = line.starts_with(' ') || line.starts_with('\t');
+        if has_content {
+            if pending_empty > 0 {
+                for _ in 0..pending_empty {
+                    output.push('\n');
+                }
+            } else if more_indented || previous_more_indented {
+                output.push('\n');
+            } else {
+                output.push(' ');
+            }
+        } else if pending_empty > 0 {
+            for _ in 0..pending_empty {
+                output.push('\n');
+            }
+        }
+        output.push_str(line);
+        pending_empty = 0;
+        previous_more_indented = more_indented;
+        has_content = true;
+    }
+    output
+}
+
+fn apply_block_chomping(mut text: String, chomping: i8) -> String {
+    if chomping < 0 || text.is_empty() {
+        return text;
+    }
+    text.push('\n');
+    text
+}
+
+fn read_block_scalar(
+    lines: &[&str],
+    index: usize,
+    header_indent: usize,
+    header: BlockScalarHeader,
+) -> (String, usize) {
+    let mut raw_content: Vec<&str> = Vec::new();
+    let mut cursor = index + 1;
+    let mut last_nonblank = index;
+    let mut base_indent = header.indent_indicator.map(|n| header_indent + n);
+    while cursor < lines.len() {
+        let line = lines[cursor];
+        if line.trim().is_empty() {
+            raw_content.push(line);
+            cursor += 1;
+            continue;
+        }
+        let line_indent = line.len() - line.trim_start().len();
+        if line_indent <= header_indent {
+            break;
+        }
+        if base_indent.is_none() {
+            base_indent = Some(line_indent);
+        }
+        raw_content.push(line);
+        last_nonblank = cursor;
+        cursor += 1;
+    }
+    while raw_content
+        .last()
+        .is_some_and(|line| line.trim().is_empty())
+    {
+        raw_content.pop();
+    }
+    let base = base_indent.unwrap_or(header_indent + 1);
+    let stripped: Vec<String> = raw_content
+        .iter()
+        .map(|line| {
+            if line.trim().is_empty() {
+                String::new()
+            } else if line.len() > base {
+                line[base..].to_string()
+            } else {
+                line.trim_start().to_string()
+            }
+        })
+        .collect();
+    let text = if header.folded {
+        fold_block_lines(&stripped)
+    } else {
+        stripped.join("\n")
+    };
+    (apply_block_chomping(text, header.chomping), last_nonblank)
+}
+
 fn normalize_opening(content: &str) -> Result<String, String> {
-    const MESSAGE: &str = "Markdown frontmatter must use YAML. Use a plain --- opening line and YAML fields.";
+    const MESSAGE: &str =
+        "Markdown frontmatter must use YAML. Use a plain --- opening line and YAML fields.";
     if content.starts_with("---\n") || content.starts_with("---\r\n") {
         return Ok(content.to_string());
     }
@@ -253,7 +403,11 @@ fn normalize_opening(content: &str) -> Result<String, String> {
             }
         });
         let line_end = stripped.find('\n').unwrap_or(stripped.len());
-        let label = stripped[3..line_end].trim().trim_end_matches('\r').trim().to_lowercase();
+        let label = stripped[3..line_end]
+            .trim()
+            .trim_end_matches('\r')
+            .trim()
+            .to_lowercase();
         if !label.is_empty() && label != "yaml" && label != "yml" {
             return Err(MESSAGE.to_string());
         }
@@ -364,9 +518,19 @@ fn parse_frontmatter(content: &str) -> Result<Frontmatter, String> {
                     break;
                 }
                 if let Some(item) = candidate_trimmed.strip_prefix('-') {
-                    items.push(decode_scalar(&split_comment(item)));
-                    consumed_until = lookahead;
-                    lookahead += 1;
+                    let item_clean = split_comment(item);
+                    let item_trimmed = item_clean.trim();
+                    if let Some(header) = parse_block_header(item_trimmed) {
+                        let (text, block_end) =
+                            read_block_scalar(&header_lines, lookahead, candidate_indent, header);
+                        items.push(text);
+                        consumed_until = block_end;
+                        lookahead = block_end + 1;
+                    } else {
+                        items.push(decode_scalar(item_trimmed));
+                        consumed_until = lookahead;
+                        lookahead += 1;
+                    }
                 } else {
                     break;
                 }
@@ -377,6 +541,10 @@ fn parse_frontmatter(content: &str) -> Result<Frontmatter, String> {
             } else {
                 values.insert(key, FrontValue::Null);
             }
+        } else if let Some(header) = parse_block_header(value_trimmed) {
+            let (text, consumed_until) = read_block_scalar(&header_lines, index, indent, header);
+            index = consumed_until;
+            values.insert(key, FrontValue::Scalar(text));
         } else {
             values.insert(key, FrontValue::Scalar(decode_scalar(value_trimmed)));
         }
@@ -520,7 +688,11 @@ fn parse_checklist_line(line: &str, marked: bool) -> Option<(bool, String)> {
     } else {
         return None;
     };
-    let text = if marked { strip_checklist_number(rest) } else { rest };
+    let text = if marked {
+        strip_checklist_number(rest)
+    } else {
+        rest
+    };
     if text.is_empty() {
         return None;
     }
@@ -604,10 +776,14 @@ pub fn parse_task(content: &str, path: Option<&Path>) -> Result<Task, TaskError>
         });
     }
     let body = parsed.body;
-    let description = extract_section_any(&body, &["Description"], "DESCRIPTION").unwrap_or_default();
-    let implementation_plan =
-        extract_section_any(&body, &["Implementation Plan", "Implementation Plan (Optional)"], "PLAN")
-            .filter(|text| !text.trim().is_empty());
+    let description =
+        extract_section_any(&body, &["Description"], "DESCRIPTION").unwrap_or_default();
+    let implementation_plan = extract_section_any(
+        &body,
+        &["Implementation Plan", "Implementation Plan (Optional)"],
+        "PLAN",
+    )
+    .filter(|text| !text.trim().is_empty());
     let implementation_notes = extract_section_any(
         &body,
         &[
@@ -929,8 +1105,15 @@ pub fn canonical_task_id(task_id: &str, prefix: &str) -> String {
 
 /// Resolves a task lookup against a task corpus.
 #[must_use]
-pub fn resolve_task<'a>(tasks: &'a [Task], input: &str, config: &BacklogConfig) -> Option<&'a Task> {
-    let prefix = config.task_prefix.clone().unwrap_or_else(|| "task".to_string());
+pub fn resolve_task<'a>(
+    tasks: &'a [Task],
+    input: &str,
+    config: &BacklogConfig,
+) -> Option<&'a Task> {
+    let prefix = config
+        .task_prefix
+        .clone()
+        .unwrap_or_else(|| "task".to_string());
     tasks
         .iter()
         .find(|task| task_ids_equal(input, &task.id, &prefix))
@@ -997,7 +1180,10 @@ pub fn task_readiness(task: &Task, all_tasks: &[Task], config: &BacklogConfig) -
     if task.archived || is_terminal_status(&task.status, config) {
         return empty;
     }
-    let prefix = config.task_prefix.clone().unwrap_or_else(|| "task".to_string());
+    let prefix = config
+        .task_prefix
+        .clone()
+        .unwrap_or_else(|| "task".to_string());
     let mut blocking = Vec::new();
     let mut missing = Vec::new();
     for dependency in &task.dependencies {
@@ -1035,7 +1221,9 @@ fn priority_rank(priority: Option<&str>, config: &BacklogConfig) -> usize {
 fn parse_task_id(value: &str) -> Vec<i64> {
     let trimmed = value.trim();
     let body = match trimmed.find('-') {
-        Some(dash) if trimmed[..dash].chars().all(|ch| ch.is_ascii_alphabetic()) => &trimmed[dash + 1..],
+        Some(dash) if trimmed[..dash].chars().all(|ch| ch.is_ascii_alphabetic()) => {
+            &trimmed[dash + 1..]
+        }
         _ => trimmed,
     };
     let parts: Vec<i64> = body
@@ -1047,7 +1235,14 @@ fn parse_task_id(value: &str) -> Vec<i64> {
     if !parts.is_empty() && parts.len() == body.split('.').count() {
         return parts;
     }
-    let digits: String = body.chars().rev().take_while(|ch| ch.is_ascii_digit()).collect::<String>().chars().rev().collect();
+    let digits: String = body
+        .chars()
+        .rev()
+        .take_while(|ch| ch.is_ascii_digit())
+        .collect::<String>()
+        .chars()
+        .rev()
+        .collect();
     if digits.is_empty() {
         vec![0]
     } else {
@@ -1077,46 +1272,44 @@ pub fn compare_task_ids(left: &str, right: &str) -> std::cmp::Ordering {
 pub fn sort_tasks(tasks: &[Task], sort_field: Option<&str>, config: &BacklogConfig) -> Vec<Task> {
     let mut sorted = tasks.to_vec();
     let field = sort_field.map(|value| value.to_lowercase());
-    sorted.sort_by(|left, right| {
-        match field.as_deref() {
-            Some("id") => compare_task_ids(&left.id, &right.id),
-            Some("priority") => {
+    sorted.sort_by(|left, right| match field.as_deref() {
+        Some("id") => compare_task_ids(&left.id, &right.id),
+        Some("priority") => {
+            let left_weight = priority_rank(left.priority.as_deref(), config);
+            let right_weight = priority_rank(right.priority.as_deref(), config);
+            right_weight
+                .cmp(&left_weight)
+                .then_with(|| compare_task_ids(&left.id, &right.id))
+        }
+        Some("ordinal") => match (left.ordinal, right.ordinal) {
+            (Some(left_ordinal), Some(right_ordinal)) => left_ordinal
+                .cmp(&right_ordinal)
+                .then_with(|| compare_task_ids(&left.id, &right.id)),
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (None, None) => compare_task_ids(&left.id, &right.id),
+        },
+        _ => match (left.ordinal, right.ordinal) {
+            (Some(left_ordinal), Some(right_ordinal)) => {
+                if left_ordinal != right_ordinal {
+                    return left_ordinal.cmp(&right_ordinal);
+                }
                 let left_weight = priority_rank(left.priority.as_deref(), config);
                 let right_weight = priority_rank(right.priority.as_deref(), config);
                 right_weight
                     .cmp(&left_weight)
                     .then_with(|| compare_task_ids(&left.id, &right.id))
             }
-            Some("ordinal") => match (left.ordinal, right.ordinal) {
-                (Some(left_ordinal), Some(right_ordinal)) => left_ordinal
-                    .cmp(&right_ordinal)
-                    .then_with(|| compare_task_ids(&left.id, &right.id)),
-                (Some(_), None) => std::cmp::Ordering::Less,
-                (None, Some(_)) => std::cmp::Ordering::Greater,
-                (None, None) => compare_task_ids(&left.id, &right.id),
-            },
-            _ => match (left.ordinal, right.ordinal) {
-                (Some(left_ordinal), Some(right_ordinal)) => {
-                    if left_ordinal != right_ordinal {
-                        return left_ordinal.cmp(&right_ordinal);
-                    }
-                    let left_weight = priority_rank(left.priority.as_deref(), config);
-                    let right_weight = priority_rank(right.priority.as_deref(), config);
-                    right_weight
-                        .cmp(&left_weight)
-                        .then_with(|| compare_task_ids(&left.id, &right.id))
-                }
-                (Some(_), None) => std::cmp::Ordering::Less,
-                (None, Some(_)) => std::cmp::Ordering::Greater,
-                (None, None) => {
-                    let left_weight = priority_rank(left.priority.as_deref(), config);
-                    let right_weight = priority_rank(right.priority.as_deref(), config);
-                    right_weight
-                        .cmp(&left_weight)
-                        .then_with(|| compare_task_ids(&left.id, &right.id))
-                }
-            },
-        }
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (None, None) => {
+                let left_weight = priority_rank(left.priority.as_deref(), config);
+                let right_weight = priority_rank(right.priority.as_deref(), config);
+                right_weight
+                    .cmp(&left_weight)
+                    .then_with(|| compare_task_ids(&left.id, &right.id))
+            }
+        },
     });
     sorted
 }
@@ -1128,7 +1321,11 @@ fn _keep_hashmap_import() -> HashMap<(), ()> {
 
 /// Groups ordered tasks into the sections the plain list prints.
 #[must_use]
-pub fn section_tasks(tasks: &[Task], sort_field: Option<&str>, statuses: &[String]) -> Vec<(Option<String>, Vec<Task>)> {
+pub fn section_tasks(
+    tasks: &[Task],
+    sort_field: Option<&str>,
+    statuses: &[String],
+) -> Vec<(Option<String>, Vec<Task>)> {
     if sort_field.is_some_and(|field| field.eq_ignore_ascii_case("priority")) {
         return vec![(None, tasks.to_vec())];
     }
@@ -1176,7 +1373,24 @@ mod tests {
         assert_eq!(task.priority.as_deref(), Some("medium"));
         assert_eq!(task.task_type.as_deref(), Some("bug"));
         assert_eq!(task.description, "Legacy body");
-        assert_eq!(task.unknown_fields.get("custom_field").map(String::as_str), Some("keep"));
+        assert_eq!(
+            task.unknown_fields.get("custom_field").map(String::as_str),
+            Some("keep")
+        );
+    }
+
+    #[test]
+    fn parses_folded_block_scalar_title_and_reference_items() {
+        let content = "---\nid: TASK-4\ntitle: >-\n  Folded title with\n  two lines\nstatus: To Do\nreferences:\n  - >-\n    https://example.invalid/first\n  - >-\n    https://example.invalid/second\n---\n\n## Description\n\nBody\n";
+        let task = parse_task(content, None).expect("parse");
+        assert_eq!(task.title, "Folded title with two lines");
+        assert_eq!(
+            task.references,
+            vec![
+                "https://example.invalid/first".to_string(),
+                "https://example.invalid/second".to_string()
+            ]
+        );
     }
 
     #[test]
@@ -1189,8 +1403,22 @@ mod tests {
 
     #[test]
     fn default_order_uses_ordinal_then_priority_then_id() {
-        let mut low = Task { id: "TASK-1".into(), title: "Low".into(), status: "To Do".into(), priority: Some("low".into()), ordinal: Some(1000), ..Task::default() };
-        let high = Task { id: "TASK-2".into(), title: "High".into(), status: "To Do".into(), priority: Some("high".into()), ordinal: Some(1000), ..Task::default() };
+        let mut low = Task {
+            id: "TASK-1".into(),
+            title: "Low".into(),
+            status: "To Do".into(),
+            priority: Some("low".into()),
+            ordinal: Some(1000),
+            ..Task::default()
+        };
+        let high = Task {
+            id: "TASK-2".into(),
+            title: "High".into(),
+            status: "To Do".into(),
+            priority: Some("high".into()),
+            ordinal: Some(1000),
+            ..Task::default()
+        };
         let config = BacklogConfig::default();
         let sorted = sort_tasks(&[low.clone(), high.clone()], None, &config);
         assert_eq!(sorted[0].id, "TASK-2");

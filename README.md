@@ -13,13 +13,15 @@ continuar desde el último hecho confirmado.
 
 ## Estado
 
-**Bootstrap + corte HST-01 (2026-12-16).** El workspace Cargo compila y el
-binario responde `--help`/`--version` con su identidad de build. Se añade
-la frontera alojada de identidad verificada y registro de tenants, proyectos y
-fuentes (HST-01). No hay paridad con Backlog.md ni protocolos completos de
-API/MCP/CLI todavía (eso pertenece a PAR-12/PAR-13): el programa de trabajo es
-el backlog `HDB-*`. No afirmes compatibilidad por la sola presencia de los
-crates.
+**Bootstrap + HST-01 + corte local PAR-02 (2026-12-16).** El workspace Cargo
+compila y el binario responde `--help`/`--version` con su identidad de build.
+Se añaden la frontera alojada de identidad verificada y registro de tenants,
+proyectos y fuentes (HST-01) y la superficie local no interactiva de `init`,
+`config` y lectura de tareas `task list`/`task view` en texto y JSON
+(PAR-02). No hay todavía escrituras de tarea ni protocolos completos de
+API/MCP/TUI (pertenecen a PAR-03, PAR-12, PAR-13 y siguientes): el programa
+de trabajo es el backlog `HDB-*`. No afirmes compatibilidad por la sola
+presencia de los crates.
 
 ## Identidad de build
 
@@ -44,6 +46,7 @@ hodei-boards 0.1.0 (revision <sha-corto-12>, profile release)
 
 | Crate | Contrato publicado | Uso en el bootstrap |
 | --- | --- | --- |
+| `hodei-boards-backlog` | interno (`serde`, `serde_json`) | Lectura/escritura del formato compatible Backlog.md: descubrimiento de proyecto, configuración YAML con roundtrip, parser de tareas Markdown y renderizado de texto/JSON |
 | `hodei-boards-core` | `hodei-hrn = "=0.2.1"` | `WorkItemRef` y tipos puros de registro (`Project`, `BacklogSource`, `RepositoryBinding`, `BoardView`) sobre HRN canónico sin IO ni Cedar |
 | `hodei-boards-store` | `hodei-hrn = "=0.2.1"` | Puerto `RegistryStore` y adaptador en memoria con claves acotadas por cuenta |
 | `hodei-boards` | `hodei-authz = "=0.1.2"`, `hodei-authz-axum = "=0.2.1"` | `authz::authorize_state`/`scope_authorize_state`, middleware Axum fail-closed, casos de uso de registro y entradas HTTP/MCP/CLI remota/trabajos |
@@ -88,6 +91,46 @@ ni `hodei-graph-client` de Artifacts.
 - **Referencias IAM.** Las referencias IAM del registro son HRN; no forman un
   directorio nuevo de credenciales ni roles globales. No se importan
   `hodei-iam`, el kernel ni `hodei-graph-client`.
+
+## Corte local PAR-02 (2026-12-16)
+
+El binario `hodei-boards` incorpora la primera superficie local no
+interactiva, compatible con el oráculo fijado de Backlog.md:
+
+- **Descubrimiento de proyecto.** Resuelve la raíz por `backlog/`,
+  `.backlog/`, `backlog.config.yml` en la raíz, `backlogDirectory`
+  configurable y `BACKLOG_CWD`; las rutas inválidas, ambiguas o proyectos
+  sin metadatos devuelven el error tipado del contrato.
+- **`init`.** Crea la disposición de directorios y la configuración del
+  original con y sin Git (`--no-git` nunca invoca Git), admite
+  `--backlog-dir`, `--config-location`, `--task-prefix`,
+  `--agent-instructions` y el resto de opciones documentadas en
+  `init --help`.
+- **`config get|set|list`.** Conserva comentarios, claves desconocidas,
+  aliases y orden del fichero al editar; aplica los defaults y migraciones del
+  snapshot sin cambiar `autoCommit` ni hooks por sorpresa. `taskPrefix` es de
+  solo lectura.
+- **Lectura de tareas.** `task list` y `task view` (con el alias `tasks` y
+  el atajo `task <id>`) leen tareas locales con fechas legacy, CRLF y
+  frontmatter YAML con escalares de bloque plegados/literales (`>-`, `|`,
+  `|-`) y listas en flujo o bloque, sin escribir ficheros. Ofrecen salida de
+  texto y JSON versionado (`schemaVersion` 1) con los filtros y validaciones
+  equivalentes al oráculo.
+- **Errores y efectos.** Los errores de argumentos, opciones, configuración y
+  tareas usan el mismo canal (stderr), código de salida (1) y texto que el
+  oráculo; la ayuda propia usa la marca `hodei-boards` y solo enumera los
+  comandos implementados.
+- **Interoperabilidad.** Un proyecto creado con `hodei-boards init` lo abre el
+  oráculo fijado, y las tareas y configuración del backlog del home repo se
+  leen con salida idéntica en texto y JSON (verificado sobre una copia
+  temporal, sin datos privados como fixtures).
+
+Límites de este corte: no hay escrituras de tareas, checklists ni notas
+(PAR-03/HDB-5); el asistente interactivo de `config` sin subcomando y la vista
+en vivo `task list --watch` quedan fuera de la superficie no interactiva
+(PAR-08/HDB-13); el diagnóstico de IDs duplicados pertenece a PAR-19/HDB-14.
+Los escenarios reproducibles viven en `compat/scenarios/par02-*.json` y los
+tests en `crates/hodei-boards/tests/local_project.rs`.
 
 El ejemplo de despliegue de este corte vive en
 [`deploy/example/`](deploy/example/README.md): fija las versiones publicadas

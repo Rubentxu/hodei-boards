@@ -15,9 +15,18 @@ pub const DEFAULT_STATUSES: [&str; 3] = ["To Do", "In Progress", "Done"];
 /// Default decision statuses.
 pub const DEFAULT_DECISION_STATUSES: [&str; 4] = ["proposed", "accepted", "rejected", "superseded"];
 /// Default task types.
-pub const DEFAULT_TASK_TYPES: [&str; 7] = ["bug", "feature", "enhancement", "task", "chore", "docs", "spike"];
+pub const DEFAULT_TASK_TYPES: [&str; 7] = [
+    "bug",
+    "feature",
+    "enhancement",
+    "task",
+    "chore",
+    "docs",
+    "spike",
+];
 /// Default priority labels paired with their normalized values.
-pub const DEFAULT_PRIORITIES: [(&str, &str); 3] = [("High", "high"), ("Medium", "medium"), ("Low", "low")];
+pub const DEFAULT_PRIORITIES: [(&str, &str); 3] =
+    [("High", "high"), ("Medium", "medium"), ("Low", "low")];
 
 /// Typed configuration failures that a user can provoke.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -423,19 +432,29 @@ pub fn parse_config(content: &str, path: &Path) -> Result<ConfigDocument, Config
                 config.max_column_width = parse_int(&scalar).and_then(|v| u32::try_from(v).ok());
             }
             "default_editor" => config.default_editor = Some(scalar.clone()),
-            "auto_open_browser" => config.auto_open_browser = Some(scalar.eq_ignore_ascii_case("true")),
-            "hide_empty_columns" => config.hide_empty_columns = Some(scalar.eq_ignore_ascii_case("true")),
+            "auto_open_browser" => {
+                config.auto_open_browser = Some(scalar.eq_ignore_ascii_case("true"))
+            }
+            "hide_empty_columns" => {
+                config.hide_empty_columns = Some(scalar.eq_ignore_ascii_case("true"))
+            }
             "default_port" => {
                 config.default_port = parse_int(&scalar).and_then(|v| u16::try_from(v).ok());
             }
-            "remote_operations" => config.remote_operations = Some(scalar.eq_ignore_ascii_case("true")),
+            "remote_operations" => {
+                config.remote_operations = Some(scalar.eq_ignore_ascii_case("true"))
+            }
             "auto_commit" => config.auto_commit = Some(scalar.eq_ignore_ascii_case("true")),
             "filesystem_only" => config.filesystem_only = Some(scalar.eq_ignore_ascii_case("true")),
             "zero_padded_ids" => {
                 config.zero_padded_ids = parse_int(&scalar).and_then(|v| u32::try_from(v).ok());
             }
-            "bypass_git_hooks" => config.bypass_git_hooks = Some(scalar.eq_ignore_ascii_case("true")),
-            "check_active_branches" => config.check_active_branches = Some(scalar.eq_ignore_ascii_case("true")),
+            "bypass_git_hooks" => {
+                config.bypass_git_hooks = Some(scalar.eq_ignore_ascii_case("true"))
+            }
+            "check_active_branches" => {
+                config.check_active_branches = Some(scalar.eq_ignore_ascii_case("true"))
+            }
             "active_branch_days" => {
                 config.active_branch_days = parse_int(&scalar).and_then(|v| u32::try_from(v).ok());
             }
@@ -528,12 +547,18 @@ fn format_ser_value(value: &SerValue) -> String {
     }
 }
 
-fn owned_entries(config: &BacklogConfig, is_root_config: bool) -> Vec<(&'static str, Option<SerValue>)> {
+fn owned_entries(
+    config: &BacklogConfig,
+    is_root_config: bool,
+) -> Vec<(&'static str, Option<SerValue>)> {
     fn non_empty(value: &Option<String>) -> Option<String> {
         value.clone().filter(|text| !text.is_empty())
     }
     vec![
-        ("project_name", Some(SerValue::Str(config.project_name.clone()))),
+        (
+            "project_name",
+            Some(SerValue::Str(config.project_name.clone())),
+        ),
         (
             "default_assignee",
             config
@@ -542,8 +567,14 @@ fn owned_entries(config: &BacklogConfig, is_root_config: bool) -> Vec<(&'static 
                 .filter(|items| !items.is_empty())
                 .map(|items| SerValue::List(items.clone())),
         ),
-        ("default_reporter", non_empty(&config.default_reporter).map(SerValue::Str)),
-        ("default_status", non_empty(&config.default_status).map(SerValue::Str)),
+        (
+            "default_reporter",
+            non_empty(&config.default_reporter).map(SerValue::Str),
+        ),
+        (
+            "default_status",
+            non_empty(&config.default_status).map(SerValue::Str),
+        ),
         ("statuses", Some(SerValue::List(config.statuses.clone()))),
         (
             "decision_statuses",
@@ -585,7 +616,10 @@ fn owned_entries(config: &BacklogConfig, is_root_config: bool) -> Vec<(&'static 
                 .as_ref()
                 .map(|items| SerValue::List(items.clone())),
         ),
-        ("date_format", Some(SerValue::Str(config.date_format.clone()))),
+        (
+            "date_format",
+            Some(SerValue::Str(config.date_format.clone())),
+        ),
         (
             "max_column_width",
             config
@@ -621,7 +655,10 @@ fn owned_entries(config: &BacklogConfig, is_root_config: bool) -> Vec<(&'static 
             config.remote_operations.map(SerValue::Bool),
         ),
         ("auto_commit", config.auto_commit.map(SerValue::Bool)),
-        ("filesystem_only", config.filesystem_only.map(SerValue::Bool)),
+        (
+            "filesystem_only",
+            config.filesystem_only.map(SerValue::Bool),
+        ),
         (
             "zero_padded_ids",
             config
@@ -696,9 +733,15 @@ fn serialize_line(key: &str, value: &SerValue, original_line: Option<&str>) -> S
 /// order. Owned keys with no configured value are removed. Unknown keys,
 /// comments, blank lines and ordering are left untouched.
 #[must_use]
-pub fn serialize_config(config: &BacklogConfig, original: Option<&str>, is_root_config: bool) -> String {
+pub fn serialize_config(
+    config: &BacklogConfig,
+    original: Option<&str>,
+    is_root_config: bool,
+) -> String {
     let raw_original = original.unwrap_or("");
-    let original = raw_original.strip_prefix('\u{feff}').unwrap_or(raw_original);
+    let original = raw_original
+        .strip_prefix('\u{feff}')
+        .unwrap_or(raw_original);
     let mut lines: Vec<String> = if original.is_empty() {
         Vec::new()
     } else {
@@ -707,6 +750,27 @@ pub fn serialize_config(config: &BacklogConfig, original: Option<&str>, is_root_
             .map(|line| line.strip_suffix('\r').unwrap_or(line).to_string())
             .collect()
     };
+    while matches!(lines.last(), Some(last) if last.is_empty()) {
+        lines.pop();
+    }
+
+    // Trailing comment lines are document-level comments in the oracle's YAML
+    // document. New owned keys are appended to the mapping before they print.
+    let mut trailing_start = lines.len();
+    while trailing_start > 0 {
+        let candidate = lines[trailing_start - 1].trim();
+        if candidate.is_empty() || candidate.starts_with('#') {
+            trailing_start -= 1;
+        } else {
+            break;
+        }
+    }
+    let trailing_comments: Vec<String> = lines[trailing_start..]
+        .iter()
+        .filter(|line| !line.trim().is_empty())
+        .cloned()
+        .collect();
+    lines.truncate(trailing_start);
     while matches!(lines.last(), Some(last) if last.is_empty()) {
         lines.pop();
     }
@@ -772,6 +836,12 @@ pub fn serialize_config(config: &BacklogConfig, original: Option<&str>, is_root_
     }
 
     let mut output = lines.join("\n");
+    if !trailing_comments.is_empty() {
+        if !output.is_empty() {
+            output.push_str("\n\n");
+        }
+        output.push_str(&trailing_comments.join("\n"));
+    }
     if !output.is_empty() {
         output.push('\n');
     }
@@ -813,7 +883,10 @@ pub fn task_type_values(config: &BacklogConfig) -> Vec<String> {
                 continue;
             }
             let normalized = trimmed.to_lowercase();
-            if !values.iter().any(|existing: &String| existing.to_lowercase() == normalized) {
+            if !values
+                .iter()
+                .any(|existing: &String| existing.to_lowercase() == normalized)
+            {
                 values.push(trimmed.to_string());
             }
         }
@@ -821,7 +894,10 @@ pub fn task_type_values(config: &BacklogConfig) -> Vec<String> {
             return values;
         }
     }
-    DEFAULT_TASK_TYPES.iter().map(|entry| (*entry).to_string()).collect()
+    DEFAULT_TASK_TYPES
+        .iter()
+        .map(|entry| (*entry).to_string())
+        .collect()
 }
 
 /// Returns configured decision statuses, falling back to the default set.
@@ -829,7 +905,10 @@ pub fn task_type_values(config: &BacklogConfig) -> Vec<String> {
 pub fn decision_status_values(config: &BacklogConfig) -> Vec<String> {
     match &config.decision_statuses {
         Some(values) if !values.is_empty() => values.clone(),
-        _ => DEFAULT_DECISION_STATUSES.iter().map(|entry| (*entry).to_string()).collect(),
+        _ => DEFAULT_DECISION_STATUSES
+            .iter()
+            .map(|entry| (*entry).to_string())
+            .collect(),
     }
 }
 
@@ -845,8 +924,11 @@ mod tests {
 
     #[test]
     fn parses_defaults_and_rejects_scalar_list() {
-        let doc = parse_config("project_name: \"P\"\nstatuses: [\"To Do\", \"Done\"]\n", Path::new("/x/config.yml"))
-            .expect("parse");
+        let doc = parse_config(
+            "project_name: \"P\"\nstatuses: [\"To Do\", \"Done\"]\n",
+            Path::new("/x/config.yml"),
+        )
+        .expect("parse");
         assert_eq!(doc.config.project_name, "P");
         assert_eq!(doc.config.statuses, vec!["To Do", "Done"]);
         assert_eq!(doc.config.date_format, "yyyy-mm-dd");
@@ -876,8 +958,11 @@ mod tests {
 
     #[test]
     fn migration_fills_missing_oracle_defaults() {
-        let parsed = parse_config("project_name: \"P\"\nstatuses: [\"To Do\", \"Done\"]\n", Path::new("/x/config.yml"))
-            .expect("parse");
+        let parsed = parse_config(
+            "project_name: \"P\"\nstatuses: [\"To Do\", \"Done\"]\n",
+            Path::new("/x/config.yml"),
+        )
+        .expect("parse");
         assert!(parsed.config.requires_schema_migration());
         let migrated = parsed.config.migrate();
         assert_eq!(migrated.max_column_width, Some(80));

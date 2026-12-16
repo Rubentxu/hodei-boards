@@ -222,7 +222,9 @@ fn normalize_public_date(value: Option<&str>) -> Option<String> {
         if parts.len() >= 2
             && parts[0].len() == 2
             && parts[1].len() == 2
-            && parts.iter().all(|part| part.chars().all(|ch| ch.is_ascii_digit()))
+            && parts
+                .iter()
+                .all(|part| part.chars().all(|ch| ch.is_ascii_digit()))
         {
             let seconds = parts.get(2).copied().unwrap_or("00");
             return Some(format!("{date}T{}:{}:{seconds}Z", parts[0], parts[1]));
@@ -454,10 +456,13 @@ fn build_dependency_graph_data(
                         edges.insert((neighbour_key.clone(), current_key.clone()));
                     }
                 }
-                let already_reached = nodes.get(&neighbour_key).is_some_and(|node| match direction {
-                    GraphDirection::Dependencies => node.dependency_depth.is_some(),
-                    GraphDirection::Dependents => node.dependent_depth.is_some(),
-                });
+                let already_reached =
+                    nodes
+                        .get(&neighbour_key)
+                        .is_some_and(|node| match direction {
+                            GraphDirection::Dependencies => node.dependency_depth.is_some(),
+                            GraphDirection::Dependents => node.dependent_depth.is_some(),
+                        });
                 if already_reached {
                     continue;
                 }
@@ -491,11 +496,15 @@ fn build_dependency_graph_data(
                 .get(&from_key)
                 .cloned()
                 .unwrap_or_else(|| from_key.clone()),
-            to: id_by_key.get(&to_key).cloned().unwrap_or_else(|| to_key.clone()),
+            to: id_by_key
+                .get(&to_key)
+                .cloned()
+                .unwrap_or_else(|| to_key.clone()),
         })
         .collect();
     edge_list.sort_by(|left, right| {
-        compare_task_ids(&left.from, &right.from).then_with(|| compare_task_ids(&left.to, &right.to))
+        compare_task_ids(&left.from, &right.from)
+            .then_with(|| compare_task_ids(&left.to, &right.to))
     });
     DependencyGraphData {
         root_id: root.id.clone(),
@@ -504,7 +513,11 @@ fn build_dependency_graph_data(
     }
 }
 
-fn build_dependency_graph(task: &Task, all_tasks: &[Task], config: &BacklogConfig) -> DependencyGraphJson {
+fn build_dependency_graph(
+    task: &Task,
+    all_tasks: &[Task],
+    config: &BacklogConfig,
+) -> DependencyGraphJson {
     let data = build_dependency_graph_data(task, all_tasks, config);
     DependencyGraphJson {
         root: data.root_id,
@@ -606,7 +619,10 @@ fn build_dependency_tree(
         let Some(&child_index) = node_index.get(child_id.as_str()) else {
             continue;
         };
-        let push_node = |repeat: Option<&'static str>, arena: &mut Vec<ArenaNode>, roots: &mut Vec<usize>| -> usize {
+        let push_node = |repeat: Option<&'static str>,
+                         arena: &mut Vec<ArenaNode>,
+                         roots: &mut Vec<usize>|
+         -> usize {
             let arena_index = arena.len();
             arena.push(ArenaNode {
                 node_index: child_index,
@@ -758,7 +774,10 @@ fn dependency_graph_plain_lines(graph: &DependencyGraphData) -> Vec<String> {
                 depth == Some(1)
             })
             .count();
-        lines.push(format!("{heading} ({direct} direct, {} total):", reached.len()));
+        lines.push(format!(
+            "{heading} ({direct} direct, {} total):",
+            reached.len()
+        ));
         render_dependency_tree_lines(graph, direction, &mut lines);
     }
     lines
@@ -777,7 +796,12 @@ fn checklist_json(items: &[ChecklistItem]) -> Vec<ChecklistItemJson> {
         .collect()
 }
 
-fn details_of(task: &Task, all_tasks: &[Task], config: &BacklogConfig, project_root: &Path) -> TaskDetailsJson {
+fn details_of(
+    task: &Task,
+    all_tasks: &[Task],
+    config: &BacklogConfig,
+    project_root: &Path,
+) -> TaskDetailsJson {
     let summary = summary_of(task, all_tasks, config);
     let readiness_value = task_readiness(task, all_tasks, config);
     let relative_path = task.file_path.as_ref().map(|path| {
@@ -898,7 +922,12 @@ fn status_icon(status: &str, completed: bool) -> String {
 }
 
 fn format_priority_label(value: Option<&str>) -> Option<String> {
-    let normalized = value?.trim().to_lowercase().split_whitespace().collect::<Vec<_>>().join(" ");
+    let normalized = value?
+        .trim()
+        .to_lowercase()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
     if normalized.is_empty() {
         return None;
     }
@@ -975,12 +1004,17 @@ fn format_display_date(date: Option<&str>, append_utc: bool) -> String {
         if (parts.len() == 2 || parts.len() == 3)
             && parts[0].len() == 2
             && parts[1].len() == 2
-            && parts.iter().all(|part| part.chars().all(|ch| ch.is_ascii_digit()))
+            && parts
+                .iter()
+                .all(|part| part.chars().all(|ch| ch.is_ascii_digit()))
         {
             let hours: i64 = parts[0].parse().unwrap_or(0);
             let minutes: i64 = parts[1].parse().unwrap_or(0);
             let date = &value[..value.len() - time_part.len() - 1];
-            let date_parts: Vec<i64> = date.split('-').filter_map(|part| part.parse().ok()).collect();
+            let date_parts: Vec<i64> = date
+                .split('-')
+                .filter_map(|part| part.parse().ok())
+                .collect();
             if date_parts.len() == 3 {
                 if let Some(offset_minutes) = timezone {
                     let total = hours * 60 + minutes - offset_minutes;
@@ -1083,7 +1117,11 @@ fn format_plain_row(task: &Task, include_status: bool) -> String {
 
 /// Renders the plain task list exactly as the oracle groups it.
 #[must_use]
-pub fn render_task_list_plain(tasks: &[Task], sort_field: Option<&str>, config: &BacklogConfig) -> String {
+pub fn render_task_list_plain(
+    tasks: &[Task],
+    sort_field: Option<&str>,
+    config: &BacklogConfig,
+) -> String {
     if tasks.is_empty() {
         return "No tasks found.\n".to_string();
     }
@@ -1098,7 +1136,11 @@ pub fn render_task_list_plain(tasks: &[Task], sort_field: Option<&str>, config: 
                 }
             }
             Some(status) => {
-                let title = if status.is_empty() { "No Status" } else { status.as_str() };
+                let title = if status.is_empty() {
+                    "No Status"
+                } else {
+                    status.as_str()
+                };
                 output.push_str(&format!("{title}:\n"));
                 for task in &bucket {
                     output.push_str(&format_plain_row(task, false));
@@ -1179,10 +1221,16 @@ pub fn render_task_view_plain(
         format_display_date(Some(task.created_date.as_str()), true)
     ));
     if let Some(updated) = &task.updated_date {
-        lines.push(format!("Updated: {}", format_display_date(Some(updated.as_str()), true)));
+        lines.push(format!(
+            "Updated: {}",
+            format_display_date(Some(updated.as_str()), true)
+        ));
     }
     if let Some(due) = &task.due_date {
-        lines.push(format!("Due: {}", format_display_date(Some(due.as_str()), false)));
+        lines.push(format!(
+            "Due: {}",
+            format_display_date(Some(due.as_str()), false)
+        ));
     }
     if !task.labels.is_empty() {
         lines.push(format!("Labels: {}", task.labels.join(", ")));
@@ -1246,7 +1294,12 @@ pub fn render_task_view_plain(
         }
     }
     lines.push(String::new());
-    if let Some(plan) = task.implementation_plan.as_deref().map(str::trim).filter(|text| !text.is_empty()) {
+    if let Some(plan) = task
+        .implementation_plan
+        .as_deref()
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+    {
         lines.push("Implementation Plan:".to_string());
         lines.push("-".repeat(50));
         lines.push(plan.to_string());
@@ -1264,10 +1317,18 @@ pub fn render_task_view_plain(
         lines.push(String::new());
     }
     if !task.modified_files.is_empty() {
-        lines.push(format!("Modified files: {}", task.modified_files.join(", ")));
+        lines.push(format!(
+            "Modified files: {}",
+            task.modified_files.join(", ")
+        ));
         lines.push(String::new());
     }
-    if let Some(summary) = task.final_summary.as_deref().map(str::trim).filter(|text| !text.is_empty()) {
+    if let Some(summary) = task
+        .final_summary
+        .as_deref()
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+    {
         lines.push("Final Summary:".to_string());
         lines.push("-".repeat(50));
         lines.push(summary.to_string());
@@ -1279,6 +1340,10 @@ pub fn render_task_view_plain(
 
 /// Sorts and renders tasks for the list command with the requested output mode.
 #[must_use]
-pub fn sort_for_list(tasks: &[Task], sort_field: Option<&str>, config: &BacklogConfig) -> Vec<Task> {
+pub fn sort_for_list(
+    tasks: &[Task],
+    sort_field: Option<&str>,
+    config: &BacklogConfig,
+) -> Vec<Task> {
     sort_tasks(tasks, sort_field, config)
 }

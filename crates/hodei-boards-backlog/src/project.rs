@@ -93,8 +93,12 @@ pub fn normalize_project_backlog_directory(value: &str) -> Option<String> {
         return None;
     }
     let bytes = trimmed.as_bytes();
-    let is_absolute = trimmed.starts_with('/') || trimmed.starts_with('\\')
-        || (bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && (bytes[2] == b'/' || bytes[2] == b'\\'));
+    let is_absolute = trimmed.starts_with('/')
+        || trimmed.starts_with('\\')
+        || (bytes.len() >= 3
+            && bytes[0].is_ascii_alphabetic()
+            && bytes[1] == b':'
+            && (bytes[2] == b'/' || bytes[2] == b'\\'));
     if is_absolute {
         return None;
     }
@@ -262,7 +266,11 @@ pub fn resolve_backlog_directory(project_root: &Path) -> BacklogDirectoryResolut
     let root_config_exists = file_exists(&root_config_path);
     if root_config_exists {
         if let Some(metadata) = read_root_config_metadata(&root_config_path) {
-            return resolve_from_root_config(project_root, &root_config_path, metadata.backlog_directory.as_deref());
+            return resolve_from_root_config(
+                project_root,
+                &root_config_path,
+                metadata.backlog_directory.as_deref(),
+            );
         }
     }
     let Some(built_in) = resolve_built_in_backlog_directory(project_root) else {
@@ -446,7 +454,10 @@ impl ProjectContext {
     pub fn open(start_dir: &Path) -> Result<Self, ProjectError> {
         let root = find_project_root(start_dir).ok_or(ProjectError::NotFound)?;
         let resolution = resolve_backlog_directory(&root);
-        let config_path = resolution.config_path.clone().ok_or(ProjectError::NotFound)?;
+        let config_path = resolution
+            .config_path
+            .clone()
+            .ok_or(ProjectError::NotFound)?;
         if !file_exists(&config_path) {
             return Err(ProjectError::NotFound);
         }
@@ -459,7 +470,8 @@ impl ProjectContext {
             .backlog_path
             .clone()
             .unwrap_or_else(|| root.join("backlog"));
-        let content = fs::read_to_string(&config_path).map_err(|error| io_error(&config_path, error))?;
+        let content =
+            fs::read_to_string(&config_path).map_err(|error| io_error(&config_path, error))?;
         let document = parse_config(&content, &config_path)?;
         let mut config = document.config;
         let mut dirty = false;
@@ -475,7 +487,11 @@ impl ProjectContext {
             if config_source == ConfigLocation::Root {
                 config.backlog_directory = Some(backlog_dir_name.clone());
             }
-            let serialized = serialize_config(&config, Some(&content), config_source == ConfigLocation::Root);
+            let serialized = serialize_config(
+                &config,
+                Some(&content),
+                config_source == ConfigLocation::Root,
+            );
             fs::write(&config_path, serialized).map_err(|error| io_error(&config_path, error))?;
         }
         Ok(Self {
@@ -506,7 +522,8 @@ impl ProjectContext {
         if let Some(parent) = self.config_path.parent() {
             fs::create_dir_all(parent).map_err(|error| io_error(parent, error))?;
         }
-        fs::write(&self.config_path, serialized).map_err(|error| io_error(&self.config_path, error))?;
+        fs::write(&self.config_path, serialized)
+            .map_err(|error| io_error(&self.config_path, error))?;
         Ok(())
     }
 
@@ -575,20 +592,19 @@ pub struct InitOutcome {
 pub fn initialize_project(root: &Path, options: &InitOptions) -> Result<InitOutcome, ProjectError> {
     let normalized = match &options.backlog_directory {
         Some(value) => Some(
-            normalize_project_backlog_directory(value).ok_or(ProjectError::InvalidBacklogDirectory)?,
+            normalize_project_backlog_directory(value)
+                .ok_or(ProjectError::InvalidBacklogDirectory)?,
         ),
         None => None,
     };
     let inferred_custom = normalized
         .as_deref()
         .is_some_and(|value| value != "backlog" && value != ".backlog");
-    let config_location = options
-        .config_location
-        .unwrap_or(if inferred_custom {
-            ConfigLocation::Root
-        } else {
-            ConfigLocation::Folder
-        });
+    let config_location = options.config_location.unwrap_or(if inferred_custom {
+        ConfigLocation::Root
+    } else {
+        ConfigLocation::Folder
+    });
     if inferred_custom && config_location != ConfigLocation::Root {
         return Err(ProjectError::CustomBacklogDirectoryRequiresRootConfig);
     }
@@ -610,8 +626,16 @@ pub fn initialize_project(root: &Path, options: &InitOptions) -> Result<InitOutc
     let default_editor = options
         .default_editor
         .clone()
-        .or_else(|| std::env::var("EDITOR").ok().filter(|value| !value.is_empty()))
-        .or_else(|| std::env::var("VISUAL").ok().filter(|value| !value.is_empty()));
+        .or_else(|| {
+            std::env::var("EDITOR")
+                .ok()
+                .filter(|value| !value.is_empty())
+        })
+        .or_else(|| {
+            std::env::var("VISUAL")
+                .ok()
+                .filter(|value| !value.is_empty())
+        });
     let check_branches = if options.no_git {
         false
     } else {
@@ -629,7 +653,10 @@ pub fn initialize_project(root: &Path, options: &InitOptions) -> Result<InitOutc
         default_assignee: None,
         default_reporter: None,
         default_status: Some("To Do".to_string()),
-        statuses: ["To Do", "In Progress", "Done"].iter().map(|s| (*s).to_string()).collect(),
+        statuses: ["To Do", "In Progress", "Done"]
+            .iter()
+            .map(|s| (*s).to_string())
+            .collect(),
         decision_statuses: None,
         labels: Vec::new(),
         task_types: None,
@@ -655,7 +682,12 @@ pub fn initialize_project(root: &Path, options: &InitOptions) -> Result<InitOutc
         check_active_branches: Some(check_branches),
         active_branch_days: Some(options.branch_days.unwrap_or(30)),
         on_status_change: None,
-        task_prefix: Some(options.task_prefix.clone().unwrap_or_else(|| "task".to_string())),
+        task_prefix: Some(
+            options
+                .task_prefix
+                .clone()
+                .unwrap_or_else(|| "task".to_string()),
+        ),
         backlog_directory: if config_location == ConfigLocation::Root {
             Some(backlog_dir_name.clone())
         } else {
@@ -667,7 +699,8 @@ pub fn initialize_project(root: &Path, options: &InitOptions) -> Result<InitOutc
     } else {
         backlog_path.join("config.yml")
     };
-    let serialized_config = serialize_config(&config, None, config_location == ConfigLocation::Root);
+    let serialized_config =
+        serialize_config(&config, None, config_location == ConfigLocation::Root);
     if let Some(parent) = config_path.parent() {
         fs::create_dir_all(parent).map_err(|error| io_error(parent, error))?;
     }
@@ -706,8 +739,14 @@ mod tests {
 
     #[test]
     fn normalizes_and_rejects_backlog_directories() {
-        assert_eq!(normalize_project_backlog_directory(" .backlog/ "), Some(".backlog".to_string()));
-        assert_eq!(normalize_project_backlog_directory("work/board/"), Some("work/board".to_string()));
+        assert_eq!(
+            normalize_project_backlog_directory(" .backlog/ "),
+            Some(".backlog".to_string())
+        );
+        assert_eq!(
+            normalize_project_backlog_directory("work/board/"),
+            Some("work/board".to_string())
+        );
         assert_eq!(normalize_project_backlog_directory("../escape"), None);
         assert_eq!(normalize_project_backlog_directory("/abs/path"), None);
         assert_eq!(normalize_project_backlog_directory("."), None);

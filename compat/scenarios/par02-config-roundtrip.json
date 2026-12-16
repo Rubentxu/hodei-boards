@@ -1,0 +1,180 @@
+{
+  "schema": "hodei-boards/compat-scenario@1",
+  "id": "par02-config-roundtrip",
+  "reference": {
+    "commit": "236629be15381f6c3694026854d6e53441b2280c",
+    "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+    "package_version": "1.57.4"
+  },
+  "fixture": "compat/fixtures/config-roundtrip",
+  "git": {
+    "init": false,
+    "commit_fixture": false
+  },
+  "timeout_seconds": 30,
+  "environment": {
+    "NO_COLOR": "1",
+    "TZ": "UTC",
+    "LC_ALL": "C.UTF-8",
+    "remove": [
+      "BACKLOG_CWD"
+    ]
+  },
+  "channels": [
+    "exit_code",
+    "stdout",
+    "stderr",
+    "files",
+    "directories",
+    "git_status"
+  ],
+  "normalizations": [
+    {
+      "name": "workdir",
+      "kind": "literal-prefix",
+      "replacement": "<WORKDIR>",
+      "contract": "Sustituye solo la ruta absoluta raiz de la copia de trabajo por <WORKDIR>; no toca nombres de fichero ni contenido relativo."
+    }
+  ],
+  "steps": [
+    {
+      "name": "config-list-initial",
+      "args": [
+        "config",
+        "list"
+      ]
+    },
+    {
+      "name": "set-autocommit",
+      "args": [
+        "config",
+        "set",
+        "autoCommit",
+        "true"
+      ]
+    },
+    {
+      "name": "set-port",
+      "args": [
+        "config",
+        "set",
+        "defaultPort",
+        "7000"
+      ]
+    },
+    {
+      "name": "set-project",
+      "args": [
+        "config",
+        "set",
+        "projectName",
+        "Renamed Project"
+      ]
+    },
+    {
+      "name": "set-assignee",
+      "args": [
+        "config",
+        "set",
+        "defaultAssignee",
+        "alice,bob"
+      ]
+    },
+    {
+      "name": "set-labels",
+      "args": [
+        "config",
+        "set",
+        "labels",
+        "x,y"
+      ]
+    },
+    {
+      "name": "set-statuses-forbidden",
+      "args": [
+        "config",
+        "set",
+        "statuses",
+        "a,b"
+      ]
+    },
+    {
+      "name": "set-dateformat",
+      "args": [
+        "config",
+        "set",
+        "dateFormat",
+        "dd/mm/yyyy"
+      ]
+    },
+    {
+      "name": "set-maxwidth",
+      "args": [
+        "config",
+        "set",
+        "maxColumnWidth",
+        "33"
+      ]
+    },
+    {
+      "name": "set-editor",
+      "args": [
+        "config",
+        "set",
+        "defaultEditor",
+        "vim"
+      ]
+    },
+    {
+      "name": "set-browser",
+      "args": [
+        "config",
+        "set",
+        "autoOpenBrowser",
+        "false"
+      ]
+    },
+    {
+      "name": "set-check-branches",
+      "args": [
+        "config",
+        "set",
+        "checkActiveBranches",
+        "true"
+      ]
+    },
+    {
+      "name": "set-branch-days",
+      "args": [
+        "config",
+        "set",
+        "activeBranchDays",
+        "45"
+      ]
+    },
+    {
+      "name": "set-bypass-hooks",
+      "args": [
+        "config",
+        "set",
+        "bypassGitHooks",
+        "true"
+      ]
+    },
+    {
+      "name": "get-unknown-key",
+      "args": [
+        "config",
+        "get",
+        "nope"
+      ]
+    },
+    {
+      "name": "config-list-final",
+      "args": [
+        "config",
+        "list"
+      ]
+    }
+  ]
+}

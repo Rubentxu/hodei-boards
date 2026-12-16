@@ -1,0 +1,3 @@
+project_name: "Bad Host"
+statuses: ["To Do", "Done"]
+browser_hostname: "http://bad/host"
