@@ -142,7 +142,10 @@ El inventario versionado está en `compat/parity/`:
   YAML antes de adquirir el lock de tarea y debe dejar el árbol idéntico sin
   ninguna adición (tampoco `backlog/.locks`); el oráculo registra aparte su
   residuo conocido `backlog/.locks` vacío, sin presentarlo como PASS del
-  candidato.
+  candidato. El rechazo cubre anclas/aliases en campos propios, merges
+  transitivos, secuencias de bloque (indentadas o al mismo nivel), secuencias de
+  flujo multilínea y mapas de flujo multilínea anclados que aportarían una clave
+  propia siempre serializada sin campo explícito.
 - **Extensión Hodei no comparable en CLI original.** `--expected-revision`
   compara SHA-256 de los bytes releídos bajo lock; el CLI original no expone
   la opción. Se verifica por proceso en
@@ -166,7 +169,10 @@ El inventario versionado está en `compat/parity/`:
   cada `rename` se re-verifica la propiedad y que los bytes del fichero sigan
   siendo los releídos bajo lock (si no, `TaskChanged`), y un rollback de
   renombrado solo se ejecuta si la propiedad y la identidad del fichero siguen
-  siendo las propias y el destino está libre. La ventana residual entre
+  siendo las propias y el destino está libre. Los movimientos de ruta usan
+  enlace duro atómico sin reemplazo (`hard_link` + retirada del origen) para no
+  pisar un destino creado entre la comprobación y el movimiento; si el sistema
+  de ficheros no admite enlaces duros, falla cerrado. La ventana residual entre
   comprobar y liberar/escribir es inherente al protocolo de directorios: sin un
   protocolo cooperativo con fencing entre ambos escritores, un proceso
   suspendido tras comprobar puede ser superado por la recuperación stale del

@@ -156,8 +156,8 @@
     },
     {
       "id": "anchor-merge-read-resolution",
-      "reason": "La lectura de anchors/merge keys que sobrescriben campos propios diverge del parser original (que resuelve el valor). Las escrituras se rechazan fail-closed antes de tocar el fichero o crear el lock de tarea cuando la referencia preservada se romperia, cuando un campo propio usa ancla/alias/merge o cuando un merge (incluso transitivo o en secuencia de bloque) aporta una clave propia siempre serializada sin campo explicito. La metadata con anclas/aliases externos que no interfiere se conserva y se lee igual.",
-      "covered_by": "compat/scenarios/par03-anchor-merge-rejection.json; crates/hodei-boards/tests/task_mutations.rs::owned_field_anchor_and_alias_are_rejected_fail_closed; crates/hodei-boards/tests/task_mutations.rs::transitive_merge_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::block_sequence_merge_supplying_owned_key_is_rejected"
+      "reason": "La lectura de anchors/merge keys que sobrescriben campos propios diverge del parser original (que resuelve el valor). Las escrituras se rechazan fail-closed antes de tocar el fichero o crear el lock de tarea cuando la referencia preservada se romperia, cuando un campo propio usa ancla/alias/merge o cuando un merge (incluso transitivo, en secuencia de bloque al mismo nivel o en flujo multilinea) aporta una clave propia siempre serializada sin campo explicito. La metadata con anclas/aliases externos que no interfiere se conserva y se lee igual.",
+      "covered_by": "compat/scenarios/par03-anchor-merge-rejection.json; crates/hodei-boards/tests/task_mutations.rs::owned_field_anchor_and_alias_are_rejected_fail_closed; crates/hodei-boards/tests/task_mutations.rs::transitive_merge_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::block_sequence_merge_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::multiline_flow_sequence_merge_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::multiline_flow_mapping_anchor_supplying_owned_key_is_rejected"
     },
     {
       "id": "lock-heartbeat-node-specific",
@@ -171,8 +171,8 @@
     },
     {
       "id": "yaml-owned-field-fail-closed",
-      "reason": "El parser original normaliza anclas/alias en campos propios o resuelve merge keys; el candidato rechaza fail-closed antes de adquirir el lock cuando un campo propio usa ancla/alias/merge o un merge (incluso transitivo o en secuencia de bloque) aporta una clave propia siempre serializada sin campo explicito, para no reescribir el valor con otro contenido. La metadata desconocida con anclas externas que no interfiere se conserva.",
-      "covered_by": "crates/hodei-boards/tests/task_mutations.rs::owned_field_anchor_and_alias_are_rejected_fail_closed; crates/hodei-boards/tests/task_mutations.rs::merge_supplying_always_serialized_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::transitive_merge_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::block_sequence_merge_supplying_owned_key_is_rejected"
+      "reason": "El parser original normaliza anclas/alias en campos propios o resuelve merge keys; el candidato rechaza fail-closed antes de adquirir el lock cuando un campo propio usa ancla/alias/merge o un merge (incluso transitivo, en secuencia de bloque al mismo nivel o en flujo multilinea) aporta una clave propia siempre serializada sin campo explicito, para no reescribir el valor con otro contenido. La metadata desconocida con anclas externas que no interfiere se conserva.",
+      "covered_by": "crates/hodei-boards/tests/task_mutations.rs::owned_field_anchor_and_alias_are_rejected_fail_closed; crates/hodei-boards/tests/task_mutations.rs::merge_supplying_always_serialized_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::transitive_merge_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::block_sequence_merge_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::multiline_flow_sequence_merge_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::multiline_flow_mapping_anchor_supplying_owned_key_is_rejected"
     }
   ],
   "evidence": "compat/evidence/hdb-5/roundtrip.json"

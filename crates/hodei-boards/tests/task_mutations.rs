@@ -980,3 +980,62 @@ fn multiline_flow_sequence_merge_supplying_owned_key_is_rejected() {
     assert!(!project.join("backlog/.locks").exists());
     let _ = fs::remove_dir_all(project);
 }
+
+#[test]
+fn multiline_flow_mapping_anchor_supplying_owned_key_is_rejected() {
+    let project = unique_project("merge-flow-map-multiline");
+    let content = TASK_BASE.replace("title: Original\n", "").replace(
+        "dependencies: []",
+        "dependencies: []\ndefaults: &defaults {\n  title: MergeTitle\n  }\n<<: *defaults",
+    );
+    let path = write_task(&project, "task-1 - Original.md", &content);
+    let before = fs::read(&path).expect("read multiline flow mapping task");
+    let files = collect_files(&project);
+    let output = run(&project, &["task", "edit", "1", "--status", "In Progress"]);
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "stdout: {} stderr: {}",
+        stdout(&output),
+        stderr(&output)
+    );
+    let error = stderr(&output);
+    assert!(
+        error.contains("Cannot save TASK-1: a preserved YAML merge supplies \"title\""),
+        "{error}"
+    );
+    assert!(error.contains("No changes were applied."), "{error}");
+    assert_eq!(fs::read(&path).expect("unchanged"), before);
+    assert_eq!(collect_files(&project), files);
+    assert!(!project.join("backlog/.locks").exists());
+    let _ = fs::remove_dir_all(project);
+}
+
+#[test]
+fn title_rename_collision_with_existing_path_leaves_both_untouched() {
+    let project = unique_project("title-collision");
+    let original = write_task(&project, "task-1 - Original.md", TASK_BASE);
+    let before = fs::read(&original).expect("read original task");
+    let blocker = project.join("backlog/tasks/task-1 - Renamed-Title.md");
+    fs::write(&blocker, "occupied by another writer").expect("write blocker");
+    let blocker_before = fs::read(&blocker).expect("read blocker");
+    let output = run(&project, &["task", "edit", "1", "--title", "Renamed Title"]);
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "stdout: {} stderr: {}",
+        stdout(&output),
+        stderr(&output)
+    );
+    let error = stderr(&output);
+    assert!(
+        error.contains("another file already exists at that path"),
+        "{error}"
+    );
+    assert_eq!(fs::read(&original).expect("original unchanged"), before);
+    assert_eq!(
+        fs::read(&blocker).expect("blocker unchanged"),
+        blocker_before
+    );
+    let _ = fs::remove_dir_all(project);
+}

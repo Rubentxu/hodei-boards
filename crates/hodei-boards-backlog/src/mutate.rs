@@ -1359,6 +1359,121 @@ fn sanitize_yaml_for_refs(text: &str) -> String {
     cleaned.join("\n")
 }
 
+#[derive(Default)]
+struct FlowMappingScan {
+    body: String,
+    depth: i32,
+    started: bool,
+    done: bool,
+    quote: Option<char>,
+    escaped: bool,
+}
+
+impl FlowMappingScan {
+    fn feed(&mut self, text: &str) {
+        for ch in text.chars() {
+            if self.done {
+                return;
+            }
+            if let Some(active) = self.quote {
+                if active == '"' && self.escaped {
+                    self.escaped = false;
+                    self.body.push(ch);
+                    continue;
+                }
+                if active == '"' && ch == '\\' {
+                    self.escaped = true;
+                    self.body.push(ch);
+                    continue;
+                }
+                if ch == active {
+                    self.quote = None;
+                }
+                if self.started {
+                    self.body.push(ch);
+                }
+                continue;
+            }
+            match ch {
+                '\'' | '"' => {
+                    self.quote = Some(ch);
+                    if self.started {
+                        self.body.push(ch);
+                    }
+                }
+                '{' => {
+                    self.depth += 1;
+                    if self.started {
+                        self.body.push(ch);
+                    } else {
+                        self.started = true;
+                    }
+                }
+                '}' => {
+                    self.depth -= 1;
+                    if self.depth <= 0 {
+                        self.done = self.started;
+                        return;
+                    }
+                    self.body.push(ch);
+                }
+                _ => {
+                    if self.started && self.depth > 0 {
+                        self.body.push(ch);
+                    }
+                }
+            }
+        }
+        if self.started && !self.done {
+            self.body.push('\n');
+        }
+    }
+}
+
+fn multiline_flow_mapping_body(
+    rest: &str,
+    flow_start: usize,
+    lines: &[&str],
+    line_index: usize,
+) -> String {
+    let mut scan = FlowMappingScan::default();
+    scan.feed(&rest[flow_start..]);
+    let mut cursor = line_index + 1;
+    while !scan.done && cursor < lines.len() {
+        let candidate = lines[cursor].trim_end_matches('\r');
+        let cleaned = strip_yaml_comment(candidate);
+        scan.feed(cleaned);
+        cursor += 1;
+    }
+    scan.body
+}
+
+fn record_flow_mapping_pairs(body: &str, refs: &mut YamlRefs, anchor: &str) {
+    for pair in body.split([',', '\n']) {
+        let pair = pair.trim();
+        if pair.is_empty() {
+            continue;
+        }
+        if let Some((key, value)) = pair.split_once(':') {
+            let key = decode_yaml_key(key.trim());
+            if key == "<<" {
+                let targets = aliases_in_merge_value(value);
+                if !targets.is_empty() {
+                    refs.anchor_merge_aliases
+                        .entry(anchor.to_string())
+                        .or_default()
+                        .extend(targets);
+                }
+            } else if !key.is_empty() {
+                refs.anchor_mapping_keys
+                    .entry(anchor.to_string())
+                    .or_default()
+                    .insert(key);
+            }
+        }
+    }
+}
+
 fn collect_yaml_refs(text: &str) -> YamlRefs {
     let cleaned = sanitize_yaml_for_refs(text);
     let mut refs = YamlRefs::default();
@@ -1431,27 +1546,8 @@ fn collect_yaml_refs(text: &str) -> YamlRefs {
                 let indent = line.len() - line.trim_start().len();
                 let rest = after[name_end..].trim();
                 if let Some(flow_start) = rest.find('{') {
-                    if let Some(flow_end) = rest.rfind('}') {
-                        for pair in rest[flow_start + 1..flow_end].split(',') {
-                            if let Some((key, value)) = pair.split_once(':') {
-                                let key = decode_yaml_key(key.trim());
-                                if key == "<<" {
-                                    let targets = aliases_in_merge_value(value);
-                                    if !targets.is_empty() {
-                                        refs.anchor_merge_aliases
-                                            .entry(name.clone())
-                                            .or_default()
-                                            .extend(targets);
-                                    }
-                                } else if !key.is_empty() {
-                                    refs.anchor_mapping_keys
-                                        .entry(name.clone())
-                                        .or_default()
-                                        .insert(key);
-                                }
-                            }
-                        }
-                    }
+                    let body = multiline_flow_mapping_body(rest, flow_start, &lines, line_index);
+                    record_flow_mapping_pairs(&body, &mut refs, &name);
                 } else {
                     for (following_index, following) in
                         lines.iter().enumerate().skip(line_index + 1)
@@ -1466,6 +1562,12 @@ fn collect_yaml_refs(text: &str) -> YamlRefs {
                         }
                         let content = candidate.trim_start();
                         if content.starts_with("- ") {
+                            continue;
+                        }
+                        if content.starts_with('{') {
+                            let body =
+                                multiline_flow_mapping_body(content, 0, &lines, following_index);
+                            record_flow_mapping_pairs(&body, &mut refs, &name);
                             continue;
                         }
                         if let Some((key, value)) = content.split_once(':') {
@@ -2430,6 +2532,27 @@ fn path_identity(path: &Path) -> PathIdentity {
     }
 }
 
+fn move_to_new_path(from: &Path, to: &Path) -> Result<(), MutationError> {
+    match fs::hard_link(from, to) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            return Err(MutationError::Validation(format!(
+                "Cannot write {}: another file already exists at that path and was left unchanged. Move or rename the existing file, then try again.",
+                to.display()
+            )));
+        }
+        Err(error) => return Err(io_error(to, error)),
+    }
+    if let Err(error) = fs::remove_file(from) {
+        let from_identity = path_identity(from);
+        if from_identity.is_some() && path_identity(to) == from_identity {
+            let _ = fs::remove_file(to);
+        }
+        return Err(io_error(from, error));
+    }
+    Ok(())
+}
+
 /// Rolls a rename back only while ownership and path identity still hold.
 fn rollback_renamed_path(
     from: &Path,
@@ -2447,7 +2570,7 @@ fn rollback_renamed_path(
     if fs::symlink_metadata(to).is_ok() {
         return false;
     }
-    fs::rename(from, to).is_ok()
+    move_to_new_path(from, to).is_ok()
 }
 
 fn write_document_atomically(
@@ -2474,9 +2597,7 @@ fn write_document_atomically(
                 return Err(error);
             }
             moved_identity = path_identity(old_path);
-            if let Err(error) = fs::rename(old_path, target_path) {
-                return Err(io_error(target_path, error));
-            }
+            move_to_new_path(old_path, target_path)?;
         }
         let result = write_existing_file_atomically(&real_target, content, verify);
         if result.is_err() && renamed_link {
@@ -2497,9 +2618,7 @@ fn write_document_atomically(
         return Err(error);
     }
     let moved_identity = path_identity(old_path);
-    if let Err(error) = fs::rename(old_path, target_path) {
-        return Err(io_error(target_path, error));
-    }
+    move_to_new_path(old_path, target_path)?;
     if let Err(error) = write_existing_file_atomically(target_path, content, verify) {
         let _ = rollback_renamed_path(target_path, old_path, moved_identity, verify);
         return Err(error);
@@ -3384,6 +3503,65 @@ mod rollback_tests {
             fs::read_to_string(&original).expect("read original path"),
             "content"
         );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn move_to_new_path_refuses_existing_destination() {
+        let root = temp_root("move-existing");
+        let source = root.join("source.md");
+        let destination = root.join("destination.md");
+        fs::write(&source, "source").expect("write source");
+        fs::write(&destination, "destination").expect("write destination");
+        let error = move_to_new_path(&source, &destination).expect_err("collision must fail");
+        assert!(
+            matches!(&error, MutationError::Validation(message) if message.contains("another file already exists")),
+            "{error:?}"
+        );
+        assert_eq!(fs::read_to_string(&source).expect("read source"), "source");
+        assert_eq!(
+            fs::read_to_string(&destination).expect("read destination"),
+            "destination"
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn move_to_new_path_moves_regular_file() {
+        let root = temp_root("move-file");
+        let source = root.join("source.md");
+        let destination = root.join("destination.md");
+        fs::write(&source, "moved").expect("write source");
+        move_to_new_path(&source, &destination).expect("move file");
+        assert!(!source.exists(), "source path is removed");
+        assert_eq!(
+            fs::read_to_string(&destination).expect("read destination"),
+            "moved"
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn move_to_new_path_preserves_symlink() {
+        use std::os::unix::fs::symlink;
+        let root = temp_root("move-symlink");
+        let target = root.join("target.md");
+        fs::write(&target, "content").expect("write target");
+        let source = root.join("source-link.md");
+        symlink("target.md", &source).expect("create symlink");
+        let destination = root.join("destination-link.md");
+        move_to_new_path(&source, &destination).expect("move symlink");
+        assert!(!source.exists(), "source link is removed");
+        assert!(fs::symlink_metadata(&destination)
+            .expect("destination meta")
+            .file_type()
+            .is_symlink());
+        assert_eq!(
+            fs::read_link(&destination).expect("read link"),
+            PathBuf::from("target.md")
+        );
+        assert_eq!(fs::read_to_string(&target).expect("read target"), "content");
         let _ = fs::remove_dir_all(&root);
     }
 }

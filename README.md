@@ -167,9 +167,10 @@ con representación de documento preservadora y mutación mínima:
   el cambio solicitado, con el mensaje del contrato y el árbol intacto; los
   comentarios y el contenido de escalares de bloque no cuentan como anclas.
   También se rechaza fail-closed un campo propio que use ancla, alias o merge
-  (para no reescribirlo con otro valor) y un merge, incluso transitivo o en
-  secuencia de bloque (`<<:` con lista de aliases), que aporte una clave
-  propia siempre serializada sin campo explícito. El rechazo
+  (para no reescribirlo con otro valor) y un merge, incluso transitivo, en
+  secuencia de bloque (indentada o al mismo nivel), en secuencia de flujo
+  multilínea o en mapa de flujo multilínea, que aporte una clave propia siempre
+  serializada sin campo explícito. El rechazo
   ocurre antes de adquirir el lock de tarea, por lo que el candidato deja el
   árbol completo idéntico (ficheros, directorios, modos y symlinks) y no crea
   `backlog/.locks`; el oráculo deja ese directorio vacío como residuo de su
@@ -197,7 +198,13 @@ con representación de documento preservadora y mutación mínima:
   lock (si otro proceso escribió, la edición falla con `TaskChanged` y no
   pisa el cambio). El rollback de un renombrado fallido solo se ejecuta si la
   propiedad del lock y la identidad del fichero siguen siendo las propias y el
-  destino está libre. Sin protocolo cooperativo/fencing entre ambos escritores,
+  destino está libre. Los movimientos de la ruta de tarea (renombrado por
+  título, symlink y rollback) usan enlace duro atómico sin reemplazo
+  (`hard_link` y retirada del origen) en lugar de `rename`: un destino creado
+  entre la comprobación y el movimiento provoca error sin sobrescribirlo, y si
+  el sistema de ficheros no admite enlaces duros la operación falla cerrada; la
+  escritura final del temporal sobre el destino sigue siendo un `rename` de
+  reemplazo bajo lock. Sin protocolo cooperativo/fencing entre ambos escritores,
   la ventana entre comprobar y escribir no es atómica: un proceso suspendido
   tras comprobar puede ser superado por la recuperación stale del oráculo, y
   esa limitación se conserva explícita en vez de declarar garantía total.
