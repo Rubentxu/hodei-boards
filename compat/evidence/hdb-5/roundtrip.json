@@ -1,8 +1,8 @@
 {
   "schema": "hodei-boards/par03-roundtrip@1",
-  "generated_at": "2026-12-16T22:22:40Z",
+  "generated_at": "2026-12-16T22:33:39Z",
   "workspace": {
-    "head": "0768dad4edd0f2ab297ff96964c67949343d44e0",
+    "head": "171a5b787009d924fd8bdfd681a7e6a749768b44",
     "dirty": false
   },
   "oracle": {
@@ -13,8 +13,8 @@
   },
   "candidate": {
     "path": "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
-    "sha256": "0de723ee380d0c18ec4591d9a9bf45d0957ac50befb0de8b581d346d2c7a08c5",
-    "version": "hodei-boards 0.1.0 (revision 0768dad4edd0, profile debug)"
+    "sha256": "6dd142b3e550219d9656066129851272d62e765f9b1d321bb7547ab7a472e009",
+    "version": "hodei-boards 0.1.0 (revision 171a5b787009, profile debug)"
   },
   "bridge_cases": "compat/pilot/par03-bridge-cases.json",
   "cases": {
@@ -57,7 +57,7 @@
             }
           },
           "views_equal": true,
-          "file_sha256": "8feaee21c5bba4ea07e898ee4423aa5a93abda4416b6428be26a24a2d03dc180"
+          "file_sha256": "1899d56b8af080820561d6ad30ee17a56f0ce95b44464ccaa9991712d67e79b9"
         },
         "candidate": {
           "edit": {
@@ -96,7 +96,7 @@
             }
           },
           "views_equal": true,
-          "file_sha256": "954712fd3a78ecc2f1cb79d9f03414774c07775d69ba00e07678c1614b883818"
+          "file_sha256": "1899d56b8af080820561d6ad30ee17a56f0ce95b44464ccaa9991712d67e79b9"
         }
       },
       "files_equal_after_timestamp_normalization": true
@@ -190,7 +190,7 @@
             "stdout": "Updated task TASK-1\n",
             "stderr": ""
           },
-          "raw_sha256": "5b689ff8a93389756ad4ece55354c1a0391810966afa01215517e4f887f8defa",
+          "raw_sha256": "f47b223ac0b762ff26a8991581a69e5f2d7e16c59276370a1ca97776f2cd0c56",
           "fixture_lf_facts": {
             "crlf_lines": 14,
             "lone_lf": 0
@@ -238,7 +238,7 @@
             "stdout": "Updated task TASK-1\n",
             "stderr": ""
           },
-          "raw_sha256": "1dcc53ccc604f532c2018007bf33abba7e6bc025f6bd4338e6cd867561279547",
+          "raw_sha256": "38f762d27e9fa2255fe74bb72c330ffdd23372f1e43ab85e435903793816d599",
           "fixture_lf_facts": {
             "crlf_lines": 14,
             "lone_lf": 0
@@ -301,7 +301,15 @@
               "stdout": "",
               "stderr": "Cannot save TASK-1: the update would break a YAML reference in preserved frontmatter. Edit the reference or its anchor in the file, then try again.\nNo changes were applied.\n"
             },
-            "tree_unchanged": true
+            "tree_unchanged": true,
+            "full_tree_changes": {
+              "added": [
+                "backlog/.locks"
+              ],
+              "removed": [],
+              "modified": []
+            },
+            "full_tree_unchanged": true
           },
           "merge": {
             "command": [
@@ -315,7 +323,15 @@
               "stdout": "",
               "stderr": "Cannot save TASK-2: a preserved YAML reference prevents applying the requested change to \"due_date\". Edit the reference or its anchor in the file, then try again.\nNo changes were applied.\n"
             },
-            "tree_unchanged": true
+            "tree_unchanged": true,
+            "full_tree_changes": {
+              "added": [
+                "backlog/.locks"
+              ],
+              "removed": [],
+              "modified": []
+            },
+            "full_tree_unchanged": true
           }
         },
         "candidate": {
@@ -332,7 +348,15 @@
               "stdout": "",
               "stderr": "Cannot save TASK-1: the update would break a YAML reference in preserved frontmatter. Edit the reference or its anchor in the file, then try again.\nNo changes were applied.\n"
             },
-            "tree_unchanged": true
+            "tree_unchanged": true,
+            "full_tree_changes": {
+              "added": [
+                "backlog/.locks"
+              ],
+              "removed": [],
+              "modified": []
+            },
+            "full_tree_unchanged": true
           },
           "merge": {
             "command": [
@@ -346,14 +370,23 @@
               "stdout": "",
               "stderr": "Cannot save TASK-2: a preserved YAML reference prevents applying the requested change to \"due_date\". Edit the reference or its anchor in the file, then try again.\nNo changes were applied.\n"
             },
-            "tree_unchanged": true
+            "tree_unchanged": true,
+            "full_tree_changes": {
+              "added": [
+                "backlog/.locks"
+              ],
+              "removed": [],
+              "modified": []
+            },
+            "full_tree_unchanged": true
           }
         }
       },
       "messages_equal": {
         "anchor": true,
         "merge": true
-      }
+      },
+      "full_tree_allowance": "Solo se permite la aparicion de backlog/.locks vacio (residuo del protocolo de lock que el oraculo tambien deja); ningun fichero, symlink, modo ni entrada de lock cambia."
     },
     "messages": {
       "ambiguous": {
@@ -562,6 +595,20 @@
       "detail": null
     },
     {
+      "id": "anchor_merge_rejection.oracle.anchor.full_tree_unchanged",
+      "outcome": "PASS",
+      "detail": {
+        "changes": {
+          "added": [
+            "backlog/.locks"
+          ],
+          "removed": [],
+          "modified": []
+        },
+        "allowed_residue": "backlog/.locks (empty dir)"
+      }
+    },
+    {
       "id": "anchor_merge_rejection.oracle.merge.rejected",
       "outcome": "PASS",
       "detail": {
@@ -574,6 +621,20 @@
       "id": "anchor_merge_rejection.oracle.merge.tree_unchanged",
       "outcome": "PASS",
       "detail": null
+    },
+    {
+      "id": "anchor_merge_rejection.oracle.merge.full_tree_unchanged",
+      "outcome": "PASS",
+      "detail": {
+        "changes": {
+          "added": [
+            "backlog/.locks"
+          ],
+          "removed": [],
+          "modified": []
+        },
+        "allowed_residue": "backlog/.locks (empty dir)"
+      }
     },
     {
       "id": "anchor_merge_rejection.candidate.anchor.rejected",
@@ -590,6 +651,20 @@
       "detail": null
     },
     {
+      "id": "anchor_merge_rejection.candidate.anchor.full_tree_unchanged",
+      "outcome": "PASS",
+      "detail": {
+        "changes": {
+          "added": [
+            "backlog/.locks"
+          ],
+          "removed": [],
+          "modified": []
+        },
+        "allowed_residue": "backlog/.locks (empty dir)"
+      }
+    },
+    {
       "id": "anchor_merge_rejection.candidate.merge.rejected",
       "outcome": "PASS",
       "detail": {
@@ -602,6 +677,20 @@
       "id": "anchor_merge_rejection.candidate.merge.tree_unchanged",
       "outcome": "PASS",
       "detail": null
+    },
+    {
+      "id": "anchor_merge_rejection.candidate.merge.full_tree_unchanged",
+      "outcome": "PASS",
+      "detail": {
+        "changes": {
+          "added": [
+            "backlog/.locks"
+          ],
+          "removed": [],
+          "modified": []
+        },
+        "allowed_residue": "backlog/.locks (empty dir)"
+      }
     },
     {
       "id": "anchor_merge_rejection.anchor.messages_equal",
@@ -690,18 +779,23 @@
     },
     {
       "id": "anchor-merge-read-resolution",
-      "reason": "La lectura de anchors/merge keys que sobrescriben campos propios diverge del parser original (que resuelve el valor); las escrituras que alterarian esos campos se rechazan fail-closed y el ancla/alias preservado en metadata desconocida se conserva y se lee igual.",
-      "covered_by": "compat/scenarios/par03-anchor-merge-rejection.json"
+      "reason": "La lectura de anchors/merge keys que sobrescriben campos propios diverge del parser original (que resuelve el valor). Las escrituras se rechazan fail-closed antes de tocar el fichero cuando la referencia preservada se romperia, cuando un campo propio usa ancla/alias/merge o cuando un merge aporta una clave propia siempre serializada sin campo explicito. La metadata con anclas/aliases externos que no interfiere se conserva y se lee igual.",
+      "covered_by": "compat/scenarios/par03-anchor-merge-rejection.json; crates/hodei-boards/tests/task_mutations.rs::owned_field_anchor_and_alias_are_rejected_fail_closed"
     },
     {
       "id": "lock-heartbeat-node-specific",
-      "reason": "proper-lockfile usa heartbeat y recuperacion stale con opciones de Node no representables en el puente Rust; Rust refresca mtime (heartbeat) pero no reclama locks stale de procesos caidos, asi que la interoperabilidad se verifica por procesos cruzados y la reclamacion stale queda como limitacion explicita.",
+      "reason": "proper-lockfile usa heartbeat y recuperacion stale con opciones de Node no representables en el puente Rust; Rust refresca mtime (heartbeat cada 2s), detecta si el lock fue sustituido, falla cerrado antes de escribir, no borra ni refresca locks ajenos y no reclama locks stale de procesos caidos. La reclamacion stale queda como limitacion explicita aunque el oraculo puede recuperar el directorio vacio.",
       "covered_by": "compat/evidence/hdb-5/lock-interop.json"
     },
     {
       "id": "yaml-js-values",
       "reason": "Valores YAML no representables en JSON normalizado (anclas/alias, estilo de flujo, CRLF) se conservan como texto crudo y se verifican por roundtrip de fichero y lectura cruzada, no por JSON normalizado.",
       "covered_by": "compat/evidence/hdb-5/roundtrip.json"
+    },
+    {
+      "id": "yaml-owned-field-fail-closed",
+      "reason": "El parser original normaliza anclas/alias en campos propios o resuelve merge keys; el candidato rechaza fail-closed antes de escribir cuando un campo propio usa ancla/alias/merge o un merge aporta una clave propia siempre serializada sin campo explicito, para no reescribir el valor con otro contenido. La metadata desconocida con anclas externas que no interfiere se conserva.",
+      "covered_by": "crates/hodei-boards/tests/task_mutations.rs::owned_field_anchor_and_alias_are_rejected_fail_closed; crates/hodei-boards/tests/task_mutations.rs::merge_supplying_always_serialized_owned_key_is_rejected"
     }
   ],
   "outcome": "PASS",
