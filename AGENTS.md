@@ -13,11 +13,21 @@ workspace): lee su `AGENTS.md` antes de tocar nada.
 2. **Workspace Cargo propio.** Los crates propios se llaman `hodei-boards-*`
    (`hodei-boards-core`, `hodei-boards-backlog`, `hodei-boards-store`,
    `hodei-boards`). Nada de dependencias `path` hacia repos hermanos: los
-   contratos comunes se consumen por registro publicado.
+   contratos comunes se consumen por registro publicado con versiones
+   exactas (`hodei-hrn = "=0.2.1"` en core; `hodei-authz = "=0.1.2"` y
+   `hodei-authz-axum = "=0.2.1"` en la composición).
 3. **`hodei-boards-core` es puro:** sin SQL, HTTP, Git ni evaluadores de
    autorización. Los efectos viven en los adaptadores y en la composición.
-4. **Sin push ni publicación sin autorización explícita** de la persona.
-5. **Idioma:** identificadores y comentarios de código en inglés;
+4. **Identidad de build honesta.** `build.rs` embebe revisión Git corta y
+   perfil de Cargo; sin Git utilizable se reporta `unknown`. `--version` y
+   `--help` muestran `hodei-boards <versión> (revision <sha>, profile
+   <perfil>)`; los tests de contrato viven en `crates/hodei-boards/tests/`.
+5. **Herramienta de porting aislada.** `rust-anything` está fijada en
+   `compat/locks/rust-anything.lock`; su checkout vive en `lab/` de la
+   raíz del workspace, no se instala globalmente ni se añade como
+   dependencia del producto, y su MSRV no se impone a este workspace.
+6. **Sin push ni publicación sin autorización explícita** de la persona.
+7. **Idioma:** identificadores y comentarios de código en inglés;
    documentación de producto en español con acentos; commits y PR en
    español sin acentos. Detalle completo en el `AGENTS.md` del home repo.
 

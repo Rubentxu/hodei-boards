@@ -1,0 +1,48 @@
+# Pin de la herramienta de porting rust-anything
+# Artefacto versionado de Hodei Boards: fija la identidad observada de la
+# herramienta para el laboratorio de porting. No es una dependencia runtime,
+# de compilacion ni de test del workspace, y no se instala globalmente.
+
+[tool]
+name = rust-anything
+upstream = https://github.com/erkamyaman/rust-anything
+commit = c77173a8d7ab8f6f4a7d6ea6ce8ea1abfae3ede9
+package_version = 5.2.0
+cargo_edition = 2024
+license = MIT (LICENSE-MIT)
+rust_version_declared = 1.97
+source_digest_algorithm = sha256
+source_digest = 492738fa6b10dd40591e4e1a86e5cf17390316f841d47447a6cf1d5565d33740
+source_digest_command = git archive c77173a8d7ab8f6f4a7d6ea6ce8ea1abfae3ede9 | sha256sum
+
+[observation]
+date = 2026-12-16
+lab_checkout = lab/rust-anything (relativo a la raiz del workspace; fuera de este repo)
+observation_method = source-inspection
+binary_probe = NOT_RUN
+host_rustc = rustc 1.99.0 (b940084d7 2026-09-28)
+host_cargo = cargo 1.99.0 (5f94df478 2026-08-27)
+host_git = git version 2.56.1
+host_os = Linux 7.3.6-ogc4.1.fc45.x86_64 (Bazzite 45)
+global_setup = not-executed
+
+[executable_contract]
+# Contrato del CLI derivado de la fuente fijada (src/main.rs, src/state.rs).
+name = rust-anything
+version_output = clap `version` (rust-anything 5.2.0)
+version_json_flag = `rust-anything --version --json`
+version_json_shape = {"name":"rust-anything","version":"5.2.0","schemas":{"<nombre>":"rust-anything/<nombre>@1"}}
+version_json_schema_count = 18
+version_json_schema_names = map, gate, diff, report, enable, disable, selftest, error, spec-check, spec-approve, spec-approved, analyze, profile, obligations, evidence, standing, fallbacks, explore
+subcommands = analyze, bridge, refresh, record, build, diff, bench, fuzz, explore, profile, go, enable, disable, report, clean, shadow, gate, selftest, package, app, mcp, setup, map, log, obligations, result, doctor, new, spec, rules
+subcommands.app = record, replay, shadow, front-door, wire, lift, drift
+subcommands.spec = approve, check
+subcommands.obligations = waive, attest, fallbacks
+documented_schemas = rust-anything/analyze@1, rust-anything/analyze-summary@1, rust-anything/profile@1, rust-anything/obligations@1, rust-anything/obligations-summary@1, rust-anything/standing@1, rust-anything/evidence@1, rust-anything/fallbacks@1, rust-anything/app-cases@1, rust-anything/bridge@1, rust-anything/report@1, rust-anything/package@1, rust-anything/front-door@1, rust-anything/gate@1, rust-anything/result@1
+
+[boards_policy]
+runtime_dependency = false
+build_dependency = false
+global_setup = forbidden-without-authorization
+msrv_imposed_on_boards = false
+notes = El workspace hodei-boards no declara rust-version; la MSRV 1.97 de la herramienta pertenece solo al laboratorio. El layout Cargo del producto no se altera. Ejecucion de la herramienta para Boards: pendiente (PAR-01).
