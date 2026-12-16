@@ -1614,8 +1614,65 @@ fn multiline_flow_mapping_body(
     scan.body
 }
 
+fn split_flow_mapping_pairs(body: &str) -> Vec<&str> {
+    let bytes = body.as_bytes();
+    let mut out = Vec::new();
+    let mut start = 0usize;
+    let mut index = 0usize;
+    let mut quote: Option<u8> = None;
+    let mut escaped = false;
+    let mut in_tag_uri = false;
+    let mut depth = 0i32;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        if let Some(active) = quote {
+            if active == b'"' && escaped {
+                escaped = false;
+                index += 1;
+                continue;
+            }
+            if active == b'"' && byte == b'\\' {
+                escaped = true;
+                index += 1;
+                continue;
+            }
+            if byte == active {
+                quote = None;
+            }
+            index += 1;
+            continue;
+        }
+        if in_tag_uri {
+            if byte == b'>' {
+                in_tag_uri = false;
+            }
+            index += 1;
+            continue;
+        }
+        match byte {
+            b'\'' | b'"' => quote = Some(byte),
+            b'!' if bytes.get(index + 1) == Some(&b'<') => {
+                in_tag_uri = true;
+                index += 1;
+            }
+            b'[' | b'{' => depth += 1,
+            b']' | b'}' => depth -= 1,
+            b',' | b'\n' if depth <= 0 => {
+                out.push(&body[start..index]);
+                start = index + 1;
+            }
+            _ => {}
+        }
+        index += 1;
+    }
+    if start < body.len() {
+        out.push(&body[start..]);
+    }
+    out
+}
+
 fn record_flow_mapping_pairs(body: &str, refs: &mut YamlRefs, anchor: &str) {
-    for pair in body.split([',', '\n']) {
+    for pair in split_flow_mapping_pairs(body) {
         let pair = pair.trim();
         if pair.is_empty() {
             continue;
