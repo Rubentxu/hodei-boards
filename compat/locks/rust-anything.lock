@@ -19,7 +19,7 @@ source_digest_command = git archive c77173a8d7ab8f6f4a7d6ea6ce8ea1abfae3ede9 | s
 date = 2026-12-16
 lab_checkout = lab/rust-anything (relativo a la raiz del workspace; fuera de este repo)
 observation_method = source-inspection
-binary_probe = NOT_RUN
+binary_probe = PASS (lab release build; --version and --version --json observed)
 host_rustc = rustc 1.99.0 (b940084d7 2026-09-28)
 host_cargo = cargo 1.99.0 (5f94df478 2026-08-27)
 host_git = git version 2.56.1
@@ -39,6 +39,19 @@ subcommands.app = record, replay, shadow, front-door, wire, lift, drift
 subcommands.spec = approve, check
 subcommands.obligations = waive, attest, fallbacks
 documented_schemas = rust-anything/analyze@1, rust-anything/analyze-summary@1, rust-anything/profile@1, rust-anything/obligations@1, rust-anything/obligations-summary@1, rust-anything/standing@1, rust-anything/evidence@1, rust-anything/fallbacks@1, rust-anything/app-cases@1, rust-anything/bridge@1, rust-anything/report@1, rust-anything/package@1, rust-anything/front-door@1, rust-anything/gate@1, rust-anything/result@1
+
+[build_verification]
+status = PASS
+directory = lab/rust-anything
+command = CARGO_TARGET_DIR=/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra cargo build --release
+compiled_with = rustc 1.99.0 (b940084d7 2026-09-28)
+rust_version_check = PASS (declared 1.97 <= host 1.99.0)
+duration = 2m 11s
+binary_path = /var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything
+binary_sha256 = 3d62137065957db20f13c664786060d1c3332f29dc0fa43d91cd68c24330d237
+version_output = rust-anything 5.2.0
+version_json_output = {"name":"rust-anything","version":"5.2.0","schemas":{18 entradas rust-anything/<nombre>@1}}
+version_json_schema_names = map, gate, diff, report, enable, disable, selftest, error, spec-check, spec-approve, spec-approved, analyze, profile, obligations, evidence, standing, fallbacks, explore
 
 [boards_policy]
 runtime_dependency = false
