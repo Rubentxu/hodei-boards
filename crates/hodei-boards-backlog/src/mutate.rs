@@ -49,6 +49,20 @@ const OWNED_KEYS: [&str; 21] = [
     "onStatusChange",
 ];
 
+/// Owned keys always emitted by `serialize_owned_frontmatter`, even when the
+/// parsed value is empty, so a top-level merge that supplies them without an
+/// explicit field would be overwritten by a synthetic value.
+const ALWAYS_SERIALIZED_OWNED_KEYS: [&str; 8] = [
+    "id",
+    "title",
+    "status",
+    "assignee",
+    "created_date",
+    "updated_date",
+    "labels",
+    "dependencies",
+];
+
 /// Typed failures of task creation and editing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MutationError {
@@ -1335,6 +1349,71 @@ fn collect_yaml_refs(text: &str) -> YamlRefs {
     refs
 }
 
+fn owned_frontmatter_subset(header: &str) -> String {
+    let mut out = String::new();
+    let mut owned = false;
+    for raw_line in header.split_inclusive('\n') {
+        if let Some(key) = top_level_key_of(raw_line) {
+            owned = is_owned_key(&key);
+        }
+        if owned {
+            out.push_str(line_without_eol(raw_line));
+            out.push('\n');
+        }
+    }
+    out
+}
+
+fn validate_owned_yaml_fields(task_id: &str, header: &str) -> Result<(), MutationError> {
+    let owned_text = owned_frontmatter_subset(header);
+    let refs = collect_yaml_refs(&owned_text);
+    let has_merge = owned_text.lines().any(|line| {
+        strip_yaml_comment(line.trim_end_matches('\r'))
+            .trim()
+            .starts_with("<<:")
+    });
+    if !refs.anchors.is_empty() || !refs.aliases.is_empty() || has_merge {
+        return Err(MutationError::FrontmatterReference {
+            id: task_id.to_string(),
+            message: format!(
+                "Cannot save {task_id}: an owned frontmatter field uses a YAML anchor, alias or merge that cannot be preserved safely. Remove the reference from the field, then try again."
+            ),
+        });
+    }
+    Ok(())
+}
+
+fn validate_merged_owned_fields(
+    task_id: &str,
+    header: &str,
+    unknown: &str,
+) -> Result<(), MutationError> {
+    let preserved = collect_yaml_refs(unknown);
+    let explicit: BTreeSet<String> = header
+        .split_inclusive('\n')
+        .filter_map(top_level_key_of)
+        .collect();
+    for alias in &preserved.top_level_merge_aliases {
+        let Some(keys) = preserved.anchor_mapping_keys.get(alias) else {
+            continue;
+        };
+        for key in keys {
+            if !is_owned_key(key) || explicit.contains(key) {
+                continue;
+            }
+            if ALWAYS_SERIALIZED_OWNED_KEYS.contains(&key.as_str()) {
+                return Err(MutationError::FrontmatterReference {
+                    id: task_id.to_string(),
+                    message: format!(
+                        "Cannot save {task_id}: a preserved YAML merge supplies \"{key}\" without an explicit field, and the edit cannot preserve it. Declare the field explicitly or remove the merge reference, then try again."
+                    ),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
 fn validate_preserved_yaml(
     task_id: &str,
     unknown: &str,
@@ -1917,7 +1996,7 @@ pub fn create_task(
         .clone()
         .filter(|value| !value.trim().is_empty());
 
-    let _guard = acquire_create_lock(project)?;
+    let guard = acquire_create_lock(project)?;
     let occupied = occupied_ids(project)?;
     let prefix_for_ids = prefix.as_str();
     let parent_id = match input.parent.as_deref() {
@@ -2019,6 +2098,7 @@ pub fn create_task(
     let tasks_dir = project.tasks_dir();
     fs::create_dir_all(&tasks_dir).map_err(|error| io_error(&tasks_dir, error))?;
     let path = tasks_dir.join(file_name);
+    guard.ensure_owned()?;
     write_new_file(&path, &document)?;
     let mut saved = parse_task(&document, Some(&path))?;
     saved.file_path = Some(path.clone());
@@ -2165,6 +2245,43 @@ fn write_document_atomically(
     target_path: &Path,
     content: &str,
 ) -> Result<(), MutationError> {
+    let old_is_symlink = fs::symlink_metadata(old_path)
+        .map(|meta| meta.file_type().is_symlink())
+        .unwrap_or(false);
+    if old_is_symlink {
+        let real_target = fs::canonicalize(old_path).map_err(|error| io_error(old_path, error))?;
+        if old_path != target_path {
+            if fs::symlink_metadata(target_path).is_ok() {
+                return Err(MutationError::Validation(format!(
+                    "Cannot write {}: another file already exists at that path and was left unchanged. Move or rename the existing file, then try again.",
+                    target_path.display()
+                )));
+            }
+            if let Err(error) = fs::rename(old_path, target_path) {
+                return Err(io_error(target_path, error));
+            }
+        }
+        let temp = temporary_path(&real_target);
+        let mut options = OpenOptions::new();
+        options.write(true).create_new(true);
+        let mut file = options
+            .open(&temp)
+            .map_err(|error| io_error(&temp, error))?;
+        if let Err(error) = file.write_all(content.as_bytes()) {
+            drop(file);
+            let _ = fs::remove_file(&temp);
+            return Err(io_error(&temp, error));
+        }
+        drop(file);
+        if let Ok(metadata) = fs::metadata(&real_target) {
+            let _ = fs::set_permissions(&temp, metadata.permissions());
+        }
+        if let Err(error) = fs::rename(&temp, &real_target) {
+            let _ = fs::remove_file(&temp);
+            return Err(io_error(&real_target, error));
+        }
+        return Ok(());
+    }
     let temp = temporary_path(target_path);
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
@@ -2455,7 +2572,7 @@ pub fn edit_task(
             ));
         }
     }
-    let _guard = acquire_task_lock(project, &log_id, &loaded_path)?;
+    let guard = acquire_task_lock(project, &log_id, &loaded_path)?;
     let raw_bytes = fs::read(&loaded_path).map_err(|error| {
         if error.kind() == std::io::ErrorKind::NotFound {
             MutationError::Lock(LockError::TaskMoved {
@@ -2823,6 +2940,8 @@ pub fn edit_task(
     }
     task.updated_date = Some(utc_now_timestamp());
     validate_preserved_yaml(&task.id, &unknown, &changed_keys)?;
+    validate_owned_yaml_fields(&task.id, split.header)?;
+    validate_merged_owned_fields(&task.id, split.header, &unknown)?;
     let mut body = split.body.to_string();
     let original_body_task = parse_task(&original_content, Some(&loaded_path))?;
     if task.description != original_body_task.description {
@@ -2929,6 +3048,7 @@ pub fn edit_task(
     let document = build_document(&task, &body, &unknown, eol, split.bom);
     let target_path =
         resolve_target_path(&loaded_path, &task, original_body_task.title != task.title)?;
+    guard.ensure_owned()?;
     write_document_atomically(&loaded_path, &target_path, &document)?;
     let mut saved = parse_task(&document, Some(&target_path))?;
     saved.file_path = Some(target_path.clone());

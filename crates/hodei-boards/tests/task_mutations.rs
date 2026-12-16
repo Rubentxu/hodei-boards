@@ -685,3 +685,138 @@ fn concurrent_edits_never_lose_successful_updates() {
     assert_eq!(parsed.labels.len(), succeeded.len());
     let _ = fs::remove_dir_all(project);
 }
+
+#[test]
+fn owned_field_anchor_and_alias_are_rejected_fail_closed() {
+    let anchor_project = unique_project("owned-anchor");
+    let anchor_content = TASK_BASE.replace("title: Original", "title: &title Owned");
+    let anchor_path = write_task(&anchor_project, "task-1 - Original.md", &anchor_content);
+    let anchor_before = fs::read(&anchor_path).expect("read anchor task");
+    let anchor = run(
+        &anchor_project,
+        &["task", "edit", "1", "--status", "In Progress"],
+    );
+    assert_eq!(anchor.status.code(), Some(1));
+    let anchor_err = stderr(&anchor);
+    assert!(
+        anchor_err.contains(
+            "Cannot save TASK-1: an owned frontmatter field uses a YAML anchor, alias or merge"
+        ),
+        "{anchor_err}"
+    );
+    assert!(anchor_err.contains("No changes were applied."));
+    assert_eq!(fs::read(&anchor_path).expect("unchanged"), anchor_before);
+    let _ = fs::remove_dir_all(anchor_project);
+
+    let alias_project = unique_project("owned-alias");
+    let alias_content = TASK_BASE
+        .replace("title: Original", "title: *holder")
+        .replace(
+            "dependencies: []",
+            "dependencies: []\nholder: &holder Value",
+        );
+    let alias_path = write_task(&alias_project, "task-1 - Original.md", &alias_content);
+    let alias_before = fs::read(&alias_path).expect("read alias task");
+    let alias = run(
+        &alias_project,
+        &["task", "edit", "1", "--status", "In Progress"],
+    );
+    assert_eq!(alias.status.code(), Some(1));
+    let alias_err = stderr(&alias);
+    assert!(
+        alias_err.contains(
+            "Cannot save TASK-1: an owned frontmatter field uses a YAML anchor, alias or merge"
+        ),
+        "{alias_err}"
+    );
+    assert_eq!(fs::read(&alias_path).expect("unchanged"), alias_before);
+    let _ = fs::remove_dir_all(alias_project);
+}
+
+#[test]
+fn merge_supplying_always_serialized_owned_key_is_rejected() {
+    let project = unique_project("merge-owned");
+    let content = TASK_BASE.replace("title: Original\n", "").replace(
+        "dependencies: []",
+        "dependencies: []\ndefaults: &defaults {title: MergeTitle}\n<<: *defaults",
+    );
+    let path = write_task(&project, "task-1 - Original.md", &content);
+    let before = fs::read(&path).expect("read merge task");
+    let output = run(&project, &["task", "edit", "1", "--status", "In Progress"]);
+    assert_eq!(output.status.code(), Some(1));
+    let error = stderr(&output);
+    assert!(
+        error.contains("Cannot save TASK-1: a preserved YAML merge supplies \"title\""),
+        "{error}"
+    );
+    assert_eq!(fs::read(&path).expect("unchanged"), before);
+    let _ = fs::remove_dir_all(project);
+}
+
+#[test]
+fn merge_due_date_does_not_block_unrelated_status_edit() {
+    let project = unique_project("merge-status");
+    let content = TASK_BASE.replace(
+        "dependencies: []",
+        "dependencies: []\ndefaults: &defaults {due_date: 2026-02-01}\n<<: *defaults",
+    );
+    let path = write_task(&project, "task-1 - Original.md", &content);
+    let output = run(&project, &["task", "edit", "1", "--status", "In Progress"]);
+    assert!(output.status.success(), "stderr: {}", stderr(&output));
+    let text = fs::read_to_string(&path).expect("read merge task");
+    assert!(text.contains("<<: *defaults"), "{text}");
+    assert!(text.contains("defaults: &defaults {due_date: 2026-02-01}"));
+    assert!(text.contains("status: In Progress"), "{text}");
+    assert!(
+        !text.lines().any(|line| line.starts_with("due_date:")),
+        "merged due_date must not be rewritten as an owned field: {text}"
+    );
+    let _ = fs::remove_dir_all(project);
+}
+
+#[test]
+fn edit_follows_task_symlink_and_preserves_the_link() {
+    use std::os::unix::fs::symlink;
+
+    let project = unique_project("symlink");
+    fs::create_dir_all(project.join("storage")).expect("create storage dir");
+    let real = project.join("storage/task-1.md");
+    fs::write(&real, TASK_BASE).expect("write target task");
+    let link = project.join("backlog/tasks/task-1 - Original.md");
+    symlink("../../storage/task-1.md", &link).expect("create task symlink");
+
+    let output = run(&project, &["task", "edit", "1", "--status", "In Progress"]);
+    assert!(output.status.success(), "stderr: {}", stderr(&output));
+    assert!(
+        fs::symlink_metadata(&link)
+            .expect("link meta")
+            .file_type()
+            .is_symlink(),
+        "task path must stay a symlink"
+    );
+    assert_eq!(
+        fs::read_link(&link).expect("link target"),
+        PathBuf::from("../../storage/task-1.md")
+    );
+    let target = fs::read_to_string(&real).expect("read target");
+    assert!(target.contains("status: In Progress"), "{target}");
+
+    let renamed = run(&project, &["task", "edit", "1", "--title", "Renamed Title"]);
+    assert!(renamed.status.success(), "stderr: {}", stderr(&renamed));
+    let new_link = project.join("backlog/tasks/task-1 - Renamed-Title.md");
+    assert!(
+        fs::symlink_metadata(&new_link)
+            .expect("renamed link meta")
+            .file_type()
+            .is_symlink(),
+        "renamed task path must stay a symlink"
+    );
+    assert_eq!(
+        fs::read_link(&new_link).expect("renamed link target"),
+        PathBuf::from("../../storage/task-1.md")
+    );
+    assert!(fs::symlink_metadata(&link).is_err(), "old link is renamed");
+    let target = fs::read_to_string(&real).expect("read target after rename");
+    assert!(target.contains("title: Renamed Title"), "{target}");
+    let _ = fs::remove_dir_all(project);
+}

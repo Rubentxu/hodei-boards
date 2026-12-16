@@ -31,7 +31,9 @@ del home repo y cada superficie tiene un propietario `PAR-*`.
   anclas/merges YAML (`anchor-merge`), resolución de IDs con prefijo/ceros y
   rutas con puntos (`zero-padded`), ambigüedad fail-closed (`ambiguous`),
   contención de lock por tarea (`held-task-lock`), CRLF y symlink/modo
-  (`crlf`), validación de argumentos/estados y observadores de integridad.
+  (`crlf`), tarea enlazada por symlink con edición y renombrado
+  (`symlink-task`), validación de argumentos/estados y observadores de
+  integridad.
 
 ## Runner local
 
@@ -131,7 +133,15 @@ El inventario versionado está en `compat/parity/`:
   con mensajes del contrato y árbol intacto), `par03-id-resolution`
   (prefijo `BACK`, ceros a 3, rutas numéricas y con puntos), `par03-ambiguous-ids`
   (fallo cerrado sin modificar ficheros), `par03-lock-contention` (lock de
-  tarea retenido), `par03-validation-errors` y `par03-crlf-semantic`.
+  tarea retenido), `par03-validation-errors`, `par03-crlf-semantic` y
+  `par03-symlink-task` (edición de estado y renombrado a través de un symlink
+  fuera de `backlog/tasks`, conservando el enlace y actualizando el destino).
+- **Árbol intacto en rechazos YAML (AC2).** `check_par03_roundtrip.py` compara
+  el árbol completo antes y después de cada rechazo (ficheros con SHA-256,
+  directorios, symlinks y modos). La única diferencia admitida es la
+  aparición de `backlog/.locks` vacío (residuo del protocolo de lock que el
+  oráculo también deja); no cambia ningún fichero, symlink, modo ni queda
+  ninguna entrada de lock.
 - **Extensión Hodei no comparable en CLI original.** `--expected-revision`
   compara SHA-256 de los bytes releídos bajo lock; el CLI original no expone
   la opción. Se verifica por proceso en
@@ -146,21 +156,29 @@ El inventario versionado está en `compat/parity/`:
   que el lock `backlog/.locks/task-<id>` bloquea al otro programa con el
   mensaje de contención del contrato, que al liberar la edición funciona y
   que un lock Rust retenido 11s (más que `stale=10s`) sigue bloqueando al
-  oráculo por el heartbeat de mtime. Limitaciones explícitas registradas en
-  el recibo: no se declara coexistencia simultánea de dos escritores; Rust
-  refresca su mtime pero no reclama locks obsoletos de un proceso caído (el
-  oráculo sí aplica recuperación stale); la contención cruzada del lock de
-  creación (timeout de 30s) no se ejecuta por coste.
+  oráculo por el heartbeat de mtime. La propiedad del lock se sigue por el
+  mtime del directorio (la misma señal que upstream, sin escribir entradas
+  dentro para no romper su `rmdir`): el heartbeat verifica que el mtime sigue
+  siendo el propio antes de refrescar, un guard no borra ni refresca un lock
+  ajeno y la mutación falla cerrada antes de escribir si la propiedad se
+  perdió. Limitaciones explícitas registradas en el recibo: no se declara
+  coexistencia simultánea de dos escritores; Rust no reclama locks obsoletos
+  de un proceso caído (el oráculo sí aplica recuperación stale sobre el
+  directorio vacío); la contención cruzada del lock de creación (timeout de
+  30s) no se ejecuta por coste.
 - **Roundtrip y casos bridge (AC7).** `compat/pilot/par03-bridge-cases.json`
   registra los casos de parseo/serialización aptos para bridge, la comparación
   de mensajes (ancla/merge, ambigüedad, no encontrado) y los huecos declarados
   (revisión CLI, resolución de lectura de anchors/merge que sobrescriben
-  campos propios, heartbeat Node y valores YAML no representables en JSON
-  normalizado). `compat/runner/check_par03_roundtrip.py --candidate-bin <bin>`
-  ejecuta la edición con ambos programas, la lectura cruzada en texto y JSON,
-  comprueba la conservación de metadata desconocida/Extra Notes/CRLF y guarda
-  `compat/evidence/hdb-5/roundtrip.json`. La divergencia CRLF de bytes es
-  conocida y documentada; la lectura cruzada coincide en campos e IDs.
+  campos propios, rechazo fail-closed de anclas/alias en campos propios y de
+  merges que aportan claves propias siempre serializadas, heartbeat Node y
+  valores YAML no representables en JSON normalizado).
+  `compat/runner/check_par03_roundtrip.py --candidate-bin <bin>` ejecuta la
+  edición con ambos programas, la lectura cruzada en texto y JSON, comprueba
+  la conservación de metadata desconocida/Extra Notes/CRLF y el árbol intacto
+  en rechazos, y guarda `compat/evidence/hdb-5/roundtrip.json`. La divergencia
+  CRLF de bytes es conocida y documentada; la lectura cruzada coincide en
+  campos e IDs.
 - **Divergencia de integridad (AC8).** El observador `raw_files` del runner
   detecta la diferencia de bytes CRLF que `files` (universal newlines) no
   observa; `compat/evidence/hdb-5/raw-observer-divergence.json` conserva el

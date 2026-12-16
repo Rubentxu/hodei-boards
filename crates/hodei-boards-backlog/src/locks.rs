@@ -9,12 +9,21 @@
 //! directory: any existing directory is contention. Reclaiming stale locks
 //! left by a crashed process is an explicit parity limitation documented in
 //! `compat/evidence/hdb-5/lock-interop.json`.
+//!
+//! Ownership is tracked through the directory mtime, the same signal upstream
+//! uses, so no extra entries are written inside the lock directory (upstream
+//! reclaims with plain `rmdir`). A guard only releases the directory while its
+//! recorded mtime is still the current one and the heartbeat is healthy; a
+//! replaced or lost lock is never deleted or refreshed by the previous holder,
+//! and mutations fail closed before committing.
 
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -103,6 +112,65 @@ impl Default for CreateLockOptions {
     }
 }
 
+#[derive(Debug)]
+struct LockOwnership {
+    last_mtime: Mutex<SystemTime>,
+    compromised: AtomicBool,
+}
+
+impl LockOwnership {
+    fn new(lock_dir: &Path) -> std::io::Result<Arc<Self>> {
+        let mtime = fs::metadata(lock_dir)?.modified()?;
+        Ok(Arc::new(Self {
+            last_mtime: Mutex::new(mtime),
+            compromised: AtomicBool::new(false),
+        }))
+    }
+
+    fn is_owned(&self, lock_dir: &Path) -> bool {
+        let Ok(last) = self.last_mtime.lock() else {
+            return false;
+        };
+        if self.compromised.load(Ordering::SeqCst) {
+            return false;
+        }
+        match fs::metadata(lock_dir).and_then(|meta| meta.modified()) {
+            Ok(current) => current == *last,
+            Err(_) => false,
+        }
+    }
+
+    fn refresh(&self, lock_dir: &Path) -> bool {
+        let Ok(mut last) = self.last_mtime.lock() else {
+            self.compromised.store(true, Ordering::SeqCst);
+            return false;
+        };
+        if self.compromised.load(Ordering::SeqCst) {
+            return false;
+        }
+        match fs::metadata(lock_dir).and_then(|meta| meta.modified()) {
+            Ok(current) if current == *last => {}
+            _ => {
+                self.compromised.store(true, Ordering::SeqCst);
+                return false;
+            }
+        }
+        match fs::File::open(lock_dir)
+            .and_then(|file| file.set_modified(SystemTime::now()))
+            .and_then(|()| fs::metadata(lock_dir).and_then(|meta| meta.modified()))
+        {
+            Ok(updated) => {
+                *last = updated;
+                true
+            }
+            Err(_) => {
+                self.compromised.store(true, Ordering::SeqCst);
+                false
+            }
+        }
+    }
+}
+
 struct LockHeartbeat {
     sender: Option<mpsc::Sender<()>>,
     handle: Option<thread::JoinHandle<()>>,
@@ -115,15 +183,13 @@ impl fmt::Debug for LockHeartbeat {
 }
 
 impl LockHeartbeat {
-    fn start(lock_dir: &Path) -> Self {
+    fn start(lock_dir: &Path, ownership: Arc<LockOwnership>) -> Self {
         let (sender, receiver) = mpsc::channel::<()>();
         let path = lock_dir.to_path_buf();
         let handle = thread::spawn(move || loop {
             match receiver.recv_timeout(Duration::from_millis(LOCK_HEARTBEAT_INTERVAL_MS)) {
                 Err(RecvTimeoutError::Timeout) => {
-                    let refreshed =
-                        fs::File::open(&path).and_then(|file| file.set_modified(SystemTime::now()));
-                    if refreshed.is_err() {
+                    if !ownership.refresh(&path) {
                         break;
                     }
                 }
@@ -148,31 +214,96 @@ impl Drop for LockHeartbeat {
     }
 }
 
-/// Guard that releases the create lock when dropped.
 #[derive(Debug)]
-pub struct CreateLockGuard {
+struct OwnedLock {
     lock_dir: PathBuf,
+    ownership: Arc<LockOwnership>,
     heartbeat: Option<LockHeartbeat>,
 }
 
-impl Drop for CreateLockGuard {
-    fn drop(&mut self) {
+impl OwnedLock {
+    fn create(lock_dir: &Path) -> Result<Option<Self>, LockError> {
+        if let Some(parent) = lock_dir.parent() {
+            fs::create_dir_all(parent).map_err(|error| io(parent, error))?;
+        }
+        match fs::create_dir(lock_dir) {
+            Ok(()) => {
+                let ownership = match LockOwnership::new(lock_dir) {
+                    Ok(ownership) => ownership,
+                    Err(error) => {
+                        let _ = fs::remove_dir(lock_dir);
+                        return Err(io(lock_dir, error));
+                    }
+                };
+                let heartbeat = LockHeartbeat::start(lock_dir, Arc::clone(&ownership));
+                Ok(Some(Self {
+                    lock_dir: lock_dir.to_path_buf(),
+                    ownership,
+                    heartbeat: Some(heartbeat),
+                }))
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(None),
+            Err(error) => Err(io(lock_dir, error)),
+        }
+    }
+
+    fn is_owned(&self) -> bool {
+        self.ownership.is_owned(&self.lock_dir)
+    }
+
+    fn release(&mut self) {
         drop(self.heartbeat.take());
-        let _ = fs::remove_dir_all(&self.lock_dir);
+        if self.is_owned() {
+            let _ = fs::remove_dir(&self.lock_dir);
+        }
+    }
+}
+
+impl Drop for OwnedLock {
+    fn drop(&mut self) {
+        self.release();
+    }
+}
+
+/// Guard that releases the create lock when dropped.
+#[derive(Debug)]
+pub struct CreateLockGuard {
+    inner: OwnedLock,
+}
+
+impl CreateLockGuard {
+    /// Fails closed when the held create lock was replaced or its heartbeat
+    /// could not keep it fresh, so no mutation commits without ownership.
+    pub fn ensure_owned(&self) -> Result<(), LockError> {
+        if self.inner.is_owned() {
+            Ok(())
+        } else {
+            Err(LockError::Create(
+                "The create lock was lost before the task file could be written; retry when appropriate."
+                    .to_string(),
+            ))
+        }
     }
 }
 
 /// Guard that releases the per-task lock when dropped.
 #[derive(Debug)]
 pub struct TaskLockGuard {
-    lock_dir: PathBuf,
-    heartbeat: Option<LockHeartbeat>,
+    inner: OwnedLock,
+    task_id: String,
 }
 
-impl Drop for TaskLockGuard {
-    fn drop(&mut self) {
-        drop(self.heartbeat.take());
-        let _ = fs::remove_dir_all(&self.lock_dir);
+impl TaskLockGuard {
+    /// Fails closed when the held task lock was replaced or its heartbeat
+    /// could not keep it fresh, so no edit commits without ownership.
+    pub(crate) fn ensure_owned(&self) -> Result<(), LockError> {
+        if self.inner.is_owned() {
+            Ok(())
+        } else {
+            Err(LockError::TaskContended {
+                task_id: self.task_id.clone(),
+            })
+        }
     }
 }
 
@@ -248,23 +379,13 @@ pub fn task_lock_path(project: &ProjectContext, task_id: &str) -> PathBuf {
 }
 
 fn try_create_lock_dir(lock_dir: &Path) -> Result<Option<CreateLockGuard>, LockError> {
-    if let Some(parent) = lock_dir.parent() {
-        fs::create_dir_all(parent).map_err(|error| io(parent, error))?;
-    }
-    match fs::create_dir(lock_dir) {
-        Ok(()) => Ok(Some(CreateLockGuard {
-            lock_dir: lock_dir.to_path_buf(),
-            heartbeat: Some(LockHeartbeat::start(lock_dir)),
-        })),
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(None),
-        Err(error) => Err(io(lock_dir, error)),
-    }
+    Ok(OwnedLock::create(lock_dir)?.map(|inner| CreateLockGuard { inner }))
 }
 
 /// Acquires the project create lock with the default timeout policy.
 ///
 /// Returns the typed create-lock error when the lock remains held past the
-/// timeout, and recovers locks left behind beyond the stale interval.
+/// timeout. Existing lock directories are never reclaimed as stale.
 pub fn acquire_create_lock(project: &ProjectContext) -> Result<CreateLockGuard, LockError> {
     acquire_create_lock_with(project, CreateLockOptions::default())
 }
@@ -304,20 +425,14 @@ pub fn acquire_task_lock(
         });
     }
     let lock_dir = task_lock_path(project, task_id);
-    if let Some(parent) = lock_dir.parent() {
-        fs::create_dir_all(parent).map_err(|error| io(parent, error))?;
-    }
-    match fs::create_dir(&lock_dir) {
-        Ok(()) => Ok(TaskLockGuard {
-            heartbeat: Some(LockHeartbeat::start(&lock_dir)),
-            lock_dir,
+    match OwnedLock::create(&lock_dir)? {
+        Some(inner) => Ok(TaskLockGuard {
+            inner,
+            task_id: task_id.to_string(),
         }),
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-            Err(LockError::TaskContended {
-                task_id: task_id.to_string(),
-            })
-        }
-        Err(error) => Err(io(&lock_dir, error)),
+        None => Err(LockError::TaskContended {
+            task_id: task_id.to_string(),
+        }),
     }
 }
 
@@ -434,4 +549,108 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let day = (doy - (153 * mp + 2) / 5 + 1) as u32;
     let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
     (if month <= 2 { year + 1 } else { year }, month, day)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::AtomicU64;
+
+    static TEST_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    fn temp_lock_dir(tag: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        let counter = TEST_COUNTER.fetch_add(1, Ordering::SeqCst);
+        let root = std::env::temp_dir().join(format!(
+            "hodei-locks-{tag}-{}-{nanos}-{counter}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&root).expect("create temp root");
+        root.join("lock")
+    }
+
+    fn replace_lock_dir(lock_dir: &Path, mtime: SystemTime) -> SystemTime {
+        let _ = fs::remove_dir(lock_dir);
+        fs::create_dir(lock_dir).expect("recreate lock dir");
+        fs::File::open(lock_dir)
+            .expect("open lock dir")
+            .set_modified(mtime)
+            .expect("set mtime");
+        fs::metadata(lock_dir)
+            .expect("metadata")
+            .modified()
+            .expect("modified")
+    }
+
+    fn cleanup(lock_dir: &Path) {
+        if let Some(parent) = lock_dir.parent() {
+            let _ = fs::remove_dir_all(parent);
+        }
+    }
+
+    #[test]
+    fn guard_releases_own_lock_on_drop() {
+        let lock_dir = temp_lock_dir("own");
+        let lock = OwnedLock::create(&lock_dir)
+            .expect("create lock")
+            .expect("acquired");
+        assert!(lock.is_owned());
+        assert!(lock_dir.is_dir());
+        drop(lock);
+        assert!(!lock_dir.exists(), "own lock is removed on drop");
+        cleanup(&lock_dir);
+    }
+
+    #[test]
+    fn guard_keeps_replaced_foreign_lock_and_reports_lost_ownership() {
+        let lock_dir = temp_lock_dir("foreign");
+        let mut lock = OwnedLock::create(&lock_dir)
+            .expect("create lock")
+            .expect("acquired");
+        let foreign = SystemTime::now() + Duration::from_secs(60);
+        let stored = replace_lock_dir(&lock_dir, foreign);
+        assert!(!lock.is_owned(), "replaced lock is no longer owned");
+        lock.release();
+        assert!(lock_dir.is_dir(), "foreign lock must not be removed");
+        let after = fs::metadata(&lock_dir)
+            .expect("metadata")
+            .modified()
+            .expect("modified");
+        assert_eq!(after, stored);
+        cleanup(&lock_dir);
+    }
+
+    #[test]
+    fn heartbeat_refreshes_own_lock_and_stops_after_replacement() {
+        let lock_dir = temp_lock_dir("heartbeat");
+        let lock = OwnedLock::create(&lock_dir)
+            .expect("create lock")
+            .expect("acquired");
+        let initial = fs::metadata(&lock_dir)
+            .expect("metadata")
+            .modified()
+            .expect("modified");
+        thread::sleep(Duration::from_millis(LOCK_HEARTBEAT_INTERVAL_MS + 600));
+        let refreshed = fs::metadata(&lock_dir)
+            .expect("metadata")
+            .modified()
+            .expect("modified");
+        assert!(lock.is_owned());
+        assert!(refreshed > initial, "heartbeat refreshes own lock mtime");
+        let foreign = SystemTime::now() + Duration::from_secs(60);
+        let stored = replace_lock_dir(&lock_dir, foreign);
+        assert!(!lock.is_owned());
+        thread::sleep(Duration::from_millis(LOCK_HEARTBEAT_INTERVAL_MS + 600));
+        let after = fs::metadata(&lock_dir)
+            .expect("metadata")
+            .modified()
+            .expect("modified");
+        assert_eq!(after, stored, "heartbeat must not refresh a foreign lock");
+        drop(lock);
+        assert!(lock_dir.is_dir(), "lost lock must not be removed on drop");
+        cleanup(&lock_dir);
+    }
 }

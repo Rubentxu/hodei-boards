@@ -16,6 +16,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -161,6 +162,71 @@ def cross_read_views(workdir: Path, oracle: str, candidate: str) -> dict[str, An
 
 def compare_views_pair(left: dict[str, Any], right: dict[str, Any]) -> bool:
     return left == right
+
+
+def full_tree_snapshot(root: Path) -> dict[str, dict[str, Any]]:
+    snapshot: dict[str, dict[str, Any]] = {}
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames.sort()
+        filenames.sort()
+        base = Path(dirpath)
+        for name in dirnames:
+            path = base / name
+            rel = path.relative_to(root).as_posix()
+            if path.is_symlink():
+                snapshot[rel] = {"kind": "symlink", "target": os.readlink(path)}
+            else:
+                snapshot[rel] = {"kind": "dir"}
+        for name in filenames:
+            path = base / name
+            rel = path.relative_to(root).as_posix()
+            if path.is_symlink():
+                snapshot[rel] = {"kind": "symlink", "target": os.readlink(path)}
+            else:
+                snapshot[rel] = {
+                    "kind": "file",
+                    "sha256": sha256_bytes(path.read_bytes()),
+                    "mode": stat.S_IMODE(path.stat().st_mode),
+                }
+    return snapshot
+
+
+def tree_change(
+    before: dict[str, dict[str, Any]], after: dict[str, dict[str, Any]]
+) -> dict[str, list[str]]:
+    return {
+        "added": sorted(set(after) - set(before)),
+        "removed": sorted(set(before) - set(after)),
+        "modified": sorted(
+            key for key in set(before) & set(after) if before[key] != after[key]
+        ),
+    }
+
+
+EMPTY_LOCK_DIR = "backlog/.locks"
+
+
+def only_allowed_lock_residue(
+    changes: dict[str, list[str]], after: dict[str, dict[str, Any]]
+) -> bool:
+    """True when nothing changed except an optional new empty lock directory.
+
+    Both programs create the shared `backlog/.locks` parent while acquiring a
+    lock; a rejected YAML edit must still leave every file, symlink and mode
+    untouched and no lock entry behind.
+    """
+    if changes["removed"] or changes["modified"]:
+        return False
+    extras = set(changes["added"]) - {EMPTY_LOCK_DIR}
+    if extras:
+        return False
+    if EMPTY_LOCK_DIR in changes["added"]:
+        if after[EMPTY_LOCK_DIR]["kind"] != "dir":
+            return False
+        prefix = EMPTY_LOCK_DIR + "/"
+        if any(key.startswith(prefix) for key in after):
+            return False
+    return True
 
 
 def lf_facts(data: bytes) -> dict[str, int]:
@@ -355,17 +421,28 @@ def main() -> int:
     for label, binary in (("oracle", oracle), ("candidate", candidate)):
         temp, workdir, _ = copy_fixture("par03-anchor-merge")
         before = task_files_bytes(workdir)
+        before_tree = full_tree_snapshot(workdir)
         results = {}
         for name, command in commands:
             result = run_program(binary, workdir, command)
             after = task_files_bytes(workdir)
+            after_tree = full_tree_snapshot(workdir)
+            changes = tree_change(before_tree, after_tree)
+            intact = only_allowed_lock_residue(changes, after_tree)
             results[name] = {
                 "command": command,
                 "result": result,
                 "tree_unchanged": before == after,
+                "full_tree_changes": changes,
+                "full_tree_unchanged": intact,
             }
             record(f"anchor_merge_rejection.{label}.{name}.rejected", result["exit_code"] == 1, result)
             record(f"anchor_merge_rejection.{label}.{name}.tree_unchanged", before == after)
+            record(
+                f"anchor_merge_rejection.{label}.{name}.full_tree_unchanged",
+                intact,
+                {"changes": changes, "allowed_residue": "backlog/.locks (empty dir)"},
+            )
         anchor[label] = results
         shutil.rmtree(temp, ignore_errors=True)
     messages_equal = {}
@@ -378,6 +455,7 @@ def main() -> int:
     receipt["cases"]["anchor_merge_rejection"] = {
         "programs": anchor,
         "messages_equal": messages_equal,
+        "full_tree_allowance": "Solo se permite la aparicion de backlog/.locks vacio (residuo del protocolo de lock que el oraculo tambien deja); ningun fichero, symlink, modo ni entrada de lock cambia.",
     }
 
     # 5. Message comparisons for ambiguity and not-found.

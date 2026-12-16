@@ -165,10 +165,14 @@ con representación de documento preservadora y mutación mínima:
 - **Anclas/aliases/merges YAML fail-closed.** Antes de escribir se rechazan
   las referencias YAML preservadas que se romperían o que prevendrían aplicar
   el cambio solicitado, con el mensaje del contrato y el árbol intacto; los
-  comentarios y el contenido de escalares de bloque no cuentan como anclas. La
-  metadata con anclas/aliases externos que no interfiere se conserva y el
-  oráculo la lee igual (escenarios `par03-create-edit-preserve` y
-  `par03-anchor-merge-rejection`).
+  comentarios y el contenido de escalares de bloque no cuentan como anclas.
+  También se rechaza fail-closed un campo propio que use ancla, alias o merge
+  (para no reescribirlo con otro valor) y un merge que aporte una clave propia
+  siempre serializada sin campo explícito. La metadata con anclas/aliases
+  externos que no interfiere se conserva y el oráculo la lee igual (escenarios
+  `par03-create-edit-preserve` y `par03-anchor-merge-rejection`); el árbol
+  completo se verifica intacto salvo el directorio `backlog/.locks` vacío que
+  ambos programas dejan como residuo del protocolo de lock.
 - **Identidad de tareas.** La resolución por prefijo, ceros a la izquierda,
   rutas numéricas y subtareas con puntos coincide con el oráculo; una
   identidad ambigua falla cerrada sin elegir un fichero por orden y sugiere
@@ -176,9 +180,19 @@ con representación de documento preservadora y mutación mínima:
 - **Locks interproceso.** El lock de creación usa la convención del oráculo
   (`<git-common-dir>/backlog.md/locks/create` o `backlog/.locks/create`) y el
   lock por tarea `backlog/.locks/task-<id>` se adquiere con `mkdir` atómico y
-  falla rápido en contención con el mensaje del contrato. Varios procesos de
-  creación obtienen IDs únicos; varias ediciones concurrentes del mismo
-  fichero nunca pierden silenciosamente una actualización confirmada.
+  falla rápido en contención con el mensaje del contrato. La propiedad se
+  sigue por el mtime del directorio (la misma señal que upstream, sin escribir
+  entradas dentro para no romper su `rmdir`): un heartbeat cada 2s refresca
+  solo si el mtime sigue siendo el propio, un guard no borra ni refresca un
+  lock ajeno y la mutación falla cerrada antes de escribir si la propiedad se
+  perdió. Varios procesos de creación obtienen IDs únicos; varias ediciones
+  concurrentes del mismo fichero nunca pierden silenciosamente una
+  actualización confirmada.
+- **Tareas enlazadas por symlink.** Si el fichero de tarea es un symlink, la
+  lectura lo sigue y la escritura atómica se hace sobre el destino real
+  conservando el enlace (también al renombrar por cambio de título: se mueve
+  el enlace y se actualiza el destino), igual que el oráculo. Evidencia:
+  escenario `par03-symlink-task`.
 - **Revisión SHA-256.** `task edit --expected-revision <sha256>` es una
   extensión Hodei: compara el SHA-256 de los bytes releídos bajo lock y
   rechaza la edición obsoleta aunque el cambio externo esté en metadata
@@ -191,11 +205,13 @@ con representación de documento preservadora y mutación mínima:
   (más que `stale=10s`) sigue bloqueando al oráculo gracias al heartbeat de
   mtime. Evidencia: `compat/evidence/hdb-5/lock-interop.json`. Limitaciones
   explícitas: no se declara coexistencia simultánea de dos escritores; Rust
-  refresca su mtime pero no reclama locks obsoletos dejados por un proceso
-  caído (el oráculo sí aplica recuperación stale), por lo que puede requerir
-  limpieza manual o del oráculo; la contención cruzada del lock de creación
-  (timeout de 30s) no se ejecuta como caso cruzado. Queda pendiente de
-  resolución para la paridad completa.
+  refresca su mtime y detecta si el lock fue sustituido (no borra ni refresca
+  locks ajenos y falla cerrado antes de escribir), pero no reclama locks
+  obsoletos dejados por un proceso caído (el oráculo sí aplica recuperación
+  stale sobre el directorio vacío), por lo que puede requerir limpieza manual
+  o del oráculo; la contención cruzada del lock de creación (timeout de 30s)
+  no se ejecuta como caso cruzado. Queda pendiente de resolución para la
+  paridad completa.
 - **CRLF y divergencia de integridad observada.** El candidato conserva
   CRLF y bytes ajenos exactos; el oráculo mezcla finales de línea de campos
   propios con el contenido y elimina una línea en blanco. Ambos programas leen
@@ -208,14 +224,15 @@ con representación de documento preservadora y mutación mínima:
   están registrados en `compat/pilot/par03-bridge-cases.json` con inputs
   representativos, comparación de mensajes y huecos declarados (revisión CLI,
   heartbeat de locks, resolución de lectura de anchors/merge que sobrescriben
-  campos propios y valores YAML no representables en JSON normalizado). El
-  roundtrip cruzado de metadata desconocida, anclas/aliases preservados, CRLF
-  y Markdown fuera del cambio está en
-  `compat/evidence/hdb-5/roundtrip.json`.
+  campos propios, rechazo fail-closed YAML en campos propios/merge y valores
+  YAML no representables en JSON normalizado). El roundtrip cruzado de metadata
+  desconocida, anclas/aliases preservados, CRLF, Markdown fuera del cambio y
+  árbol intacto en rechazos está en `compat/evidence/hdb-5/roundtrip.json`;
+  la política de symlinks se verifica en el escenario `par03-symlink-task`.
 
 Límites de este corte: checklists interactivos, comentarios y lotes avanzados
-pertenecen a PAR-04/HDB-6; la edición concurrente de larga duración con
-heartbeat y el lock de creación cruzado quedan como pendientes explícitos de
+pertenecen a PAR-04/HDB-6; la reclamación stale de locks en Rust y la
+contención cruzada del lock de creación quedan como pendientes explícitos de
 la paridad comprometida; el asistente interactivo de `config`, la TUI y las
 superficies API/MCP pertenecen a tareas posteriores. Tests:
 `crates/hodei-boards/tests/task_mutations.rs` y
