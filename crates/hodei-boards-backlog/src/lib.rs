@@ -10,6 +10,7 @@
 
 #![forbid(unsafe_code)]
 
+mod browser_host;
 pub mod config;
 pub mod project;
 pub mod render;
@@ -17,8 +18,8 @@ pub mod task;
 
 pub use config::{
     decision_status_values, parse_config, priority_options, project_values, serialize_config,
-    task_type_values, BacklogConfig, ConfigDocument, ConfigError, DEFAULT_DECISION_STATUSES,
-    DEFAULT_PRIORITIES, DEFAULT_STATUSES, DEFAULT_TASK_TYPES,
+    task_type_values, BacklogConfig, ConfigDocument, ConfigError, ConfigNumber,
+    DEFAULT_DECISION_STATUSES, DEFAULT_PRIORITIES, DEFAULT_STATUSES, DEFAULT_TASK_TYPES,
 };
 pub use project::{
     find_project_root, has_git_repository, initialize_project, normalize_project_backlog_directory,
@@ -31,8 +32,8 @@ pub use render::{
 };
 pub use task::{
     initial_status, is_initial_status, is_terminal_status, load_all_tasks, load_archived_tasks,
-    load_tasks, parse_task, resolve_task, section_tasks, sort_tasks, task_ids_equal,
-    task_readiness, terminal_status, ChecklistItem, Task, TaskError, TaskReadiness,
+    load_tasks, parse_task, resolve_task, resolve_task_for_view, section_tasks, sort_tasks,
+    task_ids_equal, task_readiness, terminal_status, ChecklistItem, Task, TaskError, TaskReadiness,
 };
 
 /// Managed Backlog.md agent guidelines written by init.

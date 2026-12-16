@@ -7,6 +7,8 @@
     "package_version": "1.57.4"
   },
   "fixture": "compat/fixtures/legacy-project",
+  "fixture_config_sha256": "79ff8fc868f431816b2d07de61cd1d5314c6146fdf64d01ca60c2075490e796c",
+  "fixture_tree_sha256": "0051c1988732d9f7bc064c49ac93bf1a88ba544321f09a88afc700f12e0f75fc",
   "git": {
     "init": false,
     "commit_fixture": false

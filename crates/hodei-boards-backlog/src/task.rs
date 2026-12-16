@@ -140,9 +140,16 @@ pub struct Task {
     pub raw_content: String,
 }
 
+#[derive(Clone, PartialEq, Eq)]
+enum ListEntry {
+    Scalar(String),
+    Structured,
+}
+
 enum FrontValue {
     Scalar(String),
-    List(Vec<String>),
+    List(Vec<ListEntry>),
+    Mapping,
     Null,
 }
 
@@ -202,7 +209,47 @@ fn decode_scalar(raw: &str) -> String {
     trimmed.to_string()
 }
 
-fn parse_flow_items(body: &str) -> Vec<String> {
+fn is_structured_list_item(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    if trimmed.starts_with('{') || trimmed.starts_with('[') {
+        return true;
+    }
+    if let Some(rest) = trimmed.strip_prefix('-') {
+        if rest.is_empty() || rest.starts_with(' ') || rest.starts_with('\t') {
+            return true;
+        }
+    }
+    if trimmed.starts_with('"') || trimmed.starts_with('\'') {
+        return false;
+    }
+    let mut quote: Option<char> = None;
+    let mut chars = trimmed.char_indices().peekable();
+    while let Some((index, ch)) = chars.next() {
+        if let Some(active) = quote {
+            if ch == active {
+                quote = None;
+            }
+            continue;
+        }
+        match ch {
+            '"' | '\'' => quote = Some(ch),
+            ':' => {
+                let next = chars.peek().map(|(_, next_ch)| *next_ch);
+                if next.is_none() || next == Some(' ') || next == Some('\t') {
+                    return true;
+                }
+                let _ = index;
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+fn parse_flow_items(body: &str) -> Result<Vec<ListEntry>, &'static str> {
     let mut items = Vec::new();
     let mut current = String::new();
     let mut quote: Option<char> = None;
@@ -230,17 +277,38 @@ fn parse_flow_items(body: &str) -> Vec<String> {
             }
             ',' => {
                 if !current.trim().is_empty() {
-                    items.push(decode_scalar(&current));
+                    items.push(if is_structured_list_item(&current) {
+                        ListEntry::Structured
+                    } else {
+                        ListEntry::Scalar(decode_scalar(&current))
+                    });
                 }
                 current.clear();
             }
             _ => current.push(ch),
         }
     }
-    if !current.trim().is_empty() {
-        items.push(decode_scalar(&current));
+    if quote.is_some() {
+        return Err("YAML Parse error: Unexpected EOF.");
     }
+    if !current.trim().is_empty() {
+        items.push(if is_structured_list_item(&current) {
+            ListEntry::Structured
+        } else {
+            ListEntry::Scalar(decode_scalar(&current))
+        });
+    }
+    Ok(items)
+}
+
+fn list_scalars(items: &[ListEntry]) -> Vec<String> {
     items
+        .iter()
+        .filter_map(|entry| match entry {
+            ListEntry::Scalar(value) => Some(value.clone()),
+            ListEntry::Structured => None,
+        })
+        .collect()
 }
 
 #[derive(Clone, Copy)]
@@ -390,32 +458,23 @@ fn read_block_scalar(
 fn normalize_opening(content: &str) -> Result<String, String> {
     const MESSAGE: &str =
         "Markdown frontmatter must use YAML. Use a plain --- opening line and YAML fields.";
-    if content.starts_with("---\n") || content.starts_with("---\r\n") {
-        return Ok(content.to_string());
+    let stripped = strip_bom(content);
+    if stripped.starts_with("---\n") || stripped.starts_with("---\r\n") {
+        return Ok(stripped.to_string());
     }
-    let stripped = content.strip_prefix('\u{feff}').unwrap_or(content);
     if stripped.starts_with("---") && !stripped.starts_with("----") {
-        let newline = stripped.find('\n').map(|index| {
-            if index > 0 && stripped.as_bytes()[index - 1] == b'\r' {
-                index + 1
-            } else {
-                index + 1
-            }
-        });
         let line_end = stripped.find('\n').unwrap_or(stripped.len());
         let label = stripped[3..line_end]
-            .trim()
             .trim_end_matches('\r')
             .trim()
             .to_lowercase();
         if !label.is_empty() && label != "yaml" && label != "yml" {
             return Err(MESSAGE.to_string());
         }
-        let rest = match newline {
-            Some(end) => &stripped[end..],
-            None => "",
-        };
-        return Ok(format!("---\n{rest}"));
+        if line_end >= stripped.len() {
+            return Ok("---".to_string());
+        }
+        return Ok(format!("---\n{}", &stripped[line_end + 1..]));
     }
     Ok(stripped.to_string())
 }
@@ -426,38 +485,40 @@ struct Frontmatter {
 }
 
 fn parse_frontmatter(content: &str) -> Result<Frontmatter, String> {
-    let normalized = normalize_opening(strip_bom(content))?;
+    let normalized = normalize_opening(content)?;
     let normalized = normalized.replace("\r\n", "\n");
-    let mut lines = normalized.split('\n');
-    let first = lines.next().unwrap_or("");
-    if first.trim() != "---" {
+    if !normalized.starts_with("---") || normalized.as_bytes().get(3) == Some(&b'-') {
         return Ok(Frontmatter {
             values: BTreeMap::new(),
             body: normalized.trim().to_string(),
         });
     }
-    let mut header_lines: Vec<&str> = Vec::new();
-    let mut body_lines: Vec<&str> = Vec::new();
-    let mut in_header = true;
-    let mut found_close = false;
-    for line in lines {
-        if in_header {
-            if line.trim_end() == "---" {
-                in_header = false;
-                found_close = true;
-                continue;
+    let after_open = &normalized[3..];
+    let (matter, body) = match after_open.find("\n---") {
+        Some(close_index) => {
+            let matter = &after_open[..close_index];
+            let mut rest = &after_open[close_index + 4..];
+            if let Some(stripped) = rest.strip_prefix('\r') {
+                rest = stripped;
             }
-            header_lines.push(line);
-        } else {
-            body_lines.push(line);
+            if let Some(stripped) = rest.strip_prefix('\n') {
+                rest = stripped;
+            }
+            (matter, rest.trim())
         }
-    }
-    if !found_close {
+        None => (after_open, ""),
+    };
+    let has_content = matter.split('\n').any(|line| {
+        let trimmed = line.trim();
+        !trimmed.is_empty() && !trimmed.starts_with('#')
+    });
+    if !has_content {
         return Ok(Frontmatter {
             values: BTreeMap::new(),
-            body: normalized.trim().to_string(),
+            body: body.to_string(),
         });
     }
+    let header_lines: Vec<&str> = matter.split('\n').collect();
     let mut values: BTreeMap<String, FrontValue> = BTreeMap::new();
     let mut index = 0;
     while index < header_lines.len() {
@@ -473,8 +534,7 @@ fn parse_frontmatter(content: &str) -> Result<Frontmatter, String> {
             continue;
         }
         let Some(colon) = line.find(':') else {
-            index += 1;
-            continue;
+            return Err("YAML Parse error: Unexpected token.".to_string());
         };
         let key = decode_scalar(&line[..colon]);
         let raw_rest = line[colon + 1..].trim_start();
@@ -485,31 +545,43 @@ fn parse_frontmatter(content: &str) -> Result<Frontmatter, String> {
             let mut closed = value_trimmed.ends_with(']');
             let mut lookahead = index + 1;
             while !closed && lookahead < header_lines.len() {
-                let segment = split_comment(header_lines[lookahead].trim());
-                combined.push_str(segment.trim());
-                if segment.trim().ends_with(']') {
+                let next_line = header_lines[lookahead];
+                let next_indent = next_line.len() - next_line.trim_start().len();
+                let segment = split_comment(next_line.trim());
+                let segment_trimmed = segment.trim();
+                if next_indent == 0
+                    && !segment_trimmed.is_empty()
+                    && !segment_trimmed.starts_with(']')
+                {
+                    break;
+                }
+                combined.push_str(segment_trimmed);
+                if segment_trimmed.ends_with(']') {
                     closed = true;
                     index = lookahead;
                     break;
                 }
                 lookahead += 1;
             }
+            if !closed {
+                return Err("YAML Parse error: Unexpected token.".to_string());
+            }
             let open = combined.find('[').unwrap_or(0);
             let close = combined.rfind(']').unwrap_or(combined.len());
-            let items = if close > open {
-                parse_flow_items(&combined[open + 1..close])
-            } else {
-                Vec::new()
-            };
+            if close <= open {
+                return Err("YAML Parse error: Unexpected token.".to_string());
+            }
+            let items = parse_flow_items(&combined[open + 1..close])?;
             values.insert(key, FrontValue::List(items));
         } else if value_trimmed.is_empty() {
             let mut items = Vec::new();
             let mut lookahead = index + 1;
             let mut consumed_until = index;
+            let mut mapping_field = false;
             while lookahead < header_lines.len() {
                 let candidate = header_lines[lookahead];
                 let candidate_trimmed = candidate.trim();
-                if candidate_trimmed.is_empty() {
+                if candidate_trimmed.is_empty() || candidate_trimmed.starts_with('#') {
                     lookahead += 1;
                     continue;
                 }
@@ -518,29 +590,41 @@ fn parse_frontmatter(content: &str) -> Result<Frontmatter, String> {
                     break;
                 }
                 if let Some(item) = candidate_trimmed.strip_prefix('-') {
+                    if !(item.is_empty() || item.starts_with(' ') || item.starts_with('\t')) {
+                        break;
+                    }
                     let item_clean = split_comment(item);
                     let item_trimmed = item_clean.trim();
                     if let Some(header) = parse_block_header(item_trimmed) {
                         let (text, block_end) =
                             read_block_scalar(&header_lines, lookahead, candidate_indent, header);
-                        items.push(text);
+                        items.push(ListEntry::Scalar(text));
                         consumed_until = block_end;
                         lookahead = block_end + 1;
+                    } else if is_structured_list_item(item_trimmed) {
+                        items.push(ListEntry::Structured);
+                        consumed_until = lookahead;
+                        lookahead += 1;
                     } else {
-                        items.push(decode_scalar(item_trimmed));
+                        items.push(ListEntry::Scalar(decode_scalar(item_trimmed)));
                         consumed_until = lookahead;
                         lookahead += 1;
                     }
                 } else {
+                    mapping_field = true;
                     break;
                 }
             }
-            if consumed_until > index {
+            if mapping_field && items.is_empty() {
+                values.insert(key, FrontValue::Mapping);
+            } else if consumed_until > index {
                 index = consumed_until;
                 values.insert(key, FrontValue::List(items));
             } else {
                 values.insert(key, FrontValue::Null);
             }
+        } else if value_trimmed.starts_with('{') {
+            values.insert(key, FrontValue::Mapping);
         } else if let Some(header) = parse_block_header(value_trimmed) {
             let (text, consumed_until) = read_block_scalar(&header_lines, index, indent, header);
             index = consumed_until;
@@ -552,7 +636,7 @@ fn parse_frontmatter(content: &str) -> Result<Frontmatter, String> {
     }
     Ok(Frontmatter {
         values,
-        body: body_lines.join("\n").trim().to_string(),
+        body: body.to_string(),
     })
 }
 
@@ -566,7 +650,7 @@ fn scalar_of(values: &BTreeMap<String, FrontValue>, key: &str) -> Option<String>
 
 fn list_of(values: &BTreeMap<String, FrontValue>, key: &str) -> Vec<String> {
     match values.get(key) {
-        Some(FrontValue::List(items)) => items.clone(),
+        Some(FrontValue::List(items)) => list_scalars(items),
         _ => Vec::new(),
     }
 }
@@ -767,14 +851,29 @@ pub fn parse_task(content: &str, path: Option<&Path>) -> Result<Task, TaskError>
         message,
     })?;
     let values = parsed.values;
-    let id = scalar_of(&values, "id").unwrap_or_default();
-    let dependencies = list_of(&values, "dependencies");
-    if matches!(values.get("dependencies"), Some(FrontValue::Scalar(_))) {
-        return Err(TaskError::Dependencies {
-            task_id: id,
-            entry_index: None,
-        });
-    }
+    let raw_id = scalar_of(&values, "id").unwrap_or_default();
+    let dependencies = match values.get("dependencies") {
+        Some(FrontValue::List(items)) => {
+            if let Some(index) = items
+                .iter()
+                .position(|entry| matches!(entry, ListEntry::Structured))
+            {
+                return Err(TaskError::Dependencies {
+                    task_id: raw_id,
+                    entry_index: Some(index),
+                });
+            }
+            list_scalars(items)
+        }
+        Some(FrontValue::Mapping) => {
+            return Err(TaskError::Dependencies {
+                task_id: raw_id,
+                entry_index: None,
+            });
+        }
+        _ => Vec::new(),
+    };
+    let id = normalize_task_id(&raw_id);
     let body = parsed.body;
     let description =
         extract_section_any(&body, &["Description"], "DESCRIPTION").unwrap_or_default();
@@ -804,7 +903,7 @@ pub fn parse_task(content: &str, path: Option<&Path>) -> Result<Task, TaskError>
     );
     let definition_of_done_items = parse_checklist(&body, &["Definition of Done"], "DOD");
     let assignee = match values.get("assignee") {
-        Some(FrontValue::List(items)) => items.clone(),
+        Some(FrontValue::List(items)) => list_scalars(items),
         Some(FrontValue::Scalar(value)) if !value.is_empty() => vec![value.clone()],
         _ => Vec::new(),
     };
@@ -838,7 +937,8 @@ pub fn parse_task(content: &str, path: Option<&Path>) -> Result<Task, TaskError>
         }
         let rendered = match value {
             FrontValue::Scalar(text) => text.clone(),
-            FrontValue::List(items) => format!("[{}]", items.join(", ")),
+            FrontValue::List(items) => format!("[{}]", list_scalars(items).join(", ")),
+            FrontValue::Mapping => "{}".to_string(),
             FrontValue::Null => String::new(),
         };
         unknown_fields.insert(key.clone(), rendered);
@@ -848,7 +948,9 @@ pub fn parse_task(content: &str, path: Option<&Path>) -> Result<Task, TaskError>
     let project = scalar_of(&values, "project").filter(|value| !value.is_empty());
     let reporter = scalar_of(&values, "reporter").filter(|value| !value.is_empty());
     let milestone = scalar_of(&values, "milestone").filter(|value| !value.is_empty());
-    let parent_task_id = scalar_of(&values, "parent_task_id").filter(|value| !value.is_empty());
+    let parent_task_id = scalar_of(&values, "parent_task_id")
+        .filter(|value| !value.is_empty())
+        .map(|value| normalize_task_id(&value));
     let on_status_change = scalar_of(&values, "onStatusChange").filter(|value| !value.is_empty());
     let created_date = normalize_date(scalar_of(&values, "created_date").as_deref());
     let updated_date = scalar_of(&values, "updated_date")
@@ -858,7 +960,7 @@ pub fn parse_task(content: &str, path: Option<&Path>) -> Result<Task, TaskError>
         .map(|value| normalize_date(Some(value.as_str())))
         .filter(|value| !value.is_empty());
     let subtasks = match values.get("subtasks") {
-        Some(FrontValue::List(items)) => items.clone(),
+        Some(FrontValue::List(items)) => list_scalars(items),
         _ => Vec::new(),
     };
     let priority = normalize_priority(scalar_of(&values, "priority").as_deref());
@@ -917,9 +1019,19 @@ fn read_task_dir(directory: &Path, archived: bool) -> Result<Vec<Task>, TaskErro
             path: path.display().to_string(),
             message: error.to_string(),
         })?;
-        let mut task = parse_task(&content, Some(&path))?;
-        task.archived = archived;
-        tasks.push(task);
+        match parse_task(&content, Some(&path)) {
+            Ok(mut task) => {
+                task.archived = archived;
+                tasks.push(task);
+            }
+            Err(TaskError::Io { .. }) => {
+                return Err(TaskError::Io {
+                    path: path.display().to_string(),
+                    message: "failed to read task".to_string(),
+                });
+            }
+            Err(_) => {}
+        }
     }
     Ok(tasks)
 }
@@ -1039,6 +1151,11 @@ pub fn extract_any_prefix(id: &str) -> Option<String> {
     }
 }
 
+fn normalize_task_id(id: &str) -> String {
+    let prefix = extract_any_prefix(id).unwrap_or_else(|| "task".to_string());
+    normalize_id(id, &prefix)
+}
+
 fn normalize_id(id: &str, prefix: &str) -> String {
     let trimmed = id.trim();
     let upper_prefix = prefix.to_uppercase();
@@ -1117,6 +1234,94 @@ pub fn resolve_task<'a>(
     tasks
         .iter()
         .find(|task| task_ids_equal(input, &task.id, &prefix))
+}
+
+/// Resolves a task for an explicit view lookup like the oracle.
+///
+/// Valid tasks are matched by identity first. When no loaded task matches,
+/// the active task files are matched by filename identity and parsed only to
+/// report structured dependency errors; other damaged files yield no match.
+pub fn resolve_task_for_view(
+    project: &ProjectContext,
+    tasks: &[Task],
+    input: &str,
+) -> Result<Option<Task>, TaskError> {
+    if let Some(task) = resolve_task(tasks, input, &project.config) {
+        return Ok(Some(task.clone()));
+    }
+    let prefix = project
+        .config
+        .task_prefix
+        .clone()
+        .unwrap_or_else(|| "task".to_string());
+    let directory = project.tasks_dir();
+    if !directory.is_dir() {
+        return Ok(None);
+    }
+    let mut entries: Vec<PathBuf> = fs::read_dir(&directory)
+        .map_err(|error| TaskError::Io {
+            path: directory.display().to_string(),
+            message: error.to_string(),
+        })?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "md"))
+        .collect();
+    entries.sort();
+    for path in entries {
+        let Some(file_id) = task_id_from_filename(&path) else {
+            continue;
+        };
+        if !task_ids_equal(input, &file_id, &prefix) {
+            continue;
+        }
+        let Ok(content) = fs::read_to_string(&path) else {
+            continue;
+        };
+        match parse_task(&content, Some(&path)) {
+            Ok(_) => return Ok(None),
+            Err(error @ TaskError::Dependencies { .. }) => return Err(error),
+            Err(_) => return Ok(None),
+        }
+    }
+    Ok(None)
+}
+
+fn task_id_from_filename(path: &Path) -> Option<String> {
+    let name = path.file_name()?.to_str()?;
+    let stem = name.strip_suffix(".md").unwrap_or(name);
+    let separator = stem.find(" - ")?;
+    let id_part = &stem[..separator];
+    let (prefix, body) = id_part.split_once('-')?;
+    if prefix.is_empty() || !prefix.chars().all(|ch| ch.is_ascii_alphabetic()) {
+        return None;
+    }
+    if body.is_empty()
+        || !body
+            .chars()
+            .next()
+            .is_some_and(|ch| ch.is_ascii_alphanumeric())
+        || !body
+            .chars()
+            .last()
+            .is_some_and(|ch| ch.is_ascii_alphanumeric())
+    {
+        return None;
+    }
+    let mut previous_separator = false;
+    for ch in body.chars() {
+        if ch.is_ascii_alphanumeric() {
+            previous_separator = false;
+        } else if matches!(ch, '.' | '_' | '-') {
+            if previous_separator {
+                return None;
+            }
+            previous_separator = true;
+        } else {
+            return None;
+        }
+    }
+    Some(normalize_task_id(id_part))
 }
 
 /// Readiness verdict derived from dependencies and configured statuses.
@@ -1425,5 +1630,77 @@ mod tests {
         low.ordinal = Some(500);
         let sorted = sort_tasks(&[low, high], None, &config);
         assert_eq!(sorted[0].id, "TASK-1");
+    }
+
+    #[test]
+    fn normalizes_missing_id_and_partial_unclosed_frontmatter() {
+        let plain = parse_task("Just a body\n\n## Description\n\nHello\n", None).expect("plain");
+        assert_eq!(plain.id, "TASK-");
+        let partial =
+            parse_task("---\nid: TASK-1\ntitle: x\nstatus: To Do\n", None).expect("partial");
+        assert_eq!(partial.id, "TASK-1");
+        assert_eq!(partial.title, "x");
+        assert_eq!(partial.status, "To Do");
+        assert!(parse_task(
+            "---\nid: TASK-1\ntitle: x\nstatus: To Do\n\n## Description\n\nBody\n",
+            None
+        )
+        .is_err());
+        let four = parse_task(
+            "---\nid: TASK-1\ntitle: x\nstatus: To Do\n----\nBody\n",
+            None,
+        )
+        .expect("four dashes close");
+        assert_eq!(four.id, "TASK-1");
+        let bad = parse_task("---\nid: TASK-1\ntitle: [unclosed\n---\nBody\n", None);
+        assert!(bad.is_err());
+    }
+
+    #[test]
+    fn reports_structured_dependency_entries_with_index() {
+        let error = parse_task(
+            "---\nid: TASK-5\ntitle: x\ndependencies:\n  - TASK-1\n  - a: b\n---\nBody\n",
+            None,
+        )
+        .expect_err("structured entry");
+        assert_eq!(
+            error,
+            TaskError::Dependencies {
+                task_id: "TASK-5".to_string(),
+                entry_index: Some(1),
+            }
+        );
+        assert!(error.to_string().contains("entry 2 contains a mapping"));
+        let error = parse_task(
+            "---\nid: TASK-7\ntitle: x\ndependencies:\n  a: b\n---\nBody\n",
+            None,
+        )
+        .expect_err("mapping field");
+        assert_eq!(
+            error,
+            TaskError::Dependencies {
+                task_id: "TASK-7".to_string(),
+                entry_index: None,
+            }
+        );
+        assert!(error.to_string().contains("the field contains a mapping"));
+        let scalar = parse_task(
+            "---\nid: TASK-3\ntitle: x\ndependencies: nope\n---\nBody\n",
+            None,
+        )
+        .expect("scalar ignored");
+        assert!(scalar.dependencies.is_empty());
+        let nested = parse_task(
+            "---\nid: TASK-6\ndependencies:\n  - - TASK-1\n---\nBody\n",
+            None,
+        )
+        .expect_err("nested list");
+        assert_eq!(
+            nested,
+            TaskError::Dependencies {
+                task_id: "TASK-6".to_string(),
+                entry_index: Some(0),
+            }
+        );
     }
 }

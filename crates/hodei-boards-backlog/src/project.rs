@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
-use crate::config::{parse_config, serialize_config, BacklogConfig, ConfigError};
+use crate::config::{parse_config, serialize_config, BacklogConfig, ConfigError, ConfigNumber};
 
 /// Where the project configuration file lives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -664,23 +664,30 @@ pub fn initialize_project(root: &Path, options: &InitOptions) -> Result<InitOutc
         projects: None,
         definition_of_done: None,
         date_format: "yyyy-mm-dd".to_string(),
-        max_column_width: Some(20),
+        max_column_width: Some(ConfigNumber::Int(20)),
         default_editor,
         auto_open_browser: Some(options.auto_open_browser.unwrap_or(true)),
         hide_empty_columns: None,
-        default_port: Some(options.web_port.unwrap_or(6420)),
+        default_port: Some(ConfigNumber::Int(i64::from(
+            options.web_port.unwrap_or(6420),
+        ))),
         browser_hostname: Some("127.0.0.1".to_string()),
         remote_operations: Some(remote_operations),
         auto_commit: Some(false),
         filesystem_only: Some(options.no_git),
-        zero_padded_ids: options.zero_padded_ids.filter(|digits| *digits > 0),
+        zero_padded_ids: options
+            .zero_padded_ids
+            .filter(|digits| *digits > 0)
+            .map(|digits| ConfigNumber::Int(i64::from(digits))),
         bypass_git_hooks: Some(if options.no_git {
             false
         } else {
             options.bypass_git_hooks.unwrap_or(false)
         }),
         check_active_branches: Some(check_branches),
-        active_branch_days: Some(options.branch_days.unwrap_or(30)),
+        active_branch_days: Some(ConfigNumber::Int(i64::from(
+            options.branch_days.unwrap_or(30),
+        ))),
         on_status_change: None,
         task_prefix: Some(
             options
