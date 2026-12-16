@@ -1071,6 +1071,98 @@ fn block_sequence_anchor_supplying_owned_key_is_rejected() {
 }
 
 #[test]
+fn quoted_flow_key_escape_supplying_owned_key_is_rejected() {
+    let project = unique_project("merge-quoted-escape");
+    let content = TASK_BASE.replace("title: Original\n", "").replace(
+        "dependencies: []",
+        "dependencies: []\nbase: &base {\"ti\\u0074le\": MergeTitle}\n<<: *base",
+    );
+    let path = write_task(&project, "task-1 - Original.md", &content);
+    let before = fs::read(&path).expect("read quoted escape task");
+    let files = collect_files(&project);
+    let output = run(&project, &["task", "edit", "1", "--status", "In Progress"]);
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "stdout: {} stderr: {}",
+        stdout(&output),
+        stderr(&output)
+    );
+    let error = stderr(&output);
+    assert!(
+        error.contains("Cannot save TASK-1: a preserved YAML merge supplies \"title\""),
+        "{error}"
+    );
+    assert!(error.contains("No changes were applied."), "{error}");
+    assert_eq!(fs::read(&path).expect("unchanged"), before);
+    assert_eq!(collect_files(&project), files);
+    assert!(!project.join("backlog/.locks").exists());
+    let _ = fs::remove_dir_all(project);
+}
+
+#[test]
+fn quoted_block_key_escape_supplying_owned_key_is_rejected() {
+    let project = unique_project("merge-quoted-block-escape");
+    let content = TASK_BASE.replace("title: Original\n", "").replace(
+        "dependencies: []",
+        "dependencies: []\nbase: &base\n  \"ti\\u0074le\": MergeTitle\n<<: *base",
+    );
+    let path = write_task(&project, "task-1 - Original.md", &content);
+    let before = fs::read(&path).expect("read quoted block escape task");
+    let files = collect_files(&project);
+    let output = run(&project, &["task", "edit", "1", "--status", "In Progress"]);
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "stdout: {} stderr: {}",
+        stdout(&output),
+        stderr(&output)
+    );
+    let error = stderr(&output);
+    assert!(
+        error.contains("Cannot save TASK-1: a preserved YAML merge supplies \"title\""),
+        "{error}"
+    );
+    assert!(error.contains("No changes were applied."), "{error}");
+    assert_eq!(fs::read(&path).expect("unchanged"), before);
+    assert_eq!(collect_files(&project), files);
+    assert!(!project.join("backlog/.locks").exists());
+    let _ = fs::remove_dir_all(project);
+}
+
+#[test]
+fn explicit_yaml_key_supplying_owned_key_is_rejected_before_lock() {
+    let project = unique_project("merge-explicit-key");
+    let content = TASK_BASE.replace("title: Original\n", "").replace(
+        "dependencies: []",
+        "dependencies: []\nbase: &base\n  ? title\n  : MergeTitle\n<<: *base",
+    );
+    let path = write_task(&project, "task-1 - Original.md", &content);
+    let before = fs::read(&path).expect("read explicit key task");
+    let files = collect_files(&project);
+    let output = run(&project, &["task", "edit", "1", "--status", "In Progress"]);
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "stdout: {} stderr: {}",
+        stdout(&output),
+        stderr(&output)
+    );
+    let error = stderr(&output);
+    assert!(
+        error.contains(
+            "Cannot save TASK-1: preserved frontmatter uses an explicit YAML key that cannot be preserved safely."
+        ),
+        "{error}"
+    );
+    assert!(error.contains("No changes were applied."), "{error}");
+    assert_eq!(fs::read(&path).expect("unchanged"), before);
+    assert_eq!(collect_files(&project), files);
+    assert!(!project.join("backlog/.locks").exists());
+    let _ = fs::remove_dir_all(project);
+}
+
+#[test]
 fn flow_sequence_alias_anchor_supplying_owned_key_is_rejected() {
     let project = unique_project("merge-flow-seq-anchor");
     let content = TASK_BASE

@@ -1032,13 +1032,85 @@ fn decode_yaml_key(raw: &str) -> String {
     let trimmed = raw.trim();
     if trimmed.len() >= 2 {
         let bytes = trimmed.as_bytes();
-        if (bytes[0] == b'\'' && bytes[trimmed.len() - 1] == b'\'')
-            || (bytes[0] == b'"' && bytes[trimmed.len() - 1] == b'"')
-        {
-            return trimmed[1..trimmed.len() - 1].to_string();
+        if bytes[0] == b'\'' && bytes[trimmed.len() - 1] == b'\'' {
+            return trimmed[1..trimmed.len() - 1].replace("''", "'");
+        }
+        if bytes[0] == b'"' && bytes[trimmed.len() - 1] == b'"' {
+            let inner = &trimmed[1..trimmed.len() - 1];
+            if let Some(decoded) = decode_double_quoted_yaml(inner) {
+                return decoded;
+            }
+            return inner.to_string();
         }
     }
     trimmed.to_string()
+}
+
+fn decode_double_quoted_yaml(inner: &str) -> Option<String> {
+    let chars: Vec<char> = inner.chars().collect();
+    let mut out = String::new();
+    let mut index = 0usize;
+    while index < chars.len() {
+        let ch = chars[index];
+        index += 1;
+        if ch != '\\' {
+            out.push(ch);
+            continue;
+        }
+        let escaped = *chars.get(index)?;
+        index += 1;
+        match escaped {
+            '0' => out.push('\0'),
+            'a' => out.push('\u{7}'),
+            'b' => out.push('\u{8}'),
+            't' | '\t' => out.push('\t'),
+            'n' => out.push('\n'),
+            'v' => out.push('\u{b}'),
+            'f' => out.push('\u{c}'),
+            'r' => out.push('\r'),
+            'e' => out.push('\u{1b}'),
+            ' ' => out.push(' '),
+            '"' => out.push('"'),
+            '/' => out.push('/'),
+            '\\' => out.push('\\'),
+            'N' => out.push('\u{85}'),
+            '_' => out.push('\u{a0}'),
+            'L' => out.push('\u{2028}'),
+            'P' => out.push('\u{2029}'),
+            'x' => {
+                let value = decode_hex_escape(&chars, &mut index, 2)?;
+                out.push(char::from_u32(value)?);
+            }
+            'u' => {
+                let value = decode_hex_escape(&chars, &mut index, 4)?;
+                out.push(char::from_u32(value)?);
+            }
+            'U' => {
+                let value = decode_hex_escape(&chars, &mut index, 8)?;
+                out.push(char::from_u32(value)?);
+            }
+            '\n' => {
+                while matches!(chars.get(index).copied(), Some(' ' | '\t')) {
+                    index += 1;
+                }
+            }
+            _ => return None,
+        }
+    }
+    Some(out)
+}
+
+fn decode_hex_escape(chars: &[char], index: &mut usize, digits: usize) -> Option<u32> {
+    if *index + digits > chars.len() {
+        return None;
+    }
+    let mut value = 0u32;
+    for _ in 0..digits {
+        let digit = chars[*index].to_digit(16)?;
+        value = value.checked_mul(16)?.checked_add(digit)?;
+        *index += 1;
+    }
+    Some(value)
 }
 
 fn is_owned_key(key: &str) -> bool {
@@ -1455,7 +1527,12 @@ fn record_flow_mapping_pairs(body: &str, refs: &mut YamlRefs, anchor: &str) {
             continue;
         }
         if let Some((key, value)) = pair.split_once(':') {
-            let key = decode_yaml_key(key.trim());
+            let raw_key = key.trim();
+            let raw_key = raw_key
+                .strip_prefix('?')
+                .map(str::trim_start)
+                .unwrap_or(raw_key);
+            let key = decode_yaml_key(raw_key);
             if key == "<<" {
                 let targets = aliases_in_merge_value(value);
                 if !targets.is_empty() {
@@ -1655,7 +1732,28 @@ fn owned_frontmatter_subset(header: &str) -> String {
     out
 }
 
+fn has_explicit_yaml_key(text: &str) -> bool {
+    sanitize_yaml_for_refs(text).lines().any(|raw| {
+        let line = raw.trim_end_matches('\r');
+        let trimmed = line.trim();
+        trimmed == "?"
+            || trimmed.starts_with("? ")
+            || trimmed.starts_with("?\t")
+            || trimmed == ":"
+            || trimmed.starts_with(": ")
+            || trimmed.starts_with(":\t")
+    })
+}
+
 fn validate_owned_yaml_fields(task_id: &str, header: &str) -> Result<(), MutationError> {
+    if has_explicit_yaml_key(header) {
+        return Err(MutationError::FrontmatterReference {
+            id: task_id.to_string(),
+            message: format!(
+                "Cannot save {task_id}: preserved frontmatter uses an explicit YAML key that cannot be preserved safely. Rewrite it as a regular mapping key, then try again."
+            ),
+        });
+    }
     let owned_text = owned_frontmatter_subset(header);
     let refs = collect_yaml_refs(&owned_text);
     let has_merge = owned_text.lines().any(|line| {
