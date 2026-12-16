@@ -6,7 +6,7 @@ direction_b=PASS rust_lock_blocks_oracle_edit lock=backlog/.locks/task-task-1
 direction_c=PASS rust_heartbeat_keeps_lock_fresh_beyond_stale_interval hold_ms=11000
 ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.85s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.87s
 
 
 --- stderr ---
@@ -89,5 +89,5 @@ bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin
 bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
 bld: la slice dev-rust.slice no esta configurada en esta maquina; se ejecuta sin reparto de recursos
    Compiling hodei-boards v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/crates/hodei-boards)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.00s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.12s
      Running tests/lock_interop.rs (/var/mnt/DiscoChino2-fast/cargo-targets/debug/deps/lock_interop-740ed614c70521c2)

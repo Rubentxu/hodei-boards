@@ -1,8 +1,8 @@
 {
   "schema": "hodei-boards/par03-roundtrip@1",
-  "generated_at": "2026-12-16T22:33:39Z",
+  "generated_at": "2026-12-16T22:41:10Z",
   "workspace": {
-    "head": "171a5b787009d924fd8bdfd681a7e6a749768b44",
+    "head": "03bcc424315629e7fdfda64cd8a0319b1ab04187",
     "dirty": false
   },
   "oracle": {
@@ -13,8 +13,8 @@
   },
   "candidate": {
     "path": "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
-    "sha256": "6dd142b3e550219d9656066129851272d62e765f9b1d321bb7547ab7a472e009",
-    "version": "hodei-boards 0.1.0 (revision 171a5b787009, profile debug)"
+    "sha256": "d27a610c48e9b7b7768799fa763beadf5cdddf90f95d1d56ff7708499888cd76",
+    "version": "hodei-boards 0.1.0 (revision 03bcc4243156, profile debug)"
   },
   "bridge_cases": "compat/pilot/par03-bridge-cases.json",
   "cases": {
@@ -57,7 +57,7 @@
             }
           },
           "views_equal": true,
-          "file_sha256": "1899d56b8af080820561d6ad30ee17a56f0ce95b44464ccaa9991712d67e79b9"
+          "file_sha256": "65eb8566e4dae6cd7441e6af79c875b6f964c90bd219fdf60f4097f030974965"
         },
         "candidate": {
           "edit": {
@@ -96,7 +96,7 @@
             }
           },
           "views_equal": true,
-          "file_sha256": "1899d56b8af080820561d6ad30ee17a56f0ce95b44464ccaa9991712d67e79b9"
+          "file_sha256": "65eb8566e4dae6cd7441e6af79c875b6f964c90bd219fdf60f4097f030974965"
         }
       },
       "files_equal_after_timestamp_normalization": true
@@ -190,7 +190,7 @@
             "stdout": "Updated task TASK-1\n",
             "stderr": ""
           },
-          "raw_sha256": "f47b223ac0b762ff26a8991581a69e5f2d7e16c59276370a1ca97776f2cd0c56",
+          "raw_sha256": "baa9384a5cd07d337e48945b37ac2018ba4a8b651333f088103bf53e9aeeef12",
           "fixture_lf_facts": {
             "crlf_lines": 14,
             "lone_lf": 0
@@ -238,7 +238,7 @@
             "stdout": "Updated task TASK-1\n",
             "stderr": ""
           },
-          "raw_sha256": "38f762d27e9fa2255fe74bb72c330ffdd23372f1e43ab85e435903793816d599",
+          "raw_sha256": "0ac775185d0fed92eaf40aaa8e314664badcdf53e1f6458fe693e20ffc06337d",
           "fixture_lf_facts": {
             "crlf_lines": 14,
             "lone_lf": 0
@@ -309,7 +309,7 @@
               "removed": [],
               "modified": []
             },
-            "full_tree_unchanged": true
+            "full_tree_unchanged_except_known_lock_dir": true
           },
           "merge": {
             "command": [
@@ -331,7 +331,7 @@
               "removed": [],
               "modified": []
             },
-            "full_tree_unchanged": true
+            "full_tree_unchanged_except_known_lock_dir": true
           }
         },
         "candidate": {
@@ -350,9 +350,7 @@
             },
             "tree_unchanged": true,
             "full_tree_changes": {
-              "added": [
-                "backlog/.locks"
-              ],
+              "added": [],
               "removed": [],
               "modified": []
             },
@@ -372,9 +370,7 @@
             },
             "tree_unchanged": true,
             "full_tree_changes": {
-              "added": [
-                "backlog/.locks"
-              ],
+              "added": [],
               "removed": [],
               "modified": []
             },
@@ -386,7 +382,8 @@
         "anchor": true,
         "merge": true
       },
-      "full_tree_allowance": "Solo se permite la aparicion de backlog/.locks vacio (residuo del protocolo de lock que el oraculo tambien deja); ningun fichero, symlink, modo ni entrada de lock cambia."
+      "full_tree_policy": "El candidato debe dejar el arbol identico (ficheros, directorios, modos y symlinks; cero cambios). El oraculo registra aparte su residuo conocido backlog/.locks vacio para comparar el mismo alcance sin presentarlo como PASS del candidato.",
+      "full_tree_allowance": "Solo el registro del oraculo admite la aparicion de backlog/.locks vacio (residuo de su lock helper); el candidato se valida estricto y rechaza antes de crear el lock."
     },
     "messages": {
       "ambiguous": {
@@ -595,7 +592,7 @@
       "detail": null
     },
     {
-      "id": "anchor_merge_rejection.oracle.anchor.full_tree_unchanged",
+      "id": "anchor_merge_rejection.oracle.anchor.full_tree_unchanged_except_known_lock_dir",
       "outcome": "PASS",
       "detail": {
         "changes": {
@@ -605,7 +602,7 @@
           "removed": [],
           "modified": []
         },
-        "allowed_residue": "backlog/.locks (empty dir)"
+        "known_residue": "backlog/.locks (empty dir emitted by oracle lock helper)"
       }
     },
     {
@@ -623,7 +620,7 @@
       "detail": null
     },
     {
-      "id": "anchor_merge_rejection.oracle.merge.full_tree_unchanged",
+      "id": "anchor_merge_rejection.oracle.merge.full_tree_unchanged_except_known_lock_dir",
       "outcome": "PASS",
       "detail": {
         "changes": {
@@ -633,7 +630,7 @@
           "removed": [],
           "modified": []
         },
-        "allowed_residue": "backlog/.locks (empty dir)"
+        "known_residue": "backlog/.locks (empty dir emitted by oracle lock helper)"
       }
     },
     {
@@ -655,13 +652,10 @@
       "outcome": "PASS",
       "detail": {
         "changes": {
-          "added": [
-            "backlog/.locks"
-          ],
+          "added": [],
           "removed": [],
           "modified": []
-        },
-        "allowed_residue": "backlog/.locks (empty dir)"
+        }
       }
     },
     {
@@ -683,13 +677,10 @@
       "outcome": "PASS",
       "detail": {
         "changes": {
-          "added": [
-            "backlog/.locks"
-          ],
+          "added": [],
           "removed": [],
           "modified": []
-        },
-        "allowed_residue": "backlog/.locks (empty dir)"
+        }
       }
     },
     {
@@ -779,12 +770,12 @@
     },
     {
       "id": "anchor-merge-read-resolution",
-      "reason": "La lectura de anchors/merge keys que sobrescriben campos propios diverge del parser original (que resuelve el valor). Las escrituras se rechazan fail-closed antes de tocar el fichero cuando la referencia preservada se romperia, cuando un campo propio usa ancla/alias/merge o cuando un merge aporta una clave propia siempre serializada sin campo explicito. La metadata con anclas/aliases externos que no interfiere se conserva y se lee igual.",
-      "covered_by": "compat/scenarios/par03-anchor-merge-rejection.json; crates/hodei-boards/tests/task_mutations.rs::owned_field_anchor_and_alias_are_rejected_fail_closed"
+      "reason": "La lectura de anchors/merge keys que sobrescriben campos propios diverge del parser original (que resuelve el valor). Las escrituras se rechazan fail-closed antes de tocar el fichero o crear el lock de tarea cuando la referencia preservada se romperia, cuando un campo propio usa ancla/alias/merge o cuando un merge (incluso transitivo) aporta una clave propia siempre serializada sin campo explicito. La metadata con anclas/aliases externos que no interfiere se conserva y se lee igual.",
+      "covered_by": "compat/scenarios/par03-anchor-merge-rejection.json; crates/hodei-boards/tests/task_mutations.rs::owned_field_anchor_and_alias_are_rejected_fail_closed; crates/hodei-boards/tests/task_mutations.rs::transitive_merge_supplying_owned_key_is_rejected"
     },
     {
       "id": "lock-heartbeat-node-specific",
-      "reason": "proper-lockfile usa heartbeat y recuperacion stale con opciones de Node no representables en el puente Rust; Rust refresca mtime (heartbeat cada 2s), detecta si el lock fue sustituido, falla cerrado antes de escribir, no borra ni refresca locks ajenos y no reclama locks stale de procesos caidos. La reclamacion stale queda como limitacion explicita aunque el oraculo puede recuperar el directorio vacio.",
+      "reason": "proper-lockfile usa heartbeat y recuperacion stale con opciones de Node no representables en el puente Rust; Rust refresca mtime (heartbeat cada 2s), exige margen de frescura de la mitad del intervalo stale, detecta si el lock fue sustituido, falla cerrado antes de escribir, no borra ni refresca locks ajenos o vencidos y no reclama locks stale de procesos caidos. La reclamacion stale queda como limitacion explicita aunque el oraculo puede recuperar el directorio vacio; la ventana comprobar-liberar es inherente al protocolo de directorios de upstream.",
       "covered_by": "compat/evidence/hdb-5/lock-interop.json"
     },
     {
@@ -794,8 +785,8 @@
     },
     {
       "id": "yaml-owned-field-fail-closed",
-      "reason": "El parser original normaliza anclas/alias en campos propios o resuelve merge keys; el candidato rechaza fail-closed antes de escribir cuando un campo propio usa ancla/alias/merge o un merge aporta una clave propia siempre serializada sin campo explicito, para no reescribir el valor con otro contenido. La metadata desconocida con anclas externas que no interfiere se conserva.",
-      "covered_by": "crates/hodei-boards/tests/task_mutations.rs::owned_field_anchor_and_alias_are_rejected_fail_closed; crates/hodei-boards/tests/task_mutations.rs::merge_supplying_always_serialized_owned_key_is_rejected"
+      "reason": "El parser original normaliza anclas/alias en campos propios o resuelve merge keys; el candidato rechaza fail-closed antes de adquirir el lock cuando un campo propio usa ancla/alias/merge o un merge (incluso transitivo) aporta una clave propia siempre serializada sin campo explicito, para no reescribir el valor con otro contenido. La metadata desconocida con anclas externas que no interfiere se conserva.",
+      "covered_by": "crates/hodei-boards/tests/task_mutations.rs::owned_field_anchor_and_alias_are_rejected_fail_closed; crates/hodei-boards/tests/task_mutations.rs::merge_supplying_always_serialized_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::transitive_merge_supplying_owned_key_is_rejected"
     }
   ],
   "outcome": "PASS",
