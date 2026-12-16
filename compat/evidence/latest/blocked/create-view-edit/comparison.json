@@ -1,0 +1,6 @@
+{
+  "scenario": "create-view-edit",
+  "outcome": "BLOCKED",
+  "differences": [],
+  "reason": "oracle executable not found: /nonexistent/backlog-oracle"
+}

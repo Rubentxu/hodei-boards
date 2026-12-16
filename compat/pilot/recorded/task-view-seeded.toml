@@ -1,0 +1,5 @@
+bin.name = "backlog"
+args = ["task", "view", "TASK-1", "--plain"]
+status.code = 0
+fs.sandbox = true
+fs.base = "task-view-seeded.in"

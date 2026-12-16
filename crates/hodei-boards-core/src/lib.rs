@@ -6,6 +6,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod compat;
 pub mod work_item;
 
 pub use work_item::{WorkItemRef, HRN_RESOURCE_TYPE, HRN_SERVICE};

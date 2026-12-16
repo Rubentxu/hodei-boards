@@ -562,6 +562,7 @@ name = "hodei-boards-core"
 version = "0.1.0"
 dependencies = [
  "hodei-hrn",
+ "serde",
 ]
 
 [[package]]

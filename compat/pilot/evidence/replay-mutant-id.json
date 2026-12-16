@@ -1,0 +1,58 @@
+{
+  "build": [
+    "bash",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-2/compat/pilot/mutants/mutant_id.sh",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be"
+  ],
+  "passed": 0,
+  "total": 1,
+  "skipped": 0,
+  "failures": [
+    {
+      "case": "task-create",
+      "args": [
+        "task",
+        "create",
+        "Pilot task",
+        "--description",
+        "Pilot body",
+        "--status",
+        "To Do",
+        "--plain"
+      ],
+      "problems": [
+        {
+          "field": "stdout",
+          "detail": "  File: [CWD]/backlog/tasks/task-1 - Pilot-task.md\n  \n- Task TASK-1 - Pilot task\n+ Task TASK-9 - Pilot task\n  ==================================================\n  \n  Status: ○ To Do\n  ⋮\n",
+          "at": {
+            "channel": "stdout",
+            "kind": "text",
+            "line": 3,
+            "column": 11,
+            "offset": {
+              "char": 60,
+              "byte": 60
+            },
+            "expected_len": 464,
+            "actual_len": 464,
+            "context": {
+              "expected": "Task TASK-⟨1⟩ - Pilot task",
+              "actual": "Task TASK-⟨9⟩ - Pilot task"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "fallback": null,
+  "report": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-pilot/rust/app-cases/replay-report.md",
+  "groups": [
+    {
+      "id": "4892d381",
+      "channel": "stdout",
+      "kind": "text",
+      "cases": 1,
+      "example": "task-create"
+    }
+  ]
+}

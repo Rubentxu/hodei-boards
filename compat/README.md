@@ -1,0 +1,106 @@
+# Compatibilidad y oráculo de Hodei Boards
+
+Esta carpeta fija el snapshot de Backlog.md que define el comportamiento de
+referencia del port y conserva la evidencia ejecutable del programa de
+paridad. No es un tracker paralelo: las tareas viven en el backlog `HDB-*`
+del home repo y cada superficie tiene un propietario `PAR-*`.
+
+## Oráculo fijado
+
+- `compat/oracle.lock`: commit `236629be15381f6c3694026854d6e53441b2280c`,
+  paquete `backlog.md` 1.57.4, digest del árbol fuente
+  `90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c`,
+  runtime Bun 1.3.13 / Node v25.9.0, SO y perfil de configuración del fixture.
+  El ejecutable ejecutado es el artefacto compilado con el `scripts/build.ts`
+  oficial del snapshot en `lab/oracle-bin/backlog-oracle-236629be`, con su
+  SHA-256 registrado. El binario precompilado `backlog.md-linux-x64@1.55.3`
+  que instala npm no se usa porque no corresponde al snapshot 1.57.4.
+- `compat/fixtures/minimal-project/`: proyecto mínimo adquirido y versionado
+  (`backlog init --no-git --defaults`). El runner lo copia, inicializa Git
+  localmente y nunca descarga nada.
+- `compat/scenarios/create-view-edit.json`: escenario create → view → edit,
+  canales capturados y normalizaciones declaradas.
+
+## Runner local
+
+```bash
+python3 compat/runner/run_compat.py oracle-selfcheck
+python3 compat/runner/run_compat.py self-test
+```
+
+El runner prepara dos copias independientes del fixture, ejecuta el oráculo,
+captura salida, errores, código de salida, árbol de ficheros y `git status`,
+normaliza solo lo declarado, compara y clasifica en `PASS`, `FAIL`,
+`BLOCKED`, `NOT_RUN` o `STALE`. Se niega a evaluar si el escenario, el
+fixture o el ejecutable no coinciden con `compat/oracle.lock` (`STALE`) y
+marca `BLOCKED` si falta el ejecutable o el fixture. La evidencia de la
+última ejecución queda en `compat/evidence/latest/` con `receipt.json`,
+`comparison.json` y las capturas por paso.
+
+La autoprueba demuestra: original-contra-original `PASS`, mutantes de ID de
+salida, orden, campo significativo en fichero, stderr y código de salida
+`FAIL` con localización, referencia alterada `STALE`, ejecutable ausente
+`BLOCKED` y ejecución omitida `NOT_RUN`.
+
+`pipeline.kts` invoca esta validación local desde PipelineK con fixtures ya
+adquiridos y sin GitHub Actions ni descargas implícitas.
+
+## Contratos Rust
+
+`crates/hodei-boards-core/src/compat.rs` contiene los contratos puros
+compartidos: identidad de escenario, vocabulario de resultado, comparador
+explícito con normalizaciones declaradas y recibo de ejecución. Sus pruebas
+(`cargo test --offline -p hodei-boards-core compat`) cubren el `PASS` con
+ruido declarado y los `FAIL` de ID, orden, campo significativo, mensaje de
+error, código de salida y `git status`, además de la referencia `STALE`.
+
+## Inventario de superficies
+
+El inventario versionado está en `compat/parity/`:
+
+- `surfaces.json`: 86 nodos CLI (18 comandos top-level, aliases y 416
+  opciones visibles más el comando oculto `task complete`), 10 formatos de
+  salida, 91 rutas HTTP/WebSocket, 31 tools MCP observadas en runtime y 13
+  variantes de workspace observadas en fuente, 5 resources MCP, 0 prompts,
+  9 eventos WebSocket/SSE, 7 pantallas TUI, 12 páginas UI, 7 flujos UI y 21
+  flujos. Cada entrada tiene propietario `PAR-*` y procedencia en el snapshot.
+- `behaviors.json`: las 46 filas semilla `COMP-001..046` con propietarios
+  `PAR-*`, tareas `HDB-*` y superficies enlazadas. Las filas semilla son
+  semillas, no el denominador. Los 7 pendientes `DISCOVERED` (COMP-002,
+  COMP-005, COMP-009, COMP-025, COMP-037, COMP-038, COMP-045) permanecen
+  visibles en `discovered_pending`.
+- `derived/`: salidas completas de `rust-anything analyze` y `obligations`
+  sobre el snapshot fijado y `derived-index.json`, que enlaza unidades y
+  familias de obligaciones con `COMP-*`, propietarios `PAR-*` y tareas
+  `HDB-*`. La familia `route` tiene `count: 0` y `completeness: unknown`;
+  el detector declara 21 sitios sin enumerar, entre ellos
+  `src/server/index.ts:345` (servidor HTTP crudo/Bun.serve), y el inventario
+  manual de `surfaces.json` cubre esas rutas. Ni `obligations` sin bloqueos
+  ni un resultado N/N de capturas acreditan por sí solos paridad completa.
+- `normalizations.json`: revisión contrato a contrato de las normalizaciones
+  de `app record`, wildcards, orden, tolerancias y mensajes de error, con la
+  evidencia de mutantes que deben producir `FAIL`.
+- `tools/build_inventory.py`: generador de laboratorio que regenera el JSON
+  desde el snapshot fijado y el intake; la validación local offline consume
+  los JSON versionados y no ejecuta este generador.
+
+## Piloto rust-anything
+
+`compat/pilot/` conserva el piloto de `RA2-01` a `RA2-03`: entradas del
+recorder, recibo con procesos y digests, casos de entrada registrados y los
+replays. `app record` ejecutó `bun src/cli.ts` con el runtime Bun real del
+snapshot y registró `task-create` y `task-view-seeded` (más ejemplos del
+propio repo del snapshot). `app replay` sin `--build` se clasifica como
+original-contra-original y no acredita avance Rust; el replay contra el
+candidato Rust exacto (`hodei-boards` bootstrap, digest en el recibo)
+produce `FAIL` esperado y no se presenta como paridad. Los mutantes de ID y
+stderr producen `FAIL` localizado. El corpus completo grabado vive en
+`lab/ra-pilot/rust/app-cases` y en `compat/pilot/recorded/` se copian los
+casos de entrada y la configuración registrada.
+
+## Límites honestos
+
+Nada de esto declara paridad completa del port. `NOT_RUN`, `BLOCKED` o
+`STALE` no se presentan como `PASS`. Las filas `DISCOVERED` y las familias
+parciales/desconocidas de `obligations` siguen abiertas hasta que sus
+tareas `PAR-*` las ejecuten contra el oráculo fijado.

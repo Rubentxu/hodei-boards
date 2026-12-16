@@ -1,0 +1,6 @@
+{
+  "scenario": "create-view-edit",
+  "outcome": "STALE",
+  "differences": [],
+  "reason": "scenario commit 0000000000000000000000000000000000000000 differs from oracle.lock 236629be15381f6c3694026854d6e53441b2280c"
+}

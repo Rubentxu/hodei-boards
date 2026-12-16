@@ -1,0 +1,4671 @@
+{
+  "schema": "rust-anything/analyze@1",
+  "language": "ts",
+  "summary": {
+    "packages": 1,
+    "source_files": 213,
+    "test_files": 350,
+    "ui_files": 88,
+    "loc": 65077,
+    "units": 42,
+    "ready": 14,
+    "caution": 22,
+    "blocked": 1,
+    "keep": 5,
+    "parse_errors": 0
+  },
+  "packages": [
+    {
+      "name": "backlog.md",
+      "dir": "",
+      "order": 1,
+      "runtime": "node",
+      "workspace_deps": [],
+      "test_files": 350,
+      "units": [
+        "scripts/",
+        "src/agent-instructions.ts",
+        "src/board.ts",
+        "src/cli.ts",
+        "src/commands/",
+        "src/completions/",
+        "src/constants/",
+        "src/core/",
+        "src/file-system/",
+        "src/formatters/",
+        "src/git/",
+        "src/guidelines/",
+        "src/guidelines/cli-instructions/",
+        "src/guidelines/mcp/",
+        "src/index.ts",
+        "src/markdown/",
+        "src/mcp/",
+        "src/mcp/errors/",
+        "src/mcp/resources/init-required/",
+        "src/mcp/resources/workflow/",
+        "src/mcp/tools/decisions/",
+        "src/mcp/tools/definition-of-done/",
+        "src/mcp/tools/documents/",
+        "src/mcp/tools/milestones/",
+        "src/mcp/tools/tasks/",
+        "src/mcp/tools/workflow/",
+        "src/mcp/tools/workspace/",
+        "src/mcp/utils/",
+        "src/mcp/validation/",
+        "src/readme.ts",
+        "src/server/",
+        "src/types/",
+        "src/ui/",
+        "src/ui/components/",
+        "src/ui/utils/",
+        "src/utils/",
+        "src/web/",
+        "src/web/components/",
+        "src/web/contexts/",
+        "src/web/hooks/",
+        "src/web/lib/",
+        "src/web/utils/"
+      ]
+    }
+  ],
+  "units": [
+    {
+      "id": "scripts/",
+      "package": "backlog.md",
+      "files": [
+        "scripts/benchmark-task-loading.ts",
+        "scripts/build.ts",
+        "scripts/cli.cjs",
+        "scripts/filter-trusted-cas.cjs",
+        "scripts/postuninstall.cjs",
+        "scripts/prepare-bun-runtime.cjs",
+        "scripts/resolveBinary.cjs",
+        "scripts/run-ci-tests.ts",
+        "scripts/smoke-compiled-build.ts",
+        "scripts/update-nix.cjs"
+      ],
+      "loc": 1633,
+      "wave": 5,
+      "readiness": 0,
+      "status": "caution",
+      "bridge": "napi-rs",
+      "platforms": [
+        "node"
+      ],
+      "risks": [
+        {
+          "risk": "string-offsets",
+          "severity": "high",
+          "count": 12,
+          "samples": [
+            "scripts/benchmark-task-loading.ts:285",
+            "scripts/benchmark-task-loading.ts:417",
+            "scripts/benchmark-task-loading.ts:430"
+          ]
+        },
+        {
+          "risk": "regex-syntax",
+          "severity": "high",
+          "count": 6,
+          "samples": [
+            "scripts/benchmark-task-loading.ts:426",
+            "scripts/cli.cjs:76",
+            "scripts/filter-trusted-cas.cjs:72"
+          ]
+        },
+        {
+          "risk": "intl",
+          "severity": "high",
+          "count": 3,
+          "samples": [
+            "scripts/benchmark-task-loading.ts:414",
+            "scripts/benchmark-task-loading.ts:418",
+            "scripts/benchmark-task-loading.ts:427"
+          ]
+        },
+        {
+          "risk": "dynamic-regex",
+          "severity": "high",
+          "count": 1,
+          "samples": [
+            "scripts/smoke-compiled-build.ts:313"
+          ]
+        },
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 140,
+          "samples": [
+            "scripts/benchmark-task-loading.ts:177",
+            "scripts/benchmark-task-loading.ts:193",
+            "scripts/benchmark-task-loading.ts:223"
+          ]
+        },
+        {
+          "risk": "shared-state",
+          "severity": "medium",
+          "count": 21,
+          "samples": [
+            "scripts/benchmark-task-loading.ts:183",
+            "scripts/build.ts:10",
+            "scripts/build.ts:11"
+          ]
+        },
+        {
+          "risk": "ordered-collections",
+          "severity": "medium",
+          "count": 20,
+          "samples": [
+            "scripts/benchmark-task-loading.ts:352",
+            "scripts/benchmark-task-loading.ts:401",
+            "scripts/benchmark-task-loading.ts:407"
+          ]
+        },
+        {
+          "risk": "callbacks",
+          "severity": "medium",
+          "count": 14,
+          "samples": [
+            "scripts/benchmark-task-loading.ts:69",
+            "scripts/benchmark-task-loading.ts:70",
+            "scripts/benchmark-task-loading.ts:71"
+          ]
+        },
+        {
+          "risk": "web-apis",
+          "severity": "medium",
+          "count": 4,
+          "samples": [
+            "scripts/prepare-bun-runtime.cjs:26",
+            "scripts/smoke-compiled-build.ts:290",
+            "scripts/smoke-compiled-build.ts:291"
+          ]
+        },
+        {
+          "risk": "dynamic-typing",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "scripts/benchmark-task-loading.ts:544"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 58,
+          "samples": [
+            "scripts/benchmark-task-loading.ts:135",
+            "scripts/benchmark-task-loading.ts:138",
+            "scripts/benchmark-task-loading.ts:171"
+          ]
+        },
+        {
+          "risk": "json",
+          "severity": "low",
+          "count": 9,
+          "samples": [
+            "scripts/benchmark-task-loading.ts:414",
+            "scripts/benchmark-task-loading.ts:417",
+            "scripts/benchmark-task-loading.ts:763"
+          ]
+        },
+        {
+          "risk": "clock-and-random",
+          "severity": "low",
+          "count": 6,
+          "samples": [
+            "scripts/benchmark-task-loading.ts:571",
+            "scripts/benchmark-task-loading.ts:579",
+            "scripts/benchmark-task-loading.ts:732"
+          ]
+        },
+        {
+          "risk": "number-semantics",
+          "severity": "low",
+          "count": 3,
+          "samples": [
+            "scripts/benchmark-task-loading.ts:671",
+            "scripts/filter-trusted-cas.cjs:33",
+            "scripts/filter-trusted-cas.cjs:34"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/core/",
+        "src/markdown/",
+        "src/mcp/",
+        "src/mcp/tools/tasks/",
+        "src/server/",
+        "src/types/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [
+        "@modelcontextprotocol/sdk",
+        "bun-plugin-tailwind"
+      ],
+      "direct_tests": 3,
+      "fan_in": 0,
+      "density": 2.1,
+      "priority": 23,
+      "exports": 8,
+      "bridgeable": 6,
+      "parse_errors": 0,
+      "notes": [
+        "2 npm dependencies not in the crate table: check them by hand.",
+        "Imports `src/core/`, `src/markdown/`, `src/mcp/`, `src/mcp/tools/tasks/`, `src/server/`, `src/types/`: port them first, or port them together.",
+        "3 test files import it directly."
+      ]
+    },
+    {
+      "id": "src/agent-instructions.ts",
+      "package": "backlog.md",
+      "files": [
+        "src/agent-instructions.ts"
+      ],
+      "loc": 232,
+      "wave": 2,
+      "readiness": 70,
+      "status": "ready",
+      "bridge": "napi-rs",
+      "platforms": [
+        "node"
+      ],
+      "risks": [
+        {
+          "risk": "string-offsets",
+          "severity": "high",
+          "count": 8,
+          "samples": [
+            "src/agent-instructions.ts:85",
+            "src/agent-instructions.ts:90",
+            "src/agent-instructions.ts:119"
+          ]
+        },
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 21,
+          "samples": [
+            "src/agent-instructions.ts:26",
+            "src/agent-instructions.ts:30",
+            "src/agent-instructions.ts:126"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 3,
+          "samples": [
+            "src/agent-instructions.ts:28",
+            "src/agent-instructions.ts:152",
+            "src/agent-instructions.ts:239"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/constants/",
+        "src/git/",
+        "src/utils/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [],
+      "direct_tests": 0,
+      "fan_in": 3,
+      "density": 4.7,
+      "priority": 55,
+      "exports": 4,
+      "bridgeable": 1,
+      "parse_errors": 0,
+      "notes": [
+        "Import cycle with src/readme.ts, src/index.ts, src/ui/components/, src/mcp/tools/workspace/, src/mcp/tools/workflow/, src/mcp/tools/tasks/, src/mcp/tools/milestones/, src/mcp/utils/, src/mcp/tools/documents/, src/mcp/tools/definition-of-done/, src/mcp/validation/, src/mcp/errors/, src/mcp/tools/decisions/, src/mcp/resources/workflow/, src/mcp/resources/init-required/, src/mcp/, src/board.ts, src/ui/, src/formatters/, src/markdown/, src/file-system/, src/completions/, src/commands/, src/utils/, src/constants/, src/core/: port them together.",
+        "Imports `src/constants/`, `src/git/`, `src/utils/`: port them first, or port them together."
+      ]
+    },
+    {
+      "id": "src/board.ts",
+      "package": "backlog.md",
+      "files": [
+        "src/board.ts"
+      ],
+      "loc": 265,
+      "wave": 2,
+      "readiness": 76,
+      "status": "ready",
+      "bridge": "napi-rs",
+      "platforms": [
+        "node"
+      ],
+      "risks": [
+        {
+          "risk": "regex-syntax",
+          "severity": "high",
+          "count": 3,
+          "samples": [
+            "src/board.ts:216",
+            "src/board.ts:244",
+            "src/board.ts:249"
+          ]
+        },
+        {
+          "risk": "ordered-collections",
+          "severity": "medium",
+          "count": 10,
+          "samples": [
+            "src/board.ts:17",
+            "src/board.ts:19",
+            "src/board.ts:35"
+          ]
+        },
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 3,
+          "samples": [
+            "src/board.ts:318",
+            "src/board.ts:329",
+            "src/board.ts:335"
+          ]
+        },
+        {
+          "risk": "number-semantics",
+          "severity": "low",
+          "count": 7,
+          "samples": [
+            "src/board.ts:107",
+            "src/board.ts:108",
+            "src/board.ts:132"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 1,
+          "samples": [
+            "src/board.ts:328"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/types/",
+        "src/utils/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [],
+      "direct_tests": 2,
+      "fan_in": 3,
+      "density": 4.9,
+      "priority": 73,
+      "exports": 5,
+      "bridgeable": 4,
+      "parse_errors": 0,
+      "notes": [
+        "Import cycle with src/readme.ts, src/index.ts, src/ui/components/, src/mcp/tools/workspace/, src/mcp/tools/workflow/, src/mcp/tools/tasks/, src/mcp/tools/milestones/, src/mcp/utils/, src/mcp/tools/documents/, src/mcp/tools/definition-of-done/, src/mcp/validation/, src/mcp/errors/, src/mcp/tools/decisions/, src/mcp/resources/workflow/, src/mcp/resources/init-required/, src/mcp/, src/ui/, src/formatters/, src/markdown/, src/file-system/, src/completions/, src/commands/, src/utils/, src/constants/, src/agent-instructions.ts, src/core/: port them together.",
+        "Imports `src/types/`, `src/utils/`: port them first, or port them together.",
+        "2 test files import it directly."
+      ]
+    },
+    {
+      "id": "src/cli.ts",
+      "package": "backlog.md",
+      "files": [
+        "src/cli.ts"
+      ],
+      "loc": 5879,
+      "wave": 5,
+      "readiness": 0,
+      "status": "caution",
+      "bridge": "napi-rs",
+      "platforms": [
+        "node",
+        "browser"
+      ],
+      "risks": [
+        {
+          "risk": "string-offsets",
+          "severity": "high",
+          "count": 8,
+          "samples": [
+            "src/cli.ts:476",
+            "src/cli.ts:970",
+            "src/cli.ts:989"
+          ]
+        },
+        {
+          "risk": "regex-syntax",
+          "severity": "high",
+          "count": 6,
+          "samples": [
+            "src/cli.ts:924",
+            "src/cli.ts:4773",
+            "src/cli.ts:4778"
+          ]
+        },
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 375,
+          "samples": [
+            "src/cli.ts:268",
+            "src/cli.ts:270",
+            "src/cli.ts:277"
+          ]
+        },
+        {
+          "risk": "shared-state",
+          "severity": "medium",
+          "count": 10,
+          "samples": [
+            "src/cli.ts:923",
+            "src/cli.ts:925",
+            "src/cli.ts:978"
+          ]
+        },
+        {
+          "risk": "callbacks",
+          "severity": "medium",
+          "count": 9,
+          "samples": [
+            "src/cli.ts:576",
+            "src/cli.ts:742",
+            "src/cli.ts:2670"
+          ]
+        },
+        {
+          "risk": "ordered-collections",
+          "severity": "medium",
+          "count": 7,
+          "samples": [
+            "src/cli.ts:1682",
+            "src/cli.ts:2805",
+            "src/cli.ts:2948"
+          ]
+        },
+        {
+          "risk": "reflection",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "src/cli.ts:2494"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 62,
+          "samples": [
+            "src/cli.ts:269",
+            "src/cli.ts:280",
+            "src/cli.ts:581"
+          ]
+        },
+        {
+          "risk": "number-semantics",
+          "severity": "low",
+          "count": 11,
+          "samples": [
+            "src/cli.ts:1248",
+            "src/cli.ts:2590",
+            "src/cli.ts:4775"
+          ]
+        },
+        {
+          "risk": "json",
+          "severity": "low",
+          "count": 1,
+          "samples": [
+            "src/cli.ts:266"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/commands/",
+        "src/constants/",
+        "src/core/",
+        "src/file-system/",
+        "src/formatters/",
+        "src/index.ts",
+        "src/mcp/",
+        "src/mcp/tools/milestones/",
+        "src/server/",
+        "src/types/",
+        "src/ui/",
+        "src/ui/components/",
+        "src/utils/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [
+        "@clack/prompts",
+        "commander",
+        "neo-neo-bblessed"
+      ],
+      "direct_tests": 0,
+      "fan_in": 0,
+      "density": 0.9,
+      "priority": 14,
+      "exports": 0,
+      "bridgeable": 0,
+      "parse_errors": 0,
+      "notes": [
+        "2 npm dependencies not in the crate table: check them by hand.",
+        "Imports `src/commands/`, `src/constants/`, `src/core/`, `src/file-system/`, `src/formatters/`, `src/index.ts`, `src/mcp/`, `src/mcp/tools/milestones/`, `src/server/`, `src/types/`, `src/ui/`, `src/ui/components/`, `src/utils/`: port them first, or port them together."
+      ]
+    },
+    {
+      "id": "src/commands/",
+      "package": "backlog.md",
+      "files": [
+        "src/commands/advanced-config-wizard.ts",
+        "src/commands/completion.ts",
+        "src/commands/configure-advanced-settings.ts",
+        "src/commands/help-schema.ts",
+        "src/commands/instructions.ts",
+        "src/commands/mcp.ts",
+        "src/commands/overview.ts",
+        "src/commands/task-wizard.ts",
+        "src/commands/watch-json.ts",
+        "src/commands/workspace.ts"
+      ],
+      "loc": 2575,
+      "wave": 2,
+      "readiness": 0,
+      "status": "caution",
+      "bridge": "napi-rs",
+      "platforms": [
+        "node"
+      ],
+      "risks": [
+        {
+          "risk": "string-offsets",
+          "severity": "high",
+          "count": 8,
+          "samples": [
+            "src/commands/help-schema.ts:104",
+            "src/commands/help-schema.ts:168",
+            "src/commands/help-schema.ts:172"
+          ]
+        },
+        {
+          "risk": "regex-syntax",
+          "severity": "high",
+          "count": 8,
+          "samples": [
+            "src/commands/help-schema.ts:86",
+            "src/commands/help-schema.ts:132",
+            "src/commands/help-schema.ts:135"
+          ]
+        },
+        {
+          "risk": "dynamic-regex",
+          "severity": "high",
+          "count": 1,
+          "samples": [
+            "src/commands/help-schema.ts:114"
+          ]
+        },
+        {
+          "risk": "intl",
+          "severity": "high",
+          "count": 1,
+          "samples": [
+            "src/commands/task-wizard.ts:630"
+          ]
+        },
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 92,
+          "samples": [
+            "src/commands/advanced-config-wizard.ts:70",
+            "src/commands/advanced-config-wizard.ts:75",
+            "src/commands/advanced-config-wizard.ts:88"
+          ]
+        },
+        {
+          "risk": "callbacks",
+          "severity": "medium",
+          "count": 12,
+          "samples": [
+            "src/commands/advanced-config-wizard.ts:24",
+            "src/commands/advanced-config-wizard.ts:27",
+            "src/commands/advanced-config-wizard.ts:32"
+          ]
+        },
+        {
+          "risk": "shared-state",
+          "severity": "medium",
+          "count": 10,
+          "samples": [
+            "src/commands/advanced-config-wizard.ts:219",
+            "src/commands/completion.ts:82",
+            "src/commands/completion.ts:83"
+          ]
+        },
+        {
+          "risk": "ordered-collections",
+          "severity": "medium",
+          "count": 3,
+          "samples": [
+            "src/commands/watch-json.ts:48",
+            "src/commands/watch-json.ts:126",
+            "src/commands/workspace.ts:60"
+          ]
+        },
+        {
+          "risk": "dynamic-typing",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "src/commands/mcp.ts:94"
+          ]
+        },
+        {
+          "risk": "class-inheritance",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "src/commands/task-wizard.ts:60"
+          ]
+        },
+        {
+          "risk": "reflection",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "src/commands/task-wizard.ts:82"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 36,
+          "samples": [
+            "src/commands/completion.ts:70",
+            "src/commands/completion.ts:124",
+            "src/commands/completion.ts:413"
+          ]
+        },
+        {
+          "risk": "clock-and-random",
+          "severity": "low",
+          "count": 6,
+          "samples": [
+            "src/commands/overview.ts:12",
+            "src/commands/overview.ts:19",
+            "src/commands/overview.ts:26"
+          ]
+        },
+        {
+          "risk": "number-semantics",
+          "severity": "low",
+          "count": 5,
+          "samples": [
+            "src/commands/completion.ts:493",
+            "src/commands/overview.ts:7",
+            "src/commands/overview.ts:8"
+          ]
+        },
+        {
+          "risk": "json",
+          "severity": "low",
+          "count": 1,
+          "samples": [
+            "src/commands/help-schema.ts:295"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/completions/",
+        "src/constants/",
+        "src/core/",
+        "src/file-system/",
+        "src/formatters/",
+        "src/mcp/",
+        "src/types/",
+        "src/ui/",
+        "src/utils/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [
+        "@clack/core",
+        "@clack/prompts",
+        "picocolors"
+      ],
+      "direct_tests": 5,
+      "fan_in": 3,
+      "density": 1.0,
+      "priority": 21,
+      "exports": 31,
+      "bridgeable": 17,
+      "parse_errors": 0,
+      "notes": [
+        "2 npm dependencies not in the crate table: check them by hand.",
+        "1 import uses aliases or virtual modules and was not followed.",
+        "Import cycle with src/readme.ts, src/index.ts, src/ui/components/, src/mcp/tools/workspace/, src/mcp/tools/workflow/, src/mcp/tools/tasks/, src/mcp/tools/milestones/, src/mcp/utils/, src/mcp/tools/documents/, src/mcp/tools/definition-of-done/, src/mcp/validation/, src/mcp/errors/, src/mcp/tools/decisions/, src/mcp/resources/workflow/, src/mcp/resources/init-required/, src/mcp/, src/board.ts, src/ui/, src/formatters/, src/markdown/, src/file-system/, src/completions/, src/utils/, src/constants/, src/agent-instructions.ts, src/core/: port them together.",
+        "Imports `src/completions/`, `src/constants/`, `src/core/`, `src/file-system/`, `src/formatters/`, `src/mcp/`, `src/types/`, `src/ui/`, `src/utils/`: port them first, or port them together.",
+        "5 test files import it directly."
+      ]
+    },
+    {
+      "id": "src/completions/",
+      "package": "backlog.md",
+      "files": [
+        "src/completions/command-structure.ts",
+        "src/completions/data-providers.ts",
+        "src/completions/helper.ts"
+      ],
+      "loc": 379,
+      "wave": 2,
+      "readiness": 65,
+      "status": "ready",
+      "bridge": "napi-rs",
+      "platforms": [],
+      "risks": [
+        {
+          "risk": "string-offsets",
+          "severity": "high",
+          "count": 3,
+          "samples": [
+            "src/completions/helper.ts:36",
+            "src/completions/helper.ts:42",
+            "src/completions/helper.ts:49"
+          ]
+        },
+        {
+          "risk": "regex-syntax",
+          "severity": "high",
+          "count": 1,
+          "samples": [
+            "src/completions/helper.ts:39"
+          ]
+        },
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 59,
+          "samples": [
+            "src/completions/data-providers.ts:13",
+            "src/completions/data-providers.ts:15",
+            "src/completions/data-providers.ts:16"
+          ]
+        },
+        {
+          "risk": "ordered-collections",
+          "severity": "medium",
+          "count": 9,
+          "samples": [
+            "src/completions/command-structure.ts:28",
+            "src/completions/data-providers.ts:32",
+            "src/completions/data-providers.ts:42"
+          ]
+        },
+        {
+          "risk": "callbacks",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "src/completions/data-providers.ts:8"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 1,
+          "samples": [
+            "src/completions/data-providers.ts:14"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/core/",
+        "src/types/",
+        "src/utils/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [],
+      "direct_tests": 2,
+      "fan_in": 1,
+      "density": 2.9,
+      "priority": 61,
+      "exports": 19,
+      "bridgeable": 17,
+      "parse_errors": 0,
+      "notes": [
+        "Import cycle with src/readme.ts, src/index.ts, src/ui/components/, src/mcp/tools/workspace/, src/mcp/tools/workflow/, src/mcp/tools/tasks/, src/mcp/tools/milestones/, src/mcp/utils/, src/mcp/tools/documents/, src/mcp/tools/definition-of-done/, src/mcp/validation/, src/mcp/errors/, src/mcp/tools/decisions/, src/mcp/resources/workflow/, src/mcp/resources/init-required/, src/mcp/, src/board.ts, src/ui/, src/formatters/, src/markdown/, src/file-system/, src/commands/, src/utils/, src/constants/, src/agent-instructions.ts, src/core/: port them together.",
+        "Imports `src/core/`, `src/types/`, `src/utils/`: port them first, or port them together.",
+        "2 test files import it directly."
+      ]
+    },
+    {
+      "id": "src/constants/",
+      "package": "backlog.md",
+      "files": [
+        "src/constants/index.ts"
+      ],
+      "loc": 41,
+      "wave": 2,
+      "readiness": 94,
+      "status": "ready",
+      "bridge": "napi-rs",
+      "platforms": [],
+      "risks": [],
+      "internal_deps": [
+        "src/guidelines/",
+        "src/utils/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [],
+      "direct_tests": 5,
+      "fan_in": 13,
+      "density": 0.0,
+      "priority": 67,
+      "exports": 0,
+      "bridgeable": 0,
+      "parse_errors": 0,
+      "notes": [
+        "Import cycle with src/readme.ts, src/index.ts, src/ui/components/, src/mcp/tools/workspace/, src/mcp/tools/workflow/, src/mcp/tools/tasks/, src/mcp/tools/milestones/, src/mcp/utils/, src/mcp/tools/documents/, src/mcp/tools/definition-of-done/, src/mcp/validation/, src/mcp/errors/, src/mcp/tools/decisions/, src/mcp/resources/workflow/, src/mcp/resources/init-required/, src/mcp/, src/board.ts, src/ui/, src/formatters/, src/markdown/, src/file-system/, src/completions/, src/commands/, src/utils/, src/agent-instructions.ts, src/core/: port them together.",
+        "Imports `src/guidelines/`, `src/utils/`: port them first, or port them together.",
+        "5 test files import it directly."
+      ]
+    },
+    {
+      "id": "src/core/",
+      "package": "backlog.md",
+      "files": [
+        "src/core/archived-task-move.ts",
+        "src/core/backlog.ts",
+        "src/core/config-migration.ts",
+        "src/core/content-store.ts",
+        "src/core/cross-branch-tasks.ts",
+        "src/core/duplicate-task-repair.ts",
+        "src/core/init.ts",
+        "src/core/milestones.ts",
+        "src/core/prefix-migration.ts",
+        "src/core/reorder.ts",
+        "src/core/search-service.ts",
+        "src/core/statistics.ts",
+        "src/core/task-detail.ts",
+        "src/core/task-identity-index.ts",
+        "src/core/task-loader.ts",
+        "src/core/workspace-records.ts",
+        "src/core/workspace.ts"
+      ],
+      "loc": 9749,
+      "wave": 2,
+      "readiness": 0,
+      "status": "caution",
+      "bridge": "napi-rs",
+      "platforms": [
+        "node",
+        "browser"
+      ],
+      "risks": [
+        {
+          "risk": "string-offsets",
+          "severity": "high",
+          "count": 69,
+          "samples": [
+            "src/core/backlog.ts:1437",
+            "src/core/backlog.ts:1901",
+            "src/core/backlog.ts:1948"
+          ]
+        },
+        {
+          "risk": "intl",
+          "severity": "high",
+          "count": 23,
+          "samples": [
+            "src/core/archived-task-move.ts:75",
+            "src/core/backlog.ts:1050",
+            "src/core/backlog.ts:1051"
+          ]
+        },
+        {
+          "risk": "regex-syntax",
+          "severity": "high",
+          "count": 18,
+          "samples": [
+            "src/core/backlog.ts:1927",
+            "src/core/backlog.ts:1967",
+            "src/core/backlog.ts:2856"
+          ]
+        },
+        {
+          "risk": "date-parsing",
+          "severity": "high",
+          "count": 16,
+          "samples": [
+            "src/core/backlog.ts:770",
+            "src/core/backlog.ts:783",
+            "src/core/backlog.ts:4185"
+          ]
+        },
+        {
+          "risk": "dynamic-regex",
+          "severity": "high",
+          "count": 1,
+          "samples": [
+            "src/core/duplicate-task-repair.ts:289"
+          ]
+        },
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 1015,
+          "samples": [
+            "src/core/archived-task-move.ts:41",
+            "src/core/archived-task-move.ts:43",
+            "src/core/archived-task-move.ts:48"
+          ]
+        },
+        {
+          "risk": "ordered-collections",
+          "severity": "medium",
+          "count": 124,
+          "samples": [
+            "src/core/archived-task-move.ts:104",
+            "src/core/backlog.ts:452",
+            "src/core/backlog.ts:458"
+          ]
+        },
+        {
+          "risk": "callbacks",
+          "severity": "medium",
+          "count": 67,
+          "samples": [
+            "src/core/archived-task-move.ts:108",
+            "src/core/archived-task-move.ts:109",
+            "src/core/archived-task-move.ts:110"
+          ]
+        },
+        {
+          "risk": "class-inheritance",
+          "severity": "medium",
+          "count": 13,
+          "samples": [
+            "src/core/backlog.ts:443",
+            "src/core/backlog.ts:445",
+            "src/core/backlog.ts:485"
+          ]
+        },
+        {
+          "risk": "shared-state",
+          "severity": "medium",
+          "count": 9,
+          "samples": [
+            "src/core/backlog.ts:1817",
+            "src/core/backlog.ts:3486",
+            "src/core/content-store.ts:168"
+          ]
+        },
+        {
+          "risk": "dynamic-typing",
+          "severity": "medium",
+          "count": 4,
+          "samples": [
+            "src/core/backlog.ts:1343",
+            "src/core/backlog.ts:5109",
+            "src/core/backlog.ts:5343"
+          ]
+        },
+        {
+          "risk": "generators",
+          "severity": "medium",
+          "count": 3,
+          "samples": [
+            "src/core/search-service.ts:119",
+            "src/core/search-service.ts:121",
+            "src/core/search-service.ts:125"
+          ]
+        },
+        {
+          "risk": "reflection",
+          "severity": "medium",
+          "count": 2,
+          "samples": [
+            "src/core/backlog.ts:1045",
+            "src/core/backlog.ts:1047"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 332,
+          "samples": [
+            "src/core/archived-task-move.ts:42",
+            "src/core/archived-task-move.ts:45",
+            "src/core/archived-task-move.ts:47"
+          ]
+        },
+        {
+          "risk": "json",
+          "severity": "low",
+          "count": 20,
+          "samples": [
+            "src/core/backlog.ts:358",
+            "src/core/backlog.ts:359",
+            "src/core/backlog.ts:1032"
+          ]
+        },
+        {
+          "risk": "number-semantics",
+          "severity": "low",
+          "count": 10,
+          "samples": [
+            "src/core/archived-task-move.ts:160",
+            "src/core/milestones.ts:69",
+            "src/core/milestones.ts:76"
+          ]
+        },
+        {
+          "risk": "clock-and-random",
+          "severity": "low",
+          "count": 7,
+          "samples": [
+            "src/core/backlog.ts:1107",
+            "src/core/backlog.ts:1134",
+            "src/core/backlog.ts:4184"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/agent-instructions.ts",
+        "src/constants/",
+        "src/file-system/",
+        "src/git/",
+        "src/markdown/",
+        "src/types/",
+        "src/utils/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [
+        "fuse.js"
+      ],
+      "direct_tests": 144,
+      "fan_in": 22,
+      "density": 2.5,
+      "priority": 23,
+      "exports": 69,
+      "bridgeable": 28,
+      "parse_errors": 0,
+      "notes": [
+        "Import cycle with src/readme.ts, src/index.ts, src/ui/components/, src/mcp/tools/workspace/, src/mcp/tools/workflow/, src/mcp/tools/tasks/, src/mcp/tools/milestones/, src/mcp/utils/, src/mcp/tools/documents/, src/mcp/tools/definition-of-done/, src/mcp/validation/, src/mcp/errors/, src/mcp/tools/decisions/, src/mcp/resources/workflow/, src/mcp/resources/init-required/, src/mcp/, src/board.ts, src/ui/, src/formatters/, src/markdown/, src/file-system/, src/completions/, src/commands/, src/utils/, src/constants/, src/agent-instructions.ts: port them together.",
+        "Imports `src/agent-instructions.ts`, `src/constants/`, `src/file-system/`, `src/git/`, `src/markdown/`, `src/types/`, `src/utils/`: port them first, or port them together.",
+        "144 test files import it directly."
+      ]
+    },
+    {
+      "id": "src/file-system/",
+      "package": "backlog.md",
+      "files": [
+        "src/file-system/config-serialization.ts",
+        "src/file-system/operations.ts",
+        "src/file-system/watch-project-records.ts",
+        "src/file-system/workspace-location.ts",
+        "src/file-system/workspace.ts"
+      ],
+      "loc": 2679,
+      "wave": 2,
+      "readiness": 0,
+      "status": "caution",
+      "bridge": "napi-rs",
+      "platforms": [
+        "node",
+        "browser"
+      ],
+      "risks": [
+        {
+          "risk": "regex-syntax",
+          "severity": "high",
+          "count": 14,
+          "samples": [
+            "src/file-system/operations.ts:130",
+            "src/file-system/operations.ts:2139",
+            "src/file-system/operations.ts:2146"
+          ]
+        },
+        {
+          "risk": "string-offsets",
+          "severity": "high",
+          "count": 12,
+          "samples": [
+            "src/file-system/config-serialization.ts:26",
+            "src/file-system/config-serialization.ts:28",
+            "src/file-system/config-serialization.ts:29"
+          ]
+        },
+        {
+          "risk": "intl",
+          "severity": "high",
+          "count": 6,
+          "samples": [
+            "src/file-system/operations.ts:937",
+            "src/file-system/operations.ts:952",
+            "src/file-system/operations.ts:1946"
+          ]
+        },
+        {
+          "risk": "dynamic-regex",
+          "severity": "high",
+          "count": 1,
+          "samples": [
+            "src/file-system/operations.ts:142"
+          ]
+        },
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 329,
+          "samples": [
+            "src/file-system/operations.ts:366",
+            "src/file-system/operations.ts:367",
+            "src/file-system/operations.ts:369"
+          ]
+        },
+        {
+          "risk": "callbacks",
+          "severity": "medium",
+          "count": 24,
+          "samples": [
+            "src/file-system/operations.ts:460",
+            "src/file-system/operations.ts:828",
+            "src/file-system/operations.ts:862"
+          ]
+        },
+        {
+          "risk": "ordered-collections",
+          "severity": "medium",
+          "count": 20,
+          "samples": [
+            "src/file-system/config-serialization.ts:85",
+            "src/file-system/config-serialization.ts:124",
+            "src/file-system/operations.ts:455"
+          ]
+        },
+        {
+          "risk": "dynamic-typing",
+          "severity": "medium",
+          "count": 6,
+          "samples": [
+            "src/file-system/operations.ts:257",
+            "src/file-system/operations.ts:264",
+            "src/file-system/operations.ts:2066"
+          ]
+        },
+        {
+          "risk": "shared-state",
+          "severity": "medium",
+          "count": 6,
+          "samples": [
+            "src/file-system/operations.ts:799",
+            "src/file-system/operations.ts:829",
+            "src/file-system/operations.ts:863"
+          ]
+        },
+        {
+          "risk": "class-inheritance",
+          "severity": "medium",
+          "count": 4,
+          "samples": [
+            "src/file-system/operations.ts:406",
+            "src/file-system/operations.ts:413",
+            "src/file-system/operations.ts:424"
+          ]
+        },
+        {
+          "risk": "web-apis",
+          "severity": "medium",
+          "count": 3,
+          "samples": [
+            "src/file-system/operations.ts:574",
+            "src/file-system/operations.ts:1803",
+            "src/file-system/operations.ts:1845"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 144,
+          "samples": [
+            "src/file-system/config-serialization.ts:68",
+            "src/file-system/config-serialization.ts:70",
+            "src/file-system/config-serialization.ts:72"
+          ]
+        },
+        {
+          "risk": "number-semantics",
+          "severity": "low",
+          "count": 9,
+          "samples": [
+            "src/file-system/operations.ts:2140",
+            "src/file-system/operations.ts:2148",
+            "src/file-system/operations.ts:2206"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/constants/",
+        "src/markdown/",
+        "src/types/",
+        "src/utils/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [
+        "proper-lockfile",
+        "yaml"
+      ],
+      "direct_tests": 36,
+      "fan_in": 12,
+      "density": 1.5,
+      "priority": 22,
+      "exports": 19,
+      "bridgeable": 9,
+      "parse_errors": 0,
+      "notes": [
+        "1 npm dependency not in the crate table: check it by hand.",
+        "Import cycle with src/readme.ts, src/index.ts, src/ui/components/, src/mcp/tools/workspace/, src/mcp/tools/workflow/, src/mcp/tools/tasks/, src/mcp/tools/milestones/, src/mcp/utils/, src/mcp/tools/documents/, src/mcp/tools/definition-of-done/, src/mcp/validation/, src/mcp/errors/, src/mcp/tools/decisions/, src/mcp/resources/workflow/, src/mcp/resources/init-required/, src/mcp/, src/board.ts, src/ui/, src/formatters/, src/markdown/, src/completions/, src/commands/, src/utils/, src/constants/, src/agent-instructions.ts, src/core/: port them together.",
+        "Imports `src/constants/`, `src/markdown/`, `src/types/`, `src/utils/`: port them first, or port them together.",
+        "36 test files import it directly."
+      ]
+    },
+    {
+      "id": "src/formatters/",
+      "package": "backlog.md",
+      "files": [
+        "src/formatters/decision-plain-text.ts",
+        "src/formatters/dependency-graph-text.ts",
+        "src/formatters/json-output.ts",
+        "src/formatters/task-plain-text.ts"
+      ],
+      "loc": 624,
+      "wave": 2,
+      "readiness": 58,
+      "status": "ready",
+      "bridge": "napi-rs",
+      "platforms": [
+        "node",
+        "browser"
+      ],
+      "risks": [
+        {
+          "risk": "string-offsets",
+          "severity": "high",
+          "count": 3,
+          "samples": [
+            "src/formatters/json-output.ts:186",
+            "src/formatters/json-output.ts:213",
+            "src/formatters/task-plain-text.ts:23"
+          ]
+        },
+        {
+          "risk": "regex-syntax",
+          "severity": "high",
+          "count": 3,
+          "samples": [
+            "src/formatters/json-output.ts:136",
+            "src/formatters/json-output.ts:138",
+            "src/formatters/json-output.ts:145"
+          ]
+        },
+        {
+          "risk": "date-parsing",
+          "severity": "high",
+          "count": 1,
+          "samples": [
+            "src/formatters/json-output.ts:144"
+          ]
+        },
+        {
+          "risk": "callbacks",
+          "severity": "medium",
+          "count": 2,
+          "samples": [
+            "src/formatters/dependency-graph-text.ts:61",
+            "src/formatters/dependency-graph-text.ts:76"
+          ]
+        },
+        {
+          "risk": "json",
+          "severity": "low",
+          "count": 1,
+          "samples": [
+            "src/formatters/json-output.ts:339"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/core/",
+        "src/markdown/",
+        "src/types/",
+        "src/ui/",
+        "src/utils/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [],
+      "direct_tests": 3,
+      "fan_in": 8,
+      "density": 1.1,
+      "priority": 50,
+      "exports": 19,
+      "bridgeable": 15,
+      "parse_errors": 0,
+      "notes": [
+        "Import cycle with src/readme.ts, src/index.ts, src/ui/components/, src/mcp/tools/workspace/, src/mcp/tools/workflow/, src/mcp/tools/tasks/, src/mcp/tools/milestones/, src/mcp/utils/, src/mcp/tools/documents/, src/mcp/tools/definition-of-done/, src/mcp/validation/, src/mcp/errors/, src/mcp/tools/decisions/, src/mcp/resources/workflow/, src/mcp/resources/init-required/, src/mcp/, src/board.ts, src/ui/, src/markdown/, src/file-system/, src/completions/, src/commands/, src/utils/, src/constants/, src/agent-instructions.ts, src/core/: port them together.",
+        "Imports `src/core/`, `src/markdown/`, `src/types/`, `src/ui/`, `src/utils/`: port them first, or port them together.",
+        "3 test files import it directly."
+      ]
+    },
+    {
+      "id": "src/git/",
+      "package": "backlog.md",
+      "files": [
+        "src/git/operations.ts"
+      ],
+      "loc": 1168,
+      "wave": 1,
+      "readiness": 0,
+      "status": "caution",
+      "bridge": "napi-rs",
+      "platforms": [
+        "node"
+      ],
+      "risks": [
+        {
+          "risk": "string-offsets",
+          "severity": "high",
+          "count": 10,
+          "samples": [
+            "src/git/operations.ts:50",
+            "src/git/operations.ts:52",
+            "src/git/operations.ts:563"
+          ]
+        },
+        {
+          "risk": "regex-syntax",
+          "severity": "high",
+          "count": 4,
+          "samples": [
+            "src/git/operations.ts:397",
+            "src/git/operations.ts:991",
+            "src/git/operations.ts:1064"
+          ]
+        },
+        {
+          "risk": "intl",
+          "severity": "high",
+          "count": 2,
+          "samples": [
+            "src/git/operations.ts:844",
+            "src/git/operations.ts:857"
+          ]
+        },
+        {
+          "risk": "date-parsing",
+          "severity": "high",
+          "count": 2,
+          "samples": [
+            "src/git/operations.ts:787",
+            "src/git/operations.ts:1067"
+          ]
+        },
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 233,
+          "samples": [
+            "src/git/operations.ts:78",
+            "src/git/operations.ts:83",
+            "src/git/operations.ts:89"
+          ]
+        },
+        {
+          "risk": "ordered-collections",
+          "severity": "medium",
+          "count": 14,
+          "samples": [
+            "src/git/operations.ts:64",
+            "src/git/operations.ts:65",
+            "src/git/operations.ts:66"
+          ]
+        },
+        {
+          "risk": "shared-state",
+          "severity": "medium",
+          "count": 4,
+          "samples": [
+            "src/git/operations.ts:508",
+            "src/git/operations.ts:602",
+            "src/git/operations.ts:630"
+          ]
+        },
+        {
+          "risk": "callbacks",
+          "severity": "medium",
+          "count": 3,
+          "samples": [
+            "src/git/operations.ts:12",
+            "src/git/operations.ts:499",
+            "src/git/operations.ts:669"
+          ]
+        },
+        {
+          "risk": "dynamic-typing",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "src/git/operations.ts:164"
+          ]
+        },
+        {
+          "risk": "web-apis",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "src/git/operations.ts:1167"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 45,
+          "samples": [
+            "src/git/operations.ts:82",
+            "src/git/operations.ts:106",
+            "src/git/operations.ts:190"
+          ]
+        },
+        {
+          "risk": "clock-and-random",
+          "severity": "low",
+          "count": 2,
+          "samples": [
+            "src/git/operations.ts:779",
+            "src/git/operations.ts:814"
+          ]
+        },
+        {
+          "risk": "number-semantics",
+          "severity": "low",
+          "count": 1,
+          "samples": [
+            "src/git/operations.ts:425"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/types/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [
+        "bun"
+      ],
+      "direct_tests": 8,
+      "fan_in": 3,
+      "density": 2.7,
+      "priority": 24,
+      "exports": 3,
+      "bridgeable": 1,
+      "parse_errors": 0,
+      "notes": [
+        "1 npm dependency not in the crate table: check it by hand.",
+        "Imports `src/types/`: port it first, or port them together.",
+        "8 test files import it directly."
+      ]
+    },
+    {
+      "id": "src/guidelines/",
+      "package": "backlog.md",
+      "files": [
+        "src/guidelines/index.ts"
+      ],
+      "loc": 12,
+      "wave": 0,
+      "readiness": 100,
+      "status": "ready",
+      "bridge": "napi-rs",
+      "platforms": [],
+      "risks": [],
+      "internal_deps": [],
+      "workspace_deps": [],
+      "external_deps": [],
+      "direct_tests": 3,
+      "fan_in": 1,
+      "density": 0.0,
+      "priority": 67,
+      "exports": 0,
+      "bridgeable": 0,
+      "parse_errors": 0,
+      "notes": [
+        "4 imports use aliases or virtual modules and were not followed.",
+        "Leaf: imports no other unit.",
+        "3 test files import it directly."
+      ]
+    },
+    {
+      "id": "src/guidelines/cli-instructions/",
+      "package": "backlog.md",
+      "files": [
+        "src/guidelines/cli-instructions/index.ts"
+      ],
+      "loc": 10,
+      "wave": 0,
+      "readiness": 100,
+      "status": "ready",
+      "bridge": "napi-rs",
+      "platforms": [],
+      "risks": [],
+      "internal_deps": [],
+      "workspace_deps": [],
+      "external_deps": [],
+      "direct_tests": 0,
+      "fan_in": 1,
+      "density": 0.0,
+      "priority": 59,
+      "exports": 0,
+      "bridgeable": 0,
+      "parse_errors": 0,
+      "notes": [
+        "5 imports use aliases or virtual modules and were not followed.",
+        "Leaf: imports no other unit."
+      ]
+    },
+    {
+      "id": "src/guidelines/mcp/",
+      "package": "backlog.md",
+      "files": [
+        "src/guidelines/mcp/index.ts"
+      ],
+      "loc": 12,
+      "wave": 0,
+      "readiness": 100,
+      "status": "ready",
+      "bridge": "napi-rs",
+      "platforms": [],
+      "risks": [],
+      "internal_deps": [],
+      "workspace_deps": [],
+      "external_deps": [],
+      "direct_tests": 2,
+      "fan_in": 2,
+      "density": 0.0,
+      "priority": 67,
+      "exports": 0,
+      "bridgeable": 0,
+      "parse_errors": 0,
+      "notes": [
+        "6 imports use aliases or virtual modules and were not followed.",
+        "Leaf: imports no other unit.",
+        "2 test files import it directly."
+      ]
+    },
+    {
+      "id": "src/index.ts",
+      "package": "backlog.md",
+      "files": [
+        "src/index.ts"
+      ],
+      "loc": 22,
+      "wave": 2,
+      "readiness": 100,
+      "status": "ready",
+      "bridge": "napi-rs",
+      "platforms": [],
+      "risks": [],
+      "internal_deps": [
+        "src/agent-instructions.ts",
+        "src/board.ts",
+        "src/constants/",
+        "src/core/",
+        "src/file-system/",
+        "src/git/",
+        "src/markdown/",
+        "src/readme.ts",
+        "src/types/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [],
+      "direct_tests": 53,
+      "fan_in": 2,
+      "density": 0.0,
+      "priority": 68,
+      "exports": 0,
+      "bridgeable": 0,
+      "parse_errors": 0,
+      "notes": [
+        "Import cycle with src/readme.ts, src/ui/components/, src/mcp/tools/workspace/, src/mcp/tools/workflow/, src/mcp/tools/tasks/, src/mcp/tools/milestones/, src/mcp/utils/, src/mcp/tools/documents/, src/mcp/tools/definition-of-done/, src/mcp/validation/, src/mcp/errors/, src/mcp/tools/decisions/, src/mcp/resources/workflow/, src/mcp/resources/init-required/, src/mcp/, src/board.ts, src/ui/, src/formatters/, src/markdown/, src/file-system/, src/completions/, src/commands/, src/utils/, src/constants/, src/agent-instructions.ts, src/core/: port them together.",
+        "Imports `src/agent-instructions.ts`, `src/board.ts`, `src/constants/`, `src/core/`, `src/file-system/`, `src/git/`, `src/markdown/`, `src/readme.ts`, `src/types/`: port them first, or port them together.",
+        "53 test files import it directly."
+      ]
+    },
+    {
+      "id": "src/markdown/",
+      "package": "backlog.md",
+      "files": [
+        "src/markdown/document-file.ts",
+        "src/markdown/frontmatter.ts",
+        "src/markdown/parser.ts",
+        "src/markdown/section-titles.ts",
+        "src/markdown/serializer.ts",
+        "src/markdown/structured-sections.ts",
+        "src/markdown/task-questions.ts"
+      ],
+      "loc": 2470,
+      "wave": 2,
+      "readiness": 0,
+      "status": "caution",
+      "bridge": "napi-rs",
+      "platforms": [
+        "node",
+        "browser"
+      ],
+      "risks": [
+        {
+          "risk": "string-offsets",
+          "severity": "high",
+          "count": 99,
+          "samples": [
+            "src/markdown/document-file.ts:31",
+            "src/markdown/document-file.ts:50",
+            "src/markdown/document-file.ts:60"
+          ]
+        },
+        {
+          "risk": "regex-syntax",
+          "severity": "high",
+          "count": 42,
+          "samples": [
+            "src/markdown/document-file.ts:53",
+            "src/markdown/frontmatter.ts:8",
+            "src/markdown/frontmatter.ts:52"
+          ]
+        },
+        {
+          "risk": "dynamic-regex",
+          "severity": "high",
+          "count": 13,
+          "samples": [
+            "src/markdown/frontmatter.ts:320",
+            "src/markdown/frontmatter.ts:327",
+            "src/markdown/frontmatter.ts:334"
+          ]
+        },
+        {
+          "risk": "ordered-collections",
+          "severity": "medium",
+          "count": 17,
+          "samples": [
+            "src/markdown/frontmatter.ts:35",
+            "src/markdown/frontmatter.ts:80",
+            "src/markdown/frontmatter.ts:84"
+          ]
+        },
+        {
+          "risk": "dynamic-typing",
+          "severity": "medium",
+          "count": 4,
+          "samples": [
+            "src/markdown/frontmatter.ts:99",
+            "src/markdown/parser.ts:145",
+            "src/markdown/parser.ts:147"
+          ]
+        },
+        {
+          "risk": "generators",
+          "severity": "medium",
+          "count": 4,
+          "samples": [
+            "src/markdown/structured-sections.ts:662",
+            "src/markdown/structured-sections.ts:669",
+            "src/markdown/structured-sections.ts:672"
+          ]
+        },
+        {
+          "risk": "class-inheritance",
+          "severity": "medium",
+          "count": 3,
+          "samples": [
+            "src/markdown/frontmatter.ts:69",
+            "src/markdown/parser.ts:64",
+            "src/markdown/structured-sections.ts:1616"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 37,
+          "samples": [
+            "src/markdown/document-file.ts:84",
+            "src/markdown/document-file.ts:90",
+            "src/markdown/frontmatter.ts:11"
+          ]
+        },
+        {
+          "risk": "number-semantics",
+          "severity": "low",
+          "count": 2,
+          "samples": [
+            "src/markdown/structured-sections.ts:1026",
+            "src/markdown/structured-sections.ts:1261"
+          ]
+        },
+        {
+          "risk": "json",
+          "severity": "low",
+          "count": 1,
+          "samples": [
+            "src/markdown/document-file.ts:43"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/types/",
+        "src/utils/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [
+        "gray-matter",
+        "mdast-util-from-markdown",
+        "mdast-util-to-string",
+        "yaml"
+      ],
+      "direct_tests": 63,
+      "fan_in": 9,
+      "density": 6.8,
+      "priority": 26,
+      "exports": 45,
+      "bridgeable": 28,
+      "parse_errors": 0,
+      "notes": [
+        "3 npm dependencies not in the crate table: check them by hand.",
+        "Import cycle with src/readme.ts, src/index.ts, src/ui/components/, src/mcp/tools/workspace/, src/mcp/tools/workflow/, src/mcp/tools/tasks/, src/mcp/tools/milestones/, src/mcp/utils/, src/mcp/tools/documents/, src/mcp/tools/definition-of-done/, src/mcp/validation/, src/mcp/errors/, src/mcp/tools/decisions/, src/mcp/resources/workflow/, src/mcp/resources/init-required/, src/mcp/, src/board.ts, src/ui/, src/formatters/, src/file-system/, src/completions/, src/commands/, src/utils/, src/constants/, src/agent-instructions.ts, src/core/: port them together.",
+        "Imports `src/types/`, `src/utils/`: port them first, or port them together.",
+        "63 test files import it directly."
+      ]
+    },
+    {
+      "id": "src/mcp/",
+      "package": "backlog.md",
+      "files": [
+        "src/mcp/server.ts",
+        "src/mcp/types.ts",
+        "src/mcp/workflow-guides.ts"
+      ],
+      "loc": 591,
+      "wave": 2,
+      "readiness": 47,
+      "status": "caution",
+      "bridge": "napi-rs",
+      "platforms": [
+        "node"
+      ],
+      "risks": [
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 62,
+          "samples": [
+            "src/mcp/server.ts:152",
+            "src/mcp/server.ts:159",
+            "src/mcp/server.ts:164"
+          ]
+        },
+        {
+          "risk": "ordered-collections",
+          "severity": "medium",
+          "count": 6,
+          "samples": [
+            "src/mcp/server.ts:85",
+            "src/mcp/server.ts:98",
+            "src/mcp/server.ts:99"
+          ]
+        },
+        {
+          "risk": "callbacks",
+          "severity": "medium",
+          "count": 3,
+          "samples": [
+            "src/mcp/types.ts:20",
+            "src/mcp/types.ts:28",
+            "src/mcp/types.ts:39"
+          ]
+        },
+        {
+          "risk": "dynamic-typing",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "src/mcp/server.ts:211"
+          ]
+        },
+        {
+          "risk": "class-inheritance",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "src/mcp/server.ts:71"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 11,
+          "samples": [
+            "src/mcp/server.ts:161",
+            "src/mcp/server.ts:173",
+            "src/mcp/server.ts:196"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/core/",
+        "src/file-system/",
+        "src/guidelines/cli-instructions/",
+        "src/guidelines/mcp/",
+        "src/mcp/resources/init-required/",
+        "src/mcp/resources/workflow/",
+        "src/mcp/tools/decisions/",
+        "src/mcp/tools/definition-of-done/",
+        "src/mcp/tools/documents/",
+        "src/mcp/tools/milestones/",
+        "src/mcp/tools/tasks/",
+        "src/mcp/tools/workflow/",
+        "src/mcp/tools/workspace/",
+        "src/types/",
+        "src/utils/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [
+        "@modelcontextprotocol/sdk"
+      ],
+      "direct_tests": 31,
+      "fan_in": 16,
+      "density": 0.3,
+      "priority": 49,
+      "exports": 5,
+      "bridgeable": 1,
+      "parse_errors": 0,
+      "notes": [
+        "1 npm dependency not in the crate table: check it by hand.",
+        "Import cycle with src/readme.ts, src/index.ts, src/ui/components/, src/mcp/tools/workspace/, src/mcp/tools/workflow/, src/mcp/tools/tasks/, src/mcp/tools/milestones/, src/mcp/utils/, src/mcp/tools/documents/, src/mcp/tools/definition-of-done/, src/mcp/validation/, src/mcp/errors/, src/mcp/tools/decisions/, src/mcp/resources/workflow/, src/mcp/resources/init-required/, src/board.ts, src/ui/, src/formatters/, src/markdown/, src/file-system/, src/completions/, src/commands/, src/utils/, src/constants/, src/agent-instructions.ts, src/core/: port them together.",
+        "Imports `src/core/`, `src/file-system/`, `src/guidelines/cli-instructions/`, `src/guidelines/mcp/`, `src/mcp/resources/init-required/`, `src/mcp/resources/workflow/`, `src/mcp/tools/decisions/`, `src/mcp/tools/definition-of-done/`, `src/mcp/tools/documents/`, `src/mcp/tools/milestones/`, `src/mcp/tools/tasks/`, `src/mcp/tools/workflow/`, `src/mcp/tools/workspace/`, `src/types/`, `src/utils/`: port them first, or port them together.",
+        "31 test files import it directly."
+      ]
+    },
+    {
+      "id": "src/mcp/errors/",
+      "package": "backlog.md",
+      "files": [
+        "src/mcp/errors/mcp-errors.ts"
+      ],
+      "loc": 109,
+      "wave": 2,
+      "readiness": 73,
+      "status": "ready",
+      "bridge": "napi-rs",
+      "platforms": [
+        "node"
+      ],
+      "risks": [
+        {
+          "risk": "class-inheritance",
+          "severity": "medium",
+          "count": 5,
+          "samples": [
+            "src/mcp/errors/mcp-errors.ts:9",
+            "src/mcp/errors/mcp-errors.ts:45",
+            "src/mcp/errors/mcp-errors.ts:54"
+          ]
+        },
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 2,
+          "samples": [
+            "src/mcp/errors/mcp-errors.ts:28",
+            "src/mcp/errors/mcp-errors.ts:30"
+          ]
+        },
+        {
+          "risk": "shared-state",
+          "severity": "medium",
+          "count": 2,
+          "samples": [
+            "src/mcp/errors/mcp-errors.ts:82",
+            "src/mcp/errors/mcp-errors.ts:113"
+          ]
+        },
+        {
+          "risk": "callbacks",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "src/mcp/errors/mcp-errors.ts:28"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 4,
+          "samples": [
+            "src/mcp/errors/mcp-errors.ts:29",
+            "src/mcp/errors/mcp-errors.ts:33",
+            "src/mcp/errors/mcp-errors.ts:36"
+          ]
+        },
+        {
+          "risk": "json",
+          "severity": "low",
+          "count": 1,
+          "samples": [
+            "src/mcp/errors/mcp-errors.ts:150"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/core/",
+        "src/mcp/",
+        "src/utils/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [],
+      "direct_tests": 0,
+      "fan_in": 8,
+      "density": 0.0,
+      "priority": 54,
+      "exports": 9,
+      "bridgeable": 1,
+      "parse_errors": 0,
+      "notes": [
+        "Import cycle with src/readme.ts, src/index.ts, src/ui/components/, src/mcp/tools/workspace/, src/mcp/tools/workflow/, src/mcp/tools/tasks/, src/mcp/tools/milestones/, src/mcp/utils/, src/mcp/tools/documents/, src/mcp/tools/definition-of-done/, src/mcp/validation/, src/mcp/tools/decisions/, src/mcp/resources/workflow/, src/mcp/resources/init-required/, src/mcp/, src/board.ts, src/ui/, src/formatters/, src/markdown/, src/file-system/, src/completions/, src/commands/, src/utils/, src/constants/, src/agent-instructions.ts, src/core/: port them together.",
+        "Imports `src/core/`, `src/mcp/`, `src/utils/`: port them first, or port them together."
+      ]
+    },
+    {
+      "id": "src/mcp/resources/init-required/",
+      "package": "backlog.md",
+      "files": [
+        "src/mcp/resources/init-required/index.ts"
+      ],
+      "loc": 29,
+      "wave": 2,
+      "readiness": 100,
+      "status": "caution",
+      "bridge": "napi-rs",
+      "platforms": [],
+      "risks": [
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "src/mcp/resources/init-required/index.ts:11"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/guidelines/mcp/",
+        "src/mcp/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [],
+      "direct_tests": 0,
+      "fan_in": 1,
+      "density": 0.0,
+      "priority": 61,
+      "exports": 1,
+      "bridgeable": 0,
+      "parse_errors": 0,
+      "notes": [
+        "Every export is JS-shaped (functions, plugin objects, iterators): porting the logic means adding a data-only function, an API change.",
+        "Import cycle with src/readme.ts, src/index.ts, src/ui/components/, src/mcp/tools/workspace/, src/mcp/tools/workflow/, src/mcp/tools/tasks/, src/mcp/tools/milestones/, src/mcp/utils/, src/mcp/tools/documents/, src/mcp/tools/definition-of-done/, src/mcp/validation/, src/mcp/errors/, src/mcp/tools/decisions/, src/mcp/resources/workflow/, src/mcp/, src/board.ts, src/ui/, src/formatters/, src/markdown/, src/file-system/, src/completions/, src/commands/, src/utils/, src/constants/, src/agent-instructions.ts, src/core/: port them together.",
+        "Imports `src/guidelines/mcp/`, `src/mcp/`: port them first, or port them together."
+      ]
+    },
+    {
+      "id": "src/mcp/resources/workflow/",
+      "package": "backlog.md",
+      "files": [
+        "src/mcp/resources/workflow/index.ts"
+      ],
+      "loc": 23,
+      "wave": 2,
+      "readiness": 100,
+      "status": "caution",
+      "bridge": "napi-rs",
+      "platforms": [],
+      "risks": [
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "src/mcp/resources/workflow/index.ts:12"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/mcp/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [],
+      "direct_tests": 2,
+      "fan_in": 1,
+      "density": 4.3,
+      "priority": 76,
+      "exports": 1,
+      "bridgeable": 0,
+      "parse_errors": 0,
+      "notes": [
+        "Every export is JS-shaped (functions, plugin objects, iterators): porting the logic means adding a data-only function, an API change.",
+        "Import cycle with src/readme.ts, src/index.ts, src/ui/components/, src/mcp/tools/workspace/, src/mcp/tools/workflow/, src/mcp/tools/tasks/, src/mcp/tools/milestones/, src/mcp/utils/, src/mcp/tools/documents/, src/mcp/tools/definition-of-done/, src/mcp/validation/, src/mcp/errors/, src/mcp/tools/decisions/, src/mcp/resources/init-required/, src/mcp/, src/board.ts, src/ui/, src/formatters/, src/markdown/, src/file-system/, src/completions/, src/commands/, src/utils/, src/constants/, src/agent-instructions.ts, src/core/: port them together.",
+        "Imports `src/mcp/`: port it first, or port them together.",
+        "2 test files import it directly."
+      ]
+    },
+    {
+      "id": "src/mcp/tools/decisions/",
+      "package": "backlog.md",
+      "files": [
+        "src/mcp/tools/decisions/index.ts"
+      ],
+      "loc": 115,
+      "wave": 2,
+      "readiness": 90,
+      "status": "caution",
+      "bridge": "napi-rs",
+      "platforms": [],
+      "risks": [
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 11,
+          "samples": [
+            "src/mcp/tools/decisions/index.ts:48",
+            "src/mcp/tools/decisions/index.ts:53",
+            "src/mcp/tools/decisions/index.ts:54"
+          ]
+        },
+        {
+          "risk": "callbacks",
+          "severity": "medium",
+          "count": 2,
+          "samples": [
+            "src/mcp/tools/decisions/index.ts:26",
+            "src/mcp/tools/decisions/index.ts:36"
+          ]
+        },
+        {
+          "risk": "ordered-collections",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "src/mcp/tools/decisions/index.ts:104"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 5,
+          "samples": [
+            "src/mcp/tools/decisions/index.ts:69",
+            "src/mcp/tools/decisions/index.ts:105",
+            "src/mcp/tools/decisions/index.ts:106"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/core/",
+        "src/formatters/",
+        "src/mcp/errors/",
+        "src/mcp/",
+        "src/mcp/validation/",
+        "src/types/",
+        "src/utils/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [],
+      "direct_tests": 1,
+      "fan_in": 2,
+      "density": 0.0,
+      "priority": 70,
+      "exports": 1,
+      "bridgeable": 0,
+      "parse_errors": 0,
+      "notes": [
+        "Every export is JS-shaped (functions, plugin objects, iterators): porting the logic means adding a data-only function, an API change.",
+        "Import cycle with src/readme.ts, src/index.ts, src/ui/components/, src/mcp/tools/workspace/, src/mcp/tools/workflow/, src/mcp/tools/tasks/, src/mcp/tools/milestones/, src/mcp/utils/, src/mcp/tools/documents/, src/mcp/tools/definition-of-done/, src/mcp/validation/, src/mcp/errors/, src/mcp/resources/workflow/, src/mcp/resources/init-required/, src/mcp/, src/board.ts, src/ui/, src/formatters/, src/markdown/, src/file-system/, src/completions/, src/commands/, src/utils/, src/constants/, src/agent-instructions.ts, src/core/: port them together.",
+        "Imports `src/core/`, `src/formatters/`, `src/mcp/errors/`, `src/mcp/`, `src/mcp/validation/`, `src/types/`, `src/utils/`: port them first, or port them together.",
+        "1 test file imports it directly."
+      ]
+    },
+    {
+      "id": "src/mcp/tools/definition-of-done/",
+      "package": "backlog.md",
+      "files": [
+        "src/mcp/tools/definition-of-done/handlers.ts",
+        "src/mcp/tools/definition-of-done/index.ts",
+        "src/mcp/tools/definition-of-done/schemas.ts"
+      ],
+      "loc": 113,
+      "wave": 2,
+      "readiness": 98,
+      "status": "caution",
+      "bridge": "napi-rs",
+      "platforms": [],
+      "risks": [
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 9,
+          "samples": [
+            "src/mcp/tools/definition-of-done/handlers.ts:26",
+            "src/mcp/tools/definition-of-done/handlers.ts:27",
+            "src/mcp/tools/definition-of-done/handlers.ts:34"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 1,
+          "samples": [
+            "src/mcp/tools/definition-of-done/handlers.ts:29"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/mcp/errors/",
+        "src/mcp/",
+        "src/mcp/validation/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [],
+      "direct_tests": 2,
+      "fan_in": 1,
+      "density": 0.0,
+      "priority": 74,
+      "exports": 2,
+      "bridgeable": 0,
+      "parse_errors": 0,
+      "notes": [
+        "Every export is JS-shaped (functions, plugin objects, iterators): porting the logic means adding a data-only function, an API change.",
+        "Import cycle with src/readme.ts, src/index.ts, src/ui/components/, src/mcp/tools/workspace/, src/mcp/tools/workflow/, src/mcp/tools/tasks/, src/mcp/tools/milestones/, src/mcp/utils/, src/mcp/tools/documents/, src/mcp/validation/, src/mcp/errors/, src/mcp/tools/decisions/, src/mcp/resources/workflow/, src/mcp/resources/init-required/, src/mcp/, src/board.ts, src/ui/, src/formatters/, src/markdown/, src/file-system/, src/completions/, src/commands/, src/utils/, src/constants/, src/agent-instructions.ts, src/core/: port them together.",
+        "Imports `src/mcp/errors/`, `src/mcp/`, `src/mcp/validation/`: port them first, or port them together.",
+        "2 test files import it directly."
+      ]
+    },
+    {
+      "id": "src/mcp/tools/documents/",
+      "package": "backlog.md",
+      "files": [
+        "src/mcp/tools/documents/handlers.ts",
+        "src/mcp/tools/documents/index.ts",
+        "src/mcp/tools/documents/schemas.ts"
+      ],
+      "loc": 460,
+      "wave": 2,
+      "readiness": 78,
+      "status": "caution",
+      "bridge": "napi-rs",
+      "platforms": [
+        "browser"
+      ],
+      "risks": [
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 36,
+          "samples": [
+            "src/mcp/tools/documents/handlers.ts:75",
+            "src/mcp/tools/documents/handlers.ts:77",
+            "src/mcp/tools/documents/handlers.ts:113"
+          ]
+        },
+        {
+          "risk": "callbacks",
+          "severity": "medium",
+          "count": 2,
+          "samples": [
+            "src/mcp/tools/documents/handlers.ts:125",
+            "src/mcp/tools/documents/index.ts:27"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 8,
+          "samples": [
+            "src/mcp/tools/documents/handlers.ts:115",
+            "src/mcp/tools/documents/handlers.ts:126",
+            "src/mcp/tools/documents/handlers.ts:129"
+          ]
+        },
+        {
+          "risk": "number-semantics",
+          "severity": "low",
+          "count": 1,
+          "samples": [
+            "src/mcp/tools/documents/handlers.ts:72"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/core/",
+        "src/mcp/errors/",
+        "src/mcp/",
+        "src/mcp/utils/",
+        "src/mcp/validation/",
+        "src/types/",
+        "src/utils/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [],
+      "direct_tests": 7,
+      "fan_in": 2,
+      "density": 0.4,
+      "priority": 65,
+      "exports": 3,
+      "bridgeable": 0,
+      "parse_errors": 0,
+      "notes": [
+        "Every export is JS-shaped (functions, plugin objects, iterators): porting the logic means adding a data-only function, an API change.",
+        "Import cycle with src/readme.ts, src/index.ts, src/ui/components/, src/mcp/tools/workspace/, src/mcp/tools/workflow/, src/mcp/tools/tasks/, src/mcp/tools/milestones/, src/mcp/utils/, src/mcp/tools/definition-of-done/, src/mcp/validation/, src/mcp/errors/, src/mcp/tools/decisions/, src/mcp/resources/workflow/, src/mcp/resources/init-required/, src/mcp/, src/board.ts, src/ui/, src/formatters/, src/markdown/, src/file-system/, src/completions/, src/commands/, src/utils/, src/constants/, src/agent-instructions.ts, src/core/: port them together.",
+        "Imports `src/core/`, `src/mcp/errors/`, `src/mcp/`, `src/mcp/utils/`, `src/mcp/validation/`, `src/types/`, `src/utils/`: port them first, or port them together.",
+        "7 test files import it directly."
+      ]
+    },
+    {
+      "id": "src/mcp/tools/milestones/",
+      "package": "backlog.md",
+      "files": [
+        "src/mcp/tools/milestones/handlers.ts",
+        "src/mcp/tools/milestones/index.ts",
+        "src/mcp/tools/milestones/schemas.ts"
+      ],
+      "loc": 828,
+      "wave": 2,
+      "readiness": 37,
+      "status": "caution",
+      "bridge": "napi-rs",
+      "platforms": [
+        "node"
+      ],
+      "risks": [
+        {
+          "risk": "intl",
+          "severity": "high",
+          "count": 5,
+          "samples": [
+            "src/mcp/tools/milestones/handlers.ts:234",
+            "src/mcp/tools/milestones/handlers.ts:320",
+            "src/mcp/tools/milestones/handlers.ts:324"
+          ]
+        },
+        {
+          "risk": "regex-syntax",
+          "severity": "high",
+          "count": 3,
+          "samples": [
+            "src/mcp/tools/milestones/handlers.ts:140",
+            "src/mcp/tools/milestones/handlers.ts:156"
+          ]
+        },
+        {
+          "risk": "string-offsets",
+          "severity": "high",
+          "count": 1,
+          "samples": [
+            "src/mcp/tools/milestones/handlers.ts:66"
+          ]
+        },
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 53,
+          "samples": [
+            "src/mcp/tools/milestones/handlers.ts:221",
+            "src/mcp/tools/milestones/handlers.ts:222",
+            "src/mcp/tools/milestones/handlers.ts:225"
+          ]
+        },
+        {
+          "risk": "ordered-collections",
+          "severity": "medium",
+          "count": 13,
+          "samples": [
+            "src/mcp/tools/milestones/handlers.ts:40",
+            "src/mcp/tools/milestones/handlers.ts:41",
+            "src/mcp/tools/milestones/handlers.ts:144"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 30,
+          "samples": [
+            "src/mcp/tools/milestones/handlers.ts:228",
+            "src/mcp/tools/milestones/handlers.ts:260",
+            "src/mcp/tools/milestones/handlers.ts:264"
+          ]
+        },
+        {
+          "risk": "number-semantics",
+          "severity": "low",
+          "count": 2,
+          "samples": [
+            "src/mcp/tools/milestones/handlers.ts:142",
+            "src/mcp/tools/milestones/handlers.ts:160"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/core/",
+        "src/mcp/errors/",
+        "src/mcp/",
+        "src/mcp/utils/",
+        "src/mcp/validation/",
+        "src/types/",
+        "src/utils/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [],
+      "direct_tests": 3,
+      "fan_in": 3,
+      "density": 1.6,
+      "priority": 41,
+      "exports": 2,
+      "bridgeable": 0,
+      "parse_errors": 0,
+      "notes": [
+        "Every export is JS-shaped (functions, plugin objects, iterators): porting the logic means adding a data-only function, an API change.",
+        "Import cycle with src/readme.ts, src/index.ts, src/ui/components/, src/mcp/tools/workspace/, src/mcp/tools/workflow/, src/mcp/tools/tasks/, src/mcp/utils/, src/mcp/tools/documents/, src/mcp/tools/definition-of-done/, src/mcp/validation/, src/mcp/errors/, src/mcp/tools/decisions/, src/mcp/resources/workflow/, src/mcp/resources/init-required/, src/mcp/, src/board.ts, src/ui/, src/formatters/, src/markdown/, src/file-system/, src/completions/, src/commands/, src/utils/, src/constants/, src/agent-instructions.ts, src/core/: port them together.",
+        "Imports `src/core/`, `src/mcp/errors/`, `src/mcp/`, `src/mcp/utils/`, `src/mcp/validation/`, `src/types/`, `src/utils/`: port them first, or port them together.",
+        "3 test files import it directly."
+      ]
+    },
+    {
+      "id": "src/mcp/tools/tasks/",
+      "package": "backlog.md",
+      "files": [
+        "src/mcp/tools/tasks/handlers.ts",
+        "src/mcp/tools/tasks/index.ts",
+        "src/mcp/tools/tasks/schemas.ts"
+      ],
+      "loc": 740,
+      "wave": 2,
+      "readiness": 60,
+      "status": "caution",
+      "bridge": "napi-rs",
+      "platforms": [],
+      "risks": [
+        {
+          "risk": "string-offsets",
+          "severity": "high",
+          "count": 4,
+          "samples": [
+            "src/mcp/tools/tasks/handlers.ts:211",
+            "src/mcp/tools/tasks/handlers.ts:289",
+            "src/mcp/tools/tasks/handlers.ts:352"
+          ]
+        },
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 77,
+          "samples": [
+            "src/mcp/tools/tasks/handlers.ts:82",
+            "src/mcp/tools/tasks/handlers.ts:83",
+            "src/mcp/tools/tasks/handlers.ts:90"
+          ]
+        },
+        {
+          "risk": "ordered-collections",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "src/mcp/tools/tasks/handlers.ts:255"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 25,
+          "samples": [
+            "src/mcp/tools/tasks/handlers.ts:117",
+            "src/mcp/tools/tasks/handlers.ts:123",
+            "src/mcp/tools/tasks/handlers.ts:126"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/core/",
+        "src/file-system/",
+        "src/formatters/",
+        "src/mcp/errors/",
+        "src/mcp/",
+        "src/mcp/utils/",
+        "src/mcp/validation/",
+        "src/types/",
+        "src/ui/",
+        "src/utils/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [],
+      "direct_tests": 21,
+      "fan_in": 2,
+      "density": 1.2,
+      "priority": 52,
+      "exports": 2,
+      "bridgeable": 0,
+      "parse_errors": 0,
+      "notes": [
+        "Every export is JS-shaped (functions, plugin objects, iterators): porting the logic means adding a data-only function, an API change.",
+        "Import cycle with src/readme.ts, src/index.ts, src/ui/components/, src/mcp/tools/workspace/, src/mcp/tools/workflow/, src/mcp/tools/milestones/, src/mcp/utils/, src/mcp/tools/documents/, src/mcp/tools/definition-of-done/, src/mcp/validation/, src/mcp/errors/, src/mcp/tools/decisions/, src/mcp/resources/workflow/, src/mcp/resources/init-required/, src/mcp/, src/board.ts, src/ui/, src/formatters/, src/markdown/, src/file-system/, src/completions/, src/commands/, src/utils/, src/constants/, src/agent-instructions.ts, src/core/: port them together.",
+        "Imports `src/core/`, `src/file-system/`, `src/formatters/`, `src/mcp/errors/`, `src/mcp/`, `src/mcp/utils/`, `src/mcp/validation/`, `src/types/`, `src/ui/`, `src/utils/`: port them first, or port them together.",
+        "21 test files import it directly."
+      ]
+    },
+    {
+      "id": "src/mcp/tools/workflow/",
+      "package": "backlog.md",
+      "files": [
+        "src/mcp/tools/workflow/index.ts"
+      ],
+      "loc": 70,
+      "wave": 2,
+      "readiness": 100,
+      "status": "caution",
+      "bridge": "napi-rs",
+      "platforms": [],
+      "risks": [
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "src/mcp/tools/workflow/index.ts:52"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 1,
+          "samples": [
+            "src/mcp/tools/workflow/index.ts:32"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/mcp/",
+        "src/mcp/validation/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [],
+      "direct_tests": 2,
+      "fan_in": 1,
+      "density": 0.0,
+      "priority": 74,
+      "exports": 1,
+      "bridgeable": 0,
+      "parse_errors": 0,
+      "notes": [
+        "Every export is JS-shaped (functions, plugin objects, iterators): porting the logic means adding a data-only function, an API change.",
+        "Import cycle with src/readme.ts, src/index.ts, src/ui/components/, src/mcp/tools/workspace/, src/mcp/tools/tasks/, src/mcp/tools/milestones/, src/mcp/utils/, src/mcp/tools/documents/, src/mcp/tools/definition-of-done/, src/mcp/validation/, src/mcp/errors/, src/mcp/tools/decisions/, src/mcp/resources/workflow/, src/mcp/resources/init-required/, src/mcp/, src/board.ts, src/ui/, src/formatters/, src/markdown/, src/file-system/, src/completions/, src/commands/, src/utils/, src/constants/, src/agent-instructions.ts, src/core/: port them together.",
+        "Imports `src/mcp/`, `src/mcp/validation/`: port them first, or port them together.",
+        "2 test files import it directly."
+      ]
+    },
+    {
+      "id": "src/mcp/tools/workspace/",
+      "package": "backlog.md",
+      "files": [
+        "src/mcp/tools/workspace/index.ts",
+        "src/mcp/tools/workspace/records.ts"
+      ],
+      "loc": 149,
+      "wave": 2,
+      "readiness": 86,
+      "status": "caution",
+      "bridge": "napi-rs",
+      "platforms": [],
+      "risks": [
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 14,
+          "samples": [
+            "src/mcp/tools/workspace/index.ts:27",
+            "src/mcp/tools/workspace/index.ts:34",
+            "src/mcp/tools/workspace/index.ts:46"
+          ]
+        },
+        {
+          "risk": "callbacks",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "src/mcp/tools/workspace/index.ts:54"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 5,
+          "samples": [
+            "src/mcp/tools/workspace/index.ts:56",
+            "src/mcp/tools/workspace/index.ts:60",
+            "src/mcp/tools/workspace/records.ts:35"
+          ]
+        },
+        {
+          "risk": "json",
+          "severity": "low",
+          "count": 2,
+          "samples": [
+            "src/mcp/tools/workspace/index.ts:48",
+            "src/mcp/tools/workspace/index.ts:84"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/core/",
+        "src/file-system/",
+        "src/formatters/",
+        "src/mcp/errors/",
+        "src/mcp/",
+        "src/mcp/tools/decisions/",
+        "src/mcp/tools/documents/",
+        "src/mcp/validation/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [],
+      "direct_tests": 0,
+      "fan_in": 1,
+      "density": 0.0,
+      "priority": 60,
+      "exports": 2,
+      "bridgeable": 0,
+      "parse_errors": 0,
+      "notes": [
+        "Every export is JS-shaped (functions, plugin objects, iterators): porting the logic means adding a data-only function, an API change.",
+        "Import cycle with src/readme.ts, src/index.ts, src/ui/components/, src/mcp/tools/workflow/, src/mcp/tools/tasks/, src/mcp/tools/milestones/, src/mcp/utils/, src/mcp/tools/documents/, src/mcp/tools/definition-of-done/, src/mcp/validation/, src/mcp/errors/, src/mcp/tools/decisions/, src/mcp/resources/workflow/, src/mcp/resources/init-required/, src/mcp/, src/board.ts, src/ui/, src/formatters/, src/markdown/, src/file-system/, src/completions/, src/commands/, src/utils/, src/constants/, src/agent-instructions.ts, src/core/: port them together.",
+        "Imports `src/core/`, `src/file-system/`, `src/formatters/`, `src/mcp/errors/`, `src/mcp/`, `src/mcp/tools/decisions/`, `src/mcp/tools/documents/`, `src/mcp/validation/`: port them first, or port them together."
+      ]
+    },
+    {
+      "id": "src/mcp/utils/",
+      "package": "backlog.md",
+      "files": [
+        "src/mcp/utils/document-response.ts",
+        "src/mcp/utils/milestone-resolution.ts",
+        "src/mcp/utils/schema-generators.ts",
+        "src/mcp/utils/task-response.ts"
+      ],
+      "loc": 742,
+      "wave": 2,
+      "readiness": 61,
+      "status": "ready",
+      "bridge": "napi-rs",
+      "platforms": [
+        "browser"
+      ],
+      "risks": [
+        {
+          "risk": "regex-syntax",
+          "severity": "high",
+          "count": 6,
+          "samples": [
+            "src/mcp/utils/milestone-resolution.ts:25",
+            "src/mcp/utils/milestone-resolution.ts:32",
+            "src/mcp/utils/milestone-resolution.ts:56"
+          ]
+        },
+        {
+          "risk": "ordered-collections",
+          "severity": "medium",
+          "count": 2,
+          "samples": [
+            "src/mcp/utils/milestone-resolution.ts:82",
+            "src/mcp/utils/milestone-resolution.ts:116"
+          ]
+        },
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 2,
+          "samples": [
+            "src/mcp/utils/document-response.ts:35",
+            "src/mcp/utils/task-response.ts:6"
+          ]
+        },
+        {
+          "risk": "number-semantics",
+          "severity": "low",
+          "count": 4,
+          "samples": [
+            "src/mcp/utils/milestone-resolution.ts:26",
+            "src/mcp/utils/milestone-resolution.ts:34",
+            "src/mcp/utils/milestone-resolution.ts:57"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/constants/",
+        "src/core/",
+        "src/formatters/",
+        "src/mcp/",
+        "src/mcp/validation/",
+        "src/types/",
+        "src/utils/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [],
+      "direct_tests": 0,
+      "fan_in": 3,
+      "density": 0.5,
+      "priority": 44,
+      "exports": 14,
+      "bridgeable": 11,
+      "parse_errors": 0,
+      "notes": [
+        "Import cycle with src/readme.ts, src/index.ts, src/ui/components/, src/mcp/tools/workspace/, src/mcp/tools/workflow/, src/mcp/tools/tasks/, src/mcp/tools/milestones/, src/mcp/tools/documents/, src/mcp/tools/definition-of-done/, src/mcp/validation/, src/mcp/errors/, src/mcp/tools/decisions/, src/mcp/resources/workflow/, src/mcp/resources/init-required/, src/mcp/, src/board.ts, src/ui/, src/formatters/, src/markdown/, src/file-system/, src/completions/, src/commands/, src/utils/, src/constants/, src/agent-instructions.ts, src/core/: port them together.",
+        "Imports `src/constants/`, `src/core/`, `src/formatters/`, `src/mcp/`, `src/mcp/validation/`, `src/types/`, `src/utils/`: port them first, or port them together."
+      ]
+    },
+    {
+      "id": "src/mcp/validation/",
+      "package": "backlog.md",
+      "files": [
+        "src/mcp/validation/tool-wrapper.ts",
+        "src/mcp/validation/validators.ts"
+      ],
+      "loc": 309,
+      "wave": 2,
+      "readiness": 64,
+      "status": "ready",
+      "bridge": "napi-rs",
+      "platforms": [
+        "node"
+      ],
+      "risks": [
+        {
+          "risk": "regex-syntax",
+          "severity": "high",
+          "count": 1,
+          "samples": [
+            "src/mcp/validation/validators.ts:137"
+          ]
+        },
+        {
+          "risk": "callbacks",
+          "severity": "medium",
+          "count": 6,
+          "samples": [
+            "src/mcp/validation/tool-wrapper.ts:17",
+            "src/mcp/validation/tool-wrapper.ts:27",
+            "src/mcp/validation/tool-wrapper.ts:72"
+          ]
+        },
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 5,
+          "samples": [
+            "src/mcp/validation/tool-wrapper.ts:32",
+            "src/mcp/validation/tool-wrapper.ts:40",
+            "src/mcp/validation/tool-wrapper.ts:50"
+          ]
+        },
+        {
+          "risk": "ordered-collections",
+          "severity": "medium",
+          "count": 3,
+          "samples": [
+            "src/mcp/validation/tool-wrapper.ts:134",
+            "src/mcp/validation/tool-wrapper.ts:140",
+            "src/mcp/validation/validators.ts:57"
+          ]
+        },
+        {
+          "risk": "dynamic-typing",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "src/mcp/validation/validators.ts:50"
+          ]
+        },
+        {
+          "risk": "shared-state",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "src/mcp/validation/tool-wrapper.ts:55"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 3,
+          "samples": [
+            "src/mcp/validation/tool-wrapper.ts:38",
+            "src/mcp/validation/tool-wrapper.ts:43",
+            "src/mcp/validation/tool-wrapper.ts:93"
+          ]
+        },
+        {
+          "risk": "number-semantics",
+          "severity": "low",
+          "count": 1,
+          "samples": [
+            "src/mcp/validation/validators.ts:167"
+          ]
+        },
+        {
+          "risk": "clock-and-random",
+          "severity": "low",
+          "count": 1,
+          "samples": [
+            "src/mcp/validation/tool-wrapper.ts:35"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/mcp/errors/",
+        "src/mcp/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [],
+      "direct_tests": 5,
+      "fan_in": 8,
+      "density": 2.3,
+      "priority": 62,
+      "exports": 9,
+      "bridgeable": 4,
+      "parse_errors": 0,
+      "notes": [
+        "Import cycle with src/readme.ts, src/index.ts, src/ui/components/, src/mcp/tools/workspace/, src/mcp/tools/workflow/, src/mcp/tools/tasks/, src/mcp/tools/milestones/, src/mcp/utils/, src/mcp/tools/documents/, src/mcp/tools/definition-of-done/, src/mcp/errors/, src/mcp/tools/decisions/, src/mcp/resources/workflow/, src/mcp/resources/init-required/, src/mcp/, src/board.ts, src/ui/, src/formatters/, src/markdown/, src/file-system/, src/completions/, src/commands/, src/utils/, src/constants/, src/agent-instructions.ts, src/core/: port them together.",
+        "Imports `src/mcp/errors/`, `src/mcp/`: port them first, or port them together.",
+        "5 test files import it directly."
+      ]
+    },
+    {
+      "id": "src/readme.ts",
+      "package": "backlog.md",
+      "files": [
+        "src/readme.ts"
+      ],
+      "loc": 35,
+      "wave": 2,
+      "readiness": 88,
+      "status": "caution",
+      "bridge": "napi-rs",
+      "platforms": [
+        "node"
+      ],
+      "risks": [
+        {
+          "risk": "string-offsets",
+          "severity": "high",
+          "count": 7,
+          "samples": [
+            "src/readme.ts:27",
+            "src/readme.ts:28",
+            "src/readme.ts:29"
+          ]
+        },
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 3,
+          "samples": [
+            "src/readme.ts:9",
+            "src/readme.ts:13",
+            "src/readme.ts:44"
+          ]
+        },
+        {
+          "risk": "shared-state",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "src/readme.ts:10"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 1,
+          "samples": [
+            "src/readme.ts:12"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/board.ts",
+        "src/types/",
+        "src/utils/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [],
+      "direct_tests": 1,
+      "fan_in": 1,
+      "density": 20.0,
+      "priority": 63,
+      "exports": 1,
+      "bridgeable": 0,
+      "parse_errors": 0,
+      "notes": [
+        "Every export is JS-shaped (functions, plugin objects, iterators): porting the logic means adding a data-only function, an API change.",
+        "Import cycle with src/index.ts, src/ui/components/, src/mcp/tools/workspace/, src/mcp/tools/workflow/, src/mcp/tools/tasks/, src/mcp/tools/milestones/, src/mcp/utils/, src/mcp/tools/documents/, src/mcp/tools/definition-of-done/, src/mcp/validation/, src/mcp/errors/, src/mcp/tools/decisions/, src/mcp/resources/workflow/, src/mcp/resources/init-required/, src/mcp/, src/board.ts, src/ui/, src/formatters/, src/markdown/, src/file-system/, src/completions/, src/commands/, src/utils/, src/constants/, src/agent-instructions.ts, src/core/: port them together.",
+        "Imports `src/board.ts`, `src/types/`, `src/utils/`: port them first, or port them together.",
+        "1 test file imports it directly."
+      ]
+    },
+    {
+      "id": "src/server/",
+      "package": "backlog.md",
+      "files": [
+        "src/server/browser-export-assets.ts",
+        "src/server/browser-export.ts",
+        "src/server/index.ts",
+        "src/server/project.ts",
+        "src/server/record-events.ts",
+        "src/server/record-responses.ts",
+        "src/server/record-routes.ts"
+      ],
+      "loc": 2674,
+      "wave": 4,
+      "readiness": 0,
+      "status": "blocked",
+      "bridge": "napi-rs",
+      "platforms": [
+        "node",
+        "browser"
+      ],
+      "risks": [
+        {
+          "risk": "string-offsets",
+          "severity": "high",
+          "count": 3,
+          "samples": [
+            "src/server/browser-export-assets.ts:50",
+            "src/server/index.ts:428",
+            "src/server/project.ts:462"
+          ]
+        },
+        {
+          "risk": "regex-syntax",
+          "severity": "high",
+          "count": 3,
+          "samples": [
+            "src/server/index.ts:279",
+            "src/server/project.ts:1332",
+            "src/server/project.ts:1338"
+          ]
+        },
+        {
+          "risk": "dynamic-code",
+          "severity": "high",
+          "count": 1,
+          "samples": [
+            "src/server/browser-export.ts:93"
+          ]
+        },
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 367,
+          "samples": [
+            "src/server/browser-export-assets.ts:68",
+            "src/server/browser-export-assets.ts:69",
+            "src/server/browser-export-assets.ts:71"
+          ]
+        },
+        {
+          "risk": "ordered-collections",
+          "severity": "medium",
+          "count": 28,
+          "samples": [
+            "src/server/browser-export-assets.ts:15",
+            "src/server/browser-export-assets.ts:16",
+            "src/server/browser-export-assets.ts:65"
+          ]
+        },
+        {
+          "risk": "dynamic-typing",
+          "severity": "medium",
+          "count": 25,
+          "samples": [
+            "src/server/browser-export-assets.ts:31",
+            "src/server/project.ts:879",
+            "src/server/project.ts:890"
+          ]
+        },
+        {
+          "risk": "web-apis",
+          "severity": "medium",
+          "count": 10,
+          "samples": [
+            "src/server/index.ts:282",
+            "src/server/index.ts:424",
+            "src/server/project.ts:313"
+          ]
+        },
+        {
+          "risk": "callbacks",
+          "severity": "medium",
+          "count": 8,
+          "samples": [
+            "src/server/browser-export-assets.ts:135",
+            "src/server/index.ts:91",
+            "src/server/index.ts:171"
+          ]
+        },
+        {
+          "risk": "shared-state",
+          "severity": "medium",
+          "count": 3,
+          "samples": [
+            "src/server/index.ts:313",
+            "src/server/index.ts:338",
+            "src/server/index.ts:340"
+          ]
+        },
+        {
+          "risk": "class-inheritance",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "src/server/record-routes.ts:22"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 91,
+          "samples": [
+            "src/server/browser-export-assets.ts:49",
+            "src/server/browser-export-assets.ts:75",
+            "src/server/browser-export-assets.ts:78"
+          ]
+        },
+        {
+          "risk": "json",
+          "severity": "low",
+          "count": 6,
+          "samples": [
+            "src/server/browser-export-assets.ts:112",
+            "src/server/browser-export.ts:99",
+            "src/server/browser-export.ts:112"
+          ]
+        },
+        {
+          "risk": "number-semantics",
+          "severity": "low",
+          "count": 4,
+          "samples": [
+            "src/server/project.ts:646",
+            "src/server/project.ts:1333",
+            "src/server/project.ts:1340"
+          ]
+        },
+        {
+          "risk": "clock-and-random",
+          "severity": "low",
+          "count": 2,
+          "samples": [
+            "src/server/browser-export-assets.ts:110",
+            "src/server/browser-export.ts:173"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/constants/",
+        "src/core/",
+        "src/file-system/",
+        "src/markdown/",
+        "src/mcp/errors/",
+        "src/mcp/tools/milestones/",
+        "src/types/",
+        "src/utils/",
+        "src/web/lib/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [
+        "mdast-util-from-markdown",
+        "picocolors",
+        "proper-lockfile"
+      ],
+      "direct_tests": 44,
+      "fan_in": 2,
+      "density": 1.0,
+      "priority": 22,
+      "exports": 13,
+      "bridgeable": 4,
+      "parse_errors": 0,
+      "notes": [
+        "Uses dynamic code (eval, code built at runtime or computed imports).",
+        "2 npm dependencies not in the crate table: check them by hand.",
+        "2 imports use aliases or virtual modules and were not followed.",
+        "Imports `src/constants/`, `src/core/`, `src/file-system/`, `src/markdown/`, `src/mcp/errors/`, `src/mcp/tools/milestones/`, `src/types/`, `src/utils/`, `src/web/lib/`: port them first, or port them together.",
+        "44 test files import it directly."
+      ]
+    },
+    {
+      "id": "src/types/",
+      "package": "backlog.md",
+      "files": [
+        "src/types/index.ts",
+        "src/types/task-edit-args.ts"
+      ],
+      "loc": 424,
+      "wave": 0,
+      "readiness": 84,
+      "status": "ready",
+      "bridge": "napi-rs",
+      "platforms": [],
+      "risks": [],
+      "internal_deps": [],
+      "workspace_deps": [],
+      "external_deps": [],
+      "direct_tests": 167,
+      "fan_in": 28,
+      "density": 0.0,
+      "priority": 67,
+      "exports": 2,
+      "bridgeable": 2,
+      "parse_errors": 0,
+      "notes": [
+        "Leaf: imports no other unit.",
+        "167 test files import it directly."
+      ]
+    },
+    {
+      "id": "src/ui/",
+      "package": "backlog.md",
+      "files": [
+        "src/ui/acceptance-criteria-progress.ts",
+        "src/ui/board.ts",
+        "src/ui/checklist.ts",
+        "src/ui/code-path.ts",
+        "src/ui/footer-content.ts",
+        "src/ui/heading.ts",
+        "src/ui/loading.ts",
+        "src/ui/markdown-document.ts",
+        "src/ui/overview-tui.ts",
+        "src/ui/priority-marker.ts",
+        "src/ui/project.ts",
+        "src/ui/root-entry.ts",
+        "src/ui/status-icon.ts",
+        "src/ui/task-lifecycle.ts",
+        "src/ui/task-row-prefix.ts",
+        "src/ui/task-type.ts",
+        "src/ui/task-viewer-with-search.ts",
+        "src/ui/tui.ts",
+        "src/ui/unified-view.ts",
+        "src/ui/view-switcher.ts",
+        "src/ui/workspace-records.ts"
+      ],
+      "loc": 5425,
+      "wave": 2,
+      "readiness": 0,
+      "status": "caution",
+      "bridge": "napi-rs",
+      "platforms": [
+        "node",
+        "browser"
+      ],
+      "risks": [
+        {
+          "risk": "string-offsets",
+          "severity": "high",
+          "count": 18,
+          "samples": [
+            "src/ui/board.ts:94",
+            "src/ui/board.ts:509",
+            "src/ui/board.ts:551"
+          ]
+        },
+        {
+          "risk": "regex-syntax",
+          "severity": "high",
+          "count": 4,
+          "samples": [
+            "src/ui/checklist.ts:13",
+            "src/ui/checklist.ts:15",
+            "src/ui/code-path.ts:81"
+          ]
+        },
+        {
+          "risk": "intl",
+          "severity": "high",
+          "count": 4,
+          "samples": [
+            "src/ui/board.ts:454",
+            "src/ui/board.ts:946",
+            "src/ui/board.ts:1208"
+          ]
+        },
+        {
+          "risk": "dynamic-regex",
+          "severity": "high",
+          "count": 1,
+          "samples": [
+            "src/ui/checklist.ts:83"
+          ]
+        },
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 222,
+          "samples": [
+            "src/ui/board.ts:284",
+            "src/ui/board.ts:361",
+            "src/ui/board.ts:410"
+          ]
+        },
+        {
+          "risk": "callbacks",
+          "severity": "medium",
+          "count": 59,
+          "samples": [
+            "src/ui/board.ts:78",
+            "src/ui/board.ts:293",
+            "src/ui/board.ts:294"
+          ]
+        },
+        {
+          "risk": "ordered-collections",
+          "severity": "medium",
+          "count": 13,
+          "samples": [
+            "src/ui/board.ts:93",
+            "src/ui/board.ts:145",
+            "src/ui/board.ts:447"
+          ]
+        },
+        {
+          "risk": "shared-state",
+          "severity": "medium",
+          "count": 6,
+          "samples": [
+            "src/ui/board.ts:1732",
+            "src/ui/board.ts:1810",
+            "src/ui/root-entry.ts:84"
+          ]
+        },
+        {
+          "risk": "dynamic-typing",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "src/ui/unified-view.ts:409"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 31,
+          "samples": [
+            "src/ui/board.ts:431",
+            "src/ui/board.ts:652",
+            "src/ui/board.ts:909"
+          ]
+        },
+        {
+          "risk": "number-semantics",
+          "severity": "low",
+          "count": 4,
+          "samples": [
+            "src/ui/overview-tui.ts:88",
+            "src/ui/overview-tui.ts:120",
+            "src/ui/overview-tui.ts:240"
+          ]
+        },
+        {
+          "risk": "clock-and-random",
+          "severity": "low",
+          "count": 3,
+          "samples": [
+            "src/ui/view-switcher.ts:118",
+            "src/ui/view-switcher.ts:139",
+            "src/ui/view-switcher.ts:171"
+          ]
+        },
+        {
+          "risk": "json",
+          "severity": "low",
+          "count": 2,
+          "samples": [
+            "src/ui/board.ts:257"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/board.ts",
+        "src/commands/",
+        "src/constants/",
+        "src/core/",
+        "src/file-system/",
+        "src/formatters/",
+        "src/markdown/",
+        "src/mcp/",
+        "src/types/",
+        "src/ui/components/",
+        "src/ui/utils/",
+        "src/utils/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [
+        "@clack/prompts",
+        "neo-neo-bblessed"
+      ],
+      "direct_tests": 34,
+      "fan_in": 5,
+      "density": 1.1,
+      "priority": 21,
+      "exports": 78,
+      "bridgeable": 50,
+      "parse_errors": 0,
+      "notes": [
+        "2 npm dependencies not in the crate table: check them by hand.",
+        "Import cycle with src/readme.ts, src/index.ts, src/ui/components/, src/mcp/tools/workspace/, src/mcp/tools/workflow/, src/mcp/tools/tasks/, src/mcp/tools/milestones/, src/mcp/utils/, src/mcp/tools/documents/, src/mcp/tools/definition-of-done/, src/mcp/validation/, src/mcp/errors/, src/mcp/tools/decisions/, src/mcp/resources/workflow/, src/mcp/resources/init-required/, src/mcp/, src/board.ts, src/formatters/, src/markdown/, src/file-system/, src/completions/, src/commands/, src/utils/, src/constants/, src/agent-instructions.ts, src/core/: port them together.",
+        "Imports `src/board.ts`, `src/commands/`, `src/constants/`, `src/core/`, `src/file-system/`, `src/formatters/`, `src/markdown/`, `src/mcp/`, `src/types/`, `src/ui/components/`, `src/ui/utils/`, `src/utils/`: port them first, or port them together.",
+        "34 test files import it directly."
+      ]
+    },
+    {
+      "id": "src/ui/components/",
+      "package": "backlog.md",
+      "files": [
+        "src/ui/components/confirm-popup.ts",
+        "src/ui/components/filter-header.ts",
+        "src/ui/components/filter-popup.ts",
+        "src/ui/components/generic-list.ts",
+        "src/ui/components/help-popup.ts",
+        "src/ui/components/question-decision.ts",
+        "src/ui/components/task-composer.ts",
+        "src/ui/components/task-questions.ts"
+      ],
+      "loc": 2672,
+      "wave": 2,
+      "readiness": 0,
+      "status": "caution",
+      "bridge": "napi-rs",
+      "platforms": [
+        "node"
+      ],
+      "risks": [
+        {
+          "risk": "string-offsets",
+          "severity": "high",
+          "count": 19,
+          "samples": [
+            "src/ui/components/filter-header.ts:299",
+            "src/ui/components/filter-header.ts:309",
+            "src/ui/components/filter-popup.ts:23"
+          ]
+        },
+        {
+          "risk": "regex-syntax",
+          "severity": "high",
+          "count": 3,
+          "samples": [
+            "src/ui/components/filter-header.ts:660",
+            "src/ui/components/task-composer.ts:125",
+            "src/ui/components/task-composer.ts:126"
+          ]
+        },
+        {
+          "risk": "callbacks",
+          "severity": "medium",
+          "count": 49,
+          "samples": [
+            "src/ui/components/filter-header.ts:30",
+            "src/ui/components/filter-header.ts:31",
+            "src/ui/components/filter-header.ts:146"
+          ]
+        },
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 33,
+          "samples": [
+            "src/ui/components/confirm-popup.ts:5",
+            "src/ui/components/confirm-popup.ts:12",
+            "src/ui/components/filter-popup.ts:160"
+          ]
+        },
+        {
+          "risk": "ordered-collections",
+          "severity": "medium",
+          "count": 14,
+          "samples": [
+            "src/ui/components/filter-header.ts:86",
+            "src/ui/components/filter-header.ts:92",
+            "src/ui/components/filter-popup.ts:301"
+          ]
+        },
+        {
+          "risk": "dynamic-typing",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "src/ui/components/generic-list.ts:114"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 6,
+          "samples": [
+            "src/ui/components/generic-list.ts:561",
+            "src/ui/components/question-decision.ts:72",
+            "src/ui/components/task-composer.ts:339"
+          ]
+        },
+        {
+          "risk": "number-semantics",
+          "severity": "low",
+          "count": 4,
+          "samples": [
+            "src/ui/components/filter-popup.ts:23",
+            "src/ui/components/filter-popup.ts:28",
+            "src/ui/components/filter-popup.ts:59"
+          ]
+        },
+        {
+          "risk": "json",
+          "severity": "low",
+          "count": 1,
+          "samples": [
+            "src/ui/components/generic-list.ts:205"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/constants/",
+        "src/core/",
+        "src/formatters/",
+        "src/types/",
+        "src/ui/",
+        "src/ui/utils/",
+        "src/utils/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [
+        "neo-neo-bblessed"
+      ],
+      "direct_tests": 7,
+      "fan_in": 2,
+      "density": 1.6,
+      "priority": 22,
+      "exports": 32,
+      "bridgeable": 13,
+      "parse_errors": 0,
+      "notes": [
+        "1 npm dependency not in the crate table: check it by hand.",
+        "Import cycle with src/readme.ts, src/index.ts, src/mcp/tools/workspace/, src/mcp/tools/workflow/, src/mcp/tools/tasks/, src/mcp/tools/milestones/, src/mcp/utils/, src/mcp/tools/documents/, src/mcp/tools/definition-of-done/, src/mcp/validation/, src/mcp/errors/, src/mcp/tools/decisions/, src/mcp/resources/workflow/, src/mcp/resources/init-required/, src/mcp/, src/board.ts, src/ui/, src/formatters/, src/markdown/, src/file-system/, src/completions/, src/commands/, src/utils/, src/constants/, src/agent-instructions.ts, src/core/: port them together.",
+        "Imports `src/constants/`, `src/core/`, `src/formatters/`, `src/types/`, `src/ui/`, `src/ui/utils/`, `src/utils/`: port them first, or port them together.",
+        "7 test files import it directly."
+      ]
+    },
+    {
+      "id": "src/ui/utils/",
+      "package": "backlog.md",
+      "files": [
+        "src/ui/utils/strip-tags.ts"
+      ],
+      "loc": 66,
+      "wave": 0,
+      "readiness": 95,
+      "status": "ready",
+      "bridge": "napi-rs",
+      "platforms": [],
+      "risks": [
+        {
+          "risk": "string-offsets",
+          "severity": "high",
+          "count": 5,
+          "samples": [
+            "src/ui/utils/strip-tags.ts:11",
+            "src/ui/utils/strip-tags.ts:23",
+            "src/ui/utils/strip-tags.ts:40"
+          ]
+        }
+      ],
+      "internal_deps": [],
+      "workspace_deps": [],
+      "external_deps": [],
+      "direct_tests": 2,
+      "fan_in": 2,
+      "density": 9.1,
+      "priority": 74,
+      "exports": 1,
+      "bridgeable": 1,
+      "parse_errors": 0,
+      "notes": [
+        "Leaf: imports no other unit.",
+        "2 test files import it directly."
+      ]
+    },
+    {
+      "id": "src/utils/",
+      "package": "backlog.md",
+      "files": [
+        "src/utils/acceptance-criteria.ts",
+        "src/utils/agent-selection.ts",
+        "src/utils/app-info.ts",
+        "src/utils/assignee.ts",
+        "src/utils/backlog-directory.ts",
+        "src/utils/browser-host.ts",
+        "src/utils/browser-launch.ts",
+        "src/utils/browser-loading-state.ts",
+        "src/utils/cleanup-age.ts",
+        "src/utils/clipboard.ts",
+        "src/utils/config-watcher.ts",
+        "src/utils/decision-id.ts",
+        "src/utils/decision-source-question.ts",
+        "src/utils/decision-status.ts",
+        "src/utils/dependency-graph.ts",
+        "src/utils/document-id.ts",
+        "src/utils/document-path.ts",
+        "src/utils/due-date.ts",
+        "src/utils/duplicate-detection.ts",
+        "src/utils/editor.ts",
+        "src/utils/entity-id.ts",
+        "src/utils/find-backlog-root.ts",
+        "src/utils/id-generators.ts",
+        "src/utils/label-filter.ts",
+        "src/utils/list-window.ts",
+        "src/utils/mcp-client-setup.ts",
+        "src/utils/milestone-filter.ts",
+        "src/utils/milestone-storage.ts",
+        "src/utils/modified-files.ts",
+        "src/utils/path-within.ts",
+        "src/utils/prefix-config.ts",
+        "src/utils/priority-config.ts",
+        "src/utils/project-config.ts",
+        "src/utils/read-output-mode.ts",
+        "src/utils/readiness.ts",
+        "src/utils/runtime-cwd.ts",
+        "src/utils/status-callback.ts",
+        "src/utils/status-filter.ts",
+        "src/utils/status.ts",
+        "src/utils/task-builders.ts",
+        "src/utils/task-edit-builder.ts",
+        "src/utils/task-id-search.ts",
+        "src/utils/task-id.ts",
+        "src/utils/task-links.ts",
+        "src/utils/task-path.ts",
+        "src/utils/task-questions.ts",
+        "src/utils/task-record-index.ts",
+        "src/utils/task-revision.ts",
+        "src/utils/task-search.ts",
+        "src/utils/task-sorting.ts",
+        "src/utils/task-subtasks.ts",
+        "src/utils/task-type-config.ts",
+        "src/utils/task-updated-date.ts",
+        "src/utils/task-watcher.ts",
+        "src/utils/terminal-status.ts",
+        "src/utils/utc-date-display.ts",
+        "src/utils/utc-timestamp.ts",
+        "src/utils/version.ts"
+      ],
+      "loc": 4380,
+      "wave": 2,
+      "readiness": 0,
+      "status": "caution",
+      "bridge": "napi-rs",
+      "platforms": [
+        "node",
+        "browser"
+      ],
+      "risks": [
+        {
+          "risk": "regex-syntax",
+          "severity": "high",
+          "count": 46,
+          "samples": [
+            "src/utils/browser-host.ts:13",
+            "src/utils/browser-host.ts:47",
+            "src/utils/browser-launch.ts:8"
+          ]
+        },
+        {
+          "risk": "string-offsets",
+          "severity": "high",
+          "count": 37,
+          "samples": [
+            "src/utils/backlog-directory.ts:49",
+            "src/utils/backlog-directory.ts:53",
+            "src/utils/backlog-directory.ts:54"
+          ]
+        },
+        {
+          "risk": "intl",
+          "severity": "high",
+          "count": 12,
+          "samples": [
+            "src/utils/duplicate-detection.ts:35",
+            "src/utils/duplicate-detection.ts:36",
+            "src/utils/duplicate-detection.ts:39"
+          ]
+        },
+        {
+          "risk": "dynamic-regex",
+          "severity": "high",
+          "count": 9,
+          "samples": [
+            "src/utils/entity-id.ts:33",
+            "src/utils/prefix-config.ts:96",
+            "src/utils/prefix-config.ts:117"
+          ]
+        },
+        {
+          "risk": "date-parsing",
+          "severity": "high",
+          "count": 3,
+          "samples": [
+            "src/utils/utc-date-display.ts:37",
+            "src/utils/utc-timestamp.ts:23",
+            "src/utils/utc-timestamp.ts:38"
+          ]
+        },
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 122,
+          "samples": [
+            "src/utils/browser-launch.ts:25",
+            "src/utils/browser-launch.ts:27",
+            "src/utils/clipboard.ts:5"
+          ]
+        },
+        {
+          "risk": "ordered-collections",
+          "severity": "medium",
+          "count": 64,
+          "samples": [
+            "src/utils/agent-selection.ts:20",
+            "src/utils/config-watcher.ts:19",
+            "src/utils/config-watcher.ts:29"
+          ]
+        },
+        {
+          "risk": "callbacks",
+          "severity": "medium",
+          "count": 31,
+          "samples": [
+            "src/utils/config-watcher.ts:8",
+            "src/utils/config-watcher.ts:12",
+            "src/utils/decision-id.ts:28"
+          ]
+        },
+        {
+          "risk": "shared-state",
+          "severity": "medium",
+          "count": 16,
+          "samples": [
+            "src/utils/browser-launch.ts:5",
+            "src/utils/clipboard.ts:45",
+            "src/utils/config-watcher.ts:208"
+          ]
+        },
+        {
+          "risk": "dynamic-typing",
+          "severity": "medium",
+          "count": 7,
+          "samples": [
+            "src/utils/browser-loading-state.ts:10",
+            "src/utils/browser-loading-state.ts:12",
+            "src/utils/milestone-filter.ts:100"
+          ]
+        },
+        {
+          "risk": "class-inheritance",
+          "severity": "medium",
+          "count": 3,
+          "samples": [
+            "src/utils/entity-id.ts:8",
+            "src/utils/task-path.ts:54",
+            "src/utils/task-revision.ts:9"
+          ]
+        },
+        {
+          "risk": "web-apis",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "src/utils/browser-host.ts:17"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 67,
+          "samples": [
+            "src/utils/acceptance-criteria.ts:4",
+            "src/utils/backlog-directory.ts:25",
+            "src/utils/backlog-directory.ts:33"
+          ]
+        },
+        {
+          "risk": "number-semantics",
+          "severity": "low",
+          "count": 9,
+          "samples": [
+            "src/utils/list-window.ts:77",
+            "src/utils/milestone-storage.ts:20",
+            "src/utils/milestone-storage.ts:28"
+          ]
+        },
+        {
+          "risk": "json",
+          "severity": "low",
+          "count": 2,
+          "samples": [
+            "src/utils/browser-loading-state.ts:9",
+            "src/utils/task-watcher.ts:47"
+          ]
+        },
+        {
+          "risk": "clock-and-random",
+          "severity": "low",
+          "count": 1,
+          "samples": [
+            "src/utils/utc-timestamp.ts:2"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/agent-instructions.ts",
+        "src/commands/",
+        "src/constants/",
+        "src/core/",
+        "src/file-system/",
+        "src/index.ts",
+        "src/markdown/",
+        "src/types/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [
+        "bun",
+        "fuse.js",
+        "yaml"
+      ],
+      "direct_tests": 63,
+      "fan_in": 27,
+      "density": 2.5,
+      "priority": 23,
+      "exports": 223,
+      "bridgeable": 164,
+      "parse_errors": 0,
+      "notes": [
+        "1 npm dependency not in the crate table: check it by hand.",
+        "parseBrowserLoadingState: `value` is decoded inside (JSON.parse(value), src/utils/browser-loading-state.ts:9): generated strings may miss cases that depend on the decoded content. Record real payloads with `--inputs`.",
+        "Import cycle with src/readme.ts, src/index.ts, src/ui/components/, src/mcp/tools/workspace/, src/mcp/tools/workflow/, src/mcp/tools/tasks/, src/mcp/tools/milestones/, src/mcp/utils/, src/mcp/tools/documents/, src/mcp/tools/definition-of-done/, src/mcp/validation/, src/mcp/errors/, src/mcp/tools/decisions/, src/mcp/resources/workflow/, src/mcp/resources/init-required/, src/mcp/, src/board.ts, src/ui/, src/formatters/, src/markdown/, src/file-system/, src/completions/, src/commands/, src/constants/, src/agent-instructions.ts, src/core/: port them together.",
+        "Imports `src/agent-instructions.ts`, `src/commands/`, `src/constants/`, `src/core/`, `src/file-system/`, `src/index.ts`, `src/markdown/`, `src/types/`: port them first, or port them together.",
+        "63 test files import it directly."
+      ]
+    },
+    {
+      "id": "src/web/",
+      "package": "backlog.md",
+      "files": [
+        "src/web/App.tsx",
+        "src/web/main.tsx"
+      ],
+      "loc": 740,
+      "wave": 4,
+      "readiness": 64,
+      "status": "keep",
+      "bridge": "keep-in-js",
+      "platforms": [
+        "browser",
+        "ui"
+      ],
+      "risks": [
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 28,
+          "samples": [
+            "src/web/App.tsx:183",
+            "src/web/App.tsx:185",
+            "src/web/App.tsx:238"
+          ]
+        },
+        {
+          "risk": "ordered-collections",
+          "severity": "medium",
+          "count": 3,
+          "samples": [
+            "src/web/App.tsx:131",
+            "src/web/App.tsx:429",
+            "src/web/App.tsx:480"
+          ]
+        },
+        {
+          "risk": "dynamic-typing",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "src/web/App.tsx:490"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 6,
+          "samples": [
+            "src/web/App.tsx:184",
+            "src/web/App.tsx:244",
+            "src/web/App.tsx:415"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/core/",
+        "src/types/",
+        "src/utils/",
+        "src/web/components/",
+        "src/web/contexts/",
+        "src/web/hooks/",
+        "src/web/lib/",
+        "src/web/utils/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [
+        "react-dom",
+        "react-router-dom"
+      ],
+      "direct_tests": 4,
+      "fan_in": 1,
+      "density": 0.0,
+      "priority": 52,
+      "exports": 1,
+      "bridgeable": 0,
+      "parse_errors": 0,
+      "notes": [
+        "UI code: keep in the original language.",
+        "2 npm dependencies not in the crate table: check them by hand.",
+        "Import cycle with src/web/hooks/, src/web/contexts/, src/web/components/: port them together.",
+        "4 test files import it directly."
+      ]
+    },
+    {
+      "id": "src/web/components/",
+      "package": "backlog.md",
+      "files": [
+        "src/web/components/AcceptanceCriteriaEditor.tsx",
+        "src/web/components/AcceptanceCriteriaProgress.tsx",
+        "src/web/components/ActionsMenu.tsx",
+        "src/web/components/AmbiguousIdNotice.tsx",
+        "src/web/components/Board.tsx",
+        "src/web/components/BoardLoadingSkeleton.tsx",
+        "src/web/components/BranchIndexingIndicator.tsx",
+        "src/web/components/BrandMark.tsx",
+        "src/web/components/BrowserFrame.tsx",
+        "src/web/components/ChipInput.tsx",
+        "src/web/components/CleanupButton.tsx",
+        "src/web/components/CleanupModal.tsx",
+        "src/web/components/DecisionDetail.tsx",
+        "src/web/components/DecisionEditor.tsx",
+        "src/web/components/DecisionLog.tsx",
+        "src/web/components/DecisionPageLayout.tsx",
+        "src/web/components/DecisionReader.tsx",
+        "src/web/components/DecisionStatus.tsx",
+        "src/web/components/DependencyGraphSection.tsx",
+        "src/web/components/DependencyInput.tsx",
+        "src/web/components/DocumentationDetail.tsx",
+        "src/web/components/DocumentationIndex.tsx",
+        "src/web/components/DraftsList.tsx",
+        "src/web/components/DuplicateIdRepairModal.tsx",
+        "src/web/components/DuplicateIdWarning.tsx",
+        "src/web/components/ErrorBoundary.tsx",
+        "src/web/components/HealthIndicator.tsx",
+        "src/web/components/InitializationScreen.tsx",
+        "src/web/components/LabelFilterDropdown.tsx",
+        "src/web/components/Layout.tsx",
+        "src/web/components/LoadingSpinner.tsx",
+        "src/web/components/MarkdownEditor.tsx",
+        "src/web/components/MermaidMarkdown.tsx",
+        "src/web/components/MilestoneDialog.tsx",
+        "src/web/components/MilestoneProgress.tsx",
+        "src/web/components/MilestoneTaskRow.tsx",
+        "src/web/components/MilestonesPage.tsx",
+        "src/web/components/Modal.tsx",
+        "src/web/components/OpenInEditor.tsx",
+        "src/web/components/OpenQuestionsMark.tsx",
+        "src/web/components/PageHeader.tsx",
+        "src/web/components/PriorityBars.tsx",
+        "src/web/components/ProjectMark.tsx",
+        "src/web/components/PropertySelect.tsx",
+        "src/web/components/QuestionDecision.tsx",
+        "src/web/components/RecordArchive.tsx",
+        "src/web/components/RecordPage.tsx",
+        "src/web/components/RecordReadActions.tsx",
+        "src/web/components/SearchDialog.tsx",
+        "src/web/components/Settings.tsx",
+        "src/web/components/SideNavigation.tsx",
+        "src/web/components/SourceQuestionProperty.tsx",
+        "src/web/components/Statistics.tsx",
+        "src/web/components/StatusMark.tsx",
+        "src/web/components/StoredDate.tsx",
+        "src/web/components/SubtaskControls.tsx",
+        "src/web/components/SubtaskTree.tsx",
+        "src/web/components/SuccessToast.tsx",
+        "src/web/components/TaskBranch.tsx",
+        "src/web/components/TaskCard.tsx",
+        "src/web/components/TaskColumn.tsx",
+        "src/web/components/TaskDetails.tsx",
+        "src/web/components/TaskFileList.tsx",
+        "src/web/components/TaskFileViewer.tsx",
+        "src/web/components/TaskFilterPanel.tsx",
+        "src/web/components/TaskLastChange.tsx",
+        "src/web/components/TaskLink.tsx",
+        "src/web/components/TaskList.tsx",
+        "src/web/components/TaskPageLayout.tsx",
+        "src/web/components/TaskQuestions.tsx",
+        "src/web/components/TaskRouteNotice.tsx",
+        "src/web/components/TaskTags.tsx",
+        "src/web/components/TaskToolbar.tsx",
+        "src/web/components/TasksPage.tsx",
+        "src/web/components/ThemeToggle.tsx",
+        "src/web/components/WorkspaceNavigation.tsx",
+        "src/web/components/WorkspaceOverview.tsx",
+        "src/web/components/WorkspacePage.tsx",
+        "src/web/components/WorkspaceRecords.tsx"
+      ],
+      "loc": 13951,
+      "wave": 4,
+      "readiness": 0,
+      "status": "keep",
+      "bridge": "keep-in-js",
+      "platforms": [
+        "node",
+        "browser",
+        "ui"
+      ],
+      "risks": [
+        {
+          "risk": "string-offsets",
+          "severity": "high",
+          "count": 23,
+          "samples": [
+            "src/web/components/ChipInput.tsx:66",
+            "src/web/components/ChipInput.tsx:74",
+            "src/web/components/CleanupModal.tsx:167"
+          ]
+        },
+        {
+          "risk": "regex-syntax",
+          "severity": "high",
+          "count": 14,
+          "samples": [
+            "src/web/components/MilestonesPage.tsx:142",
+            "src/web/components/MilestonesPage.tsx:143",
+            "src/web/components/TaskDetails.tsx:110"
+          ]
+        },
+        {
+          "risk": "intl",
+          "severity": "high",
+          "count": 4,
+          "samples": [
+            "src/web/components/DecisionLog.tsx:38",
+            "src/web/components/DocumentationIndex.tsx:43",
+            "src/web/components/MilestonesPage.tsx:184"
+          ]
+        },
+        {
+          "risk": "callbacks",
+          "severity": "medium",
+          "count": 125,
+          "samples": [
+            "src/web/components/AcceptanceCriteriaEditor.tsx:7",
+            "src/web/components/ActionsMenu.tsx:5",
+            "src/web/components/Board.tsx:28"
+          ]
+        },
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 111,
+          "samples": [
+            "src/web/components/Board.tsx:135",
+            "src/web/components/Board.tsx:173",
+            "src/web/components/Board.tsx:190"
+          ]
+        },
+        {
+          "risk": "ordered-collections",
+          "severity": "medium",
+          "count": 23,
+          "samples": [
+            "src/web/components/AcceptanceCriteriaEditor.tsx:43",
+            "src/web/components/Board.tsx:151",
+            "src/web/components/Board.tsx:319"
+          ]
+        },
+        {
+          "risk": "dynamic-typing",
+          "severity": "medium",
+          "count": 14,
+          "samples": [
+            "src/web/components/CleanupModal.tsx:32",
+            "src/web/components/CleanupModal.tsx:33",
+            "src/web/components/Modal.tsx:71"
+          ]
+        },
+        {
+          "risk": "web-apis",
+          "severity": "medium",
+          "count": 9,
+          "samples": [
+            "src/web/components/DecisionLog.tsx:52",
+            "src/web/components/DocumentationDetail.tsx:140",
+            "src/web/components/DocumentationIndex.tsx:195"
+          ]
+        },
+        {
+          "risk": "shared-state",
+          "severity": "medium",
+          "count": 2,
+          "samples": [
+            "src/web/components/ErrorBoundary.tsx:25",
+            "src/web/components/ErrorBoundary.tsx:63"
+          ]
+        },
+        {
+          "risk": "class-inheritance",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "src/web/components/ErrorBoundary.tsx:43"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 48,
+          "samples": [
+            "src/web/components/AcceptanceCriteriaEditor.tsx:59",
+            "src/web/components/Board.tsx:172",
+            "src/web/components/Board.tsx:197"
+          ]
+        },
+        {
+          "risk": "number-semantics",
+          "severity": "low",
+          "count": 22,
+          "samples": [
+            "src/web/components/Board.tsx:253",
+            "src/web/components/InitializationScreen.tsx:634",
+            "src/web/components/InitializationScreen.tsx:720"
+          ]
+        },
+        {
+          "risk": "json",
+          "severity": "low",
+          "count": 13,
+          "samples": [
+            "src/web/components/Settings.tsx:162",
+            "src/web/components/SideNavigation.tsx:179",
+            "src/web/components/SideNavigation.tsx:189"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/constants/",
+        "src/core/",
+        "src/markdown/",
+        "src/types/",
+        "src/utils/",
+        "src/web/",
+        "src/web/contexts/",
+        "src/web/hooks/",
+        "src/web/lib/",
+        "src/web/utils/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [
+        "@uiw/react-md-editor",
+        "mdast-util-to-string",
+        "react-router-dom",
+        "react-tooltip"
+      ],
+      "direct_tests": 46,
+      "fan_in": 2,
+      "density": 0.3,
+      "priority": 20,
+      "exports": 58,
+      "bridgeable": 28,
+      "parse_errors": 0,
+      "notes": [
+        "UI code: keep in the original language.",
+        "4 npm dependencies not in the crate table: check them by hand.",
+        "Import cycle with src/web/hooks/, src/web/contexts/, src/web/: port them together.",
+        "46 test files import it directly."
+      ]
+    },
+    {
+      "id": "src/web/contexts/",
+      "package": "backlog.md",
+      "files": [
+        "src/web/contexts/AddressBarLocationContext.tsx",
+        "src/web/contexts/BrowserAccessContext.tsx",
+        "src/web/contexts/ProjectContext.tsx",
+        "src/web/contexts/TaskIdIndexContext.tsx",
+        "src/web/contexts/ThemeContext.tsx",
+        "src/web/contexts/WorkspaceContext.tsx"
+      ],
+      "loc": 252,
+      "wave": 4,
+      "readiness": 89,
+      "status": "keep",
+      "bridge": "keep-in-js",
+      "platforms": [
+        "browser",
+        "ui"
+      ],
+      "risks": [
+        {
+          "risk": "ordered-collections",
+          "severity": "medium",
+          "count": 3,
+          "samples": [
+            "src/web/contexts/TaskIdIndexContext.tsx:5",
+            "src/web/contexts/WorkspaceContext.tsx:76",
+            "src/web/contexts/WorkspaceContext.tsx:78"
+          ]
+        },
+        {
+          "risk": "callbacks",
+          "severity": "medium",
+          "count": 2,
+          "samples": [
+            "src/web/contexts/ThemeContext.tsx:7",
+            "src/web/contexts/WorkspaceContext.tsx:35"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 1,
+          "samples": [
+            "src/web/contexts/ThemeContext.tsx:15"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/file-system/",
+        "src/types/",
+        "src/utils/",
+        "src/web/hooks/",
+        "src/web/lib/",
+        "src/web/utils/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [
+        "react-router-dom"
+      ],
+      "direct_tests": 27,
+      "fan_in": 2,
+      "density": 0.0,
+      "priority": 69,
+      "exports": 14,
+      "bridgeable": 9,
+      "parse_errors": 0,
+      "notes": [
+        "UI code: keep in the original language.",
+        "1 npm dependency not in the crate table: check it by hand.",
+        "Import cycle with src/web/hooks/, src/web/components/, src/web/: port them together.",
+        "27 test files import it directly."
+      ]
+    },
+    {
+      "id": "src/web/hooks/",
+      "package": "backlog.md",
+      "files": [
+        "src/web/hooks/useBrowserConnection.ts",
+        "src/web/hooks/useDependencyCleanupNotice.tsx",
+        "src/web/hooks/useProjectSearches.ts"
+      ],
+      "loc": 141,
+      "wave": 4,
+      "readiness": 78,
+      "status": "keep",
+      "bridge": "keep-in-js",
+      "platforms": [
+        "browser",
+        "ui"
+      ],
+      "risks": [
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 6,
+          "samples": [
+            "src/web/hooks/useProjectSearches.ts:27",
+            "src/web/hooks/useProjectSearches.ts:37",
+            "src/web/hooks/useProjectSearches.ts:46"
+          ]
+        },
+        {
+          "risk": "callbacks",
+          "severity": "medium",
+          "count": 6,
+          "samples": [
+            "src/web/hooks/useBrowserConnection.ts:8",
+            "src/web/hooks/useBrowserConnection.ts:9",
+            "src/web/hooks/useBrowserConnection.ts:10"
+          ]
+        },
+        {
+          "risk": "ordered-collections",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "src/web/hooks/useProjectSearches.ts:26"
+          ]
+        },
+        {
+          "risk": "web-apis",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "src/web/hooks/useBrowserConnection.ts:31"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 3,
+          "samples": [
+            "src/web/hooks/useBrowserConnection.ts:48",
+            "src/web/hooks/useBrowserConnection.ts:62",
+            "src/web/hooks/useProjectSearches.ts:52"
+          ]
+        },
+        {
+          "risk": "json",
+          "severity": "low",
+          "count": 1,
+          "samples": [
+            "src/web/hooks/useBrowserConnection.ts:63"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/types/",
+        "src/utils/",
+        "src/web/components/",
+        "src/web/lib/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [],
+      "direct_tests": 0,
+      "fan_in": 3,
+      "density": 0.0,
+      "priority": 57,
+      "exports": 3,
+      "bridgeable": 2,
+      "parse_errors": 0,
+      "notes": [
+        "UI code: keep in the original language.",
+        "Import cycle with src/web/contexts/, src/web/components/, src/web/: port them together."
+      ]
+    },
+    {
+      "id": "src/web/lib/",
+      "package": "backlog.md",
+      "files": [
+        "src/web/lib/api.ts",
+        "src/web/lib/app-pages.ts",
+        "src/web/lib/browser-snapshot.ts",
+        "src/web/lib/code-tokens.ts",
+        "src/web/lib/lanes.ts",
+        "src/web/lib/task-filters.ts",
+        "src/web/lib/task-links.ts",
+        "src/web/lib/task-nesting.ts",
+        "src/web/lib/task-view.ts",
+        "src/web/lib/workspace-overview.ts",
+        "src/web/lib/workspace.ts"
+      ],
+      "loc": 1724,
+      "wave": 3,
+      "readiness": 0,
+      "status": "keep",
+      "bridge": "keep-in-js",
+      "platforms": [
+        "browser",
+        "ui"
+      ],
+      "risks": [
+        {
+          "risk": "string-offsets",
+          "severity": "high",
+          "count": 21,
+          "samples": [
+            "src/web/lib/code-tokens.ts:133",
+            "src/web/lib/code-tokens.ts:134",
+            "src/web/lib/code-tokens.ts:135"
+          ]
+        },
+        {
+          "risk": "regex-syntax",
+          "severity": "high",
+          "count": 11,
+          "samples": [
+            "src/web/lib/code-tokens.ts:129",
+            "src/web/lib/code-tokens.ts:177",
+            "src/web/lib/lanes.ts:38"
+          ]
+        },
+        {
+          "risk": "intl",
+          "severity": "high",
+          "count": 4,
+          "samples": [
+            "src/web/lib/lanes.ts:251",
+            "src/web/lib/workspace-overview.ts:63"
+          ]
+        },
+        {
+          "risk": "dynamic-regex",
+          "severity": "high",
+          "count": 2,
+          "samples": [
+            "src/web/lib/code-tokens.ts:124",
+            "src/web/lib/code-tokens.ts:125"
+          ]
+        },
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 104,
+          "samples": [
+            "src/web/lib/api.ts:148",
+            "src/web/lib/api.ts:149",
+            "src/web/lib/api.ts:282"
+          ]
+        },
+        {
+          "risk": "ordered-collections",
+          "severity": "medium",
+          "count": 26,
+          "samples": [
+            "src/web/lib/api.ts:806",
+            "src/web/lib/api.ts:807",
+            "src/web/lib/app-pages.ts:22"
+          ]
+        },
+        {
+          "risk": "web-apis",
+          "severity": "medium",
+          "count": 8,
+          "samples": [
+            "src/web/lib/api.ts:37",
+            "src/web/lib/api.ts:361",
+            "src/web/lib/api.ts:404"
+          ]
+        },
+        {
+          "risk": "callbacks",
+          "severity": "medium",
+          "count": 3,
+          "samples": [
+            "src/web/lib/api.ts:161",
+            "src/web/lib/lanes.ts:164",
+            "src/web/lib/task-nesting.ts:38"
+          ]
+        },
+        {
+          "risk": "class-inheritance",
+          "severity": "medium",
+          "count": 2,
+          "samples": [
+            "src/web/lib/api.ts:118",
+            "src/web/lib/api.ts:140"
+          ]
+        },
+        {
+          "risk": "dynamic-typing",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "src/web/lib/api.ts:131"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 36,
+          "samples": [
+            "src/web/lib/api.ts:163",
+            "src/web/lib/api.ts:166",
+            "src/web/lib/api.ts:167"
+          ]
+        },
+        {
+          "risk": "json",
+          "severity": "low",
+          "count": 18,
+          "samples": [
+            "src/web/lib/api.ts:441",
+            "src/web/lib/api.ts:447",
+            "src/web/lib/api.ts:456"
+          ]
+        },
+        {
+          "risk": "number-semantics",
+          "severity": "low",
+          "count": 6,
+          "samples": [
+            "src/web/lib/lanes.ts:39",
+            "src/web/lib/lanes.ts:46",
+            "src/web/lib/lanes.ts:92"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/constants/",
+        "src/core/",
+        "src/file-system/",
+        "src/types/",
+        "src/utils/",
+        "src/web/utils/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [],
+      "direct_tests": 27,
+      "fan_in": 6,
+      "density": 2.8,
+      "priority": 23,
+      "exports": 45,
+      "bridgeable": 31,
+      "parse_errors": 0,
+      "notes": [
+        "UI code: keep in the original language.",
+        "taskLinkTarget: `location` is decoded inside (new URLSearchParams(origin.search), src/web/lib/task-links.ts:115): generated strings may miss cases that depend on the decoded content. Record real payloads with `--inputs`.",
+        "viewedFileOf: `location` is decoded inside (decodeURIComponent(location.hash.slice(FILE_FRAGMENT.length)), src/web/lib/task-links.ts:145): generated strings may miss cases that depend on the decoded content. Record real payloads with `--inputs`.",
+        "projectIdFromPath: `pathname` is decoded inside (decodeURIComponent(segment), src/web/lib/workspace.ts:21): generated strings may miss cases that depend on the decoded content. Record real payloads with `--inputs`.",
+        "Import cycle with src/web/utils/: port them together.",
+        "27 test files import it directly."
+      ]
+    },
+    {
+      "id": "src/web/utils/",
+      "package": "backlog.md",
+      "files": [
+        "src/web/utils/date-display.ts",
+        "src/web/utils/mermaid.ts",
+        "src/web/utils/milestones.ts",
+        "src/web/utils/reading-markdown.ts",
+        "src/web/utils/reconcile.ts",
+        "src/web/utils/search-command-query.ts",
+        "src/web/utils/task-id-links.ts",
+        "src/web/utils/urlHelpers.ts",
+        "src/web/utils/version.ts"
+      ],
+      "loc": 565,
+      "wave": 3,
+      "readiness": 17,
+      "status": "caution",
+      "bridge": "napi-rs",
+      "platforms": [
+        "browser"
+      ],
+      "risks": [
+        {
+          "risk": "string-offsets",
+          "severity": "high",
+          "count": 18,
+          "samples": [
+            "src/web/utils/date-display.ts:60",
+            "src/web/utils/date-display.ts:116",
+            "src/web/utils/date-display.ts:117"
+          ]
+        },
+        {
+          "risk": "regex-syntax",
+          "severity": "high",
+          "count": 5,
+          "samples": [
+            "src/web/utils/date-display.ts:5",
+            "src/web/utils/mermaid.ts:141",
+            "src/web/utils/search-command-query.ts:94"
+          ]
+        },
+        {
+          "risk": "intl",
+          "severity": "high",
+          "count": 2,
+          "samples": [
+            "src/web/utils/date-display.ts:31",
+            "src/web/utils/date-display.ts:35"
+          ]
+        },
+        {
+          "risk": "ordered-collections",
+          "severity": "medium",
+          "count": 11,
+          "samples": [
+            "src/web/utils/date-display.ts:28",
+            "src/web/utils/mermaid.ts:91",
+            "src/web/utils/mermaid.ts:92"
+          ]
+        },
+        {
+          "risk": "async",
+          "severity": "medium",
+          "count": 9,
+          "samples": [
+            "src/web/utils/mermaid.ts:77",
+            "src/web/utils/mermaid.ts:85",
+            "src/web/utils/mermaid.ts:122"
+          ]
+        },
+        {
+          "risk": "callbacks",
+          "severity": "medium",
+          "count": 5,
+          "samples": [
+            "src/web/utils/mermaid.ts:3",
+            "src/web/utils/mermaid.ts:4",
+            "src/web/utils/mermaid.ts:5"
+          ]
+        },
+        {
+          "risk": "shared-state",
+          "severity": "medium",
+          "count": 3,
+          "samples": [
+            "src/web/utils/mermaid.ts:85",
+            "src/web/utils/mermaid.ts:118",
+            "src/web/utils/mermaid.ts:119"
+          ]
+        },
+        {
+          "risk": "web-apis",
+          "severity": "medium",
+          "count": 1,
+          "samples": [
+            "src/web/utils/urlHelpers.ts:48"
+          ]
+        },
+        {
+          "risk": "exceptions",
+          "severity": "low",
+          "count": 5,
+          "samples": [
+            "src/web/utils/mermaid.ts:129",
+            "src/web/utils/mermaid.ts:151",
+            "src/web/utils/mermaid.ts:153"
+          ]
+        },
+        {
+          "risk": "number-semantics",
+          "severity": "low",
+          "count": 2,
+          "samples": [
+            "src/web/utils/date-display.ts:135",
+            "src/web/utils/mermaid.ts:162"
+          ]
+        },
+        {
+          "risk": "clock-and-random",
+          "severity": "low",
+          "count": 2,
+          "samples": [
+            "src/web/utils/date-display.ts:105",
+            "src/web/utils/mermaid.ts:162"
+          ]
+        }
+      ],
+      "internal_deps": [
+        "src/core/",
+        "src/types/",
+        "src/utils/",
+        "src/web/lib/"
+      ],
+      "workspace_deps": [],
+      "external_deps": [
+        "mdast-util-from-markdown",
+        "mermaid"
+      ],
+      "direct_tests": 7,
+      "fan_in": 4,
+      "density": 5.3,
+      "priority": 38,
+      "exports": 17,
+      "bridgeable": 13,
+      "parse_errors": 0,
+      "notes": [
+        "2 npm dependencies not in the crate table: check them by hand.",
+        "documentUrlPath: `doc` is decoded inside (new URLSearchParams({ path: doc.path }), src/web/utils/urlHelpers.ts:48): generated strings may miss cases that depend on the decoded content. Record real payloads with `--inputs`.",
+        "Import cycle with src/web/lib/: port them together.",
+        "Imports `src/core/`, `src/types/`, `src/utils/`, `src/web/lib/`: port them first, or port them together.",
+        "7 test files import it directly."
+      ]
+    }
+  ],
+  "start_here": [
+    "src/ui/utils/",
+    "src/board.ts",
+    "src/types/",
+    "src/mcp/validation/",
+    "src/completions/",
+    "src/agent-instructions.ts",
+    "src/mcp/errors/",
+    "src/formatters/",
+    "src/mcp/utils/"
+  ],
+  "dependencies": [
+    {
+      "name": "@clack/prompts",
+      "used_by": 3,
+      "crates": null,
+      "fit": "unknown",
+      "note": ""
+    },
+    {
+      "name": "mdast-util-from-markdown",
+      "used_by": 3,
+      "crates": null,
+      "fit": "unknown",
+      "note": ""
+    },
+    {
+      "name": "neo-neo-bblessed",
+      "used_by": 3,
+      "crates": null,
+      "fit": "unknown",
+      "note": ""
+    },
+    {
+      "name": "@modelcontextprotocol/sdk",
+      "used_by": 2,
+      "crates": null,
+      "fit": "unknown",
+      "note": ""
+    },
+    {
+      "name": "bun",
+      "used_by": 2,
+      "crates": null,
+      "fit": "unknown",
+      "note": ""
+    },
+    {
+      "name": "proper-lockfile",
+      "used_by": 2,
+      "crates": null,
+      "fit": "unknown",
+      "note": ""
+    },
+    {
+      "name": "@clack/core",
+      "used_by": 1,
+      "crates": null,
+      "fit": "unknown",
+      "note": ""
+    },
+    {
+      "name": "bun-plugin-tailwind",
+      "used_by": 1,
+      "crates": null,
+      "fit": "unknown",
+      "note": ""
+    },
+    {
+      "name": "gray-matter",
+      "used_by": 1,
+      "crates": null,
+      "fit": "unknown",
+      "note": ""
+    },
+    {
+      "name": "mdast-util-to-string",
+      "used_by": 1,
+      "crates": null,
+      "fit": "unknown",
+      "note": ""
+    },
+    {
+      "name": "mermaid",
+      "used_by": 1,
+      "crates": null,
+      "fit": "unknown",
+      "note": ""
+    },
+    {
+      "name": "yaml",
+      "used_by": 3,
+      "crates": "saphyr, serde_yaml_ng",
+      "fit": "partial",
+      "note": "Parsing is covered. No crate rewrites YAML while keeping comments and layout."
+    },
+    {
+      "name": "fuse.js",
+      "used_by": 2,
+      "crates": "nucleo, fuzzy-matcher",
+      "fit": "partial",
+      "note": "Scores and ranking order differ."
+    },
+    {
+      "name": "commander",
+      "used_by": 1,
+      "crates": "clap",
+      "fit": "partial",
+      "note": "clap is strict; minimist and yargs accept what clap rejects: record the argument shapes your CLI really gets."
+    },
+    {
+      "name": "picocolors",
+      "used_by": 2,
+      "crates": "owo-colors, anstream",
+      "fit": "good",
+      "note": ""
+    }
+  ]
+}

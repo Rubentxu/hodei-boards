@@ -1,0 +1,374 @@
+{
+  "schema": "hodei-boards/ra-pilot-receipt@1",
+  "baseline_oracle": {
+    "commit": "236629be15381f6c3694026854d6e53441b2280c",
+    "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+    "compiled_oracle_path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
+    "compiled_oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
+  },
+  "tool": {
+    "name": "rust-anything",
+    "version": "5.2.0",
+    "commit": "c77173a8d7ab8f6f4a7d6ea6ce8ea1abfae3ede9",
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+    "sha256": "3d62137065957db20f13c664786060d1c3332f29dc0fa43d91cd68c24330d237"
+  },
+  "record": {
+    "command": [
+      "rust-anything",
+      "app",
+      "record",
+      "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-pilot",
+      "--inputs",
+      "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-2/compat/pilot/backlog-app-inputs.jsonl",
+      "--fresh",
+      "backlog",
+      "--fresh",
+      "AGENTS.md",
+      "--name",
+      "backlog",
+      "--no-traps",
+      "--normalize",
+      "timestamps",
+      "--json",
+      "--",
+      "bun",
+      "src/cli.ts"
+    ],
+    "runtime": {
+      "bun": "1.3.13",
+      "node": "v25.9.0",
+      "os": "Linux 7.3.6-ogc4.1.fc45.x86_64 x86_64 (Bazzite 45)",
+      "source_invocation": "bun src/cli.ts (real Bun runtime of the pinned snapshot copy)"
+    },
+    "outcome": {
+      "run": [
+        "bun",
+        "src/cli.ts"
+      ],
+      "cases": 82,
+      "examples": 80,
+      "inputs": 2,
+      "duplicate_inputs": [
+        "task-list-empty (example-078-task)"
+      ],
+      "traps": 0,
+      "noisy": [],
+      "unstable": [],
+      "timed_out": []
+    },
+    "corpus_path_in_lab": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-pilot/rust/app-cases",
+    "versioned_input_cases": [
+      "task-create",
+      "task-view-seeded"
+    ],
+    "mutants": {
+      "mutant_id_sha256": "0d5d4b9c3ed53810985e6439b742135cde28054d75cc788f9f10e864cc978f32",
+      "mutant_stderr_sha256": "2f0b9f28e4d647a1713702be93d01d85954903ddb7b41c1223d2a6663ae226e9"
+    }
+  },
+  "replays": {
+    "original_vs_original": {
+      "command": [
+        "rust-anything",
+        "app",
+        "replay",
+        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-pilot",
+        "--case",
+        "task-create",
+        "--json"
+      ],
+      "result": {
+        "build": [
+          "bun",
+          "src/cli.ts"
+        ],
+        "passed": 1,
+        "total": 1,
+        "failures_count": 0,
+        "failures": [],
+        "exit_semantics": "0 when all cases pass; non-zero on mismatch"
+      },
+      "classification": "ORIGINAL_VS_ORIGINAL",
+      "accredits_rust_progress": false,
+      "note": "Replay without --build re-executes the original Bun source; it validates the oracle corpus only."
+    },
+    "rust_candidate_vs_oracle": {
+      "candidate": {
+        "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/hodei-boards-candidate-cbc575c",
+        "sha256": "f72e472aff9378c09b8c2733182401d567f14b4bfd7bdd17be57442c5f2007b0",
+        "version": "hodei-boards 0.1.0 (revision cbc575ce7165, profile release)"
+      },
+      "command": [
+        "rust-anything",
+        "app",
+        "replay",
+        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-pilot",
+        "--build",
+        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/hodei-boards-candidate-cbc575c",
+        "--case",
+        "task-create",
+        "--json"
+      ],
+      "result": {
+        "build": [
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/hodei-boards-candidate-cbc575c"
+        ],
+        "passed": 0,
+        "total": 1,
+        "failures_count": 1,
+        "failures": [
+          {
+            "case": "task-create",
+            "args": [
+              "task",
+              "create",
+              "Pilot task",
+              "--description",
+              "Pilot body",
+              "--status",
+              "To Do",
+              "--plain"
+            ],
+            "problems": [
+              {
+                "field": "status",
+                "detail": "expected exit code 0, got exit code 2\n",
+                "at": {
+                  "channel": "status",
+                  "kind": "0→2"
+                }
+              },
+              {
+                "field": "stdout",
+                "detail": "- File: [CWD]/backlog/tasks/task-1 - Pilot-task.md\n- \n- Task TASK-1 - Pilot task\n- ==================================================\n- \n- Status: ○ To Do\n- Ordinal: 1000\n- Created: [..] (UTC)\n- \n- Description:\n- --------------------------------------------------\n- Pilot body\n- \n- Acceptance Criteria:\n- --------------------------------------------------\n- No acceptance criteria defined\n- \n- Definition of Done:\n- --------------------------------------------------\n- No Definition of Done items defined\n- \n",
+                "at": {
+                  "channel": "stdout",
+                  "kind": "lines missing",
+                  "line": 1,
+                  "expected_len": 464,
+                  "actual_len": 0
+                }
+              },
+              {
+                "field": "stderr",
+                "detail": "+ error: unexpected argument 'task'\n+ \n+ hodei-boards 0.1.0 (revision cbc575ce7165, profile release)\n+ \n+ hodei-boards — Hodei Boards (bootstrap)\n+ \n+ Usage: hodei-boards [OPTIONS]\n+ \n+ Options:\n+   -h, --help     Print this help and exit\n+   -V, --version  Print version and build identity and exit\n+ \n",
+                "at": {
+                  "channel": "stderr",
+                  "kind": "lines added",
+                  "line": 1,
+                  "expected_len": 0,
+                  "actual_len": 279
+                }
+              },
+              {
+                "field": "file backlog/tasks/task-1 - Pilot-task.md",
+                "detail": "not written\n",
+                "at": {
+                  "channel": "file backlog/tasks/task-1 - Pilot-task.md",
+                  "kind": "not written"
+                }
+              }
+            ]
+          }
+        ],
+        "exit_semantics": "0 when all cases pass; non-zero on mismatch"
+      },
+      "classification": "RUST_CANDIDATE_VS_ORACLE",
+      "expected": "FAIL: bootstrap Rust binary has no task command yet; no Rust parity claimed"
+    },
+    "mutant_id_vs_oracle": {
+      "command": [
+        "rust-anything",
+        "app",
+        "replay",
+        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-pilot",
+        "--build",
+        "bash /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-2/compat/pilot/mutants/mutant_id.sh /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
+        "--case",
+        "task-create",
+        "--json"
+      ],
+      "result": {
+        "build": [
+          "bash",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-2/compat/pilot/mutants/mutant_id.sh",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be"
+        ],
+        "passed": 0,
+        "total": 1,
+        "failures_count": 1,
+        "failures": [
+          {
+            "case": "task-create",
+            "args": [
+              "task",
+              "create",
+              "Pilot task",
+              "--description",
+              "Pilot body",
+              "--status",
+              "To Do",
+              "--plain"
+            ],
+            "problems": [
+              {
+                "field": "stdout",
+                "detail": "  File: [CWD]/backlog/tasks/task-1 - Pilot-task.md\n  \n- Task TASK-1 - Pilot task\n+ Task TASK-9 - Pilot task\n  ==================================================\n  \n  Status: ○ To Do\n  ⋮\n",
+                "at": {
+                  "channel": "stdout",
+                  "kind": "text",
+                  "line": 3,
+                  "column": 11,
+                  "offset": {
+                    "char": 60,
+                    "byte": 60
+                  },
+                  "expected_len": 464,
+                  "actual_len": 464,
+                  "context": {
+                    "expected": "Task TASK-⟨1⟩ - Pilot task",
+                    "actual": "Task TASK-⟨9⟩ - Pilot task"
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "exit_semantics": "0 when all cases pass; non-zero on mismatch"
+      },
+      "classification": "MUTANT_VS_ORACLE",
+      "expected": "FAIL on significant output ID mutation with location"
+    },
+    "mutant_stderr_vs_oracle": {
+      "command": [
+        "rust-anything",
+        "app",
+        "replay",
+        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-pilot",
+        "--build",
+        "bash /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-2/compat/pilot/mutants/mutant_stderr.sh /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
+        "--case",
+        "task-create",
+        "--json"
+      ],
+      "result": {
+        "build": [
+          "bash",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-2/compat/pilot/mutants/mutant_stderr.sh",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be"
+        ],
+        "passed": 0,
+        "total": 1,
+        "failures_count": 1,
+        "failures": [
+          {
+            "case": "task-create",
+            "args": [
+              "task",
+              "create",
+              "Pilot task",
+              "--description",
+              "Pilot body",
+              "--status",
+              "To Do",
+              "--plain"
+            ],
+            "problems": [
+              {
+                "field": "stderr",
+                "detail": "+ error: synthetic stderr mismatch\n",
+                "at": {
+                  "channel": "stderr",
+                  "kind": "lines added",
+                  "line": 1,
+                  "expected_len": 0,
+                  "actual_len": 33
+                }
+              }
+            ]
+          }
+        ],
+        "exit_semantics": "0 when all cases pass; non-zero on mismatch"
+      },
+      "classification": "MUTANT_VS_ORACLE",
+      "expected": "FAIL on stderr mutation with location"
+    },
+    "original_vs_original_view_case": {
+      "result": {
+        "build": [
+          "bun",
+          "src/cli.ts"
+        ],
+        "passed": 1,
+        "total": 1,
+        "failures_count": 0,
+        "failures": [],
+        "exit_semantics": "0 when all cases pass; non-zero on mismatch"
+      },
+      "classification": "ORIGINAL_VS_ORIGINAL",
+      "accredits_rust_progress": false
+    },
+    "rust_candidate_vs_oracle_view_case": {
+      "result": {
+        "build": [
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/hodei-boards-candidate-cbc575c"
+        ],
+        "passed": 0,
+        "total": 1,
+        "failures_count": 1,
+        "failures": [
+          {
+            "case": "task-view-seeded",
+            "args": [
+              "task",
+              "view",
+              "TASK-1",
+              "--plain"
+            ],
+            "problems": [
+              {
+                "field": "status",
+                "detail": "expected exit code 0, got exit code 2\n",
+                "at": {
+                  "channel": "status",
+                  "kind": "0→2"
+                }
+              },
+              {
+                "field": "stdout",
+                "detail": "- File: [CWD]/backlog/tasks/task-1 - Seed task.md\n- \n- Task TASK-1 - Seed task\n- ==================================================\n- \n- Status: ○ To Do\n- Ordinal: 1000\n- Created: [..] (UTC)\n- \n- Description:\n- --------------------------------------------------\n- Seed body\n- \n- Acceptance Criteria:\n- --------------------------------------------------\n- No acceptance criteria defined\n- \n- Definition of Done:\n- --------------------------------------------------\n- No Definition of Done items defined\n- \n",
+                "at": {
+                  "channel": "stdout",
+                  "kind": "lines missing",
+                  "line": 1,
+                  "expected_len": 461,
+                  "actual_len": 0
+                }
+              },
+              {
+                "field": "stderr",
+                "detail": "+ error: unexpected argument 'task'\n+ \n+ hodei-boards 0.1.0 (revision cbc575ce7165, profile release)\n+ \n+ hodei-boards — Hodei Boards (bootstrap)\n+ \n+ Usage: hodei-boards [OPTIONS]\n+ \n+ Options:\n+   -h, --help     Print this help and exit\n+   -V, --version  Print version and build identity and exit\n+ \n",
+                "at": {
+                  "channel": "stderr",
+                  "kind": "lines added",
+                  "line": 1,
+                  "expected_len": 0,
+                  "actual_len": 279
+                }
+              }
+            ]
+          }
+        ],
+        "exit_semantics": "0 when all cases pass; non-zero on mismatch"
+      },
+      "classification": "RUST_CANDIDATE_VS_ORACLE",
+      "expected": "FAIL"
+    }
+  },
+  "non_claims": [
+    "replay without --build is original-vs-original and does not accredit Rust progress",
+    "the candidate replay FAIL is expected for the bootstrap binary and is not parity evidence",
+    "N/N recorded captures cover only recorded cases and do not prove full parity"
+  ]
+}

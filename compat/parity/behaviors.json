@@ -1,0 +1,2250 @@
+{
+  "schema": "hodei-boards/parity-behaviors@1",
+  "baseline": {
+    "commit": "236629be15381f6c3694026854d6e53441b2280c",
+    "source": "intake parity/parity.csv seeds (not the denominator)"
+  },
+  "seed_count": 46,
+  "seed_note": "The 46 seed rows are seeds; full surface coverage is in surfaces.json and derived-index.json.",
+  "parity_owner_to_hdb": {
+    "PAR-02": "HDB-3",
+    "PAR-03": "HDB-5",
+    "PAR-04": "HDB-6",
+    "PAR-10": "HDB-7",
+    "PAR-05": "HDB-9",
+    "PAR-11": "HDB-10",
+    "PAR-06": "HDB-11",
+    "PAR-07": "HDB-12",
+    "PAR-08": "HDB-13",
+    "PAR-19": "HDB-14",
+    "PAR-09": "HDB-15",
+    "PAR-13": "HDB-16",
+    "PAR-12": "HDB-17",
+    "PAR-15": "HDB-18",
+    "PAR-14": "HDB-20",
+    "PAR-17": "HDB-23",
+    "PAR-21": "HDB-24",
+    "PAR-18": "HDB-25",
+    "PAR-16": "HDB-26",
+    "PAR-20": "HDB-28",
+    "PAR-01": "HDB-2"
+  },
+  "counts_by_observation": {
+    "DISCOVERED": 7,
+    "SOURCE_INSPECTED": 39
+  },
+  "discovered_pending": [
+    {
+      "behavior_id": "COMP-002",
+      "family": "Bootstrap",
+      "behavior": "Resolver backlog/, .backlog, backlog.config.yml y directorio personalizado sin elegir por heurística otro proyecto",
+      "owners": [
+        "PAR-02"
+      ],
+      "hdb_tasks": [
+        "HDB-3"
+      ],
+      "observation_status": "DISCOVERED"
+    },
+    {
+      "behavior_id": "COMP-005",
+      "family": "Markdown",
+      "behavior": "Distinguir marcadores de sección reales de ejemplos dentro de bloques de código",
+      "owners": [
+        "PAR-04"
+      ],
+      "hdb_tasks": [
+        "HDB-6"
+      ],
+      "observation_status": "DISCOVERED"
+    },
+    {
+      "behavior_id": "COMP-009",
+      "family": "Identity",
+      "behavior": "Resolver IDs con prefijo configurable, ceros a la izquierda, abreviaturas y subtareas, fallando ante identidad ambigua",
+      "owners": [
+        "PAR-03",
+        "PAR-19"
+      ],
+      "hdb_tasks": [
+        "HDB-14",
+        "HDB-5"
+      ],
+      "observation_status": "DISCOVERED"
+    },
+    {
+      "behavior_id": "COMP-025",
+      "family": "Ordering",
+      "behavior": "Listas/subtareas preservan orden ordinal, prioridad e ID; limit se aplica tras orden",
+      "owners": [
+        "PAR-06",
+        "PAR-15"
+      ],
+      "hdb_tasks": [
+        "HDB-11",
+        "HDB-18"
+      ],
+      "observation_status": "DISCOVERED"
+    },
+    {
+      "behavior_id": "COMP-037",
+      "family": "TUI",
+      "behavior": "Tablero horizontal/vertical, teclado/vim/mouse, foco, editor handoff, Unicode/emoji/ancho de terminal",
+      "owners": [
+        "PAR-15",
+        "PAR-16"
+      ],
+      "hdb_tasks": [
+        "HDB-18",
+        "HDB-26"
+      ],
+      "observation_status": "DISCOVERED"
+    },
+    {
+      "behavior_id": "COMP-038",
+      "family": "Web UX",
+      "behavior": "List/Board, DnD, deep link/página/panel de tarea, atajos y protección de cambios sin guardar",
+      "owners": [
+        "PAR-14",
+        "PAR-21"
+      ],
+      "hdb_tasks": [
+        "HDB-20",
+        "HDB-24"
+      ],
+      "observation_status": "DISCOVERED"
+    },
+    {
+      "behavior_id": "COMP-045",
+      "family": "Export diagnostics",
+      "behavior": "Export de board a Markdown/README y browser static readonly, doctor/repair y cleanup conservan formatos/scope",
+      "owners": [
+        "PAR-18",
+        "PAR-19",
+        "PAR-21"
+      ],
+      "hdb_tasks": [
+        "HDB-14",
+        "HDB-24",
+        "HDB-25"
+      ],
+      "observation_status": "DISCOVERED"
+    }
+  ],
+  "behaviors": [
+    {
+      "behavior_id": "COMP-001",
+      "family": "Bootstrap",
+      "behavior": "Inicializar con --no-git fuerza un proyecto de solo ficheros y evita depender de Git",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-02"
+      ],
+      "hdb_tasks": [
+        "HDB-3"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/cli.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/file-system/operations.ts"
+      ],
+      "snapshot_sources": [
+        "src/cli.ts",
+        "src/file-system/operations.ts",
+        "src/test/cli-init-no-git.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/cli-init-no-git.test.ts"
+      ],
+      "linked_surfaces": [
+        "CLI-init",
+        "FLOW-bootstrap",
+        "HTTP-POST--api-init"
+      ]
+    },
+    {
+      "behavior_id": "COMP-002",
+      "family": "Bootstrap",
+      "behavior": "Resolver backlog/, .backlog, backlog.config.yml y directorio personalizado sin elegir por heurística otro proyecto",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "DISCOVERED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-02"
+      ],
+      "hdb_tasks": [
+        "HDB-3"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/file-system/operations.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/cli.ts"
+      ],
+      "snapshot_sources": [
+        "src/cli.ts",
+        "src/file-system/operations.ts",
+        "src/test/backlog-directory.test.ts",
+        "src/test/find-backlog-root.test.ts",
+        "src/test/symlink-backlog-root.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/backlog-directory.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/find-backlog-root.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/symlink-backlog-root.test.ts"
+      ],
+      "linked_surfaces": [
+        "CLI-init",
+        "FLOW-bootstrap",
+        "MCP-RESOURCE-init-required"
+      ]
+    },
+    {
+      "behavior_id": "COMP-003",
+      "family": "Markdown",
+      "behavior": "Editar un campo propio conserva metadatos desconocidos de frontmatter y cuerpo ajeno a la sección",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-03"
+      ],
+      "hdb_tasks": [
+        "HDB-5"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/markdown/frontmatter.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/markdown/serializer.ts"
+      ],
+      "snapshot_sources": [
+        "src/markdown/frontmatter.ts",
+        "src/markdown/serializer.ts",
+        "src/test/task-edit-preservation.test.ts",
+        "src/test/task-frontmatter-preservation.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/task-frontmatter-preservation.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/task-edit-preservation.test.ts"
+      ],
+      "linked_surfaces": [
+        "FLOW-task-crud",
+        "FORMAT-markdown-task-doc"
+      ]
+    },
+    {
+      "behavior_id": "COMP-004",
+      "family": "Markdown",
+      "behavior": "Rechazar cambios que rompen referencias YAML/anclas o que hacen reaparecer un campo borrado por merge",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-03"
+      ],
+      "hdb_tasks": [
+        "HDB-5"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/markdown/frontmatter.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/file-system/config-serialization.ts"
+      ],
+      "snapshot_sources": [
+        "src/file-system/config-serialization.ts",
+        "src/markdown/frontmatter.ts",
+        "src/test/task-frontmatter-preservation.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/task-frontmatter-preservation.test.ts"
+      ],
+      "linked_surfaces": [
+        "FORMAT-markdown-task-doc"
+      ]
+    },
+    {
+      "behavior_id": "COMP-005",
+      "family": "Markdown",
+      "behavior": "Distinguir marcadores de sección reales de ejemplos dentro de bloques de código",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "DISCOVERED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-04"
+      ],
+      "hdb_tasks": [
+        "HDB-6"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/markdown/structured-sections.ts"
+      ],
+      "snapshot_sources": [
+        "src/markdown/structured-sections.ts",
+        "src/test/section-marker-safety.test.ts",
+        "src/test/structured-sections-code-fences.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/structured-sections-code-fences.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/section-marker-safety.test.ts"
+      ],
+      "linked_surfaces": [
+        "FORMAT-markdown-task-doc"
+      ]
+    },
+    {
+      "behavior_id": "COMP-006",
+      "family": "Markdown",
+      "behavior": "Aceptar formas legacy de fechas, CRLF y tipos YAML de campos; mantener fecha sin hora distinta de timestamp",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-02"
+      ],
+      "hdb_tasks": [
+        "HDB-3"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/markdown/parser.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/formatters/json-output.ts"
+      ],
+      "snapshot_sources": [
+        "src/formatters/json-output.ts",
+        "src/markdown/parser.ts",
+        "src/test/cli-timestamps.test.ts",
+        "src/test/markdown.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/markdown.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/cli-timestamps.test.ts"
+      ],
+      "linked_surfaces": [
+        "CLI-init",
+        "FLOW-bootstrap",
+        "FORMAT-markdown-task-doc"
+      ]
+    },
+    {
+      "behavior_id": "COMP-007",
+      "family": "Config",
+      "behavior": "Guardar valores propios conserva comentarios y claves custom; aliases de claves antiguas se normalizan",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-02",
+        "PAR-19"
+      ],
+      "hdb_tasks": [
+        "HDB-14",
+        "HDB-3"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/file-system/config-serialization.ts"
+      ],
+      "snapshot_sources": [
+        "src/file-system/config-serialization.ts",
+        "src/test/config-commands.test.ts",
+        "src/test/config-migration.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/config-commands.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/config-migration.test.ts"
+      ],
+      "linked_surfaces": [
+        "CLI-config",
+        "CLI-config-get",
+        "CLI-config-list",
+        "CLI-config-set",
+        "CLI-init",
+        "FLOW-bootstrap",
+        "UI-FLOW-settings",
+        "UI-PAGE-settings"
+      ]
+    },
+    {
+      "behavior_id": "COMP-008",
+      "family": "Config",
+      "behavior": "Tipos/prioridades/estados/proyectos son configurables y el esquema MCP se genera desde esa configuración",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-02",
+        "PAR-12"
+      ],
+      "hdb_tasks": [
+        "HDB-17",
+        "HDB-3"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/mcp/tools/tasks/index.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/commands/help-schema.ts"
+      ],
+      "snapshot_sources": [
+        "src/commands/help-schema.ts",
+        "src/mcp/tools/tasks/index.ts",
+        "src/test/mcp-tasks.test.ts",
+        "src/test/task-project.test.ts",
+        "src/test/task-type-config.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/task-type-config.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/task-project.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/mcp-tasks.test.ts"
+      ],
+      "linked_surfaces": [
+        "CLI-config",
+        "CLI-config-get",
+        "CLI-config-list",
+        "CLI-config-set",
+        "CLI-init"
+      ]
+    },
+    {
+      "behavior_id": "COMP-009",
+      "family": "Identity",
+      "behavior": "Resolver IDs con prefijo configurable, ceros a la izquierda, abreviaturas y subtareas, fallando ante identidad ambigua",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "DISCOVERED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-03",
+        "PAR-19"
+      ],
+      "hdb_tasks": [
+        "HDB-14",
+        "HDB-5"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/utils/task-id.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/core/task-identity-index.ts"
+      ],
+      "snapshot_sources": [
+        "src/core/task-identity-index.ts",
+        "src/test/cli-zero-padded-ids.test.ts",
+        "src/test/duplicate-task-repair.test.ts",
+        "src/test/task-id-resolution.test.ts",
+        "src/utils/task-id.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/task-id-resolution.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/cli-zero-padded-ids.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/duplicate-task-repair.test.ts"
+      ],
+      "linked_surfaces": [
+        "CLI-task",
+        "CLI-task-answer",
+        "CLI-task-archive",
+        "CLI-task-ask",
+        "CLI-task-create",
+        "CLI-task-delete",
+        "CLI-task-demote",
+        "CLI-task-edit",
+        "CLI-task-list",
+        "CLI-task-promote-answer",
+        "CLI-task-restore",
+        "CLI-task-view"
+      ]
+    },
+    {
+      "behavior_id": "COMP-010",
+      "family": "Concurrency",
+      "behavior": "La creación concurrente asigna IDs únicos bajo create-lock, con timeout explícito",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-03"
+      ],
+      "hdb_tasks": [
+        "HDB-5"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/file-system/operations.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/core/backlog.ts"
+      ],
+      "snapshot_sources": [
+        "src/core/backlog.ts",
+        "src/file-system/operations.ts",
+        "src/test/atomic-task-create.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/atomic-task-create.test.ts"
+      ],
+      "linked_surfaces": [
+        "CLI-task",
+        "CLI-task-answer",
+        "CLI-task-archive",
+        "CLI-task-ask",
+        "CLI-task-create",
+        "CLI-task-delete",
+        "CLI-task-demote",
+        "CLI-task-edit",
+        "CLI-task-list",
+        "CLI-task-promote-answer",
+        "CLI-task-restore",
+        "CLI-task-view",
+        "FLOW-git-write"
+      ]
+    },
+    {
+      "behavior_id": "COMP-011",
+      "family": "Concurrency",
+      "behavior": "La asignación de ID considera tareas sin commit en worktrees hermanos y comparte allí create-lock",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-07"
+      ],
+      "hdb_tasks": [
+        "HDB-12"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/file-system/operations.ts"
+      ],
+      "snapshot_sources": [
+        "src/file-system/operations.ts",
+        "src/test/worktree-task-id-allocation.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/worktree-task-id-allocation.test.ts"
+      ],
+      "linked_surfaces": [
+        "FLOW-git-write"
+      ]
+    },
+    {
+      "behavior_id": "COMP-012",
+      "family": "Concurrency",
+      "behavior": "Ediciones concurrentes del mismo fichero fallan explícitamente al competir; editar copias en worktrees distintos no debe contender",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-03"
+      ],
+      "hdb_tasks": [
+        "HDB-5"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/file-system/operations.ts"
+      ],
+      "snapshot_sources": [
+        "src/file-system/operations.ts",
+        "src/test/atomic-task-edit.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/atomic-task-edit.test.ts"
+      ],
+      "linked_surfaces": [
+        "CLI-task",
+        "CLI-task-answer",
+        "CLI-task-archive",
+        "CLI-task-ask",
+        "CLI-task-create",
+        "CLI-task-delete",
+        "CLI-task-demote",
+        "CLI-task-edit",
+        "CLI-task-list",
+        "CLI-task-promote-answer",
+        "CLI-task-restore",
+        "CLI-task-view",
+        "FLOW-task-crud"
+      ]
+    },
+    {
+      "behavior_id": "COMP-013",
+      "family": "Concurrency",
+      "behavior": "expectedRevision compara SHA256 del fichero completo tras reread bajo lock antes de mutar",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-03",
+        "PAR-13"
+      ],
+      "hdb_tasks": [
+        "HDB-16",
+        "HDB-5"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/utils/task-revision.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/core/backlog.ts"
+      ],
+      "snapshot_sources": [
+        "src/core/backlog.ts",
+        "src/test/atomic-task-edit.test.ts",
+        "src/utils/task-revision.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/atomic-task-edit.test.ts"
+      ],
+      "linked_surfaces": []
+    },
+    {
+      "behavior_id": "COMP-014",
+      "family": "Task CRUD",
+      "behavior": "Crear/editar conserva campos metadata, assignees, referencias, documentación, modified_files y due_date",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-03"
+      ],
+      "hdb_tasks": [
+        "HDB-5"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/cli.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/core/backlog.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/markdown/parser.ts"
+      ],
+      "snapshot_sources": [
+        "src/cli.ts",
+        "src/core/backlog.ts",
+        "src/markdown/parser.ts",
+        "src/test/cli-due-date.test.ts",
+        "src/test/cli-refs-docs.test.ts",
+        "src/test/cli-task-view-edit.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/cli-task-view-edit.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/cli-refs-docs.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/cli-due-date.test.ts"
+      ],
+      "linked_surfaces": [
+        "CLI-task",
+        "CLI-task-answer",
+        "CLI-task-archive",
+        "CLI-task-ask",
+        "CLI-task-create",
+        "CLI-task-delete",
+        "CLI-task-demote",
+        "CLI-task-edit",
+        "CLI-task-list",
+        "CLI-task-promote-answer",
+        "CLI-task-restore",
+        "CLI-task-view",
+        "FLOW-task-crud",
+        "HTTP-GET--api-tasks",
+        "HTTP-GET--api-tasks-id",
+        "HTTP-POST--api-tasks",
+        "HTTP-POST--api-tasks-id-archive",
+        "HTTP-POST--api-tasks-id-demote",
+        "HTTP-PUT--api-tasks-id",
+        "TUI-task-composer"
+      ]
+    },
+    {
+      "behavior_id": "COMP-015",
+      "family": "Task batch",
+      "behavior": "task edit con varios IDs aplica los éxitos aunque otro falle, devuelve error y nombra fallos",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-04"
+      ],
+      "hdb_tasks": [
+        "HDB-6"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/cli.ts"
+      ],
+      "snapshot_sources": [
+        "src/cli.ts",
+        "src/test/cli-task-batch-edit.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/cli-task-batch-edit.test.ts"
+      ],
+      "linked_surfaces": [
+        "CLI-task",
+        "CLI-task-answer",
+        "CLI-task-archive",
+        "CLI-task-ask",
+        "CLI-task-create",
+        "CLI-task-delete",
+        "CLI-task-demote",
+        "CLI-task-edit",
+        "CLI-task-list",
+        "CLI-task-promote-answer",
+        "CLI-task-restore",
+        "CLI-task-view",
+        "FLOW-task-content"
+      ]
+    },
+    {
+      "behavior_id": "COMP-016",
+      "family": "Task batch",
+      "behavior": "Un batch rechaza flags de contenido por tarea y varios IDs sin cambio; deduplica ID equivalente",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-04"
+      ],
+      "hdb_tasks": [
+        "HDB-6"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/cli.ts"
+      ],
+      "snapshot_sources": [
+        "src/cli.ts",
+        "src/test/cli-task-batch-edit.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/cli-task-batch-edit.test.ts"
+      ],
+      "linked_surfaces": [
+        "CLI-task",
+        "CLI-task-answer",
+        "CLI-task-archive",
+        "CLI-task-ask",
+        "CLI-task-create",
+        "CLI-task-delete",
+        "CLI-task-demote",
+        "CLI-task-edit",
+        "CLI-task-list",
+        "CLI-task-promote-answer",
+        "CLI-task-restore",
+        "CLI-task-view",
+        "FLOW-task-content"
+      ]
+    },
+    {
+      "behavior_id": "COMP-017",
+      "family": "Checklists",
+      "behavior": "AC/DoD usan índices 1-based con check/uncheck/remove y DoD defaults opt-out",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-04"
+      ],
+      "hdb_tasks": [
+        "HDB-6"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/markdown/structured-sections.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/cli.ts"
+      ],
+      "snapshot_sources": [
+        "src/cli.ts",
+        "src/markdown/structured-sections.ts",
+        "src/test/acceptance-criteria-structured.test.ts",
+        "src/test/definition-of-done.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/acceptance-criteria-structured.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/definition-of-done.test.ts"
+      ],
+      "linked_surfaces": [
+        "CLI-task",
+        "CLI-task-answer",
+        "CLI-task-archive",
+        "CLI-task-ask",
+        "CLI-task-create",
+        "CLI-task-delete",
+        "CLI-task-demote",
+        "CLI-task-edit",
+        "CLI-task-list",
+        "CLI-task-promote-answer",
+        "CLI-task-restore",
+        "CLI-task-view",
+        "FLOW-task-content"
+      ]
+    },
+    {
+      "behavior_id": "COMP-018",
+      "family": "Task content",
+      "behavior": "Plan/notas/resumen final diferencian reemplazar, añadir y limpiar; comentarios tienen índice/autor/fecha",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-04"
+      ],
+      "hdb_tasks": [
+        "HDB-6"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/core/backlog.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/cli.ts"
+      ],
+      "snapshot_sources": [
+        "src/cli.ts",
+        "src/core/backlog.ts",
+        "src/test/append-implementation-notes.test.ts",
+        "src/test/comments.test.ts",
+        "src/test/final-summary.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/append-implementation-notes.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/final-summary.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/comments.test.ts"
+      ],
+      "linked_surfaces": [
+        "CLI-task",
+        "CLI-task-answer",
+        "CLI-task-archive",
+        "CLI-task-ask",
+        "CLI-task-create",
+        "CLI-task-delete",
+        "CLI-task-demote",
+        "CLI-task-edit",
+        "CLI-task-list",
+        "CLI-task-promote-answer",
+        "CLI-task-restore",
+        "CLI-task-view",
+        "FLOW-task-content"
+      ]
+    },
+    {
+      "behavior_id": "COMP-019",
+      "family": "Drafts",
+      "behavior": "Promover/demover conserva contenido y metadata pero respeta namespace/renombre y enlaces propios",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-05"
+      ],
+      "hdb_tasks": [
+        "HDB-9"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/core/backlog.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/cli.ts"
+      ],
+      "snapshot_sources": [
+        "src/cli.ts",
+        "src/core/backlog.ts",
+        "src/test/cli-released-id-draft-links.test.ts",
+        "src/test/task-frontmatter-preservation.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/task-frontmatter-preservation.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/cli-released-id-draft-links.test.ts"
+      ],
+      "linked_surfaces": [
+        "CLI-TASK-COMPLETE-HIDDEN",
+        "CLI-draft",
+        "CLI-draft-archive",
+        "CLI-draft-create",
+        "CLI-draft-edit",
+        "CLI-draft-list",
+        "CLI-draft-promote",
+        "CLI-draft-view",
+        "FLOW-drafts-lifecycle",
+        "HTTP-GET--api-drafts",
+        "HTTP-POST--api-drafts-id-promote",
+        "UI-PAGE-drafts"
+      ]
+    },
+    {
+      "behavior_id": "COMP-020",
+      "family": "Archive",
+      "behavior": "Archive conserva ID/status y vuelve readonly; restore recupera el registro con ese estado",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-05"
+      ],
+      "hdb_tasks": [
+        "HDB-9"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/mcp/tools/tasks/index.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/core/backlog.ts"
+      ],
+      "snapshot_sources": [
+        "src/core/backlog.ts",
+        "src/mcp/tools/tasks/index.ts",
+        "src/test/cli-task-restore.test.ts",
+        "src/test/task-read-only.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/cli-task-restore.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/task-read-only.test.ts"
+      ],
+      "linked_surfaces": [
+        "CLI-TASK-COMPLETE-HIDDEN",
+        "FLOW-archive-delete"
+      ]
+    },
+    {
+      "behavior_id": "COMP-021",
+      "family": "Delete",
+      "behavior": "Delete exige estar archivada y no tener subtareas; limpia referencias y libera ID solo si otras ramas/worktrees no lo retienen",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-05"
+      ],
+      "hdb_tasks": [
+        "HDB-9"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/mcp/tools/tasks/index.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/core/backlog.ts"
+      ],
+      "snapshot_sources": [
+        "src/core/backlog.ts",
+        "src/mcp/tools/tasks/index.ts",
+        "src/test/cli-released-id-draft-links.test.ts",
+        "src/test/cli-task-delete.test.ts",
+        "src/test/vacated-task-references.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/cli-task-delete.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/vacated-task-references.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/cli-released-id-draft-links.test.ts"
+      ],
+      "linked_surfaces": [
+        "CLI-TASK-COMPLETE-HIDDEN",
+        "FLOW-archive-delete"
+      ]
+    },
+    {
+      "behavior_id": "COMP-022",
+      "family": "Dependencies",
+      "behavior": "Readiness distingue dependencia pendiente de ausente/ambigua; todas fallan cerrado",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-06"
+      ],
+      "hdb_tasks": [
+        "HDB-11"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/utils/readiness.ts"
+      ],
+      "snapshot_sources": [
+        "src/test/dependency-graph.test.ts",
+        "src/test/readiness-surface-agreement.test.ts",
+        "src/utils/readiness.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/readiness-surface-agreement.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/dependency-graph.test.ts"
+      ],
+      "linked_surfaces": [
+        "FLOW-planning"
+      ]
+    },
+    {
+      "behavior_id": "COMP-023",
+      "family": "Dependencies",
+      "behavior": "Ready en main exige primer estado configurado y dependencias completadas; tarea terminal/archivada no es lista ni bloqueada",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-06"
+      ],
+      "hdb_tasks": [
+        "HDB-11"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/utils/readiness.ts"
+      ],
+      "snapshot_sources": [
+        "src/test/readiness-surface-agreement.test.ts",
+        "src/test/readiness.test.tsx",
+        "src/utils/readiness.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/readiness-surface-agreement.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/readiness.test.tsx"
+      ],
+      "linked_surfaces": [
+        "FLOW-planning"
+      ]
+    },
+    {
+      "behavior_id": "COMP-024",
+      "family": "Dependencies",
+      "behavior": "Una dependencia archivada se satisface solo si su estado era terminal; el grafo mantiene nodos/edges y raíz explícita",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-06"
+      ],
+      "hdb_tasks": [
+        "HDB-11"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/utils/readiness.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/formatters/json-output.ts"
+      ],
+      "snapshot_sources": [
+        "src/formatters/json-output.ts",
+        "src/test/dependency-graph.test.ts",
+        "src/utils/readiness.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/dependency-graph.test.ts"
+      ],
+      "linked_surfaces": [
+        "FLOW-planning"
+      ]
+    },
+    {
+      "behavior_id": "COMP-025",
+      "family": "Ordering",
+      "behavior": "Listas/subtareas preservan orden ordinal, prioridad e ID; limit se aplica tras orden",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "DISCOVERED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-06",
+        "PAR-15"
+      ],
+      "hdb_tasks": [
+        "HDB-11",
+        "HDB-18"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/cli.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/core/reorder.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/utils/task-sorting.ts"
+      ],
+      "snapshot_sources": [
+        "src/cli.ts",
+        "src/core/reorder.ts",
+        "src/test/cli-task-list-ordinal-sort.test.ts",
+        "src/test/subtask-ordering-consistency.test.ts",
+        "src/utils/task-sorting.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/subtask-ordering-consistency.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/cli-task-list-ordinal-sort.test.ts"
+      ],
+      "linked_surfaces": [
+        "CLI-board",
+        "CLI-board-export",
+        "CLI-board-view",
+        "CLI-task",
+        "CLI-task-answer",
+        "CLI-task-archive",
+        "CLI-task-ask",
+        "CLI-task-create",
+        "CLI-task-delete",
+        "CLI-task-demote",
+        "CLI-task-edit",
+        "CLI-task-list",
+        "CLI-task-promote-answer",
+        "CLI-task-restore",
+        "CLI-task-view",
+        "FLOW-planning",
+        "HTTP-GET--api-tasks",
+        "HTTP-GET--api-tasks-id",
+        "HTTP-POST--api-tasks",
+        "HTTP-POST--api-tasks-id-archive",
+        "HTTP-POST--api-tasks-id-demote",
+        "HTTP-POST--api-tasks-move",
+        "HTTP-POST--api-tasks-reorder",
+        "HTTP-PUT--api-tasks-id",
+        "TUI-board",
+        "UI-FLOW-board-dnd"
+      ]
+    },
+    {
+      "behavior_id": "COMP-026",
+      "family": "Milestones",
+      "behavior": "Milestones viven en ficheros; rename/remove controlan clear/keep/reassign y el tratamiento de tareas asociadas",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-06"
+      ],
+      "hdb_tasks": [
+        "HDB-11"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/cli.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/file-system/operations.ts"
+      ],
+      "snapshot_sources": [
+        "src/cli.ts",
+        "src/file-system/operations.ts",
+        "src/test/cli-milestone-management.test.ts",
+        "src/test/milestone-filter.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/cli-milestone-management.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/milestone-filter.test.ts"
+      ],
+      "linked_surfaces": [
+        "CLI-milestone",
+        "CLI-milestone-add",
+        "CLI-milestone-archive",
+        "CLI-milestone-list",
+        "CLI-milestone-remove",
+        "CLI-milestone-rename",
+        "FLOW-planning",
+        "HTTP-DELETE--api-milestones-id",
+        "HTTP-GET--api-milestones",
+        "HTTP-GET--api-milestones-archived",
+        "HTTP-GET--api-milestones-id",
+        "HTTP-POST--api-milestones",
+        "HTTP-POST--api-milestones-id-archive",
+        "HTTP-PUT--api-milestones-id",
+        "UI-PAGE-milestones"
+      ]
+    },
+    {
+      "behavior_id": "COMP-027",
+      "family": "Documents",
+      "behavior": "Docs/decisions tienen archive/restore/delete y lock por ID previo a resolver fichero renombrable",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-10",
+        "PAR-11"
+      ],
+      "hdb_tasks": [
+        "HDB-10",
+        "HDB-7"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/file-system/operations.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/core/backlog.ts"
+      ],
+      "snapshot_sources": [
+        "src/core/backlog.ts",
+        "src/file-system/operations.ts",
+        "src/test/content-frontmatter-preservation.test.ts",
+        "src/test/content-record-locks.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/content-record-locks.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/content-frontmatter-preservation.test.ts"
+      ],
+      "linked_surfaces": [
+        "CLI-decision",
+        "CLI-decision-archive",
+        "CLI-decision-create",
+        "CLI-decision-delete",
+        "CLI-decision-edit",
+        "CLI-decision-list",
+        "CLI-decision-restore",
+        "CLI-decision-view",
+        "CLI-doc",
+        "CLI-doc-archive",
+        "CLI-doc-create",
+        "CLI-doc-delete",
+        "CLI-doc-list",
+        "CLI-doc-restore",
+        "CLI-doc-search",
+        "CLI-doc-update",
+        "CLI-doc-view",
+        "FLOW-archive-delete",
+        "FLOW-doc-decision",
+        "FORMAT-markdown-task-doc",
+        "HTTP-GET--api-decision-id",
+        "HTTP-GET--api-decision-statuses",
+        "HTTP-GET--api-decisions",
+        "HTTP-GET--api-decisions-id",
+        "HTTP-GET--api-doc-id",
+        "HTTP-GET--api-docs",
+        "HTTP-GET--api-docs-id",
+        "HTTP-GET--api-document-files",
+        "HTTP-GET--workspace-api-decision-id",
+        "HTTP-GET--workspace-api-decision-statuses",
+        "HTTP-GET--workspace-api-decisions",
+        "HTTP-GET--workspace-api-decisions-id",
+        "HTTP-GET--workspace-api-doc-id",
+        "HTTP-GET--workspace-api-docs",
+        "HTTP-GET--workspace-api-docs-id",
+        "HTTP-GET--workspace-api-document-files",
+        "HTTP-GET--workspace-api-record-index",
+        "HTTP-POST--api-decisions",
+        "HTTP-POST--api-decisions-id-archive",
+        "HTTP-POST--api-decisions-id-open-in-editor",
+        "HTTP-POST--api-docs",
+        "HTTP-POST--api-docs-id-archive",
+        "HTTP-POST--api-docs-id-open-in-editor",
+        "HTTP-POST--api-document-files-open-in-editor",
+        "HTTP-POST--workspace-api-decisions",
+        "HTTP-POST--workspace-api-decisions-id-archive",
+        "HTTP-POST--workspace-api-decisions-id-open-in-editor",
+        "HTTP-POST--workspace-api-docs",
+        "HTTP-POST--workspace-api-docs-id-archive",
+        "HTTP-POST--workspace-api-docs-id-open-in-editor",
+        "HTTP-POST--workspace-api-document-files-open-in-editor",
+        "HTTP-PUT--api-decisions-id",
+        "HTTP-PUT--api-docs-id",
+        "HTTP-PUT--api-document-files",
+        "HTTP-PUT--workspace-api-decisions-id",
+        "HTTP-PUT--workspace-api-docs-id",
+        "HTTP-PUT--workspace-api-document-files",
+        "UI-FLOW-records",
+        "UI-PAGE-decisions",
+        "UI-PAGE-decisions-wildcard"
+      ]
+    },
+    {
+      "behavior_id": "COMP-028",
+      "family": "Documents",
+      "behavior": "Main reconoce documentos Markdown sin ID mediante selector por ruta y admite propiedad de workspace",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-10",
+        "PAR-16",
+        "PAR-17"
+      ],
+      "hdb_tasks": [
+        "HDB-23",
+        "HDB-26",
+        "HDB-7"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/markdown/parser.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/file-system/workspace.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/mcp/tools/workspace/index.ts"
+      ],
+      "snapshot_sources": [
+        "src/file-system/workspace.ts",
+        "src/markdown/parser.ts",
+        "src/mcp/tools/workspace/index.ts",
+        "src/test/docs-recursive.test.ts",
+        "src/test/workspace-records.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/docs-recursive.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/workspace-records.test.ts"
+      ],
+      "linked_surfaces": [
+        "CLI-decision",
+        "CLI-decision-archive",
+        "CLI-decision-create",
+        "CLI-decision-delete",
+        "CLI-decision-edit",
+        "CLI-decision-list",
+        "CLI-decision-restore",
+        "CLI-decision-view",
+        "CLI-doc",
+        "CLI-doc-archive",
+        "CLI-doc-create",
+        "CLI-doc-delete",
+        "CLI-doc-list",
+        "CLI-doc-restore",
+        "CLI-doc-search",
+        "CLI-doc-update",
+        "CLI-doc-view",
+        "CLI-workspace",
+        "CLI-workspace-browse",
+        "CLI-workspace-decision",
+        "CLI-workspace-decision-archive",
+        "CLI-workspace-decision-create",
+        "CLI-workspace-decision-delete",
+        "CLI-workspace-decision-edit",
+        "CLI-workspace-decision-list",
+        "CLI-workspace-decision-promote",
+        "CLI-workspace-decision-restore",
+        "CLI-workspace-decision-view",
+        "CLI-workspace-doc",
+        "CLI-workspace-doc-archive",
+        "CLI-workspace-doc-create",
+        "CLI-workspace-doc-delete",
+        "CLI-workspace-doc-list",
+        "CLI-workspace-doc-restore",
+        "CLI-workspace-doc-search",
+        "CLI-workspace-doc-update",
+        "CLI-workspace-doc-view",
+        "CLI-workspace-list",
+        "FLOW-doc-decision",
+        "FLOW-workspace",
+        "HTTP-GET--api-decision-id",
+        "HTTP-GET--api-decision-statuses",
+        "HTTP-GET--api-decisions",
+        "HTTP-GET--api-decisions-id",
+        "HTTP-GET--api-doc-id",
+        "HTTP-GET--api-docs",
+        "HTTP-GET--api-docs-id",
+        "HTTP-GET--api-document-files",
+        "HTTP-POST--api-decisions",
+        "HTTP-POST--api-decisions-id-archive",
+        "HTTP-POST--api-decisions-id-open-in-editor",
+        "HTTP-POST--api-docs",
+        "HTTP-POST--api-docs-id-archive",
+        "HTTP-POST--api-docs-id-open-in-editor",
+        "HTTP-POST--api-document-files-open-in-editor",
+        "HTTP-PUT--api-decisions-id",
+        "HTTP-PUT--api-docs-id",
+        "HTTP-PUT--api-document-files",
+        "TUI-workspace-records",
+        "UI-FLOW-records",
+        "UI-PAGE-documentation",
+        "UI-PAGE-documentation-wildcard"
+      ]
+    },
+    {
+      "behavior_id": "COMP-029",
+      "family": "Search",
+      "behavior": "Fuzzy search conserva Fuse threshold .35, pesos, variantes de ID, matches y orden",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-09",
+        "PAR-14"
+      ],
+      "hdb_tasks": [
+        "HDB-15",
+        "HDB-20"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/utils/task-search.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/core/search-service.ts"
+      ],
+      "snapshot_sources": [
+        "src/core/search-service.ts",
+        "src/test/search-service.test.ts",
+        "src/test/task-search-parity.test.ts",
+        "src/utils/task-search.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/task-search-parity.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/search-service.test.ts"
+      ],
+      "linked_surfaces": [
+        "CLI-search",
+        "FLOW-search-filter",
+        "HTTP-GET--api-search",
+        "UI-FLOW-search"
+      ]
+    },
+    {
+      "behavior_id": "COMP-030",
+      "family": "Search",
+      "behavior": "Filtro de etiquetas UI usa any; listas explícitas CLI/MCP usan all; filtros de estado admiten inclusión/exclusión",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-09",
+        "PAR-14"
+      ],
+      "hdb_tasks": [
+        "HDB-15",
+        "HDB-20"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/utils/task-search.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/cli.ts"
+      ],
+      "snapshot_sources": [
+        "src/cli.ts",
+        "src/test/cli-exclude-status-filtering.test.ts",
+        "src/test/task-search-label-filter.test.ts",
+        "src/utils/task-search.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/task-search-label-filter.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/cli-exclude-status-filtering.test.ts"
+      ],
+      "linked_surfaces": [
+        "CLI-search",
+        "FLOW-search-filter",
+        "HTTP-GET--api-search",
+        "TUI-task-viewer-search"
+      ]
+    },
+    {
+      "behavior_id": "COMP-031",
+      "family": "Public JSON",
+      "behavior": "Salida CLI usa schemaVersion:1/kind, assignees/createdAt/nulls y path relativo; total/nextSkip solo si lista cortada",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-09"
+      ],
+      "hdb_tasks": [
+        "HDB-15"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/formatters/json-output.ts"
+      ],
+      "snapshot_sources": [
+        "src/formatters/json-output.ts",
+        "src/test/cli-json-output.test.ts",
+        "src/test/cli-list-window.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/cli-json-output.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/cli-list-window.test.ts"
+      ],
+      "linked_surfaces": [
+        "CLI-overview",
+        "CLI-search",
+        "FLOW-search-filter",
+        "FORMAT-cli-json",
+        "FORMAT-cli-plain"
+      ]
+    },
+    {
+      "behavior_id": "COMP-032",
+      "family": "CLI watch",
+      "behavior": "--json --watch emite JSON completo pretty concatenado solo cuando cambia, con backpressure y salida al cerrar padre/pipe",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-08"
+      ],
+      "hdb_tasks": [
+        "HDB-13"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/commands/watch-json.ts"
+      ],
+      "snapshot_sources": [
+        "src/commands/watch-json.ts",
+        "src/test/cli-json-watch.test.ts",
+        "src/test/watch-json.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/cli-json-watch.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/watch-json.test.ts"
+      ],
+      "linked_surfaces": [
+        "FLOW-branch-read",
+        "FORMAT-cli-json",
+        "FORMAT-cli-watch-stream"
+      ]
+    },
+    {
+      "behavior_id": "COMP-033",
+      "family": "CLI lifecycle",
+      "behavior": "SIGINT/SIGTERM watch producen 130/143; EPIPE termina sin fallo espurio; modo no TTY evita UI interactiva",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-08",
+        "PAR-15"
+      ],
+      "hdb_tasks": [
+        "HDB-13",
+        "HDB-18"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/commands/watch-json.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/cli.ts"
+      ],
+      "snapshot_sources": [
+        "src/cli.ts",
+        "src/commands/watch-json.ts",
+        "src/test/cli-auto-plain-non-tty.test.ts",
+        "src/test/cli-json-watch.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/cli-json-watch.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/cli-auto-plain-non-tty.test.ts"
+      ],
+      "linked_surfaces": [
+        "CLI-completion",
+        "CLI-completion-__complete",
+        "CLI-completion-install",
+        "FLOW-branch-read",
+        "FLOW-tui-task-board",
+        "FORMAT-cli-plain",
+        "FORMAT-cli-watch-stream",
+        "TUI-task-viewer-search"
+      ]
+    },
+    {
+      "behavior_id": "COMP-034",
+      "family": "Git",
+      "behavior": "Auto-commit opcional conserva scope de los ficheros propios y no agrega cambios ajenos del index",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-07"
+      ],
+      "hdb_tasks": [
+        "HDB-12"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/core/backlog.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/git/operations.ts"
+      ],
+      "snapshot_sources": [
+        "src/core/backlog.ts",
+        "src/git/operations.ts",
+        "src/test/cli-commit-behaviour.test.ts",
+        "src/test/task-autocommit-index-scope.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/cli-commit-behaviour.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/task-autocommit-index-scope.test.ts"
+      ],
+      "linked_surfaces": [
+        "FLOW-git-write",
+        "FLOW-task-crud"
+      ]
+    },
+    {
+      "behavior_id": "COMP-035",
+      "family": "Git",
+      "behavior": "Lectura de ramas distingue local/remote/archived/local-branch, configura ventana y permite offline",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-08"
+      ],
+      "hdb_tasks": [
+        "HDB-13"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/core/cross-branch-tasks.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/core/task-loader.ts"
+      ],
+      "snapshot_sources": [
+        "src/core/cross-branch-tasks.ts",
+        "src/core/task-loader.ts",
+        "src/test/branch-task-loader-resilience.test.ts",
+        "src/test/no-remote-preflight.test.ts",
+        "src/test/offline-mode.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/branch-task-loader-resilience.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/no-remote-preflight.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/offline-mode.test.ts"
+      ],
+      "linked_surfaces": [
+        "FLOW-branch-read"
+      ]
+    },
+    {
+      "behavior_id": "COMP-036",
+      "family": "Failure effects",
+      "behavior": "Si el cambio se guardó pero commit falló, el error identifica efecto persistido; no declara que no pasó nada",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-07"
+      ],
+      "hdb_tasks": [
+        "HDB-12"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/core/backlog.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/server/project.ts"
+      ],
+      "snapshot_sources": [
+        "src/core/backlog.ts",
+        "src/server/project.ts",
+        "src/test/commit-failure-after-change.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/commit-failure-after-change.test.ts"
+      ],
+      "linked_surfaces": [
+        "FLOW-git-write"
+      ]
+    },
+    {
+      "behavior_id": "COMP-037",
+      "family": "TUI",
+      "behavior": "Tablero horizontal/vertical, teclado/vim/mouse, foco, editor handoff, Unicode/emoji/ancho de terminal",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "DISCOVERED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-15",
+        "PAR-16"
+      ],
+      "hdb_tasks": [
+        "HDB-18",
+        "HDB-26"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/ui/board.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/ui/unified-view.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/ui/task-viewer-with-search.ts"
+      ],
+      "snapshot_sources": [
+        "src/test/board-tui-multi-move-pty.test.ts",
+        "src/test/tui-emoji-width.test.ts",
+        "src/test/tui-input-lifecycle.test.ts",
+        "src/ui/board.ts",
+        "src/ui/task-viewer-with-search.ts",
+        "src/ui/unified-view.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/board-tui-multi-move-pty.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/tui-emoji-width.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/tui-input-lifecycle.test.ts"
+      ],
+      "linked_surfaces": [
+        "CLI-board",
+        "CLI-board-export",
+        "CLI-board-view",
+        "FLOW-tui-planning-records",
+        "FLOW-tui-task-board",
+        "FORMAT-board-kanban",
+        "TUI-board",
+        "TUI-overview",
+        "TUI-popups",
+        "TUI-task-composer",
+        "TUI-task-questions",
+        "TUI-task-viewer-search",
+        "TUI-workspace-records"
+      ]
+    },
+    {
+      "behavior_id": "COMP-038",
+      "family": "Web UX",
+      "behavior": "List/Board, DnD, deep link/página/panel de tarea, atajos y protección de cambios sin guardar",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "DISCOVERED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-14",
+        "PAR-21"
+      ],
+      "hdb_tasks": [
+        "HDB-20",
+        "HDB-24"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/web/App.tsx",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/web/components/TasksPage.tsx",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/web/components/TaskDetails.tsx"
+      ],
+      "snapshot_sources": [
+        "src/test/web-board-batch-move.test.tsx",
+        "src/test/web-task-detail-deeplink.test.tsx",
+        "src/test/web-task-details-unsaved-navigation.test.tsx",
+        "src/web/App.tsx",
+        "src/web/components/TaskDetails.tsx",
+        "src/web/components/TasksPage.tsx"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/web-task-details-unsaved-navigation.test.tsx",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/web-task-detail-deeplink.test.tsx",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/web-board-batch-move.test.tsx"
+      ],
+      "linked_surfaces": [
+        "CLI-browser",
+        "CLI-browser-export",
+        "FLOW-browser-ux",
+        "FLOW-maintenance-http",
+        "FORMAT-browser-spa",
+        "HTTP-GET--",
+        "HTTP-GET--api-config",
+        "HTTP-GET--api-project-file",
+        "HTTP-GET--api-statistics",
+        "HTTP-GET--api-status",
+        "HTTP-GET--api-statuses",
+        "HTTP-GET--api-task-id",
+        "HTTP-GET--api-version",
+        "HTTP-GET--api-workspace",
+        "HTTP-GET--assets-wildcard",
+        "HTTP-GET--board",
+        "HTTP-GET--board-wildcard",
+        "HTTP-GET--decisions",
+        "HTTP-GET--decisions-wildcard",
+        "HTTP-GET--documentation",
+        "HTTP-GET--documentation-wildcard",
+        "HTTP-GET--drafts",
+        "HTTP-GET--milestones",
+        "HTTP-GET--settings",
+        "HTTP-GET--statistics",
+        "HTTP-GET--tasks",
+        "HTTP-GET--tasks-wildcard",
+        "HTTP-POST--api-project-file-open-in-editor",
+        "HTTP-PUT--api-config",
+        "UI-FLOW-board-dnd",
+        "UI-FLOW-cleanup",
+        "UI-FLOW-questions",
+        "UI-FLOW-records",
+        "UI-FLOW-search",
+        "UI-FLOW-settings",
+        "UI-FLOW-task-detail",
+        "UI-PAGE-board",
+        "UI-PAGE-decisions",
+        "UI-PAGE-decisions-wildcard",
+        "UI-PAGE-documentation",
+        "UI-PAGE-documentation-wildcard",
+        "UI-PAGE-drafts",
+        "UI-PAGE-milestones",
+        "UI-PAGE-settings",
+        "UI-PAGE-static-export",
+        "UI-PAGE-statistics",
+        "UI-PAGE-tasks",
+        "UI-PAGE-workspace-overview"
+      ]
+    },
+    {
+      "behavior_id": "COMP-039",
+      "family": "HTTP realtime",
+      "behavior": "Servidor de proyecto usa WebSocket; registros workspace usan SSE; HTTP mutaciones devuelve409 en contención",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-13",
+        "PAR-17",
+        "PAR-21"
+      ],
+      "hdb_tasks": [
+        "HDB-16",
+        "HDB-23",
+        "HDB-24"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/server/index.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/server/project.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/server/record-events.ts"
+      ],
+      "snapshot_sources": [
+        "src/server/index.ts",
+        "src/server/project.ts",
+        "src/server/record-events.ts",
+        "src/test/atomic-task-edit.test.ts",
+        "src/test/server-workspace-overview-live.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/atomic-task-edit.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/server-workspace-overview-live.test.ts"
+      ],
+      "linked_surfaces": [
+        "FLOW-http-realtime",
+        "HTTP-GET--",
+        "HTTP-GET--api-config",
+        "HTTP-GET--api-project-file",
+        "HTTP-GET--api-statistics",
+        "HTTP-GET--api-status",
+        "HTTP-GET--api-statuses",
+        "HTTP-GET--api-task-id",
+        "HTTP-GET--api-version",
+        "HTTP-GET--api-workspace",
+        "HTTP-GET--projects-id-api-overview",
+        "HTTP-GET--projects-id-wsview-overview_WebSocket_upgrade",
+        "HTTP-GET--workspace-api-record-events",
+        "HTTP-GET--ws_WebSocket_upgrade_-projects-id-ws_in_workspace",
+        "HTTP-POST--projects-id-api-decisions-id-move-to-workspace",
+        "HTTP-POST--projects-id-api-open",
+        "HTTP-PUT--api-config",
+        "SSE-workspace-record-events",
+        "WS-EVENT-config-updated",
+        "WS-EVENT-milestones-updated",
+        "WS-EVENT-ping-pong",
+        "WS-EVENT-project-error",
+        "WS-EVENT-project-loaded",
+        "WS-EVENT-project-loading",
+        "WS-EVENT-tasks-updated",
+        "WS-EVENT-workspace-envelope"
+      ]
+    },
+    {
+      "behavior_id": "COMP-040",
+      "family": "HTTP boundary",
+      "behavior": "Validación Host/Origin protege browser local, que no ofrece IAM/aislamiento de tenants",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-13",
+        "PAR-21"
+      ],
+      "hdb_tasks": [
+        "HDB-16",
+        "HDB-24"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/server/index.ts"
+      ],
+      "snapshot_sources": [
+        "src/server/index.ts",
+        "src/test/browser-host.test.ts",
+        "src/test/server-hostname.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/server-hostname.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/browser-host.test.ts"
+      ],
+      "linked_surfaces": [
+        "CLI-browser",
+        "CLI-browser-export",
+        "FLOW-http-realtime",
+        "FORMAT-browser-spa"
+      ]
+    },
+    {
+      "behavior_id": "COMP-041",
+      "family": "MCP",
+      "behavior": "MCP runtime soporta stdio; no inferir transporte HTTP de campos residuales de config",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-12"
+      ],
+      "hdb_tasks": [
+        "HDB-17"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/mcp/server.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/commands/mcp.ts"
+      ],
+      "snapshot_sources": [
+        "src/commands/mcp.ts",
+        "src/mcp/server.ts",
+        "src/test/mcp-server.test.ts",
+        "src/test/mcp-stdio-exit.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/mcp-stdio-exit.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/mcp-server.test.ts"
+      ],
+      "linked_surfaces": [
+        "CLI-agents",
+        "CLI-instructions",
+        "CLI-mcp",
+        "CLI-mcp-start",
+        "FLOW-mcp-agent",
+        "FORMAT-instructions-markdown",
+        "FORMAT-mcp-jsonrpc",
+        "MCP-RESOURCE-backlog-workflow-overview",
+        "MCP-RESOURCE-backlog-workflow-task-creation",
+        "MCP-RESOURCE-backlog-workflow-task-execution",
+        "MCP-RESOURCE-backlog-workflow-task-finalization",
+        "MCP-TOOL-WS-get_backlog_instructions",
+        "MCP-TOOL-WS-workspace_decision_create",
+        "MCP-TOOL-WS-workspace_decision_list",
+        "MCP-TOOL-WS-workspace_decision_promote",
+        "MCP-TOOL-WS-workspace_decision_update",
+        "MCP-TOOL-WS-workspace_decision_view",
+        "MCP-TOOL-WS-workspace_document_create",
+        "MCP-TOOL-WS-workspace_document_list",
+        "MCP-TOOL-WS-workspace_document_update",
+        "MCP-TOOL-WS-workspace_document_view",
+        "MCP-TOOL-WS-workspace_list_projects",
+        "MCP-TOOL-WS-workspace_project_call",
+        "MCP-TOOL-WS-workspace_project_tools",
+        "MCP-TOOL-decision_create",
+        "MCP-TOOL-decision_list",
+        "MCP-TOOL-decision_update",
+        "MCP-TOOL-decision_view",
+        "MCP-TOOL-definition_of_done_defaults_get",
+        "MCP-TOOL-definition_of_done_defaults_upsert",
+        "MCP-TOOL-document_archive",
+        "MCP-TOOL-document_create",
+        "MCP-TOOL-document_delete",
+        "MCP-TOOL-document_list",
+        "MCP-TOOL-document_restore",
+        "MCP-TOOL-document_search",
+        "MCP-TOOL-document_update",
+        "MCP-TOOL-document_view",
+        "MCP-TOOL-get_backlog_instructions",
+        "MCP-TOOL-milestone_add",
+        "MCP-TOOL-milestone_archive",
+        "MCP-TOOL-milestone_list",
+        "MCP-TOOL-milestone_remove",
+        "MCP-TOOL-milestone_rename",
+        "MCP-TOOL-task_answer",
+        "MCP-TOOL-task_archive",
+        "MCP-TOOL-task_ask",
+        "MCP-TOOL-task_create",
+        "MCP-TOOL-task_delete",
+        "MCP-TOOL-task_edit",
+        "MCP-TOOL-task_list",
+        "MCP-TOOL-task_promote_answer",
+        "MCP-TOOL-task_restore",
+        "MCP-TOOL-task_search",
+        "MCP-TOOL-task_view"
+      ]
+    },
+    {
+      "behavior_id": "COMP-042",
+      "family": "MCP roots",
+      "behavior": "Servidor sigue MCP roots y cambios de workspace salvo pin BACKLOG_CWD/--cwd; recursos workflow/init-required",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-12",
+        "PAR-17"
+      ],
+      "hdb_tasks": [
+        "HDB-17",
+        "HDB-23"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/mcp/server.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/commands/mcp.ts"
+      ],
+      "snapshot_sources": [
+        "src/commands/mcp.ts",
+        "src/mcp/server.ts",
+        "src/test/mcp-roots-discovery.test.ts",
+        "src/test/mcp-workspace-root.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/mcp-roots-discovery.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/mcp-workspace-root.test.ts"
+      ],
+      "linked_surfaces": [
+        "CLI-agents",
+        "CLI-instructions",
+        "CLI-mcp",
+        "CLI-mcp-start",
+        "CLI-workspace",
+        "CLI-workspace-browse",
+        "CLI-workspace-decision",
+        "CLI-workspace-decision-archive",
+        "CLI-workspace-decision-create",
+        "CLI-workspace-decision-delete",
+        "CLI-workspace-decision-edit",
+        "CLI-workspace-decision-list",
+        "CLI-workspace-decision-promote",
+        "CLI-workspace-decision-restore",
+        "CLI-workspace-decision-view",
+        "CLI-workspace-doc",
+        "CLI-workspace-doc-archive",
+        "CLI-workspace-doc-create",
+        "CLI-workspace-doc-delete",
+        "CLI-workspace-doc-list",
+        "CLI-workspace-doc-restore",
+        "CLI-workspace-doc-search",
+        "CLI-workspace-doc-update",
+        "CLI-workspace-doc-view",
+        "CLI-workspace-list",
+        "FLOW-mcp-agent",
+        "FLOW-workspace",
+        "FORMAT-instructions-markdown",
+        "FORMAT-mcp-jsonrpc",
+        "MCP-RESOURCE-backlog-workflow-overview",
+        "MCP-RESOURCE-backlog-workflow-task-creation",
+        "MCP-RESOURCE-backlog-workflow-task-execution",
+        "MCP-RESOURCE-backlog-workflow-task-finalization",
+        "MCP-RESOURCE-init-required",
+        "MCP-TOOL-WS-get_backlog_instructions",
+        "MCP-TOOL-WS-workspace_decision_create",
+        "MCP-TOOL-WS-workspace_decision_list",
+        "MCP-TOOL-WS-workspace_decision_promote",
+        "MCP-TOOL-WS-workspace_decision_update",
+        "MCP-TOOL-WS-workspace_decision_view",
+        "MCP-TOOL-WS-workspace_document_create",
+        "MCP-TOOL-WS-workspace_document_list",
+        "MCP-TOOL-WS-workspace_document_update",
+        "MCP-TOOL-WS-workspace_document_view",
+        "MCP-TOOL-WS-workspace_list_projects",
+        "MCP-TOOL-WS-workspace_project_call",
+        "MCP-TOOL-WS-workspace_project_tools",
+        "MCP-TOOL-decision_create",
+        "MCP-TOOL-decision_list",
+        "MCP-TOOL-decision_update",
+        "MCP-TOOL-decision_view",
+        "MCP-TOOL-definition_of_done_defaults_get",
+        "MCP-TOOL-definition_of_done_defaults_upsert",
+        "MCP-TOOL-document_archive",
+        "MCP-TOOL-document_create",
+        "MCP-TOOL-document_delete",
+        "MCP-TOOL-document_list",
+        "MCP-TOOL-document_restore",
+        "MCP-TOOL-document_search",
+        "MCP-TOOL-document_update",
+        "MCP-TOOL-document_view",
+        "MCP-TOOL-get_backlog_instructions",
+        "MCP-TOOL-milestone_add",
+        "MCP-TOOL-milestone_archive",
+        "MCP-TOOL-milestone_list",
+        "MCP-TOOL-milestone_remove",
+        "MCP-TOOL-milestone_rename",
+        "MCP-TOOL-task_answer",
+        "MCP-TOOL-task_archive",
+        "MCP-TOOL-task_ask",
+        "MCP-TOOL-task_create",
+        "MCP-TOOL-task_delete",
+        "MCP-TOOL-task_edit",
+        "MCP-TOOL-task_list",
+        "MCP-TOOL-task_promote_answer",
+        "MCP-TOOL-task_restore",
+        "MCP-TOOL-task_search",
+        "MCP-TOOL-task_view"
+      ]
+    },
+    {
+      "behavior_id": "COMP-043",
+      "family": "Workspace",
+      "behavior": "backlog-workspace.yml define keys/rutas explícitas y rechaza alias que comparten directorio real; proyecto seleccionado por request",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-16",
+        "PAR-17"
+      ],
+      "hdb_tasks": [
+        "HDB-23",
+        "HDB-26"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/file-system/workspace.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/core/workspace.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/mcp/tools/workspace/index.ts"
+      ],
+      "snapshot_sources": [
+        "src/core/workspace.ts",
+        "src/file-system/workspace.ts",
+        "src/mcp/tools/workspace/index.ts",
+        "src/test/mcp-workspace-root.test.ts",
+        "src/test/server-workspace.test.ts",
+        "src/test/workspace-list.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/workspace-list.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/mcp-workspace-root.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/server-workspace.test.ts"
+      ],
+      "linked_surfaces": [
+        "CLI-workspace",
+        "CLI-workspace-browse",
+        "CLI-workspace-decision",
+        "CLI-workspace-decision-archive",
+        "CLI-workspace-decision-create",
+        "CLI-workspace-decision-delete",
+        "CLI-workspace-decision-edit",
+        "CLI-workspace-decision-list",
+        "CLI-workspace-decision-promote",
+        "CLI-workspace-decision-restore",
+        "CLI-workspace-decision-view",
+        "CLI-workspace-doc",
+        "CLI-workspace-doc-archive",
+        "CLI-workspace-doc-create",
+        "CLI-workspace-doc-delete",
+        "CLI-workspace-doc-list",
+        "CLI-workspace-doc-restore",
+        "CLI-workspace-doc-search",
+        "CLI-workspace-doc-update",
+        "CLI-workspace-doc-view",
+        "CLI-workspace-list",
+        "FLOW-workspace",
+        "HTTP-GET--projects-id-api-overview",
+        "HTTP-GET--projects-id-wsview-overview_WebSocket_upgrade",
+        "HTTP-GET--workspace-api-decision-id",
+        "HTTP-GET--workspace-api-decision-statuses",
+        "HTTP-GET--workspace-api-decisions",
+        "HTTP-GET--workspace-api-decisions-id",
+        "HTTP-GET--workspace-api-doc-id",
+        "HTTP-GET--workspace-api-docs",
+        "HTTP-GET--workspace-api-docs-id",
+        "HTTP-GET--workspace-api-document-files",
+        "HTTP-GET--workspace-api-record-events",
+        "HTTP-GET--workspace-api-record-index",
+        "HTTP-POST--projects-id-api-decisions-id-move-to-workspace",
+        "HTTP-POST--projects-id-api-open",
+        "HTTP-POST--workspace-api-decisions",
+        "HTTP-POST--workspace-api-decisions-id-archive",
+        "HTTP-POST--workspace-api-decisions-id-open-in-editor",
+        "HTTP-POST--workspace-api-docs",
+        "HTTP-POST--workspace-api-docs-id-archive",
+        "HTTP-POST--workspace-api-docs-id-open-in-editor",
+        "HTTP-POST--workspace-api-document-files-open-in-editor",
+        "HTTP-PUT--workspace-api-decisions-id",
+        "HTTP-PUT--workspace-api-docs-id",
+        "HTTP-PUT--workspace-api-document-files",
+        "MCP-TOOL-WS-get_backlog_instructions",
+        "MCP-TOOL-WS-workspace_decision_create",
+        "MCP-TOOL-WS-workspace_decision_list",
+        "MCP-TOOL-WS-workspace_decision_promote",
+        "MCP-TOOL-WS-workspace_decision_update",
+        "MCP-TOOL-WS-workspace_decision_view",
+        "MCP-TOOL-WS-workspace_document_create",
+        "MCP-TOOL-WS-workspace_document_list",
+        "MCP-TOOL-WS-workspace_document_update",
+        "MCP-TOOL-WS-workspace_document_view",
+        "MCP-TOOL-WS-workspace_list_projects",
+        "MCP-TOOL-WS-workspace_project_call",
+        "MCP-TOOL-WS-workspace_project_tools",
+        "SSE-workspace-record-events",
+        "TUI-workspace-records",
+        "UI-PAGE-workspace-overview"
+      ]
+    },
+    {
+      "behavior_id": "COMP-044",
+      "family": "Questions",
+      "behavior": "ask/answer numerados con needsFeedback y promoción idempotente answer→decision; se mantiene vínculo de retorno",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-11",
+        "PAR-16"
+      ],
+      "hdb_tasks": [
+        "HDB-10",
+        "HDB-26"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/core/backlog.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/mcp/tools/tasks/index.ts"
+      ],
+      "snapshot_sources": [
+        "src/core/backlog.ts",
+        "src/mcp/tools/tasks/index.ts",
+        "src/test/promote-task-answer.test.ts",
+        "src/test/task-questions.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/task-questions.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/promote-task-answer.test.ts"
+      ],
+      "linked_surfaces": [
+        "FLOW-questions",
+        "FLOW-tui-planning-records",
+        "HTTP-POST--api-tasks-id-promote-answer",
+        "TUI-task-questions",
+        "UI-FLOW-questions"
+      ]
+    },
+    {
+      "behavior_id": "COMP-045",
+      "family": "Export diagnostics",
+      "behavior": "Export de board a Markdown/README y browser static readonly, doctor/repair y cleanup conservan formatos/scope",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "DISCOVERED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-18",
+        "PAR-19",
+        "PAR-21"
+      ],
+      "hdb_tasks": [
+        "HDB-14",
+        "HDB-24",
+        "HDB-25"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/cli.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/server/browser-export.ts"
+      ],
+      "snapshot_sources": [
+        "src/cli.ts",
+        "src/server/browser-export.ts",
+        "src/test/cleanup.test.ts",
+        "src/test/cli-doctor.test.ts",
+        "src/test/readme-board.test.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/cli-doctor.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/readme-board.test.ts",
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/cleanup.test.ts"
+      ],
+      "linked_surfaces": [
+        "CLI-board",
+        "CLI-board-export",
+        "CLI-board-view",
+        "CLI-browser",
+        "CLI-browser-export",
+        "CLI-cleanup",
+        "CLI-doctor",
+        "FLOW-browser-ux",
+        "FLOW-doctor-repair",
+        "FLOW-export-share",
+        "FLOW-maintenance-http",
+        "FORMAT-browser-static-export",
+        "HTTP-GET--api-tasks-cleanup",
+        "HTTP-GET--api-tasks-duplicates",
+        "HTTP-POST--api-tasks-cleanup-execute",
+        "HTTP-POST--api-tasks-duplicates",
+        "UI-FLOW-cleanup",
+        "UI-PAGE-static-export"
+      ]
+    },
+    {
+      "behavior_id": "COMP-046",
+      "family": "Callbacks",
+      "behavior": "onStatusChange local ejecuta sh -c con entorno/variables TASK_ID/OLD_STATUS/NEW_STATUS/TASK_TITLE",
+      "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "observation_status": "SOURCE_INSPECTED",
+      "execution_status": "NOT_RUN",
+      "rust_status": "NOT_IMPLEMENTED",
+      "owners": [
+        "PAR-07"
+      ],
+      "hdb_tasks": [
+        "HDB-12"
+      ],
+      "sources": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/utils/status-callback.ts"
+      ],
+      "snapshot_sources": [
+        "src/test/status-callback.test.ts",
+        "src/utils/status-callback.ts"
+      ],
+      "tests": [
+        "https://github.com/MrLesk/Backlog.md/blob/236629be15381f6c3694026854d6e53441b2280c/src/test/status-callback.test.ts"
+      ],
+      "linked_surfaces": [
+        "FLOW-git-write"
+      ]
+    }
+  ]
+}

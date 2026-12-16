@@ -1,0 +1,241 @@
+{
+  "schema": "hodei-boards/normalization-review@1",
+  "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
+  "policy": [
+    "Every normalization must be declared, named and reviewed against the behavior contract before use.",
+    "No normalization may sort lines, collapse duplicate lines, hide task/record IDs, hide meaningful fields, ignore exit codes or discard stderr when the contract requires error messages.",
+    "The local runner supports only the declared rules in compat/scenarios/create-view-edit.json; unknown declarations are BLOCKED.",
+    "N/N recorded captures do not prove full parity; missing or unrecorded cases remain NOT_RUN until executed against the contract."
+  ],
+  "entries": [
+    {
+      "id": "NORM-runner-workdir",
+      "source": "compat/scenarios/create-view-edit.json",
+      "rule": "literal-prefix replace of the absolute capture root with <WORKDIR>",
+      "scope": "stdout, stderr, file contents, git status",
+      "decision": "ALLOWED",
+      "preserves": [
+        "relative file names",
+        "line order",
+        "IDs",
+        "significant fields"
+      ],
+      "contract_check": "Only temp path prefix differs between independent copies; task filename and Task TASK-1 text stay exact.",
+      "evidence": [
+        "compat/evidence/latest/summary.json checks oracle-vs-oracle PASS"
+      ]
+    },
+    {
+      "id": "NORM-runner-timestamps",
+      "source": "compat/scenarios/create-view-edit.json",
+      "rule": "regex replaces date/time values with <TIMESTAMP>",
+      "scope": "stdout, stderr, file contents, git status",
+      "decision": "ALLOWED",
+      "preserves": [
+        "field names Created/Updated/created_date/updated_date",
+        "line order",
+        "IDs such as TASK-2026-12-16",
+        "all other body content"
+      ],
+      "contract_check": "Wall-clock timestamps are nondeterministic between runs; field presence and order remain compared. Rust unit test timestamp_normalization_keeps_field_names_and_identifiers and runner self-test PASS.",
+      "evidence": [
+        "crates/hodei-boards-core/src/compat.rs tests",
+        "compat/evidence/latest/summary.json"
+      ]
+    },
+    {
+      "id": "NORM-app-record-cwd",
+      "source": "rust-anything app record",
+      "rule": "records sandbox cwd as [CWD] in expected output",
+      "scope": "stdout/stderr of recorded cases",
+      "decision": "ALLOWED",
+      "preserves": [
+        "relative path suffix backlog/tasks/task-1 - Pilot-task.md",
+        "line order",
+        "IDs"
+      ],
+      "contract_check": "Observed in compat/pilot/recorded/task-create.stdout; only the temporary root prefix is folded.",
+      "evidence": [
+        "compat/pilot/recorded/task-create.stdout"
+      ]
+    },
+    {
+      "id": "NORM-app-record-timestamps",
+      "source": "rust-anything app record --normalize timestamps",
+      "rule": "built-in timestamps normalizer writes the variable value as the wildcard [..]",
+      "scope": "recorded stdout/stderr and files",
+      "decision": "ALLOWED_FOR_TIMESTAMP_VALUES_ONLY",
+      "preserves": [
+        "field labels",
+        "line order",
+        "surrounding content",
+        "IDs"
+      ],
+      "contract_check": "Observed as Created: [..] (UTC) in recorded task-create.stdout; reviewed as contract-compatible because the contract does not fix wall-clock time, while field presence/order and IDs remain literal. Any [..] on IDs, titles, status or error text is denied.",
+      "evidence": [
+        "compat/pilot/recorded/task-create.stdout",
+        "compat/pilot/recorded/task-view-seeded.stdout"
+      ]
+    },
+    {
+      "id": "NORM-app-record-uuids",
+      "source": "rust-anything app record built-in uuids",
+      "rule": "built-in UUID wildcard",
+      "scope": "recorded channels",
+      "decision": "DENIED_BY_DEFAULT",
+      "preserves": [],
+      "contract_check": "Not used in the pilot. Boards identities are TASK-* order IDs, HRNs and account paths; a UUID may be significant identity or metadata and cannot be wildcarded without a contract that declares it ephemeral.",
+      "evidence": [
+        "compat/pilot/recorded/rust-anything.json normalize list contains only timestamps"
+      ]
+    },
+    {
+      "id": "NORM-app-record-key-order",
+      "source": "rust-anything app record built-in key-order",
+      "rule": "ignore JSON object key order differences",
+      "scope": "recorded JSON channels",
+      "decision": "DENIED_BY_DEFAULT",
+      "preserves": [],
+      "contract_check": "COMP-031 fixes public JSON fields and order-sensitive text output; key-order is only allowed if a specific contract states object key order is irrelevant. Not used in the pilot.",
+      "evidence": [
+        "compat/parity/behaviors.json COMP-031"
+      ]
+    },
+    {
+      "id": "NORM-app-record-custom-regex",
+      "source": "rust-anything app record --normalize name=regex",
+      "rule": "custom regex replaced by wildcard",
+      "scope": "recorded channels",
+      "decision": "REQUIRES_EXPLICIT_REVIEW",
+      "preserves": [],
+      "contract_check": "Not used in the pilot. Any addition must be declared in the scenario/receipt and must not match empty or cover IDs, order or significant fields.",
+      "evidence": [
+        "compat/parity/normalizations.json policy",
+        "compat/runner/run_compat.py rejects unknown normalization declarations"
+      ]
+    },
+    {
+      "id": "NORM-wildcard-value",
+      "source": "rust-anything app record/replay [..] values",
+      "rule": "wildcard replaces a variable token inside a line",
+      "scope": "outputs and files",
+      "decision": "ALLOWED_ONLY_FOR_REVIEWED_NON_CONTRACT_VALUES",
+      "preserves": [
+        "line count",
+        "line order",
+        "surrounding tokens"
+      ],
+      "contract_check": "IDs, order and significant fields are excluded. Mutant output-id changes TASK-1 to TASK-99/TASK-9 and produces FAIL: pilot replay mutant-id reports stdout line 3 column 11; runner self-test mutant-output-id reports step[0:create].stdout:L3.",
+      "evidence": [
+        "compat/pilot/evidence/replay-mutant-id.json",
+        "compat/evidence/latest/summary.json"
+      ]
+    },
+    {
+      "id": "NORM-wildcard-lines",
+      "source": "rust-anything app record/replay ... line-span wildcard",
+      "rule": "a ... line matches any number of lines",
+      "scope": "outputs and files",
+      "decision": "DENIED_FOR_BOARDS_SCENARIOS",
+      "preserves": [],
+      "contract_check": "Create/view/edit outputs and file line structure are contractual; accepting a different line count would hide dropped or added fields. Not used in the pilot.",
+      "evidence": [
+        "compat/pilot/evidence/app-record.json unstable and noisy lists are empty"
+      ]
+    },
+    {
+      "id": "NORM-unordered-lines",
+      "source": "rust-anything app record unordered line sets",
+      "rule": "accept the same lines in any order",
+      "scope": "noisy outputs",
+      "decision": "DENIED",
+      "preserves": [],
+      "contract_check": "Order is significant (AC2 and COMP-025). Runner mutant-order swaps stdout lines and returns FAIL at step[0:create].stdout:L1; Rust test fails_on_reordered_output_lines fails at the same location.",
+      "evidence": [
+        "compat/evidence/latest/summary.json",
+        "crates/hodei-boards-core/src/compat.rs tests"
+      ]
+    },
+    {
+      "id": "NORM-stderr-error-message",
+      "source": "rust-anything app record/replay + Boards comparator",
+      "rule": "comparison of stderr/error text",
+      "scope": "stderr and error responses",
+      "decision": "MESSAGES_MUST_COMPARE_WHEN_CONTRACT_REQUIRES",
+      "preserves": [
+        "message text",
+        "line order",
+        "exit status"
+      ],
+      "contract_check": "Errors are contractual in seed behaviors COMP-015, COMP-016, COMP-036 and in CLI error paths. Mutant stderr appends error: synthetic stderr mismatch and pilot replay returns FAIL at stderr line 1; runner self-test mutant-stderr FAIL at step[0:create].stderr:L1; Rust tests compare exact messages.",
+      "evidence": [
+        "compat/pilot/evidence/replay-mutant-stderr.json",
+        "compat/evidence/latest/summary.json",
+        "crates/hodei-boards-core/src/compat.rs tests"
+      ]
+    },
+    {
+      "id": "NORM-float-tolerance",
+      "source": "rust-anything app record --float-tolerance",
+      "rule": "numeric comparison tolerance",
+      "scope": "numbers in output",
+      "decision": "DENIED_BY_DEFAULT",
+      "preserves": [],
+      "contract_check": "Not used in the pilot. Only a contract that explicitly specifies numeric tolerance may enable it after review; CLI text and IDs remain exact.",
+      "evidence": [
+        "compat/pilot/recorded/rust-anything.json has no float_tolerance"
+      ]
+    },
+    {
+      "id": "NORM-float-file",
+      "source": "rust-anything app record --float-file",
+      "rule": "value-by-value float tolerance for raw float files",
+      "scope": "written files",
+      "decision": "DENIED_BY_DEFAULT",
+      "preserves": [],
+      "contract_check": "Not used in the pilot; file bytes remain compared textually in the Boards runner because task/document files are text.",
+      "evidence": [
+        "compat/pilot/recorded/rust-anything.json has no float_files"
+      ]
+    },
+    {
+      "id": "NORM-exit-code",
+      "source": "rust-anything app record/replay + Boards comparator",
+      "rule": "process exit status comparison",
+      "scope": "exit_code",
+      "decision": "NEVER_NORMALIZED",
+      "preserves": [],
+      "contract_check": "Exit codes are compared exactly. Runner mutant-exit changes 0 to 1 and returns FAIL at step[0:create].exit_code.",
+      "evidence": [
+        "compat/evidence/latest/summary.json"
+      ]
+    }
+  ],
+  "mutant_evidence": {
+    "output_id": {
+      "expected": "FAIL",
+      "actual": "FAIL",
+      "location": "compat/pilot/evidence/replay-mutant-id.json stdout line 3 column 11; compat/evidence/latest/summary.json step[0:create].stdout:L3"
+    },
+    "file_significant_field": {
+      "expected": "FAIL",
+      "actual": "FAIL",
+      "location": "compat/evidence/latest/summary.json step[2:edit].files[backlog/tasks/task-1 - Compat-scenario-task.md]:L4"
+    },
+    "order": {
+      "expected": "FAIL",
+      "actual": "FAIL",
+      "location": "compat/evidence/latest/summary.json step[0:create].stdout:L1"
+    },
+    "stderr_error": {
+      "expected": "FAIL",
+      "actual": "FAIL",
+      "location": "compat/pilot/evidence/replay-mutant-stderr.json stderr line 1; compat/evidence/latest/summary.json step[0:create].stderr:L1"
+    },
+    "exit_code": {
+      "expected": "FAIL",
+      "actual": "FAIL",
+      "location": "compat/evidence/latest/summary.json step[0:create].exit_code"
+    }
+  }
+}

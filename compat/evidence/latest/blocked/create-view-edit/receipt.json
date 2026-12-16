@@ -1,0 +1,97 @@
+{
+  "scenario": {
+    "id": "create-view-edit",
+    "reference_commit": "236629be15381f6c3694026854d6e53441b2280c",
+    "reference_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+    "fixture": "compat/fixtures/minimal-project",
+    "steps": [
+      "create",
+      "view",
+      "edit"
+    ],
+    "normalizations": [
+      "workdir",
+      "timestamps"
+    ]
+  },
+  "oracle": {
+    "path": "/nonexistent/backlog-oracle",
+    "sha256": "not-resolved",
+    "runtime": "bun 1.3.13 embedded"
+  },
+  "candidate": null,
+  "host_os": "Linux 7.3.6-ogc4.1.fc45.x86_64 x86_64 (Bazzite 45)",
+  "runtime": {
+    "bun": "1.3.13",
+    "node": "v25.9.0",
+    "oracle_artifact": "official scripts/build.ts compiled executable"
+  },
+  "configuration_profile": {
+    "description": "proyecto fixture minimo inicializado con backlog init --no-git --defaults; filesystem_only=true; auto_commit=false; sin TTY; stdin cerrado",
+    "fixture": "compat/fixtures/minimal-project",
+    "fixture_config_sha256": "3f8038bf03cb622418e193353519a2485ed4d8dfad1107cf1846f0f1a81f4610",
+    "environment": {
+      "NO_COLOR": "1",
+      "TZ": "UTC",
+      "LC_ALL": "C.UTF-8",
+      "BACKLOG_CWD": "unset"
+    }
+  },
+  "commands": [
+    [
+      "oracle",
+      "task",
+      "create",
+      "Compat scenario task",
+      "--description",
+      "Initial description",
+      "--status",
+      "To Do",
+      "--plain"
+    ],
+    [
+      "oracle",
+      "task",
+      "view",
+      "1",
+      "--plain"
+    ],
+    [
+      "oracle",
+      "task",
+      "edit",
+      "1",
+      "--status",
+      "In Progress",
+      "--notes",
+      "Edited implementation note",
+      "--plain"
+    ]
+  ],
+  "normalizations": [
+    {
+      "name": "workdir",
+      "kind": "literal-prefix",
+      "replacement": "<WORKDIR>",
+      "contract": "Sustituye solo la ruta absoluta raiz de la copia de trabajo por <WORKDIR>; no toca nombres de fichero ni contenido relativo."
+    },
+    {
+      "name": "timestamps",
+      "kind": "regex",
+      "pattern": "\\b\\d{4}-\\d{2}-\\d{2}(?:[T ]\\d{2}:\\d{2}(?::\\d{2}(?:[.,]\\d+)?)?(?:Z|[+-]\\d{2}:?\\d{2})?)?\\b",
+      "replacement": "<TIMESTAMP>",
+      "contract": "Sustituye solo valores fecha/hora (frontmatter created_date/updated_date y lineas Created/Updated) conservando el nombre del campo, el orden de lineas y el resto del texto."
+    }
+  ],
+  "channels": [
+    "exit_code",
+    "stdout",
+    "stderr",
+    "files",
+    "git_status"
+  ],
+  "evidence_path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-2/compat/evidence/latest/blocked/create-view-edit",
+  "outcome": "BLOCKED",
+  "reason": "oracle executable not found: /nonexistent/backlog-oracle",
+  "differences": []
+}

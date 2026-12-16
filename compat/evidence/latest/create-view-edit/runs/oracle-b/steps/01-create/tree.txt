@@ -1,0 +1,11 @@
+AGENTS.md
+backlog/archive/drafts/.gitkeep
+backlog/archive/milestones/.gitkeep
+backlog/archive/tasks/.gitkeep
+backlog/config.yml
+backlog/decisions/.gitkeep
+backlog/docs/.gitkeep
+backlog/drafts/.gitkeep
+backlog/milestones/.gitkeep
+backlog/tasks/.gitkeep
+backlog/tasks/task-1 - Compat-scenario-task.md
