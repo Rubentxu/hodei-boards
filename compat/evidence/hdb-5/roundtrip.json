@@ -1,8 +1,8 @@
 {
   "schema": "hodei-boards/par03-roundtrip@1",
-  "generated_at": "2026-12-16T23:10:16Z",
+  "generated_at": "2026-12-16T23:17:47Z",
   "workspace": {
-    "head": "1c89e4d97baee90e1b555b4ed982016f9be7b7ed",
+    "head": "75dd644274669f543cade68c4f284b8fc51f245d",
     "dirty": false
   },
   "oracle": {
@@ -13,8 +13,8 @@
   },
   "candidate": {
     "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/hodei-boards",
-    "sha256": "ae1f5ce5c0554d77b4bfb48c1e987949af2896f0684c930cf3f5eb36a2b171b2",
-    "version": "hodei-boards 0.1.0 (revision 1c89e4d97bae, profile debug)"
+    "sha256": "f8034c5a215997100a1d50a4c68646422c8d1cf64488614cdde9754d94fae25c",
+    "version": "hodei-boards 0.1.0 (revision 75dd64427466, profile debug)"
   },
   "bridge_cases": "compat/pilot/par03-bridge-cases.json",
   "cases": {
@@ -57,7 +57,7 @@
             }
           },
           "views_equal": true,
-          "file_sha256": "671025275a7ecfb3c5baf5197fcfe1ddb5a7cfc46ed8fcd592a1351158c37dc8"
+          "file_sha256": "a38fe6433c14b8b3d60d4c12b954904d8e949ef78712f18446414bb164b21ab7"
         },
         "candidate": {
           "edit": {
@@ -96,7 +96,7 @@
             }
           },
           "views_equal": true,
-          "file_sha256": "671025275a7ecfb3c5baf5197fcfe1ddb5a7cfc46ed8fcd592a1351158c37dc8"
+          "file_sha256": "a38fe6433c14b8b3d60d4c12b954904d8e949ef78712f18446414bb164b21ab7"
         }
       },
       "files_equal_after_timestamp_normalization": true
@@ -190,7 +190,7 @@
             "stdout": "Updated task TASK-1\n",
             "stderr": ""
           },
-          "raw_sha256": "cd43743072826f2a2879acad8778280fd0f6211e110b08e03a86804d52bb6f2a",
+          "raw_sha256": "33f13cefc8325ab29243f16aa18737d18d39dca9e7b6718bceb173994af6d485",
           "fixture_lf_facts": {
             "crlf_lines": 14,
             "lone_lf": 0
@@ -238,7 +238,7 @@
             "stdout": "Updated task TASK-1\n",
             "stderr": ""
           },
-          "raw_sha256": "9b64a9672cf285411bdbdb703cf3957a761d28d436f4636ed3fd011308cf10f7",
+          "raw_sha256": "5244c44aa10f03c8c0bb3e58a9fcffe9a204ebd68afe44db86f11127e271b588",
           "fixture_lf_facts": {
             "crlf_lines": 14,
             "lone_lf": 0
