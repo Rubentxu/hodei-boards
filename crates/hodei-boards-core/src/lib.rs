@@ -6,6 +6,10 @@
 
 #![forbid(unsafe_code)]
 
+pub mod work_item;
+
+pub use work_item::{WorkItemRef, HRN_RESOURCE_TYPE, HRN_SERVICE};
+
 /// Product name reported by the composed binary.
 pub const PRODUCT_NAME: &str = "hodei-boards";
 

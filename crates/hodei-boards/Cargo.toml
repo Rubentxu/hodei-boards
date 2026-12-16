@@ -3,10 +3,20 @@ name = "hodei-boards"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+build = "build.rs"
 description = "Hodei Boards application: composition, use cases, CLI/MCP/HTTP surfaces"
 
 [lints]
 workspace = true
 
 [dependencies]
+axum = "0.8"
+hodei-authz = "=0.1.2"
+hodei-authz-axum = "=0.2.1"
 hodei-boards-core = { path = "../hodei-boards-core" }
+
+[dev-dependencies]
+async-trait = "0.1"
+cedar-policy = "4"
+tokio = { version = "1", features = ["macros", "rt"] }
+tower = { version = "0.5", features = ["util"] }

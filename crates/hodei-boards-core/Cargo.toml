@@ -9,3 +9,4 @@ description = "Pure domain model and rules for Hodei Boards work items"
 workspace = true
 
 [dependencies]
+hodei-hrn = "=0.2.1"
