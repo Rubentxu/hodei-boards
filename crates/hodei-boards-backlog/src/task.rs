@@ -586,7 +586,10 @@ fn parse_frontmatter(content: &str) -> Result<Frontmatter, String> {
                     continue;
                 }
                 let candidate_indent = candidate.len() - candidate.trim_start().len();
-                if candidate_indent == 0 {
+                let is_sequence_item = candidate_trimmed.strip_prefix('-').is_some_and(|rest| {
+                    rest.is_empty() || rest.starts_with(' ') || rest.starts_with('\t')
+                });
+                if candidate_indent == 0 && !is_sequence_item {
                     break;
                 }
                 if let Some(item) = candidate_trimmed.strip_prefix('-') {

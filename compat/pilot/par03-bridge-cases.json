@@ -1,0 +1,179 @@
+{
+  "schema": "hodei-boards/par03-bridge-cases@1",
+  "task": "HDB-5",
+  "tool": {
+    "name": "rust-anything",
+    "commit": "c77173a8d7ab8f6f4a7d6ea6ce8ea1abfae3ede9",
+    "policy": "Scaffold temporal de laboratorio; el nucleo portado vive sin runtime Node en hodei-boards-backlog con API propia."
+  },
+  "cases": [
+    {
+      "id": "parse-task-unknown-metadata",
+      "kind": "parse",
+      "oracle_symbol": "src/markdown/parser.ts:parseTask",
+      "candidate_symbol": "hodei_boards_backlog::task::parse_task",
+      "fixture": "compat/fixtures/par03-unknown-metadata/backlog/tasks/task-1 - Original.md",
+      "representative_input": "Frontmatter con comentarios, listas en flujo, escalar de bloque con --- interno, ancla/alias externos y seccion Extra Notes.",
+      "expected_fields": {
+        "id": "TASK-1",
+        "title": "Original",
+        "unknown_preserved": [
+          "approval",
+          "reviewed",
+          "code",
+          "ratio",
+          "values",
+          "external",
+          "external_copy"
+        ]
+      },
+      "message_comparison": "not-applicable",
+      "evidence": "compat/evidence/hdb-5/roundtrip.json#unknown_metadata"
+    },
+    {
+      "id": "serialize-edit-preserve-unknown-metadata",
+      "kind": "serialize",
+      "oracle_symbol": "src/markdown/serializer.ts:serializeTask",
+      "candidate_symbol": "hodei_boards_backlog::mutate::edit_task",
+      "fixture": "compat/fixtures/par03-unknown-metadata/backlog/tasks/task-1 - Original.md",
+      "representative_input": "task edit 1 --status In Progress conservando metadata desconocida, comentarios, ancla/alias y cuerpo ajeno.",
+      "message_comparison": "not-applicable",
+      "evidence": "compat/evidence/hdb-5/roundtrip.json#unknown_metadata"
+    },
+    {
+      "id": "reject-anchor-owned-key",
+      "kind": "validate",
+      "oracle_symbol": "src/core/backlog.ts:updateTaskFromInput",
+      "candidate_symbol": "hodei_boards_backlog::mutate::edit_task",
+      "fixture": "compat/fixtures/par03-anchor-merge/backlog/tasks/task-1 - Anchor.md",
+      "command": [
+        "task",
+        "edit",
+        "1",
+        "--status",
+        "In Progress"
+      ],
+      "message_comparison": {
+        "equal": true,
+        "oracle": "Cannot save TASK-1: the update would break a YAML reference in preserved frontmatter. Edit the reference or its anchor in the file, then try again.",
+        "candidate": "Cannot save TASK-1: the update would break a YAML reference in preserved frontmatter. Edit the reference or its anchor in the file, then try again."
+      },
+      "evidence": "compat/evidence/hdb-5/roundtrip.json#anchor_merge_rejection"
+    },
+    {
+      "id": "reject-merge-owned-key",
+      "kind": "validate",
+      "oracle_symbol": "src/core/backlog.ts:updateTaskFromInput",
+      "candidate_symbol": "hodei_boards_backlog::mutate::edit_task",
+      "fixture": "compat/fixtures/par03-anchor-merge/backlog/tasks/task-2 - Merge.md",
+      "command": [
+        "task",
+        "edit",
+        "2",
+        "--clear-due-date"
+      ],
+      "message_comparison": {
+        "equal": true,
+        "oracle": "Cannot save TASK-2: a preserved YAML reference prevents applying the requested change to \"due_date\". Edit the reference or its anchor in the file, then try again.",
+        "candidate": "Cannot save TASK-2: a preserved YAML reference prevents applying the requested change to \"due_date\". Edit the reference or its anchor in the file, then try again."
+      },
+      "evidence": "compat/evidence/hdb-5/roundtrip.json#anchor_merge_rejection"
+    },
+    {
+      "id": "crlf-roundtrip",
+      "kind": "parse+serialize",
+      "oracle_symbol": "src/file-system/operations.ts:writeTaskFile",
+      "candidate_symbol": "hodei_boards_backlog::mutate::edit_task",
+      "fixture": "compat/fixtures/par03-crlf/backlog/tasks/task-1 - Original.md",
+      "representative_input": "Tarea con finales CRLF y symlink en backlog/docs.",
+      "known_divergence": "El candidato conserva CRLF y bytes ajenos exactos; el original mezcla EOL y elimina una linea en blanco. Ambos se leen mutuamente con los mismos campos/IDs.",
+      "message_comparison": "not-applicable",
+      "evidence": "compat/evidence/hdb-5/roundtrip.json#crlf_roundtrip"
+    },
+    {
+      "id": "markdown-outside-change",
+      "kind": "parse+serialize",
+      "oracle_symbol": "src/markdown/parser.ts:sections",
+      "candidate_symbol": "hodei_boards_backlog::mutate::edit_task",
+      "fixture": "compat/fixtures/par03-unknown-metadata/backlog/tasks/task-1 - Original.md",
+      "command": [
+        "task",
+        "edit",
+        "1",
+        "--description",
+        "Replacement body."
+      ],
+      "representative_input": "Edicion de Description preservando integra la seccion Extra Notes.",
+      "message_comparison": "not-applicable",
+      "evidence": "compat/evidence/hdb-5/roundtrip.json#markdown_outside_change"
+    },
+    {
+      "id": "symlink-task-edit",
+      "kind": "serialize",
+      "oracle_symbol": "src/file-system/operations.ts:writeTaskFile",
+      "candidate_symbol": "hodei_boards_backlog::mutate::edit_task",
+      "fixture": "compat/fixtures/par03-symlink-task",
+      "representative_input": "Tarea enlazada por symlink fuera de backlog/tasks (fixture_prepare): edicion de estado y de titulo conservando el enlace y escribiendo el destino real; el rollback si falla la escritura se cubre en task_mutations.rs.",
+      "message_comparison": "not-applicable",
+      "evidence": "compat/scenarios/par03-symlink-task.json"
+    }
+  ],
+  "message_comparisons": [
+    {
+      "id": "ambiguous-task-id",
+      "command": [
+        "task",
+        "edit",
+        "1",
+        "--status",
+        "Done"
+      ],
+      "fixture": "compat/fixtures/par03-ambiguous",
+      "expected_prefix": "Task ID TASK-1 is ambiguous; 2 files match:",
+      "equal": true,
+      "evidence": "compat/evidence/hdb-5/roundtrip.json#messages"
+    },
+    {
+      "id": "not-found",
+      "command": [
+        "task",
+        "edit",
+        "99",
+        "--status",
+        "Done"
+      ],
+      "fixture": "compat/fixtures/par03-unknown-metadata",
+      "expected_prefix": "Task 99 not found.",
+      "equal": true,
+      "evidence": "compat/evidence/hdb-5/roundtrip.json#messages"
+    }
+  ],
+  "gaps": [
+    {
+      "id": "expected-revision-cli",
+      "reason": "El CLI original no expone --expected-revision; el core upstream mantiene la revision interna pero no la opcion de CLI. Es una extension Hodei verificada por proceso Rust.",
+      "covered_by": "crates/hodei-boards/tests/task_mutations.rs::expected_revision_rejects_external_change_after_lock_reread"
+    },
+    {
+      "id": "anchor-merge-read-resolution",
+      "reason": "La lectura de anchors/merge keys que sobrescriben campos propios diverge del parser original (que resuelve el valor). Las escrituras se rechazan fail-closed antes de tocar el fichero o crear el lock de tarea cuando la referencia preservada se romperia, cuando un campo propio usa ancla/alias/merge o cuando un merge (incluso transitivo, en secuencia de bloque al mismo nivel o en flujo multilinea) aporta una clave propia siempre serializada sin campo explicito; las claves entre comillas se decodifican con sus escapes YAML, las claves con propiedades YAML se normalizan y las claves explicitas, alias o complejas ambiguas se rechazan de forma conservadora antes de adquirir el lock. La metadata con anclas/aliases externos que no interfiere se conserva y se lee igual.",
+      "covered_by": "compat/scenarios/par03-anchor-merge-rejection.json; crates/hodei-boards/tests/task_mutations.rs::owned_field_anchor_and_alias_are_rejected_fail_closed; crates/hodei-boards/tests/task_mutations.rs::transitive_merge_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::block_sequence_merge_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::multiline_flow_sequence_merge_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::multiline_flow_mapping_anchor_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::quoted_flow_key_escape_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::quoted_block_key_escape_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::explicit_yaml_key_supplying_owned_key_is_rejected_before_lock; crates/hodei-boards/tests/task_mutations.rs::tagged_flow_key_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::anchored_block_key_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::alias_mapping_key_is_rejected_before_lock; crates/hodei-boards/tests/task_mutations.rs::tagged_merge_key_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::uri_tagged_merge_key_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::uri_tagged_flow_key_supplying_owned_key_is_rejected"
+    },
+    {
+      "id": "lock-heartbeat-node-specific",
+      "reason": "proper-lockfile usa heartbeat y recuperacion stale con opciones de Node no representables en el puente Rust; Rust refresca mtime (heartbeat cada 2s), exige margen de frescura de la mitad del intervalo stale, re-verifica propiedad y revision de bytes justo antes de cada rename, detecta si el lock fue sustituido, falla cerrado antes de escribir, no borra ni refresca locks ajenos o vencidos y no reclama locks stale de procesos caidos. La reclamacion stale queda como limitacion explicita aunque el oraculo puede recuperar el directorio vacio; la ventana comprobar-liberar/escribir es inherente al protocolo de directorios de upstream (proper-lockfile tiene el mismo patron).",
+      "covered_by": "compat/evidence/hdb-5/lock-interop.json"
+    },
+    {
+      "id": "yaml-js-values",
+      "reason": "Valores YAML no representables en JSON normalizado (anclas/alias, estilo de flujo, CRLF) se conservan como texto crudo y se verifican por roundtrip de fichero y lectura cruzada, no por JSON normalizado.",
+      "covered_by": "compat/evidence/hdb-5/roundtrip.json"
+    },
+    {
+      "id": "yaml-owned-field-fail-closed",
+      "reason": "El parser original normaliza anclas/alias en campos propios o resuelve merge keys; el candidato rechaza fail-closed antes de adquirir el lock cuando un campo propio usa ancla/alias/merge o un merge (incluso transitivo, en secuencia de bloque al mismo nivel o en flujo multilinea) aporta una clave propia siempre serializada sin campo explicito, para no reescribir el valor con otro contenido; las claves entre comillas se decodifican con sus escapes YAML, las claves con propiedades YAML se normalizan y las claves explicitas, alias o complejas ambiguas se rechazan de forma conservadora antes de adquirir el lock. La metadata desconocida con anclas externas que no interfiere se conserva.",
+      "covered_by": "crates/hodei-boards/tests/task_mutations.rs::owned_field_anchor_and_alias_are_rejected_fail_closed; crates/hodei-boards/tests/task_mutations.rs::merge_supplying_always_serialized_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::transitive_merge_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::block_sequence_merge_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::multiline_flow_sequence_merge_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::multiline_flow_mapping_anchor_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::quoted_flow_key_escape_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::quoted_block_key_escape_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::explicit_yaml_key_supplying_owned_key_is_rejected_before_lock; crates/hodei-boards/tests/task_mutations.rs::tagged_flow_key_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::anchored_block_key_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::alias_mapping_key_is_rejected_before_lock; crates/hodei-boards/tests/task_mutations.rs::tagged_merge_key_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::uri_tagged_merge_key_supplying_owned_key_is_rejected; crates/hodei-boards/tests/task_mutations.rs::uri_tagged_flow_key_supplying_owned_key_is_rejected"
+    }
+  ],
+  "evidence": "compat/evidence/hdb-5/roundtrip.json"
+}

@@ -1,0 +1,278 @@
+{
+  "schema": "hodei-boards/compat-scenario@1",
+  "id": "par03-validation-errors",
+  "reference": {
+    "commit": "236629be15381f6c3694026854d6e53441b2280c",
+    "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+    "package_version": "1.57.4"
+  },
+  "fixture": "compat/fixtures/minimal-project",
+  "git": {
+    "init": false,
+    "commit_fixture": false
+  },
+  "timeout_seconds": 30,
+  "environment": {
+    "NO_COLOR": "1",
+    "TZ": "UTC",
+    "LC_ALL": "C.UTF-8",
+    "remove": [
+      "BACKLOG_CWD"
+    ]
+  },
+  "channels": [
+    "exit_code",
+    "stdout",
+    "stderr",
+    "files",
+    "raw_files",
+    "symlinks",
+    "modes",
+    "locks",
+    "residue",
+    "directories",
+    "git_status"
+  ],
+  "normalizations": [
+    {
+      "name": "workdir",
+      "kind": "literal-prefix",
+      "replacement": "<WORKDIR>",
+      "contract": "Sustituye solo la ruta absoluta raiz de la copia de trabajo por <WORKDIR>; no toca nombres de fichero ni contenido relativo."
+    },
+    {
+      "name": "timestamps",
+      "kind": "regex",
+      "pattern": "\\b\\d{4}-\\d{2}-\\d{2}(?:[T ]\\d{2}:\\d{2}(?::\\d{2}(?:[.,]\\d+)?)?(?:Z|[+-]\\d{2}:?\\d{2})?)?\\b",
+      "replacement": "<TIMESTAMP>",
+      "contract": "Sustituye solo valores fecha/hora (frontmatter created_date/updated_date y lineas Created/Updated) conservando el nombre del campo, el orden de lineas y el resto del texto."
+    }
+  ],
+  "steps": [
+    {
+      "name": "create-missing-title",
+      "args": [
+        "task",
+        "create"
+      ]
+    },
+    {
+      "name": "create-empty-title",
+      "args": [
+        "task",
+        "create",
+        ""
+      ]
+    },
+    {
+      "name": "create-too-many",
+      "args": [
+        "task",
+        "create",
+        "A",
+        "B"
+      ]
+    },
+    {
+      "name": "create-invalid-status",
+      "args": [
+        "task",
+        "create",
+        "T",
+        "--status",
+        "Nope"
+      ]
+    },
+    {
+      "name": "create-invalid-priority",
+      "args": [
+        "task",
+        "create",
+        "T",
+        "--priority",
+        "nope"
+      ]
+    },
+    {
+      "name": "create-invalid-type",
+      "args": [
+        "task",
+        "create",
+        "T",
+        "--type",
+        "nope"
+      ]
+    },
+    {
+      "name": "create-invalid-project",
+      "args": [
+        "task",
+        "create",
+        "T",
+        "--project",
+        "nope"
+      ]
+    },
+    {
+      "name": "create-invalid-due",
+      "args": [
+        "task",
+        "create",
+        "T",
+        "--due-date",
+        "2026-02-30"
+      ]
+    },
+    {
+      "name": "create-invalid-ordinal",
+      "args": [
+        "task",
+        "create",
+        "T",
+        "--ordinal",
+        "-1"
+      ]
+    },
+    {
+      "name": "create-unknown-option",
+      "args": [
+        "task",
+        "create",
+        "T",
+        "--bogus"
+      ]
+    },
+    {
+      "name": "create-json",
+      "args": [
+        "task",
+        "create",
+        "T",
+        "--json"
+      ]
+    },
+    {
+      "name": "create-ok",
+      "args": [
+        "task",
+        "create",
+        "Base",
+        "--description",
+        "Body",
+        "--plain"
+      ]
+    },
+    {
+      "name": "edit-missing-id",
+      "args": [
+        "task",
+        "edit"
+      ]
+    },
+    {
+      "name": "edit-not-found",
+      "args": [
+        "task",
+        "edit",
+        "99",
+        "--status",
+        "Done"
+      ]
+    },
+    {
+      "name": "edit-unknown-option",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "--bogus"
+      ]
+    },
+    {
+      "name": "edit-json",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "--json"
+      ]
+    },
+    {
+      "name": "edit-invalid-status",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "--status",
+        "Nope"
+      ]
+    },
+    {
+      "name": "edit-conflict-due",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "--due-date",
+        "2026-01-01",
+        "--clear-due-date"
+      ]
+    },
+    {
+      "name": "edit-conflict-milestone",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "--milestone",
+        "x",
+        "--clear-milestone"
+      ]
+    },
+    {
+      "name": "edit-conflict-labels",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "--clear-labels",
+        "--add-label",
+        "x"
+      ]
+    },
+    {
+      "name": "edit-conflict-label",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "--label",
+        "a",
+        "--add-label",
+        "b"
+      ]
+    },
+    {
+      "name": "edit-conflict-ref",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "--ref",
+        "a",
+        "--add-ref",
+        "b"
+      ]
+    },
+    {
+      "name": "edit-noop",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "--status",
+        "To Do"
+      ]
+    }
+  ]
+}

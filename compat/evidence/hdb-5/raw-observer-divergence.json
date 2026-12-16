@@ -1,0 +1,69 @@
+{
+  "schema": "hodei-boards/raw-observer-divergence@1",
+  "generated_at": "2026-12-16T23:36:27Z",
+  "workspace": {
+    "head": "9d8eff4d73fe12c2be3f21c654cf22e0fe526215",
+    "dirty": false
+  },
+  "candidate": {
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/hodei-boards",
+    "sha256": "e92bf158ee8c3048cb1783cd68c1d46c76ed3233f95eb8d39d1c95598d136002",
+    "version": "hodei-boards 0.1.0 (revision 9d8eff4d73fe, profile debug)"
+  },
+  "scenario": "compat/scenarios/par03-raw-observer-divergence.json",
+  "fixture": "compat/fixtures/par03-crlf",
+  "command": [
+    "python3",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/runner/run_compat.py",
+    "--scenario",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/scenarios/par03-raw-observer-divergence.json",
+    "--candidate-bin",
+    "/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/hodei-boards",
+    "--output",
+    "/tmp/hdb5-evid-wftiawie"
+  ],
+  "channels": [
+    "exit_code",
+    "stdout",
+    "stderr",
+    "files",
+    "raw_files"
+  ],
+  "outcome": "FAIL",
+  "expected_outcome": "FAIL",
+  "reason": "La comparacion ordinaria de texto (files, universal newlines) considera iguales ambos resultados; el observador raw_files detecta que los bytes CRLF difieren.",
+  "files_channel_differences": 0,
+  "raw_files_channel_differences": 2,
+  "raw_files_difference_locations": [
+    "step[0:edit-status].raw_files:L12",
+    "step[1:view-status].raw_files:L12"
+  ],
+  "raw_files_difference_sample": [
+    {
+      "location": "step[0:edit-status].raw_files:L12",
+      "expected": "38869f67736ee0295222db9f5c90bf363fe5a4bcb3f8fc6ed52fc11c6ca45f76  backlog/tasks/task-1 - Original.md",
+      "actual": "f1ca5a27dc31d796c6f885a948c0146bbc6ef435d47c7d0fed7ecaeb536d5514  backlog/tasks/task-1 - Original.md"
+    },
+    {
+      "location": "step[1:view-status].raw_files:L12",
+      "expected": "38869f67736ee0295222db9f5c90bf363fe5a4bcb3f8fc6ed52fc11c6ca45f76  backlog/tasks/task-1 - Original.md",
+      "actual": "f1ca5a27dc31d796c6f885a948c0146bbc6ef435d47c7d0fed7ecaeb536d5514  backlog/tasks/task-1 - Original.md"
+    }
+  ],
+  "semantic_counterpart": {
+    "scenario": "compat/scenarios/par03-crlf-semantic.json",
+    "outcome": "PASS",
+    "command": [
+      "python3",
+      "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/runner/run_compat.py",
+      "--scenario",
+      "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/scenarios/par03-crlf-semantic.json",
+      "--candidate-bin",
+      "/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/hodei-boards",
+      "--output",
+      "/tmp/hdb5-evid-jw1xnuvs"
+    ],
+    "differences": []
+  },
+  "interpretation": "Un replay o comparador de app que solo mire salidas y texto normalizado da por buena la edicion CRLF; el observador raw_files demuestra la divergencia de integridad de bytes. El candidato conserva CRLF exacto y el original mezcla EOL; ambos se leen con los mismos campos/IDs (escenario par03-crlf-semantic PASS)."
+}

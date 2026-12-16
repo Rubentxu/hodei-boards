@@ -13,15 +13,17 @@ continuar desde el último hecho confirmado.
 
 ## Estado
 
-**Bootstrap + HST-01 + corte local PAR-02 (2026-12-16).** El workspace Cargo
-compila y el binario responde `--help`/`--version` con su identidad de build.
-Se añaden la frontera alojada de identidad verificada y registro de tenants,
-proyectos y fuentes (HST-01) y la superficie local no interactiva de `init`,
-`config` y lectura de tareas `task list`/`task view` en texto y JSON
-(PAR-02). No hay todavía escrituras de tarea ni protocolos completos de
-API/MCP/TUI (pertenecen a PAR-03, PAR-12, PAR-13 y siguientes): el programa
-de trabajo es el backlog `HDB-*`. No afirmes compatibilidad por la sola
-presencia de los crates.
+**Bootstrap + HST-01 + cortes locales PAR-02 y PAR-03 (2026-12-16).** El
+workspace Cargo compila y el binario responde `--help`/`--version` con su
+identidad de build. Se añaden la frontera alojada de identidad verificada y
+registro de tenants, proyectos y fuentes (HST-01), la superficie local no
+interactiva de `init`, `config` y lectura de tareas `task list`/`task view`
+en texto y JSON (PAR-02), y la escritura preservadora `task create`/`task edit`
+con locks interproceso, resolución fail-closed de IDs y revisión SHA-256
+opcional (PAR-03). No hay todavía protocolos completos de API/MCP/TUI ni el
+resto de superficies de edición (pertenecen a PAR-04, PAR-12, PAR-13 y
+siguientes): el programa de trabajo es el backlog `HDB-*`. No afirmes
+compatibilidad por la sola presencia de los crates.
 
 ## Identidad de build
 
@@ -132,18 +134,150 @@ interactiva, compatible con el oráculo fijado de Backlog.md:
   leen con salida idéntica en texto y JSON (verificado sobre una copia
   temporal, sin datos privados como fixtures).
 
-Límites de este corte: no hay escrituras de tareas, checklists ni notas
-(PAR-03/HDB-5); el asistente interactivo de `config` sin subcomando y la vista
-en vivo `task list --watch` quedan fuera de la superficie no interactiva
-(PAR-08/HDB-13); el diagnóstico de IDs duplicados pertenece a PAR-19/HDB-14.
-Los escenarios reproducibles viven en `compat/scenarios/par02-*.json` y los
-tests en `crates/hodei-boards/tests/local_project.rs`.
+Límites de este corte: no había escrituras de tareas, checklists ni notas (la
+creación y edición preservadora se añaden en PAR-03/HDB-5); el asistente
+interactivo de `config` sin subcomando y la vista en vivo `task list --watch`
+quedan fuera de la superficie no interactiva (PAR-08/HDB-13); el diagnóstico
+de IDs duplicados pertenece a PAR-19/HDB-14. Los escenarios reproducibles
+viven en `compat/scenarios/par02-*.json` y los tests en
+`crates/hodei-boards/tests/local_project.rs`.
 
 El ejemplo de despliegue de este corte vive en
 [`deploy/example/`](deploy/example/README.md): fija las versiones publicadas
 observadas (`hodei-hrn` 0.2.1, `hodei-authz` 0.1.2, `hodei-authz-axum`
 0.2.1), usa una política Cedar con las acciones implementadas sin inventar
 claims o roles y declara almacenamiento propio de Boards.
+
+## Corte local PAR-03 (2026-12-16)
+
+El binario incorpora `task create` y `task edit` sobre el oráculo fijado,
+con representación de documento preservadora y mutación mínima:
+
+- **Creación y edición preservadoras.** `task create` admite los metadatos
+  upstream (estado, prioridad, tipo, proyecto, fechas, labels, milestone,
+  dependencias, referencias, documentación, ficheros modificados, ordinal,
+  padre, AC/DoD y secciones de plan/notas/resumen). `task edit` modifica solo
+  los campos y secciones solicitados: la metadata desconocida del frontmatter
+  se conserva como fuente cruda, los comentarios y el estilo de flujo se
+  mantienen, las secciones ajenas del cuerpo conservan sus bytes y los finales
+  de línea del fichero se preservan (incluido el BOM UTF-8 si estaba presente).
+  Una edición no-op no reescribe el fichero.
+- **Anclas/aliases/merges YAML fail-closed.** Antes de escribir se rechazan
+  las referencias YAML preservadas que se romperían o que prevendrían aplicar
+  el cambio solicitado, con el mensaje del contrato y el árbol intacto; los
+  comentarios y el contenido de escalares de bloque no cuentan como anclas.
+  También se rechaza fail-closed un campo propio que use ancla, alias o merge
+  (para no reescribirlo con otro valor) y un merge, incluso transitivo, en
+  secuencia de bloque (indentada o al mismo nivel), en secuencia de flujo
+  multilínea o en mapa de flujo multilínea, que aporte una clave propia siempre
+  serializada sin campo explícito. Las claves YAML entre comillas se decodifican
+  con sus escapes (`"sta\u0074us"`, `'ti''tle'`), las claves con propiedades
+  YAML (`!!str title`, `&key title`, `!!merge <<`, `!<tag:yaml.org,2002:merge>`)
+  se normalizan a su clave real y una cabecera preservada con claves explícitas
+  (`?` / `:`) o claves
+  alias o complejas ambiguas se rechaza de forma conservadora. El rechazo
+  ocurre antes de adquirir el lock de tarea, por lo que el candidato deja el
+  árbol completo idéntico (ficheros, directorios, modos y symlinks) y no crea
+  `backlog/.locks`; el oráculo deja ese directorio vacío como residuo de su
+  lock helper y se registra aparte. La metadata con anclas/aliases externos que
+  no interfiere se conserva y el oráculo la lee igual (escenarios
+  `par03-create-edit-preserve` y `par03-anchor-merge-rejection`).
+- **Identidad de tareas.** La resolución por prefijo, ceros a la izquierda,
+  rutas numéricas y subtareas con puntos coincide con el oráculo; una
+  identidad ambigua falla cerrada sin elegir un fichero por orden y sugiere
+  `backlog doctor`. `task view` usa la misma resolución estricta.
+- **Locks interproceso.** El lock de creación usa la convención del oráculo
+  (`<git-common-dir>/backlog.md/locks/create` o `backlog/.locks/create`) y el
+  lock por tarea `backlog/.locks/task-<id>` se adquiere con `mkdir` atómico y
+  falla rápido en contención con el mensaje del contrato. La propiedad se
+  sigue por el mtime del directorio (la misma señal que upstream, sin escribir
+  entradas dentro para no romper su `rmdir`): un heartbeat cada 2s refresca
+  solo si el mtime sigue siendo el propio y tiene menos de la mitad del
+  intervalo stale (margen de frescura), un guard no borra ni refresca un lock
+  ajeno o vencido y la mutación falla cerrada antes de escribir si la
+  propiedad se perdió. La ventana entre comprobar y liberar es la misma que
+  admite el protocolo de directorios de upstream; el margen de frescura evita
+  que un holder conforme considere stale el lock durante la comprobación.
+  Inmediatamente antes de cada `rename` de la escritura se re-verifica la
+  propiedad del lock y que los bytes del fichero sigan siendo los releídos bajo
+  lock (si otro proceso escribió, la edición falla con `TaskChanged` y no
+  pisa el cambio). El rollback de un renombrado fallido solo se ejecuta si la
+  propiedad del lock y la identidad del fichero siguen siendo las propias y el
+  destino está libre. Los movimientos de la ruta de tarea (renombrado por
+  título, symlink y rollback) usan enlace duro atómico sin reemplazo
+  (`hard_link` y retirada del origen) en lugar de `rename`: un destino creado
+  entre la comprobación y el movimiento provoca error sin sobrescribirlo, y si
+  el sistema de ficheros no admite enlaces duros la operación falla cerrada; la
+  escritura final del temporal sobre el destino sigue siendo un `rename` de
+  reemplazo bajo lock. Sin protocolo cooperativo/fencing entre ambos escritores,
+  la ventana entre comprobar y escribir no es atómica: un proceso suspendido
+  tras comprobar puede ser superado por la recuperación stale del oráculo, y
+  esa limitación se conserva explícita en vez de declarar garantía total.
+  Varios procesos de creación obtienen IDs únicos; en las ediciones
+  concurrentes observadas, la contención, la revisión SHA-256 y la
+  re-verificación previa al rename hacen fallar la edición perdedora en vez de
+  perder una actualización confirmada, pero la ventana TOCTOU residual descrita
+  arriba impide declarar garantía absoluta con el protocolo actual.
+- **Tareas enlazadas por symlink.** Si el fichero de tarea es un symlink, la
+  lectura lo sigue y la escritura atómica se hace sobre el destino real
+  conservando el enlace (también al renombrar por cambio de título: se mueve
+  el enlace y se actualiza el destino; si la escritura falla y el lock y la
+  identidad del enlace siguen siendo propios, el enlace vuelve a su nombre
+  anterior), igual que el oráculo. Evidencia: escenario
+  `par03-symlink-task` y test de rollback en `task_mutations.rs`.
+- **Revisión SHA-256.** `task edit --expected-revision <sha256>` es una
+  extensión Hodei: compara el SHA-256 de los bytes releídos bajo lock y
+  rechaza la edición obsoleta aunque el cambio externo esté en metadata
+  desconocida. El CLI original no expone esta opción; el núcleo upstream sí
+  conserva la comprobación de revisión interna.
+- **Interoperabilidad de locks (caracterizada).** Un caso cruzado real
+  demuestra exclusión mutua en ambas direcciones: un lock de
+  `proper-lockfile` del oráculo bloquea a Rust y un lock Rust bloquea al
+  oráculo, con el mensaje de contención esperado; un lock Rust retenido 11s
+  (más que `stale=10s`) sigue bloqueando al oráculo gracias al heartbeat de
+  mtime. Evidencia: `compat/evidence/hdb-5/lock-interop.json`. Limitaciones
+  explícitas: no se declara coexistencia simultánea de dos escritores; Rust
+  refresca su mtime, exige margen de frescura (mitad del intervalo stale) y
+  detecta si el lock fue sustituido (no borra ni refresca locks ajenos o
+  vencidos y falla cerrado antes de escribir), pero no reclama locks obsoletos
+  dejados por un proceso caído (el oráculo sí aplica recuperación stale sobre
+  el directorio vacío), por lo que puede requerir limpieza manual o del
+  oráculo; la comprobación y la liberación no son atómicas entre sí, igual que
+  en proper-lockfile, y el margen de frescura acota esa ventana; la contención
+  cruzada del lock de creación (timeout de 30s) no se ejecuta como caso
+  cruzado. Queda pendiente de resolución para la paridad completa.
+- **CRLF y divergencia de integridad observada.** El candidato conserva
+  CRLF y bytes ajenos exactos; el oráculo mezcla finales de línea de campos
+  propios con el contenido y elimina una línea en blanco. Ambos programas leen
+  el resultado del otro con los mismos campos/IDs (escenario
+  `par03-crlf-semantic`, `PASS`), pero el comparador ordinario de texto no ve
+  la diferencia de bytes: `par03-raw-observer-divergence` falla solo en el
+  observador `raw_files` y deja constancia en
+  `compat/evidence/hdb-5/raw-observer-divergence.json`.
+- **Roundtrip y casos bridge (rust-anything).** Los casos aptos para bridge
+  están registrados en `compat/pilot/par03-bridge-cases.json` con inputs
+  representativos, comparación de mensajes y huecos declarados (revisión CLI,
+  heartbeat de locks, resolución de lectura de anchors/merge que sobrescriben
+  campos propios, rechazo fail-closed YAML en campos propios/merge (incluido
+  merge transitivo y secuencias de bloque al mismo nivel), rollback de
+  renombrado symlink y valores YAML no
+  representables en JSON normalizado). El roundtrip cruzado de metadata
+  desconocida, anclas/aliases preservados, CRLF, Markdown fuera del cambio y
+  árbol completo idéntico del candidato en rechazos está en
+  `compat/evidence/hdb-5/roundtrip.json`; la política de symlinks se verifica
+  en el escenario `par03-symlink-task`; la ejecución de los tests del workspace
+  en la revisión revisada queda atribuida en
+  `compat/evidence/hdb-5/workspace-tests.json` y su log, con el árbol limpio
+  comprobado incluyendo ficheros sin seguimiento.
+
+Límites de este corte: checklists interactivos, comentarios y lotes avanzados
+pertenecen a PAR-04/HDB-6; la reclamación stale de locks en Rust y la
+contención cruzada del lock de creación quedan como pendientes explícitos de
+la paridad comprometida; el asistente interactivo de `config`, la TUI y las
+superficies API/MCP pertenecen a tareas posteriores. Tests:
+`crates/hodei-boards/tests/task_mutations.rs` y
+`crates/hodei-boards/tests/lock_interop.rs` (activado por variables de
+entorno para el laboratorio). Escenarios: `compat/scenarios/par03-*.json`.
 
 ## Herramienta de porting (rust-anything)
 
@@ -169,7 +303,16 @@ superficies, normalizaciones revisadas y límites honestos está en
 python3 compat/runner/run_compat.py oracle-selfcheck
 python3 compat/runner/run_compat.py self-test
 cargo test --offline -p hodei-boards-core compat
+cargo test --offline -p hodei-boards --test task_mutations
+python3 compat/runner/check_lock_interop.py
+python3 compat/runner/check_par03_roundtrip.py --candidate-bin <bin>
+python3 compat/runner/check_workspace_tests.py
 ```
+
+Los escenarios PAR-03 se ejecutan con el mismo runner; el escenario
+`par03-raw-observer-divergence` produce un `FAIL` intencional únicamente en
+el canal `raw_files`, que demuestra la divergencia de integridad que el
+comparador de texto ordinario no observa.
 
 `pipeline.kts` ejecuta esa validación local desde PipelineK con los fixtures
 versionados en `compat/fixtures/`, sin GitHub Actions ni descargas implícitas.

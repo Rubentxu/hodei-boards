@@ -13,6 +13,10 @@ use hodei_boards_backlog::config::{
     decision_status_values, priority_options, project_values, task_type_values, BacklogConfig,
     ConfigNumber,
 };
+use hodei_boards_backlog::mutate::{
+    create_task, edit_task, resolve_task_strict, CreateTaskInput, EditTaskInput, MutationError,
+    TaskResolution,
+};
 use hodei_boards_backlog::project::{
     has_git_repository, initialize_project, normalize_project_backlog_directory,
     resolve_runtime_cwd, ConfigLocation, InitOptions, ProjectContext, ProjectError,
@@ -22,7 +26,7 @@ use hodei_boards_backlog::render::{
     sort_for_list,
 };
 use hodei_boards_backlog::task::{
-    load_all_tasks, resolve_task_for_view, task_readiness, Task, TaskError,
+    canonical_task_id, load_all_tasks, resolve_task_for_view, task_readiness, Task, TaskError,
 };
 use hodei_boards_backlog::write_agent_instruction_file;
 
@@ -51,7 +55,7 @@ use crate::build_info::version_line;
 
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view                 Read tasks as plain text or versioned JSON\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n\nInteractive TUI, task writes and server interfaces are not part of this build.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n\nInteractive TUI and server interfaces are not part of this build. Task writes are local,\nfilesystem-only and preserving; Git commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -939,7 +943,7 @@ fn config_set(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-const TASK_HELP: &str = "Usage: hodei-boards task <command> [options]\n\nRead tasks from the local working copy.\n\nCommands:\n  list [options]        List tasks grouped by status\n  view <id> [options]   Show one task\n\nUse --plain for text output or --json for versioned machine-readable output.\n";
+const TASK_HELP: &str = "Usage: hodei-boards task <command> [options]\n\nRead, create or edit tasks in the local working copy.\n\nCommands:\n  list [options]            List tasks grouped by status\n  view <id> [options]       Show one task\n  create <title> [options]  Create one task preserving format and IDs\n  edit <id> [options]       Edit one task with preserving, locked writes\n\nUse --plain for text output or --json for versioned machine-readable output.\n";
 
 const TASK_LIST_HELP: &str = "Usage: hodei-boards task list [options]\n\nList tasks grouped by status.\n\nOptions:\n  -s, --status <status>         Filter by status (repeatable or comma-separated)\n  --exclude-status <status>     Exclude status (repeatable or comma-separated)\n  -a, --assignee <assignee>     Filter by assignee\n  --unassigned                  Filter tasks without an assignee\n  -m, --milestone <milestone>   Filter by milestone\n  -p, --parent <taskId>         Filter by parent task ID\n  --priority <priority>         Filter by configured priority\n  --type <type>                 Filter by configured task type\n  --project <project>           Filter by configured project\n  -l, --labels <labels>         Require every comma-separated label\n  --search <query>              Search title, description, notes and metadata\n  --needs-feedback              Only tasks with unanswered questions\n  --ready                       Only ready tasks in the initial status\n  --limit <number>              Limit tasks displayed after sorting\n  --sort <field>                priority, id, or ordinal\n  --max-count <n>               Print at most n items\n  --skip <n>                    Skip n items\n  --count                       Print only the number of matching tasks\n  --plain                       Plain text output\n  --json                        Versioned JSON output (schemaVersion 1)\n  -h, --help                    Display this help\n\nRead-only: this command never writes task files. Exit 1 when config is invalid,\nno project is found, or a priority/type filter is not configured.\n";
 
@@ -1051,19 +1055,25 @@ fn run_task(args: &[String]) -> ExitCode {
             _ => break,
         }
     }
-    if cursor < args.len() && matches!(args[cursor].as_str(), "list" | "view") {
+    if cursor < args.len() && matches!(args[cursor].as_str(), "list" | "view" | "create" | "edit") {
         let subcommand = args[cursor].as_str();
         let mut rest: Vec<String> = Vec::new();
         if plain {
             rest.push("--plain".to_string());
         }
         if json {
-            rest.push("--json".to_string());
+            match subcommand {
+                "list" | "view" => rest.push("--json".to_string()),
+                "create" => return create_usage_error("error: unknown option '--json'"),
+                _ => return edit_usage_error("error: unknown option '--json'"),
+            }
         }
         rest.extend(args[cursor + 1..].iter().cloned());
         return match subcommand {
             "list" => task_list(&rest),
-            _ => task_view(&rest),
+            "view" => task_view(&rest),
+            "create" => task_create(&rest),
+            _ => task_edit(&rest),
         };
     }
     let mut positionals: Vec<String> = Vec::new();
@@ -1464,14 +1474,35 @@ fn task_view(args: &[String]) -> ExitCode {
         Ok(tasks) => tasks,
         Err(error) => return fail(&error.to_string()),
     };
-    let task = match resolve_task_for_view(&project, &all_tasks, &id) {
-        Ok(Some(task)) => task,
-        Ok(None) => {
-            return fail(&format!(
-                "Task {id} not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches."
-            ));
+    let prefix = project
+        .config
+        .task_prefix
+        .clone()
+        .unwrap_or_else(|| "task".to_string());
+    let task = match resolve_task_strict(&all_tasks, &id, &prefix) {
+        TaskResolution::Found(task) => task.clone(),
+        TaskResolution::Ambiguous(candidates) => {
+            let error = MutationError::Ambiguous {
+                id: canonical_task_id(&id, &prefix),
+                candidates: candidates
+                    .iter()
+                    .filter_map(|task| task.file_path.as_ref())
+                    .map(|path| path.display().to_string())
+                    .collect(),
+            };
+            return fail(&error.to_string());
         }
-        Err(error) => return fail(&error.to_string()),
+        TaskResolution::Invalid | TaskResolution::NotFound => {
+            match resolve_task_for_view(&project, &all_tasks, &id) {
+                Err(error) => return fail(&error.to_string()),
+                Ok(Some(found)) => found,
+                Ok(None) => {
+                    return fail(&format!(
+                        "Task {id} not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches."
+                    ));
+                }
+            }
+        }
     };
     if json {
         print!(
@@ -1479,8 +1510,581 @@ fn task_view(args: &[String]) -> ExitCode {
             render_task_view_json(&task, &all_tasks, &project.config, &project.root)
         );
     } else {
-        let rendered = render_task_view_plain(&task, &all_tasks, &project.config, &project.root);
+        let rendered =
+            render_task_view_plain(&task, &all_tasks, &project.config, &project.root, true);
         println!("{rendered}");
+    }
+    ExitCode::SUCCESS
+}
+
+const CREATE_HELP: &str = "Usage: hodei-boards task create <title> [options]\n\nCreate one task in the local working copy. The ID is allocated under the\nproject create lock and the file is written atomically.\n\nOptions:\n  -d, --description <text>      Task description\n  -a, --assignee <names>        Assignees (comma-separated or repeatable; \"\" clears)\n  -s, --status <status>         Project status (case-insensitive)\n  -l, --labels <labels>         Labels (comma-separated or repeatable)\n  --priority <priority>         Configured priority\n  --type <type>                 Configured task type\n  --project <project>           Configured project\n  --due-date <date>             Due date (YYYY-MM-DD)\n  --ac <criteria>               Acceptance criterion (repeatable, single-line)\n  --dod <item>                  Definition of Done item (repeatable)\n  --no-dod-defaults             Disable configured Definition of Done defaults\n  --plan <text>                 Implementation plan body\n  --notes <text>                Implementation notes body\n  --final-summary <text>        Final summary body\n  --ordinal <number>            Non-negative ordering ordinal\n  -m, --milestone <value>       Milestone ID or title\n  -p, --parent <taskId>         Existing parent task for subtasks\n  --depends-on, --dep <ids>     Existing dependency IDs\n  --ref <reference>             Reference URL or path (repeatable)\n  --doc <documentation>         Documentation link (repeatable)\n  --modified-file <path>        Modified file path (repeatable)\n  --plain                       Plain text output after creating\n  -h, --help                    Display this help\n\nExit 1 on validation errors, missing title, unknown options or contention.\n";
+
+const EDIT_HELP: &str = "Usage: hodei-boards task edit <id> [options]\n\nEdit one task with preserving, locked writes. Unknown frontmatter is kept as\nraw source and untouched body sections keep their bytes.\n\nOptions:\n  -t, --title <title>           New title (renames the file)\n  -d, --description <text>      Replacement description\n  -s, --status <status>         Project status (case-insensitive)\n  --priority <priority>         Configured priority\n  --type <type>                 Configured task type (\"\" clears)\n  --project <project>           Configured project (\"\" clears)\n  -a, --assignee <names>        Replace assignees (comma-separated or repeatable; \"\" clears)\n  -l, --label <labels>          Replace labels\n  --add-label <labels>          Add labels\n  --remove-label <labels>       Remove labels\n  --clear-labels                Remove all labels\n  --due-date <date>             Set due date (YYYY-MM-DD)\n  --clear-due-date              Clear due date\n  --ordinal <number>            Non-negative ordering ordinal\n  -m, --milestone <value>       Milestone ID or title\n  --clear-milestone             Clear milestone\n  --depends-on, --dep <ids>     Replace dependencies\n  --clear-deps                  Clear dependencies\n  --ref <reference>             Replace references\n  --add-ref <reference>         Add references\n  --remove-ref <reference>      Remove references\n  --clear-refs                  Clear references\n  --doc <documentation>         Replace documentation\n  --add-doc <documentation>     Add documentation\n  --remove-doc <documentation>  Remove documentation\n  --clear-docs                  Clear documentation\n  --modified-file <path>        Replace modified files\n  --ac <criteria>               Add single-line acceptance criteria\n  --acceptance-criteria <crit>  Replace acceptance criteria\n  --clear-ac                    Clear acceptance criteria\n  --dod <item>                  Add Definition of Done items\n  --plan <text>                 Replacement implementation plan\n  --append-plan <text>          Append to implementation plan\n  --notes <text>                Replacement implementation notes\n  --append-notes <text>         Append to implementation notes\n  --final-summary <text>        Replacement final summary\n  --append-final-summary <text> Append to final summary\n  --clear-final-summary         Clear final summary\n  --expected-revision <sha256>  Reject when the reread file bytes differ\n  --plain                       Plain text output after editing\n  -h, --help                    Display this help\n\nExit 1 on validation errors, lookup failures, lock contention or a stale\nexpected revision; failed edits leave the tree unchanged.\n";
+
+fn create_usage_error(message: &str) -> ExitCode {
+    eprintln!("{message}");
+    eprintln!("Run with --help to see accepted fields and examples.");
+    ExitCode::from(1)
+}
+
+fn edit_usage_error(message: &str) -> ExitCode {
+    eprintln!("{message}");
+    eprintln!("No changes were applied.");
+    eprintln!("Run with --help to see accepted fields and examples.");
+    ExitCode::from(1)
+}
+
+fn edit_fail_output(message: &str) -> ExitCode {
+    eprintln!("{message}");
+    eprintln!("No changes were applied.");
+    ExitCode::from(1)
+}
+
+fn take_option_value(
+    args: &[String],
+    index: &mut usize,
+    inline: Option<&str>,
+    label: &str,
+) -> Result<String, String> {
+    if let Some(value) = inline {
+        return Ok(value.to_string());
+    }
+    *index += 1;
+    match args.get(*index) {
+        Some(value) if !value.starts_with("--") => Ok(value.clone()),
+        _ => Err(format!("error: option '{label}' argument missing")),
+    }
+}
+
+fn split_cli_list(values: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    for value in values {
+        for part in value.split(',') {
+            let trimmed = part.trim();
+            if !trimmed.is_empty() {
+                out.push(trimmed.to_string());
+            }
+        }
+    }
+    out
+}
+
+fn task_create(args: &[String]) -> ExitCode {
+    let mut description: Option<String> = None;
+    let mut status: Option<String> = None;
+    let mut assignee_values: Vec<String> = Vec::new();
+    let mut assignee_seen = false;
+    let mut label_values: Vec<String> = Vec::new();
+    let mut priority: Option<String> = None;
+    let mut task_type: Option<String> = None;
+    let mut project_value: Option<String> = None;
+    let mut due_date: Option<String> = None;
+    let mut milestone: Option<String> = None;
+    let mut parent: Option<String> = None;
+    let mut dependencies: Vec<String> = Vec::new();
+    let mut references: Vec<String> = Vec::new();
+    let mut documentation: Vec<String> = Vec::new();
+    let mut modified_files: Vec<String> = Vec::new();
+    let mut ordinal_raw: Option<String> = None;
+    let mut acceptance: Vec<String> = Vec::new();
+    let mut dod: Vec<String> = Vec::new();
+    let mut no_dod_defaults = false;
+    let mut plan: Option<String> = None;
+    let mut notes: Option<String> = None;
+    let mut final_summary: Option<String> = None;
+    let mut plain = false;
+    let mut positionals: Vec<String> = Vec::new();
+    let mut index = 0usize;
+    while index < args.len() {
+        let arg = &args[index];
+        if arg == "--" {
+            positionals.extend(args[index + 1..].iter().cloned());
+            break;
+        }
+        let (name, inline_value) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
+            _ => (arg.as_str(), None),
+        };
+        let inline = inline_value.as_deref();
+        macro_rules! value {
+            ($label:expr) => {
+                match take_option_value(args, &mut index, inline, $label) {
+                    Ok(value) => value,
+                    Err(message) => return create_usage_error(&message),
+                }
+            };
+        }
+        match name {
+            "-h" | "--help" => return print_help(CREATE_HELP),
+            "--plain" => plain = true,
+            "--no-dod-defaults" => no_dod_defaults = true,
+            "-d" | "--description" | "--desc" => description = Some(value!("--description <text>")),
+            "-s" | "--status" => status = Some(value!("--status <status>")),
+            "-a" | "--assignee" => {
+                assignee_seen = true;
+                assignee_values.push(value!("--assignee <names>"));
+            }
+            "-l" | "--labels" => label_values.push(value!("--labels <labels>")),
+            "--priority" => priority = Some(value!("--priority <priority>")),
+            "--type" => task_type = Some(value!("--type <type>")),
+            "--project" => project_value = Some(value!("--project <project>")),
+            "--due-date" => due_date = Some(value!("--due-date <date>")),
+            "--ac" | "--acceptance-criteria" => acceptance.push(value!("--ac <criteria>")),
+            "--dod" => dod.push(value!("--dod <item>")),
+            "--plan" => plan = Some(value!("--plan <text>")),
+            "--notes" => notes = Some(value!("--notes <text>")),
+            "--final-summary" => final_summary = Some(value!("--final-summary <text>")),
+            "--ordinal" => ordinal_raw = Some(value!("--ordinal <number>")),
+            "-m" | "--milestone" => milestone = Some(value!("--milestone <value>")),
+            "-p" | "--parent" => parent = Some(value!("--parent <taskId>")),
+            "--depends-on" | "--dep" => dependencies.push(value!("--depends-on <taskIds>")),
+            "--ref" => references.push(value!("--ref <reference>")),
+            "--doc" => documentation.push(value!("--doc <documentation>")),
+            "--modified-file" => modified_files.push(value!("--modified-file <path>")),
+            other if other.starts_with('-') => {
+                return create_usage_error(&format!("error: unknown option '{other}'"));
+            }
+            positional => positionals.push(positional.to_string()),
+        }
+        index += 1;
+    }
+    if positionals.len() > 1 {
+        return task_usage_error(&format!(
+            "error: too many arguments for 'create'. Expected 1 argument but got {}: {}.",
+            positionals.len(),
+            positionals.join(", ")
+        ));
+    }
+    let Some(raw_title) = positionals.first() else {
+        eprintln!("error: missing required argument 'title'");
+        return ExitCode::from(1);
+    };
+    let title = raw_title.trim().to_string();
+    if title.is_empty() {
+        eprintln!("error: missing required argument 'title'");
+        return ExitCode::from(1);
+    }
+    let ordinal = match ordinal_raw.as_deref() {
+        Some(raw) => match raw.trim().parse::<i64>() {
+            Ok(value) if value >= 0 => Some(value),
+            _ => {
+                return fail(&format!(
+                    "Invalid ordinal: {raw}. Must be a non-negative number."
+                ));
+            }
+        },
+        None => None,
+    };
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let input = CreateTaskInput {
+        title,
+        description,
+        status,
+        assignee: if assignee_seen {
+            Some(split_cli_list(&assignee_values))
+        } else {
+            None
+        },
+        labels: split_cli_list(&label_values),
+        priority,
+        task_type,
+        project: project_value,
+        due_date,
+        milestone,
+        parent,
+        dependencies: split_cli_list(&dependencies),
+        references: split_cli_list(&references),
+        documentation: split_cli_list(&documentation),
+        modified_files: split_cli_list(&modified_files),
+        ordinal,
+        acceptance_criteria: acceptance,
+        definition_of_done_add: dod,
+        disable_definition_of_done_defaults: no_dod_defaults,
+        implementation_plan: plan,
+        implementation_notes: notes,
+        final_summary,
+    };
+    let result = match create_task(&project, input) {
+        Ok(result) => result,
+        Err(error) => return fail(&error.to_string()),
+    };
+    if plain {
+        let all_tasks = load_all_tasks(&project).unwrap_or_else(|_| vec![result.task.clone()]);
+        let rendered = render_task_view_plain(
+            &result.task,
+            &all_tasks,
+            &project.config,
+            &project.root,
+            false,
+        );
+        println!("{rendered}");
+    } else {
+        println!("Created task {}", result.task.id);
+        println!("File: {}", result.file_path.display());
+    }
+    ExitCode::SUCCESS
+}
+
+fn task_edit(args: &[String]) -> ExitCode {
+    let mut title: Option<String> = None;
+    let mut description: Option<String> = None;
+    let mut status: Option<String> = None;
+    let mut priority: Option<String> = None;
+    let mut task_type: Option<String> = None;
+    let mut project_value: Option<String> = None;
+    let mut assignee_values: Vec<String> = Vec::new();
+    let mut assignee_seen = false;
+    let mut label_values: Vec<String> = Vec::new();
+    let mut label_seen = false;
+    let mut add_label_values: Vec<String> = Vec::new();
+    let mut remove_label_values: Vec<String> = Vec::new();
+    let mut clear_labels = false;
+    let mut due_date: Option<String> = None;
+    let mut clear_due_date = false;
+    let mut ordinal_raw: Option<String> = None;
+    let mut milestone: Option<String> = None;
+    let mut clear_milestone = false;
+    let mut deps_values: Vec<String> = Vec::new();
+    let mut deps_seen = false;
+    let mut clear_deps = false;
+    let mut ref_values: Vec<String> = Vec::new();
+    let mut ref_seen = false;
+    let mut add_ref_values: Vec<String> = Vec::new();
+    let mut remove_ref_values: Vec<String> = Vec::new();
+    let mut clear_refs = false;
+    let mut doc_values: Vec<String> = Vec::new();
+    let mut doc_seen = false;
+    let mut add_doc_values: Vec<String> = Vec::new();
+    let mut remove_doc_values: Vec<String> = Vec::new();
+    let mut clear_docs = false;
+    let mut modified_values: Vec<String> = Vec::new();
+    let mut modified_seen = false;
+    let mut ac_add: Vec<String> = Vec::new();
+    let mut ac_set: Option<Vec<String>> = None;
+    let mut clear_ac = false;
+    let mut dod_add: Vec<String> = Vec::new();
+    let mut plan: Option<String> = None;
+    let mut append_plan: Vec<String> = Vec::new();
+    let mut notes: Option<String> = None;
+    let mut append_notes: Vec<String> = Vec::new();
+    let mut final_summary: Option<String> = None;
+    let mut append_final_summary: Vec<String> = Vec::new();
+    let mut clear_final_summary = false;
+    let mut expected_revision: Option<String> = None;
+    let mut plain = false;
+    let mut positionals: Vec<String> = Vec::new();
+    let mut index = 0usize;
+    while index < args.len() {
+        let arg = &args[index];
+        if arg == "--" {
+            positionals.extend(args[index + 1..].iter().cloned());
+            break;
+        }
+        let (name, inline_value) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
+            _ => (arg.as_str(), None),
+        };
+        let inline = inline_value.as_deref();
+        macro_rules! value {
+            ($label:expr) => {
+                match take_option_value(args, &mut index, inline, $label) {
+                    Ok(value) => value,
+                    Err(message) => return edit_usage_error(&message),
+                }
+            };
+        }
+        match name {
+            "-h" | "--help" => return print_help(EDIT_HELP),
+            "--plain" => plain = true,
+            "-t" | "--title" => title = Some(value!("--title <title>")),
+            "-d" | "--description" | "--desc" => description = Some(value!("--description <text>")),
+            "-s" | "--status" => status = Some(value!("--status <status>")),
+            "--priority" => priority = Some(value!("--priority <priority>")),
+            "--type" => task_type = Some(value!("--type <type>")),
+            "--project" => project_value = Some(value!("--project <project>")),
+            "-a" | "--assignee" => {
+                assignee_seen = true;
+                assignee_values.push(value!("--assignee <names>"));
+            }
+            "-l" | "--label" => {
+                label_seen = true;
+                label_values.push(value!("--label <labels>"));
+            }
+            "--add-label" => add_label_values.push(value!("--add-label <labels>")),
+            "--remove-label" => remove_label_values.push(value!("--remove-label <labels>")),
+            "--clear-labels" => clear_labels = true,
+            "--due-date" => due_date = Some(value!("--due-date <date>")),
+            "--clear-due-date" => clear_due_date = true,
+            "--ordinal" => ordinal_raw = Some(value!("--ordinal <number>")),
+            "-m" | "--milestone" => milestone = Some(value!("--milestone <value>")),
+            "--clear-milestone" => clear_milestone = true,
+            "--depends-on" | "--dep" => {
+                deps_seen = true;
+                deps_values.push(value!("--depends-on <taskIds>"));
+            }
+            "--clear-deps" => clear_deps = true,
+            "--ref" => {
+                ref_seen = true;
+                ref_values.push(value!("--ref <reference>"));
+            }
+            "--add-ref" => add_ref_values.push(value!("--add-ref <reference>")),
+            "--remove-ref" => remove_ref_values.push(value!("--remove-ref <reference>")),
+            "--clear-refs" => clear_refs = true,
+            "--doc" => {
+                doc_seen = true;
+                doc_values.push(value!("--doc <documentation>"));
+            }
+            "--add-doc" => add_doc_values.push(value!("--add-doc <documentation>")),
+            "--remove-doc" => remove_doc_values.push(value!("--remove-doc <documentation>")),
+            "--clear-docs" => clear_docs = true,
+            "--modified-file" => {
+                modified_seen = true;
+                modified_values.push(value!("--modified-file <path>"));
+            }
+            "--ac" => ac_add.push(value!("--ac <criteria>")),
+            "--acceptance-criteria" => {
+                let mut values = ac_set.take().unwrap_or_default();
+                values.push(value!("--acceptance-criteria <criteria>"));
+                ac_set = Some(values);
+            }
+            "--clear-ac" => clear_ac = true,
+            "--dod" => dod_add.push(value!("--dod <item>")),
+            "--plan" => plan = Some(value!("--plan <text>")),
+            "--append-plan" => append_plan.push(value!("--append-plan <text>")),
+            "--notes" => notes = Some(value!("--notes <text>")),
+            "--append-notes" => append_notes.push(value!("--append-notes <text>")),
+            "--final-summary" => final_summary = Some(value!("--final-summary <text>")),
+            "--append-final-summary" => {
+                append_final_summary.push(value!("--append-final-summary <text>"))
+            }
+            "--clear-final-summary" => clear_final_summary = true,
+            "--expected-revision" => {
+                expected_revision = Some(value!("--expected-revision <sha256>"))
+            }
+            other if other.starts_with('-') => {
+                return edit_usage_error(&format!("error: unknown option '{other}'"));
+            }
+            positional => positionals.push(positional.to_string()),
+        }
+        index += 1;
+    }
+    let mut task_ids: Vec<String> = Vec::new();
+    for value in &positionals {
+        let trimmed = value.trim();
+        if !trimmed.is_empty() && !task_ids.iter().any(|seen| seen == trimmed) {
+            task_ids.push(trimmed.to_string());
+        }
+    }
+    if task_ids.is_empty() {
+        eprintln!("error: missing required argument 'taskId'");
+        eprintln!("No changes were applied.");
+        return ExitCode::from(1);
+    }
+    if task_ids.len() > 1 {
+        return edit_usage_error(
+            "Batch editing is not supported by this build; edit one task at a time.",
+        );
+    }
+    let task_id = task_ids.remove(0);
+
+    if clear_labels
+        && (label_seen || !add_label_values.is_empty() || !remove_label_values.is_empty())
+    {
+        return edit_fail_output("Cannot combine --clear-labels with --label, --add-label, or --remove-label. Use --clear-labels by itself, or --label a,b for the final full label set.");
+    }
+    if label_seen && (!add_label_values.is_empty() || !remove_label_values.is_empty()) {
+        return edit_fail_output("Cannot combine --label with --add-label or --remove-label. Use --label a,b for the final full label set, or use add/remove flags without --label.");
+    }
+    if clear_ac && (ac_set.is_some() || !ac_add.is_empty()) {
+        return edit_fail_output("Cannot combine --clear-ac with --acceptance-criteria, --ac, --remove-ac, --check-ac, or --uncheck-ac. Use --clear-ac by itself.");
+    }
+    if ac_set.is_some() && !ac_add.is_empty() {
+        return edit_fail_output("Cannot combine --acceptance-criteria with --ac, --remove-ac, --check-ac, or --uncheck-ac. Use replacement by itself, or use only incremental operations.");
+    }
+    if due_date.is_some() && clear_due_date {
+        return edit_fail_output("Cannot use --due-date and --clear-due-date together.");
+    }
+    if milestone.is_some() && clear_milestone {
+        return edit_fail_output("Cannot use --milestone and --clear-milestone together.");
+    }
+    if clear_deps && !split_cli_list(&deps_values).is_empty() {
+        return edit_fail_output(
+            "Cannot combine --clear-deps with --depends-on or --dep. Use --clear-deps by itself.",
+        );
+    }
+    let ref_list = split_cli_list(&ref_values);
+    let add_ref_list = split_cli_list(&add_ref_values);
+    let remove_ref_list = split_cli_list(&remove_ref_values);
+    if clear_refs && !ref_list.is_empty() {
+        return edit_fail_output(
+            "Cannot combine --clear-refs with --ref. Use --clear-refs by itself.",
+        );
+    }
+    if clear_refs && !add_ref_list.is_empty() {
+        return edit_fail_output(
+            "Cannot combine --clear-refs with --add-ref. Use --clear-refs by itself.",
+        );
+    }
+    if clear_refs && !remove_ref_list.is_empty() {
+        return edit_fail_output(
+            "Cannot combine --clear-refs with --remove-ref. Use --clear-refs by itself.",
+        );
+    }
+    if ref_seen && (!add_ref_list.is_empty() || !remove_ref_list.is_empty()) {
+        return edit_fail_output("Cannot combine --ref with --add-ref or --remove-ref. Use --ref a,b for the final full reference set, or use add/remove flags without --ref.");
+    }
+    let doc_list = split_cli_list(&doc_values);
+    let add_doc_list = split_cli_list(&add_doc_values);
+    let remove_doc_list = split_cli_list(&remove_doc_values);
+    if clear_docs && !doc_list.is_empty() {
+        return edit_fail_output(
+            "Cannot combine --clear-docs with --doc. Use --clear-docs by itself.",
+        );
+    }
+    if clear_docs && !add_doc_list.is_empty() {
+        return edit_fail_output(
+            "Cannot combine --clear-docs with --add-doc. Use --clear-docs by itself.",
+        );
+    }
+    if clear_docs && !remove_doc_list.is_empty() {
+        return edit_fail_output(
+            "Cannot combine --clear-docs with --remove-doc. Use --clear-docs by itself.",
+        );
+    }
+    if doc_seen && (!add_doc_list.is_empty() || !remove_doc_list.is_empty()) {
+        return edit_fail_output("Cannot combine --doc with --add-doc or --remove-doc. Use --doc a,b for the final full documentation set, or use add/remove flags without --doc.");
+    }
+    let ordinal = match ordinal_raw.as_deref() {
+        Some(raw) => match raw.trim().parse::<i64>() {
+            Ok(value) if value >= 0 => Some(value),
+            _ => {
+                return edit_fail_output(&format!(
+                    "Invalid ordinal: {raw}. Must be a non-negative number."
+                ));
+            }
+        },
+        None => None,
+    };
+
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let labels = if !label_values.is_empty() {
+        let values = split_cli_list(&label_values);
+        if !values.is_empty() {
+            Some(values)
+        } else {
+            None
+        }
+    } else if clear_labels {
+        Some(Vec::new())
+    } else {
+        None
+    };
+    let dependencies = if deps_seen {
+        Some(split_cli_list(&deps_values))
+    } else if clear_deps {
+        Some(Vec::new())
+    } else {
+        None
+    };
+    let references = if ref_seen {
+        Some(ref_list)
+    } else if clear_refs {
+        Some(Vec::new())
+    } else {
+        None
+    };
+    let documentation = if doc_seen {
+        Some(doc_list)
+    } else if clear_docs {
+        Some(Vec::new())
+    } else {
+        None
+    };
+    let acceptance_criteria_set = if clear_ac { Some(Vec::new()) } else { ac_set };
+    let input = EditTaskInput {
+        title,
+        description,
+        status,
+        assignee: if assignee_seen {
+            Some(split_cli_list(&assignee_values))
+        } else {
+            None
+        },
+        labels,
+        add_labels: split_cli_list(&add_label_values),
+        remove_labels: split_cli_list(&remove_label_values),
+        priority,
+        task_type,
+        project: project_value,
+        due_date: if let Some(value) = due_date {
+            Some(Some(value))
+        } else if clear_due_date {
+            Some(None)
+        } else {
+            None
+        },
+        milestone: if let Some(value) = milestone {
+            Some(Some(value))
+        } else if clear_milestone {
+            Some(None)
+        } else {
+            None
+        },
+        ordinal,
+        dependencies,
+        add_dependencies: Vec::new(),
+        remove_dependencies: Vec::new(),
+        references,
+        add_references: add_ref_list,
+        remove_references: remove_ref_list,
+        documentation,
+        add_documentation: add_doc_list,
+        remove_documentation: remove_doc_list,
+        modified_files: if modified_seen && !split_cli_list(&modified_values).is_empty() {
+            Some(split_cli_list(&modified_values))
+        } else {
+            None
+        },
+        acceptance_criteria_set,
+        add_acceptance_criteria: ac_add,
+        remove_acceptance_criteria: Vec::new(),
+        check_acceptance_criteria: Vec::new(),
+        uncheck_acceptance_criteria: Vec::new(),
+        add_definition_of_done: dod_add,
+        remove_definition_of_done: Vec::new(),
+        check_definition_of_done: Vec::new(),
+        uncheck_definition_of_done: Vec::new(),
+        implementation_plan: plan,
+        append_implementation_plan: append_plan,
+        implementation_notes: notes,
+        append_implementation_notes: append_notes,
+        final_summary,
+        append_final_summary,
+        clear_final_summary,
+        expected_revision,
+    };
+    let result = match edit_task(&project, &task_id, input) {
+        Ok(result) => result,
+        Err(error) => return edit_fail_output(&error.to_string()),
+    };
+    if plain {
+        let all_tasks = load_all_tasks(&project).unwrap_or_else(|_| vec![result.task.clone()]);
+        let rendered = render_task_view_plain(
+            &result.task,
+            &all_tasks,
+            &project.config,
+            &project.root,
+            false,
+        );
+        println!("{rendered}");
+    } else {
+        println!("Updated task {}", result.task.id);
     }
     ExitCode::SUCCESS
 }

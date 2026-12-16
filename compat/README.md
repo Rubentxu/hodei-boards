@@ -28,9 +28,17 @@ del home repo y cada superficie tiene un propietario `PAR-*`.
   validación de configuración inválida (valores de `browser_hostname` con
   etiquetas DNS, IPv4/IPv6 y corchetes; listas flow sin cerrar; numéricos
   `max_column_width`/`default_port` inválidos o negativos; errores de
-  `config set defaultPort`) y tareas Markdown malformadas (sin frontmatter,
+  `config set defaultPort`), tareas Markdown malformadas (sin frontmatter,
   frontmatter sin cierre, apertura no YAML y `dependencies` con mapeos o
-  listas anidadas).
+  listas anidadas) y ausencia de Git.
+- `compat/fixtures/par03-*` y `compat/scenarios/par03-*.json`: casos de
+  PAR-03 para creación/edición preservadora (`unknown-metadata`), rechazo de
+  anclas/merges YAML (`anchor-merge`), resolución de IDs con prefijo/ceros y
+  rutas con puntos (`zero-padded`), ambigüedad fail-closed (`ambiguous`),
+  contención de lock por tarea (`held-task-lock`), CRLF y symlink/modo
+  (`crlf`), tarea enlazada por symlink con edición y renombrado
+  (`symlink-task`), validación de argumentos/estados y observadores de
+  integridad.
 
 ## Runner local
 
@@ -45,14 +53,34 @@ normaliza solo lo declarado, compara y clasifica en `PASS`, `FAIL`,
 `BLOCKED`, `NOT_RUN` o `STALE`. Con `--candidate-bin <ruta>` ejecuta además
 el binario candidato sobre una copia fresca equivalente y compara los mismos
 canales; los pasos pueden declarar `cwd`, `environment` con sustitución de
-`{WORKDIR}` y `channels` propios. Se niega a evaluar si el escenario, el
-fixture o el ejecutable no coinciden con `compat/oracle.lock` (`STALE`) y
-marca `BLOCKED` si falta el ejecutable o el fixture. Los escenarios
-`par02-*` declaran `fixture_config_sha256` cuando el fixture tiene
-`backlog/config.yml` y `fixture_tree_sha256` sobre todo el árbol del
+`{WORKDIR}`, `channels` propios y `fixture_prepare` (`mkdir`, `write`,
+`symlink`, `chmod`) para preparar estado reproducible como locks frescos o
+symlinks, con o sin inicialización Git del escenario. Se niega a evaluar si el
+escenario, el fixture o el ejecutable no coinciden con `compat/oracle.lock`
+(`STALE`) y marca `BLOCKED` si falta el ejecutable o el fixture. Los
+escenarios `par02-*` declaran `fixture_config_sha256` cuando el fixture
+tiene `backlog/config.yml` y `fixture_tree_sha256` sobre todo el árbol del
 fixture; alterar cualquier fichero de esos fixtures produce `STALE`. La
 evidencia de la última ejecución queda en `compat/evidence/latest/` con
-`receipt.json`, `comparison.json` y las capturas por paso.
+`receipt.json`, `comparison.json` y las capturas por paso;
+`--output <dir>` permite dirigirla a otro lugar.
+
+Además de los canales de texto, el runner observa la integridad que un
+comparador de texto ordinario no ve: `raw_files` (SHA-256 de los bytes
+decodificados sin universal newlines, con normalizaciones declaradas),
+`symlinks`, `modes`, `locks` (entradas bajo `backlog/.locks` y
+`.../backlog.md/locks`), `residue` (`.tmp`, `~`, `.~`) y
+`directories`. Cada canal se compara por separado y se escribe en ficheros
+`*.txt` por paso.
+
+Los fixtures PAR-03 no son mutantes de paridad general: `par03-raw-observer-divergence`
+se ejecuta con los canales `exit_code`, `stdout`, `stderr`, `files` y
+`raw_files` sobre el fixture `par03-crlf` y produce un `FAIL` intencional
+solo en `raw_files`, mientras el canal `files` coincide; demuestra que un
+replay o comparador de texto normalizado no detecta la diferencia de bytes
+que sí observa el informe de integridad. La evidencia está en
+`compat/evidence/hdb-5/raw-observer-divergence.json` y el contrapunto
+semántico en `par03-crlf-semantic.json` (`PASS`).
 
 En los pasos `init` de `par02-init-git` y `par02-init-no-git` el canal
 `stdout` se excluye expresamente de la comparación: se captura en la
@@ -129,11 +157,99 @@ El inventario versionado está en `compat/parity/`:
   desde el snapshot fijado y el intake; la validación local offline consume
   los JSON versionados y no ejecuta este generador.
 
+## PAR-03: escritura preservadora, locks e identidad
+
+- **Casos compatibles con el oráculo.** `par03-create-edit-preserve`
+  (metadata desconocida, anclas/aliases preservados, secciones ajenas y
+  edición no-op), `par03-anchor-merge-rejection` (rechazo antes de escribir
+  con mensajes del contrato y árbol intacto), `par03-id-resolution`
+  (prefijo `BACK`, ceros a 3, rutas numéricas y con puntos), `par03-ambiguous-ids`
+  (fallo cerrado sin modificar ficheros), `par03-lock-contention` (lock de
+  tarea retenido), `par03-validation-errors`, `par03-crlf-semantic` y
+  `par03-symlink-task` (edición de estado y renombrado a través de un symlink
+  fuera de `backlog/tasks`, conservando el enlace y actualizando el destino).
+- **Árbol intacto en rechazos YAML (AC2).** `check_par03_roundtrip.py` compara
+  el árbol completo antes y después de cada rechazo (ficheros con SHA-256,
+  directorios con modo, symlinks y modos). El candidato valida las referencias
+  YAML antes de adquirir el lock de tarea y debe dejar el árbol idéntico sin
+  ninguna adición (tampoco `backlog/.locks`); el oráculo registra aparte su
+  residuo conocido `backlog/.locks` vacío, sin presentarlo como PASS del
+  candidato. El rechazo cubre anclas/aliases en campos propios, merges
+  transitivos, secuencias de bloque (indentadas o al mismo nivel), secuencias de
+  flujo multilínea, mapas de flujo multilínea, anclas de secuencia o alias y
+  claves entre comillas con escapes o con propiedades YAML (`!!str title`,
+  `&key title`, `!!merge <<`, `!<tag:yaml.org,2002:merge>`) que aportarían una
+  clave propia siempre
+  serializada sin campo explícito; las cabeceras con claves explícitas (`?` /
+  `:`) o claves alias o
+  complejas ambiguas se rechazan de forma conservadora antes de adquirir el
+  lock.
+- **Extensión Hodei no comparable en CLI original.** `--expected-revision`
+  compara SHA-256 de los bytes releídos bajo lock; el CLI original no expone
+  la opción. Se verifica por proceso en
+  `crates/hodei-boards/tests/task_mutations.rs`, incluyendo cambio externo en
+  metadata desconocida y la precedencia de la contención sobre la revisión.
+- **Interoperabilidad de locks (AC6).**
+  `compat/runner/check_lock_interop.py` ejecuta el test Rust
+  `crates/hodei-boards/tests/lock_interop.rs` (activado por variables de
+  entorno del laboratorio) contra el ejecutable fijado y el
+  `proper-lockfile` del snapshot. El recibo
+  `compat/evidence/hdb-5/lock-interop.json` demuestra en ambas direcciones
+  que el lock `backlog/.locks/task-<id>` bloquea al otro programa con el
+  mensaje de contención del contrato, que al liberar la edición funciona y
+  que un lock Rust retenido 11s (más que `stale=10s`) sigue bloqueando al
+  oráculo por el heartbeat de mtime. La propiedad del lock se sigue por el
+  mtime del directorio (la misma señal que upstream, sin escribir entradas
+  dentro para no romper su `rmdir`): el heartbeat verifica que el mtime sigue
+  siendo el propio y tiene menos de la mitad del intervalo stale antes de
+  refrescar, un guard no borra ni refresca un lock ajeno o vencido y la
+  mutación falla cerrada antes de escribir si la propiedad se perdió; antes de
+  cada `rename` se re-verifica la propiedad y que los bytes del fichero sigan
+  siendo los releídos bajo lock (si no, `TaskChanged`), y un rollback de
+  renombrado solo se ejecuta si la propiedad y la identidad del fichero siguen
+  siendo las propias y el destino está libre. Los movimientos de ruta usan
+  enlace duro atómico sin reemplazo (`hard_link` + retirada del origen) para no
+  pisar un destino creado entre la comprobación y el movimiento; si el sistema
+  de ficheros no admite enlaces duros, falla cerrado. La ventana residual entre
+  comprobar y liberar/escribir es inherente al protocolo de directorios: sin un
+  protocolo cooperativo con fencing entre ambos escritores, un proceso
+  suspendido tras comprobar puede ser superado por la recuperación stale del
+  oráculo; el margen de frescura acota la ventana y el candidato falla cerrado
+  al detectar la pérdida. Limitaciones explícitas registradas en el recibo: no se declara
+  coexistencia simultánea de dos escritores; Rust no reclama locks obsoletos
+  de un proceso caído (el oráculo sí aplica recuperación stale sobre el
+  directorio vacío); la contención cruzada del lock de creación (timeout de
+  30s) no se ejecuta por coste.
+- **Evidencia de tests atribuible (DoD1).** `compat/runner/check_workspace_tests.py`
+  ejecuta `cargo test --offline --workspace` sobre el árbol revisado y guarda
+  `compat/evidence/hdb-5/workspace-tests.json` con `workspace.head`, `dirty`
+  (incluye ficheros sin seguimiento), suma de tests y resultado, más el log
+  crudo en `workspace-tests.log`.
+- **Roundtrip y casos bridge (AC7).** `compat/pilot/par03-bridge-cases.json`
+  registra los casos de parseo/serialización aptos para bridge, la comparación
+  de mensajes (ancla/merge, ambigüedad, no encontrado) y los huecos declarados
+  (revisión CLI, resolución de lectura de anchors/merge que sobrescriben
+  campos propios, rechazo fail-closed de anclas/alias en campos propios y de
+  merges que aportan claves propias siempre serializadas, heartbeat Node y
+  valores YAML no representables en JSON normalizado).
+  `compat/runner/check_par03_roundtrip.py --candidate-bin <bin>` ejecuta la
+  edición con ambos programas, la lectura cruzada en texto y JSON, comprueba
+  la conservación de metadata desconocida/Extra Notes/CRLF y el árbol intacto
+  en rechazos, y guarda `compat/evidence/hdb-5/roundtrip.json`. La divergencia
+  CRLF de bytes es conocida y documentada; la lectura cruzada coincide en
+  campos e IDs.
+- **Divergencia de integridad (AC8).** El observador `raw_files` del runner
+  detecta la diferencia de bytes CRLF que `files` (universal newlines) no
+  observa; `compat/evidence/hdb-5/raw-observer-divergence.json` conserva el
+  recibo con el `FAIL` esperado y las localizaciones exactas.
+
 ## Piloto rust-anything
 
 `compat/pilot/` conserva el piloto de `RA2-01` a `RA2-03`: entradas del
 recorder, recibo con procesos y digests, casos de entrada registrados y los
-replays. `app record` ejecutó `bun src/cli.ts` con el runtime Bun real del
+replays. Para PAR-03, `par03-bridge-cases.json` registra además los casos de
+parseo/serialización aptos para bridge y sus huecos, con la evidencia
+ejecutable de roundtrip en `compat/evidence/hdb-5/roundtrip.json`. `app record` ejecutó `bun src/cli.ts` con el runtime Bun real del
 snapshot y registró `task-create` y `task-view-seeded` (más ejemplos del
 propio repo del snapshot). `app replay` sin `--build` se clasifica como
 original-contra-original y no acredita avance Rust; el replay contra el
