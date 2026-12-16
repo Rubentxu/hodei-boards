@@ -1,6 +1,15 @@
 {
   "schema": "hodei-boards/raw-observer-divergence@1",
-  "generated_at": "2026-12-16T22:14:31Z",
+  "generated_at": "2026-12-16T22:22:46Z",
+  "workspace": {
+    "head": "0768dad4edd0f2ab297ff96964c67949343d44e0",
+    "dirty": false
+  },
+  "candidate": {
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
+    "sha256": "0de723ee380d0c18ec4591d9a9bf45d0957ac50befb0de8b581d346d2c7a08c5",
+    "version": "hodei-boards 0.1.0 (revision 0768dad4edd0, profile debug)"
+  },
   "scenario": "compat/scenarios/par03-raw-observer-divergence.json",
   "fixture": "compat/fixtures/par03-crlf",
   "command": [
@@ -11,7 +20,7 @@
     "--candidate-bin",
     "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
     "--output",
-    "/tmp/hdb5-evid-y0qloe5n"
+    "/tmp/hdb5-evid-wdoartwl"
   ],
   "channels": [
     "exit_code",
@@ -52,7 +61,7 @@
       "--candidate-bin",
       "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
       "--output",
-      "/tmp/hdb5-evid-v1yk325z"
+      "/tmp/hdb5-evid-utvr1_un"
     ],
     "differences": []
   },

@@ -1,6 +1,10 @@
 {
   "schema": "hodei-boards/lock-interop@1",
-  "generated_at": "2026-12-16T22:14:23Z",
+  "generated_at": "2026-12-16T22:22:26Z",
+  "workspace": {
+    "head": "0768dad4edd0f2ab297ff96964c67949343d44e0",
+    "dirty": false
+  },
   "oracle": {
     "commit": "236629be15381f6c3694026854d6e53441b2280c",
     "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
@@ -22,11 +26,17 @@
       "direction": "rust -> oracle",
       "outcome": "PASS",
       "detail": "PASS rust_lock_blocks_oracle_edit lock=backlog/.locks/task-task-1"
+    },
+    {
+      "id": "rust-heartbeat-keeps-lock-fresh-beyond-stale",
+      "direction": "rust held 11s -> oracle",
+      "outcome": "PASS",
+      "detail": "PASS rust_heartbeat_keeps_lock_fresh_beyond_stale_interval hold_ms=11000"
     }
   ],
   "limitations": [
-    "La exclusión cruzada se demuestra para el lock de edición por tarea en backlog/.locks/task-<id> en ambas direcciones (proper-lockfile del oráculo bloquea a Rust y el lock Rust bloquea al oráculo). No se declara coexistencia simultánea de dos escritores sobre la misma tarea.",
-    "El lock Rust no mantiene heartbeat: si un proceso Rust retiene el lock más allá de stale=10s, proper-lockfile (u otro proceso Rust) puede reclamarlo como stale. Las ediciones actuales son cortas; queda limitación explícita pendiente de resolución para la paridad completa.",
+    "La exclusión cruzada se demuestra para el lock de edición por tarea en backlog/.locks/task-<id> en tres casos: proper-lockfile bloquea a Rust, Rust bloquea al oráculo y un lock Rust retenido 11s (más que stale=10s) sigue bloqueando al oráculo gracias al heartbeat de mtime. No se declara coexistencia simultánea de dos escritores sobre la misma tarea.",
+    "Rust no reclama locks obsoletos dejados por un proceso caído: cualquier directorio existente es contención fail-closed. El oráculo proper-lockfile sí aplica recuperación stale; si un proceso Rust muere, su lock puede requerir limpieza manual o del propio oráculo. Queda limitación explícita pendiente de resolución para la paridad completa.",
     "El lock de creación (backlog/.locks/create o <git-common-dir>/backlog.md/locks/create) comparte la convención de directorio en ambas implementaciones, pero la contención cruzada con timeout de 30s no se ejecuta como caso cruzado por coste; los escenarios compat cubren la contención de cada implementación por separado."
   ],
   "outcome": "PASS",
@@ -43,10 +53,11 @@
     "--nocapture",
     "--test-threads=1"
   ],
-  "log": "compat/evidence/hdb-5/lock-interop.log",
+  "log": "/tmp/hdb5-clean/lock-interop.log",
   "exit_code": 0,
   "candidate": {
     "path": "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
-    "sha256": "af219e256b1ed9baf05c2dba486e992d62ab92108a891a106cdbb1a2ad3fca2f"
+    "sha256": "0de723ee380d0c18ec4591d9a9bf45d0957ac50befb0de8b581d346d2c7a08c5",
+    "version": "hodei-boards 0.1.0 (revision 0768dad4edd0, profile debug)"
   }
 }

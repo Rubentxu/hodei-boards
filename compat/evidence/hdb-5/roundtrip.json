@@ -1,6 +1,10 @@
 {
   "schema": "hodei-boards/par03-roundtrip@1",
-  "generated_at": "2026-12-16T22:14:25Z",
+  "generated_at": "2026-12-16T22:22:40Z",
+  "workspace": {
+    "head": "0768dad4edd0f2ab297ff96964c67949343d44e0",
+    "dirty": false
+  },
   "oracle": {
     "commit": "236629be15381f6c3694026854d6e53441b2280c",
     "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
@@ -9,7 +13,8 @@
   },
   "candidate": {
     "path": "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
-    "sha256": "af219e256b1ed9baf05c2dba486e992d62ab92108a891a106cdbb1a2ad3fca2f"
+    "sha256": "0de723ee380d0c18ec4591d9a9bf45d0957ac50befb0de8b581d346d2c7a08c5",
+    "version": "hodei-boards 0.1.0 (revision 0768dad4edd0, profile debug)"
   },
   "bridge_cases": "compat/pilot/par03-bridge-cases.json",
   "cases": {
@@ -52,7 +57,7 @@
             }
           },
           "views_equal": true,
-          "file_sha256": "0566cc3e8a1b8212328220c73ce871cc9c6bbf58440ac73d9f8537c0e85a5f88"
+          "file_sha256": "8feaee21c5bba4ea07e898ee4423aa5a93abda4416b6428be26a24a2d03dc180"
         },
         "candidate": {
           "edit": {
@@ -91,7 +96,7 @@
             }
           },
           "views_equal": true,
-          "file_sha256": "abc6bf9f9e0086faf310c5d63164f19037ce8dc868add02ff1ff613059a728e7"
+          "file_sha256": "954712fd3a78ecc2f1cb79d9f03414774c07775d69ba00e07678c1614b883818"
         }
       },
       "files_equal_after_timestamp_normalization": true
@@ -185,7 +190,7 @@
             "stdout": "Updated task TASK-1\n",
             "stderr": ""
           },
-          "raw_sha256": "3c4fb867b3eb2c2a67f5204a9c441e4b0e0f2de68bcb05b2111ffb7ce48b5219",
+          "raw_sha256": "5b689ff8a93389756ad4ece55354c1a0391810966afa01215517e4f887f8defa",
           "fixture_lf_facts": {
             "crlf_lines": 14,
             "lone_lf": 0
@@ -233,7 +238,7 @@
             "stdout": "Updated task TASK-1\n",
             "stderr": ""
           },
-          "raw_sha256": "f1428a942af6462b7312656a7b33e69c8209e2d5115cd0276f4755b5a6691310",
+          "raw_sha256": "1dcc53ccc604f532c2018007bf33abba7e6bc025f6bd4338e6cd867561279547",
           "fixture_lf_facts": {
             "crlf_lines": 14,
             "lone_lf": 0
@@ -690,7 +695,7 @@
     },
     {
       "id": "lock-heartbeat-node-specific",
-      "reason": "proper-lockfile usa heartbeat y opciones de Node no representables en el puente Rust; la interoperabilidad se verifica por procesos cruzados y la falta de heartbeat queda como limitacion explicita.",
+      "reason": "proper-lockfile usa heartbeat y recuperacion stale con opciones de Node no representables en el puente Rust; Rust refresca mtime (heartbeat) pero no reclama locks stale de procesos caidos, asi que la interoperabilidad se verifica por procesos cruzados y la reclamacion stale queda como limitacion explicita.",
       "covered_by": "compat/evidence/hdb-5/lock-interop.json"
     },
     {
