@@ -1,0 +1,24 @@
+{
+  "schema": "hodei-boards/workspace-tests@1",
+  "generated_at": "2026-12-16T22:47:16Z",
+  "workspace": {
+    "head": "738f0dc4da0d7fd805e9eced3d8ce6ff236fb440",
+    "dirty": false
+  },
+  "command": [
+    "cargo",
+    "test",
+    "--offline",
+    "--workspace"
+  ],
+  "exit_code": 0,
+  "summary": {
+    "test_binaries": 16,
+    "passed": 96,
+    "failed": 0,
+    "ignored": 0
+  },
+  "log": "compat/evidence/hdb-5/workspace-tests.log",
+  "outcome": "PASS",
+  "reason": null
+}

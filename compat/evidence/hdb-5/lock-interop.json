@@ -1,8 +1,8 @@
 {
   "schema": "hodei-boards/lock-interop@1",
-  "generated_at": "2026-12-16T22:40:56Z",
+  "generated_at": "2026-12-16T22:46:28Z",
   "workspace": {
-    "head": "03bcc424315629e7fdfda64cd8a0319b1ab04187",
+    "head": "738f0dc4da0d7fd805e9eced3d8ce6ff236fb440",
     "dirty": false
   },
   "oracle": {
@@ -57,7 +57,7 @@
   "exit_code": 0,
   "candidate": {
     "path": "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
-    "sha256": "d27a610c48e9b7b7768799fa763beadf5cdddf90f95d1d56ff7708499888cd76",
-    "version": "hodei-boards 0.1.0 (revision 03bcc4243156, profile debug)"
+    "sha256": "2927ca0e77aa2e8ebaee829d976b3f7d8f5ebb84fa8f8b334ac92c7c43ce675f",
+    "version": "hodei-boards 0.1.0 (revision 738f0dc4da0d, profile debug)"
   }
 }
