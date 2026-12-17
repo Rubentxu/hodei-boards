@@ -208,9 +208,13 @@ fn strip_comment(line: &str) -> String {
             if ch == '\'' {
                 in_single = false;
             }
-        } else if ch == '"' && (previous == ' ' || previous == ':' || previous == '{' || previous == ',') {
+        } else if ch == '"'
+            && (previous == ' ' || previous == ':' || previous == '{' || previous == ',')
+        {
             in_double = true;
-        } else if ch == '\'' && (previous == ' ' || previous == ':' || previous == '{' || previous == ',') {
+        } else if ch == '\''
+            && (previous == ' ' || previous == ':' || previous == '{' || previous == ',')
+        {
             in_single = true;
         } else if ch == '#' && (index == 0 || previous == ' ' || previous == '\t') {
             return line[..index].trim_end().to_string();
@@ -323,17 +327,17 @@ fn parse_flow(
                     value
                 } else {
                     let from = index;
-                    while index < bytes.len() && bytes[index] != b':' && bytes[index] != b',' && bytes[index] != b'}' {
+                    while index < bytes.len()
+                        && bytes[index] != b':'
+                        && bytes[index] != b','
+                        && bytes[index] != b'}'
+                    {
                         index += 1;
                     }
                     text[from..index].trim().to_string()
                 };
                 if !seen.insert(key.clone()) {
-                    return Err(duplicate_key_error(
-                        lines,
-                        line_index,
-                        base.1 + key_start,
-                    ));
+                    return Err(duplicate_key_error(lines, line_index, base.1 + key_start));
                 }
                 while index < bytes.len() && (bytes[index] == b' ' || bytes[index] == b'\t') {
                     index += 1;
@@ -386,7 +390,11 @@ fn parse_flow(
         }
         _ => {
             let from = index;
-            while index < bytes.len() && bytes[index] != b',' && bytes[index] != b'}' && bytes[index] != b']' {
+            while index < bytes.len()
+                && bytes[index] != b','
+                && bytes[index] != b'}'
+                && bytes[index] != b']'
+            {
                 index += 1;
             }
             Ok((
@@ -504,10 +512,7 @@ fn parse_block(
             break;
         }
         if line_indent > indent {
-            return Err(format!(
-                "bad indentation at line {}",
-                lines[probe].number
-            ));
+            return Err(format!("bad indentation at line {}", lines[probe].number));
         }
         if content == "..." {
             cursor = probe;
@@ -694,7 +699,10 @@ pub fn require_workspace_project(
     if let Some(error) = &project.error {
         return Err(format!("Workspace project \"{project_id}\": {error}"));
     }
-    if resolve_backlog_directory(&project.path).config_path.is_none() {
+    if resolve_backlog_directory(&project.path)
+        .config_path
+        .is_none()
+    {
         return Err(format!(
             "Workspace project \"{project_id}\" has no Backlog project configuration at {}.",
             project.path.display()
@@ -757,7 +765,9 @@ pub fn workspace_file_at(directory: &Path) -> Result<Option<PathBuf>, String> {
     let plain_name = !name.is_empty()
         && name != "."
         && name != ".."
-        && Path::new(&name).file_name().is_some_and(|file| file == name.as_str())
+        && Path::new(&name)
+            .file_name()
+            .is_some_and(|file| file == name.as_str())
         && !name.contains('/');
     if !plain_name {
         return Err(format!(
@@ -825,10 +835,7 @@ pub fn find_backlog_context(
 
 /// Resolves the manifest to read: an explicit file, the enclosing
 /// workspace, or the default name in the working directory.
-pub fn resolve_workspace_file(
-    cwd: &Path,
-    explicit: Option<&str>,
-) -> Result<PathBuf, String> {
+pub fn resolve_workspace_file(cwd: &Path, explicit: Option<&str>) -> Result<PathBuf, String> {
     if let Some(file) = explicit {
         return Ok(resolve_lexical(cwd, file));
     }
@@ -849,7 +856,9 @@ fn has_automatic_project_directory(project_root: &Path) -> bool {
     let mut has_backlog_directory = false;
     for raw_line in content.lines() {
         let line = raw_line.trim();
-        let Some(colon) = line.find(':') else { continue };
+        let Some(colon) = line.find(':') else {
+            continue;
+        };
         let key = line[..colon].trim();
         let value = line[colon + 1..]
             .trim()
@@ -915,10 +924,7 @@ pub fn workspace_record_location(file: &Path) -> Result<WorkspaceRecordLocation,
     for project_root in &roots {
         let resolution = resolve_backlog_directory(project_root);
         let data_folders: Vec<PathBuf> = if has_automatic_project_directory(project_root) {
-            vec![
-                project_root.join("backlog"),
-                project_root.join(".backlog"),
-            ]
+            vec![project_root.join("backlog"), project_root.join(".backlog")]
         } else if resolution.config_path.is_some() {
             resolution.backlog_path.clone().into_iter().collect()
         } else {
@@ -972,7 +978,11 @@ pub fn count_tasks_by_status(task_statuses: &[String], configured: &[String]) ->
 }
 
 fn configured_task_prefix(config: &crate::config::BacklogConfig, config_path: &Path) -> String {
-    if let Some(prefix) = config.task_prefix.as_deref().filter(|value| !value.trim().is_empty()) {
+    if let Some(prefix) = config
+        .task_prefix
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+    {
         return prefix.to_string();
     }
     // Older configurations spell the same value as a nested prefixes map.
@@ -999,7 +1009,9 @@ fn configured_task_prefix(config: &crate::config::BacklogConfig, config_path: &P
 }
 
 /// Opens a checkout for reading without migrating or writing anything.
-pub fn open_project_readonly(project_path: &Path) -> Result<crate::project::ProjectContext, String> {
+pub fn open_project_readonly(
+    project_path: &Path,
+) -> Result<crate::project::ProjectContext, String> {
     let resolution: BacklogDirectoryResolution = resolve_backlog_directory(project_path);
     let config_path = resolution
         .config_path
@@ -1014,7 +1026,10 @@ pub fn open_project_readonly(project_path: &Path) -> Result<crate::project::Proj
         config.task_prefix = Some(configured_task_prefix(&config, &config_path));
     }
     if config.statuses.is_empty() {
-        config.statuses = DEFAULT_STATUSES.iter().map(|value| (*value).to_string()).collect();
+        config.statuses = DEFAULT_STATUSES
+            .iter()
+            .map(|value| (*value).to_string())
+            .collect();
     }
     let backlog_dir_name = resolution
         .backlog_dir_name
@@ -1029,7 +1044,9 @@ pub fn open_project_readonly(project_path: &Path) -> Result<crate::project::Proj
         backlog_dir_name,
         backlog_path,
         config_path,
-        config_source: resolution.config_source.unwrap_or(crate::project::ConfigLocation::Folder),
+        config_source: resolution
+            .config_source
+            .unwrap_or(crate::project::ConfigLocation::Folder),
         config,
         config_written: false,
     })
@@ -1184,7 +1201,23 @@ fn yaml_value_line(value: &str) -> String {
         && !value.contains(": ")
         && !value.contains(" #")
         && !value.starts_with(|ch: char| {
-            matches!(ch, '"' | '\'' | '{' | '}' | '[' | ']' | ',' | '#' | '|' | '>' | '!' | '&' | '*' | '-' | '?')
+            matches!(
+                ch,
+                '"' | '\''
+                    | '{'
+                    | '}'
+                    | '['
+                    | ']'
+                    | ','
+                    | '#'
+                    | '|'
+                    | '>'
+                    | '!'
+                    | '&'
+                    | '*'
+                    | '-'
+                    | '?'
+            )
         });
     if plain {
         value.to_string()
@@ -1368,14 +1401,18 @@ pub fn promote_workspace_decision(
         &ws_backlog_path,
     );
     let failed = |message: String| PromotionError::Failed(message);
-    let _project_create = project_store.lock_create().map_err(|error| failed(error.to_string()))?;
+    let _project_create = project_store
+        .lock_create()
+        .map_err(|error| failed(error.to_string()))?;
     let _project_record = crate::locks::acquire_content_record_lock(
         &project_ctx.backlog_path,
         "decision",
         decision_id,
     )
     .map_err(|error| failed(error.to_string()))?;
-    let _workspace_create = ws_store.lock_create().map_err(|error| failed(error.to_string()))?;
+    let _workspace_create = ws_store
+        .lock_create()
+        .map_err(|error| failed(error.to_string()))?;
 
     let source = project_store
         .get_decision(decision_id)
@@ -1397,11 +1434,7 @@ pub fn promote_workspace_decision(
             )));
         }
         if let Some(origin) = &record.source_question {
-            let prefix = project_ctx
-                .config
-                .task_prefix
-                .as_deref()
-                .unwrap_or("task");
+            let prefix = project_ctx.config.task_prefix.as_deref().unwrap_or("task");
             let tasks = crate::task::load_tasks(&project_ctx).unwrap_or_default();
             let pending = tasks
                 .iter()
@@ -1461,18 +1494,17 @@ pub fn promote_workspace_decision(
             .allocate_next_id()
             .map_err(|error| failed(error.to_string()))?,
     };
-    let _workspace_record = crate::locks::acquire_content_record_lock(
-        &ws_backlog_path,
-        "decision",
-        &ws_id,
-    )
-    .map_err(|error| failed(error.to_string()))?;
+    let _workspace_record =
+        crate::locks::acquire_content_record_lock(&ws_backlog_path, "decision", &ws_id)
+            .map_err(|error| failed(error.to_string()))?;
     let commit_removal = crate::git_write::auto_commit_enabled(&project_ctx);
-    let from_path = source.as_ref().map(|record| project_store.file_path(record));
+    let from_path = source
+        .as_ref()
+        .map(|record| project_store.file_path(record));
     let bytes = match &from_path {
-        Some(path) => Some(
-            fs::read(path).map_err(|error| failed(node_io_message("open", path, &error)))?,
-        ),
+        Some(path) => {
+            Some(fs::read(path).map_err(|error| failed(node_io_message("open", path, &error)))?)
+        }
         None => None,
     };
     let source_hash = bytes.as_ref().map(|data| crate::locks::sha256_hex(data));
@@ -1491,8 +1523,12 @@ pub fn promote_workspace_decision(
     } else {
         let record = source.clone().expect("source checked with pending above");
         let from = from_path.clone().expect("source file checked above");
-        let original = String::from_utf8(bytes.clone().unwrap_or_default())
-            .map_err(|_| failed(format!("Decision {} has no readable front matter.", record.id)))?;
+        let original = String::from_utf8(bytes.clone().unwrap_or_default()).map_err(|_| {
+            failed(format!(
+                "Decision {} has no readable front matter.",
+                record.id
+            ))
+        })?;
         if find_closing_header(&header_lines(&original)).is_none() {
             return Err(PromotionError::Failed(format!(
                 "Decision {} has no readable front matter.",
@@ -1558,8 +1594,8 @@ pub fn promote_workspace_decision(
             return Err(PromotionError::Failed(error.to_string()));
         }
     }
-    let mut moved = crate::decisions::parse_decision(&published)
-        .map_err(|error| failed(error.to_string()))?;
+    let mut moved =
+        crate::decisions::parse_decision(&published).map_err(|error| failed(error.to_string()))?;
     moved.path = target_path
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
@@ -1597,16 +1633,8 @@ pub fn promote_workspace_decision(
         .map_err(|error| failed(node_io_message("open", &target_path, &error)))?;
     let finished = update_frontmatter(&published_now, &[("promotion_pending", None)]);
     write_atomic(&target_path, &finished).map_err(PromotionError::Failed)?;
-    let mut result = crate::decisions::parse_decision(&finished)
-        .map_err(|error| failed(error.to_string()))?;
+    let mut result =
+        crate::decisions::parse_decision(&finished).map_err(|error| failed(error.to_string()))?;
     result.path = moved.path;
     Ok(result)
 }
-
-
-
-
-
-
-
-

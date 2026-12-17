@@ -551,7 +551,10 @@ pub fn workspace_router(state: WorkspaceApiState) -> Router {
             "/workspace/api/record-index",
             get(workspace_record_index).with_state(state.clone()),
         )
-        .nest("/workspace", workspace_records_router(state.records_state.clone()))
+        .nest(
+            "/workspace",
+            workspace_records_router(state.records_state.clone()),
+        )
         .route("/workspace/documentation", get(spa_fallback))
         .route("/workspace/documentation/{*rest}", get(spa_fallback))
         .route("/workspace/decisions", get(spa_fallback))
@@ -767,8 +770,7 @@ impl RecordEventStream {
                         &self.state.file,
                     ) {
                         Ok(location) => {
-                            self.backlog_path =
-                                location.root.join(&location.records_directory);
+                            self.backlog_path = location.root.join(&location.records_directory);
                             self.signature = records_signature_at(&self.backlog_path);
                         }
                         Err(_) => return None,
@@ -787,15 +789,13 @@ impl RecordEventStream {
 
 /// Streams workspace record changes as server-sent events.
 async fn workspace_record_events(State(state): State<WorkspaceApiState>) -> Response {
-    let stream = futures_util::stream::unfold(
-        RecordEventStream::new(state),
-        |mut stream| async move {
+    let stream =
+        futures_util::stream::unfold(RecordEventStream::new(state), |mut stream| async move {
             stream
                 .next_event()
                 .await
                 .map(|event| (Ok::<_, std::convert::Infallible>(event), stream))
-        },
-    );
+        });
     let mut response = Sse::new(stream).into_response();
     response
         .headers_mut()
@@ -1046,11 +1046,16 @@ async fn get_project_overview(
     let (context, counts, open_tasks) =
         match hodei_boards_backlog::workspace::read_project_counts(&root) {
             Ok(read) => read,
-            Err(message) => return json_response(StatusCode::INTERNAL_SERVER_ERROR, json!({"error": message})),
+            Err(message) => {
+                return json_response(StatusCode::INTERNAL_SERVER_ERROR, json!({"error": message}))
+            }
         };
     if !with_records {
         let mut body = Map::new();
-        body.insert("projectName".to_string(), json!(context.config.project_name));
+        body.insert(
+            "projectName".to_string(),
+            json!(context.config.project_name),
+        );
         body.insert("openTasks".to_string(), json!(open_tasks));
         if with_draft_count {
             body.insert(

@@ -138,7 +138,10 @@ fn open_exact_project(path: &Path) -> Result<ProjectContext, String> {
     let missing = || format!("No Backlog project configuration at {}.", path.display());
     match ProjectContext::open(path) {
         Ok(context) => {
-            let same = match (std::fs::canonicalize(&context.root), std::fs::canonicalize(path)) {
+            let same = match (
+                std::fs::canonicalize(&context.root),
+                std::fs::canonicalize(path),
+            ) {
                 (Ok(left), Ok(right)) => left == right,
                 _ => context.root == path,
             };

@@ -1997,13 +1997,14 @@ pub(crate) fn list_workspace_tools() -> Value {
     json!({"tools": tools})
 }
 
-fn validate_workspace_args(args: &Map<String, Value>, schema: &Value) -> Result<Map<String, Value>, Value> {
+fn validate_workspace_args(
+    args: &Map<String, Value>,
+    schema: &Value,
+) -> Result<Map<String, Value>, Value> {
     match schemas::validate(&Value::Object(args.clone()), schema) {
         Ok(sanitized) => Ok(sanitized),
         Err(errors) => {
-            let details = Value::Array(
-                errors.iter().map(|error| json!(error)).collect(),
-            );
+            let details = Value::Array(errors.iter().map(|error| json!(error)).collect());
             Err(error_result(
                 "VALIDATION_ERROR",
                 &format!("Validation failed: {}", errors.join(", ")),
@@ -2013,11 +2014,8 @@ fn validate_workspace_args(args: &Map<String, Value>, schema: &Value) -> Result<
     }
 }
 
-fn workspace_records_project(
-    workspace_file: &std::path::Path,
-) -> Result<ProjectContext, String> {
-    let location =
-        hodei_boards_backlog::workspace::workspace_record_location(workspace_file)?;
+fn workspace_records_project(workspace_file: &std::path::Path) -> Result<ProjectContext, String> {
+    let location = hodei_boards_backlog::workspace::workspace_record_location(workspace_file)?;
     Ok(ProjectContext {
         root: location.root.clone(),
         backlog_dir_name: location.records_directory.clone(),
@@ -2052,21 +2050,31 @@ pub(crate) fn call_workspace_tool(
     let empty_schema = json!({"type": "object", "properties": {}, "additionalProperties": false});
     match name {
         "get_backlog_instructions" => {
-            match validate_workspace_args(args, &empty_schema) { Ok(_) => {}, Err(result) => return Ok(result) }
+            match validate_workspace_args(args, &empty_schema) {
+                Ok(_) => {}
+                Err(result) => return Ok(result),
+            }
             Ok(text_result(WORKSPACE_GUIDE))
         }
         "workspace_list_projects" => {
-            match validate_workspace_args(args, &empty_schema) { Ok(_) => {}, Err(result) => return Ok(result) }
-            let projects = match hodei_boards_backlog::workspace::read_workspace_projects(workspace_file) {
-                Ok(projects) => projects,
-                Err(message) => return Ok(error_result("VALIDATION_ERROR", &message, None)),
-            };
+            match validate_workspace_args(args, &empty_schema) {
+                Ok(_) => {}
+                Err(result) => return Ok(result),
+            }
+            let projects =
+                match hodei_boards_backlog::workspace::read_workspace_projects(workspace_file) {
+                    Ok(projects) => projects,
+                    Err(message) => return Ok(error_result("VALIDATION_ERROR", &message, None)),
+                };
             let listed: Vec<Value> = projects
                 .iter()
                 .map(|project| {
                     let mut entry = Map::new();
                     entry.insert("id".to_string(), json!(project.id));
-                    entry.insert("path".to_string(), json!(project.path.display().to_string()));
+                    entry.insert(
+                        "path".to_string(),
+                        json!(project.path.display().to_string()),
+                    );
                     if let Some(display) = &project.name {
                         entry.insert("name".to_string(), json!(display));
                     }
@@ -2088,7 +2096,10 @@ pub(crate) fn call_workspace_tool(
                 "required": ["projectId"],
                 "additionalProperties": false
             });
-            let sanitized = match validate_workspace_args(args, &schema) { Ok(map) => map, Err(result) => return Ok(result) };
+            let sanitized = match validate_workspace_args(args, &schema) {
+                Ok(map) => map,
+                Err(result) => return Ok(result),
+            };
             let project_id = sanitized
                 .get("projectId")
                 .and_then(Value::as_str)
@@ -2098,10 +2109,7 @@ pub(crate) fn call_workspace_tool(
                 Err(message) => return Ok(error_result("VALIDATION_ERROR", &message, None)),
             };
             let listed = list_tools(Some(&context));
-            let tools = listed
-                .get("tools")
-                .cloned()
-                .unwrap_or_else(|| json!([]));
+            let tools = listed.get("tools").cloned().unwrap_or_else(|| json!([]));
             Ok(structured_result(
                 tools.to_string(),
                 json!({"tools": tools}),
@@ -2118,7 +2126,10 @@ pub(crate) fn call_workspace_tool(
                 "required": ["projectId", "tool"],
                 "additionalProperties": false
             });
-            let sanitized = match validate_workspace_args(args, &schema) { Ok(map) => map, Err(result) => return Ok(result) };
+            let sanitized = match validate_workspace_args(args, &schema) {
+                Ok(map) => map,
+                Err(result) => return Ok(result),
+            };
             let project_id = sanitized
                 .get("projectId")
                 .and_then(Value::as_str)
@@ -2149,7 +2160,10 @@ pub(crate) fn call_workspace_tool(
                 "required": ["projectId", "id"],
                 "additionalProperties": false
             });
-            let sanitized = match validate_workspace_args(args, &schema) { Ok(map) => map, Err(result) => return Ok(result) };
+            let sanitized = match validate_workspace_args(args, &schema) {
+                Ok(map) => map,
+                Err(result) => return Ok(result),
+            };
             let project_id = sanitized
                 .get("projectId")
                 .and_then(Value::as_str)
@@ -2187,10 +2201,7 @@ pub(crate) fn call_workspace_tool(
                         .map(|suffix| format!("decision_{suffix}"))
                 });
             let Some(inner) = records_name else {
-                return Err(ToolFailure::Rpc(
-                    -32602,
-                    format!("Tool not found: {name}"),
-                ));
+                return Err(ToolFailure::Rpc(-32602, format!("Tool not found: {name}")));
             };
             let allowed = matches!(
                 inner.as_str(),
@@ -2204,10 +2215,7 @@ pub(crate) fn call_workspace_tool(
                     | "decision_update"
             );
             if !allowed {
-                return Err(ToolFailure::Rpc(
-                    -32602,
-                    format!("Tool not found: {name}"),
-                ));
+                return Err(ToolFailure::Rpc(-32602, format!("Tool not found: {name}")));
             }
             let context = match workspace_records_project(workspace_file) {
                 Ok(context) => context,
@@ -2217,4 +2225,3 @@ pub(crate) fn call_workspace_tool(
         }
     }
 }
-

@@ -696,7 +696,9 @@ fn take_workspace_file(args: &[String]) -> (Option<String>, Vec<String>) {
 
 fn resolve_records_manifest(explicit: Option<&str>) -> Result<PathBuf, ExitCode> {
     let cwd = resolve_runtime_cwd(None).map_err(|error| fail(&error.to_string()))?;
-    let from_env = std::env::var(WORKSPACE_FILE_ENV).ok().filter(|value| !value.trim().is_empty());
+    let from_env = std::env::var(WORKSPACE_FILE_ENV)
+        .ok()
+        .filter(|value| !value.trim().is_empty());
     let chosen = explicit.map(str::to_string).or(from_env);
     hodei_boards_backlog::workspace::resolve_workspace_file(&cwd, chosen.as_deref())
         .map_err(|message| fail(&message))
@@ -740,7 +742,9 @@ fn run_workspace(args: &[String]) -> ExitCode {
                     .filter(|arg| !arg.starts_with('-'))
                     .collect();
                 if positionals.len() != 2 {
-                    return fail("error: decision promote requires a project key and a decision ID");
+                    return fail(
+                        "error: decision promote requires a project key and a decision ID",
+                    );
                 }
                 return match hodei_boards_backlog::workspace::promote_workspace_decision(
                     &manifest,
@@ -761,9 +765,9 @@ fn run_workspace(args: &[String]) -> ExitCode {
             std::env::set_var(WORKSPACE_FILE_ENV, &manifest);
             run_decision(&rest)
         }
-        other if other.starts_with('-') => {
-            fail(&format!("error: unknown option '{other}'\nRun with --help to see accepted fields and examples."))
-        }
+        other if other.starts_with('-') => fail(&format!(
+            "error: unknown option '{other}'\nRun with --help to see accepted fields and examples."
+        )),
         other => fail(&format!("error: unknown command '{other}'")),
     }
 }
@@ -795,7 +799,9 @@ fn run_workspace_list(args: &[String]) -> ExitCode {
         .map(hodei_boards_backlog::workspace::read_workspace_project_summary)
         .collect();
     if json {
-        let mut out = String::from("{\n  \"schemaVersion\": 1,\n  \"kind\": \"workspace-list\",\n  \"projects\": ");
+        let mut out = String::from(
+            "{\n  \"schemaVersion\": 1,\n  \"kind\": \"workspace-list\",\n  \"projects\": ",
+        );
         if summaries.is_empty() {
             out.push_str("[]\n}\n");
             print!("{out}");
@@ -824,7 +830,10 @@ fn run_workspace_list(args: &[String]) -> ExitCode {
                     let pairs: Vec<String> = counts
                         .iter()
                         .map(|(status, count)| {
-                            format!("        {status_key}: {count}", status_key = json_string(status))
+                            format!(
+                                "        {status_key}: {count}",
+                                status_key = json_string(status)
+                            )
                         })
                         .collect();
                     fields.push(format!(
@@ -849,7 +858,12 @@ fn run_workspace_list(args: &[String]) -> ExitCode {
         return ExitCode::SUCCESS;
     }
     for summary in &summaries {
-        println!("{} ({}) — {}", summary.name, summary.id, summary.path.display());
+        println!(
+            "{} ({}) — {}",
+            summary.name,
+            summary.id,
+            summary.path.display()
+        );
         if let Some(error) = &summary.error {
             println!("  {error}");
         } else {
@@ -1264,7 +1278,9 @@ fn apply_workspace_selection(args: &[String]) -> Result<Vec<String>, ExitCode> {
             }
             None => {
                 let Some(value) = args.get(index + 1) else {
-                    return Err(fail(&format!("error: option '{name} <key>' argument missing")));
+                    return Err(fail(&format!(
+                        "error: option '{name} <key>' argument missing"
+                    )));
                 };
                 index += 2;
                 value.clone()
@@ -1292,21 +1308,20 @@ fn apply_workspace_selection(args: &[String]) -> Result<Vec<String>, ExitCode> {
         if command == "browser" && rest.iter().any(|arg| arg == "--file") {
             return Err(fail("Choose either browser --file or --workspace-project."));
         }
-        let manifest =
-            hodei_boards_backlog::workspace::resolve_workspace_file(&cwd, workspace_file.as_deref())
-                .map_err(|message| fail(&message))?;
-        let project = hodei_boards_backlog::workspace::select_workspace_project(
-            &manifest,
-            project_key,
+        let manifest = hodei_boards_backlog::workspace::resolve_workspace_file(
+            &cwd,
+            workspace_file.as_deref(),
         )
         .map_err(|message| fail(&message))?;
+        let project =
+            hodei_boards_backlog::workspace::select_workspace_project(&manifest, project_key)
+                .map_err(|message| fail(&message))?;
         std::env::set_var("BACKLOG_CWD", &project.path);
         return Ok(rest);
     }
     if let Some(file) = &workspace_file {
-        let manifest =
-            hodei_boards_backlog::workspace::resolve_workspace_file(&cwd, Some(file))
-                .map_err(|message| fail(&message))?;
+        let manifest = hodei_boards_backlog::workspace::resolve_workspace_file(&cwd, Some(file))
+            .map_err(|message| fail(&message))?;
         std::env::set_var(WORKSPACE_FILE_ENV, &manifest);
     }
     let exempt = matches!(
@@ -1326,10 +1341,8 @@ fn apply_workspace_selection(args: &[String]) -> Result<Vec<String>, ExitCode> {
         }
     }
     if command == "instructions" {
-        let context = hodei_boards_backlog::workspace::find_backlog_context(
-            &cwd,
-            workspace_file.as_deref(),
-        );
+        let context =
+            hodei_boards_backlog::workspace::find_backlog_context(&cwd, workspace_file.as_deref());
         if let Ok(Some(hodei_boards_backlog::workspace::BacklogContext::Workspace(file))) = context
         {
             std::env::set_var(WORKSPACE_FILE_ENV, &file);
