@@ -7,7 +7,7 @@
     "package_version": "1.57.4"
   },
   "fixture": "compat/fixtures/invalid-config",
-  "fixture_tree_sha256": "924dc0983f56555971864b0200191acf2b80aa0721678e201c2624fdfe5ad51c",
+  "fixture_tree_sha256": "b1b07877099ce8fe53a76647b421d827414982b10d7662d13a00c8666078d47e",
   "git": {
     "init": false,
     "commit_fixture": false
@@ -264,6 +264,70 @@
         "set",
         "activeBranchDays",
         "-5"
+      ]
+    },
+    {
+      "name": "invalid-browser-digits-09",
+      "cwd": "browser-digits-09",
+      "args": [
+        "config",
+        "list"
+      ]
+    },
+    {
+      "name": "invalid-browser-digits-08",
+      "cwd": "browser-digits-08",
+      "args": [
+        "config",
+        "list"
+      ]
+    },
+    {
+      "name": "invalid-browser-digits-0-08",
+      "cwd": "browser-0-08",
+      "args": [
+        "config",
+        "list"
+      ]
+    },
+    {
+      "name": "invalid-browser-digits-1-08",
+      "cwd": "browser-1-08",
+      "args": [
+        "config",
+        "list"
+      ]
+    },
+    {
+      "name": "invalid-browser-digits-019",
+      "cwd": "browser-019",
+      "args": [
+        "config",
+        "list"
+      ]
+    },
+    {
+      "name": "invalid-browser-digits-1-2-3-09",
+      "cwd": "browser-1-2-3-09",
+      "args": [
+        "config",
+        "list"
+      ]
+    },
+    {
+      "name": "invalid-browser-digits-1-2-3-08",
+      "cwd": "browser-1-2-3-08",
+      "args": [
+        "config",
+        "list"
+      ]
+    },
+    {
+      "name": "invalid-browser-digits-overflow",
+      "cwd": "browser-overflow",
+      "args": [
+        "config",
+        "list"
       ]
     }
   ]

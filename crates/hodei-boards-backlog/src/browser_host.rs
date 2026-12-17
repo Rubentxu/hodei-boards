@@ -75,9 +75,10 @@ fn ends_in_number(host: &str) -> bool {
         }
         parts.pop();
     }
-    parts
-        .last()
-        .is_some_and(|last| !last.is_empty() && parse_ipv4_number(last).is_some())
+    parts.last().is_some_and(|last| {
+        !last.is_empty()
+            && (last.bytes().all(|byte| byte.is_ascii_digit()) || parse_ipv4_number(last).is_some())
+    })
 }
 
 fn parse_ipv4_number(part: &str) -> Option<u64> {
@@ -462,6 +463,31 @@ mod tests {
             "a.b:80",
         ] {
             assert!(normalize_browser_hostname(input).is_err(), "{input}");
+        }
+    }
+
+    #[test]
+    fn ends_in_number_treats_any_ascii_digit_label_as_numeric_and_then_rejects_invalid_ipv4() {
+        for input in [
+            "09",
+            "08",
+            "0.08",
+            "1.08",
+            "019",
+            "1.2.3.09",
+            "1.2.3.08",
+            "1.2.3.123456789012345678901234567890",
+        ] {
+            assert!(ends_in_number(input), "{input}");
+            assert!(normalize_browser_hostname(input).is_err(), "{input}");
+        }
+        for input in ["0.0.0.0", "127.0.0.1", "1.2.3.4"] {
+            assert!(ends_in_number(input), "{input}");
+            assert_eq!(normalize_browser_hostname(input), Ok(input.to_string()));
+        }
+        for input in ["example.com", "a.1b"] {
+            assert!(!ends_in_number(input), "{input}");
+            assert_eq!(normalize_browser_hostname(input), Ok(input.to_string()));
         }
     }
 }
