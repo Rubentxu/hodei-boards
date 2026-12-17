@@ -17,5 +17,7 @@ pub mod interfaces;
 /// MCP stdio server for the project surface.
 pub mod mcp;
 pub mod registry;
+/// Interactive terminal UI for tasks and the kanban board.
+pub mod tui;
 /// Persistent driver for JSON watch streams.
 pub mod watch;
