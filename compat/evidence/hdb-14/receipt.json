@@ -1,9 +1,9 @@
 {
   "schema": "hodei-boards/hdb14-receipt@1",
   "program": "PAR-19/HDB-14",
-  "generated_at": "2026-12-17T14:00:07Z",
+  "generated_at": "2026-12-17T15:23:55Z",
   "workspace": {
-    "head": "be86b1d32791b540934b29e9d2731785e2384607",
+    "head": "8909ae503d21dd1f15348108b224556db4a22bc1",
     "dirty": false
   },
   "lock": {
@@ -26,8 +26,8 @@
   },
   "candidate": {
     "path": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards",
-    "sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca",
-    "version": "hodei-boards 0.1.0 (revision 8fcaf35c95d7, profile release)",
+    "sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c",
+    "version": "hodei-boards 0.1.0 (revision c0be88a89ba2, profile release)",
     "runtime": "candidate built executable"
   },
   "summary": {
@@ -134,7 +134,7 @@
         "cleanup-cancel"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca"
+      "candidate_sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c"
     },
     {
       "id": "hdb14-doctor-clean",
@@ -158,7 +158,7 @@
         "doctor-clean"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca"
+      "candidate_sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c"
     },
     {
       "id": "hdb14-doctor-fix",
@@ -184,7 +184,7 @@
         "doctor-after-fix"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca"
+      "candidate_sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c"
     },
     {
       "id": "hdb14-doctor-prefix",
@@ -208,7 +208,7 @@
         "doctor-prefix"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca"
+      "candidate_sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c"
     },
     {
       "id": "hdb14-doctor-readonly",
@@ -233,7 +233,7 @@
         "doctor-readonly-again"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca"
+      "candidate_sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c"
     }
   ],
   "cases": [
@@ -306,7 +306,7 @@
       ],
       "observations": {
         "listing_stdout": "To Do:\n  TASK-1 - First\n  TASK-2 - Second\n\n",
-        "view_stdout": "File: /tmp/hodei-hdb14-identity-z003bvve/work/backlog/tasks/task-2 - Second.md\n\nTask TASK-2 - Second\n==================================================\n\nStatus: ○ To Do\nCreated: 2026-01-01 00:00 (UTC)\n\nDescription:\n--------------------------------------------------\nSecond body.\n\nAcceptance Criteria:\n--------------------------------------------------\nNo acceptance criteria defined\n\nDefinition of Done:\n--------------------------------------------------\nNo Definition of Done items defined\n\n"
+        "view_stdout": "File: /tmp/hodei-hdb14-identity-tvzurcro/work/backlog/tasks/task-2 - Second.md\n\nTask TASK-2 - Second\n==================================================\n\nStatus: ○ To Do\nCreated: 2026-01-01 00:00 (UTC)\n\nDescription:\n--------------------------------------------------\nSecond body.\n\nAcceptance Criteria:\n--------------------------------------------------\nNo acceptance criteria defined\n\nDefinition of Done:\n--------------------------------------------------\nNo Definition of Done items defined\n\n"
       }
     },
     {

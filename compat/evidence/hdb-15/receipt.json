@@ -1,9 +1,9 @@
 {
   "schema": "hodei-boards/hdb15-receipt@1",
   "program": "PAR-09/HDB-15",
-  "generated_at": "2026-12-17T14:39:55Z",
+  "generated_at": "2026-12-17T15:25:14Z",
   "workspace": {
-    "head": "641cfb2771b49bb685a173d87159b9aa691e8303",
+    "head": "8909ae503d21dd1f15348108b224556db4a22bc1",
     "dirty": false
   },
   "lock": {
@@ -25,9 +25,9 @@
     "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
   },
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-15fix2/release/hodei-boards",
-    "sha256": "45c824482efc4d30486febe05b25404a275beccb0938c095b763f1dccdfeff8e",
-    "version": "hodei-boards 0.1.0 (revision 641cfb2771b4, profile release)",
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards",
+    "sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c",
+    "version": "hodei-boards 0.1.0 (revision c0be88a89ba2, profile release)",
     "runtime": "candidate built executable"
   },
   "summary": {
@@ -83,7 +83,7 @@
         "task-list-search"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "45c824482efc4d30486febe05b25404a275beccb0938c095b763f1dccdfeff8e"
+      "candidate_sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c"
     },
     {
       "id": "hdb15-search-parity",
@@ -151,7 +151,7 @@
         "search-status-empty"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "45c824482efc4d30486febe05b25404a275beccb0938c095b763f1dccdfeff8e"
+      "candidate_sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c"
     },
     {
       "id": "hdb15-search",
@@ -184,7 +184,7 @@
         "no-match-plain"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "45c824482efc4d30486febe05b25404a275beccb0938c095b763f1dccdfeff8e"
+      "candidate_sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c"
     }
   ],
   "cases": [

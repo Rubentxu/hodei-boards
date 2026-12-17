@@ -1,9 +1,9 @@
 {
   "schema": "hodei-boards/hdb13-receipt@1",
   "program": "PAR-08/HDB-13",
-  "generated_at": "2026-12-17T13:59:57Z",
+  "generated_at": "2026-12-17T15:23:44Z",
   "workspace": {
-    "head": "be86b1d32791b540934b29e9d2731785e2384607",
+    "head": "8909ae503d21dd1f15348108b224556db4a22bc1",
     "dirty": false
   },
   "lock": {
@@ -26,8 +26,8 @@
   },
   "candidate": {
     "path": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards",
-    "sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca",
-    "version": "hodei-boards 0.1.0 (revision 8fcaf35c95d7, profile release)",
+    "sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c",
+    "version": "hodei-boards 0.1.0 (revision c0be88a89ba2, profile release)",
     "runtime": "candidate built executable"
   },
   "summary": {
@@ -73,7 +73,7 @@
         "view-task-of-another-branch"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca"
+      "candidate_sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c"
     },
     {
       "id": "hdb13-watch-document",
@@ -98,7 +98,7 @@
         "task-list-json"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca"
+      "candidate_sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c"
     },
     {
       "id": "hdb13-watch-stream",
@@ -124,7 +124,7 @@
         "watch-stream-sigint"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca"
+      "candidate_sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c"
     }
   ],
   "cases": [
@@ -222,15 +222,15 @@
           {
             "kind": "local-branch",
             "name": "feature",
-            "commit": "5b2b9df6e9277b72b03f58ce8c924115885b4cf7",
-            "committedAt": 1797515996,
+            "commit": "8394a4f1a720554c8c7009ea1554bfe046f63362",
+            "committedAt": 1797521022,
             "readonly": true
           },
           {
             "kind": "local-branch",
             "name": "main",
-            "commit": "9abc0c99b78fb357ecd0512dc3d62fa220399cec",
-            "committedAt": 1797515996,
+            "commit": "555fb2e2146ff5725f8b998cb07b3a078b6f1b28",
+            "committedAt": 1797521022,
             "readonly": true
           }
         ],
@@ -238,8 +238,8 @@
           "TASK-1",
           "TASK-2"
         ],
-        "revision_before": "days=30;remote=false;filesystem=false;check=true;feature@5b2b9df6e9277b72b03f58ce8c924115885b4cf7;main@9abc0c99b78fb357ecd0512dc3d62fa220399cec;",
-        "revision_after": "days=30;remote=false;filesystem=false;check=true;other@424146c88e4626797d1c07cb33181a8bf6d75c65;feature@5b2b9df6e9277b72b03f58ce8c924115885b4cf7;main@9abc0c99b78fb357ecd0512dc3d62fa220399cec;",
+        "revision_before": "days=30;remote=false;filesystem=false;check=true;feature@8394a4f1a720554c8c7009ea1554bfe046f63362;main@555fb2e2146ff5725f8b998cb07b3a078b6f1b28;",
+        "revision_after": "days=30;remote=false;filesystem=false;check=true;other@80ef32e46eb570a10c05393a324d3f366e7df536;feature@8394a4f1a720554c8c7009ea1554bfe046f63362;main@555fb2e2146ff5725f8b998cb07b3a078b6f1b28;",
         "lookup_stderr": [
           "Task 2 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches."
         ]
@@ -489,16 +489,16 @@
         "classifications": {
           "PASS": 2
         },
-        "recorded_candidate_sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca",
-        "candidate_sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca",
+        "recorded_candidate_sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c",
+        "candidate_sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c",
         "candidate_sha256_changed_since_instrument": false,
-        "recorded_build_version": "hodei-boards 0.1.0 (revision 8fcaf35c95d7, profile release)",
-        "recorded_revision": "8fcaf35c95d7",
-        "recorded_revision_commit": "8fcaf35c95d7b9380da770d8eeee3ff772d2fb6f",
-        "current_head_revision": "be86b1d32791b540934b29e9d2731785e2384607",
-        "current_candidate_build_version": "hodei-boards 0.1.0 (revision 8fcaf35c95d7, profile release)",
-        "current_candidate_revision": "8fcaf35c95d7",
-        "current_candidate_revision_commit": "8fcaf35c95d7b9380da770d8eeee3ff772d2fb6f",
+        "recorded_build_version": "hodei-boards 0.1.0 (revision c0be88a89ba2, profile release)",
+        "recorded_revision": "c0be88a89ba2",
+        "recorded_revision_commit": "c0be88a89ba23e11f202e68442f06c1b7f2401de",
+        "current_head_revision": "8909ae503d21dd1f15348108b224556db4a22bc1",
+        "current_candidate_build_version": "hodei-boards 0.1.0 (revision c0be88a89ba2, profile release)",
+        "current_candidate_revision": "c0be88a89ba2",
+        "current_candidate_revision_commit": "c0be88a89ba23e11f202e68442f06c1b7f2401de",
         "instrument_revision_reachable_from_head": true,
         "source_paths": [
           "crates",
