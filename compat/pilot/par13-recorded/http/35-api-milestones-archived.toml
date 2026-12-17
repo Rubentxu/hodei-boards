@@ -1,0 +1,10 @@
+[request]
+method = "GET"
+path = "/api/milestones/archived"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+content-type = "application/json;charset=utf-8"

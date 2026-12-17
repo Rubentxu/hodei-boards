@@ -1,0 +1,10 @@
+[request]
+method = "GET"
+path = "/api/tasks?status=To%20Do"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+content-type = "application/json;charset=utf-8"

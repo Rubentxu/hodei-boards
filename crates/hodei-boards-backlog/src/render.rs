@@ -608,6 +608,45 @@ fn build_dependency_graph(
     }
 }
 
+/// Renders the dependency graph of one task with the browser field names.
+///
+/// The browser detail read names the root "rootId"; the CLI document keeps
+/// its own schema built by "build_dependency_graph".
+#[must_use]
+pub fn api_dependency_graph_json(
+    task: &Task,
+    all_tasks: &[Task],
+    config: &BacklogConfig,
+) -> serde_json::Value {
+    let data = build_dependency_graph_data(task, all_tasks, config);
+    serde_json::json!({
+        "rootId": data.root_id,
+        "nodes": data
+            .nodes
+            .into_iter()
+            .map(|node| {
+                // The browser field order follows the oracle: resolved nodes list
+                // "completed" before the depths and unresolved ones after them.
+                serde_json::to_value(GraphNodeJson {
+                    id: node.id,
+                    title: node.title,
+                    status: node.status,
+                    state: node.state,
+                    completed: node.completed,
+                    dependency_depth: node.dependency_depth,
+                    dependent_depth: node.dependent_depth,
+                })
+                .unwrap_or(serde_json::Value::Null)
+            })
+            .collect::<Vec<_>>(),
+        "edges": data
+            .edges
+            .into_iter()
+            .map(|edge| serde_json::json!({ "from": edge.from, "to": edge.to }))
+            .collect::<Vec<_>>(),
+    })
+}
+
 struct ArenaNode {
     node_index: usize,
     repeat: Option<&'static str>,

@@ -11,6 +11,7 @@ pub mod jobs;
 pub mod local_api;
 pub mod mcp;
 pub mod remote_cli;
+pub mod web_assets;
 
 use std::fmt;
 

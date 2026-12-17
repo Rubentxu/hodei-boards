@@ -805,23 +805,47 @@ fn find_sentinel_blocks(content: &str, key: StructuredKey) -> Vec<SentinelBlock>
     blocks
 }
 
-fn find_task_question_range(content: &str) -> Option<TextRange> {
-    if !content.contains("<!-- SECTION:QUESTIONS:") {
-        return None;
+/// Includes the `## Questions & answers` heading in the managed range when it
+/// immediately precedes the opening sentinel, the way the oracle's Markdown
+/// parser treats the heading as part of the HTML block.
+fn question_heading_start(content: &str, begin: usize) -> usize {
+    let lines = lines_with_offsets(content);
+    let Some(index) = lines.iter().rposition(|(_, start)| *start <= begin) else {
+        return begin;
+    };
+    let mut cursor = index;
+    while cursor > 0 {
+        cursor -= 1;
+        let (line, line_start) = lines[cursor];
+        if line.trim().is_empty() {
+            continue;
+        }
+        if line.trim_end() == "## Questions & answers" {
+            return line_start;
+        }
+        break;
     }
-    let tokens = tokenize_known_sentinels(content);
+    begin
+}
+
+fn find_task_question_range(content: &str) -> Option<TextRange> {
+    const BEGIN: &str = "<!-- SECTION:QUESTIONS:BEGIN -->";
+    const END: &str = "<!-- SECTION:QUESTIONS:END -->";
     let mut pending: Option<usize> = None;
-    for token in tokens
-        .iter()
-        .filter(|token| token.family == "SECTION:QUESTIONS")
-    {
-        if token.kind == "BEGIN" {
-            pending = Some(token.start);
-        } else if let Some(begin) = pending.take() {
-            return Some(TextRange {
-                start: begin,
-                end: token.end,
-            });
+    for (line, start) in lines_with_offsets(content) {
+        let trimmed = line.trim_end_matches(['\t', ' ']);
+        if trimmed == BEGIN {
+            if pending.is_none() {
+                pending = Some(start);
+            }
+        } else if trimmed == END {
+            if let Some(begin) = pending.take() {
+                let heading = question_heading_start(content, begin);
+                return Some(TextRange {
+                    start: heading,
+                    end: start + trimmed.len(),
+                });
+            }
         }
     }
     None
@@ -899,10 +923,15 @@ fn legacy_matches(
                 }
             }
         }
-        let raw_end = match next_index {
+        let mut raw_end = match next_index {
             Some(position) => lines[position].1,
             None => content.len(),
         };
+        if let Some(range) = questions {
+            if match_start < range.start && raw_end > range.start {
+                raw_end = range.start;
+            }
+        }
         let mut body_end = raw_end;
         while body_end > body_start && content.as_bytes()[body_end - 1] == b'\n' {
             body_end -= 1;

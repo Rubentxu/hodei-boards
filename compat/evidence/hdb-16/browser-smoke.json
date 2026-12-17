@@ -1,0 +1,192 @@
+{
+  "schema": "hodei-boards/hdb16-browser@1",
+  "generated_at": "2026-12-17T13:42:11Z",
+  "workspace": {
+    "head": "631110ba55038d91e9c621ee99338cf1fb8dfe81",
+    "dirty": false
+  },
+  "candidate": {
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-16fix/release/hodei-boards",
+    "sha256": "745834d2190d899857c6a1804a28f074ec19d1b8a1ceaa50db8ffc14820885e6",
+    "version": "hodei-boards 0.1.0 (revision 631110ba5503, profile release)"
+  },
+  "browser": {
+    "driver": "playwright",
+    "engine": "chromium",
+    "version": "160.0.8195.19",
+    "executable": "/home/rubentxu/.cache/ms-playwright/chromium-1259/chrome-linux64/chrome",
+    "headless": true
+  },
+  "fixture": "compat/fixtures/hdb16-populated",
+  "server": {
+    "command": [
+      "hodei-boards",
+      "browser",
+      "--port",
+      "<free>",
+      "--host",
+      "127.0.0.1"
+    ],
+    "readiness": "GET /api/status",
+    "cwd": "copia temporal del fixture",
+    "log_tail": "hodei-boards local API listening on http://127.0.0.1:47047\n"
+  },
+  "steps": [
+    {
+      "name": "load_project",
+      "status": "PASS",
+      "title": "HDB-16 Populated - Task Management",
+      "url": "/board",
+      "project_name_visible": true,
+      "visible_tasks": [
+        "Alpha",
+        "Beta",
+        "Gamma",
+        "Delta"
+      ],
+      "server_disconnected_banner": false,
+      "websockets": [
+        "ws://127.0.0.1:47047/"
+      ],
+      "workspace": {
+        "mode": "single"
+      },
+      "api_tasks": [
+        "Alpha",
+        "Beta",
+        "Delta",
+        "Gamma"
+      ],
+      "loaded_responses": [
+        {
+          "status": 200,
+          "method": "GET",
+          "path": "/"
+        },
+        {
+          "status": 200,
+          "method": "GET",
+          "path": "/chunk-t03whq8k.css"
+        },
+        {
+          "status": 200,
+          "method": "GET",
+          "path": "/"
+        },
+        {
+          "status": 200,
+          "method": "GET",
+          "path": "/chunk-x36h4g4n.js"
+        },
+        {
+          "status": 200,
+          "method": "GET",
+          "path": "/api/workspace"
+        }
+      ]
+    },
+    {
+      "name": "create_task",
+      "status": "PASS",
+      "task_id": "TASK-13",
+      "title": "UI Smoke Task",
+      "description": "Created from the upstream React client.",
+      "task_status": "To Do",
+      "file": "backlog/tasks/task-13 - UI-Smoke-Task.md",
+      "ui_visible": true,
+      "api_tasks_after": 5
+    },
+    {
+      "name": "edit_task",
+      "status": "PASS",
+      "task_id": "TASK-13",
+      "title": "UI Smoke Task Edited",
+      "description": "Created from the upstream React client.",
+      "task_status": "To Do",
+      "file": "backlog/tasks/task-13 - UI-Smoke-Task-Edited.md",
+      "file_contains_title": true,
+      "ui_visible": true
+    },
+    {
+      "name": "observe_external_change",
+      "status": "PASS",
+      "external_file": "backlog/tasks/task-2 - Beta.md",
+      "external_title": "Beta External",
+      "ui_visible": true,
+      "reload_marker_kept": true,
+      "navigation_entries": {
+        "before": 1,
+        "after": 1
+      },
+      "websockets": [
+        "ws://127.0.0.1:47047/"
+      ]
+    }
+  ],
+  "observations": {
+    "console_errors": [
+      "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
+      "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
+      "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
+      "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
+      "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
+      "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
+      "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
+      "Failed to load resource: the server responded with a status of 501 (Not Implemented)"
+    ],
+    "failed_responses": [
+      {
+        "status": 501,
+        "method": "GET",
+        "path": "/api/tasks/duplicates"
+      },
+      {
+        "status": 501,
+        "method": "GET",
+        "path": "/api/tasks/duplicates"
+      },
+      {
+        "status": 501,
+        "method": "GET",
+        "path": "/api/tasks/duplicates"
+      },
+      {
+        "status": 501,
+        "method": "GET",
+        "path": "/api/tasks/duplicates"
+      },
+      {
+        "status": 501,
+        "method": "GET",
+        "path": "/api/tasks/duplicates"
+      },
+      {
+        "status": 501,
+        "method": "GET",
+        "path": "/api/tasks/duplicates"
+      },
+      {
+        "status": 501,
+        "method": "GET",
+        "path": "/api/tasks/duplicates"
+      },
+      {
+        "status": 501,
+        "method": "GET",
+        "path": "/api/tasks/duplicates"
+      }
+    ]
+  },
+  "checks": {
+    "all_steps_passed": true,
+    "maintenance_route_501_observed": true
+  },
+  "outcome": "PASS",
+  "reason": null,
+  "limitations": [
+    "El recorrido acredita la conexion del frontend upstream fijado y los flujos basicos de cargar el proyecto, crear y editar una tarea y observar un cambio externo; no acredita toda la UX.",
+    "El servidor Rust sirve un solo proyecto: los manifiestos de workspace multiproyecto pertenecen a PAR-17 y no se recorren aqui.",
+    "Las rutas de mantenimiento de PAR-21 siguen respondiendo 501; el cliente las consulta y registra el error sin afectar la conexion ni los flujos basicos.",
+    "Se conduce Chromium headless de Playwright; no se acredita un navegador concreto de escritorio ni su render visual."
+  ]
+}

@@ -1,0 +1,13 @@
+[request]
+method = "GET"
+path = "/api/drafts/draft-1"
+
+[response]
+status = 404
+optional_headers = []
+
+[response.headers]
+cache-control = "no-store, max-age=0, must-revalidate"
+content-type = "text/plain;charset=utf-8"
+expires = "0"
+pragma = "no-cache"

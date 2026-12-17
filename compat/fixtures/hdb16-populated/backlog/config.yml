@@ -1,0 +1,24 @@
+project_name: "HDB-16 Populated"
+default_status: "To Do"
+statuses: ["To Do", "In Progress", "Done"]
+labels: ["backend", "auth", "ui"]
+priorities: ["High", "Medium", "Low"]
+types: ["bug", "feature", "chore"]
+date_format: "yyyy-mm-dd"
+task_prefix: "task"
+default_assignee:
+  - ana
+default_reporter: "pm"
+definition_of_done:
+  - "Tests pass"
+  - "Docs updated"
+max_column_width: 80
+auto_open_browser: false
+default_port: 6420
+browser_hostname: "127.0.0.1"
+remote_operations: false
+auto_commit: false
+filesystem_only: true
+bypass_git_hooks: false
+check_active_branches: false
+active_branch_days: 30

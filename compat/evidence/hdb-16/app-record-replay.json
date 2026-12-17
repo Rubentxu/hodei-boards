@@ -1,0 +1,229 @@
+{
+  "schema": "hodei-boards/hdb16-app@1",
+  "generated_at": "2026-12-17T13:42:03Z",
+  "workspace": {
+    "head": "631110ba55038d91e9c621ee99338cf1fb8dfe81",
+    "dirty": false
+  },
+  "tool": {
+    "name": "rust-anything",
+    "pinned_commit": "c77173a8d7ab8f6f4a7d6ea6ce8ea1abfae3ede9",
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+    "sha256": "3d62137065957db20f13c664786060d1c3332f29dc0fa43d91cd68c24330d237",
+    "version": "rust-anything 5.2.0",
+    "checkout": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/rust-anything"
+  },
+  "candidate": {
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-16fix/release/hodei-boards",
+    "sha256": "745834d2190d899857c6a1804a28f074ec19d1b8a1ceaa50db8ffc14820885e6",
+    "version": "hodei-boards 0.1.0 (revision 631110ba5503, profile release)"
+  },
+  "oracle": {
+    "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
+    "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
+  },
+  "fixture": "compat/fixtures/hdb16-populated",
+  "lab": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb16",
+  "corpus": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb16/rust/app-cases/http",
+  "instrument_scope": {
+    "proves": [
+      "Cada caso REST finito grabado (metodo, ruta, estado, cabeceras no volatiles y cuerpo) responde igual en el oraculo fijado y en el candidato Rust, byte a byte salvo los digitos de la version semantica normalizados en '/api/version'.",
+      "Las opciones de arranque grabadas son las reales de ambos servidores ('browser --port {port} --host 127.0.0.1', mas '--no-open' en el oraculo) y la disponibilidad se comprueba con 'GET /api/status', una ruta real."
+    ],
+    "does_not_prove": [
+      "El upgrade de WebSocket, la entrega de eventos, el ping/pong ni la reconexion: el instrumento graba peticiones HTTP y no un tunel WebSocket; eso lo acredita el driver propio.",
+      "Las mutaciones HTTP ni el conflicto 409: el corpus grabado es de lectura; las mutaciones las compara el recibo diferencial.",
+      "La UX del frontend: el smoke de navegador la acredita como conexion, no como experiencia completa."
+    ]
+  },
+  "inputs": {
+    "path": "compat/pilot/par13-http-inputs.jsonl",
+    "sha256": "af0401bcd8e7874c57a5bd30955a7d259a0f9af4b9914f190428381328d0493d",
+    "count": 56,
+    "cases": [
+      "01-api-version",
+      "02-api-workspace",
+      "03-api-statuses",
+      "04-api-status",
+      "05-api-config",
+      "06-api-tasks",
+      "07-api-tasks-status-to-20do",
+      "08-api-tasks-priority-high",
+      "09-api-tasks-label-backend",
+      "10-api-tasks-excludestatus-done",
+      "11-api-tasks-assignee-ana",
+      "12-api-tasks-task-1",
+      "13-api-tasks-task-2",
+      "14-api-tasks-task-10",
+      "15-api-tasks-task-12",
+      "16-api-tasks-task-3",
+      "17-api-tasks-task-404",
+      "18-api-task-task-1",
+      "19-api-drafts",
+      "20-api-drafts-draft-1",
+      "21-api-docs",
+      "22-api-doc-doc-1",
+      "23-api-doc-missing",
+      "24-api-document-files-path-plain-20note-md",
+      "25-api-document-files-path-config-yml",
+      "26-api-document-files-path",
+      "27-api-document-files-path-missing-md",
+      "28-api-document-files-path-doc-1-20-20architecture-md",
+      "29-api-decisions",
+      "30-api-decision-decision-1",
+      "31-api-decision-decision-2",
+      "32-api-decision-missing",
+      "33-api-decision-statuses",
+      "34-api-milestones",
+      "35-api-milestones-archived",
+      "36-api-milestones-m-0",
+      "37-api-milestones-m-1",
+      "38-api-milestones-missing",
+      "39-api-statistics",
+      "40-api-search-query-alpha",
+      "41-api-search-query-store",
+      "42-api-search-query-beta",
+      "43-api-search",
+      "44-api-search-limit-2",
+      "45-api-search-type-task-query-alpha",
+      "46-api-search-type-document-query-search",
+      "47-api-search-type-decision-query-fuse",
+      "48-api-search-query-zzzmissing",
+      "49-api-search-limit-0",
+      "50-api-search-type-bad",
+      "51-api-project-file-path-backlog-config-yml",
+      "52-api-project-file-path-outside-txt",
+      "53-api-project-file-path-etc-passwd",
+      "54-api-project-file-path-backlog-backlog-config-yml",
+      "55-api-project-file-path-backlog-tasks",
+      "56-api-project-file-path"
+    ]
+  },
+  "record": {
+    "command": [
+      "rust-anything",
+      "app",
+      "record",
+      "<lab>",
+      "--inputs",
+      "compat/pilot/par13-http-inputs.jsonl",
+      "--http",
+      "--no-traps",
+      "--ready",
+      "GET /api/status",
+      "--timeout",
+      "30",
+      "--name",
+      "backlog",
+      "--normalize",
+      "version=[0-9]+\\.[0-9]+\\.[0-9]+",
+      "--json",
+      "--",
+      "lab/oracle-bin/backlog-oracle-236629be",
+      "browser",
+      "--port",
+      "{port}",
+      "--host",
+      "127.0.0.1",
+      "--no-open"
+    ],
+    "receipt": "compat/pilot/par13-record.json",
+    "versioned_cases": "compat/pilot/par13-recorded",
+    "reported": {
+      "cases": 56,
+      "examples": 0,
+      "inputs": 56,
+      "traps": 0,
+      "noisy": [],
+      "noise": [],
+      "unstable": [],
+      "timed_out": [],
+      "recorded": 56
+    },
+    "config": {
+      "run": [
+        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
+        "browser",
+        "--port",
+        "{port}",
+        "--host",
+        "127.0.0.1",
+        "--no-open"
+      ],
+      "http": {
+        "ready_request": "GET /api/status"
+      },
+      "normalize": [],
+      "normalizers": {
+        "version": "[0-9]+\\.[0-9]+\\.[0-9]+"
+      },
+      "candidate_build": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-16fix/release/hodei-boards browser --port {port} --host 127.0.0.1"
+    },
+    "corpus_cases": 56
+  },
+  "normalizations": {
+    "declared": {
+      "version": "[0-9]+\\.[0-9]+\\.[0-9]+"
+    },
+    "effect": "Sustituye unicamente los digitos de la version semantica en '/api/version' por '[..]'; no cambia estados, errores ni el resto del cuerpo.",
+    "absent": [
+      "timestamps",
+      "uuids",
+      "key-order",
+      "rutas absolutas",
+      "rutas de error",
+      "cualquier normalizador de cuerpo o cabeceras"
+    ]
+  },
+  "original_vs_original": {
+    "command": [
+      "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+      "app",
+      "replay",
+      "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb16",
+      "--json"
+    ],
+    "exit_code": 0,
+    "passed": 56,
+    "total": 56,
+    "skipped": 0,
+    "failures": [],
+    "stderr": "",
+    "note": "El replay contra el oraculo solo caracteriza la grabacion: no acredita avance Rust."
+  },
+  "candidate_vs_oracle": {
+    "command": [
+      "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+      "app",
+      "replay",
+      "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb16",
+      "--json",
+      "--build",
+      "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-16fix/release/hodei-boards browser --port {port} --host 127.0.0.1"
+    ],
+    "exit_code": 0,
+    "passed": 56,
+    "total": 56,
+    "skipped": 0,
+    "failures": [],
+    "stderr": ""
+  },
+  "checks": {
+    "recorded_cases_match_inputs": true,
+    "no_broad_normalizer": true,
+    "readiness_uses_real_route": true,
+    "free_port_through_placeholder": true,
+    "server_command_uses_real_options": true,
+    "original_vs_original_all_passed": true,
+    "candidate_vs_oracle_all_passed": true,
+    "project_tree_unchanged_by_replay": true
+  },
+  "outcome": "PASS",
+  "reason": null,
+  "limitations": [
+    "El corpus grabado cubre las rutas REST finitas de lectura del inventario PAR-13; el WebSocket, el upgrade y la reconexion quedan en el driver Rust y en el recibo diferencial.",
+    "La unica normalizacion declarada sustituye los digitos de version semantica en '/api/version' por '[..]'; no toca estados, errores ni el resto del cuerpo.",
+    "El replay contra el oraculo solo caracteriza la grabacion: la evidencia Rust la aporta el replay del candidato exacto.",
+    "El servidor se ejecuta sobre la copia del fixture en el laboratorio sin '--fresh': los GET del corpus no escriben y las rutas absolutas y 'lastModified' del fixture permanecen estables; el runner verifica que el arbol del proyecto no cambia."
+  ]
+}

@@ -3,9 +3,10 @@
 //! The tests run the router over an ephemeral port with a local project and
 //! check the observable surface: the Host and Origin guard, the refusal of
 //! the maintenance routes owned by the repair surface, the conflict status
-//! of a stale revision, the project-file boundary, the single-page fallback
-//! and the WebSocket events of an external edit, a reconnection and a
-//! configuration change.
+//! of a stale revision, the project-file boundary (including symbolic links
+//! and absolute paths), the single-page fallback, the WebSocket events of an
+//! external edit, a reconnection and a configuration change, the single-event
+//! guarantee of a local write, and the containment of the project create lock.
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
@@ -271,5 +272,210 @@ async fn the_websocket_reports_external_edits_and_survives_a_reconnection() {
     let event = next_text(&mut socket).await;
     assert!(event.contains("config-updated"), "{event}");
 
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_project_file_boundary_rejects_escapes_and_reports_missing() {
+    let root = fixture_root();
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(
+            "/etc/passwd",
+            root.join("backlog").join("docs").join("escape-link.md"),
+        )
+        .expect("symlink");
+        std::os::unix::fs::symlink(
+            root.join("missing-target.md"),
+            root.join("backlog").join("docs").join("broken-link.md"),
+        )
+        .expect("broken symlink");
+    }
+    std::fs::write(root.join("outside.txt"), "outside secret").expect("outside");
+    let state = state_for(&root);
+    let address = start_server(state).await;
+    let (status, _, body) = request(
+        address,
+        "GET",
+        "/api/project-file?path=backlog/docs/escape-link.md",
+        None,
+        None,
+    );
+    assert_eq!(status, 403, "body: {body}");
+    assert!(body.contains("outside the project folder"), "{body}");
+    assert!(
+        !body.contains("root:"),
+        "the response leaked file content: {body}"
+    );
+    let (status, _, _) = request(
+        address,
+        "GET",
+        "/api/project-file?path=backlog/docs/broken-link.md",
+        None,
+        None,
+    );
+    assert_eq!(status, 404);
+    let (status, _, body) = request(
+        address,
+        "GET",
+        "/api/project-file?path=/etc/passwd",
+        None,
+        None,
+    );
+    assert_eq!(status, 403, "body: {body}");
+    assert!(
+        !body.contains("root:"),
+        "the response leaked file content: {body}"
+    );
+    let (status, _, _) = request(
+        address,
+        "GET",
+        "/api/project-file?path=../outside.txt",
+        None,
+        None,
+    );
+    assert_eq!(status, 404);
+    let (status, _, body) = request(
+        address,
+        "GET",
+        "/api/project-file?path=backlog/../backlog/config.yml",
+        None,
+        None,
+    );
+    assert_eq!(status, 200, "body: {body}");
+    let (status, _, _) = request(
+        address,
+        "GET",
+        "/api/project-file?path=backlog/tasks",
+        None,
+        None,
+    );
+    assert_eq!(status, 422);
+    let (status, content_type, body) = request(address, "GET", "/nope", None, None);
+    assert_eq!(status, 404);
+    assert_eq!(content_type, "text/plain;charset=utf-8");
+    assert_eq!(body, "Not Found");
+    std::fs::remove_dir_all(&root).ok();
+}
+
+async fn next_text_within(
+    socket: &mut WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>,
+    wait: Duration,
+) -> Option<String> {
+    let deadline = std::time::Instant::now() + wait;
+    while std::time::Instant::now() < deadline {
+        let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+        let Ok(result) = tokio::time::timeout(remaining, socket.next()).await else {
+            return None;
+        };
+        let Some(Ok(message)) = result else {
+            continue;
+        };
+        if let Message::Text(text) = message {
+            return Some(text.to_string());
+        }
+    }
+    None
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_local_mutation_emits_one_tasks_updated_event() {
+    let root = fixture_root();
+    let state = state_for(&root);
+    spawn_watcher(state.clone());
+    let address = start_server(state.clone()).await;
+    let mut socket = connect(address).await;
+    let loading = next_text(&mut socket).await;
+    assert!(loading.contains("loading"), "{loading}");
+    let loaded = next_text(&mut socket).await;
+    assert!(loaded.contains("loaded"), "{loaded}");
+
+    let (status, _, body) = request(
+        address,
+        "POST",
+        "/api/tasks",
+        Some(r#"{"title":"One event"}"#),
+        None,
+    );
+    assert_eq!(status, 201, "{body}");
+    let event = next_text(&mut socket).await;
+    assert!(event.contains("tasks-updated"), "{event}");
+    // A local write wakes the watcher once and the poll that follows finds no
+    // further change, so no duplicate event may arrive.
+    assert!(
+        next_text_within(&mut socket, Duration::from_millis(900))
+            .await
+            .is_none(),
+        "a local write produced a duplicate event"
+    );
+    std::fs::remove_dir_all(&root).ok();
+}
+
+fn create_lock_dir(root: &Path) -> PathBuf {
+    let path = root.join("backlog").join(".locks").join("create");
+    std::fs::create_dir_all(&path).expect("create lock dir");
+    path
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn reads_are_not_blocked_by_a_held_create_lock() {
+    let root = fixture_root();
+    let state = state_for(&root);
+    let address = start_server(state).await;
+    let lock_dir = create_lock_dir(&root);
+
+    let create_address = address;
+    let pending = tokio::task::spawn_blocking(move || {
+        request(
+            create_address,
+            "POST",
+            "/api/tasks",
+            Some(r#"{"title":"Waits on the lock"}"#),
+            None,
+        )
+    });
+    tokio::time::sleep(Duration::from_millis(350)).await;
+    let started = std::time::Instant::now();
+    let (status, _, body) = request(address, "GET", "/api/tasks", None, None);
+    let elapsed = started.elapsed();
+    assert_eq!(status, 200, "body: {body}");
+    assert!(
+        elapsed < Duration::from_millis(1000),
+        "a held create lock delayed a read for {elapsed:?}"
+    );
+    assert!(
+        !pending.is_finished(),
+        "the create request should still wait on the lock"
+    );
+    std::fs::remove_dir(&lock_dir).expect("release simulated lock");
+    let (status, _, body) = pending.await.expect("join create request");
+    assert_eq!(status, 201, "body: {body}");
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stale_create_lock_is_reclaimed_after_the_stale_interval() {
+    let root = fixture_root();
+    let state = state_for(&root);
+    let address = start_server(state).await;
+    let lock_dir = create_lock_dir(&root);
+    let file = std::fs::File::open(&lock_dir).expect("open lock dir");
+    file.set_modified(std::time::SystemTime::now() - Duration::from_secs(25))
+        .expect("age lock dir");
+    drop(file);
+    let started = std::time::Instant::now();
+    let (status, _, body) = request(
+        address,
+        "POST",
+        "/api/tasks",
+        Some(r#"{"title":"Reclaims a stale lock"}"#),
+        None,
+    );
+    assert_eq!(status, 201, "body: {body}");
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "stale create lock recovery took {:?}",
+        started.elapsed()
+    );
     std::fs::remove_dir_all(&root).ok();
 }

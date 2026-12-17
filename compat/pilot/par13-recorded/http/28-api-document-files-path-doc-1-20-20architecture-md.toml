@@ -1,0 +1,10 @@
+[request]
+method = "GET"
+path = "/api/document-files?path=doc-1%20-%20Architecture.md"
+
+[response]
+status = 404
+optional_headers = []
+
+[response.headers]
+content-type = "application/json;charset=utf-8"

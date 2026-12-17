@@ -6,7 +6,7 @@
 //! credentials, and it only accepts requests whose authority resolves to this
 //! machine.
 
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::{IpAddr, ToSocketAddrs};
 use std::process::ExitCode;
 
 use hodei_boards_backlog::config::ConfigNumber;
@@ -64,9 +64,10 @@ pub fn run(args: &[String]) -> ExitCode {
     } else {
         host
     };
-    let address = hostname
-        .parse::<IpAddr>()
-        .unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST));
+    let address = match resolve_host(&hostname) {
+        Ok(address) => address,
+        Err(message) => return fail(&message),
+    };
     let configured_port = project.config.default_port.and_then(|value| match value {
         ConfigNumber::Int(number) if number > 0 && number < 65536 => Some(number as u16),
         _ => None,
@@ -97,7 +98,62 @@ pub fn run(args: &[String]) -> ExitCode {
     }
 }
 
+/// Resolves the configured hostname to the address the listener binds.
+///
+/// Numeric addresses pass through; a hostname goes through the system
+/// resolver the way the oracle's runtime does, preferring IPv4 when both
+/// families are available.
+fn resolve_host(hostname: &str) -> Result<IpAddr, String> {
+    if let Ok(address) = hostname.parse::<IpAddr>() {
+        return Ok(address);
+    }
+    let mut addresses = (hostname, 0)
+        .to_socket_addrs()
+        .map_err(|error| format!("cannot resolve host '{hostname}': {error}"))?;
+    let mut fallback = None;
+    for address in &mut addresses {
+        let ip = address.ip();
+        if ip.is_ipv4() {
+            return Ok(ip);
+        }
+        if fallback.is_none() {
+            fallback = Some(ip);
+        }
+    }
+    fallback.ok_or_else(|| format!("cannot resolve host '{hostname}': no address"))
+}
+
 fn fail(message: &str) -> ExitCode {
     eprintln!("error: {message}");
     ExitCode::FAILURE
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resolve_host;
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+
+    #[test]
+    fn numeric_hosts_bind_as_given() {
+        assert_eq!(
+            resolve_host("127.0.0.1").expect("ipv4"),
+            IpAddr::V4(Ipv4Addr::LOCALHOST)
+        );
+        assert_eq!(
+            resolve_host("::1").expect("ipv6"),
+            IpAddr::V6(Ipv6Addr::LOCALHOST)
+        );
+    }
+
+    #[test]
+    fn hostnames_resolve_through_the_system_resolver() {
+        let address = resolve_host("localhost").expect("localhost resolves");
+        assert!(address.is_loopback(), "localhost resolved to {address}");
+    }
+
+    #[test]
+    fn an_unresolvable_host_is_reported() {
+        let error = resolve_host("hodei-boards-host.invalid").expect_err("must fail");
+        assert!(error.contains("cannot resolve host"), "{error}");
+    }
 }
