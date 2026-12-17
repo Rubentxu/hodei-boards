@@ -1,10 +1,10 @@
 {
   "task": "HDB-18",
   "candidate": {
-    "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-18-work/release/hodei-boards",
-    "sha256": "e98d70d534c1b7ead2263db9edf673e58316eb9c8975968cfc71725ecc9e693f",
-    "version": "hodei-boards 0.1.0 (revision e434b6d2e94f, profile release)",
-    "head": "e434b6d2e94f231bac9486f2a833cde0a7fc7a92",
+    "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-18-work/debug/hodei-boards",
+    "sha256": "92834fb4c6ee349b806457986fd07c332f7163ab6668f970240e72b1110058ed",
+    "version": "hodei-boards 0.1.0 (revision 89144acde004, profile debug)",
+    "head": "89144acde0045885505a5b42d286838fb19e0f14",
     "dirty_when_built_or_run": false
   },
   "oracle": {
@@ -110,6 +110,41 @@
       }
     },
     {
+      "id": "composer-extra-fields",
+      "ac": [
+        "AC1",
+        "AC7"
+      ],
+      "result": "PASS",
+      "checks": {
+        "oracle_created": true,
+        "candidate_created": true,
+        "same_filename": true,
+        "files_equal_modulo_created_date": true,
+        "due_date_present": true,
+        "description_present": true
+      }
+    },
+    {
+      "id": "mouse-pty",
+      "ac": [
+        "AC3",
+        "AC6",
+        "AC7"
+      ],
+      "result": "PASS",
+      "checks": {
+        "click_selects_task2_detail": true,
+        "wheel_down_moves_to_task3": true,
+        "wheel_up_returns_to_task2": true,
+        "list_exit_clean": true,
+        "board_click_selects_task2": true,
+        "board_drag_leaves_statuses": true,
+        "board_exit_clean": true,
+        "alt_screen_left": true
+      }
+    },
+    {
       "id": "board-pipe-differential",
       "ac": [
         "AC6"
@@ -119,15 +154,20 @@
         "board_pipe_exit": true,
         "board_pipe_text": true,
         "board_export_exit": true,
-        "board_export_text": true
+        "board_export_text": true,
+        "readme_exit": true,
+        "readme_stdout": true,
+        "readme_text": true,
+        "export_version_plain_exit": true,
+        "export_version_plain_text": true
       },
       "diff": ""
     }
   ],
   "limitations": [
-    "Mouse support covers click-to-select and wheel; drag-and-drop between columns is not claimed (oracle drag exists in pointer-capable terminals).",
+    "Mouse drag between columns: neither program moves a task on drag. PTY probe of the oracle board with SGR click/wheel/drag sequences (press+move+release sweeps at several rows) produced no output and no status change, and src/ui/board.ts registers no mouse/drag handlers (screen mouse:true only); the candidate implements the same no-drag level and the mouse-pty scenario asserts statuses stay unchanged. Keyboard move mode is the shared mechanism.",
     "Hide-empty-columns (Shift+H) is a session toggle; persisting it to config is not claimed.",
-    "Board export --readme/--export-version are not implemented; plain file export matches the oracle shape.",
+    "Board export --readme/--export-version: implemented over the shared Markdown export (markers/License/append rules); the default section version is each CLI's own version (oracle 1.57.4, candidate package version), so the differential pins --export-version 9.9.",
     "Visual layout is functional, not a snapshot replica: colors/borders come from ratatui defaults, not blessed's themes (recorded per AC6).",
     "Snapshot Markdown export order with equal second-precision stamps is unstable across runs/directories (async load race observed: TASK-1/TASK-2 swapped between runs); the candidate applies the comparator stated in src/board.ts (date desc, ID desc) deterministically, and the differential compares the separated-stamps path on a shared project."
   ]

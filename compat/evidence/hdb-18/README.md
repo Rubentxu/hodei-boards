@@ -12,9 +12,9 @@ Las transcripciones de pantalla limpia quedan en `transcripts/`.
 
 | AC | Resultado | Evidencia |
 | --- | --- | --- |
-| AC1 recorridos con retorno de foco/selección | PASS (parcial declarado) | `list-detail-search`, `board-multi-move`, `editor-handoff`; tests `tui::tests` |
+| AC1 recorridos con retorno de foco/selección | PASS | `list-detail-search`, `board-multi-move`, `editor-handoff`, `composer-extra-fields` (alta con descripción y fecha comparable al oráculo); tests `tui::tests` |
 | AC2 orden/filtros/AC-DoD y mover varias | PASS | `board-multi-move` (2 tareas, resultados del core), `list-detail-search` (progreso AC 1/2) |
-| AC3 teclado/vim/mouse, scroll/resize, anchos | PASS | `vertical-resize`, `emoji`, navegación en `list-detail-search`; mouse por código (click=selección, rueda=scroll) sin escenario PTY dedicado |
+| AC3 teclado/vim/mouse, scroll/resize, anchos | PASS | `vertical-resize`, `emoji`, navegación en `list-detail-search`, `mouse-pty` (clic y rueda SGR con foco observable; arrastre sin efecto en ambos, ver diferencias) |
 | AC4 editor externo | PASS | `editor-handoff` (cambio persistido y mensaje de recarga) |
 | AC5 errores/señales/cierre | PASS | `signals` (SIGTERM y Ctrl-C restauran y no dejan procesos) |
 | AC6 diferencias registradas | PASS | esta sección y `limitations` del recibo; sin réplica de snapshot declarada |
@@ -32,15 +32,32 @@ los mismos contratos, con estas diferencias deliberadas o pendientes:
 - Tarjetas de tablero de dos líneas (ID+título, progreso+etiquetas); el
   oráculo distingue ítems ricos/planos y muestra más metadatos.
 - Ayuda (`?`) como panel de texto completo; el oráculo usa un popup modal.
-- Composer solo con título/estado/prioridad/tipo. Los campos del composer
-  del oráculo (asignado, etiquetas, descripción, fecha, hito, dependencias,
-  referencias, AC/DoD en el alta) quedan `NOT_RUN` en esta entrega.
-- Mouse: clic para seleccionar y rueda para desplazar. El arrastrar entre
-  columnas del oráculo queda `NOT_RUN`.
+- Composer: el alta del oráculo (`FIELD_ORDER` en `task-composer.ts`) solo
+  expone título, descripción, fecha, estado, tipo, prioridad y proyecto
+  (con proyectos configurados). Asignado, etiquetas, dependencias, hito,
+  referencias y AC/DoD no existen en el alta del oráculo (sonda PTY y
+  fuente), así que no son campos a replicar. El candidato cubre los siete
+  con el mismo efecto al crear: el escenario `composer-extra-fields`
+  ejecuta el alta en ambos y los ficheros coinciden salvo la marca de
+  creación. Diferencia de navegación residual: en el candidato Enter crea
+  desde cualquier campo; en el oráculo Enter avanza de campo y crea desde
+  el botón «Create task» (Tab×4 desde la fecha).
+- Mouse: clic para seleccionar y rueda para desplazar, con evidencia PTY
+  (`mouse-pty`). El arrastre entre columnas no mueve tareas en ninguno de
+  los dos programas: la sonda PTY sobre el tablero del oráculo con
+  secuencias SGR de clic/rueda/arrastre (barrido de filas, prensa-mueve-
+  suelta entre columnas) no produjo salida ni cambio de estado, y
+  `src/ui/board.ts` no registra handlers de ratón (solo `mouse: true` de
+  pantalla); el mecanismo compartido de movimiento es el modo teclado.
+  El candidato se mantiene en ese mismo nivel sin arrastre.
 - `Shift+H` (ocultar columnas vacías) es un toggle de sesión; persistirlo
   en `config.yml` queda `NOT_RUN`.
-- `board export --readme` y `--export-version` no están implementados; el
-  export a fichero Markdown sí coincide en forma y contenido.
+- `board export --readme/--export-version` están implementados sobre el
+  export Markdown compartido (reglas de marcadores/`## License`/append de
+  `src/readme.ts`, con su caso diferencial en `board-pipe-differential`).
+  La etiqueta de versión por defecto es la de cada CLI (oráculo 1.57.4,
+  candidato su versión de paquete); el diferencial fija
+  `--export-version 9.9` para comparar el resto de la salida.
 
 ## Hallazgo sobre el oráculo (orden del export en pipe)
 
