@@ -1,0 +1,281 @@
+{
+  "schema": "hodei-boards/compat-scenario@1",
+  "id": "hdb9-cli-errors",
+  "reference": {
+    "commit": "236629be15381f6c3694026854d6e53441b2280c",
+    "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+    "package_version": "1.57.4"
+  },
+  "fixture": "compat/fixtures/hdb9-errors",
+  "git": {
+    "init": false,
+    "commit_fixture": false
+  },
+  "timeout_seconds": 30,
+  "environment": {
+    "NO_COLOR": "1",
+    "TZ": "UTC",
+    "LC_ALL": "C.UTF-8",
+    "remove": [
+      "BACKLOG_CWD"
+    ]
+  },
+  "channels": [
+    "exit_code",
+    "stdout",
+    "stderr",
+    "files",
+    "raw_files",
+    "symlinks",
+    "modes",
+    "locks",
+    "residue",
+    "directories",
+    "git_status"
+  ],
+  "normalizations": [
+    {
+      "name": "workdir",
+      "kind": "literal-prefix",
+      "replacement": "<WORKDIR>",
+      "contract": "Sustituye solo la ruta absoluta raiz de la copia de trabajo por <WORKDIR>; no toca nombres de fichero ni contenido relativo."
+    },
+    {
+      "name": "timestamps",
+      "kind": "regex",
+      "pattern": "\\b\\d{4}-\\d{2}-\\d{2}(?:[T ]\\d{2}:\\d{2}(?::\\d{2}(?:[.,]\\d+)?)?(?:Z|[+-]\\d{2}:?\\d{2})?)?\\b",
+      "replacement": "<TIMESTAMP>",
+      "contract": "Sustituye solo valores fecha/hora (frontmatter created_date/updated_date y lineas Created/Updated) conservando el nombre del campo, el orden de lineas y el resto del texto."
+    }
+  ],
+  "steps": [
+    {
+      "name": "draft-edit-invalid-status",
+      "args": [
+        "draft",
+        "edit",
+        "1",
+        "--status",
+        "To Do"
+      ]
+    },
+    {
+      "name": "draft-edit-unknown-option",
+      "args": [
+        "draft",
+        "edit",
+        "1",
+        "--bogus"
+      ]
+    },
+    {
+      "name": "draft-edit-missing",
+      "args": [
+        "draft",
+        "edit",
+        "99",
+        "--title",
+        "X"
+      ]
+    },
+    {
+      "name": "draft-view-missing",
+      "args": [
+        "draft",
+        "view",
+        "99"
+      ]
+    },
+    {
+      "name": "draft-archive-missing",
+      "args": [
+        "draft",
+        "archive",
+        "99"
+      ]
+    },
+    {
+      "name": "draft-promote-missing",
+      "args": [
+        "draft",
+        "promote",
+        "99"
+      ]
+    },
+    {
+      "name": "draft-list-invalid-sort",
+      "args": [
+        "draft",
+        "list",
+        "--sort",
+        "title"
+      ]
+    },
+    {
+      "name": "draft-list-max-zero",
+      "args": [
+        "draft",
+        "list",
+        "--max-count",
+        "0"
+      ]
+    },
+    {
+      "name": "draft-list-skip-negative",
+      "args": [
+        "draft",
+        "list",
+        "--skip",
+        "-1"
+      ]
+    },
+    {
+      "name": "draft-list-json-count",
+      "args": [
+        "draft",
+        "list",
+        "--json",
+        "--count"
+      ]
+    },
+    {
+      "name": "draft-list-json-plain",
+      "args": [
+        "draft",
+        "list",
+        "--json",
+        "--plain"
+      ]
+    },
+    {
+      "name": "draft-create-missing-title",
+      "args": [
+        "draft",
+        "create"
+      ]
+    },
+    {
+      "name": "draft-create-unknown-option",
+      "args": [
+        "draft",
+        "create",
+        "--bogus",
+        "Title"
+      ]
+    },
+    {
+      "name": "draft-promote-missing-arg",
+      "args": [
+        "draft",
+        "promote"
+      ]
+    },
+    {
+      "name": "draft-archive-missing-arg",
+      "args": [
+        "draft",
+        "archive"
+      ]
+    },
+    {
+      "name": "task-archive-missing-arg",
+      "args": [
+        "task",
+        "archive"
+      ]
+    },
+    {
+      "name": "task-delete-missing-arg",
+      "args": [
+        "task",
+        "delete"
+      ]
+    },
+    {
+      "name": "task-restore-missing-arg",
+      "args": [
+        "task",
+        "restore"
+      ]
+    },
+    {
+      "name": "task-demote-missing-arg",
+      "args": [
+        "task",
+        "demote"
+      ]
+    },
+    {
+      "name": "task-complete-removed",
+      "args": [
+        "task",
+        "complete",
+        "1"
+      ]
+    },
+    {
+      "name": "task-complete-json",
+      "args": [
+        "task",
+        "complete",
+        "--json"
+      ]
+    },
+    {
+      "name": "task-complete-separator",
+      "args": [
+        "task",
+        "complete",
+        "--",
+        "--json"
+      ]
+    },
+    {
+      "name": "task-create-draft-flag",
+      "args": [
+        "task",
+        "create",
+        "--draft",
+        "Draft From Task"
+      ]
+    },
+    {
+      "name": "task-create-status-draft",
+      "args": [
+        "task",
+        "create",
+        "--status",
+        "Draft",
+        "Status Draft"
+      ]
+    },
+    {
+      "name": "draft-create-status-ignored",
+      "args": [
+        "draft",
+        "create",
+        "--status",
+        "In Progress",
+        "Bad Status"
+      ]
+    },
+    {
+      "name": "draft-list-final",
+      "args": [
+        "draft",
+        "list",
+        "--plain",
+        "--sort",
+        "id"
+      ]
+    },
+    {
+      "name": "draft-view-final",
+      "args": [
+        "draft",
+        "view",
+        "4"
+      ]
+    }
+  ]
+}

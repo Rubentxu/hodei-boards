@@ -1,0 +1,1153 @@
+{
+  "schema": "hodei-boards/hdb9-receipt@1",
+  "program": "PAR-05/HDB-9",
+  "generated_at": "2026-12-17T01:51:55Z",
+  "workspace": {
+    "head": "a18f43896894717abbe8881e6ba2635e18a27e68",
+    "dirty": false
+  },
+  "lock": {
+    "path": "compat/oracle.lock",
+    "sha256": "9b51ce3b5d46abf4e8d5a6aff4a1883104181a84cb24504fbf625c12bf3ed363",
+    "snapshot": {
+      "commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+      "package_version": "1.57.4"
+    },
+    "host": {
+      "os": "Linux 7.3.6-ogc4.1.fc45.x86_64 x86_64 (Bazzite 45)",
+      "bun": "1.3.13",
+      "node": "v25.9.0"
+    }
+  },
+  "oracle": {
+    "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
+    "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
+  },
+  "candidate": {
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-9/release/hodei-boards",
+    "sha256": "45fc081230b85d9434c1c2d45f04bc6580d9c912e26e0c081e91e76ebb2bc0a5",
+    "version": "hodei-boards 0.1.0 (revision a18f43896894, profile release)",
+    "runtime": "candidate built executable"
+  },
+  "summary": {
+    "scenarios_total": 10,
+    "scenarios_pass": 10,
+    "scenarios_non_pass": [],
+    "cases_total": 4,
+    "cases_pass": 4,
+    "cases_non_pass": [],
+    "all_pass": true
+  },
+  "outcome": "PASS",
+  "limitations": [
+    "El auto-commit Git (mensajes backlog: ...) no forma parte de este corte: corresponde a PAR-07/HDB-12. Archive, restore, delete, promote y demote solo mueven y reescriben ficheros; los escenarios usan git.init=false.",
+    "La reserva de IDs a traves del puerto Git lee solo worktrees locales (git worktree list --porcelain) y nombres de fichero en tasks, archive/tasks y completed. La lectura entre ramas/remotos y la ausencia global de conflictos quedan para PAR-07/PAR-08; el recibo acredita paridad con el oraculo para worktrees locales y el gate filesystem_only.",
+    "Los locks de Rust son fail-closed y no reclaman locks obsoletos (HDB-5); los escenarios de contencion preparan locks frescos con fixture_prepare. La interoperabilidad cruzada de locks esta registrada en compat/evidence/hdb-5/lock-interop.json.",
+    "Los textos de --help de task y draft siguen el estilo conciso del producto y no replican literalmente la ayuda de commander del oraculo; los canales de los escenarios no comparan invocaciones --help.",
+    "draft view de un ID inexistente devuelve codigo 0 con aviso en stderr, igual que el oraculo en el corte fijado.",
+    "El fallo intermedio de cleanup se demuestra con un directorio archive/tasks sin permiso de escritura. El oraculo falla con un error crudo de filesystem (EACCES) y no enumera efectos ya aplicados; el candidato, por AC5 de HDB-9, devuelve exito 1 e identifica los registros ya limpiados sin perder el unico ejemplar valido.",
+    "Las superficies MCP/HTTP y la UI de drafts no forman parte de este recibo (PAR-12/PAR-13/PAR-14)."
+  ],
+  "scenarios": [
+    {
+      "id": "hdb9-aliases",
+      "path": "compat/scenarios/hdb9-aliases.json",
+      "fixture": "compat/fixtures/hdb9-id-reuse",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "step_channels": {},
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "raw_files",
+        "symlinks",
+        "modes",
+        "locks",
+        "residue",
+        "directories",
+        "git_status"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "alias-list-plain",
+        "alias-view-plain",
+        "alias-view-json",
+        "alias-archive",
+        "alias-restore",
+        "alias-view-restored"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "45fc081230b85d9434c1c2d45f04bc6580d9c912e26e0c081e91e76ebb2bc0a5"
+    },
+    {
+      "id": "hdb9-archive-lifecycle",
+      "path": "compat/scenarios/hdb9-archive-lifecycle.json",
+      "fixture": "compat/fixtures/hdb9-archive-lifecycle",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "step_channels": {},
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "raw_files",
+        "symlinks",
+        "modes",
+        "locks",
+        "residue",
+        "directories",
+        "git_status"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "view-initial",
+        "archive",
+        "view-archived",
+        "edit-archived",
+        "archive-again",
+        "demote-archived",
+        "restore",
+        "view-restored",
+        "restore-again",
+        "delete-active",
+        "archive-missing",
+        "restore-missing",
+        "delete-missing",
+        "demote-missing",
+        "view-dependent"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "45fc081230b85d9434c1c2d45f04bc6580d9c912e26e0c081e91e76ebb2bc0a5"
+    },
+    {
+      "id": "hdb9-cli-errors",
+      "path": "compat/scenarios/hdb9-cli-errors.json",
+      "fixture": "compat/fixtures/hdb9-errors",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "step_channels": {},
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "raw_files",
+        "symlinks",
+        "modes",
+        "locks",
+        "residue",
+        "directories",
+        "git_status"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "draft-edit-invalid-status",
+        "draft-edit-unknown-option",
+        "draft-edit-missing",
+        "draft-view-missing",
+        "draft-archive-missing",
+        "draft-promote-missing",
+        "draft-list-invalid-sort",
+        "draft-list-max-zero",
+        "draft-list-skip-negative",
+        "draft-list-json-count",
+        "draft-list-json-plain",
+        "draft-create-missing-title",
+        "draft-create-unknown-option",
+        "draft-promote-missing-arg",
+        "draft-archive-missing-arg",
+        "task-archive-missing-arg",
+        "task-delete-missing-arg",
+        "task-restore-missing-arg",
+        "task-demote-missing-arg",
+        "task-complete-removed",
+        "task-complete-json",
+        "task-complete-separator",
+        "task-create-draft-flag",
+        "task-create-status-draft",
+        "draft-create-status-ignored",
+        "draft-list-final",
+        "draft-view-final"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "45fc081230b85d9434c1c2d45f04bc6580d9c912e26e0c081e91e76ebb2bc0a5"
+    },
+    {
+      "id": "hdb9-contention-draft",
+      "path": "compat/scenarios/hdb9-contention-draft.json",
+      "fixture": "compat/fixtures/hdb9-contention",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "step_channels": {},
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "raw_files",
+        "symlinks",
+        "modes",
+        "locks",
+        "residue",
+        "directories",
+        "git_status"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "draft-edit-contended",
+        "draft-archive-contended",
+        "draft-promote-contended",
+        "delete-cleanup-contended",
+        "view-draft",
+        "view-dependent"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "45fc081230b85d9434c1c2d45f04bc6580d9c912e26e0c081e91e76ebb2bc0a5"
+    },
+    {
+      "id": "hdb9-contention-task",
+      "path": "compat/scenarios/hdb9-contention-task.json",
+      "fixture": "compat/fixtures/hdb9-contention",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "step_channels": {},
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "raw_files",
+        "symlinks",
+        "modes",
+        "locks",
+        "residue",
+        "directories",
+        "git_status"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "delete-cleanup-contended",
+        "demote-target-contended",
+        "view-draft",
+        "view-dependent"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "45fc081230b85d9434c1c2d45f04bc6580d9c912e26e0c081e91e76ebb2bc0a5"
+    },
+    {
+      "id": "hdb9-delete-cleanup",
+      "path": "compat/scenarios/hdb9-delete-cleanup.json",
+      "fixture": "compat/fixtures/hdb9-delete-cleanup",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "step_channels": {},
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "raw_files",
+        "symlinks",
+        "modes",
+        "locks",
+        "residue",
+        "directories",
+        "git_status"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "delete-active-refusal",
+        "delete-target",
+        "view-dependent",
+        "view-archived-dependent",
+        "view-unrelated",
+        "view-draft-dependent",
+        "view-draft-unrelated",
+        "delete-again"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "45fc081230b85d9434c1c2d45f04bc6580d9c912e26e0c081e91e76ebb2bc0a5"
+    },
+    {
+      "id": "hdb9-delete-subtasks",
+      "path": "compat/scenarios/hdb9-delete-subtasks.json",
+      "fixture": "compat/fixtures/hdb9-delete-subtasks",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "step_channels": {},
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "raw_files",
+        "symlinks",
+        "modes",
+        "locks",
+        "residue",
+        "directories",
+        "git_status"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "delete-blocked",
+        "archive-child",
+        "delete-blocked-archived-child",
+        "promote-draft-child",
+        "view-promoted-child",
+        "delete-blocked-two-children",
+        "delete-child",
+        "archive-promoted-child",
+        "delete-promoted-child",
+        "delete-parent"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "45fc081230b85d9434c1c2d45f04bc6580d9c912e26e0c081e91e76ebb2bc0a5"
+    },
+    {
+      "id": "hdb9-draft-lifecycle",
+      "path": "compat/scenarios/hdb9-draft-lifecycle.json",
+      "fixture": "compat/fixtures/hdb9-draft-lifecycle",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "step_channels": {},
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "raw_files",
+        "symlinks",
+        "modes",
+        "locks",
+        "residue",
+        "directories",
+        "git_status"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "list-plain",
+        "list-json",
+        "view-one",
+        "create-draft",
+        "list-after-create",
+        "list-window",
+        "list-window-json",
+        "list-count",
+        "edit-draft",
+        "view-edited",
+        "promote-draft",
+        "view-promoted",
+        "edit-promoted",
+        "demote-promoted",
+        "view-demoted",
+        "promote-again",
+        "view-repromoted",
+        "list-final"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "45fc081230b85d9434c1c2d45f04bc6580d9c912e26e0c081e91e76ebb2bc0a5"
+    },
+    {
+      "id": "hdb9-id-reuse",
+      "path": "compat/scenarios/hdb9-id-reuse.json",
+      "fixture": "compat/fixtures/hdb9-id-reuse",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "step_channels": {},
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "raw_files",
+        "symlinks",
+        "modes",
+        "locks",
+        "residue",
+        "directories",
+        "git_status"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "archive-two",
+        "create-while-archived",
+        "archive-three",
+        "delete-three",
+        "delete-two",
+        "create-after-deletes",
+        "list-final"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "45fc081230b85d9434c1c2d45f04bc6580d9c912e26e0c081e91e76ebb2bc0a5"
+    },
+    {
+      "id": "hdb9-plain-flags",
+      "path": "compat/scenarios/hdb9-plain-flags.json",
+      "fixture": "compat/fixtures/hdb9-errors",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "step_channels": {},
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "raw_files",
+        "symlinks",
+        "modes",
+        "locks",
+        "residue",
+        "directories",
+        "git_status"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "draft-view-plain",
+        "draft-root-plain-view",
+        "draft-edit-plain",
+        "draft-view-after-edit",
+        "draft-list-plain",
+        "draft-list-json"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "45fc081230b85d9434c1c2d45f04bc6580d9c912e26e0c081e91e76ebb2bc0a5"
+    }
+  ],
+  "cases": [
+    {
+      "id": "worktree_id_reuse_git_port",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "worktree-registered-and-readable",
+          "ok": true
+        },
+        {
+          "id": "oracle-and-candidate-outputs-match",
+          "ok": true
+        },
+        {
+          "id": "gate-on-ignores-worktree-ids",
+          "ok": true
+        },
+        {
+          "id": "gate-off-reserves-worktree-ids",
+          "ok": true
+        },
+        {
+          "id": "draft-promote-reserves-worktree-ids",
+          "ok": true
+        },
+        {
+          "id": "task-files-match-oracle",
+          "ok": true
+        }
+      ],
+      "failed": [],
+      "observed": {
+        "oracle": {
+          "label": "oracle",
+          "steps": [
+            {
+              "name": "gate-on-create",
+              "args": [
+                "task",
+                "create",
+                "Gate On"
+              ],
+              "exit_code": 0,
+              "stdout": "Created task TASK-3\nFile: <PROJECT>/backlog/tasks/task-3 - Gate-On.md\n",
+              "stderr": ""
+            },
+            {
+              "name": "gate-off-create",
+              "args": [
+                "task",
+                "create",
+                "Gate Off"
+              ],
+              "exit_code": 0,
+              "stdout": "Created task TASK-10\nFile: <PROJECT>/backlog/tasks/task-10 - Gate-Off.md\n",
+              "stderr": ""
+            },
+            {
+              "name": "draft-create",
+              "args": [
+                "draft",
+                "create",
+                "Draft Promote"
+              ],
+              "exit_code": 0,
+              "stdout": "Created draft DRAFT-1\nFile: <PROJECT>/backlog/drafts/draft-1 - Draft-Promote.md\n",
+              "stderr": ""
+            },
+            {
+              "name": "draft-promote",
+              "args": [
+                "draft",
+                "promote",
+                "1"
+              ],
+              "exit_code": 0,
+              "stdout": "Promoted draft DRAFT-1\n",
+              "stderr": ""
+            },
+            {
+              "name": "task-list",
+              "args": [
+                "task",
+                "list",
+                "--plain",
+                "--sort",
+                "id"
+              ],
+              "exit_code": 0,
+              "stdout": "To Do:\n  TASK-1 - Keeps\n  TASK-2 - Gives\n  TASK-3 - Gate On\n  TASK-10 - Gate Off\n  TASK-11 - Draft Promote\n\n",
+              "stderr": ""
+            }
+          ],
+          "task_files": [
+            "backlog/tasks/task-1 - Keeps.md",
+            "backlog/tasks/task-10 - Gate-Off.md",
+            "backlog/tasks/task-11 - Draft-Promote.md",
+            "backlog/tasks/task-2 - Gives.md",
+            "backlog/tasks/task-3 - Gate-On.md"
+          ],
+          "archived_task_files": [],
+          "worktrees_registered": 2
+        },
+        "candidate": {
+          "label": "candidate",
+          "steps": [
+            {
+              "name": "gate-on-create",
+              "args": [
+                "task",
+                "create",
+                "Gate On"
+              ],
+              "exit_code": 0,
+              "stdout": "Created task TASK-3\nFile: <PROJECT>/backlog/tasks/task-3 - Gate-On.md\n",
+              "stderr": ""
+            },
+            {
+              "name": "gate-off-create",
+              "args": [
+                "task",
+                "create",
+                "Gate Off"
+              ],
+              "exit_code": 0,
+              "stdout": "Created task TASK-10\nFile: <PROJECT>/backlog/tasks/task-10 - Gate-Off.md\n",
+              "stderr": ""
+            },
+            {
+              "name": "draft-create",
+              "args": [
+                "draft",
+                "create",
+                "Draft Promote"
+              ],
+              "exit_code": 0,
+              "stdout": "Created draft DRAFT-1\nFile: <PROJECT>/backlog/drafts/draft-1 - Draft-Promote.md\n",
+              "stderr": ""
+            },
+            {
+              "name": "draft-promote",
+              "args": [
+                "draft",
+                "promote",
+                "1"
+              ],
+              "exit_code": 0,
+              "stdout": "Promoted draft DRAFT-1\n",
+              "stderr": ""
+            },
+            {
+              "name": "task-list",
+              "args": [
+                "task",
+                "list",
+                "--plain",
+                "--sort",
+                "id"
+              ],
+              "exit_code": 0,
+              "stdout": "To Do:\n  TASK-1 - Keeps\n  TASK-2 - Gives\n  TASK-3 - Gate On\n  TASK-10 - Gate Off\n  TASK-11 - Draft Promote\n\n",
+              "stderr": ""
+            }
+          ],
+          "task_files": [
+            "backlog/tasks/task-1 - Keeps.md",
+            "backlog/tasks/task-10 - Gate-Off.md",
+            "backlog/tasks/task-11 - Draft-Promote.md",
+            "backlog/tasks/task-2 - Gives.md",
+            "backlog/tasks/task-3 - Gate-On.md"
+          ],
+          "archived_task_files": [],
+          "worktrees_registered": 2
+        }
+      }
+    },
+    {
+      "id": "partial_cleanup_failure_delete",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "delete-fails-without-false-success",
+          "ok": true
+        },
+        {
+          "id": "delete-reports-applied-cleanup",
+          "ok": true
+        },
+        {
+          "id": "delete-keeps-target-copy",
+          "ok": true
+        },
+        {
+          "id": "delete-keeps-applied-cleanup",
+          "ok": true
+        },
+        {
+          "id": "delete-retry-completes",
+          "ok": true
+        }
+      ],
+      "failed": [],
+      "observed": {
+        "failed_exit_code": 1,
+        "stderr": "Cleaning references to TASK-1 failed at TASK-3: Cannot access <PROJECT>/backlog/archive/tasks/.task-3 - Archived Dependent.md.<TMP>: Permission denied (os error 13); references were already removed from TASK-2.\n",
+        "target_preserved": true,
+        "retry_exit_code": 0
+      }
+    },
+    {
+      "id": "partial_cleanup_failure_demote",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "demote-fails-without-false-success",
+          "ok": true
+        },
+        {
+          "id": "demote-reports-created-draft",
+          "ok": true
+        },
+        {
+          "id": "demote-keeps-only-copy-in-drafts",
+          "ok": true
+        },
+        {
+          "id": "demote-keeps-pending-dependent-link",
+          "ok": true
+        }
+      ],
+      "failed": [],
+      "observed": {
+        "failed_exit_code": 1,
+        "stderr": "Task TASK-1 was demoted to DRAFT-1, but cleaning references failed: Cleaning references to TASK-1 failed at TASK-3: Cannot access <PROJECT>/backlog/archive/tasks/.task-3 - Archived Dependent.md.1017606.1797472315304447333.tmp: Permission denied (os error 13); no earlier reference was changed.\n",
+        "draft_exists": true,
+        "task_exists": false
+      }
+    },
+    {
+      "id": "inventory_par05",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "inventory-lists-all-par05-nodes",
+          "ok": true
+        },
+        {
+          "id": "par05-flows-present",
+          "ok": true
+        },
+        {
+          "id": "every-node-has-scenario-step",
+          "ok": true
+        },
+        {
+          "id": "declared-plain-json-flags-exercised",
+          "ok": true
+        },
+        {
+          "id": "every-node-has-error-step",
+          "ok": true
+        },
+        {
+          "id": "task-alias-represented-and-exercised",
+          "ok": true
+        },
+        {
+          "id": "no-unaccepted-discrepancies-declared",
+          "ok": true
+        }
+      ],
+      "failed": [],
+      "nodes": [
+        {
+          "id": "CLI-task-archive",
+          "path": [
+            "task",
+            "archive"
+          ],
+          "aliases": [],
+          "hidden": false,
+          "declared_flags": [
+            "--help",
+            "-h"
+          ],
+          "declared_plain": false,
+          "declared_json": false,
+          "scenarios": [
+            "hdb9-aliases",
+            "hdb9-archive-lifecycle",
+            "hdb9-cli-errors",
+            "hdb9-delete-subtasks",
+            "hdb9-id-reuse"
+          ],
+          "covered_plain": false,
+          "covered_json": false,
+          "error_steps": [
+            "task-archive-missing-arg"
+          ]
+        },
+        {
+          "id": "CLI-task-delete",
+          "path": [
+            "task",
+            "delete"
+          ],
+          "aliases": [],
+          "hidden": false,
+          "declared_flags": [
+            "--help",
+            "-h"
+          ],
+          "declared_plain": false,
+          "declared_json": false,
+          "scenarios": [
+            "hdb9-archive-lifecycle",
+            "hdb9-cli-errors",
+            "hdb9-contention-draft",
+            "hdb9-contention-task",
+            "hdb9-delete-cleanup",
+            "hdb9-delete-subtasks",
+            "hdb9-id-reuse"
+          ],
+          "covered_plain": false,
+          "covered_json": false,
+          "error_steps": [
+            "task-delete-missing-arg"
+          ]
+        },
+        {
+          "id": "CLI-task-restore",
+          "path": [
+            "task",
+            "restore"
+          ],
+          "aliases": [],
+          "hidden": false,
+          "declared_flags": [
+            "--help",
+            "-h"
+          ],
+          "declared_plain": false,
+          "declared_json": false,
+          "scenarios": [
+            "hdb9-aliases",
+            "hdb9-archive-lifecycle",
+            "hdb9-cli-errors"
+          ],
+          "covered_plain": false,
+          "covered_json": false,
+          "error_steps": [
+            "task-restore-missing-arg"
+          ]
+        },
+        {
+          "id": "CLI-task-demote",
+          "path": [
+            "task",
+            "demote"
+          ],
+          "aliases": [],
+          "hidden": false,
+          "declared_flags": [
+            "--help",
+            "-h"
+          ],
+          "declared_plain": false,
+          "declared_json": false,
+          "scenarios": [
+            "hdb9-archive-lifecycle",
+            "hdb9-cli-errors",
+            "hdb9-contention-task",
+            "hdb9-draft-lifecycle"
+          ],
+          "covered_plain": false,
+          "covered_json": false,
+          "error_steps": [
+            "task-demote-missing-arg"
+          ]
+        },
+        {
+          "id": "CLI-draft",
+          "path": [
+            "draft"
+          ],
+          "aliases": [],
+          "hidden": false,
+          "declared_flags": [
+            "--help",
+            "--plain",
+            "-h"
+          ],
+          "declared_plain": true,
+          "declared_json": false,
+          "scenarios": [
+            "hdb9-cli-errors",
+            "hdb9-contention-draft",
+            "hdb9-contention-task",
+            "hdb9-delete-cleanup",
+            "hdb9-delete-subtasks",
+            "hdb9-draft-lifecycle",
+            "hdb9-plain-flags"
+          ],
+          "covered_plain": true,
+          "covered_json": true,
+          "error_steps": [
+            "draft-edit-invalid-status",
+            "draft-edit-unknown-option",
+            "draft-edit-missing",
+            "draft-view-missing",
+            "draft-archive-missing",
+            "draft-promote-missing",
+            "draft-list-invalid-sort",
+            "draft-list-max-zero",
+            "draft-list-skip-negative",
+            "draft-list-json-count",
+            "draft-list-json-plain",
+            "draft-create-missing-title",
+            "draft-create-unknown-option",
+            "draft-promote-missing-arg",
+            "draft-archive-missing-arg",
+            "draft-create-status-ignored"
+          ]
+        },
+        {
+          "id": "CLI-draft-list",
+          "path": [
+            "draft",
+            "list"
+          ],
+          "aliases": [],
+          "hidden": false,
+          "declared_flags": [
+            "--count",
+            "--help",
+            "--json",
+            "--max-count",
+            "--plain",
+            "--skip",
+            "--sort",
+            "-h"
+          ],
+          "declared_plain": true,
+          "declared_json": true,
+          "scenarios": [
+            "hdb9-cli-errors",
+            "hdb9-draft-lifecycle",
+            "hdb9-plain-flags"
+          ],
+          "covered_plain": true,
+          "covered_json": true,
+          "error_steps": [
+            "draft-list-invalid-sort",
+            "draft-list-max-zero",
+            "draft-list-skip-negative",
+            "draft-list-json-count",
+            "draft-list-json-plain"
+          ]
+        },
+        {
+          "id": "CLI-draft-create",
+          "path": [
+            "draft",
+            "create"
+          ],
+          "aliases": [],
+          "hidden": false,
+          "declared_flags": [
+            "--assignee",
+            "--desc",
+            "--description",
+            "--help",
+            "--labels",
+            "--status",
+            "-a",
+            "-d",
+            "-h",
+            "-l",
+            "-s"
+          ],
+          "declared_plain": false,
+          "declared_json": false,
+          "scenarios": [
+            "hdb9-cli-errors",
+            "hdb9-draft-lifecycle"
+          ],
+          "covered_plain": false,
+          "covered_json": false,
+          "error_steps": [
+            "draft-create-missing-title",
+            "draft-create-unknown-option",
+            "draft-create-status-ignored"
+          ]
+        },
+        {
+          "id": "CLI-draft-edit",
+          "path": [
+            "draft",
+            "edit"
+          ],
+          "aliases": [],
+          "hidden": false,
+          "declared_flags": [
+            "--ac",
+            "--acceptance-criteria",
+            "--add-doc",
+            "--add-label",
+            "--add-ref",
+            "--append-final-summary",
+            "--append-notes",
+            "--append-plan",
+            "--assignee",
+            "--check-ac",
+            "--check-dod",
+            "--clear-ac",
+            "--clear-deps",
+            "--clear-docs",
+            "--clear-due-date",
+            "--clear-final-summary",
+            "--clear-labels",
+            "--clear-milestone",
+            "--clear-refs",
+            "--comment",
+            "--comment-author",
+            "--dep",
+            "--depends-on",
+            "--desc",
+            "--description",
+            "--doc",
+            "--dod",
+            "--due-date",
+            "--final-summary",
+            "--help",
+            "--label",
+            "--milestone",
+            "--modified-file",
+            "--notes",
+            "--ordinal",
+            "--plain",
+            "--plan",
+            "--priority",
+            "--project",
+            "--ref",
+            "--remove-ac",
+            "--remove-doc",
+            "--remove-dod",
+            "--remove-label",
+            "--remove-ref",
+            "--status",
+            "--title",
+            "--type",
+            "--uncheck-ac",
+            "--uncheck-dod",
+            "-a",
+            "-d",
+            "-h",
+            "-l",
+            "-m",
+            "-s",
+            "-t"
+          ],
+          "declared_plain": true,
+          "declared_json": false,
+          "scenarios": [
+            "hdb9-cli-errors",
+            "hdb9-contention-draft",
+            "hdb9-draft-lifecycle",
+            "hdb9-plain-flags"
+          ],
+          "covered_plain": true,
+          "covered_json": false,
+          "error_steps": [
+            "draft-edit-invalid-status",
+            "draft-edit-unknown-option",
+            "draft-edit-missing"
+          ]
+        },
+        {
+          "id": "CLI-draft-archive",
+          "path": [
+            "draft",
+            "archive"
+          ],
+          "aliases": [],
+          "hidden": false,
+          "declared_flags": [
+            "--help",
+            "-h"
+          ],
+          "declared_plain": false,
+          "declared_json": false,
+          "scenarios": [
+            "hdb9-cli-errors",
+            "hdb9-contention-draft"
+          ],
+          "covered_plain": false,
+          "covered_json": false,
+          "error_steps": [
+            "draft-archive-missing",
+            "draft-archive-missing-arg"
+          ]
+        },
+        {
+          "id": "CLI-draft-promote",
+          "path": [
+            "draft",
+            "promote"
+          ],
+          "aliases": [],
+          "hidden": false,
+          "declared_flags": [
+            "--help",
+            "-h"
+          ],
+          "declared_plain": false,
+          "declared_json": false,
+          "scenarios": [
+            "hdb9-cli-errors",
+            "hdb9-contention-draft",
+            "hdb9-delete-subtasks",
+            "hdb9-draft-lifecycle"
+          ],
+          "covered_plain": false,
+          "covered_json": false,
+          "error_steps": [
+            "draft-promote-missing",
+            "draft-promote-missing-arg"
+          ]
+        },
+        {
+          "id": "CLI-draft-view",
+          "path": [
+            "draft",
+            "view"
+          ],
+          "aliases": [],
+          "hidden": false,
+          "declared_flags": [
+            "--help",
+            "--plain",
+            "-h"
+          ],
+          "declared_plain": true,
+          "declared_json": false,
+          "scenarios": [
+            "hdb9-cli-errors",
+            "hdb9-contention-draft",
+            "hdb9-contention-task",
+            "hdb9-delete-cleanup",
+            "hdb9-draft-lifecycle",
+            "hdb9-plain-flags"
+          ],
+          "covered_plain": true,
+          "covered_json": false,
+          "error_steps": [
+            "draft-view-missing"
+          ]
+        },
+        {
+          "id": "CLI-TASK-COMPLETE-HIDDEN",
+          "path": [
+            "task",
+            "complete"
+          ],
+          "aliases": [],
+          "hidden": true,
+          "declared_flags": [],
+          "declared_plain": false,
+          "declared_json": false,
+          "scenarios": [
+            "hdb9-cli-errors"
+          ],
+          "covered_plain": false,
+          "covered_json": true,
+          "error_steps": [
+            "task-complete-removed",
+            "task-complete-json",
+            "task-complete-separator"
+          ]
+        }
+      ],
+      "accepted_discrepancies": [
+        "El auto-commit Git (mensajes backlog: ...) no forma parte de este corte: corresponde a PAR-07/HDB-12. Archive, restore, delete, promote y demote solo mueven y reescriben ficheros; los escenarios usan git.init=false.",
+        "La reserva de IDs a traves del puerto Git lee solo worktrees locales (git worktree list --porcelain) y nombres de fichero en tasks, archive/tasks y completed. La lectura entre ramas/remotos y la ausencia global de conflictos quedan para PAR-07/PAR-08; el recibo acredita paridad con el oraculo para worktrees locales y el gate filesystem_only.",
+        "Los locks de Rust son fail-closed y no reclaman locks obsoletos (HDB-5); los escenarios de contencion preparan locks frescos con fixture_prepare. La interoperabilidad cruzada de locks esta registrada en compat/evidence/hdb-5/lock-interop.json.",
+        "Los textos de --help de task y draft siguen el estilo conciso del producto y no replican literalmente la ayuda de commander del oraculo; los canales de los escenarios no comparan invocaciones --help.",
+        "draft view de un ID inexistente devuelve codigo 0 con aviso en stderr, igual que el oraculo en el corte fijado.",
+        "El fallo intermedio de cleanup se demuestra con un directorio archive/tasks sin permiso de escritura. El oraculo falla con un error crudo de filesystem (EACCES) y no enumera efectos ya aplicados; el candidato, por AC5 de HDB-9, devuelve exito 1 e identifica los registros ya limpiados sin perder el unico ejemplar valido.",
+        "Las superficies MCP/HTTP y la UI de drafts no forman parte de este recibo (PAR-12/PAR-13/PAR-14)."
+      ]
+    }
+  ]
+}

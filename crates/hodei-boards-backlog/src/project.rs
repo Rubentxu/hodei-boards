@@ -538,6 +538,18 @@ impl ProjectContext {
     pub fn archived_tasks_dir(&self) -> PathBuf {
         self.backlog_path.join("archive").join("tasks")
     }
+
+    /// Absolute drafts directory path.
+    #[must_use]
+    pub fn drafts_dir(&self) -> PathBuf {
+        self.backlog_path.join("drafts")
+    }
+
+    /// Absolute archived drafts directory path.
+    #[must_use]
+    pub fn archived_drafts_dir(&self) -> PathBuf {
+        self.backlog_path.join("archive").join("drafts")
+    }
 }
 
 /// Options accepted by project initialization.
