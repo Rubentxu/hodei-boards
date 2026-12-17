@@ -1,8 +1,19 @@
 {
   "schema": "hodei-boards/hdb12-app@1",
-  "generated_at": "2026-12-17T11:31:14Z",
+  "generated_at": "2026-12-17T14:26:15Z",
+  "instrument_scope": {
+    "proves": [
+      "El replay contra el original grabado reproduce la salida de la CLI finita de cada caso PAR-07 en su repositorio Git efimero.",
+      "El replay contra el candidato Rust reproduce la salida del original y el canal git_effects observa los mismos efectos Git (HEAD, refs, index, working tree, hooks y worktrees) en original y candidato."
+    ],
+    "does_not_prove": [
+      "El replay original-contra-original no acredita avance Rust: solo caracteriza al original grabado.",
+      "La captura de archivos regulares de rust-anything no prueba efectos Git: HEAD, refs, index, working tree, hooks y worktrees se observan en el canal git_effects de una tercera ejecucion del caso.",
+      "Las carreras entre procesos (RA2-02) y los efectos sobre ramas o remotos fuera de los casos grabados no se cubren con esta serie."
+    ]
+  },
   "workspace": {
-    "head": "18a91e04102e8b1cadbee552a0d6d575e4e12d98",
+    "head": "4fbf93d904af2fafe106b3140f2189e673dd9656",
     "dirty": false
   },
   "tool": {
@@ -14,9 +25,9 @@
     "checkout": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/rust-anything"
   },
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-12-ra2/release/hodei-boards",
-    "sha256": "2c4a29a3e8dd06c6438e47e5b476e22171a0cc083679b173488eaaddf428708b",
-    "version": "hodei-boards 0.1.0 (revision 18a91e04102e, profile release)"
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-12fix2/release/hodei-boards",
+    "sha256": "6e6c54ea14701a69cf3236bcae3d508e47261c4061dc23fba1b1db3a56076b99",
+    "version": "hodei-boards 0.1.0 (revision 4fbf93d904af, profile release)"
   },
   "lab": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb12",
   "corpus": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb12/rust/app-cases",
@@ -216,7 +227,7 @@
           "par07-autocommit-create",
           "--json",
           "--build",
-          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-12-ra2/release/hodei-boards"
+          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-12fix2/release/hodei-boards"
         ],
         "exit_code": 0,
         "passed": 1,
@@ -236,7 +247,7 @@
           "par07-autocommit-off",
           "--json",
           "--build",
-          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-12-ra2/release/hodei-boards"
+          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-12fix2/release/hodei-boards"
         ],
         "exit_code": 0,
         "passed": 1,
@@ -256,7 +267,7 @@
           "par07-commit-failure",
           "--json",
           "--build",
-          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-12-ra2/release/hodei-boards"
+          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-12fix2/release/hodei-boards"
         ],
         "exit_code": 0,
         "passed": 1,
@@ -276,7 +287,7 @@
           "par07-worktree-ids",
           "--json",
           "--build",
-          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-12-ra2/release/hodei-boards"
+          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-12fix2/release/hodei-boards"
         ],
         "exit_code": 0,
         "passed": 1,
@@ -296,7 +307,7 @@
           "par07-callback-status",
           "--json",
           "--build",
-          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-12-ra2/release/hodei-boards"
+          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-12fix2/release/hodei-boards"
         ],
         "exit_code": 0,
         "passed": 1,
@@ -316,7 +327,7 @@
           "par07-hooks-bypass",
           "--json",
           "--build",
-          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-12-ra2/release/hodei-boards"
+          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-12fix2/release/hodei-boards"
         ],
         "exit_code": 0,
         "passed": 1,

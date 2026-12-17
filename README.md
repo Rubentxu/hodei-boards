@@ -859,8 +859,16 @@ paridad contra el oráculo fijado:
   recibo versionado en `compat/evidence/hdb-12/app-record-replay.json`
   (`compat/runner/hdb12_record_replay.py`) agrega por caso HEAD, refs, index,
   working tree, hooks y worktrees, clasifica cada caso
-  (`PASS`/`FAIL`/`BLOCKED`/`NOT_RUN`/`STALE`) y registra el digest del
-  binario candidato contra el que se reproduce.
+  (`PASS`/`FAIL`/`BLOCKED`/`NOT_RUN`/`STALE`), declara su
+  `instrument_scope` (`proves`/`does_not_prove`) y registra el digest y la
+  revisión embebida del binario candidato contra el que se reproduce. El
+  recibo se atribuye por fuente, no por digest: `hdb12_receipt.py` exige que
+  la revisión registrada sea un commit limpio alcanzable desde `HEAD`, sin
+  cambios fuente entre esa revisión y `HEAD` en `crates`, `compat/runner`,
+  `compat/scenarios`, `compat/fixtures`, `Cargo.toml`, `Cargo.lock`,
+  `README.md` y `compat/README.md` (`compat/evidence` excluido), y que el
+  binario candidato bajo prueba sea limpio de la misma fuente; los SHA-256
+  registrado y actual quedan como datos observados.
 - **Evidencia.** Escenarios `compat/scenarios/hdb12-*.json` frente al
   oráculo, tests `crates/hodei-boards/tests/git_write_integration.rs`,
   recibo versionado en `compat/evidence/hdb-12/receipt.json` generado por
@@ -870,11 +878,16 @@ paridad contra el oráculo fijado:
   grabación/replay en `compat/evidence/hdb-12/app-record-replay.json`.
 
 Límites explícitos: el replay original-contra-original solo caracteriza al
-original grabado y no acredita avance Rust, que aporta el replay contra el
-candidato Rust exacto; la captura de archivos regulares de `rust-anything` no
+original grabado y no acredita avance Rust; el avance lo aporta el replay
+contra el candidato Rust construido de la misma fuente revisada (revisión
+limpia alcanzable desde HEAD y sin cambios en las rutas fuente, con el
+digest SHA-256 como dato observado y no como igualdad), y el recibo del
+instrumento declara qué prueba y qué no en `instrument_scope`; la captura de
+archivos regulares de `rust-anything` no
 se presenta como prueba de HEAD, refs, index, working tree, hooks ni
 worktrees, porque esos efectos se agregan por caso en el canal
-`git_effects` del recibo de grabación/replay; RA2-02 sigue acreditada como
+`git_effects` del recibo de grabación/replay en una tercera ejecución del
+caso; RA2-02 sigue acreditada como
 caso auditado (carrera real entre procesos) y no como serie grabada y
 reproducida; la ausencia global de conflictos entre ramas o remotos y la
 lectura entre ramas pertenecen a PAR-08/HDB-13; las superficies HTTP/MCP/UI/TUI
