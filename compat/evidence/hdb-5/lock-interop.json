@@ -1,8 +1,8 @@
 {
   "schema": "hodei-boards/lock-interop@1",
-  "generated_at": "2026-12-17T01:18:43Z",
+  "generated_at": "2026-12-17T02:00:27Z",
   "workspace": {
-    "head": "bad8c6b482b2a892d62e05a2d6939bd981e2bb9b",
+    "head": "ce8b2ba7af56250fb8f984dc2dc73236275de1cb",
     "dirty": false
   },
   "oracle": {
@@ -13,7 +13,7 @@
   },
   "node": "/var/home/rubentxu/.asdf/installs/nodejs/25.9.0/bin/node",
   "proper_lockfile": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/backlog-md-oracle/node_modules/proper-lockfile",
-  "holder": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5-fencing/compat/runner/proper_lock_holder.cjs",
+  "holder": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/compat/runner/proper_lock_holder.cjs",
   "cases": [
     {
       "id": "oracle-proper-lockfile-blocks-rust-edit",
@@ -62,8 +62,8 @@
   "log": "compat/evidence/hdb-5/lock-interop.log",
   "exit_code": 0,
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-5-fencing/debug/hodei-boards",
-    "sha256": "c5e03a5fe5d896be37a75ea5d3769fffbc974a4f64bb2e4876574d5a706054d4",
-    "version": "hodei-boards 0.1.0 (revision bad8c6b482b2, profile debug)"
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
+    "sha256": "7b2abc8e670dcf259d31c7b371fde140be5c5cb3f1c1153e256aeffc16d716c1",
+    "version": "hodei-boards 0.1.0 (revision ce8b2ba7af56, profile debug)"
   }
 }
