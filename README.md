@@ -842,6 +842,27 @@ este corte; `--help` mantiene el estilo conciso y no replica la ayuda de
 commander; la ejecución de hooks usa `git hook run` cuando la versión de Git
 lo soporta y recurre al hook heredado cuando no.
 
+## Corte local PAR-19 (2026-12-17)
+
+- **Superficie `doctor`.** `hodei-boards doctor [--fix] [--yes]` diagnostica el
+  corpus y repara lo reparable sin perder datos. En modo readonly informa de
+  los IDs duplicados, las dependencias sobre sí mismas, los ciclos, los IDs
+  duplicados de documentos y decisiones, los borradores que no concuerdan con
+  su nombre, los ficheros de tarea archivados fuera de la carpeta de archivo,
+  los ficheros ilegibles (UTF-8 inválido) y los prefijos de tarea que chocan
+  con un prefijo reservado, sin modificar ningún fichero. Con `--fix --yes`
+  renombra solo los duplicados que nombra la vista previa y mueve a la carpeta
+  de archivo los ficheros archivados que están fuera de ella; el resto del
+  corpus conserva sus bytes.
+- **Superficie `cleanup`.** `hodei-boards cleanup [--age <días>] [--yes]
+  [--dry-run]` archiva las tareas en estado terminal según la edad elegida.
+  Sin `--yes` cancela sin archivar nada: una limpieza de rutina nunca vacía el
+  tablero.
+- **Límites.** No se archiva por rutina, no se reescribe el corpus en bloque y
+  no se reparan borradores ni IDs de documento o decisión: sus hallazgos son
+  solo diagnóstico. Las referencias textuales a un ID duplicado se listan para
+  revisión humana y no se reescriben.
+
 ## Herramienta de porting (rust-anything)
 
 `compat/locks/rust-anything.lock` fija la identidad observada de

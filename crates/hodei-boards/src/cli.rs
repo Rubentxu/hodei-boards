@@ -21,6 +21,9 @@ use hodei_boards_backlog::decisions::{
     render_decision_list_json, render_decision_view_json, DecisionCreateInput, DecisionStore,
     DecisionUpdateInput,
 };
+use hodei_boards_backlog::doctor::{
+    CleanupRequest, DoctorHandlers, DoctorReport, DuplicateIdGroup, RepairPlan, UnreadableRecord,
+};
 use hodei_boards_backlog::documents::{
     document_selector, Document, DocumentCreateInput, DocumentKind, DocumentStore,
     DocumentUpdateInput,
@@ -93,7 +96,7 @@ use crate::build_info::version_line;
 
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  draft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  extension export|import        Export or import the portable Hodei extension document\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n\nInteractive TUI and server interfaces are not part of this build. Task writes are local,\nfilesystem-only and preserving; Git commits and batch edits are out of this surface.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  draft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n\nInteractive TUI and server interfaces are not part of this build. Task writes are local,\nfilesystem-only and preserving; Git commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -374,6 +377,8 @@ pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
         "doc" | "docs" => return run_doc(&args[1..]),
         "decision" | "decisions" => return run_decision(&args[1..]),
         "search" => return run_search(&args[1..]),
+        "doctor" => return run_doctor(&args[1..]),
+        "cleanup" => return run_cleanup(&args[1..]),
         "milestone" | "milestones" => return run_milestone(first, &args[1..]),
         "extension" => return run_extension(&args[1..]),
         other if other.starts_with('-') => {
@@ -6689,4 +6694,494 @@ fn empty_edit_input() -> EditTaskInput {
 #[allow(dead_code)]
 fn _keep_task_error() -> Option<TaskError> {
     None
+}
+const DOCTOR_HELP: &str = "Usage: hodei-boards doctor [--fix] [--yes]\n\nDiagnose duplicate task, document and decision identities, self-referential and cyclic\ndependencies, archived task files stored outside the archive folder, and task files that\ncannot be read.\n\nOptions:\n  --fix   Apply the displayed duplicate task ID repair and archived task move\n  --yes   Confirm --fix without an interactive prompt\n  -h, --help  Display this help\n\nEffects:\n  Without --fix the command only reads the corpus. With --fix and --yes it renames the\n  duplicate task files that the preview named, rewrites their identity and moves the\n  archived task files into the archive folder. Records that are not named by the\n  preview are never rewritten, and a record that changed after the preview is left\n  untouched and reported.\n  Exit 1 when the corpus holds findings that make lookups unreliable.\n";
+
+const CLEANUP_HELP: &str = "Usage: hodei-boards cleanup [--age <days>] [--yes] [--dry-run]\n\nArchive the tasks that are in the terminal status, optionally filtered by age.\n\nOptions:\n  --age <days>  Minimum age in days (0 accepts any age, default 0)\n  --yes         Confirm the selection and archive it\n  --dry-run     Show the selection without archiving anything\n  -h, --help    Display this help\n\nEffects:\n  Without --yes nothing is archived: the run is cancelled before any write, so a\n  routine cleanup never empties the board.\n";
+
+/// Runs the doctor command over the local corpus.
+fn run_doctor(args: &[String]) -> ExitCode {
+    let mut fix = false;
+    let mut yes = false;
+    for arg in args {
+        match arg.as_str() {
+            "-h" | "--help" => return print_help(DOCTOR_HELP),
+            "--fix" => fix = true,
+            "--yes" => yes = true,
+            other => return fail(&format!("error: unexpected argument '{other}'")),
+        }
+    }
+    if yes && !fix {
+        eprintln!("--yes can only be used together with --fix.");
+        return ExitCode::from(1);
+    }
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let handlers = DoctorHandlers::new(project);
+    let report = match handlers.diagnose() {
+        Ok(report) => report,
+        Err(error) => return fail(&error.to_string()),
+    };
+    let plan = match handlers.preview_repair() {
+        Ok(plan) => plan,
+        Err(error) => return fail(&error.to_string()),
+    };
+    if let Some(prefix) = report.reserved_task_prefix.as_deref() {
+        eprintln!(
+            "Task prefix \"{prefix}\" collides with a reserved prefix (draft, doc, decision); tasks are misrouted as that entity type."
+        );
+        eprintln!(
+            "There is no automated migration. Rename the affected task files and IDs to a non-reserved prefix, then set task_prefix in the project config file to match."
+        );
+        if fix {
+            eprintln!("Resolve the reserved task prefix before running --fix.");
+            return ExitCode::from(1);
+        }
+    }
+    let archive_directory = archive_directory(&handlers);
+    let has_findings = report.has_findings();
+    let archived_outside = report.archived_outside.len() + report.blocked_archived.len();
+    if !has_findings && report.reserved_task_prefix.is_none() {
+        println!("No duplicate IDs, self-referential dependencies, or dependency cycles found.");
+    }
+    if !has_findings && archived_outside == 0 {
+        return ExitCode::SUCCESS;
+    }
+    print_duplicate_repair_plan(&report, &plan);
+    print_unreadable_task_report(&report);
+    print_content_identity_report(&report);
+    print_draft_identity_report(&report);
+    print_dependency_defects_report(&report);
+    print_archived_task_move_plan(&report, &archive_directory, !plan.changes.is_empty());
+    if !fix {
+        if !plan.changes.is_empty() {
+            if plan.repairable() {
+                println!("\nRun 'backlog doctor --fix' to apply this repair after reviewing the preview.");
+            } else {
+                println!("\nResolve the blocked reasons above, then run 'backlog doctor' again.");
+            }
+        }
+        if has_findings {
+            return ExitCode::from(1);
+        }
+        return ExitCode::SUCCESS;
+    }
+    let repairs_duplicates = !plan.changes.is_empty();
+    let moves_archived_tasks = if repairs_duplicates {
+        archived_outside > 0
+    } else {
+        !report.archived_outside.is_empty()
+    };
+    if !repairs_duplicates && !moves_archived_tasks {
+        eprintln!("The reported findings cannot be repaired automatically; resolve them by hand.");
+        return ExitCode::from(1);
+    }
+    if repairs_duplicates && !plan.repairable() {
+        return ExitCode::from(1);
+    }
+    if !yes {
+        eprintln!(
+            "Interactive confirmation is unavailable. Review the preview, then use --fix --yes."
+        );
+        return ExitCode::from(1);
+    }
+    let outcome = match handlers.apply_repair(&plan) {
+        Ok(outcome) => outcome,
+        Err(error) => return fail(&error.to_string()),
+    };
+    let repair_failed = !outcome.failures.is_empty();
+    for failure in &outcome.failures {
+        eprintln!("Repair of {} failed: {}", failure.path, failure.reason);
+    }
+    if !outcome.repaired.is_empty() {
+        println!(
+            "\nRepaired {}.",
+            pluralize_files(outcome.repaired.len(), "duplicate task")
+        );
+        for change in &outcome.repaired {
+            println!(
+                "  {} -> {} ({} -> {})",
+                change.source_path, change.target_path, change.old_id, change.new_id
+            );
+        }
+        if !plan.references.is_empty() {
+            println!(
+                "Review the {} reported reference {}; they were intentionally not changed.",
+                plan.references.len(),
+                if plan.references.len() == 1 {
+                    "line"
+                } else {
+                    "lines"
+                }
+            );
+        }
+        // The claim is only made over the corpus as it is after the repair:
+        // a candidate that failed leaves its duplicate in place.
+        let remaining = handlers
+            .diagnose()
+            .map(|report| report.duplicate_tasks.len())
+            .unwrap_or(0);
+        if remaining == 0 {
+            println!("Verification passed: no duplicate task IDs remain.");
+        } else {
+            println!(
+                "Verification found {} duplicate task ID {} still to repair; run 'backlog doctor' again.",
+                remaining,
+                if remaining == 1 { "group" } else { "groups" }
+            );
+        }
+    }
+    if !outcome.moved.is_empty() {
+        let destination = outcome
+            .moved
+            .first()
+            .map(|movement| {
+                movement
+                    .target_path
+                    .rsplit_once('/')
+                    .map(|(directory, _)| directory.to_string())
+                    .unwrap_or_default()
+            })
+            .unwrap_or_default();
+        println!(
+            "\nMoved {} into {}.",
+            pluralize_files(outcome.moved.len(), "archived task"),
+            destination
+        );
+    }
+    if !report.duplicate_documents.is_empty()
+        || !report.missing_document_ids.is_empty()
+        || !report.unreadable_documents.is_empty()
+        || !report.duplicate_decisions.is_empty()
+        || !report.missing_decision_ids.is_empty()
+        || !report.unreadable_decisions.is_empty()
+    {
+        println!("Document and decision findings remain diagnostic-only and still require manual review.");
+        return ExitCode::from(1);
+    }
+    if !report.duplicate_drafts.is_empty()
+        || !report.drifted_drafts.is_empty()
+        || !report.unreadable_drafts.is_empty()
+    {
+        println!("Draft identity findings remain diagnostic-only and still require manual review.");
+        return ExitCode::from(1);
+    }
+    if !report.unreadable_tasks.is_empty() {
+        println!("Unreadable task files remain diagnostic-only and still require manual repair.");
+        return ExitCode::from(1);
+    }
+    if repair_failed {
+        return ExitCode::from(1);
+    }
+    ExitCode::SUCCESS
+}
+
+/// Counts files with the noun the upstream contract uses.
+fn pluralize_files(count: usize, noun: &str) -> String {
+    format!(
+        "{count} {noun} {}",
+        if count == 1 { "file" } else { "files" }
+    )
+}
+/// Prints the duplicate identity warning and the repair preview.
+fn print_duplicate_repair_plan(report: &DoctorReport, plan: &RepairPlan) {
+    if report.duplicate_tasks.is_empty() {
+        return;
+    }
+    let files: usize = report
+        .duplicate_tasks
+        .iter()
+        .map(|group| group.paths.len())
+        .sum();
+    println!(
+        "WARNING: {} duplicate task ID {} {} files.",
+        report.duplicate_tasks.len(),
+        if report.duplicate_tasks.len() == 1 {
+            "group affects"
+        } else {
+            "groups affect"
+        },
+        files
+    );
+    println!("Until the duplicates are repaired, 'backlog task list', 'backlog search' and 'backlog board export' exit with an error, and their output may be incomplete.");
+    println!("A command that names an ID listed below is refused as ambiguous; commands that name other task IDs keep working.");
+    for group in &report.duplicate_tasks {
+        println!("  {}:", group.id);
+        for path in &group.paths {
+            println!("    - {path}");
+        }
+    }
+    println!("Run 'backlog doctor' to preview a safe, human-readable repair.");
+    println!("\nRepair preview (no files changed):");
+    for change in &plan.changes {
+        println!("  {}", change.source_path);
+        println!("    {} -> {}", change.old_id, change.new_id);
+        println!("    new path: {}", change.target_path);
+    }
+    if !plan.references.is_empty() {
+        println!("\nReferences requiring human review after repair:");
+        for reference in &plan.references {
+            println!(
+                "  {}:{} [{}]",
+                reference.path,
+                reference.line,
+                reference.ids.join(", ")
+            );
+            if !reference.text.is_empty() {
+                println!("    {}", reference.text);
+            }
+        }
+        println!(
+            "These references are not changed automatically because the original ID is ambiguous."
+        );
+    } else {
+        println!(
+            "\nNo textual references to the duplicate IDs were found in backlog Markdown files."
+        );
+    }
+    if !plan.blocked_reasons.is_empty() {
+        println!("\nRepair is blocked:");
+        for reason in &plan.blocked_reasons {
+            println!("  - {reason}");
+        }
+    }
+}
+
+/// Prints the task files the doctor could not read.
+fn print_unreadable_task_report(report: &DoctorReport) {
+    if report.unreadable_tasks.is_empty() {
+        return;
+    }
+    println!("\nUnreadable task files or directories:");
+    for record in &report.unreadable_tasks {
+        println!("  - {} ({})", record.path, record.reason);
+    }
+    println!("Repair the file contents or its permissions; identity could not be checked for these tasks.");
+}
+
+/// Prints the document and decision identity findings.
+fn print_content_identity_report(report: &DoctorReport) {
+    let sections: [(&str, &[DuplicateIdGroup], &[String], &[UnreadableRecord]); 2] = [
+        (
+            "document",
+            &report.duplicate_documents,
+            &report.missing_document_ids,
+            &report.unreadable_documents,
+        ),
+        (
+            "decision",
+            &report.duplicate_decisions,
+            &report.missing_decision_ids,
+            &report.unreadable_decisions,
+        ),
+    ];
+    for (label, duplicates, missing, unreadable) in sections {
+        if !duplicates.is_empty() {
+            println!("\nDuplicate {label} IDs (diagnostic only):");
+            for group in duplicates {
+                println!("  {}:", group.id);
+                for path in &group.paths {
+                    println!("    - {path}");
+                }
+            }
+            println!("Give each file a unique id; {label} lookups for these IDs stay blocked until then.");
+        }
+        if !missing.is_empty() {
+            println!("\nMalformed {label} files without an id in frontmatter:");
+            for path in missing {
+                println!("  - {path}");
+            }
+            println!("Add an id to each file; these {label}s cannot be addressed until then.");
+        }
+        if !unreadable.is_empty() {
+            println!("\nUnreadable {label} files or directories:");
+            for record in unreadable {
+                println!("  - {}", record.path);
+            }
+            println!("Repair the frontmatter or file permissions; identity could not be checked for these {label}s.");
+        }
+    }
+}
+
+/// Prints the draft identity findings.
+fn print_draft_identity_report(report: &DoctorReport) {
+    if !report.duplicate_drafts.is_empty() {
+        println!("\nDuplicate draft IDs (diagnostic only):");
+        for group in &report.duplicate_drafts {
+            println!("  {}:", group.id);
+            for path in &group.paths {
+                println!("    - {path}");
+            }
+        }
+        println!("Rename one file to a distinct numeric id, then make its frontmatter agree.");
+    }
+    if !report.drifted_drafts.is_empty() {
+        println!("\nDrifted draft files (frontmatter id does not match filename):");
+        for drift in &report.drifted_drafts {
+            println!(
+                "  - {}: frontmatter declares {}, filename declares {}",
+                drift.path, drift.frontmatter_id, drift.filename_id
+            );
+        }
+        println!("Fix the frontmatter id or rename each file so they agree.");
+    }
+    if !report.unreadable_drafts.is_empty() {
+        println!("\nUnreadable draft files or directories:");
+        for record in &report.unreadable_drafts {
+            println!("  - {}", record.path);
+        }
+        println!("Repair the YAML/frontmatter or file permissions; identity could not be checked for these drafts.");
+    }
+}
+
+/// Prints the self-referential and cyclic dependency findings.
+fn print_dependency_defects_report(report: &DoctorReport) {
+    if !report.self_dependencies.is_empty() {
+        println!("\nSelf-referential dependencies (diagnostic only):");
+        for finding in &report.self_dependencies {
+            let spelling = if finding.dependency == finding.task_id {
+                String::new()
+            } else {
+                format!(" (recorded as \"{}\")", finding.dependency)
+            };
+            println!("  - {} depends on itself{spelling}", finding.task_id);
+        }
+        println!("Rewrite the task's dependencies without its own ID: 'backlog task edit <id> --dep <ids>' (or --clear-deps). Restore an archived task first: 'backlog task restore <id>'.");
+    }
+    if !report.dependency_cycles.is_empty() {
+        println!("\nDependency cycles (diagnostic only):");
+        for cycle in &report.dependency_cycles {
+            println!("  - {}", cycle.join(" -> "));
+        }
+        println!("Break each cycle by rewriting one task's dependencies: 'backlog task edit <id> --dep <ids>' (or --clear-deps). Restore an archived task first: 'backlog task restore <id>'.");
+    }
+}
+
+/// Prints the archived task files stored outside the archive folder.
+fn print_archived_task_move_plan(
+    report: &DoctorReport,
+    archive_directory: &str,
+    duplicate_ids_pending: bool,
+) {
+    if !report.archived_outside.is_empty() {
+        println!(
+            "\n{} stored outside {archive_directory}:",
+            pluralize_files(report.archived_outside.len(), "archived task")
+        );
+        for movement in report.archived_outside.iter().take(5) {
+            println!("  {}", movement.source_path);
+        }
+        if report.archived_outside.len() > 5 {
+            println!("  ... and {} more", report.archived_outside.len() - 5);
+        }
+        if duplicate_ids_pending {
+            println!("They are moved into {archive_directory} once the duplicate task IDs above are repaired. File names and task IDs stay the same.");
+        } else {
+            println!("'backlog doctor --fix' moves them into {archive_directory}. File names and task IDs stay the same.");
+        }
+    }
+    if !report.blocked_archived.is_empty() {
+        println!(
+            "\n{} cannot be moved because {archive_directory} already has a file with the same name:",
+            pluralize_files(report.blocked_archived.len(), "archived task")
+        );
+        for path in &report.blocked_archived {
+            println!("  {path}");
+        }
+        if !duplicate_ids_pending {
+            println!("Rename or remove one file of each pair by hand.");
+        }
+    }
+}
+
+/// The project-relative archive folder of the task records.
+fn archive_directory(handlers: &DoctorHandlers) -> String {
+    let project = handlers.project();
+    let path = project.archived_tasks_dir();
+    path.strip_prefix(&project.root)
+        .map(|relative| relative.to_string_lossy().replace('\\', "/"))
+        .unwrap_or_else(|_| path.to_string_lossy().to_string())
+}
+
+/// Runs the cleanup command over the local corpus.
+fn run_cleanup(args: &[String]) -> ExitCode {
+    let mut age_days = 0u32;
+    let mut yes = false;
+    let mut dry_run = false;
+    let mut index = 0usize;
+    while index < args.len() {
+        let arg = &args[index];
+        let (name, inline_value) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
+            _ => (arg.as_str(), None),
+        };
+        match name {
+            "-h" | "--help" => return print_help(CLEANUP_HELP),
+            "--yes" => yes = true,
+            "--dry-run" => dry_run = true,
+            "--age" => {
+                let value = match inline_value {
+                    Some(value) => value,
+                    None => {
+                        index += 1;
+                        match args.get(index) {
+                            Some(value) => value.clone(),
+                            None => return fail("error: option '--age' argument missing"),
+                        }
+                    }
+                };
+                match value.trim().parse::<u32>() {
+                    Ok(days) => age_days = days,
+                    Err(_) => {
+                        return fail(&format!(
+                            "error: '--age' must be a number of days, got '{value}'"
+                        ))
+                    }
+                }
+            }
+            other => return fail(&format!("error: unexpected argument '{other}'")),
+        }
+        index += 1;
+    }
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let handlers = DoctorHandlers::new(project);
+    if !yes {
+        // The upstream command asks which tasks to archive and cannot answer
+        // without a terminal, so it cancels before touching the board. The
+        // port keeps that contract: without an explicit confirmation the
+        // selection is never written.
+        print!("\u{1b}[90m└\u{1b}[39m  \u{1b}[31mCleanup needs an interactive terminal for both its input and its output, because it asks which tasks to archive. Nothing was archived.\u{1b}[39m\n\n");
+        return ExitCode::from(1);
+    }
+    let request = CleanupRequest {
+        age_days,
+        confirmed: true,
+        dry_run,
+    };
+    let outcome = match handlers.cleanup(request) {
+        Ok(outcome) => outcome,
+        Err(error) => return fail(&error.to_string()),
+    };
+    println!("Found {} tasks to archive.", outcome.candidates.len());
+    for candidate in &outcome.candidates {
+        println!("  - {candidate}");
+    }
+    if dry_run {
+        println!("Nothing was archived.");
+        return ExitCode::SUCCESS;
+    }
+    println!("Archiving tasks...");
+    for (id, reason) in &outcome.skipped {
+        println!("  {id} was not archived: {reason}");
+    }
+    for (id, reason) in &outcome.failed {
+        eprintln!("  {id} could not be archived: {reason}");
+    }
+    println!("Archived {} tasks.", outcome.archived.len());
+    ExitCode::SUCCESS
 }

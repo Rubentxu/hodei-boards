@@ -1,0 +1,517 @@
+{
+  "schema": "hodei-boards/hdb14-receipt@1",
+  "program": "PAR-19/HDB-14",
+  "generated_at": "2026-12-17T11:03:02Z",
+  "workspace": {
+    "head": "1a48ce471cbdef1e03922894b6eddac9bb27fa19",
+    "dirty": false
+  },
+  "lock": {
+    "path": "compat/oracle.lock",
+    "sha256": "9b51ce3b5d46abf4e8d5a6aff4a1883104181a84cb24504fbf625c12bf3ed363",
+    "snapshot": {
+      "commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+      "package_version": "1.57.4"
+    },
+    "host": {
+      "os": "Linux 7.3.6-ogc4.1.fc45.x86_64 x86_64 (Bazzite 45)",
+      "bun": "1.3.13",
+      "node": "v25.9.0"
+    }
+  },
+  "oracle": {
+    "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
+    "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
+  },
+  "candidate": {
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-14/release/hodei-boards",
+    "sha256": "927552c8ed1341b44880de86b5b2a3c67da2798be041f8641a4620dc371a93ab",
+    "version": "hodei-boards 0.1.0 (revision 1a48ce471cbd, profile release)",
+    "runtime": "candidate built executable"
+  },
+  "summary": {
+    "scenarios_total": 5,
+    "scenarios_pass": 5,
+    "scenarios_non_pass": [],
+    "cases_total": 12,
+    "cases_pass": 12,
+    "cases_non_pass": [],
+    "all_pass": true
+  },
+  "acceptance": {
+    "AC1": {
+      "description": "El doctor en modo readonly informa los mismos problemas del corpus fijado sin modificar archivos, y no trata el estado terminal como prueba de integridad",
+      "scenarios": [
+        "hdb14-doctor-readonly",
+        "hdb14-doctor-clean",
+        "hdb14-doctor-prefix",
+        "hdb14-doctor-fix"
+      ],
+      "cases": [
+        "doctor_readonly_does_not_mutate",
+        "unreadable_task_file_is_not_integrity_evidence"
+      ]
+    },
+    "AC2": {
+      "description": "Las reparaciones y confirmaciones producen los mismos cambios y errores que el original y preservan los registros no afectados",
+      "scenarios": [
+        "hdb14-doctor-fix"
+      ],
+      "cases": [
+        "unaffected_records_are_preserved",
+        "duplicate_records_get_their_own_identity"
+      ]
+    },
+    "AC3": {
+      "description": "ID duplicado, prefix migration y carpetas archivadas legacy quedan navegables y legibles por ambos productos despues del arreglo",
+      "scenarios": [
+        "hdb14-doctor-prefix",
+        "hdb14-doctor-fix"
+      ],
+      "cases": [
+        "migrated_prefix_stays_readable",
+        "legacy_folder_is_moved_into_the_archive"
+      ]
+    },
+    "AC4": {
+      "description": "cleanup aplica seleccion, edad y politica, y la cancelacion del contrato no archiva nada por rutina",
+      "scenarios": [
+        "hdb14-cleanup-cancel"
+      ],
+      "cases": [
+        "cleanup_applies_selection_age_and_policy",
+        "cleanup_without_confirmation_archives_nothing"
+      ]
+    },
+    "AC5": {
+      "description": "Una colision, contencion o fallo deja evidencia del candidato y de los efectos parciales, sin silenciar perdida ni reescribir todos los ficheros",
+      "scenarios": [
+        "hdb14-doctor-fix"
+      ],
+      "cases": [
+        "collision_leaves_evidence_and_preserves_the_candidate",
+        "invalid_utf8_is_detected_and_never_written"
+      ]
+    },
+    "AC6": {
+      "description": "Los handlers publicos reutilizan el mismo caso de uso, de modo que PAR-21 puede completar la interfaz de reparacion",
+      "scenarios": [],
+      "cases": [
+        "public_handlers_share_the_cli_use_case"
+      ]
+    }
+  },
+  "outcome": "PASS",
+  "limitations": [
+    "El doctor del upstream no detecta ficheros de tarea con UTF-8 invalido: los lee con sustitucion lossy y sigue contando la tarea como sana. El port los detecta, no los escribe y los reporta; esa divergencia es deliberada y no se presenta como paridad diferencial.",
+    "El comando 'cleanup' del upstream es interactivo: pregunta la edad y pide confirmacion por terminal. El port expone la misma seleccion por banderas (--age, --yes, --dry-run) y conserva el contrato de cancelacion: sin confirmacion explicita no se archiva nada.",
+    "La comparacion diferencial del cleanup solo puede observar la cancelacion sin terminal; la seleccion por edad y politica se cubre con los casos auditados del candidato, no con el oraculo.",
+    "El doctor del upstream no repara borradores con prefijo heredado ni otros identificadores de documento: sus hallazgos son solo diagnostico. El port mantiene ese limite y no escribe ningun borrador por rutina.",
+    "La reparacion de duplicados del upstream es transaccional: ante un fallo revierte los ficheros ya movidos. El port aplica cada candidato de forma atomica e independiente y reporta los candidatos fallidos y los efectos parciales, sin revertir los ya confirmados.",
+    "Las referencias textuales a un ID duplicado se listan para revision humana y no se reescriben, igual que en el upstream."
+  ],
+  "scenarios": [
+    {
+      "id": "hdb14-cleanup-cancel",
+      "path": "compat/scenarios/hdb14-cleanup-cancel.json",
+      "fixture": "compat/fixtures/hdb14-doctor-clean",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "git_status"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "cleanup-cancel"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "927552c8ed1341b44880de86b5b2a3c67da2798be041f8641a4620dc371a93ab"
+    },
+    {
+      "id": "hdb14-doctor-clean",
+      "path": "compat/scenarios/hdb14-doctor-clean.json",
+      "fixture": "compat/fixtures/hdb14-doctor-clean",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "git_status"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "doctor-clean"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "927552c8ed1341b44880de86b5b2a3c67da2798be041f8641a4620dc371a93ab"
+    },
+    {
+      "id": "hdb14-doctor-fix",
+      "path": "compat/scenarios/hdb14-doctor-fix.json",
+      "fixture": "compat/fixtures/hdb14-doctor",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "git_status"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "doctor-preview",
+        "doctor-fix",
+        "doctor-after-fix"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "927552c8ed1341b44880de86b5b2a3c67da2798be041f8641a4620dc371a93ab"
+    },
+    {
+      "id": "hdb14-doctor-prefix",
+      "path": "compat/scenarios/hdb14-doctor-prefix.json",
+      "fixture": "compat/fixtures/hdb14-doctor-prefix",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "git_status"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "doctor-prefix"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "927552c8ed1341b44880de86b5b2a3c67da2798be041f8641a4620dc371a93ab"
+    },
+    {
+      "id": "hdb14-doctor-readonly",
+      "path": "compat/scenarios/hdb14-doctor-readonly.json",
+      "fixture": "compat/fixtures/hdb14-doctor",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "git_status"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "doctor-readonly",
+        "doctor-readonly-again"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "927552c8ed1341b44880de86b5b2a3c67da2798be041f8641a4620dc371a93ab"
+    }
+  ],
+  "cases": [
+    {
+      "id": "doctor_readonly_does_not_mutate",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "readonly-doctor-does-not-change-any-file",
+          "ok": true
+        },
+        {
+          "id": "readonly-doctor-reports-the-same-problems-twice",
+          "ok": true
+        },
+        {
+          "id": "readonly-doctor-reports-duplicates-and-the-legacy-folder",
+          "ok": true
+        },
+        {
+          "id": "readonly-doctor-exits-non-zero-on-findings",
+          "ok": true
+        }
+      ],
+      "observations": {
+        "first_exit_code": 1,
+        "first_stdout": "WARNING: 1 duplicate task ID group affects 2 files.\nUntil the duplicates are repaired, 'backlog task list', 'backlog search' and 'backlog board export' exit with an error, and their output may be incomplete.\nA command that names an ID listed below is refused as ambiguous; commands that name other task IDs keep working.\n  TASK-1:\n    - backlog/tasks/task-1 - First.md\n    - backlog/tasks/task-1 - Second.md\nRun 'backlog doctor' to preview a safe, human-readable repair.\n\nRepair preview (no files changed):\n  backlog/tasks/task-1 - Second.md\n    TASK-1 -> TASK-3\n    new path: backlog/tasks/task-3 - Second.md\n\nNo textual references to the duplicate IDs were found in backlog Markdown files.\n\n1 archived task file stored outside backlog/archive/tasks:\n  backlog/completed/task-2 - Archived.md\nThey are moved into backlog/archive/tasks once the duplicate task IDs above are repaired. File names and task IDs stay the same.\n\nRun 'backlog doctor --fix' to apply this repair after reviewing the preview.\n"
+      }
+    },
+    {
+      "id": "unaffected_records_are_preserved",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "records-not-named-by-the-preview-keep-their-bytes",
+          "ok": true
+        },
+        {
+          "id": "only-the-duplicate-file-is-renamed",
+          "ok": true
+        },
+        {
+          "id": "the-repair-reports-the-candidate-and-its-identity",
+          "ok": true
+        }
+      ],
+      "observations": {
+        "repair_stdout": "WARNING: 1 duplicate task ID group affects 2 files.\nUntil the duplicates are repaired, 'backlog task list', 'backlog search' and 'backlog board export' exit with an error, and their output may be incomplete.\nA command that names an ID listed below is refused as ambiguous; commands that name other task IDs keep working.\n  TASK-1:\n    - backlog/tasks/task-1 - First.md\n    - backlog/tasks/task-1 - Second.md\nRun 'backlog doctor' to preview a safe, human-readable repair.\n\nRepair preview (no files changed):\n  backlog/tasks/task-1 - Second.md\n    TASK-1 -> TASK-10\n    new path: backlog/tasks/task-10 - Second.md\n\nNo textual references to the duplicate IDs were found in backlog Markdown files.\n\nRepaired 1 duplicate task file.\n  backlog/tasks/task-1 - Second.md -> backlog/tasks/task-10 - Second.md (TASK-1 -> TASK-10)\nVerification passed: no duplicate task IDs remain.\n",
+        "renamed_files": [
+          "task-10 - Second.md"
+        ]
+      }
+    },
+    {
+      "id": "duplicate_records_get_their_own_identity",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "the-repaired-corpus-is-readable-by-both-identities",
+          "ok": true
+        },
+        {
+          "id": "the-new-identity-resolves-to-the-renamed-record",
+          "ok": true
+        },
+        {
+          "id": "the-repair-verifies-that-no-duplicate-remains",
+          "ok": true
+        }
+      ],
+      "observations": {
+        "listing_stdout": "To Do:\n  TASK-1 - First\n  TASK-2 - Second\n\n",
+        "view_stdout": "File: /tmp/hodei-hdb14-identity-s0eakfme/work/backlog/tasks/task-2 - Second.md\n\nTask TASK-2 - Second\n==================================================\n\nStatus: ○ To Do\nCreated: 2026-01-01 00:00 (UTC)\n\nDescription:\n--------------------------------------------------\nSecond body.\n\nAcceptance Criteria:\n--------------------------------------------------\nNo acceptance criteria defined\n\nDefinition of Done:\n--------------------------------------------------\nNo Definition of Done items defined\n\n"
+      }
+    },
+    {
+      "id": "migrated_prefix_stays_readable",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "a-migrated-prefix-is-not-a-duplicate",
+          "ok": true
+        },
+        {
+          "id": "a-migrated-prefix-stays-navigable",
+          "ok": true
+        }
+      ],
+      "observations": {
+        "listing_stdout": "To Do:\n  JIRA-1 - Migrated\n\n"
+      }
+    },
+    {
+      "id": "legacy_folder_is_moved_into_the_archive",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "the-legacy-folder-is-emptied-by-the-move",
+          "ok": true
+        },
+        {
+          "id": "the-moved-record-keeps-its-name-and-its-bytes",
+          "ok": true
+        },
+        {
+          "id": "the-move-is-reported",
+          "ok": true
+        }
+      ],
+      "observations": {
+        "repair_stdout": "No duplicate IDs, self-referential dependencies, or dependency cycles found.\n\n1 archived task file stored outside backlog/archive/tasks:\n  backlog/completed/task-2 - Archived.md\n'backlog doctor --fix' moves them into backlog/archive/tasks. File names and task IDs stay the same.\n\nMoved 1 archived task file into backlog/archive/tasks.\n"
+      }
+    },
+    {
+      "id": "cleanup_applies_selection_age_and_policy",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "the-selection-holds-only-the-old-terminal-records",
+          "ok": true
+        },
+        {
+          "id": "the-dry-run-archives-nothing",
+          "ok": true
+        },
+        {
+          "id": "the-confirmed-cleanup-archives-only-the-selection",
+          "ok": true
+        }
+      ],
+      "observations": {
+        "preview_stdout": "Found 1 tasks to archive.\n  - TASK-1\nNothing was archived.\n",
+        "cleanup_stdout": "Found 1 tasks to archive.\n  - TASK-1\nArchiving tasks...\nArchived 1 tasks.\n"
+      }
+    },
+    {
+      "id": "cleanup_without_confirmation_archives_nothing",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "an-unconfirmed-cleanup-archives-nothing",
+          "ok": true
+        },
+        {
+          "id": "an-unconfirmed-cleanup-exits-non-zero",
+          "ok": true
+        },
+        {
+          "id": "an-unconfirmed-cleanup-says-that-nothing-was-archived",
+          "ok": true
+        }
+      ],
+      "observations": {
+        "cleanup_stdout": "\u001b[90m└\u001b[39m  \u001b[31mCleanup needs an interactive terminal for both its input and its output, because it asks which tasks to archive. Nothing was archived.\u001b[39m\n\n"
+      }
+    },
+    {
+      "id": "collision_leaves_evidence_and_preserves_the_candidate",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "the-collision-is-reported-with-the-candidate",
+          "ok": true
+        },
+        {
+          "id": "the-taken-file-keeps-its-bytes",
+          "ok": true
+        },
+        {
+          "id": "a-blocked-plan-writes-nothing",
+          "ok": true
+        }
+      ],
+      "observations": {
+        "doctor_stdout": "WARNING: 1 duplicate task ID group affects 2 files.\nUntil the duplicates are repaired, 'backlog task list', 'backlog search' and 'backlog board export' exit with an error, and their output may be incomplete.\nA command that names an ID listed below is refused as ambiguous; commands that name other task IDs keep working.\n  TASK-1:\n    - backlog/tasks/task-1 - First.md\n    - backlog/tasks/task-1 - Second.md\nRun 'backlog doctor' to preview a safe, human-readable repair.\n\nRepair preview (no files changed):\n\nNo textual references to the duplicate IDs were found in backlog Markdown files.\n\nRepair is blocked:\n  - backlog/tasks/task-2 - Second.md: target file already exists.\n",
+        "repair_exit_code": 1
+      }
+    },
+    {
+      "id": "containment_leaves_partial_effects_and_evidence",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "the-blocked-candidate-is-named",
+          "ok": true
+        },
+        {
+          "id": "the-other-candidate-is-still-repaired",
+          "ok": true
+        },
+        {
+          "id": "the-blocked-candidate-keeps-its-bytes",
+          "ok": true
+        }
+      ],
+      "observations": {
+        "repair_stdout": "WARNING: 2 duplicate task ID groups affect 4 files.\nUntil the duplicates are repaired, 'backlog task list', 'backlog search' and 'backlog board export' exit with an error, and their output may be incomplete.\nA command that names an ID listed below is refused as ambiguous; commands that name other task IDs keep working.\n  TASK-1:\n    - backlog/tasks/task-1 - First.md\n    - backlog/tasks/task-1 - Second.md\n  TASK-3:\n    - backlog/tasks/task-3 - Fourth.md\n    - backlog/tasks/task-3 - Third.md\nRun 'backlog doctor' to preview a safe, human-readable repair.\n\nRepair preview (no files changed):\n  backlog/tasks/task-1 - Second.md\n    TASK-1 -> TASK-4\n    new path: backlog/tasks/task-4 - Second.md\n  backlog/tasks/task-3 - Third.md\n    TASK-3 -> TASK-5\n    new path: backlog/tasks/task-5 - Third.md\n\nNo textual references to the duplicate IDs were found in backlog Markdown files.\n\nRepaired 1 duplicate task file.\n  backlog/tasks/task-3 - Third.md -> backlog/tasks/task-5 - Third.md (TASK-3 -> TASK-5)\nVerification found 1 duplicate task ID group still to repair; run 'backlog doctor' again.\n",
+        "repair_stderr": "Repair of backlog/tasks/task-1 - Second.md failed: Edit failed: TASK-1 is being modified by another process; retry if appropriate.\n",
+        "renamed_files": [
+          "task-5 - Third.md"
+        ]
+      }
+    },
+    {
+      "id": "invalid_utf8_is_detected_and_never_written",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "the-unreadable-record-is-reported-explicitly",
+          "ok": true
+        },
+        {
+          "id": "the-unreadable-record-is-never-written",
+          "ok": true
+        },
+        {
+          "id": "the-corpus-fails-closed-instead-of-reading-the-record",
+          "ok": true
+        },
+        {
+          "id": "the-doctor-refuses-to-repair-what-it-cannot-read",
+          "ok": true
+        }
+      ],
+      "observations": {
+        "doctor_stdout": "\nUnreadable task files or directories:\n  - backlog/tasks/task-2 - Broken.md (the file is not valid UTF-8)\nRepair the file contents or its permissions; identity could not be checked for these tasks.\n",
+        "listing_exit_code": 1
+      }
+    },
+    {
+      "id": "unreadable_task_file_is_not_integrity_evidence",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "a-terminal-status-is-not-proof-of-integrity",
+          "ok": true
+        },
+        {
+          "id": "the-corpus-with-an-unreadable-record-exits-non-zero",
+          "ok": true
+        }
+      ],
+      "observations": {
+        "doctor_stdout": "\nUnreadable task files or directories:\n  - backlog/tasks/task-2 - Broken.md (the file is not valid UTF-8)\nRepair the file contents or its permissions; identity could not be checked for these tasks.\n"
+      }
+    },
+    {
+      "id": "public_handlers_share_the_cli_use_case",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "the-public-handlers-expose-diagnose",
+          "ok": true
+        },
+        {
+          "id": "the-public-handlers-expose-preview_repair",
+          "ok": true
+        },
+        {
+          "id": "the-public-handlers-expose-apply_repair",
+          "ok": true
+        },
+        {
+          "id": "the-public-handlers-expose-cleanup",
+          "ok": true
+        },
+        {
+          "id": "the-cli-uses-the-public-handlers",
+          "ok": true
+        },
+        {
+          "id": "the-repair-writes-through-the-product-protocol",
+          "ok": true
+        }
+      ],
+      "observations": {
+        "module": "crates/hodei-boards-backlog/src/doctor.rs"
+      }
+    }
+  ]
+}
