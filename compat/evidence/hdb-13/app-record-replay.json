@@ -1,0 +1,413 @@
+{
+  "schema": "hodei-boards/hdb13-app@1",
+  "generated_at": "2026-12-17T12:02:42Z",
+  "workspace": {
+    "head": "b4490428aa15d556206ba754acb94a9ac16e9d37",
+    "dirty": false
+  },
+  "tool": {
+    "name": "rust-anything",
+    "pinned_commit": "c77173a8d7ab8f6f4a7d6ea6ce8ea1abfae3ede9",
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+    "sha256": "3d62137065957db20f13c664786060d1c3332f29dc0fa43d91cd68c24330d237",
+    "version": "rust-anything 5.2.0",
+    "checkout": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/rust-anything"
+  },
+  "candidate": {
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-13-fix/release/hodei-boards",
+    "sha256": "53c4f1d87a1584860e002c3518224bd94d224e27a627061fef5c5909f67a4d88",
+    "version": "hodei-boards 0.1.0 (revision b4490428aa15, profile release)"
+  },
+  "lab": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb13",
+  "corpus": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb13/rust/app-cases",
+  "instrument_scope": {
+    "proves": [
+      "La salida de la CLI finita de PAR-08 (el documento de 'task list --json' y el error de 'task view' de una tarea que solo existe en otra rama) coincide con la del original grabado.",
+      "Los efectos Git observados por caso (HEAD, refs, index, working tree, hooks y worktrees) son los mismos en el original y en el candidato."
+    ],
+    "does_not_prove": [
+      "La secuencia del stream de '--watch': el instrumento graba una CLI que termina, y el stream no termina por si solo.",
+      "Los codigos de salida 130 y 143 de SIGINT y SIGTERM, ni el cierre por pipe cerrado: eso lo acredita el driver persistente del caso auditado.",
+      "La reconstruccion del indice de ramas ni la reconciliacion: son superficies internas del port."
+    ]
+  },
+  "inputs": {
+    "path": "compat/pilot/par08-app-inputs.jsonl",
+    "sha256": "a918435e2f2b098b06013a726174028ce70037feb1343d4070630bbf7ab46718",
+    "count": 2,
+    "cases": [
+      "par08-cross-branch-view",
+      "par08-watch-document"
+    ]
+  },
+  "record": {
+    "command": [
+      "rust-anything",
+      "app",
+      "record",
+      "<lab>",
+      "--inputs",
+      "compat/pilot/par08-app-inputs.jsonl",
+      "--fresh",
+      "backlog",
+      "--db-reset",
+      "seed.sh",
+      "--name",
+      "backlog",
+      "--no-traps",
+      "--normalize",
+      "timestamps",
+      "--normalize",
+      "sandbox=rust-anything-app-run-[0-9]+-[0-9]+",
+      "--json",
+      "--",
+      "bun",
+      "src/cli.ts"
+    ],
+    "receipt": "compat/pilot/par08-record.json",
+    "versioned_cases": [
+      "par08-cross-branch-view",
+      "par08-watch-document"
+    ],
+    "reported": {
+      "cases": 82,
+      "examples": 80,
+      "inputs": 2,
+      "traps": 0,
+      "noisy": [],
+      "unstable": [],
+      "timed_out": [],
+      "recorded": 82
+    },
+    "corpus_cases": 82,
+    "corpus_examples": 80,
+    "versioned_files": 8,
+    "ephemeral_repository": "seed.sh initializes a Git repository per case in a temporary directory with a separate Git directory outside the compared working tree, and leaves a task in another branch; the regular-file capture never depends on Git objects, refs or index."
+  },
+  "checks": {
+    "corpus_contains_input_cases": true,
+    "versioned_copies_match_lab": true,
+    "original_vs_original_all_passed": true,
+    "candidate_vs_oracle_all_passed": true,
+    "git_effects_match_all_cases": true
+  },
+  "original_vs_original": {
+    "cases": [
+      {
+        "name": "par08-cross-branch-view",
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb13",
+          "--case",
+          "par08-cross-branch-view",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "skipped": 0,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par08-watch-document",
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb13",
+          "--case",
+          "par08-watch-document",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "skipped": 0,
+        "failures": [],
+        "stderr": ""
+      }
+    ],
+    "passed": 2,
+    "total": 2,
+    "note": "El replay contra el original solo caracteriza al original grabado: no acredita avance Rust."
+  },
+  "candidate_vs_oracle": {
+    "cases": [
+      {
+        "name": "par08-cross-branch-view",
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb13",
+          "--case",
+          "par08-cross-branch-view",
+          "--json",
+          "--build",
+          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-13-fix/release/hodei-boards"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "skipped": 0,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par08-watch-document",
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb13",
+          "--case",
+          "par08-watch-document",
+          "--json",
+          "--build",
+          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-13-fix/release/hodei-boards"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "skipped": 0,
+        "failures": [],
+        "stderr": ""
+      }
+    ],
+    "passed": 2,
+    "total": 2
+  },
+  "git_effects": {
+    "channel": "HEAD, refs, index, working tree, hooks y worktrees observados por caso en el repositorio Git efimero del caso",
+    "cases": [
+      {
+        "name": "par08-cross-branch-view",
+        "classification": "PASS",
+        "reason": "the candidate replayed the case as the original and observed the same Git effects",
+        "original": {
+          "exit_code": 1,
+          "stdout": "",
+          "stderr": "Task 2 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\n",
+          "git": {
+            "repository": true,
+            "head": "main",
+            "refs": {
+              "refs/heads/feature": [
+                {
+                  "subject": "chore: baseline",
+                  "changes": [
+                    "A\tbacklog/config.yml",
+                    "A\tbacklog/tasks/task-1 - Seed Task.md"
+                  ]
+                },
+                {
+                  "subject": "chore: feature",
+                  "changes": [
+                    "A\tbacklog/tasks/task-2 - Feature.md"
+                  ]
+                }
+              ],
+              "refs/heads/main": [
+                {
+                  "subject": "chore: baseline",
+                  "changes": [
+                    "A\tbacklog/config.yml",
+                    "A\tbacklog/tasks/task-1 - Seed Task.md"
+                  ]
+                }
+              ]
+            },
+            "index": [
+              "100644 0 backlog/config.yml 498c76025ce06dc71daedf9d05a292b879caf538d7e7b9fc88dbab6874aea465",
+              "100644 0 backlog/tasks/task-1 - Seed Task.md 52b4c023b941cb889ac146387c649ecbeea0bc794c1fdb1294a86137594f260e"
+            ],
+            "working_tree": [],
+            "worktrees": [
+              "worktree <WORKDIR>/gitdir",
+              "branch refs/heads/main",
+              ""
+            ],
+            "hooks": [
+              "pre-commit 0755 72fb0409a085b1b50e63dd72b86e82dc6ff05b780b7068fce36efa866c763200"
+            ]
+          }
+        },
+        "candidate": {
+          "exit_code": 1,
+          "stdout": "",
+          "stderr": "Task 2 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\n",
+          "git": {
+            "repository": true,
+            "head": "main",
+            "refs": {
+              "refs/heads/feature": [
+                {
+                  "subject": "chore: baseline",
+                  "changes": [
+                    "A\tbacklog/config.yml",
+                    "A\tbacklog/tasks/task-1 - Seed Task.md"
+                  ]
+                },
+                {
+                  "subject": "chore: feature",
+                  "changes": [
+                    "A\tbacklog/tasks/task-2 - Feature.md"
+                  ]
+                }
+              ],
+              "refs/heads/main": [
+                {
+                  "subject": "chore: baseline",
+                  "changes": [
+                    "A\tbacklog/config.yml",
+                    "A\tbacklog/tasks/task-1 - Seed Task.md"
+                  ]
+                }
+              ]
+            },
+            "index": [
+              "100644 0 backlog/config.yml 498c76025ce06dc71daedf9d05a292b879caf538d7e7b9fc88dbab6874aea465",
+              "100644 0 backlog/tasks/task-1 - Seed Task.md 52b4c023b941cb889ac146387c649ecbeea0bc794c1fdb1294a86137594f260e"
+            ],
+            "working_tree": [],
+            "worktrees": [
+              "worktree <WORKDIR>/gitdir",
+              "branch refs/heads/main",
+              ""
+            ],
+            "hooks": [
+              "pre-commit 0755 72fb0409a085b1b50e63dd72b86e82dc6ff05b780b7068fce36efa866c763200"
+            ]
+          }
+        },
+        "git_effects_match": true
+      },
+      {
+        "name": "par08-watch-document",
+        "classification": "PASS",
+        "reason": "the candidate replayed the case as the original and observed the same Git effects",
+        "original": {
+          "exit_code": 0,
+          "stdout": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"task-list\",\n  \"tasks\": [\n    {\n      \"id\": \"TASK-1\",\n      \"title\": \"Seed Task\",\n      \"status\": \"To Do\",\n      \"archived\": false,\n      \"type\": null,\n      \"priority\": null,\n      \"project\": null,\n      \"assignees\": [],\n      \"reporter\": null,\n      \"labels\": [],\n      \"milestone\": null,\n      \"parentTaskId\": null,\n      \"acceptanceCriteriaCompleted\": 0,\n      \"acceptanceCriteriaCount\": 0,\n      \"dependencies\": [],\n      \"references\": [],\n      \"modifiedFiles\": [],\n      \"ordinal\": null,\n      \"createdAt\": \"<TIMESTAMP>\",\n      \"updatedAt\": null,\n      \"dueDate\": null,\n      \"isReady\": true,\n      \"needsFeedback\": false\n    }\n  ]\n}\n",
+          "stderr": "",
+          "git": {
+            "repository": true,
+            "head": "main",
+            "refs": {
+              "refs/heads/feature": [
+                {
+                  "subject": "chore: baseline",
+                  "changes": [
+                    "A\tbacklog/config.yml",
+                    "A\tbacklog/tasks/task-1 - Seed Task.md"
+                  ]
+                },
+                {
+                  "subject": "chore: feature",
+                  "changes": [
+                    "A\tbacklog/tasks/task-2 - Feature.md"
+                  ]
+                }
+              ],
+              "refs/heads/main": [
+                {
+                  "subject": "chore: baseline",
+                  "changes": [
+                    "A\tbacklog/config.yml",
+                    "A\tbacklog/tasks/task-1 - Seed Task.md"
+                  ]
+                }
+              ]
+            },
+            "index": [
+              "100644 0 backlog/config.yml 498c76025ce06dc71daedf9d05a292b879caf538d7e7b9fc88dbab6874aea465",
+              "100644 0 backlog/tasks/task-1 - Seed Task.md 52b4c023b941cb889ac146387c649ecbeea0bc794c1fdb1294a86137594f260e"
+            ],
+            "working_tree": [],
+            "worktrees": [
+              "worktree <WORKDIR>/gitdir",
+              "branch refs/heads/main",
+              ""
+            ],
+            "hooks": [
+              "pre-commit 0755 72fb0409a085b1b50e63dd72b86e82dc6ff05b780b7068fce36efa866c763200"
+            ]
+          }
+        },
+        "candidate": {
+          "exit_code": 0,
+          "stdout": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"task-list\",\n  \"tasks\": [\n    {\n      \"id\": \"TASK-1\",\n      \"title\": \"Seed Task\",\n      \"status\": \"To Do\",\n      \"archived\": false,\n      \"type\": null,\n      \"priority\": null,\n      \"project\": null,\n      \"assignees\": [],\n      \"reporter\": null,\n      \"labels\": [],\n      \"milestone\": null,\n      \"parentTaskId\": null,\n      \"acceptanceCriteriaCompleted\": 0,\n      \"acceptanceCriteriaCount\": 0,\n      \"dependencies\": [],\n      \"references\": [],\n      \"modifiedFiles\": [],\n      \"ordinal\": null,\n      \"createdAt\": \"<TIMESTAMP>\",\n      \"updatedAt\": null,\n      \"dueDate\": null,\n      \"isReady\": true,\n      \"needsFeedback\": false\n    }\n  ]\n}\n",
+          "stderr": "",
+          "git": {
+            "repository": true,
+            "head": "main",
+            "refs": {
+              "refs/heads/feature": [
+                {
+                  "subject": "chore: baseline",
+                  "changes": [
+                    "A\tbacklog/config.yml",
+                    "A\tbacklog/tasks/task-1 - Seed Task.md"
+                  ]
+                },
+                {
+                  "subject": "chore: feature",
+                  "changes": [
+                    "A\tbacklog/tasks/task-2 - Feature.md"
+                  ]
+                }
+              ],
+              "refs/heads/main": [
+                {
+                  "subject": "chore: baseline",
+                  "changes": [
+                    "A\tbacklog/config.yml",
+                    "A\tbacklog/tasks/task-1 - Seed Task.md"
+                  ]
+                }
+              ]
+            },
+            "index": [
+              "100644 0 backlog/config.yml 498c76025ce06dc71daedf9d05a292b879caf538d7e7b9fc88dbab6874aea465",
+              "100644 0 backlog/tasks/task-1 - Seed Task.md 52b4c023b941cb889ac146387c649ecbeea0bc794c1fdb1294a86137594f260e"
+            ],
+            "working_tree": [],
+            "worktrees": [
+              "worktree <WORKDIR>/gitdir",
+              "branch refs/heads/main",
+              ""
+            ],
+            "hooks": [
+              "pre-commit 0755 72fb0409a085b1b50e63dd72b86e82dc6ff05b780b7068fce36efa866c763200"
+            ]
+          }
+        },
+        "git_effects_match": true
+      }
+    ],
+    "classifications": {
+      "PASS": 2
+    }
+  },
+  "classification": {
+    "cases": {
+      "par08-cross-branch-view": "PASS",
+      "par08-watch-document": "PASS"
+    },
+    "reasons": {
+      "par08-cross-branch-view": "the candidate replayed the case as the original and observed the same Git effects",
+      "par08-watch-document": "the candidate replayed the case as the original and observed the same Git effects"
+    }
+  },
+  "outcome": "PASS",
+  "reason": null,
+  "limitations": [
+    "El replay original-contra-original caracteriza el original grabado y no acredita avance Rust: solo el replay contra el candidato Rust exacto aporta esa evidencia.",
+    "La captura de archivos regulares de rust-anything no se presenta como prueba de HEAD, refs, index, working tree, hooks ni worktrees: esos efectos se observan por el canal git_effects, caso a caso.",
+    "El canal git_effects se observa en una tercera ejecucion del caso, con el mismo seed.sh y el mismo entorno que la grabacion, y no en la sesion efimera del propio replay.",
+    "El instrumento graba una CLI finita: el stream de '--watch', los codigos 130 y 143 y el cierre por pipe quedan fuera de su alcance y los acredita el driver persistente del caso auditado."
+  ]
+}
