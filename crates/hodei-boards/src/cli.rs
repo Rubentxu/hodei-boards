@@ -22,9 +22,10 @@ use hodei_boards_backlog::decisions::{
 use hodei_boards_backlog::documents::{
     document_selector, DocumentCreateInput, DocumentStore, DocumentUpdateInput,
 };
+use hodei_boards_backlog::git_write::{self, CommitFailure};
 use hodei_boards_backlog::lifecycle::{
-    archive_draft, archive_task, delete_task, demote_task, edit_draft, list_drafts, promote_draft,
-    resolve_draft_path, restore_task, view_draft, LifecycleError,
+    archive_draft, archive_task, delete_task, demote_task, edit_draft, find_task, list_drafts,
+    promote_draft, resolve_draft_path, restore_task, view_draft, LifecycleError,
 };
 use hodei_boards_backlog::milestone_filter::{MilestoneFilterMatcher, MilestoneFilterResolver};
 use hodei_boards_backlog::milestones::{
@@ -34,7 +35,8 @@ use hodei_boards_backlog::milestones::{
 };
 use hodei_boards_backlog::mutate::{
     create_task, edit_task, resolve_task_strict, AnswerQuestionInput, CreateTaskInput,
-    EditTaskInput, MutationError, QuestionInput, TaskResolution, LOCAL_TASK_LOOKUP_HINT,
+    EditTaskInput, MutatedTask, MutationError, QuestionInput, TaskResolution,
+    LOCAL_TASK_LOOKUP_HINT,
 };
 use hodei_boards_backlog::project::{
     has_git_repository, initialize_project, normalize_project_backlog_directory,
@@ -45,6 +47,9 @@ use hodei_boards_backlog::questions::needs_feedback;
 use hodei_boards_backlog::render::{
     render_draft_list_json, render_task_list_json, render_task_list_plain, render_task_view_json,
     render_task_view_plain, sort_for_list,
+};
+use hodei_boards_backlog::status_callback::{
+    execute_status_callback, CallbackProfile, StatusCallbackOptions,
 };
 use hodei_boards_backlog::task::{
     canonical_task_id, load_all_tasks, resolve_task_for_view, sort_tasks, task_readiness, Task,
@@ -98,6 +103,219 @@ fn fail(message: &str) -> ExitCode {
 fn fail_exit2(message: &str) -> ExitCode {
     eprintln!("{message}");
     ExitCode::from(2)
+}
+
+fn report_commit_failure(change: Option<&str>, error: impl std::fmt::Display) -> ExitCode {
+    match change {
+        Some(change) => eprintln!("{}", CommitFailure::new(change, error)),
+        None => eprintln!("{error}"),
+    }
+    ExitCode::from(1)
+}
+
+/// Commits the paths of one applied mutation when auto-commit is enabled.
+///
+/// The caller prints its success output only after this returns Ok, so a
+/// failed commit never reports the command as successful.
+fn auto_commit_paths(
+    project: &ProjectContext,
+    change: Option<&str>,
+    message: &str,
+    paths: &[PathBuf],
+) -> Result<(), ExitCode> {
+    if !git_write::auto_commit_enabled(project) {
+        return Ok(());
+    }
+    git_write::add_and_commit(project, message, paths)
+        .map_err(|error| report_commit_failure(change, error))
+}
+
+/// Stages a move like the oracle (old path with `--all`, new path with `add`)
+/// and commits the moved and additional changed paths together.
+fn auto_commit_move(
+    project: &ProjectContext,
+    change: Option<&str>,
+    message: &str,
+    previous: &Path,
+    new_path: &Path,
+    also_changed: &[PathBuf],
+) -> Result<(), ExitCode> {
+    if !git_write::auto_commit_enabled(project) {
+        return Ok(());
+    }
+    git_write::commit_written_file(project, message, Some(previous), new_path, also_changed)
+        .map_err(|error| report_commit_failure(change, error))
+}
+
+/// Wraps a failed task-file commit the way the oracle's retrying pipeline does.
+fn task_file_commit_error(path: &Path, error: &git_write::GitWriteError) -> String {
+    format!(
+        "Git operation 'commit task file {}' failed after 3 attempts: {error}",
+        path.display()
+    )
+}
+
+/// Commits a created record, rolling it back when its commit fails, like the oracle.
+fn auto_commit_created(
+    project: &ProjectContext,
+    message: &str,
+    path: &Path,
+    task_file: bool,
+) -> Result<(), ExitCode> {
+    if !git_write::auto_commit_enabled(project) {
+        return Ok(());
+    }
+    match git_write::add_and_commit(project, message, &[path.to_path_buf()]) {
+        Ok(()) => Ok(()),
+        Err(error) => {
+            let _ = git_write::untrack_path(project, path);
+            let _ = fs::remove_file(path);
+            let message = if task_file {
+                task_file_commit_error(path, &error)
+            } else {
+                error.to_string()
+            };
+            Err(fail(&message))
+        }
+    }
+}
+
+/// Resolves task or draft files matching the given IDs inside the working copy.
+fn record_paths_for_ids(project: &ProjectContext, ids: &[String]) -> Vec<PathBuf> {
+    if ids.is_empty() {
+        return Vec::new();
+    }
+    let mut directories = vec![
+        project.tasks_dir(),
+        project.archived_tasks_dir(),
+        project.backlog_path.join("completed"),
+        project.drafts_dir(),
+        project.archived_drafts_dir(),
+    ];
+    directories.retain(|directory| directory.is_dir());
+    let lowered: Vec<String> = ids.iter().map(|id| id.to_lowercase()).collect();
+    let mut paths: Vec<PathBuf> = Vec::new();
+    for directory in directories {
+        let Ok(entries) = fs::read_dir(&directory) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Some(name) = path.file_name().and_then(|value| value.to_str()) else {
+                continue;
+            };
+            let file_id = name.split(" - ").next().unwrap_or(name).to_lowercase();
+            if lowered.contains(&file_id) && !paths.contains(&path) {
+                paths.push(path);
+            }
+        }
+    }
+    paths
+}
+
+fn markdown_files(directory: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(directory) else {
+        return Vec::new();
+    };
+    let mut paths: Vec<PathBuf> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|extension| extension == "md"))
+        .collect();
+    paths.sort();
+    paths
+}
+
+fn commit_task_edit_result(
+    project: &ProjectContext,
+    previous_path: Option<&Path>,
+    result: &MutatedTask,
+    draft_mode: bool,
+) -> Result<(), ExitCode> {
+    if !git_write::auto_commit_enabled(project) {
+        return Ok(());
+    }
+    let renamed = previous_path.is_some_and(|previous| previous != result.file_path.as_path());
+    if draft_mode {
+        if renamed {
+            let previous = previous_path.expect("renamed draft has a previous path");
+            return auto_commit_move(
+                project,
+                None,
+                &format!("Update draft {}", result.task.id),
+                previous,
+                &result.file_path,
+                &[],
+            );
+        }
+        return auto_commit_paths(
+            project,
+            None,
+            &format!("{} - Update draft {}", result.task.id, result.task.id),
+            &[result.file_path.clone()],
+        );
+    }
+    if renamed {
+        let previous = previous_path.expect("renamed task has a previous path");
+        let change = format!("Task {} was renamed", result.task.id);
+        return auto_commit_move(
+            project,
+            Some(&change),
+            &format!("Update task {}", result.task.id),
+            previous,
+            &result.file_path,
+            &[],
+        );
+    }
+    if !git_write::auto_commit_enabled(project) {
+        return Ok(());
+    }
+    let message = format!("Update task {}", result.task.id);
+    git_write::add_and_commit(project, &message, &[result.file_path.clone()])
+        .map_err(|error| fail(&task_file_commit_error(&result.file_path, &error)))
+}
+
+/// Runs the configured status-change callback for a real status transition.
+///
+/// Only the trusted local compatible CLI profile exposes callbacks; failures
+/// are reported on stderr and never block the persisted status change.
+fn run_status_change_callback(
+    project: &ProjectContext,
+    task: &Task,
+    old_status: &str,
+    new_status: &str,
+) {
+    if old_status == new_status {
+        return;
+    }
+    let command = task
+        .on_status_change
+        .clone()
+        .or_else(|| project.config.on_status_change.clone());
+    let Some(command) = command else {
+        return;
+    };
+    let result = execute_status_callback(
+        CallbackProfile::LocalCompatible,
+        &StatusCallbackOptions {
+            command,
+            task_id: task.id.clone(),
+            old_status: old_status.to_string(),
+            new_status: new_status.to_string(),
+            task_title: task.title.clone(),
+            cwd: project.root.clone(),
+        },
+    );
+    if !result.success {
+        eprintln!(
+            "Status change callback failed for {}: {}",
+            task.id,
+            result.error.as_deref().unwrap_or("Unknown error")
+        );
+        if let Some(output) = &result.output {
+            eprintln!("Callback output: {output}");
+        }
+    }
 }
 
 fn project_context() -> Result<ProjectContext, ExitCode> {
@@ -2041,6 +2259,14 @@ fn task_create(args: &[String]) -> ExitCode {
         Ok(result) => result,
         Err(error) => return fail(&error.to_string()),
     };
+    let create_message = if draft {
+        format!("{} - Create draft {}", result.task.id, result.task.id)
+    } else {
+        format!("Create task {}", result.task.id)
+    };
+    if let Err(code) = auto_commit_created(&project, &create_message, &result.file_path, !draft) {
+        return code;
+    }
     if plain {
         let all_tasks = load_all_tasks(&project).unwrap_or_else(|_| vec![result.task.clone()]);
         let rendered = render_task_view_plain(
@@ -2094,9 +2320,34 @@ fn task_lifecycle_simple(args: &[String], operation: &str) -> ExitCode {
         Ok(project) => project,
         Err(code) => return code,
     };
+    let snapshot = find_task(&project, &id).ok();
+    let source_paths = |task: Option<&Task>| -> Vec<PathBuf> {
+        task.and_then(|task| task.file_path.clone())
+            .into_iter()
+            .collect()
+    };
     match operation {
         "archive" => match archive_task(&project, &id) {
             Ok(task) => {
+                let change = format!("Task {} was archived", task.id);
+                let message = format!("backlog: Archive task {}", task.id);
+                let committed = match (
+                    snapshot.as_ref().and_then(|task| task.file_path.as_deref()),
+                    task.file_path.as_deref(),
+                ) {
+                    (Some(previous), Some(target)) => {
+                        auto_commit_move(&project, Some(&change), &message, previous, target, &[])
+                    }
+                    _ => auto_commit_paths(
+                        &project,
+                        Some(&change),
+                        &message,
+                        &source_paths(Some(&task)),
+                    ),
+                };
+                if let Err(code) = committed {
+                    return code;
+                }
                 println!("Archived task {}", task.id);
                 ExitCode::SUCCESS
             }
@@ -2104,6 +2355,25 @@ fn task_lifecycle_simple(args: &[String], operation: &str) -> ExitCode {
         },
         "restore" => match restore_task(&project, &id) {
             Ok(task) => {
+                let change = format!("Task {} was restored", task.id);
+                let message = format!("backlog: Restore task {}", task.id);
+                let committed = match (
+                    snapshot.as_ref().and_then(|task| task.file_path.as_deref()),
+                    task.file_path.as_deref(),
+                ) {
+                    (Some(previous), Some(target)) => {
+                        auto_commit_move(&project, Some(&change), &message, previous, target, &[])
+                    }
+                    _ => auto_commit_paths(
+                        &project,
+                        Some(&change),
+                        &message,
+                        &source_paths(Some(&task)),
+                    ),
+                };
+                if let Err(code) = committed {
+                    return code;
+                }
                 println!("Restored task {}", task.id);
                 ExitCode::SUCCESS
             }
@@ -2111,6 +2381,19 @@ fn task_lifecycle_simple(args: &[String], operation: &str) -> ExitCode {
         },
         "delete" => match delete_task(&project, &id) {
             Ok(outcome) => {
+                let mut paths = Vec::new();
+                if let Some(previous) = snapshot.as_ref().and_then(|task| task.file_path.clone()) {
+                    paths.push(previous.clone());
+                    if let Some(name) = previous.file_name() {
+                        paths.push(project.tasks_dir().join(name));
+                    }
+                }
+                paths.extend(record_paths_for_ids(&project, &outcome.cleaned_task_ids));
+                let change = format!("Task {} was deleted", outcome.task_id);
+                let message = format!("backlog: Delete task {}", outcome.task_id);
+                if let Err(code) = auto_commit_paths(&project, Some(&change), &message, &paths) {
+                    return code;
+                }
                 println!("Deleted task {}", outcome.task_id);
                 if !outcome.cleaned_task_ids.is_empty() {
                     println!(
@@ -2123,20 +2406,43 @@ fn task_lifecycle_simple(args: &[String], operation: &str) -> ExitCode {
             }
             Err(error) => fail(&error.to_string()),
         },
-        _ => match demote_task(&project, &id) {
-            Ok(outcome) => {
-                println!("Demoted task {}", outcome.task_id);
-                if !outcome.cleaned_task_ids.is_empty() {
-                    println!(
-                        "Removed references to {} from {}",
-                        outcome.task_id,
-                        outcome.cleaned_task_ids.join(", ")
-                    );
+        _ => {
+            let drafts_before = markdown_files(&project.drafts_dir());
+            match demote_task(&project, &id) {
+                Ok(outcome) => {
+                    let previous = snapshot.as_ref().and_then(|task| task.file_path.clone());
+                    let new_draft = markdown_files(&project.drafts_dir())
+                        .into_iter()
+                        .find(|draft| !drafts_before.contains(draft));
+                    let cleaned = record_paths_for_ids(&project, &outcome.cleaned_task_ids);
+                    let message = format!("backlog: Demote task {}", outcome.task_id);
+                    let committed = match (previous.as_deref(), new_draft.as_deref()) {
+                        (Some(previous), Some(new_draft)) => auto_commit_move(
+                            &project, None, &message, previous, new_draft, &cleaned,
+                        ),
+                        _ => {
+                            let mut paths: Vec<PathBuf> = previous.into_iter().collect();
+                            paths.extend(new_draft);
+                            paths.extend(cleaned);
+                            auto_commit_paths(&project, None, &message, &paths)
+                        }
+                    };
+                    if let Err(code) = committed {
+                        return code;
+                    }
+                    println!("Demoted task {}", outcome.task_id);
+                    if !outcome.cleaned_task_ids.is_empty() {
+                        println!(
+                            "Removed references to {} from {}",
+                            outcome.task_id,
+                            outcome.cleaned_task_ids.join(", ")
+                        );
+                    }
+                    ExitCode::SUCCESS
                 }
-                ExitCode::SUCCESS
+                Err(error) => fail(&error.to_string()),
             }
-            Err(error) => fail(&error.to_string()),
-        },
+        }
     }
 }
 
@@ -2692,6 +2998,16 @@ fn task_edit_with_mode(args: &[String], draft_mode: bool) -> ExitCode {
         expected_revision,
     };
 
+    let previous_path: Option<PathBuf> = if draft_mode {
+        resolve_draft_path(&project, &existing_task.id)
+            .ok()
+            .flatten()
+            .map(|(path, _)| path)
+            .or_else(|| existing_task.file_path.clone())
+    } else {
+        existing_task.file_path.clone()
+    };
+
     if draft_mode || task_ids.len() == 1 {
         let result = if draft_mode {
             match edit_draft(&project, &existing_task.id, input) {
@@ -2707,6 +3023,19 @@ fn task_edit_with_mode(args: &[String], draft_mode: bool) -> ExitCode {
                 }
             }
         };
+        if let Err(code) =
+            commit_task_edit_result(&project, previous_path.as_deref(), &result, draft_mode)
+        {
+            return code;
+        }
+        if !draft_mode {
+            run_status_change_callback(
+                &project,
+                &result.task,
+                &existing_task.status,
+                &result.task.status,
+            );
+        }
         if plain {
             let all_tasks = load_all_tasks(&project).unwrap_or_else(|_| vec![result.task.clone()]);
             let rendered = render_task_view_plain(
@@ -2726,11 +3055,12 @@ fn task_edit_with_mode(args: &[String], draft_mode: bool) -> ExitCode {
     }
 
     let mut applied = false;
+    let mut applied_results: Vec<(MutatedTask, String, Option<PathBuf>)> = Vec::new();
     for task in &resolved_tasks {
         match edit_task(&project, &task.id, input.clone()) {
             Ok(result) => {
                 applied = true;
-                println!("Updated task {}", result.task.id);
+                applied_results.push((result, task.status.clone(), task.file_path.clone()));
             }
             Err(error) => {
                 edit_failures.push((
@@ -2739,6 +3069,36 @@ fn task_edit_with_mode(args: &[String], draft_mode: bool) -> ExitCode {
                 ));
             }
         }
+    }
+    if !applied_results.is_empty() && git_write::auto_commit_enabled(&project) {
+        let mut paths: Vec<PathBuf> = Vec::new();
+        let mut staging: Result<(), hodei_boards_backlog::GitWriteError> = Ok(());
+        for (result, _, previous) in &applied_results {
+            let renamed = previous
+                .as_deref()
+                .is_some_and(|previous| previous != result.file_path.as_path());
+            if renamed {
+                let previous = previous.as_deref().expect("renamed task has a path");
+                staging = git_write::stage_file_move(&project, previous, &result.file_path);
+                paths.push(previous.to_path_buf());
+                paths.push(result.file_path.clone());
+            } else {
+                staging = git_write::stage_add_file(&project, &result.file_path);
+                paths.push(result.file_path.clone());
+            }
+            if staging.is_err() {
+                break;
+            }
+        }
+        let message = format!("Update {} tasks", resolved_tasks.len());
+        let committed = staging.and_then(|()| git_write::commit_files(&project, &message, &paths));
+        if let Err(error) = committed {
+            return report_commit_failure(None, error);
+        }
+    }
+    for (result, old_status, _) in &applied_results {
+        run_status_change_callback(&project, &result.task, old_status, &result.task.status);
+        println!("Updated task {}", result.task.id);
     }
     for (failed_id, message) in &edit_failures {
         eprintln!("Failed to update {failed_id}: {message}");
@@ -3615,14 +3975,17 @@ fn draft_create(args: &[String]) -> ExitCode {
         labels: split_cli_list(&label_values),
         ..CreateTaskInput::default()
     };
-    match create_task(&project, input) {
-        Ok(result) => {
-            println!("Created draft {}", result.task.id);
-            println!("File: {}", result.file_path.display());
-            ExitCode::SUCCESS
-        }
-        Err(error) => fail(&error.to_string()),
+    let result = match create_task(&project, input) {
+        Ok(result) => result,
+        Err(error) => return fail(&error.to_string()),
+    };
+    let message = format!("{} - Create draft {}", result.task.id, result.task.id);
+    if let Err(code) = auto_commit_created(&project, &message, &result.file_path, false) {
+        return code;
     }
+    println!("Created draft {}", result.task.id);
+    println!("File: {}", result.file_path.display());
+    ExitCode::SUCCESS
 }
 
 fn draft_view(args: &[String]) -> ExitCode {
@@ -3696,8 +4059,27 @@ fn draft_archive(args: &[String]) -> ExitCode {
         Ok(project) => project,
         Err(code) => return code,
     };
+    let previous = resolve_draft_path(&project, &id)
+        .ok()
+        .flatten()
+        .map(|(path, _)| path);
     match archive_draft(&project, &id) {
         Ok(canonical) => {
+            let change = format!("Draft {canonical} was archived");
+            let message = format!("backlog: Archive draft {canonical}");
+            let target = previous
+                .as_ref()
+                .and_then(|previous| previous.file_name())
+                .map(|name| project.archived_drafts_dir().join(name));
+            let committed = match (previous.as_deref(), target.as_deref()) {
+                (Some(previous), Some(target)) => {
+                    auto_commit_move(&project, Some(&change), &message, previous, target, &[])
+                }
+                _ => auto_commit_paths(&project, Some(&change), &message, &[]),
+            };
+            if let Err(code) = committed {
+                return code;
+            }
             println!("Archived draft {canonical}");
             ExitCode::SUCCESS
         }
@@ -3731,13 +4113,21 @@ fn draft_promote(args: &[String]) -> ExitCode {
         Ok(project) => project,
         Err(code) => return code,
     };
-    let canonical = match resolve_draft_path(&project, &id) {
-        Ok(Some((_, canonical))) => canonical,
+    let (source, canonical) = match resolve_draft_path(&project, &id) {
+        Ok(Some((path, canonical))) => (path, canonical),
         Ok(None) => return fail(&format!("Draft {id} not found.")),
         Err(error) => return fail(&error.to_string()),
     };
     match promote_draft(&project, &id) {
-        Ok(_) => {
+        Ok(task) => {
+            let message = format!("backlog: Promote draft {canonical}");
+            let committed = match task.file_path.as_deref() {
+                Some(target) => auto_commit_move(&project, None, &message, &source, target, &[]),
+                None => auto_commit_paths(&project, None, &message, &[source.clone()]),
+            };
+            if let Err(code) = committed {
+                return code;
+            }
             println!("Promoted draft {canonical}");
             ExitCode::SUCCESS
         }
@@ -3776,6 +4166,12 @@ fn run_doc(args: &[String]) -> ExitCode {
 
 fn doc_store() -> Result<DocumentStore, ExitCode> {
     project_context().map(|project| DocumentStore::from_project(&project))
+}
+
+fn project_and_doc_store() -> Result<(ProjectContext, DocumentStore), ExitCode> {
+    let project = project_context()?;
+    let store = DocumentStore::from_project(&project);
+    Ok((project, store))
 }
 
 fn doc_create(args: &[String]) -> ExitCode {
@@ -3824,8 +4220,8 @@ fn doc_create(args: &[String]) -> ExitCode {
     let Some(title) = positionals.first() else {
         return doc_usage_error("error: missing required argument 'title'");
     };
-    let store = match doc_store() {
-        Ok(store) => store,
+    let (project, store) = match project_and_doc_store() {
+        Ok(pair) => pair,
         Err(code) => return code,
     };
     let input = DocumentCreateInput {
@@ -3839,6 +4235,11 @@ fn doc_create(args: &[String]) -> ExitCode {
         Ok(document) => document,
         Err(error) => return fail(&error.to_string()),
     };
+    let path = store.file_path(&document);
+    let message = format!("backlog: Add document {}", document.id);
+    if let Err(code) = auto_commit_paths(&project, None, &message, &[path]) {
+        return code;
+    }
     println!("Created document {}", document.id);
     if !document.path.is_empty() {
         println!("Path: {}", store.display_path(&document));
@@ -3907,10 +4308,11 @@ fn doc_update(args: &[String]) -> ExitCode {
     } else {
         None
     };
-    let store = match doc_store() {
-        Ok(store) => store,
+    let (project, store) = match project_and_doc_store() {
+        Ok(pair) => pair,
         Err(code) => return code,
     };
+    let previous = store.get_document(id, None).ok().flatten();
     let input = DocumentUpdateInput {
         id: id.clone(),
         selector_kind: None,
@@ -3924,6 +4326,31 @@ fn doc_update(args: &[String]) -> ExitCode {
         Ok(document) => document,
         Err(error) => return fail(&error.to_string()),
     };
+    let after = store.file_path(&document);
+    let previous_path = previous.as_ref().map(|record| store.file_path(record));
+    // Managed documents are rewritten through the same save path as creation,
+    // so the oracle commits them as `Add document <id>`; ordinary Markdown files
+    // use the file-specific update message.
+    let message = if document.is_managed() {
+        format!("backlog: Add document {}", document.id)
+    } else {
+        format!(
+            "backlog: Update document {}",
+            previous
+                .as_ref()
+                .map(|record| record.path.clone())
+                .unwrap_or_else(|| document.path.clone())
+        )
+    };
+    let committed = match previous_path.as_deref() {
+        Some(previous_path) if previous_path != after.as_path() => {
+            auto_commit_move(&project, None, &message, previous_path, &after, &[])
+        }
+        _ => auto_commit_paths(&project, None, &message, &[after]),
+    };
+    if let Err(code) = committed {
+        return code;
+    }
     println!("Updated document {}", document_selector(&document));
     if !document.path.is_empty() {
         println!("Path: {}", store.display_path(&document));
@@ -4161,10 +4588,11 @@ fn doc_change(args: &[String], operation: &'static str) -> ExitCode {
     let Some(doc_id) = positionals.first() else {
         return doc_usage_error("error: missing required argument 'docId'");
     };
-    let store = match doc_store() {
-        Ok(store) => store,
+    let (project, store) = match project_and_doc_store() {
+        Ok(pair) => pair,
         Err(code) => return code,
     };
+    let previous = store.get_document(doc_id, None).ok().flatten();
     let result = match operation {
         "archive" => store.archive_document(doc_id),
         "restore" => store.restore_document(doc_id),
@@ -4175,6 +4603,31 @@ fn doc_change(args: &[String], operation: &'static str) -> ExitCode {
         Ok(None) => return fail(&format!("Document not found: {doc_id}")),
         Err(error) => return fail(&error.to_string()),
     };
+    if let Some(previous) = &previous {
+        let from = store.file_path(previous);
+        let (done, verb) = match operation {
+            "archive" => ("archived", "Archive"),
+            "restore" => ("restored", "Restore"),
+            _ => ("deleted", "Delete"),
+        };
+        let sentence = format!("Document {} was {done}", change.id);
+        let message = format!("backlog: {verb} document {}", change.id);
+        let committed = if operation == "delete" {
+            let mut active = previous.clone();
+            active.archived = false;
+            let mut paths = vec![from, store.file_path(&active)];
+            paths.dedup();
+            auto_commit_paths(&project, Some(&sentence), &message, &paths)
+        } else {
+            let mut moved = previous.clone();
+            moved.archived = operation == "archive";
+            let to = store.file_path(&moved);
+            auto_commit_move(&project, Some(&sentence), &message, &from, &to, &[])
+        };
+        if let Err(code) = committed {
+            return code;
+        }
+    }
     let verb = match operation {
         "archive" => "Archived",
         "restore" => "Restored",
@@ -4430,6 +4883,11 @@ fn extension_import(args: &[String]) -> ExitCode {
         Ok(result) => result,
         Err(error) => return fail(&error.to_string()),
     };
+    if let Err(code) =
+        commit_task_edit_result(&project, task_before.file_path.as_deref(), &result, false)
+    {
+        return code;
+    }
     let after = match fs::read_to_string(&result.file_path) {
         Ok(content) => content,
         Err(error) => {
@@ -4540,6 +4998,9 @@ fn task_ask(args: &[String]) -> ExitCode {
     };
     match edit_task(&project, &positionals[0], input) {
         Ok(result) => {
+            if let Err(code) = commit_task_edit_result(&project, None, &result, false) {
+                return code;
+            }
             let number = result
                 .task
                 .questions
@@ -4623,6 +5084,9 @@ fn task_answer(args: &[String]) -> ExitCode {
     };
     match edit_task(&project, &positionals[0], input) {
         Ok(result) => {
+            if let Err(code) = commit_task_edit_result(&project, None, &result, false) {
+                return code;
+            }
             println!("Answered Q{number} on {}.", result.task.id);
             ExitCode::SUCCESS
         }
@@ -4739,6 +5203,12 @@ fn decision_store() -> Result<DecisionStore, ExitCode> {
     project_context().map(|project| DecisionStore::from_project(&project))
 }
 
+fn project_and_decision_store() -> Result<(ProjectContext, DecisionStore), ExitCode> {
+    let project = project_context()?;
+    let store = DecisionStore::from_project(&project);
+    Ok((project, store))
+}
+
 fn decision_create(args: &[String]) -> ExitCode {
     let mut status: Option<String> = None;
     let mut context: Option<String> = None;
@@ -4791,8 +5261,8 @@ fn decision_create(args: &[String]) -> ExitCode {
             positionals.join(", ")
         ));
     }
-    let store = match decision_store() {
-        Ok(store) => store,
+    let (project, store) = match project_and_decision_store() {
+        Ok(pair) => pair,
         Err(code) => return code,
     };
     let input = DecisionCreateInput {
@@ -4803,13 +5273,17 @@ fn decision_create(args: &[String]) -> ExitCode {
         consequences,
         alternatives,
     };
-    match store.create_decision(input) {
-        Ok(decision) => {
-            println!("Created decision {}", decision.id);
-            ExitCode::SUCCESS
-        }
-        Err(error) => fail(&error.to_string()),
+    let decision = match store.create_decision(input) {
+        Ok(decision) => decision,
+        Err(error) => return fail(&error.to_string()),
+    };
+    let path = store.file_path(&decision);
+    let message = format!("backlog: Add decision {}", decision.id);
+    if let Err(code) = auto_commit_paths(&project, None, &message, &[path]) {
+        return code;
     }
+    println!("Created decision {}", decision.id);
+    ExitCode::SUCCESS
 }
 
 fn decision_edit(args: &[String]) -> ExitCode {
@@ -4880,10 +5354,11 @@ fn decision_edit(args: &[String]) -> ExitCode {
             "Provide at least one edit field. For example: backlog decision edit decision-1 --context \"New context\"",
         );
     }
-    let store = match decision_store() {
-        Ok(store) => store,
+    let (project, store) = match project_and_decision_store() {
+        Ok(pair) => pair,
         Err(code) => return code,
     };
+    let previous = store.get_decision(&positionals[0]).ok().flatten();
     let input = DecisionUpdateInput {
         id: positionals[0].clone(),
         title,
@@ -4894,13 +5369,24 @@ fn decision_edit(args: &[String]) -> ExitCode {
         consequences,
         alternatives,
     };
-    match store.update_decision(input) {
-        Ok(decision) => {
-            println!("Updated decision {}", decision.id);
-            ExitCode::SUCCESS
+    let decision = match store.update_decision(input) {
+        Ok(decision) => decision,
+        Err(error) => return fail(&error.to_string()),
+    };
+    let after = store.file_path(&decision);
+    let previous_path = previous.as_ref().map(|record| store.file_path(record));
+    let message = format!("backlog: Update decision {}", decision.id);
+    let committed = match previous_path.as_deref() {
+        Some(previous_path) if previous_path != after.as_path() => {
+            auto_commit_move(&project, None, &message, previous_path, &after, &[])
         }
-        Err(error) => fail(&error.to_string()),
+        _ => auto_commit_paths(&project, None, &message, &[after]),
+    };
+    if let Err(code) = committed {
+        return code;
     }
+    println!("Updated decision {}", decision.id);
+    ExitCode::SUCCESS
 }
 
 fn decision_view(args: &[String]) -> ExitCode {
@@ -5138,10 +5624,11 @@ fn decision_change(args: &[String], operation: &'static str) -> ExitCode {
             positionals.join(", ")
         ));
     }
-    let store = match decision_store() {
-        Ok(store) => store,
+    let (project, store) = match project_and_decision_store() {
+        Ok(pair) => pair,
         Err(code) => return code,
     };
+    let previous = store.get_decision(&positionals[0]).ok().flatten();
     let result = match operation {
         "archive" => store.archive_decision(&positionals[0]),
         "restore" => store.restore_decision(&positionals[0]),
@@ -5152,6 +5639,31 @@ fn decision_change(args: &[String], operation: &'static str) -> ExitCode {
         Ok(None) => return fail(&format!("Decision not found: {}", positionals[0])),
         Err(error) => return fail(&error.to_string()),
     };
+    if let Some(previous) = &previous {
+        let from = store.file_path(previous);
+        let (done, verb) = match operation {
+            "archive" => ("archived", "Archive"),
+            "restore" => ("restored", "Restore"),
+            _ => ("deleted", "Delete"),
+        };
+        let sentence = format!("Decision {} was {done}", change.id);
+        let message = format!("backlog: {verb} decision {}", change.id);
+        let committed = if operation == "delete" {
+            let mut active = previous.clone();
+            active.archived = false;
+            let mut paths = vec![from, store.file_path(&active)];
+            paths.dedup();
+            auto_commit_paths(&project, Some(&sentence), &message, &paths)
+        } else {
+            let mut moved = previous.clone();
+            moved.archived = operation == "archive";
+            let to = store.file_path(&moved);
+            auto_commit_move(&project, Some(&sentence), &message, &from, &to, &[])
+        };
+        if let Err(code) = committed {
+            return code;
+        }
+    }
     let verb = match operation {
         "archive" => "Archived",
         "restore" => "Restored",

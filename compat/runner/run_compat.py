@@ -319,6 +319,90 @@ def git_command(args: list[str], cwd: Path, env: dict[str, str]) -> subprocess.C
     )
 
 
+def capture_git_observation(
+    workdir: Path, scenario: dict[str, Any], env: dict[str, str]
+) -> dict[str, Any]:
+    """Capture Git state independent of object hashes and commit timestamps.
+
+    Commits are identified by subject and name-status against their ref, the
+    index by content digests after declared normalizations, and worktrees by
+    paths normalized through the declared workdir rule.
+    """
+    if not (workdir / ".git").exists():
+        return {"repository": False}
+    resolved = str(workdir.resolve())
+
+    def run(args: list[str]) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [
+                "git",
+                "-c",
+                "commit.gpgsign=false",
+                "-c",
+                "core.hooksPath=/dev/null",
+                *args,
+            ],
+            cwd=workdir,
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+
+    def norm(text: str) -> str:
+        return normalize_text(text, scenario, resolved)
+
+    branch = run(["symbolic-ref", "--short", "-q", "HEAD"]).stdout.strip() or "detached"
+    refs: dict[str, list[dict[str, Any]]] = {}
+    for ref in [line.strip() for line in run(["for-each-ref", "--sort=refname", "--format=%(refname)"]).stdout.splitlines() if line.strip()]:
+        log = run(["log", "--reverse", "--no-renames", "--format=commit:%s", "--name-status", ref])
+        entries: list[dict[str, Any]] = []
+        current: dict[str, Any] | None = None
+        for line in log.stdout.splitlines():
+            if line.startswith("commit:"):
+                if current is not None:
+                    entries.append(current)
+                current = {"subject": norm(line[len("commit:"):]), "changes": []}
+            elif line.strip() and current is not None:
+                parts = line.split("\t")
+                current["changes"].append("\t".join([parts[0], *[norm(part) for part in parts[1:]]]))
+        if current is not None:
+            entries.append(current)
+        refs[ref] = entries
+    index_entries: list[str] = []
+    listing = run(["ls-files", "--stage"])
+    if listing.returncode == 0:
+        for line in listing.stdout.splitlines():
+            if not line.strip():
+                continue
+            meta, path = line.split("\t", 1)
+            mode, blob, stage = meta.split()[:3]
+            blob_proc = run(["cat-file", "-p", blob])
+            content = norm(blob_proc.stdout) if blob_proc.returncode == 0 else "<unreadable>"
+            digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
+            index_entries.append(f"{mode} {stage} {norm(path)} {digest}")
+    worktrees = [
+        norm(line)
+        for line in run(["worktree", "list", "--porcelain"]).stdout.splitlines()
+        if not line.startswith("HEAD ")
+    ]
+    hooks: list[str] = []
+    hooks_dir = workdir / ".git" / "hooks"
+    if hooks_dir.is_dir():
+        for hook in sorted(hooks_dir.iterdir()):
+            if hook.is_file() and not hook.name.endswith(".sample"):
+                content = norm(hook.read_text(encoding="utf-8", errors="replace"))
+                digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
+                hooks.append(f"{hook.name} {hook.stat().st_mode & 0o777:04o} {digest}")
+    return {
+        "repository": True,
+        "head": branch,
+        "refs": refs,
+        "index": sorted(index_entries),
+        "worktrees": worktrees,
+        "hooks": hooks,
+    }
+
+
 def prepare_copy(fixture: Path, workdir: Path, scenario: dict[str, Any], env: dict[str, str]) -> None:
     shutil.copytree(fixture, workdir, dirs_exist_ok=True)
     git = scenario.get("git", {})
@@ -345,6 +429,12 @@ def prepare_copy(fixture: Path, workdir: Path, scenario: dict[str, Any], env: di
             os.chmod(target, int(str(action["mode"]), 8))
         else:
             raise RunnerStop(STATE_BLOCKED, f"unsupported fixture_prepare action: {action}")
+    for entry in scenario.get("git_prepare", []):
+        args = [
+            arg.replace("{WORKDIR}", str(workdir.resolve()))
+            for arg in entry.get("args", [])
+        ]
+        git_command(args, workdir, env)
 
 
 def run_scenario(
@@ -405,6 +495,7 @@ def run_scenario(
             modes = capture_modes(workdir)
             locks = capture_locks(workdir)
             residue = capture_residue(workdir)
+            git_observation = capture_git_observation(workdir, scenario, env_for_step)
             steps.append(
                 {
                     "step": step["name"],
@@ -419,6 +510,7 @@ def run_scenario(
                     "residue": residue,
                     "directories": directories,
                     "git_status": status,
+                    "git_observation": git_observation,
                 }
             )
             step_dir = run_dir / "steps" / f"{index:02d}-{step['name']}"
@@ -448,6 +540,10 @@ def run_scenario(
             )
             (step_dir / "residue.txt").write_text(
                 ("\n".join(residue) + "\n") if residue else "", encoding="utf-8"
+            )
+            (step_dir / "git_observation.json").write_text(
+                json.dumps(git_observation, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
+                encoding="utf-8",
             )
         evidence = {
             "scenario": scenario_identity(scenario),
@@ -510,6 +606,7 @@ def normalized_evidence(evidence: dict[str, Any], scenario: dict[str, Any]) -> d
                 "residue": sorted(step.get("residue", [])),
                 "directories": sorted(step.get("directories", [])),
                 "git_status": normalize_text(step["git_status"], scenario, workdir),
+                "git_observation": step.get("git_observation", {"repository": False}),
             }
         )
     return {
@@ -621,6 +718,23 @@ def compare_evidence(
         if "git_status" in channels:
             compare_channel(
                 differences, f"{prefix}.git_status", expected_step["git_status"], actual_step["git_status"]
+            )
+        if "git_observation" in channels:
+            compare_channel(
+                differences,
+                f"{prefix}.git_observation",
+                json.dumps(
+                    expected_step.get("git_observation"),
+                    indent=2,
+                    sort_keys=True,
+                    ensure_ascii=False,
+                ),
+                json.dumps(
+                    actual_step.get("git_observation"),
+                    indent=2,
+                    sort_keys=True,
+                    ensure_ascii=False,
+                ),
             )
     if differences:
         return result_payload(scenario_id, STATE_FAIL, differences, None)

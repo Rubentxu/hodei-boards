@@ -87,7 +87,9 @@ pub fn sibling_worktree_backlog_dirs(port: &dyn GitPort, project: &ProjectContex
     let Some(current_worktree) = canonical_roots
         .iter()
         .filter_map(|root| current_root.strip_prefix(root).ok().map(|sub| (root, sub)))
-        .max_by_key(|(_, sub)| sub.as_os_str().len())
+        // Worktree roots can be nested (a linked worktree under the main
+        // checkout). The containing root leaves the shortest project suffix.
+        .min_by_key(|(_, sub)| sub.as_os_str().len())
         .map(|(root, sub)| (root.clone(), sub.to_path_buf()))
     else {
         return Vec::new();

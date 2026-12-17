@@ -1,0 +1,208 @@
+{
+  "schema": "hodei-boards/compat-scenario@1",
+  "id": "hdb12-autocommit-scope",
+  "reference": {
+    "commit": "236629be15381f6c3694026854d6e53441b2280c",
+    "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+    "package_version": "1.57.4"
+  },
+  "fixture": "compat/fixtures/hdb12-autocommit",
+  "git": {
+    "init": true,
+    "commit_fixture": true
+  },
+  "timeout_seconds": 30,
+  "environment": {
+    "NO_COLOR": "1",
+    "TZ": "UTC",
+    "LC_ALL": "C.UTF-8",
+    "remove": [
+      "BACKLOG_CWD"
+    ]
+  },
+  "channels": [
+    "exit_code",
+    "stdout",
+    "stderr",
+    "files",
+    "git_status",
+    "git_observation"
+  ],
+  "normalizations": [
+    {
+      "name": "workdir",
+      "kind": "literal-prefix",
+      "replacement": "<WORKDIR>",
+      "contract": "Sustituye solo la ruta absoluta raiz de la copia de trabajo por <WORKDIR>; no toca nombres de fichero ni contenido relativo."
+    },
+    {
+      "name": "timestamps",
+      "kind": "regex",
+      "pattern": "\\b\\d{4}-\\d{2}-\\d{2}(?:[T ]\\d{2}:\\d{2}(?::\\d{2}(?:[.,]\\d+)?)?(?:Z|[+-]\\d{2}:?\\d{2})?)?\\b",
+      "replacement": "<TIMESTAMP>",
+      "contract": "Sustituye solo valores fecha/hora (frontmatter created_date/updated_date y lineas Created/Updated) conservando el nombre del campo, el orden de lineas y el resto del texto."
+    }
+  ],
+  "fixture_prepare": [
+    {
+      "action": "write",
+      "path": "PEER.txt",
+      "content": "peer staged\n"
+    },
+    {
+      "action": "write",
+      "path": "OTHER.txt",
+      "content": "other untracked\n"
+    }
+  ],
+  "git_prepare": [
+    {
+      "args": [
+        "add",
+        "PEER.txt"
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "name": "create",
+      "args": [
+        "task",
+        "create",
+        "Scoped work"
+      ]
+    },
+    {
+      "name": "edit-status",
+      "args": [
+        "task",
+        "edit",
+        "TASK-1",
+        "--status",
+        "In Progress"
+      ]
+    },
+    {
+      "name": "edit-title",
+      "args": [
+        "task",
+        "edit",
+        "TASK-1",
+        "--title",
+        "Renamed Task"
+      ]
+    },
+    {
+      "name": "archive",
+      "args": [
+        "task",
+        "archive",
+        "TASK-1"
+      ]
+    },
+    {
+      "name": "restore",
+      "args": [
+        "task",
+        "restore",
+        "TASK-1"
+      ]
+    },
+    {
+      "name": "demote",
+      "args": [
+        "task",
+        "demote",
+        "TASK-1"
+      ]
+    },
+    {
+      "name": "promote",
+      "args": [
+        "draft",
+        "promote",
+        "DRAFT-1"
+      ]
+    },
+    {
+      "name": "doc-create",
+      "args": [
+        "doc",
+        "create",
+        "Spec A",
+        "-t",
+        "guide"
+      ]
+    },
+    {
+      "name": "doc-update",
+      "args": [
+        "doc",
+        "update",
+        "doc-1",
+        "--content",
+        "# Spec body\n"
+      ]
+    },
+    {
+      "name": "doc-archive",
+      "args": [
+        "doc",
+        "archive",
+        "doc-1"
+      ]
+    },
+    {
+      "name": "doc-restore",
+      "args": [
+        "doc",
+        "restore",
+        "doc-1"
+      ]
+    },
+    {
+      "name": "decision-create",
+      "args": [
+        "decision",
+        "create",
+        "Pick A",
+        "--decision",
+        "Use A"
+      ]
+    },
+    {
+      "name": "decision-edit",
+      "args": [
+        "decision",
+        "edit",
+        "decision-1",
+        "--decision",
+        "Use A updated"
+      ]
+    },
+    {
+      "name": "decision-archive",
+      "args": [
+        "decision",
+        "archive",
+        "decision-1"
+      ]
+    },
+    {
+      "name": "decision-restore",
+      "args": [
+        "decision",
+        "restore",
+        "decision-1"
+      ]
+    },
+    {
+      "name": "draft-create",
+      "args": [
+        "draft",
+        "create",
+        "Scratch"
+      ]
+    }
+  ]
+}

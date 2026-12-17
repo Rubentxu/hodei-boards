@@ -17,6 +17,7 @@ mod decisions_sections;
 pub mod documents;
 pub mod extension;
 pub mod git_port;
+pub mod git_write;
 pub mod lifecycle;
 pub mod locks;
 /// Milestone filter resolution for task lists.
@@ -28,6 +29,7 @@ pub mod project;
 pub mod promotion;
 pub mod questions;
 pub mod render;
+pub mod status_callback;
 pub mod structured;
 pub mod task;
 
@@ -50,6 +52,7 @@ pub use extension::{
     ParsedExtension, RawField, RawSection, EXPORT_SCHEMA,
 };
 pub use git_port::{GitPort, LocalGitPort, NoGitPort};
+pub use git_write::{CommitFailure, GitWriteError};
 pub use lifecycle::{
     archive_draft, archive_task, delete_task, demote_task, edit_draft, find_task, healthy_drafts,
     list_drafts, names_task_exactly, promote_draft, resolve_draft_path, restore_task, view_draft,
@@ -63,6 +66,9 @@ pub use project::{
 pub use render::{
     render_draft_list_json, render_task_list_json, render_task_list_plain, render_task_view_json,
     render_task_view_plain, sort_for_list,
+};
+pub use status_callback::{
+    execute_status_callback, CallbackProfile, StatusCallbackOptions, StatusCallbackResult,
 };
 pub use task::{
     initial_status, is_initial_status, is_terminal_status, load_all_tasks, load_archived_tasks,
