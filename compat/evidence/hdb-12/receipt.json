@@ -1,0 +1,597 @@
+{
+  "schema": "hodei-boards/hdb12-receipt@1",
+  "program": "PAR-07/HDB-12",
+  "generated_at": "2026-12-17T08:53:00Z",
+  "workspace": {
+    "head": "053d1987afd44d1a2e21307e70204b48e9dfac0f",
+    "dirty": false
+  },
+  "lock": {
+    "path": "compat/oracle.lock",
+    "sha256": "9b51ce3b5d46abf4e8d5a6aff4a1883104181a84cb24504fbf625c12bf3ed363",
+    "snapshot": {
+      "commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+      "package_version": "1.57.4"
+    },
+    "host": {
+      "os": "Linux 7.3.6-ogc4.1.fc45.x86_64 x86_64 (Bazzite 45)",
+      "bun": "1.3.13",
+      "node": "v25.9.0"
+    }
+  },
+  "oracle": {
+    "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
+    "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
+  },
+  "candidate": {
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-12/release/hodei-boards",
+    "sha256": "80f3b569a6fdfb7b8c49504b24b685d644545addb6b20ba7ba38a48d4c0026a9",
+    "version": "hodei-boards 0.1.0 (revision 053d1987afd4, profile release)",
+    "runtime": "candidate built executable"
+  },
+  "summary": {
+    "scenarios_total": 6,
+    "scenarios_pass": 6,
+    "scenarios_non_pass": [],
+    "cases_total": 4,
+    "cases_pass": 4,
+    "cases_non_pass": [],
+    "all_pass": true
+  },
+  "outcome": "PASS",
+  "limitations": [
+    "El perfil Hosted de callbacks se verifica en tests Rust (fail-closed sin spawn de sh -c); la CLI diferencial usa el perfil local compatible, igual que el oraculo en ejecucion local.",
+    "No se valida integracion con rust-anything ni captura de pantalla de otra herramienta: RA2-01/RA2-02 son casos auditados reproducibles ejecutados directamente contra el binario candidato en repos Git efimeros, con aserciones explicitas en el recibo.",
+    "Worktrees: se prueba asignacion compartida en worktrees locales anidados y reserva de IDs archivados; la lectura entre ramas/remotos y la ausencia global de conflictos pertenecen a PAR-08/HDB-13.",
+    "Los hashes de commit y objetos Git difieren por fechas; la observacion Git normaliza commits por subject/name-status y el indice por digest de contenido normalizado, no por blob SHA crudo.",
+    "Los escenarios no cubren fallos de hook que abortan el commit ni carreras entre procesos reales con reintentos; el pipeline replica el CAS y los reintentos del oraculo pero la evidencia se limita a los casos declarados.",
+    "Los textos de --help y superficies HTTP/MCP/TUI quedan fuera de PAR-07; el corte cubre la CLI local y la capa Git de escritura."
+  ],
+  "scenarios": [
+    {
+      "id": "hdb12-autocommit-scope",
+      "path": "compat/scenarios/hdb12-autocommit-scope.json",
+      "fixture": "compat/fixtures/hdb12-autocommit",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "step_channels": {},
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "git_status",
+        "git_observation"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "create",
+        "edit-status",
+        "edit-title",
+        "archive",
+        "restore",
+        "demote",
+        "promote",
+        "doc-create",
+        "doc-update",
+        "doc-archive",
+        "doc-restore",
+        "decision-create",
+        "decision-edit",
+        "decision-archive",
+        "decision-restore",
+        "draft-create"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "80f3b569a6fdfb7b8c49504b24b685d644545addb6b20ba7ba38a48d4c0026a9"
+    },
+    {
+      "id": "hdb12-callbacks",
+      "path": "compat/scenarios/hdb12-callbacks.json",
+      "fixture": "compat/fixtures/hdb12-callbacks",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "step_channels": {},
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "git_status",
+        "git_observation"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "global-status",
+        "per-task-status",
+        "no-status-change",
+        "failing-callback"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "80f3b569a6fdfb7b8c49504b24b685d644545addb6b20ba7ba38a48d4c0026a9"
+    },
+    {
+      "id": "hdb12-commit-failure",
+      "path": "compat/scenarios/hdb12-commit-failure.json",
+      "fixture": "compat/fixtures/hdb12-commit-failure",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "step_channels": {},
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "git_status",
+        "git_observation"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "archive-fails",
+        "edit-fails",
+        "create-fails",
+        "delete-fails"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "80f3b569a6fdfb7b8c49504b24b685d644545addb6b20ba7ba38a48d4c0026a9"
+    },
+    {
+      "id": "hdb12-hooks-bypass",
+      "path": "compat/scenarios/hdb12-hooks-bypass.json",
+      "fixture": "compat/fixtures/hdb12-hooks-bypass",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "step_channels": {},
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "git_status",
+        "git_observation"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "create-bypass"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "80f3b569a6fdfb7b8c49504b24b685d644545addb6b20ba7ba38a48d4c0026a9"
+    },
+    {
+      "id": "hdb12-hooks",
+      "path": "compat/scenarios/hdb12-hooks.json",
+      "fixture": "compat/fixtures/hdb12-hooks",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "step_channels": {},
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "git_status",
+        "git_observation"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "create-with-hooks",
+        "edit-with-hooks"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "80f3b569a6fdfb7b8c49504b24b685d644545addb6b20ba7ba38a48d4c0026a9"
+    },
+    {
+      "id": "hdb12-worktree-ids",
+      "path": "compat/scenarios/hdb12-worktree-ids.json",
+      "fixture": "compat/fixtures/hdb12-worktrees",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "step_channels": {},
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "git_status",
+        "git_observation"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "create-main",
+        "create-worktree",
+        "list-main",
+        "list-worktree"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "80f3b569a6fdfb7b8c49504b24b685d644545addb6b20ba7ba38a48d4c0026a9"
+    }
+  ],
+  "cases": [
+    {
+      "id": "ra2_01_autocommit_scope_and_failure_effects",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "auto-commit-scoped-create-message",
+          "ok": true
+        },
+        {
+          "id": "auto-commit-only-task-path",
+          "ok": true
+        },
+        {
+          "id": "peer-staged-and-untracked-preserved",
+          "ok": true
+        },
+        {
+          "id": "document-update-uses-add-document-message",
+          "ok": true
+        },
+        {
+          "id": "commit-failure-receipt-names-applied-change",
+          "ok": true
+        },
+        {
+          "id": "commit-failure-keeps-effects-and-head",
+          "ok": true
+        },
+        {
+          "id": "commit-failure-create-rolls-back",
+          "ok": true
+        }
+      ],
+      "failed": [],
+      "observations": {
+        "create_subject": "Create task TASK-1",
+        "create_paths": [
+          "backlog/tasks/task-1 - Scoped-Work.md"
+        ],
+        "status_after_create": [
+          "A  PEER.txt",
+          "?? OTHER.txt"
+        ],
+        "archive_stderr": [
+          "Task TASK-1 was archived, but committing the change failed: Git command failed (exit code 128): git add --all -- backlog/tasks/task-1 - Scoped-Work.md",
+          "fatal: Unable to create '/tmp/hodei-hdb12-ra201-7nnbyifu/work/.git/index.lock': File exists."
+        ],
+        "create_stderr": [
+          "Git operation 'commit task file /tmp/hodei-hdb12-ra201-7nnbyifu/work/backlog/tasks/task-2 - Never-Created.md' failed after 3 attempts: Git command failed (exit code 128): git add backlog/tasks/task-2 - Never-Created.md"
+        ]
+      }
+    },
+    {
+      "id": "ra2_02_worktree_ids_and_callbacks",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "worktrees-share-task-id-namespace",
+          "ok": true
+        },
+        {
+          "id": "archived-task-number-stays-reserved-in-worktree",
+          "ok": true
+        },
+        {
+          "id": "configured-task-prefix-applied",
+          "ok": true
+        },
+        {
+          "id": "callback-per-task-override-and-global-environment",
+          "ok": true
+        },
+        {
+          "id": "callback-failure-does-not-block-and-reports-stderr",
+          "ok": true
+        }
+      ],
+      "failed": [],
+      "observations": {
+        "worktree_create_stdout": [
+          "Created task TASK-3"
+        ],
+        "worktree_after_archive_stdout": [
+          "Created task TASK-4"
+        ],
+        "prefixed_stdout": [
+          "Created task OPS-1"
+        ],
+        "callback_log": [
+          "task:TASK-1:In Progress",
+          "global:TASK-2:To Do:Done:Global"
+        ],
+        "failing_stderr": [
+          "Status change callback failed for TASK-3: Unknown error"
+        ]
+      }
+    },
+    {
+      "id": "inventory_par07",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "all-declared-par07-behaviors-present",
+          "ok": true
+        },
+        {
+          "id": "linked-behaviors-owned-by-par07-hdb12",
+          "ok": true
+        },
+        {
+          "id": "all-linked-behaviors-covered-with-passing-scenarios",
+          "ok": true
+        }
+      ],
+      "failed": [],
+      "behaviors": [
+        {
+          "behavior_id": "COMP-011",
+          "family": "Concurrency",
+          "declared_owners": [
+            "PAR-07"
+          ],
+          "declared_tasks": [
+            "HDB-12"
+          ],
+          "scenarios": [
+            "hdb12-worktree-ids"
+          ],
+          "scenario_outcomes": {
+            "hdb12-worktree-ids": "PASS"
+          }
+        },
+        {
+          "behavior_id": "COMP-034",
+          "family": "Git",
+          "declared_owners": [
+            "PAR-07"
+          ],
+          "declared_tasks": [
+            "HDB-12"
+          ],
+          "scenarios": [
+            "hdb12-autocommit-scope",
+            "hdb12-hooks",
+            "hdb12-hooks-bypass"
+          ],
+          "scenario_outcomes": {
+            "hdb12-autocommit-scope": "PASS",
+            "hdb12-hooks": "PASS",
+            "hdb12-hooks-bypass": "PASS"
+          }
+        },
+        {
+          "behavior_id": "COMP-036",
+          "family": "Failure effects",
+          "declared_owners": [
+            "PAR-07"
+          ],
+          "declared_tasks": [
+            "HDB-12"
+          ],
+          "scenarios": [
+            "hdb12-commit-failure"
+          ],
+          "scenario_outcomes": {
+            "hdb12-commit-failure": "PASS"
+          }
+        },
+        {
+          "behavior_id": "COMP-046",
+          "family": "Callbacks",
+          "declared_owners": [
+            "PAR-07"
+          ],
+          "declared_tasks": [
+            "HDB-12"
+          ],
+          "scenarios": [
+            "hdb12-callbacks"
+          ],
+          "scenario_outcomes": {
+            "hdb12-callbacks": "PASS"
+          }
+        }
+      ],
+      "accepted_discrepancies": [
+        "El perfil Hosted de callbacks se verifica en tests Rust (fail-closed sin spawn de sh -c); la CLI diferencial usa el perfil local compatible, igual que el oraculo en ejecucion local.",
+        "No se valida integracion con rust-anything ni captura de pantalla de otra herramienta: RA2-01/RA2-02 son casos auditados reproducibles ejecutados directamente contra el binario candidato en repos Git efimeros, con aserciones explicitas en el recibo.",
+        "Worktrees: se prueba asignacion compartida en worktrees locales anidados y reserva de IDs archivados; la lectura entre ramas/remotos y la ausencia global de conflictos pertenecen a PAR-08/HDB-13.",
+        "Los hashes de commit y objetos Git difieren por fechas; la observacion Git normaliza commits por subject/name-status y el indice por digest de contenido normalizado, no por blob SHA crudo.",
+        "Los escenarios no cubren fallos de hook que abortan el commit ni carreras entre procesos reales con reintentos; el pipeline replica el CAS y los reintentos del oraculo pero la evidencia se limita a los casos declarados.",
+        "Los textos de --help y superficies HTTP/MCP/TUI quedan fuera de PAR-07; el corte cubre la CLI local y la capa Git de escritura."
+      ]
+    },
+    {
+      "id": "git_write_contract_matrix",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "every-ac-maps-to-passing-scenarios-and-cases",
+          "ok": true
+        },
+        {
+          "id": "commit-scenarios-exercise-commands",
+          "ok": true
+        },
+        {
+          "id": "accepted-discrepancies-declared",
+          "ok": true
+        }
+      ],
+      "failed": [],
+      "contracts": [
+        {
+          "id": "AC1",
+          "description": "El auto-commit solo actua con auto_commit activo, filesystem_only desactivado y repositorio Git; respeta el gate de configuracion",
+          "scenarios": [
+            "hdb12-autocommit-scope"
+          ],
+          "scenario_outcomes": {
+            "hdb12-autocommit-scope": "PASS"
+          },
+          "cases": [
+            "ra2_01_autocommit_scope_and_failure_effects"
+          ],
+          "case_outcomes": {
+            "ra2_01_autocommit_scope_and_failure_effects": "PASS"
+          }
+        },
+        {
+          "id": "AC2",
+          "description": "Cada operacion (tarea, draft, documento, decision y renombrado/movimiento) commitea solo sus rutas con el mensaje y staging del oraculo",
+          "scenarios": [
+            "hdb12-autocommit-scope"
+          ],
+          "scenario_outcomes": {
+            "hdb12-autocommit-scope": "PASS"
+          },
+          "cases": [
+            "ra2_01_autocommit_scope_and_failure_effects"
+          ],
+          "case_outcomes": {
+            "ra2_01_autocommit_scope_and_failure_effects": "PASS"
+          }
+        },
+        {
+          "id": "AC3",
+          "description": "Fallo de commit devuelve recibo con el cambio ya aplicado, conserva los efectos en disco y revierte la creacion de tarea",
+          "scenarios": [
+            "hdb12-commit-failure"
+          ],
+          "scenario_outcomes": {
+            "hdb12-commit-failure": "PASS"
+          },
+          "cases": [
+            "ra2_01_autocommit_scope_and_failure_effects"
+          ],
+          "case_outcomes": {
+            "ra2_01_autocommit_scope_and_failure_effects": "PASS"
+          }
+        },
+        {
+          "id": "AC4",
+          "description": "Worktrees comparten el espacio de IDs de tarea y los IDs archivados siguen reservados; create lock compartido en el git common dir",
+          "scenarios": [
+            "hdb12-worktree-ids"
+          ],
+          "scenario_outcomes": {
+            "hdb12-worktree-ids": "PASS"
+          },
+          "cases": [
+            "ra2_02_worktree_ids_and_callbacks"
+          ],
+          "case_outcomes": {
+            "ra2_02_worktree_ids_and_callbacks": "PASS"
+          }
+        },
+        {
+          "id": "AC5",
+          "description": "Hooks pre-commit/prepare-commit-msg/commit-msg/post-commit se ejecutan y bypass_git_hooks solo omite pre-commit y commit-msg",
+          "scenarios": [
+            "hdb12-hooks",
+            "hdb12-hooks-bypass"
+          ],
+          "scenario_outcomes": {
+            "hdb12-hooks": "PASS",
+            "hdb12-hooks-bypass": "PASS"
+          },
+          "cases": [],
+          "case_outcomes": {}
+        },
+        {
+          "id": "AC6",
+          "description": "Callback onStatusChange usa entorno TASK_ID/OLD_STATUS/NEW_STATUS/TASK_TITLE, prioriza override por tarea, no bloquea si falla y Hosted es fail-closed",
+          "scenarios": [
+            "hdb12-callbacks"
+          ],
+          "scenario_outcomes": {
+            "hdb12-callbacks": "PASS"
+          },
+          "cases": [
+            "ra2_02_worktree_ids_and_callbacks"
+          ],
+          "case_outcomes": {
+            "ra2_02_worktree_ids_and_callbacks": "PASS"
+          }
+        },
+        {
+          "id": "AC7",
+          "description": "Indice y working tree ajenos (staged/untracked) quedan intactos tras create/edit/move/archive con auto-commit",
+          "scenarios": [
+            "hdb12-autocommit-scope"
+          ],
+          "scenario_outcomes": {
+            "hdb12-autocommit-scope": "PASS"
+          },
+          "cases": [
+            "ra2_01_autocommit_scope_and_failure_effects"
+          ],
+          "case_outcomes": {
+            "ra2_01_autocommit_scope_and_failure_effects": "PASS"
+          }
+        },
+        {
+          "id": "AC8",
+          "description": "Evidencia diferencial reproducible contra el oraculo fijado, tests Rust y recibo sin declarar PASS sobre casos no ejecutados",
+          "scenarios": [
+            "hdb12-autocommit-scope",
+            "hdb12-commit-failure",
+            "hdb12-callbacks",
+            "hdb12-hooks",
+            "hdb12-hooks-bypass",
+            "hdb12-worktree-ids"
+          ],
+          "scenario_outcomes": {
+            "hdb12-autocommit-scope": "PASS",
+            "hdb12-commit-failure": "PASS",
+            "hdb12-callbacks": "PASS",
+            "hdb12-hooks": "PASS",
+            "hdb12-hooks-bypass": "PASS",
+            "hdb12-worktree-ids": "PASS"
+          },
+          "cases": [
+            "ra2_01_autocommit_scope_and_failure_effects",
+            "ra2_02_worktree_ids_and_callbacks"
+          ],
+          "case_outcomes": {
+            "ra2_01_autocommit_scope_and_failure_effects": "PASS",
+            "ra2_02_worktree_ids_and_callbacks": "PASS"
+          }
+        }
+      ],
+      "accepted_discrepancies": [
+        "El perfil Hosted de callbacks se verifica en tests Rust (fail-closed sin spawn de sh -c); la CLI diferencial usa el perfil local compatible, igual que el oraculo en ejecucion local.",
+        "No se valida integracion con rust-anything ni captura de pantalla de otra herramienta: RA2-01/RA2-02 son casos auditados reproducibles ejecutados directamente contra el binario candidato en repos Git efimeros, con aserciones explicitas en el recibo.",
+        "Worktrees: se prueba asignacion compartida en worktrees locales anidados y reserva de IDs archivados; la lectura entre ramas/remotos y la ausencia global de conflictos pertenecen a PAR-08/HDB-13.",
+        "Los hashes de commit y objetos Git difieren por fechas; la observacion Git normaliza commits por subject/name-status y el indice por digest de contenido normalizado, no por blob SHA crudo.",
+        "Los escenarios no cubren fallos de hook que abortan el commit ni carreras entre procesos reales con reintentos; el pipeline replica el CAS y los reintentos del oraculo pero la evidencia se limita a los casos declarados.",
+        "Los textos de --help y superficies HTTP/MCP/TUI quedan fuera de PAR-07; el corte cubre la CLI local y la capa Git de escritura."
+      ]
+    }
+  ]
+}
