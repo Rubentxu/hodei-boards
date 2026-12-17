@@ -8,6 +8,7 @@
 
 pub mod http;
 pub mod jobs;
+pub mod local_api;
 pub mod mcp;
 pub mod remote_cli;
 
