@@ -429,6 +429,107 @@ fn repair_refuses_to_replace_a_target_that_is_already_taken() {
 }
 
 #[test]
+fn repair_fingerprint_changes_when_an_id_or_target_is_taken_after_preview() {
+    let project = TempProject::new("doctor-fingerprint");
+    project.write(
+        "backlog/tasks/task-1 - First.md",
+        &task_markdown("task-1", "First", "To Do", "[]", "2026-01-01T00:00:00Z"),
+    );
+    project.write(
+        "backlog/tasks/task-1 - Second.md",
+        &task_markdown("task-1", "Second", "To Do", "[]", "2026-01-02T00:00:00Z"),
+    );
+    project.write(
+        "backlog/tasks/task-9 - Independent.md",
+        &task_markdown(
+            "task-9",
+            "Independent",
+            "To Do",
+            "[]",
+            "2026-01-03T00:00:00Z",
+        ),
+    );
+    let context = ProjectContext::open(project.path()).expect("open project");
+    let handlers = DoctorHandlers::new(context);
+
+    let plan = handlers.preview_repair().expect("preview");
+    assert!(plan.repairable());
+    assert_eq!(plan.changes.len(), 1);
+    assert_eq!(plan.changes[0].new_id, "TASK-10");
+
+    // Another record takes the assigned identity by a different path: the
+    // next preview assigns a different ID, so its fingerprint must differ.
+    project.write(
+        "backlog/archive/tasks/task-10 - Other.md",
+        &task_markdown("task-10", "Other", "To Do", "[]", "2026-01-04T00:00:00Z"),
+    );
+    let shifted = handlers.preview_repair().expect("shifted preview");
+    assert_ne!(plan.fingerprint, shifted.fingerprint);
+    assert_eq!(shifted.changes[0].new_id, "TASK-11");
+
+    // The new target path itself is taken: the plan becomes blocked and its
+    // fingerprint differs again, so a preview fingerprint can never be
+    // spent on renames nobody previewed.
+    project.write("backlog/tasks/task-11 - Second.md", "not a task document\n");
+    let blocked = handlers.preview_repair().expect("blocked preview");
+    assert_ne!(shifted.fingerprint, blocked.fingerprint);
+    assert!(!blocked.repairable());
+
+    let outcome = handlers.apply_repair(&blocked).expect("apply blocked");
+    assert!(outcome.repaired.is_empty());
+    assert!(project.exists("backlog/tasks/task-1 - Second.md"));
+    assert_eq!(
+        project.read("backlog/tasks/task-11 - Second.md"),
+        "not a task document\n"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn repair_rolls_back_applied_renames_when_a_later_candidate_cannot_be_written() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let project = TempProject::new("doctor-rollback");
+    let second = task_markdown("task-1", "Second", "To Do", "[]", "2026-01-02T00:00:00Z");
+    let third = task_markdown("task-1", "Third", "To Do", "[]", "2026-01-03T00:00:00Z");
+    project.write(
+        "backlog/tasks/task-1 - First.md",
+        &task_markdown("task-1", "First", "To Do", "[]", "2026-01-01T00:00:00Z"),
+    );
+    project.write("backlog/tasks/task-1 - Second.md", &second);
+    project.write("backlog/archive/tasks/task-1 - Third.md", &third);
+    let context = ProjectContext::open(project.path()).expect("open project");
+    let handlers = DoctorHandlers::new(context);
+
+    let plan = handlers.preview_repair().expect("preview");
+    assert!(plan.repairable());
+    assert_eq!(plan.changes.len(), 2);
+
+    // The archive folder refuses writes after the preview: applying the
+    // second rename (into the archive) fails, so the first rename (on the
+    // board) must be rolled back instead of staying applied.
+    let archive_dir = project.path().join("backlog/archive/tasks");
+    fs::set_permissions(&archive_dir, fs::Permissions::from_mode(0o555))
+        .expect("make archive read-only");
+    let result = handlers.apply_repair(&plan);
+    fs::set_permissions(&archive_dir, fs::Permissions::from_mode(0o755))
+        .expect("restore archive permissions");
+
+    assert!(result.is_err(), "a failed candidate fails the whole repair");
+    assert_eq!(
+        project.read("backlog/tasks/task-1 - Second.md"),
+        second,
+        "the applied rename was rolled back byte for byte"
+    );
+    assert!(!project.exists("backlog/tasks/task-2 - Second.md"));
+    assert_eq!(
+        project.read("backlog/archive/tasks/task-1 - Third.md"),
+        third
+    );
+    assert!(!project.exists("backlog/archive/tasks/task-3 - Third.md"));
+}
+
+#[test]
 fn cleanup_handler_selects_without_archiving_when_the_call_does_not_confirm() {
     let project = TempProject::new("doctor-cleanup-handler");
     project.write(

@@ -213,6 +213,42 @@ async fn maintenance_routes_repair_duplicates_and_clean_up_only_the_previewed_ta
     assert!(beta.exists(), "a stale fingerprint renames nothing");
 
     std::fs::write(&changed_source, &changed_text).expect("restore changed source");
+
+    // A planned target taken after the preview also stales the fingerprint:
+    // the repair must not fall back to renames nobody previewed.
+    let squatter = backlog
+        .join("archive")
+        .join("tasks")
+        .join("task-4 - Gamma.md");
+    std::fs::write(
+        &squatter,
+        task("TASK-4", "Gamma", "To Do", "2026-01-01T00:00:00Z"),
+    )
+    .expect("squatter");
+    let (status, _, body) = request(
+        address,
+        "POST",
+        "/api/tasks/duplicates",
+        Some(&format!(r#"{{"fingerprint":"{fingerprint}"}}"#)),
+        None,
+    );
+    assert_eq!(status, 409, "{body}");
+    assert!(body.contains("changed after the preview"), "{body}");
+    assert!(beta.exists(), "an occupied target renames nothing");
+    assert!(
+        backlog
+            .join("archive")
+            .join("tasks")
+            .join("task-001 - Gamma.md")
+            .exists(),
+        "an occupied target renames nothing"
+    );
+    assert!(
+        !backlog.join("tasks").join("task-3 - Beta.md").exists(),
+        "no unpreviewed rename is applied"
+    );
+    std::fs::remove_file(&squatter).expect("remove squatter");
+
     let (status, _, body) = request(
         address,
         "POST",

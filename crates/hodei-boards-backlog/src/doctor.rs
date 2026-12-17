@@ -10,13 +10,13 @@
 //! repaired and never written. A corpus with an unreadable record is not a
 //! corpus the doctor may normalize.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::lifecycle::{archive_task, find_task, move_record, LifecycleError};
-use crate::locks::{acquire_create_lock, acquire_task_lock, sha256_hex, LockError};
+use crate::locks::{acquire_create_lock, acquire_task_lock, sha256_hex, LockError, TaskLockGuard};
 use crate::mutate::{write_document_atomically, AtomicWrite, MutationError};
 use crate::project::ProjectContext;
 use crate::task::{canonical_task_id, compare_task_ids, parse_task, Task};
@@ -170,7 +170,9 @@ pub struct RepairPlan {
     pub references: Vec<ReferenceReview>,
     /// Reasons why the repair cannot be applied automatically.
     pub blocked_reasons: Vec<String>,
-    /// Digest of the sources the plan was built from, checked before the repair starts.
+    /// Digest of the whole plan (renames with their assigned identities and
+    /// targets, archived moves, source digests, references and blocked
+    /// reasons), checked before the repair starts.
     pub fingerprint: String,
     /// Digest of every source the plan was built from, as (project-relative path, SHA-256).
     pub source_digests: Vec<(String, String)>,
@@ -340,8 +342,9 @@ impl DoctorHandlers {
     /// repair refuses to start when one of them changed after the preview, so
     /// a record that moved under the plan is left untouched and reported.
     /// Each candidate is written under the same fencing as the rest of the
-    /// product, so a lock held by another writer fails that candidate and
-    /// leaves its bytes untouched.
+    /// product. The repair is transactional: the first candidate that cannot
+    /// be written rolls back every rename already applied, in reverse order,
+    /// and the failure is returned as an error instead of a partial outcome.
     ///
     /// # Errors
     ///
@@ -1141,7 +1144,7 @@ pub fn preview_repair(project: &ProjectContext) -> Result<RepairPlan, DoctorErro
     plan.archived_moves = moves;
     plan.blocked_reasons.extend(blocked);
     plan.source_digests = plan_source_digests(project, &plan);
-    plan.fingerprint = plan_fingerprint(&plan.source_digests);
+    plan.fingerprint = plan_fingerprint(&plan);
     Ok(plan)
 }
 
@@ -1169,14 +1172,41 @@ fn file_digest(project: &ProjectContext, relative_path: &str) -> String {
     sha256_hex(&bytes)
 }
 
-/// The digest of the sources a plan touches.
-fn plan_fingerprint(digests: &[(String, String)]) -> String {
+/// The digest of the whole plan, so a corpus change that would alter any
+/// rename the preview showed (a taken target, a newly occupied identity that
+/// shifts the assigned ones) changes the fingerprint, like the groups,
+/// changes and reference scan the oracle hashes.
+fn plan_fingerprint(plan: &RepairPlan) -> String {
     let mut text = String::new();
-    for (path, digest) in digests {
+    for change in &plan.changes {
+        text.push_str(&format!(
+            "change\t{}\t{}\t{}\t{}\n",
+            change.source_path, change.target_path, change.old_id, change.new_id
+        ));
+    }
+    for movement in &plan.archived_moves {
+        text.push_str(&format!(
+            "move\t{}\t{}\n",
+            movement.source_path, movement.target_path
+        ));
+    }
+    for (path, digest) in &plan.source_digests {
         text.push_str(path);
         text.push(':');
         text.push_str(digest);
         text.push('\n');
+    }
+    for reference in &plan.references {
+        text.push_str(&format!(
+            "reference\t{}\t{}\t{}\t{}\n",
+            reference.path,
+            reference.line,
+            reference.text,
+            reference.ids.join(",")
+        ));
+    }
+    for reason in &plan.blocked_reasons {
+        text.push_str(&format!("blocked\t{reason}\n"));
     }
     sha256_hex(text.as_bytes())
 }
@@ -1194,11 +1224,19 @@ fn changed_source(recorded: &[(String, String)], current: &[(String, String)]) -
     }
     "<corpus>".to_string()
 }
-/// Applies a repair plan.
+/// Applies a repair plan transactionally.
+///
+/// Every rename and move already applied is registered alongside the task
+/// locks held for the transaction; the first candidate that fails rolls the
+/// registry back in reverse order (restoring each renamed source from its
+/// original bytes and moving each archived record back) and returns the
+/// failure as an error, so a repair either renames everything the preview
+/// showed or nothing at all.
 ///
 /// # Errors
 ///
-/// Returns the typed error when the corpus cannot be locked.
+/// Returns the typed error when the corpus changed after the preview, cannot
+/// be locked, or a candidate cannot be written (after rolling back).
 pub fn apply_repair(
     project: &ProjectContext,
     plan: &RepairPlan,
@@ -1212,67 +1250,74 @@ pub fn apply_repair(
     }
     let create_guard = acquire_create_lock(project).map_err(|error| DoctorError::Lock { error })?;
     let mut outcome = RepairOutcome::default();
+    // Everything applied so far, in application order. One task lock per
+    // identity is held for the whole transaction (group members share the
+    // contested identity, so they share its lock too), which keeps both the
+    // writes and their rollback fenced.
+    let mut applied_changes: Vec<(DuplicateRepairChange, Vec<u8>)> = Vec::new();
+    let mut applied_moves: Vec<(ArchivedTaskMove, String)> = Vec::new();
+    let mut held_locks: HashMap<String, TaskLockGuard> = HashMap::new();
     for change in &plan.changes {
         let source = project.root.join(&change.source_path);
         let target = project.root.join(&change.target_path);
-        let guard = match acquire_task_lock(project, &change.old_id, &source) {
-            Ok(guard) => guard,
-            Err(error) => {
-                outcome.failures.push(RepairFailure {
-                    path: change.source_path.clone(),
-                    reason: error.to_string(),
-                });
-                continue;
+        if !held_locks.contains_key(&change.old_id) {
+            match acquire_task_lock(project, &change.old_id, &source) {
+                Ok(guard) => {
+                    held_locks.insert(change.old_id.clone(), guard);
+                }
+                Err(error) => {
+                    return Err(repair_failure(
+                        project,
+                        &applied_changes,
+                        &applied_moves,
+                        &held_locks,
+                        change.source_path.clone(),
+                        error.to_string(),
+                    ));
+                }
             }
-        };
-        let bytes = match fs::read(&source) {
-            Ok(bytes) => bytes,
-            Err(error) => {
-                outcome.failures.push(RepairFailure {
-                    path: change.source_path.clone(),
-                    reason: error.to_string(),
-                });
-                continue;
+        }
+        let guard = held_locks
+            .get(&change.old_id)
+            .expect("the lock for this identity was just acquired");
+        let step = (|| -> Result<Vec<u8>, String> {
+            let bytes = fs::read(&source).map_err(|error| error.to_string())?;
+            let text = String::from_utf8(bytes.clone())
+                .map_err(|_| "the file is not valid UTF-8".to_string())?;
+            let next_text = replace_frontmatter_id(&text, &change.old_id, &change.new_id, prefix)?;
+            let preimage = sha256_hex(&bytes);
+            let verify_owner = || -> Result<(), MutationError> {
+                guard.ensure_owned().map_err(MutationError::Lock)?;
+                create_guard.ensure_owned().map_err(MutationError::Lock)?;
+                Ok(())
+            };
+            let changed = || MutationError::TaskChanged {
+                id: change.old_id.clone(),
+            };
+            let spec = AtomicWrite {
+                expected_preimage: &preimage,
+                verify_owner: &verify_owner,
+                changed: &changed,
+            };
+            write_document_atomically(&source, &target, &next_text, &spec)
+                .map_err(|error| error.to_string())?;
+            Ok(bytes)
+        })();
+        match step {
+            Ok(bytes) => {
+                outcome.repaired.push(change.clone());
+                applied_changes.push((change.clone(), bytes));
             }
-        };
-        let Ok(text) = String::from_utf8(bytes.clone()) else {
-            outcome.failures.push(RepairFailure {
-                path: change.source_path.clone(),
-                reason: "the file is not valid UTF-8".to_string(),
-            });
-            continue;
-        };
-        let next_text = match replace_frontmatter_id(&text, &change.old_id, &change.new_id, prefix)
-        {
-            Ok(next_text) => next_text,
             Err(reason) => {
-                outcome.failures.push(RepairFailure {
-                    path: change.source_path.clone(),
+                return Err(repair_failure(
+                    project,
+                    &applied_changes,
+                    &applied_moves,
+                    &held_locks,
+                    change.source_path.clone(),
                     reason,
-                });
-                continue;
+                ));
             }
-        };
-        let preimage = sha256_hex(&bytes);
-        let verify_owner = || -> Result<(), MutationError> {
-            guard.ensure_owned().map_err(MutationError::Lock)?;
-            create_guard.ensure_owned().map_err(MutationError::Lock)?;
-            Ok(())
-        };
-        let changed = || MutationError::TaskChanged {
-            id: change.old_id.clone(),
-        };
-        let spec = AtomicWrite {
-            expected_preimage: &preimage,
-            verify_owner: &verify_owner,
-            changed: &changed,
-        };
-        match write_document_atomically(&source, &target, &next_text, &spec) {
-            Ok(()) => outcome.repaired.push(change.clone()),
-            Err(error) => outcome.failures.push(RepairFailure {
-                path: change.source_path.clone(),
-                reason: error.to_string(),
-            }),
         }
     }
     for movement in &plan.archived_moves {
@@ -1283,63 +1328,185 @@ pub fn apply_repair(
             .and_then(|stem| stem.to_str())
             .map(|stem| stem.split(" - ").next().unwrap_or(stem).to_string())
             .unwrap_or_default();
-        let guard = match acquire_task_lock(project, &task_id, &source) {
-            Ok(guard) => guard,
-            Err(error) => {
-                outcome.failures.push(RepairFailure {
-                    path: movement.source_path.clone(),
-                    reason: error.to_string(),
-                });
-                continue;
+        if !held_locks.contains_key(&task_id) {
+            match acquire_task_lock(project, &task_id, &source) {
+                Ok(guard) => {
+                    held_locks.insert(task_id.clone(), guard);
+                }
+                Err(error) => {
+                    return Err(repair_failure(
+                        project,
+                        &applied_changes,
+                        &applied_moves,
+                        &held_locks,
+                        movement.source_path.clone(),
+                        error.to_string(),
+                    ));
+                }
             }
-        };
-        let bytes = match fs::read(&source) {
-            Ok(bytes) => bytes,
-            Err(error) => {
-                outcome.failures.push(RepairFailure {
-                    path: movement.source_path.clone(),
-                    reason: error.to_string(),
-                });
-                continue;
-            }
-        };
-        if String::from_utf8(bytes).is_err() {
-            outcome.failures.push(RepairFailure {
-                path: movement.source_path.clone(),
-                reason: "the file is not valid UTF-8".to_string(),
-            });
-            continue;
         }
-        let verify_owner = || -> Result<(), LifecycleError> {
-            guard.ensure_owned()?;
-            create_guard.ensure_owned()?;
+        let guard = held_locks
+            .get(&task_id)
+            .expect("the lock for this identity was just acquired");
+        let step = (|| -> Result<(), String> {
+            let bytes = fs::read(&source).map_err(|error| error.to_string())?;
+            if String::from_utf8(bytes).is_err() {
+                return Err("the file is not valid UTF-8".to_string());
+            }
+            let verify_owner = || -> Result<(), LifecycleError> {
+                guard.ensure_owned()?;
+                create_guard.ensure_owned()?;
+                Ok(())
+            };
+            let file_name = movement
+                .target_path
+                .rsplit('/')
+                .next()
+                .unwrap_or_default()
+                .to_string();
+            move_record(
+                &source,
+                &target,
+                || LifecycleError::FileExists {
+                    id: task_id.clone(),
+                    operation: "archive",
+                    file_name: file_name.clone(),
+                },
+                &verify_owner,
+            )
+            .map_err(|error| error.to_string())?;
             Ok(())
-        };
-        let file_name = movement
-            .target_path
-            .rsplit('/')
-            .next()
-            .unwrap_or_default()
-            .to_string();
-        match move_record(
-            &source,
-            &target,
-            || LifecycleError::FileExists {
-                id: task_id.clone(),
-                operation: "archive",
-                file_name: file_name.clone(),
-            },
-            &verify_owner,
-        ) {
-            Ok(()) => outcome.moved.push(movement.clone()),
-            Err(error) => outcome.failures.push(RepairFailure {
-                path: movement.source_path.clone(),
-                reason: error.to_string(),
-            }),
+        })();
+        match step {
+            Ok(()) => {
+                outcome.moved.push(movement.clone());
+                applied_moves.push((movement.clone(), task_id.clone()));
+            }
+            Err(reason) => {
+                return Err(repair_failure(
+                    project,
+                    &applied_changes,
+                    &applied_moves,
+                    &held_locks,
+                    movement.source_path.clone(),
+                    reason,
+                ));
+            }
         }
     }
     outcome.blocked_reasons = plan.blocked_reasons.clone();
     Ok(outcome)
+}
+
+/// Rolls back everything a failed repair already applied and builds the error
+/// that reports the failure, naming any rollback step that could not finish
+/// instead of hiding the files it left behind.
+fn repair_failure(
+    project: &ProjectContext,
+    applied_changes: &[(DuplicateRepairChange, Vec<u8>)],
+    applied_moves: &[(ArchivedTaskMove, String)],
+    held_locks: &HashMap<String, TaskLockGuard>,
+    path: String,
+    reason: String,
+) -> DoctorError {
+    let mut issues = Vec::new();
+    for (movement, task_id) in applied_moves.iter().rev() {
+        match held_locks.get(task_id) {
+            Some(guard) => {
+                if let Err(issue) = rollback_move(project, movement, guard) {
+                    issues.push(issue);
+                }
+            }
+            None => issues.push(format!(
+                "the lock for {task_id} is no longer held; moved file {} was left in place",
+                movement.target_path
+            )),
+        }
+    }
+    for (change, bytes) in applied_changes.iter().rev() {
+        match held_locks.get(&change.old_id) {
+            Some(guard) => {
+                if let Err(issue) = rollback_change(project, change, bytes, guard) {
+                    issues.push(issue);
+                }
+            }
+            None => issues.push(format!(
+                "the lock for {} is no longer held; repaired target {} was left in place",
+                change.old_id, change.target_path
+            )),
+        }
+    }
+    let message = if issues.is_empty() {
+        reason
+    } else {
+        format!(
+            "{reason}\nRollback could not fully restore the corpus:\n- {}",
+            issues.join("\n- ")
+        )
+    };
+    DoctorError::Io { path, message }
+}
+
+/// Restores one renamed record from its original bytes and removes the
+/// repaired target, refusing to overwrite a source recreated meanwhile.
+fn rollback_change(
+    project: &ProjectContext,
+    change: &DuplicateRepairChange,
+    bytes: &[u8],
+    guard: &TaskLockGuard,
+) -> Result<(), String> {
+    guard.ensure_owned().map_err(|error| error.to_string())?;
+    let source = project.root.join(&change.source_path);
+    let target = project.root.join(&change.target_path);
+    if fs::symlink_metadata(&source).is_ok() {
+        return Err(format!(
+            "source {} was recreated during repair; target {} was left in place",
+            change.source_path, change.target_path
+        ));
+    }
+    let file_name = source
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or_default();
+    let temp = source
+        .parent()
+        .map(|parent| parent.join(format!(".hodei-boards-rollback-{file_name}")))
+        .unwrap_or_else(|| source.clone());
+    let restore = fs::write(&temp, bytes).and_then(|()| fs::rename(&temp, &source));
+    if let Err(error) = restore {
+        let _ = fs::remove_file(&temp);
+        return Err(format!("could not restore {}: {error}", change.source_path));
+    }
+    fs::remove_file(&target).map_err(|error| {
+        format!(
+            "restored {} but could not remove repaired target {}: {error}",
+            change.source_path, change.target_path
+        )
+    })
+}
+
+/// Moves one archived record back to its source path, refusing to overwrite
+/// a source recreated meanwhile.
+fn rollback_move(
+    project: &ProjectContext,
+    movement: &ArchivedTaskMove,
+    guard: &TaskLockGuard,
+) -> Result<(), String> {
+    guard.ensure_owned().map_err(|error| error.to_string())?;
+    let source = project.root.join(&movement.source_path);
+    let target = project.root.join(&movement.target_path);
+    if fs::symlink_metadata(&source).is_ok() {
+        return Err(format!(
+            "source {} was recreated during repair; moved file {} was left in place",
+            movement.source_path, movement.target_path
+        ));
+    }
+    fs::rename(&target, &source).map_err(|error| {
+        format!(
+            "could not move {} back to {}: {error}",
+            movement.target_path, movement.source_path
+        )
+    })
 }
 
 /// Selects the terminal records that a cleanup would archive.
