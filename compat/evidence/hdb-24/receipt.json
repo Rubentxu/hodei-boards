@@ -2,16 +2,16 @@
   "schema": "hodei-boards/hdb24-receipt@1",
   "task": "HDB-24",
   "surface": "PAR-21",
-  "generated_at": "2026-12-17T23:40:00Z",
+  "generated_at": "2026-12-17T22:45:00Z",
   "workspace": {
-    "head": "eb3c9bbf295dcbb66d0637ef6bda898573fd08a7",
+    "head": "559d995b4676602af5e3789b035f4f0345f7f39c",
     "dirty_before_evidence_generation": false,
     "note": "code head at generation; this receipt and its evidence files are committed on top of it"
   },
   "candidate": {
     "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-24-work/release/hodei-boards",
-    "version": "hodei-boards 0.1.0 (revision eb3c9bbf295d, profile release)",
-    "sha256": "ff76d2bcfd62e59c4e541544c518351379e3e01b388473c7d6bf32517fb0e364"
+    "version": "hodei-boards 0.1.0 (revision 559d995b4676, profile release)",
+    "sha256": "e0788f4b623311f902feae02783e9cda81fbc20000716ec2eaef73865f396be7"
   },
   "oracle": {
     "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
@@ -20,18 +20,20 @@
   },
   "route_mapping": {
     "GET /api/tasks/duplicates": "DoctorHandlers::preview_repair + diagnose (hodei-boards-backlog doctor); HTTP layer shapes groups/changes/references and enriches title/location/sourceHash/oldId spelling",
-    "POST /api/tasks/duplicates": "fingerprint required (400), fresh preview fingerprint comparison (409), DoctorHandlers::apply_repair on the fresh plan",
+    "POST /api/tasks/duplicates": "fingerprint required (400), fresh preview fingerprint comparison over the whole plan (renames with assigned IDs and targets, archived moves, source digests, references, blocked reasons) answering 409 on any difference, DoctorHandlers::apply_repair on the fresh plan (transactional: first failure rolls back every applied rename/move)",
     "GET /api/tasks/cleanup?age": "doctor::select_cleanup_candidates (PAR-19 selection by terminal status and age)",
     "POST /api/tasks/cleanup/execute": "DoctorHandlers::archive_terminal_tasks over the client-supplied taskIds (new PAR-19 handler): current board/terminal eligibility rechecked per ID, skipped vs failed per oracle wording"
   },
   "http_differential": {
     "file": "compat/evidence/hdb-24/http-differential.json",
     "runner": "compat/runner/hdb24_differential.py",
-    "total_steps": 29,
-    "match": 28,
-    "diff": ["duplicates_post_no_body"],
+    "total_steps": 37,
+    "match": 36,
+    "diff": [
+      "duplicates_post_no_body"
+    ],
     "known_diff": "POST /api/tasks/duplicates with an empty body: both answer 400 with no file effects; the oracle surfaces the Bun JSON parser message ('Unexpected end of JSON input') while the candidate answers the contract sentence ('A repair preview fingerprint is required.')",
-    "comparison": "status, normalized body projection and file effects per step; fingerprint compared by presence because each implementation hashes its own plan; per-change sourceHash values are equal"
+    "comparison": "status, normalized body projection and file effects per step; fingerprint compared by presence because each implementation hashes its own plan; per-change sourceHash values are equal; duplicates_post_readonly_archive compares status, error presence and effects because the failure text is each runtime's OS error wording"
   },
   "browser_journeys": {
     "file": "compat/evidence/hdb-24/journeys.json",
@@ -45,7 +47,10 @@
       "version": "160.0.8195.19",
       "executable": "/home/rubentxu/.cache/ms-playwright/chromium-1259/chrome-linux64/chrome",
       "headless": true,
-      "viewport": {"width": 1440, "height": 1000},
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
       "color_scheme": "light",
       "locale": "en-US"
     },
@@ -71,7 +76,7 @@
   "tests": {
     "cargo_fmt_check": "PASS",
     "api_local": "23 passed; 0 failed",
-    "doctor_repairs": "11 passed; 0 failed",
+    "doctor_repairs": "13 passed; 0 failed",
     "commands": [
       "cargo fmt --all -- --check",
       "cargo test --release -p hodei-boards --test api_local --test doctor_repairs",
@@ -80,17 +85,17 @@
     ]
   },
   "acceptance": {
-    "AC1": "PASS - differential steps duplicates_preview_initial, duplicates_post_missing_fingerprint, duplicates_post_blank_fingerprint, duplicates_post_numeric_fingerprint, duplicates_post_stale_fingerprint, duplicates_post_ok, duplicates_preview_after all match the oracle in status, normalized body and effects",
+    "AC1": "PASS - differential steps duplicates_preview_initial, duplicates_post_missing_fingerprint, duplicates_post_blank_fingerprint, duplicates_post_numeric_fingerprint, duplicates_post_stale_fingerprint, duplicates_post_occupied_target (planned archive target taken after the preview: 409 with zero renames on both), duplicates_post_readonly_archive (archive folder read-only: 400 with zero renames on both), duplicates_post_ok, duplicates_post_ok_second and duplicates_preview_after all match the oracle in status, normalized body and effects",
     "AC2": "PASS - cleanup_no_age, cleanup_age_empty, cleanup_age_text, cleanup_age_negative, cleanup_age_float, cleanup_preview_age30, cleanup_preview_age0 and every execute_* validation step match; execute_never requires a preview registry or token",
     "AC3": "PASS - execute_previewed_reopened (status changed -> skipped, late eligible task untouched) and execute_already_archived / execute_unknown match the oracle skip wording and effects",
     "AC4": "PASS - execute responses carry success/movedCount/totalCount/failedTasks/message; execute_partial_failure archives 2 of 3, lists TASK-9 in failedTasks and keeps success=true with the failure in the message, exactly as the oracle; the data-updated event path is request_watch on moves and a direct tasks-updated emit when nothing moved",
     "AC5": "PASS - 6/6 browser journeys on the inherited bundle (unchanged assets from PAR-14): warning, preview, cancel without effects, Continue focus to Repair, conflict alert, repair refresh, cleanup preview/cancel/partial error/confirm success toast",
-    "AC6": "PASS for this cut - HTTP differential and browser journeys attributed to candidate eb3c9bb and oracle snapshot 236629be; COMP-038/039/045 completion remains the supervisor's determination"
+    "AC6": "PASS for this cut - HTTP differential and browser journeys attributed to candidate 559d995b and oracle snapshot 236629be; COMP-038/039/045 completion remains the supervisor's determination"
   },
   "known_limitations": [
     "duplicates_post_no_body error text differs (see known_diff); status and effects match",
+    "duplicates_post_readonly_archive error text differs (Bun EACCES path vs candidate io wording); status, error presence and zero-rename effects match",
     "referenceScanComplete is always true in the candidate plan because the PAR-19 core scan has no failure channel; on readable corpora the oracle value is also true (differential fixture)",
-    "POST /api/tasks/duplicates applies the PAR-19 per-candidate outcome (partial repairs stay applied and are reported in repairedFiles/changes); the oracle repair is transactional with rollback. The happy and stale paths exercised here do not diverge",
     "the core plan may also move legacy archived files outside the archive folder during apply_repair; the oracle HTTP repair has no such moves. Not exercised by the fixture (no completed/ legacy folder)",
     "browser journeys run against the candidate only; UI equivalence with the oracle rests on the byte-identical inherited bundle recorded in the PAR-14 receipt (assets unchanged in this branch) plus the HTTP differential"
   ]
