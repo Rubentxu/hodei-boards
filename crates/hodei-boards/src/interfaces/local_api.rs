@@ -20,11 +20,13 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use crate::interfaces::editor;
 use axum::body::Bytes;
 use axum::extract::{
-    FromRequestParts, OriginalUri, Path as AxPath, RawQuery, Request, State, WebSocketUpgrade,
+    Extension, FromRequestParts, OriginalUri, Path as AxPath, Query, RawQuery, Request, State,
+    WebSocketUpgrade,
 };
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::middleware::{self, Next};
-use axum::response::{IntoResponse, Response};
+use axum::response::sse::Event as SseEvent;
+use axum::response::{IntoResponse, Response, Sse};
 use axum::routing::{get, post};
 use axum::Router;
 use hodei_boards_backlog::config::ConfigNumber;
@@ -172,6 +174,10 @@ pub struct LocalApiState {
     task_metadata: Arc<Mutex<TaskMetadataState>>,
     /// Browser loading state broadcast to project WebSocket clients.
     ws_state: Arc<Mutex<WsState>>,
+    /// Workspace manifest selecting this state as a workspace project.
+    workspace_file: Option<PathBuf>,
+    /// Workspace key of this state, used to wrap WebSocket messages.
+    project_id: Option<String>,
 }
 
 /// Cached metadata of the oracle content store.
@@ -217,6 +223,8 @@ impl LocalApiState {
             initialized: Arc::new(AtomicBool::new(true)),
             task_metadata: Arc::new(Mutex::new(TaskMetadataState::default())),
             ws_state: Arc::new(Mutex::new(WsState::default())),
+            workspace_file: None,
+            project_id: None,
         }
     }
 
@@ -246,6 +254,8 @@ impl LocalApiState {
             initialized: Arc::new(AtomicBool::new(false)),
             task_metadata: Arc::new(Mutex::new(TaskMetadataState::default())),
             ws_state: Arc::new(Mutex::new(WsState::default())),
+            workspace_file: None,
+            project_id: None,
         }
     }
 
@@ -400,6 +410,17 @@ impl LocalApiState {
         let _ = self.events.send(event.to_string());
     }
 
+    /// Marks this state as the workspace project `project_id` of `workspace_file`.
+    pub fn mark_workspace_project(&mut self, project_id: String, workspace_file: PathBuf) {
+        self.project_id = Some(project_id);
+        self.workspace_file = Some(workspace_file);
+    }
+
+    /// Whether this state serves one project of a workspace.
+    fn is_workspace_project(&self) -> bool {
+        self.workspace_file.is_some()
+    }
+
     /// Wakes the watcher so it diffs the records right after a local write.
     ///
     /// Handlers do not emit their own events: the watcher is the only emitter,
@@ -412,6 +433,374 @@ impl LocalApiState {
             condvar.notify_all();
         }
     }
+}
+
+/// State of the multiproyecto workspace server.
+///
+/// Each project keeps its own `LocalApiState`, so a request to one
+/// checkout can never be served by another project's context; the
+/// workspace records store is a further state bound to the records
+/// folder beside the manifest.
+#[derive(Clone)]
+pub struct WorkspaceApiState {
+    file: PathBuf,
+    root: PathBuf,
+    records_directory: String,
+    projects: Vec<hodei_boards_backlog::workspace::WorkspaceProject>,
+    states: HashMap<String, LocalApiState>,
+    records_state: LocalApiState,
+    policy: HostPolicy,
+}
+
+impl WorkspaceApiState {
+    /// Builds the workspace state from its manifest, project states and
+    /// records state.
+    #[must_use]
+    pub fn new(
+        file: PathBuf,
+        records_directory: String,
+        projects: Vec<hodei_boards_backlog::workspace::WorkspaceProject>,
+        states: HashMap<String, LocalApiState>,
+        records_state: LocalApiState,
+        hostname: &str,
+        address: IpAddr,
+    ) -> Self {
+        let root = file
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| PathBuf::from("."));
+        Self {
+            file,
+            root,
+            records_directory,
+            projects,
+            states,
+            records_state,
+            policy: HostPolicy::new(hostname, address),
+        }
+    }
+
+    /// Project states by key, for watcher startup.
+    #[must_use]
+    pub fn project_states(&self) -> Vec<(String, LocalApiState)> {
+        self.states
+            .iter()
+            .map(|(id, state)| (id.clone(), state.clone()))
+            .collect()
+    }
+}
+
+/// Builds the records sub-router bound to the workspace records store.
+fn workspace_records_router(state: LocalApiState) -> Router {
+    Router::new()
+        .route("/api/docs", get(list_documents).post(create_document))
+        .route("/api/doc/{id}", get(get_document))
+        .route("/api/docs/{id}", get(get_document).put(put_document))
+        .route("/api/docs/{id}/archive", post(archive_document))
+        .route(
+            "/api/docs/{id}/open-in-editor",
+            post(open_document_in_editor),
+        )
+        .route(
+            "/api/document-files",
+            get(get_document_file).put(put_document_files),
+        )
+        .route(
+            "/api/document-files/open-in-editor",
+            post(open_document_files_in_editor),
+        )
+        .route("/api/decisions", get(list_decisions).post(create_decision))
+        .route("/api/decision/{id}", get(get_decision))
+        .route("/api/decisions/{id}", get(get_decision).put(put_decision))
+        .route("/api/decisions/{id}/archive", post(archive_decision))
+        .route(
+            "/api/decisions/{id}/open-in-editor",
+            post(open_decision_in_editor),
+        )
+        .route("/api/decision-statuses", get(get_decision_statuses))
+        .with_state(state)
+}
+
+/// Builds the router of a multiproyecto workspace server.
+#[must_use]
+pub fn workspace_router(state: WorkspaceApiState) -> Router {
+    let mut app = Router::new()
+        .route("/", get(spa_fallback))
+        .route(
+            crate::interfaces::web_assets::APP_JS_PATH,
+            get(crate::interfaces::web_assets::app_js),
+        )
+        .route(
+            crate::interfaces::web_assets::APP_CSS_PATH,
+            get(crate::interfaces::web_assets::app_css),
+        )
+        .route(
+            crate::interfaces::web_assets::FAVICON_PATH,
+            get(crate::interfaces::web_assets::favicon),
+        )
+        .route("/api/version", get(get_version))
+        .route(
+            "/api/workspace",
+            get(get_workspace_listing).with_state(state.clone()),
+        )
+        .route(
+            "/workspace/api/record-events",
+            get(workspace_record_events).with_state(state.clone()),
+        )
+        .route(
+            "/workspace/api/record-index",
+            get(workspace_record_index).with_state(state.clone()),
+        )
+        .nest("/workspace", workspace_records_router(state.records_state.clone()))
+        .route("/workspace/documentation", get(spa_fallback))
+        .route("/workspace/documentation/{*rest}", get(spa_fallback))
+        .route("/workspace/decisions", get(spa_fallback))
+        .route("/workspace/decisions/{*rest}", get(spa_fallback));
+    for (id, project_state) in &state.states {
+        app = app.nest(&format!("/projects/{id}"), router(project_state.clone()));
+    }
+    app.fallback(workspace_fallback)
+        .layer(Extension(state.clone()))
+        .layer(middleware::from_fn_with_state(state, guard_workspace_host))
+}
+
+/// Rejects requests whose authority does not belong to this machine.
+async fn guard_workspace_host(
+    State(state): State<WorkspaceApiState>,
+    headers: HeaderMap,
+    request: axum::extract::Request,
+    next: Next,
+) -> Response {
+    let host = headers
+        .get(header::HOST)
+        .and_then(|value| value.to_str().ok());
+    let origin = headers
+        .get(header::ORIGIN)
+        .and_then(|value| value.to_str().ok());
+    if !state.policy.accepts(host, origin) {
+        return (
+            StatusCode::FORBIDDEN,
+            [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
+            "Forbidden",
+        )
+            .into_response();
+    }
+    if request.method() == axum::http::Method::HEAD {
+        let mut response = Response::new(axum::body::Body::empty());
+        *response.status_mut() = StatusCode::NOT_FOUND;
+        let headers = response.headers_mut();
+        headers.insert(
+            header::CACHE_CONTROL,
+            "no-store, max-age=0, must-revalidate"
+                .parse()
+                .expect("header"),
+        );
+        headers.insert(header::PRAGMA, "no-cache".parse().expect("header"));
+        headers.insert(header::EXPIRES, "0".parse().expect("header"));
+        return response;
+    }
+    next.run(request).await
+}
+
+/// Answers workspace addresses that no project route owns.
+async fn workspace_fallback(
+    Extension(state): Extension<WorkspaceApiState>,
+    OriginalUri(uri): OriginalUri,
+) -> Response {
+    let path = uri.path();
+    if let Some(rest) = path.strip_prefix("/projects/") {
+        let id = rest.split('/').next().unwrap_or_default();
+        let message = state
+            .projects
+            .iter()
+            .find(|project| project.id == id)
+            .and_then(|project| project.error.clone())
+            .unwrap_or_else(|| format!("Unknown workspace project: {id}"));
+        return json_response(StatusCode::NOT_FOUND, json!({"error": message}));
+    }
+    if path == "/api" || path.starts_with("/api/") {
+        return json_response(
+            StatusCode::BAD_REQUEST,
+            json!({"error": "A workspace project is required for this address."}),
+        );
+    }
+    not_found_response()
+}
+
+/// Lists the workspace projects with their configured names.
+async fn get_workspace_listing(State(state): State<WorkspaceApiState>) -> Response {
+    let projects: Vec<Value> = state
+        .projects
+        .iter()
+        .map(|project| {
+            let mut entry = Map::new();
+            entry.insert("id".to_string(), json!(project.id));
+            entry.insert(
+                "path".to_string(),
+                json!(project.path.display().to_string()),
+            );
+            if let Some(name) = &project.name {
+                entry.insert("name".to_string(), json!(name));
+            }
+            if let Some(error) = &project.error {
+                entry.insert("error".to_string(), json!(error));
+            }
+            if state.states.contains_key(&project.id) {
+                match hodei_boards_backlog::workspace::open_project_readonly(&project.path) {
+                    Ok(context) => {
+                        entry.insert(
+                            "projectName".to_string(),
+                            json!(context.config.project_name),
+                        );
+                    }
+                    Err(_) => {
+                        entry.insert(
+                            "error".to_string(),
+                            json!(format!(
+                                "No Backlog project configuration at {}.",
+                                project.path.display()
+                            )),
+                        );
+                    }
+                }
+            }
+            Value::Object(entry)
+        })
+        .collect();
+    json_response(
+        StatusCode::OK,
+        json!({"mode": "workspace", "projects": projects}),
+    )
+}
+
+/// Indexes the workspace-owned documents and decisions.
+async fn workspace_record_index(State(state): State<WorkspaceApiState>) -> Response {
+    let project = state
+        .records_state
+        .project
+        .read()
+        .expect("project lock")
+        .clone();
+    let documents = DocumentStore::from_project(&project);
+    let docs: Vec<Value> = documents
+        .list_documents()
+        .unwrap_or_default()
+        .iter()
+        .map(|document| {
+            json!({
+                "path": document.path,
+                "id": document.id,
+                "title": document.title,
+                "type": document.doc_type,
+                "createdDate": document.created_date,
+                "rawContent": document.raw_content,
+            })
+        })
+        .collect();
+    let decisions_store = DecisionStore::from_project(&project);
+    let decisions: Vec<Value> = decisions_store
+        .list_decisions()
+        .unwrap_or_default()
+        .iter()
+        .map(decision_full_json)
+        .collect();
+    let statuses = hodei_boards_backlog::config::decision_status_values(&project.config);
+    json_response(
+        StatusCode::OK,
+        json!({"docs": docs, "decisions": decisions, "statuses": statuses}),
+    )
+}
+
+/// Polling state of one workspace record-events stream.
+///
+/// The stream announces itself with a comment, then reports each
+/// records change as one `changed` event after a short debounce. There
+/// is no cursor and no replay: a reconnecting consumer starts from the
+/// current records. A changed manifest rebinds the watcher to the new
+/// records folder without an event; a manifest that no longer resolves
+/// closes the stream, releasing the watcher with it.
+struct RecordEventStream {
+    state: WorkspaceApiState,
+    backlog_path: PathBuf,
+    manifest: Vec<u8>,
+    signature: Vec<FileSignature>,
+    started: bool,
+    polls: u64,
+}
+
+fn records_signature_at(backlog_path: &Path) -> Vec<FileSignature> {
+    let mut signature = Vec::new();
+    for directory in ["docs", "decisions", "archive/docs", "archive/decisions"] {
+        signature.extend(collect_signatures(&backlog_path.join(directory)));
+    }
+    signature
+}
+
+impl RecordEventStream {
+    fn new(state: WorkspaceApiState) -> Self {
+        let backlog_path = state.root.join(&state.records_directory);
+        let signature = records_signature_at(&backlog_path);
+        let manifest = std::fs::read(&state.file).unwrap_or_default();
+        Self {
+            state,
+            backlog_path,
+            manifest,
+            signature,
+            started: false,
+            polls: 0,
+        }
+    }
+
+    async fn next_event(&mut self) -> Option<SseEvent> {
+        if !self.started {
+            self.started = true;
+            return Some(SseEvent::default().comment("connected"));
+        }
+        loop {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            self.polls += 1;
+            if self.polls % 2 == 0 {
+                let current = std::fs::read(&self.state.file).unwrap_or_default();
+                if current != self.manifest {
+                    self.manifest = current;
+                    match hodei_boards_backlog::workspace::workspace_record_location(
+                        &self.state.file,
+                    ) {
+                        Ok(location) => {
+                            self.backlog_path =
+                                location.root.join(&location.records_directory);
+                            self.signature = records_signature_at(&self.backlog_path);
+                        }
+                        Err(_) => return None,
+                    }
+                }
+            }
+            let signature = records_signature_at(&self.backlog_path);
+            if signature != self.signature {
+                self.signature = signature;
+                tokio::time::sleep(Duration::from_millis(75)).await;
+                return Some(SseEvent::default().data("changed"));
+            }
+        }
+    }
+}
+
+/// Streams workspace record changes as server-sent events.
+async fn workspace_record_events(State(state): State<WorkspaceApiState>) -> Response {
+    let stream = futures_util::stream::unfold(
+        RecordEventStream::new(state),
+        |mut stream| async move {
+            stream
+                .next_event()
+                .await
+                .map(|event| (Ok::<_, std::convert::Infallible>(event), stream))
+        },
+    );
+    let mut response = Sse::new(stream).into_response();
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, "no-cache".parse().expect("header"));
+    response
 }
 
 /// Builds the router of the local API.
@@ -479,6 +868,11 @@ pub fn router(state: LocalApiState) -> Router {
         .route(
             "/api/decisions/{id}/open-in-editor",
             post(open_decision_in_editor),
+        )
+        .route("/api/overview", get(get_project_overview))
+        .route(
+            "/api/decisions/{id}/move-to-workspace",
+            post(move_decision_to_workspace),
         )
         .route("/api/statistics", get(get_statistics))
         .route("/api/search", get(search))
@@ -630,6 +1024,122 @@ async fn get_decision_statuses(State(state): State<LocalApiState>) -> Response {
             .collect()
     });
     json_response(StatusCode::OK, json!(statuses))
+}
+
+/// Serves one workspace project's overview: counts, or with `records=true`
+/// the full project data the workspace overview page renders.
+///
+/// The route only exists inside a workspace; the single-project router
+/// answers it as not found, like the oracle.
+async fn get_project_overview(
+    State(state): State<LocalApiState>,
+    RawQuery(raw_query): RawQuery,
+) -> Response {
+    if !state.is_workspace_project() {
+        return not_found_response();
+    }
+    let root = state.project.read().expect("project lock").root.clone();
+    let with_records =
+        first_query_param(raw_query.as_deref(), "records").is_some_and(|v| v == "true");
+    let with_draft_count =
+        first_query_param(raw_query.as_deref(), "draftCount").is_some_and(|v| v == "true");
+    let (context, counts, open_tasks) =
+        match hodei_boards_backlog::workspace::read_project_counts(&root) {
+            Ok(read) => read,
+            Err(message) => return json_response(StatusCode::INTERNAL_SERVER_ERROR, json!({"error": message})),
+        };
+    if !with_records {
+        let mut body = Map::new();
+        body.insert("projectName".to_string(), json!(context.config.project_name));
+        body.insert("openTasks".to_string(), json!(open_tasks));
+        if with_draft_count {
+            body.insert(
+                "draftCount".to_string(),
+                json!(lifecycle::list_drafts(&context).len()),
+            );
+        }
+        return json_response(StatusCode::OK, Value::Object(body));
+    }
+    let tasks = task::load_tasks(&context).unwrap_or_default();
+    let archived = load_archived_tasks(&context).unwrap_or_default();
+    let mut corpus = tasks.clone();
+    corpus.extend(archived);
+    let task_values: Vec<Value> = tasks
+        .iter()
+        .map(|item| {
+            let mut body = task_detail_json(item, &corpus, &context.config, None, None);
+            let readiness = task_readiness(item, &corpus, &context.config);
+            if let Value::Object(map) = &mut body {
+                map.insert("isReady".to_string(), json!(readiness.is_ready));
+                map.insert("isBlocked".to_string(), json!(readiness.is_blocked));
+            }
+            body
+        })
+        .collect();
+    let counts_json: Vec<Value> = counts
+        .iter()
+        .map(|(status, count)| json!([status, count]))
+        .collect();
+    let branch = if context.config.filesystem_only == Some(true) {
+        Value::Null
+    } else {
+        match hodei_boards_backlog::workspace::current_git_branch(&root) {
+            Some(branch) => json!(branch),
+            None => Value::Null,
+        }
+    };
+    let store = DecisionStore::from_project(&context);
+    let decisions: Vec<Value> = store
+        .list_decisions()
+        .unwrap_or_default()
+        .iter()
+        .map(decision_full_json)
+        .collect();
+    let drafts: Vec<Value> = lifecycle::list_drafts(&context)
+        .iter()
+        .map(task_json)
+        .collect();
+    json_response(
+        StatusCode::OK,
+        json!({
+            "config": config_json(&context),
+            "openTasks": open_tasks,
+            "statusCounts": counts_json,
+            "tasks": task_values,
+            "branch": branch,
+            "decisions": decisions,
+            "drafts": drafts,
+        }),
+    )
+}
+
+/// Moves one project decision into the workspace, keeping its provenance.
+async fn move_decision_to_workspace(
+    State(state): State<LocalApiState>,
+    AxPath(id): AxPath<String>,
+) -> Response {
+    let Some(workspace_file) = state.workspace_file.clone() else {
+        return not_found_response();
+    };
+    let project_id = state.project_id.clone().unwrap_or_default();
+    let expected = state.project.read().expect("project lock").root.clone();
+    match hodei_boards_backlog::workspace::promote_workspace_decision(
+        &workspace_file,
+        &project_id,
+        &id,
+        Some(&expected),
+    ) {
+        Ok(decision) => {
+            state.request_watch();
+            json_response(StatusCode::OK, decision_full_json(&decision))
+        }
+        Err(hodei_boards_backlog::workspace::PromotionError::Refused(message)) => {
+            json_response(StatusCode::CONFLICT, json!({"error": message}))
+        }
+        Err(hodei_boards_backlog::workspace::PromotionError::Failed(message)) => {
+            json_response(StatusCode::INTERNAL_SERVER_ERROR, json!({"error": message}))
+        }
+    }
 }
 
 /// Reports the workspace mode of the local server.
@@ -4094,8 +4604,24 @@ async fn maintenance_route() -> Response {
 }
 
 /// Upgrades one request to the project WebSocket.
-async fn websocket(ws: WebSocketUpgrade, State(state): State<LocalApiState>) -> Response {
-    ws.on_upgrade(move |socket| handle_socket(socket, state))
+async fn websocket(
+    ws: WebSocketUpgrade,
+    Query(params): Query<HashMap<String, String>>,
+    State(state): State<LocalApiState>,
+) -> Response {
+    let overview =
+        params.get("view").is_some_and(|value| value == "overview") && state.project_id.is_some();
+    ws.on_upgrade(move |socket| handle_socket(socket, state, overview))
+}
+
+/// Wraps one broadcast message for a workspace overview socket, dropping
+/// the loading states an overview socket never receives.
+fn wrap_workspace_message(project_id: &str, message: &str) -> Option<String> {
+    let event: Value = serde_json::from_str(message).unwrap_or_else(|_| json!(message));
+    if event.get("type").and_then(Value::as_str) == Some("loading") {
+        return None;
+    }
+    Some(json!({"projectId": project_id, "event": event}).to_string())
 }
 
 /// Serves the single-page app, or upgrades the root WebSocket.
@@ -4112,16 +4638,68 @@ async fn root_or_websocket(State(state): State<LocalApiState>, request: Request)
     if asks_websocket {
         let (mut parts, _body) = request.into_parts();
         return match WebSocketUpgrade::from_request_parts(&mut parts, &state).await {
-            Ok(upgrade) => upgrade.on_upgrade(move |socket| handle_socket(socket, state)),
+            Ok(upgrade) => upgrade.on_upgrade(move |socket| handle_socket(socket, state, false)),
             Err(rejection) => rejection.into_response(),
         };
     }
     spa_fallback().await
 }
 
-async fn handle_socket(mut socket: axum::extract::ws::WebSocket, state: LocalApiState) {
+async fn handle_socket(
+    mut socket: axum::extract::ws::WebSocket,
+    state: LocalApiState,
+    overview: bool,
+) {
     let mut events = state.events.subscribe();
     state.connections.fetch_add(1, Ordering::SeqCst);
+    if overview {
+        let project_id = state.project_id.clone().unwrap_or_default();
+        let loaded = json!({"projectId": project_id, "event": {"type": "loaded"}}).to_string();
+        if socket
+            .send(axum::extract::ws::Message::Text(loaded.into()))
+            .await
+            .is_err()
+        {
+            state.connections.fetch_sub(1, Ordering::SeqCst);
+            return;
+        }
+        loop {
+            tokio::select! {
+                event = events.recv() => match event {
+                    Ok(message) => {
+                        let Some(text) = wrap_workspace_message(&project_id, &message) else {
+                            continue;
+                        };
+                        if socket
+                            .send(axum::extract::ws::Message::Text(text.into()))
+                            .await
+                            .is_err()
+                        {
+                            break;
+                        }
+                    }
+                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(broadcast::error::RecvError::Closed) => break,
+                },
+                incoming = socket.recv() => match incoming {
+                    Some(Ok(axum::extract::ws::Message::Text(_))) => {
+                        if socket
+                            .send(axum::extract::ws::Message::Text("pong".to_string().into()))
+                            .await
+                            .is_err()
+                        {
+                            break;
+                        }
+                    }
+                    Some(Ok(axum::extract::ws::Message::Close(_))) | None => break,
+                    Some(Ok(_)) => {}
+                    Some(Err(_)) => break,
+                },
+            }
+        }
+        state.connections.fetch_sub(1, Ordering::SeqCst);
+        return;
+    }
     let loading = json!({ "type": "loading", "message": Value::Null }).to_string();
     let loaded = json!({ "type": "loaded" }).to_string();
     let initial = {

@@ -21,6 +21,7 @@ nix = { version = "0.31", features = ["poll", "signal", "term"] }
 crossterm = "0.28"
 ratatui = "0.29"
 serde_json = "1"
+futures-util = "0.3"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time"] }
 
 [dev-dependencies]

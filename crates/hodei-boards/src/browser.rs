@@ -6,22 +6,27 @@
 //! credentials, and it only accepts requests whose authority resolves to this
 //! machine.
 
+use std::collections::HashMap;
 use std::net::{IpAddr, ToSocketAddrs};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use hodei_boards_backlog::config::ConfigNumber;
-use hodei_boards_backlog::project::ProjectContext;
+use hodei_boards_backlog::config::{BacklogConfig, ConfigNumber};
+use hodei_boards_backlog::project::{ConfigLocation, ProjectContext, ProjectError};
 
 use crate::interfaces::local_api::{
-    router, spawn_watcher, LocalApiState, DEFAULT_HOSTNAME, DEFAULT_PORT,
+    router, spawn_watcher, workspace_router, LocalApiState, WorkspaceApiState, DEFAULT_HOSTNAME,
+    DEFAULT_PORT,
 };
 
-const BROWSER_HELP: &str = "Usage: hodei-boards browser [options]\n\nServe the local API and its events for the original Backlog.md client.\nThe server is single-user and local: it accepts no credentials and rejects requests\nwhose authority does not resolve to this machine.\n\nOptions:\n  --port <number>   Port to listen on (default: the configured default port, else 6420)\n  --host <hostname> Hostname to listen on (default: the configured browser hostname, else 127.0.0.1)\n  -h, --help         Display this help\n\nEffects:\n  Serves the project of the working directory. Task, draft, document, decision and\n  milestone writes use the same locks and atomic writes as the CLI.\n";
+const BROWSER_HELP: &str = "Usage: hodei-boards browser [options]\n\nServe the local API and its events for the original Backlog.md client.\nThe server is single-user and local: it accepts no credentials and rejects requests\nwhose authority does not resolve to this machine.\n\nOptions:\n  --port <number>   Port to listen on (default: the configured default port, else 6420)
+  --file <path>     Workspace manifest to serve (default: from --workspace-file)\n  --host <hostname> Hostname to listen on (default: the configured browser hostname, else 127.0.0.1)\n  -h, --help         Display this help\n\nEffects:\n  Serves the project of the working directory. Task, draft, document, decision and\n  milestone writes use the same locks and atomic writes as the CLI.\n";
 
 /// Runs the browser command.
 pub fn run(args: &[String]) -> ExitCode {
     let mut port: Option<u16> = None;
     let mut host = String::new();
+    let mut workspace_file: Option<PathBuf> = None;
     let mut index = 0usize;
     while index < args.len() {
         match args[index].as_str() {
@@ -39,6 +44,13 @@ pub fn run(args: &[String]) -> ExitCode {
                     _ => return fail("--port requires a number between 1 and 65535"),
                 }
             }
+            "--file" => {
+                index += 1;
+                let Some(value) = args.get(index) else {
+                    return fail("--file requires a path");
+                };
+                workspace_file = Some(PathBuf::from(value));
+            }
             "--host" => {
                 index += 1;
                 let Some(value) = args.get(index) else {
@@ -49,6 +61,26 @@ pub fn run(args: &[String]) -> ExitCode {
             other => return fail(&format!("unknown option '{other}'")),
         }
         index += 1;
+    }
+
+    let workspace_file = workspace_file
+        .or_else(|| {
+            std::env::var("HODEI_BOARDS_WORKSPACE_FILE")
+                .ok()
+                .filter(|value| !value.trim().is_empty())
+                .map(PathBuf::from)
+        })
+        .or_else(|| {
+            let cwd = hodei_boards_backlog::project::resolve_runtime_cwd(None).ok()?;
+            match hodei_boards_backlog::workspace::find_backlog_context(&cwd, None) {
+                Ok(Some(hodei_boards_backlog::workspace::BacklogContext::Workspace(file))) => {
+                    Some(file)
+                }
+                _ => None,
+            }
+        });
+    if let Some(file) = workspace_file {
+        return run_workspace_mode(file, port, host);
     }
 
     let project = match ProjectContext::open_runtime(None) {
@@ -91,6 +123,110 @@ pub fn run(args: &[String]) -> ExitCode {
             local.port()
         );
         axum::serve(listener, router(state)).await
+    });
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => fail(&format!("the local API stopped: {error}")),
+    }
+}
+
+/// Opens the project living exactly at `path`, for workspace startup.
+///
+/// A project that cannot be read keeps the oracle's startup reason
+/// instead of opening an ancestor checkout by accident.
+fn open_exact_project(path: &Path) -> Result<ProjectContext, String> {
+    let missing = || format!("No Backlog project configuration at {}.", path.display());
+    match ProjectContext::open(path) {
+        Ok(context) => {
+            let same = match (std::fs::canonicalize(&context.root), std::fs::canonicalize(path)) {
+                (Ok(left), Ok(right)) => left == right,
+                _ => context.root == path,
+            };
+            if same {
+                Ok(context)
+            } else {
+                Err(missing())
+            }
+        }
+        Err(ProjectError::NotFound) => Err(missing()),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+/// Serves a multiproyecto workspace: one project state per readable
+/// checkout, the workspace records store, and a listing that keeps the
+/// reason of every project that could not be opened.
+fn run_workspace_mode(file: PathBuf, port: Option<u16>, host: String) -> ExitCode {
+    let parsed = match hodei_boards_backlog::workspace::read_workspace_file(&file) {
+        Ok(parsed) => parsed,
+        Err(message) => return fail(&message),
+    };
+    let hostname = if host.is_empty() {
+        DEFAULT_HOSTNAME.to_string()
+    } else {
+        host
+    };
+    let address = match resolve_host(&hostname) {
+        Ok(address) => address,
+        Err(message) => return fail(&message),
+    };
+    let port = port.unwrap_or(DEFAULT_PORT);
+    let mut entries = parsed.projects;
+    let mut states: HashMap<String, LocalApiState> = HashMap::new();
+    for entry in &mut entries {
+        if entry.error.is_some() {
+            continue;
+        }
+        match open_exact_project(&entry.path) {
+            Ok(context) => {
+                let mut state = LocalApiState::new(context, &hostname, address);
+                state.mark_workspace_project(entry.id.clone(), file.clone());
+                states.insert(entry.id.clone(), state);
+            }
+            Err(message) => entry.error = Some(message),
+        }
+    }
+    let root = file
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."));
+    let records_context = ProjectContext {
+        root: root.clone(),
+        backlog_dir_name: parsed.records_directory.clone(),
+        backlog_path: root.join(&parsed.records_directory),
+        config_path: file.clone(),
+        config_source: ConfigLocation::Folder,
+        config: BacklogConfig::default(),
+        config_written: false,
+    };
+    let records_state = LocalApiState::new(records_context, &hostname, address);
+    let workspace_state = WorkspaceApiState::new(
+        file,
+        parsed.records_directory,
+        entries,
+        states,
+        records_state,
+        &hostname,
+        address,
+    );
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(error) => return fail(&format!("cannot start the runtime: {error}")),
+    };
+    let result = runtime.block_on(async move {
+        let listener = tokio::net::TcpListener::bind((address, port)).await?;
+        let local = listener.local_addr()?;
+        for (_, project_state) in workspace_state.project_states() {
+            spawn_watcher(project_state);
+        }
+        println!(
+            "hodei-boards local API listening on http://{hostname}:{}",
+            local.port()
+        );
+        axum::serve(listener, workspace_router(workspace_state)).await
     });
     match result {
         Ok(()) => ExitCode::SUCCESS,
