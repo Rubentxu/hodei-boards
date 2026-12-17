@@ -11,8 +11,13 @@ use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::locks::acquire_create_lock;
-use crate::mutate::{edit_task, EditTaskInput};
+use crate::locks::{
+    acquire_content_record_lock, acquire_create_lock, sha256_hex, ContentRecordLockGuard, LockError,
+};
+use crate::mutate::{
+    edit_task, move_to_new_path, write_document_atomically, write_new_file_owned, AtomicWrite,
+    EditTaskInput, MutationError,
+};
 use crate::project::ProjectContext;
 use crate::task::{compare_task_ids, load_all_tasks, normalize_due_date_value};
 
@@ -48,6 +53,87 @@ fn io_error(path: &Path, error: std::io::Error) -> MilestoneError {
         path: path.display().to_string(),
         message: error.to_string(),
     }
+}
+
+/// Lock scope of the per-milestone identity lock.
+const MILESTONE_LOCK_SCOPE: &str = "milestone";
+
+impl From<LockError> for MilestoneError {
+    fn from(error: LockError) -> Self {
+        match error {
+            LockError::Io { path, message } => MilestoneError::Io { path, message },
+            other => MilestoneError::Validation(other.to_string()),
+        }
+    }
+}
+
+impl From<MutationError> for MilestoneError {
+    fn from(error: MutationError) -> Self {
+        match error {
+            MutationError::Io { path, message } => MilestoneError::Io { path, message },
+            MutationError::Lock(error) => error.into(),
+            other => MilestoneError::Validation(other.to_string()),
+        }
+    }
+}
+
+/// Ownership check shared by every milestone write.
+///
+/// The write only commits while the milestone identity lock is still owned by
+/// this process, so a writer whose lock was reclaimed fails closed instead of
+/// overwriting a confirmed update.
+fn milestone_owner_check(
+    guard: Option<&ContentRecordLockGuard>,
+) -> impl Fn() -> Result<(), MutationError> + '_ {
+    move || {
+        if let Some(guard) = guard {
+            guard.ensure_owned().map_err(MutationError::Lock)?;
+        }
+        Ok(())
+    }
+}
+
+/// Reports an atomic write failure against the milestone file the user
+/// addressed, instead of the internal temporary path of the exchange.
+fn milestone_write_error(path: &Path, error: MutationError) -> MilestoneError {
+    match error {
+        MutationError::Io { message, .. } => MilestoneError::Io {
+            path: path.display().to_string(),
+            message,
+        },
+        MutationError::Lock(error) => error.into(),
+        other => MilestoneError::Validation(other.to_string()),
+    }
+}
+
+/// Restores the original milestone content after a failed rename.
+///
+/// The rollback uses the same atomic exchange as the commit, so the record
+/// keeps its original bytes and never lands truncated.
+fn restore_milestone_content(
+    source_path: &Path,
+    target_path: &Path,
+    original_content: &str,
+    written_content: &str,
+    verify_owner: &dyn Fn() -> Result<(), MutationError>,
+    id: &str,
+) -> Result<(), MutationError> {
+    let written_preimage = sha256_hex(written_content.as_bytes());
+    let changed = || MutationError::Validation(milestone_changed_message(id));
+    let spec = AtomicWrite {
+        expected_preimage: &written_preimage,
+        verify_owner,
+        changed: &changed,
+    };
+    write_document_atomically(target_path, source_path, original_content, &spec)
+}
+
+/// Message reported when the milestone file changed between the read and the
+/// committed write.
+fn milestone_changed_message(id: &str) -> String {
+    format!(
+        "Milestone {id} changed on disk before the write was committed; retry to apply the change."
+    )
 }
 
 fn due_date_error() -> MilestoneError {
@@ -840,7 +926,7 @@ pub fn add_milestone(
             duplicate.title, duplicate.id
         )));
     }
-    let _guard = acquire_create_lock(project)
+    let guard = acquire_create_lock(project)
         .map_err(|error| MilestoneError::Validation(error.to_string()))?;
     let milestones_dir = project.backlog_path.join("milestones");
     let archive_dir = project.backlog_path.join("archive").join("milestones");
@@ -858,7 +944,12 @@ pub fn add_milestone(
             .unwrap_or_else(|| format!("Milestone: {name}"))
     );
     let content = serialize_milestone_content(&id, &name, &raw_content, normalized_due.as_deref());
-    fs::write(&file_path, &content).map_err(|error| io_error(&file_path, error))?;
+    // A new milestone is created exclusively and only stays when the create
+    // lock is still owned after the write.
+    let verify_owner =
+        || -> Result<(), MutationError> { guard.ensure_owned().map_err(MutationError::Lock) };
+    verify_owner()?;
+    write_new_file_owned(&file_path, &content, &verify_owner)?;
     parse_milestone_content(&content, &file_name, &file_path, false)
         .ok_or_else(|| MilestoneError::Validation("Failed to parse created milestone.".to_string()))
 }
@@ -947,21 +1038,44 @@ pub fn rename_milestone(
             source.title
         )));
     }
+    // The rename runs under the identity lock of the milestone and only
+    // commits while the file still holds the bytes the new content was
+    // derived from, so a failed write leaves the record untouched.
+    let guard =
+        acquire_content_record_lock(&project.backlog_path, MILESTONE_LOCK_SCOPE, &source.id)?;
+    let verify_owner = milestone_owner_check(Some(&guard));
+    let original_content =
+        fs::read_to_string(&source_path).map_err(|error| io_error(&source_path, error))?;
+    let current =
+        parse_milestone_content(&original_content, &source.file_name, &source_path, false)
+            .ok_or_else(|| {
+                MilestoneError::Validation(format!(
+                    "Failed to read milestone \"{}\" before renaming it.",
+                    source.title
+                ))
+            })?;
+    if current.id != source.id
+        || current.title != source.title
+        || current.due_date != source.due_date
+    {
+        return Err(MilestoneError::Validation(format!(
+            "Milestone \"{}\" changed on disk; retry the rename.",
+            source.title
+        )));
+    }
     let next_raw =
-        rewrite_default_milestone_description(&source.raw_content, &source.title, &to_name);
+        rewrite_default_milestone_description(&current.raw_content, &current.title, &to_name);
     let next_content =
-        serialize_milestone_content(&source.id, &to_name, &next_raw, requested_due.as_deref());
-    if source_path != target_path {
-        fs::rename(&source_path, &target_path).map_err(|_| {
-            MilestoneError::Validation(format!("Failed to rename milestone \"{}\".", source.title))
-        })?;
-    }
-    if let Err(error) = fs::write(&target_path, &next_content) {
-        if source_path != target_path {
-            let _ = fs::rename(&target_path, &source_path);
-        }
-        return Err(io_error(&target_path, error));
-    }
+        serialize_milestone_content(&current.id, &to_name, &next_raw, requested_due.as_deref());
+    let expected_preimage = sha256_hex(original_content.as_bytes());
+    let changed = || MutationError::Validation(milestone_changed_message(&source.id));
+    let spec = AtomicWrite {
+        expected_preimage: &expected_preimage,
+        verify_owner: &verify_owner,
+        changed: &changed,
+    };
+    write_document_atomically(&source_path, &target_path, &next_content, &spec)
+        .map_err(|error| milestone_write_error(&target_path, error))?;
     let mut previous: Vec<(String, Option<String>)> = Vec::new();
     let mut updated_task_ids: Vec<String> = Vec::new();
     if should_update_tasks {
@@ -969,15 +1083,13 @@ pub fn rename_milestone(
             previous.push((task.id.clone(), task.milestone.clone()));
             if let Err(error) = edit_task_milestone(project, &task.id, Some(&source.id)) {
                 let failed_rollback = rollback_task_milestones(project, &previous);
-                let _ = fs::rename(&target_path, &source_path);
-                let _ = fs::write(
+                let _ = restore_milestone_content(
                     &source_path,
-                    serialize_milestone_content(
-                        &source.id,
-                        &source.title,
-                        &source.raw_content,
-                        source.due_date.as_deref(),
-                    ),
+                    &target_path,
+                    &original_content,
+                    &next_content,
+                    &verify_owner,
+                    &source.id,
                 );
                 let detail = if failed_rollback.is_empty() {
                     String::new()
@@ -1028,6 +1140,10 @@ pub fn remove_milestone(
     let archived_milestones = list_archived_milestones(project);
     let source = find_active_by_alias(&name, &file_milestones)
         .ok_or_else(|| MilestoneError::NotFound(format!("Milestone not found: \"{name}\"")))?;
+    // The removal runs under the identity lock of the milestone, so the move
+    // to the archive cannot race another writer of the same record.
+    let guard =
+        acquire_content_record_lock(&project.backlog_path, MILESTONE_LOCK_SCOPE, &source.id)?;
     let mut combined = file_milestones.clone();
     combined.extend(archived_milestones.iter().cloned());
     let has_title_collision = has_title_alias_collision(&source, &combined);
@@ -1098,7 +1214,8 @@ pub fn remove_milestone(
     let archive_dir = project.backlog_path.join("archive").join("milestones");
     fs::create_dir_all(&archive_dir).map_err(|error| io_error(&archive_dir, error))?;
     let target_path = archive_dir.join(&source.file_name);
-    if fs::rename(&source.file_path, &target_path).is_err() {
+    guard.ensure_owned().map_err(MutationError::Lock)?;
+    if move_to_new_path(&source.file_path, &target_path).is_err() {
         if handling != TaskHandling::Keep {
             let _ = rollback_task_milestones(project, &previous);
         }
@@ -1131,10 +1248,14 @@ pub fn archive_milestone(
     let active = list_active_milestones(project);
     let source = find_active_by_alias(&name, &active)
         .ok_or_else(|| MilestoneError::NotFound(format!("Milestone not found: \"{name}\"")))?;
+    // The archive runs under the identity lock of the milestone.
+    let guard =
+        acquire_content_record_lock(&project.backlog_path, MILESTONE_LOCK_SCOPE, &source.id)?;
     let archive_dir = project.backlog_path.join("archive").join("milestones");
     fs::create_dir_all(&archive_dir).map_err(|error| io_error(&archive_dir, error))?;
     let target_path = archive_dir.join(&source.file_name);
-    fs::rename(&source.file_path, &target_path)
+    guard.ensure_owned().map_err(MutationError::Lock)?;
+    move_to_new_path(&source.file_path, &target_path)
         .map_err(|_| MilestoneError::Validation(format!("Milestone not found: \"{name}\"")))?;
     Ok(ArchiveOutcome {
         title: source.title,
@@ -1412,4 +1533,97 @@ pub fn render_milestone_document(
     due_date: Option<&str>,
 ) -> String {
     serialize_milestone_content(id, title, raw_content, due_date)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    const CONFIG: &str = "project_name: \"Milestone Fencing\"\ndefault_status: \"To Do\"\nstatuses: [\"To Do\", \"In Progress\", \"Done\"]\nlabels: []\ndate_format: \"yyyy-mm-dd\"\ntask_prefix: \"task\"\n";
+    const MILESTONE: &str =
+        "---\nid: m-0\ntitle: \"Release Uno\"\n---\n\n## Description\n\nMilestone: Release Uno\n";
+
+    fn temp_project(tag: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        let counter = COUNTER.fetch_add(1, Ordering::SeqCst);
+        let root = std::env::temp_dir().join(format!(
+            "hodei-milestones-{tag}-{}-{nanos}-{counter}",
+            std::process::id()
+        ));
+        for dir in [
+            "backlog/tasks",
+            "backlog/milestones",
+            "backlog/archive/milestones",
+        ] {
+            fs::create_dir_all(root.join(dir)).expect("create project dir");
+        }
+        fs::write(root.join("backlog/config.yml"), CONFIG).expect("write config");
+        root
+    }
+
+    fn rename_options() -> RenameMilestoneOptions {
+        RenameMilestoneOptions {
+            update_tasks: true,
+            due_date: DueDateChange::Keep,
+        }
+    }
+
+    #[test]
+    fn rename_milestone_fails_closed_when_the_identity_lock_is_held() {
+        let root = temp_project("lock-held");
+        let path = root.join("backlog/milestones/m-0 - release-uno.md");
+        fs::write(&path, MILESTONE).expect("write milestone");
+        let before = fs::read(&path).expect("read milestone");
+        let project = ProjectContext::open(&root).expect("open project");
+        let lock = crate::locks::content_record_lock_path(
+            &project.backlog_path,
+            MILESTONE_LOCK_SCOPE,
+            "m-0",
+        );
+        fs::create_dir_all(&lock).expect("hold the identity lock");
+        let error = rename_milestone(&project, "Release Uno", "Release Dos", &rename_options())
+            .expect_err("a held identity lock must block the rename");
+        assert!(
+            matches!(&error, MilestoneError::Validation(message) if message.contains("being modified by another process")),
+            "unexpected error: {error:?}"
+        );
+        assert_eq!(
+            fs::read(&path).expect("read milestone"),
+            before,
+            "the milestone file must stay untouched"
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn milestone_identity_lock_is_released_after_a_rename() {
+        let root = temp_project("lock-released");
+        let path = root.join("backlog/milestones/m-0 - release-uno.md");
+        fs::write(&path, MILESTONE).expect("write milestone");
+        let project = ProjectContext::open(&root).expect("open project");
+        rename_milestone(&project, "Release Uno", "Release Dos", &rename_options())
+            .expect("rename milestone");
+        let locks = project.backlog_path.join(".locks");
+        let held: Vec<String> = fs::read_dir(&locks)
+            .map(|entries| {
+                entries
+                    .filter_map(Result::ok)
+                    .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                    .filter(|name| name.starts_with("milestone-"))
+                    .collect()
+            })
+            .unwrap_or_default();
+        assert!(
+            held.is_empty(),
+            "the identity lock must be released: {held:?}"
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
 }
