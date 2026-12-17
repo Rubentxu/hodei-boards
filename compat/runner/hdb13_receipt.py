@@ -35,10 +35,12 @@ import run_compat  # noqa: E402
 SCENARIO_DIR = REPO_ROOT / "compat" / "scenarios"
 BEHAVIORS = REPO_ROOT / "compat" / "parity" / "behaviors.json"
 DEFAULT_OUTPUT = REPO_ROOT / "compat" / "evidence" / "hdb-13" / "receipt.json"
+APP_RECEIPT = REPO_ROOT / "compat" / "evidence" / "hdb-13" / "app-record-replay.json"
+TOOL_LOCK = REPO_ROOT / "compat" / "locks" / "rust-anything.lock"
 
 BEHAVIOR_SCENARIOS = {
-    "COMP-032": ["hdb13-watch-document"],
-    "COMP-033": ["hdb13-cross-branch-view"],
+    "COMP-032": ["hdb13-watch-document", "hdb13-watch-stream"],
+    "COMP-033": ["hdb13-cross-branch-view", "hdb13-watch-stream"],
     "COMP-035": ["hdb13-cross-branch-view"],
 }
 
@@ -55,12 +57,12 @@ AC_CONTRACTS = {
     },
     "AC3": {
         "description": "--json --watch emite documentos JSON completos pretty concatenados solo al cambiar y conserva orden y valores significativos",
-        "scenarios": ["hdb13-watch-document"],
+        "scenarios": ["hdb13-watch-document", "hdb13-watch-stream"],
         "cases": ["ra2_01_watch_stream_and_termination"],
     },
     "AC4": {
         "description": "Consumidor lento, pipe cerrado y terminacion del supervisor no crean colas ilimitadas ni dejan el watcher vivo; SIGINT y SIGTERM devuelven 130 y 143",
-        "scenarios": [],
+        "scenarios": ["hdb13-watch-stream"],
         "cases": ["ra2_01_watch_stream_and_termination"],
     },
     "AC5": {
@@ -76,16 +78,20 @@ AC_CONTRACTS = {
     "AC7": {
         "description": "El watch JSON, la cancelacion y las vistas de ramas en vivo usan un driver persistente con eventos y control de proceso; la grabacion de una CLI finita no valida por si sola secuencia, senales o cierre",
         "scenarios": [],
-        "cases": ["ra2_01_watch_stream_and_termination", "ra2_02_branch_view_and_reconciliation"],
+        "cases": [
+            "ra2_01_watch_stream_and_termination",
+            "ra2_02_branch_view_and_reconciliation",
+            "ra2_03_app_record_replay",
+        ],
     },
 }
 
 LIMITATIONS = [
     "Upstream no expone una superficie CLI cross-branch: 'task list' y 'task view' leen solo la copia de trabajo y su error lo dice. La paridad diferencial de AC1 y AC6 se demuestra con ese mensaje exacto; la vista de ramas es una superficie nueva de Hodei ('branch list --json') y no tiene equivalente upstream que comparar.",
     "La precedencia cross-branch del port (copia de trabajo, luego rama local mas reciente, luego rama remota mas reciente) es explicita y determinista; upstream resuelve con la estrategia 'most_progressed' sobre una superficie que la CLI no expone, asi que no hay oraculo observable para esa precedencia.",
-    "El watch se ejecuta como proceso real con control de senales y cierre de pipe; la captura de una CLI finita (app record de rust-anything) no se usa porque no valida secuencia, senales ni cierre por si sola.",
-    "rust-anything no se ejecuto en esta sesion: su ejecucion para Boards sigue pendiente y el driver persistente se valida con el proceso real del binario candidato.",
-    "La deteccion de cambios usa tamano y marcas de tiempo de las entradas; la marca de creacion (ctime) no es observable con la biblioteca estandar y no se compara.",
+    "La opcion check_active_branches se respeta en la vista de ramas: con el valor false 'branch list' lee solo la copia de trabajo, como upstream, que no consulta las otras ramas; con el valor true la lectura de ramas esta activa. El cambio es consciente y queda registrado aqui y en la documentacion del producto.",
+    "El instrumento app record/replay de rust-anything captura la CLI finita de PAR-08: el documento de 'task list --json' y el error de 'task view' de una tarea que solo existe en otra rama. No captura el stream de '--watch' (no termina por si solo), ni las senales 130/143, ni el cierre por pipe: esa evidencia sigue viniendo del driver persistente del caso auditado. El recibo app-record-replay.json declara que aporta cada instrumento.",
+    "La deteccion de cambios compara el tamano y las tres marcas de tiempo de cada entrada (mtime, btime y ctime). La marca de cambio de inodo si es observable con MetadataExt::ctime() y el port la usa, igual que upstream, de modo que una copia que conserva el mtime sigue detectable.",
     "El indice de ramas vive en memoria y se reconstruye en cada llamada: no hay un indice persistido en disco que borrar, pero el requisito de no perder tareas al reconstruir queda cubierto.",
 ]
 
@@ -451,6 +457,70 @@ def ra2_02_case(candidate_bin: str) -> dict[str, Any]:
     }
 
 
+def app_record_replay_case(candidate_bin: str) -> dict[str, Any]:
+    """Reads the versioned receipt of the instrument named by AC7.
+
+    The receipt is produced by compat/runner/hdb13_record_replay.py, which runs
+    the pinned rust-anything app record/replay over the PAR-08 cases and
+    aggregates the Git effects of each case. This case only reads what that
+    receipt states; it never claims a comparison it did not run.
+    """
+    checks: list[dict[str, Any]] = []
+    observations: dict[str, Any] = {}
+    if not APP_RECEIPT.is_file():
+        return {
+            "id": "ra2_03_app_record_replay",
+            "outcome": "FAIL",
+            "checks": [{"id": "the-instrument-receipt-is-versioned", "ok": False}],
+            "failed": ["the-instrument-receipt-is-versioned"],
+            "observations": {"path": APP_RECEIPT.relative_to(REPO_ROOT).as_posix()},
+        }
+    receipt = json.loads(APP_RECEIPT.read_text(encoding="utf-8"))
+    classifications = receipt.get("git_effects", {}).get("classifications", {})
+    tool = receipt.get("tool", {})
+    lock_text = TOOL_LOCK.read_text(encoding="utf-8")
+    lock_commit = ""
+    for line in lock_text.splitlines():
+        if line.startswith("commit"):
+            lock_commit = line.split("=", 1)[1].strip().strip('"')
+            break
+    checks.append({"id": "the-instrument-receipt-is-versioned", "ok": True})
+    checks.append({"id": "the-instrument-reports-pass", "ok": receipt.get("outcome") == "PASS"})
+    checks.append(
+        {
+            "id": "every-case-of-the-instrument-is-classified-pass",
+            "ok": bool(classifications) and set(classifications) == {"PASS"},
+        }
+    )
+    checks.append(
+        {
+            "id": "the-instrument-is-the-pinned-one",
+            "ok": tool.get("pinned_commit") == lock_commit and lock_commit != "",
+        }
+    )
+    candidate_digest = sha256_file(Path(candidate_bin))
+    checks.append(
+        {
+            "id": "the-instrument-observed-the-same-candidate",
+            "ok": receipt.get("candidate", {}).get("sha256") == candidate_digest,
+        }
+    )
+    observations["receipt"] = APP_RECEIPT.relative_to(REPO_ROOT).as_posix()
+    observations["tool"] = tool.get("name")
+    observations["tool_version"] = tool.get("version")
+    observations["tool_pinned_commit"] = tool.get("pinned_commit")
+    observations["cases"] = receipt.get("git_effects", {}).get("cases", [])
+    observations["classifications"] = classifications
+    observations["candidate_sha256"] = candidate_digest
+    observations["what_the_instrument_proves"] = receipt.get("instrument_scope")
+    return {
+        "id": "ra2_03_app_record_replay",
+        "outcome": "PASS" if all(check["ok"] for check in checks) else "FAIL",
+        "checks": checks,
+        "observations": observations,
+    }
+
+
 def inventory_case(outcomes: dict[str, str]) -> dict[str, Any]:
     behaviors_doc = json.loads(BEHAVIORS.read_text(encoding="utf-8"))
     rows = {row["behavior_id"]: row for row in behaviors_doc.get("behaviors", [])}
@@ -463,12 +533,22 @@ def inventory_case(outcomes: dict[str, str]) -> dict[str, Any]:
                 "family": row.get("family") if row else None,
                 "declared_owners": row.get("owners") if row else None,
                 "declared_tasks": row.get("hdb_tasks") if row else None,
+                "execution_status": row.get("execution_status") if row else None,
+                "rust_status": row.get("rust_status") if row else None,
                 "scenarios": scenario_ids,
                 "scenario_outcomes": {sid: outcomes.get(sid) for sid in scenario_ids},
             }
         )
     checks = [
         {"id": "all-declared-par08-behaviors-present", "ok": set(rows) >= set(BEHAVIOR_SCENARIOS)},
+        {
+            "id": "declared-behaviors-are-not-left-unexecuted",
+            "ok": all(
+                record["execution_status"] not in (None, "NOT_RUN")
+                and record["rust_status"] not in (None, "NOT_IMPLEMENTED")
+                for record in records
+            ),
+        },
         {
             "id": "linked-behaviors-owned-by-par08-hdb13",
             "ok": all(
@@ -542,6 +622,7 @@ def main() -> int:
     raw_cases = [
         ra2_01_case(candidate_bin),
         ra2_02_case(candidate_bin),
+        app_record_replay_case(candidate_bin),
     ]
     case_outcomes = {case["id"]: case["outcome"] for case in raw_cases}
     raw_cases.extend(

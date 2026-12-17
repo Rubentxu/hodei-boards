@@ -15,6 +15,7 @@ use std::thread;
 use std::time::Duration;
 
 use std::os::fd::AsFd;
+use std::os::unix::fs::MetadataExt;
 
 use nix::errno::Errno;
 use nix::poll::{poll, PollFd, PollFlags, PollTimeout};
@@ -134,10 +135,12 @@ fn parent_alive(parent: Pid) -> bool {
 
 /// Signature of the watched inputs.
 ///
-/// The size and both timestamps of every entry are compared, so a change that
-/// keeps the modification time still produces a different signature.
-fn input_signature(inputs: &[PathBuf]) -> Vec<(String, u64, i64, i64)> {
-    let mut signature: Vec<(String, u64, i64, i64)> = Vec::new();
+/// The size and the three timestamps of every entry are compared: the
+/// modification time, the creation time and the inode change time. The last
+/// one also moves when a copy keeps the modification time, so a change that
+/// only rewrites the content is still detected.
+fn input_signature(inputs: &[PathBuf]) -> Vec<(String, u64, i64, i64, i64)> {
+    let mut signature: Vec<(String, u64, i64, i64, i64)> = Vec::new();
     for path in inputs {
         signature.push(describe_path(path));
         let Ok(entries) = std::fs::read_dir(path) else {
@@ -156,9 +159,9 @@ fn input_signature(inputs: &[PathBuf]) -> Vec<(String, u64, i64, i64)> {
 }
 
 /// Size and timestamps of one path, used to detect content changes.
-fn describe_path(path: &PathBuf) -> (String, u64, i64, i64) {
+fn describe_path(path: &PathBuf) -> (String, u64, i64, i64, i64) {
     let Ok(metadata) = std::fs::metadata(path) else {
-        return (path.to_string_lossy().into_owned(), 0, 0, 0);
+        return (path.to_string_lossy().into_owned(), 0, 0, 0, 0);
     };
     let modified = metadata
         .modified()
@@ -177,6 +180,7 @@ fn describe_path(path: &PathBuf) -> (String, u64, i64, i64) {
         metadata.len(),
         modified,
         created,
+        metadata.ctime(),
     )
 }
 

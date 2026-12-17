@@ -721,7 +721,10 @@ cancelación correcta, sin alterar las superficies que ya existían.
 - **Vistas en vivo.** `hodei-boards task list --json --watch` emite documentos
   JSON completos y pretty concatenados, uno por cambio, y solo cuando el
   documento cambia. El primer documento es idéntico a la salida de
-  `hodei-boards task list --json`.
+  `hodei-boards task list --json`. La detección de cambios compara el tamaño
+  y las tres marcas de tiempo de cada entrada (modificación, creación y cambio
+  de inodo), de modo que una copia que conserva la marca de modificación sigue
+  siendo detectable.
 - **Ciclo de vida.** `SIGINT` devuelve 130 y `SIGTERM` devuelve 143; un pipe
   cerrado termina el watcher sin error; el proceso que inició el watcher
   termina con él. El consumo lento aplica contrapresión: como máximo hay una
@@ -730,7 +733,10 @@ cancelación correcta, sin alterar las superficies que ya existían.
   de trabajo: la copia de trabajo y las ramas locales y remotas dentro de la
   ventana `active_branch_days`. Las fuentes que no son la copia de trabajo son
   de solo lectura. La precedencia es explícita: copia de trabajo, después la
-  rama local más reciente y después la rama remota más reciente.
+  rama local más reciente y después la rama remota más reciente. La opción
+  `check_active_branches` se respeta: con `false` la vista lee solo la copia
+  de trabajo, como upstream, que no consulta las otras ramas; con `true` la
+  lectura de ramas está activa.
 - **Índice reconstruible.** El índice de ramas se reconstruye desde Git en
   cada lectura, así que se puede borrar y volver a construir sin perder
   tareas; la reconciliación entre dos índices detecta un cambio externo que
@@ -741,7 +747,11 @@ cancelación correcta, sin alterar las superficies que ya existían.
 
 Evidencia: `compat/scenarios/hdb13-*.json` y
 `python3 -B compat/runner/hdb13_receipt.py` (recibo en
-`compat/evidence/hdb-13/receipt.json`).
+`compat/evidence/hdb-13/receipt.json`). El instrumento nombrado por AC7 se
+ejecuta con `python3 -B compat/runner/hdb13_record_replay.py` sobre los casos
+PAR-08 en repositorios Git efímeros (recibo en
+`compat/evidence/hdb-13/app-record-replay.json`); su alcance y sus límites
+están declarados en ese recibo.
 
 ## Corte local PAR-09 (2026-12-17)
 

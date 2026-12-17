@@ -2755,6 +2755,7 @@ fn branch_view_document(project: &ProjectContext) -> Result<serde_json::Value, S
         active_branch_days,
         include_remote: config.remote_operations != Some(false),
         filesystem_only: config.filesystem_only == Some(true),
+        check_active_branches: config.check_active_branches != Some(false),
     };
     let mut index = match repository_root(&project.root) {
         Some(root) => {

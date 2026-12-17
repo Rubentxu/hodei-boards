@@ -233,7 +233,15 @@ El inventario versionado está en `compat/parity/`:
   (archive/restore/delete y locks de docs y decisiones) y COMP-044
   (ask/answer, `needsFeedback` y promoción idempotente) pasan a `PASS` y
   `PARTIAL_CLI` con los escenarios `hdb10-*` de este corte; el resto de filas
-  conserva `NOT_RUN`/`NOT_IMPLEMENTED`.
+  conserva `NOT_RUN`/`NOT_IMPLEMENTED`. En el corte PAR-08 pasan a su estado
+  real COMP-032 (`PASS`/`PASS`, con el escenario `hdb13-watch-stream` y el
+  caso auditado del watch), COMP-033 (`PASS`/`PARTIAL_CLI`: las señales y el
+  pipe se comparan de forma diferencial, y las superficies TUI enlazadas
+  siguen fuera de alcance) y COMP-035 (`PASS`/`PARTIAL_CLI`): el upstream no
+  expone el cargador cross-branch por CLI, así que la comparación diferencial
+  cubre su consecuencia observable (la tarea de otra rama no se encuentra en
+  `task view`) y el detalle del cargador queda cubierto por evidencia propia
+  del port, no por comparación con el oráculo.
 - `derived/`: salidas completas de `rust-anything analyze` y `obligations`
   sobre el snapshot fijado y `derived-index.json`, que enlaza unidades y
   familias de obligaciones con `COMP-*`, propietarios `PAR-*` y tareas
@@ -767,11 +775,20 @@ El inventario versionado está en `compat/parity/`:
 
 - **Escenarios diferenciales.** `compat/scenarios/hdb13-*.json` comparan
   contra el oráculo fijado: `hdb13-watch-document` (documento JSON de
-  `task list --json`, que es el primer documento del watch) y
+  `task list --json`, que es el primer documento del watch),
+  `hdb13-watch-stream` (el propio stream de `task list --json --watch`: el
+  runner lee el primer documento, termina el proceso con `SIGTERM` y con
+  `SIGINT` y compara documento y código de salida, 143 y 130 en ambos lados) y
   `hdb13-cross-branch-view` (una tarea que solo existe en otra rama: la
   superficie de lectura se limita a la copia de trabajo y lo dice, igual que
   upstream). Canales `exit_code`, `stdout`, `stderr`, `files` y
   `git_status`, con las normalizaciones honestas de ruta y marcas de tiempo.
+- **Opción `check_active_branches`.** La vista de ramas respeta la opción:
+  con `false` lee solo la copia de trabajo, como upstream, que no consulta
+  las otras ramas; con `true` la lectura de ramas está activa. Es una
+  diferencia consciente respecto del estado anterior de este corte, que
+  ignoraba la opción, y queda registrada en el recibo y en el README del
+  producto.
 - **Casos auditados.** El recibo ejecuta además el watch como proceso real:
   documento inicial, documento por cambio, supresión de documentos sin
   cambio, `SIGTERM` 143, `SIGINT` 130, pipe cerrado sin fallo, consumidor
@@ -780,7 +797,20 @@ El inventario versionado está en `compat/parity/`:
 - **Evidencia reproducible.** `python3 -B compat/runner/hdb13_receipt.py
   --candidate-bin <binario> --oracle-bin <oráculo>` deja el recibo en
   `compat/evidence/hdb-13/receipt.json` (esquema
-  `hodei-boards/hdb13-receipt@1`) y sale con 0 solo si todo pasa.
+  `hodei-boards/hdb13-receipt@1`) y sale con 0 solo si todo pasa. El caso
+  `ra2_03_app_record_replay` del recibo lee el recibo del instrumento
+  versionado y comprueba que el candidato observado es el mismo.
+- **Instrumento RA2-01.** `python3 -B compat/runner/hdb13_record_replay.py
+  --candidate-bin <binario>` deja el recibo en
+  `compat/evidence/hdb-13/app-record-replay.json` (esquema
+  `hodei-boards/hdb13-app@1`), con la misma forma que los recibos de HDB-6 y
+  HDB-12: identidad de la herramienta fijada, digest del candidato, replay
+  original-contra-original, replay candidato-contra-oráculo, canal
+  `git_effects` por caso (HEAD, refs, index, working tree, hooks y worktrees)
+  y clasificación por caso. El recibo declara qué acredita el instrumento
+  (la CLI finita de PAR-08) y qué no (la secuencia del stream, las señales y
+  el cierre por pipe, que siguen viniendo del driver persistente del caso
+  auditado).
 
 ## PAR-09 / HDB-15: búsqueda y filtros con ranking de Fuse
 
@@ -947,6 +977,24 @@ candidato, la clasificación por caso y la nota de que el replay
 original-contra-original no acredita avance Rust. El corpus grabado se
 versiona en `compat/pilot/par07-recorded/` y el informe de la herramienta en
 `compat/pilot/par07-record.json`.
+
+Para PAR-08 (HDB-13, RA2-01) el registro se repitió en `lab/ra-hdb13` con las
+2 entradas de `compat/pilot/par08-app-inputs.jsonl` (la tarea que solo existe
+en otra rama, que la superficie de lectura no encuentra, y el documento JSON de
+`task list --json`, que es el primer documento del watch), con `--fresh
+backlog` y `--db-reset seed.sh`: cada caso corre en su propio repositorio
+Git efímero, con el directorio de Git separado y fuera del árbol comparado, y
+con una rama `feature` que lleva una tarea que la copia de trabajo no tiene.
+`compat/runner/hdb13_record_replay.py` reproduce los 2 casos en los dos modos
+(original-contra-original y candidato-contra-oráculo) y agrega por caso HEAD,
+refs, index, working tree, hooks y worktrees en el canal `git_effects`. El
+recibo `compat/evidence/hdb-13/app-record-replay.json` conserva la forma de
+HDB-6 y HDB-12 y declara el alcance del instrumento: el `app record` graba una
+CLI que termina, así que no captura la secuencia del stream de `--watch`, ni
+las señales 130 y 143, ni el cierre por pipe; esa evidencia sigue viniendo del
+driver persistente del caso auditado. El corpus grabado se versiona en
+`compat/pilot/par08-recorded/` y el informe de la herramienta en
+`compat/pilot/par08-record.json`.
 
 ## Límites honestos
 

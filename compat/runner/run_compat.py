@@ -14,10 +14,14 @@ import hashlib
 import json
 import os
 import re
+import queue
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -437,6 +441,78 @@ def prepare_copy(fixture: Path, workdir: Path, scenario: dict[str, Any], env: di
         git_command(args, workdir, env)
 
 
+def run_watch_step(
+    command: list[str],
+    cwd: Path,
+    env: dict[str, str],
+    timeout: float,
+    stop: str,
+) -> dict[str, Any]:
+    """Runs a watch step: reads the first document and then stops the process.
+
+    A watch never ends on its own, so the step reads the first complete
+    document of the stream, applies the declared termination and records the
+    exit code the process reports for it. The read happens in its own thread
+    so a process that stays silent never blocks the runner past the timeout.
+    """
+    if stop not in {"sigterm", "sigint"}:
+        raise RunnerStop(STATE_BLOCKED, f"unsupported watch stop: {stop}")
+    process = subprocess.Popen(
+        command,
+        cwd=cwd,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    assert process.stdout is not None
+    pending: "queue.Queue[str | None]" = queue.Queue()
+
+    def read_stream() -> None:
+        try:
+            for line in process.stdout:  # type: ignore[union-attr]
+                pending.put(line)
+        finally:
+            pending.put(None)
+
+    reader = threading.Thread(target=read_stream, daemon=True)
+    reader.start()
+    document = ""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            line = pending.get(timeout=max(0.05, deadline - time.monotonic()))
+        except queue.Empty:
+            break
+        if line is None:
+            break
+        document += line
+        if line.rstrip("\n") == "}":
+            break
+    process.send_signal(signal.SIGINT if stop == "sigint" else signal.SIGTERM)
+    try:
+        exit_code = process.wait(timeout=max(1.0, deadline - time.monotonic()))
+    except subprocess.TimeoutExpired:
+        process.kill()
+        exit_code = process.wait()
+    reader.join(timeout=5)
+    rest = ""
+    while True:
+        try:
+            line = pending.get_nowait()
+        except queue.Empty:
+            break
+        if line is None:
+            break
+        rest += line
+    stderr = process.stderr.read() if process.stderr else ""
+    if process.stderr:
+        process.stderr.close()
+    process.stdout.close()
+    return {"exit_code": exit_code, "stdout": document + rest, "stderr": stderr}
+
+
 def run_scenario(
     binary: dict[str, str],
     scenario: dict[str, Any],
@@ -459,23 +535,35 @@ def run_scenario(
             command = [binary["path"], *step["args"]]
             cwd = workdir / step.get("cwd", ".")
             env_for_step = step_environment(env, step, workdir)
-            try:
-                process = subprocess.run(
-                    command,
-                    cwd=cwd,
-                    env=env_for_step,
-                    stdin=subprocess.DEVNULL,
-                    capture_output=True,
-                    text=True,
-                    timeout=timeout,
-                )
-                exit_code = process.returncode
-                stdout = process.stdout
-                stderr = process.stderr
-            except subprocess.TimeoutExpired as error:
-                raise RunnerStop(STATE_FAIL, f"step {step['name']} timed out after {timeout}s") from error
-            except OSError as error:
-                raise RunnerStop(STATE_BLOCKED, f"could not execute binary: {error}") from error
+            watch = step.get("watch")
+            if watch:
+                try:
+                    observed = run_watch_step(
+                        command, cwd, env_for_step, timeout, watch.get("stop", "sigterm")
+                    )
+                except OSError as error:
+                    raise RunnerStop(STATE_BLOCKED, f"could not execute binary: {error}") from error
+                exit_code = observed["exit_code"]
+                stdout = observed["stdout"]
+                stderr = observed["stderr"]
+            else:
+                try:
+                    process = subprocess.run(
+                        command,
+                        cwd=cwd,
+                        env=env_for_step,
+                        stdin=subprocess.DEVNULL,
+                        capture_output=True,
+                        text=True,
+                        timeout=timeout,
+                    )
+                    exit_code = process.returncode
+                    stdout = process.stdout
+                    stderr = process.stderr
+                except subprocess.TimeoutExpired as error:
+                    raise RunnerStop(STATE_FAIL, f"step {step['name']} timed out after {timeout}s") from error
+                except OSError as error:
+                    raise RunnerStop(STATE_BLOCKED, f"could not execute binary: {error}") from error
             if (workdir / ".git").exists():
                 status = git_command(
                     ["status", "--short", "--untracked-files=all"], workdir, env_for_step

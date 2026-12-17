@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "kind": "task-list",
+  "tasks": [
+    {
+      "id": "TASK-1",
+      "title": "Seed Task",
+      "status": "To Do",
+      "archived": false,
+      "type": null,
+      "priority": null,
+      "project": null,
+      "assignees": [],
+      "reporter": null,
+      "labels": [],
+      "milestone": null,
+      "parentTaskId": null,
+      "acceptanceCriteriaCompleted": 0,
+      "acceptanceCriteriaCount": 0,
+      "dependencies": [],
+      "references": [],
+      "modifiedFiles": [],
+      "ordinal": null,
+      "createdAt": "[..]",
+      "updatedAt": null,
+      "dueDate": null,
+      "isReady": true,
+      "needsFeedback": false
+    }
+  ]
+}
