@@ -1105,6 +1105,17 @@ driver persistente del caso auditado. El corpus grabado se versiona en
     estado y `Content-Type` de 62 rutas y ejecuta los casos auditados. Evidencia:
     `compat/evidence/hdb-16/app-record-replay.json` y
     `compat/evidence/hdb-16/receipt.json`.
+  - **Mtimes deterministas del fixture.** Git no versiona los mtimes de los
+    ficheros y el servidor deriva `lastModified` del mtime de cada tarea; el
+    corpus grabado en `compat/pilot/par13-recorded/` se capturó con el
+    instante constante `2026-12-17T13:04:26.276Z`
+    (`1797512666276000000` ns). Los tres runners de HDB-16 copian
+    `compat/fixtures/hdb16-populated/` a través de
+    `compat/runner/hdb16_fixture.py` y estampan ese mismo instante en todas
+    las entradas de la copia antes de arrancar los servidores. Así el replay,
+    el recibo diferencial y el smoke de navegador producen el mismo resultado
+    en cualquier checkout limpio (aunque se `touch` el fixture) sin añadir
+    normalizaciones: `lastModified` se sigue comparando byte a byte.
   - RA2-02: upgrade, eventos, ping/pong, edición externa, reconexión y emisión
     única tienen driver propio en `crates/hodei-boards/tests/api_local.rs`; un
     replay REST verde no cierra esos contratos.
