@@ -241,8 +241,9 @@ El inventario versionado está en `compat/parity/`:
   `task view` del upstream leen solo la copia de trabajo, mientras que
   `board export` sí carga tareas cross-branch; la comparación diferencial
   cubre el mensaje de `task view` y el estado resuelto de `board export` como
-  oráculo de la precedencia `most_progressed`, y `branch list --json` es una
-  superficie nueva del port que se cubre con escenarios y casos auditados.
+  oráculo de la precedencia `most_progressed`, la identidad y el ciclo de
+  vida, y `branch list --json` es una superficie nueva del port que se cubre
+  con escenarios y casos auditados.
 - `derived/`: salidas completas de `rust-anything analyze` y `obligations`
   sobre el snapshot fijado y `derived-index.json`, que enlaza unidades y
   familias de obligaciones con `COMP-*`, propietarios `PAR-*` y tareas
@@ -817,18 +818,30 @@ El inventario versionado está en `compat/parity/`:
   `SIGINT` y compara documento y código de salida, 143 y 130 en ambos lados;
   el tercer paso espera al inicio de un segundo, reescribe dos veces el título
   con el mismo tamaño y comprueba que ambos documentos se emiten dentro del
-  mismo segundo) y `hdb13-cross-branch-view` (una tarea que solo existe en
+  mismo segundo), `hdb13-cross-branch-view` (una tarea que solo existe en
   otra rama: la superficie de lectura se limita a la copia de trabajo y lo
-  dice, igual que upstream). Canales `exit_code`, `stdout`, `stderr`,
-  `files` y `git_status`, con las normalizaciones honestas de ruta y marcas
-  de tiempo.
-- **Precedencia `most_progressed`.** La vista de ramas resuelve cada
-  identificador con la estrategia de upstream: orden de `statuses` de la
-  configuración, copia de trabajo en empates, y después modificación más
-  reciente y clave de registro. La rama actual se excluye como fuente porque
-  la copia de trabajo ya la aporta, y `active_branch_days <= 0` no lee otras
-  ramas. El caso auditado `ra2_04_most_progressed_and_active_window` compara
-  el estado resuelto con la salida de `board export` del oráculo fijado.
+  dice, igual que upstream), `hdb13-window-invalid` (configuración con
+  `active_branch_days` no numérico: la CLI no falla y las superficies de
+  lectura de copia de trabajo coinciden con el oráculo) y
+  `hdb13-draft-completed-isolation` (drafts, `archive/drafts` y `completed`
+  en la copia de trabajo y en otra rama: `task list` y `task view` siguen
+  leyendo solo la copia de trabajo y no tratan drafts ni completadas como
+  tareas locales). Canales `exit_code`, `stdout`, `stderr`, `files` y
+  `git_status`, con las normalizaciones honestas de ruta y marcas de tiempo.
+- **Identidad, ciclo de vida y precedencia `most_progressed`.** La vista de
+  ramas agrupa por identidad de ID más ruta normalizada, enlaza copias
+  renombradas con la misma fecha de creación al segundo, descarta rutas
+  duplicadas en una rama y elige el registro más progresado con la estrategia
+  de upstream: orden de `statuses` de la configuración, copia de trabajo en
+  empates, y después modificación más reciente y clave de registro. Solo se
+  publican tareas activas: `archive/tasks` y `completed` se leen como ciclo
+  de vida archivado, y `drafts` y `archive/drafts` se ignoran como tareas.
+  Los ficheros de rama se filtran por el prefijo configurado en el nombre de
+  fichero. La rama actual se excluye como fuente porque la copia de trabajo ya
+  la aporta, y `active_branch_days <= 0` o un valor inválido no lee otras
+  ramas. Los casos auditados `ra2_04_most_progressed_and_active_window` y
+  `ra2_05_branch_lifecycle_identity_and_loader_frontier` comparan el estado y
+  las identidades resueltas con la salida de `board export` del oráculo fijado.
 - **Opción `check_active_branches`.** La vista de ramas respeta la opción:
   con `false` lee solo la copia de trabajo, como upstream, que no consulta
   las otras ramas; con `true` la lectura de ramas está activa. Es una

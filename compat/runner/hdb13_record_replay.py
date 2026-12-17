@@ -56,7 +56,7 @@ INSTRUMENT_SCOPE = {
     "does_not_prove": [
         "La secuencia del stream de '--watch': el instrumento graba una CLI que termina, y el stream no termina por si solo.",
         "Los codigos de salida 130 y 143 de SIGINT y SIGTERM, ni el cierre por pipe cerrado: eso lo acredita el driver persistente del caso auditado.",
-        "La reconstruccion del indice de ramas ni la reconciliacion: son superficies internas del port.",
+        "La resolucion de precedencia, identidad o ciclo de vida de la vista de ramas, la frontera de ficheros (completed, drafts, prefijo configurado), la ventana invalida, la reconstruccion del indice de ramas ni la reconciliacion: esas superficies las cubren los escenarios y el caso auditado ra2_05.",
     ],
 }
 
@@ -502,7 +502,7 @@ def main() -> int:
             "El replay original-contra-original caracteriza el original grabado y no acredita avance Rust: solo el replay contra el candidato Rust exacto aporta esa evidencia.",
             "La captura de archivos regulares de rust-anything no se presenta como prueba de HEAD, refs, index, working tree, hooks ni worktrees: esos efectos se observan por el canal git_effects, caso a caso.",
             "El canal git_effects se observa en una tercera ejecucion del caso, con el mismo seed.sh y el mismo entorno que la grabacion, y no en la sesion efimera del propio replay.",
-            "El instrumento graba una CLI finita: el stream de '--watch', los codigos 130 y 143 y el cierre por pipe quedan fuera de su alcance y los acredita el driver persistente del caso auditado.",
+            "El instrumento graba una CLI finita: el stream de '--watch', los codigos 130 y 143, el cierre por pipe y las invariantes de la vista de ramas (identidad, ciclo de vida, prefijo y ventana invalida) quedan fuera de su alcance y los acreditan el driver persistente y los casos auditados.",
         ],
     }
     output = Path(args.output)

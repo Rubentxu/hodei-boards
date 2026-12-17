@@ -741,15 +741,24 @@ cancelación correcta, sin alterar las superficies que ya existían.
   ventana `active_branch_days`. Las fuentes que no son la copia de trabajo son
   de solo lectura. La rama actual no se lista como fuente `local-branch`
   porque sus ficheros ya se leen de la copia de trabajo, igual que upstream; y
-  con `active_branch_days <= 0` no se lee ninguna otra rama, como upstream.
-  La precedencia entre versiones de una misma tarea sigue la estrategia
-  `most_progressed` de upstream: gana el estado que aparece más tarde en la
-  lista `statuses` de la configuración; en empate gana la copia de trabajo
-  editable, después la modificación más reciente del fichero (fecha del último
-  commit que lo toca en una rama, mtime en la copia de trabajo) y finalmente la
-  clave de registro. La opción `check_active_branches` se respeta: con
-  `false` la vista lee solo la copia de trabajo, como upstream, que no
-  consulta las otras ramas; con `true` la lectura de ramas está activa.
+  con `active_branch_days <= 0` o un valor no numérico no se lee ninguna otra
+  rama, como upstream (un valor inválido no vuelve al valor por defecto).
+  Las tareas se agrupan por identidad de ID más ruta normalizada, de modo que
+  dos copias con el mismo ID y título distinto no se colapsan; las copias
+  renombradas se enlazan cuando comparten la fecha de creación al segundo y no
+  duplican rutas dentro de la misma rama. Las copias archivadas y completadas
+  participan en la resolución del ciclo de vida pero no se publican como tareas
+  activas, y `drafts` y `archive/drafts` se ignoran; los ficheros de rama se
+  filtran por el prefijo de tarea configurado en el nombre de fichero, igual
+  que `extractConfiguredTaskId` de upstream. La precedencia entre versiones de
+  una misma tarea sigue la estrategia `most_progressed` de upstream: gana el
+  estado que aparece más tarde en la lista `statuses` de la configuración; en
+  empate gana la copia de trabajo editable, después la modificación más
+  reciente del fichero (fecha del último commit que lo toca en una rama, mtime
+  en la copia de trabajo) y finalmente la clave de registro. La opción
+  `check_active_branches` se respeta: con `false` la vista lee solo la copia de
+  trabajo, como upstream, que no consulta las otras ramas; con `true` la
+  lectura de ramas está activa.
 - **Índice reconstruible.** El índice de ramas se reconstruye desde Git en
   cada lectura, así que se puede borrar y volver a construir sin perder
   tareas; la reconciliación entre dos índices detecta un cambio externo que
@@ -758,10 +767,12 @@ cancelación correcta, sin alterar las superficies que ya existían.
   copia de trabajo, con el mismo mensaje que upstream cuando una tarea existe
   únicamente en otra rama.
 
-Evidencia: `compat/scenarios/hdb13-*.json` y
+Evidencia: `compat/scenarios/hdb13-*.json` (incluidos
+`hdb13-window-invalid` y `hdb13-draft-completed-isolation`) y
 `python3 -B compat/runner/hdb13_receipt.py` (recibo en
-`compat/evidence/hdb-13/receipt.json`); el caso auditado compara la
-precedencia resuelta con `board export` del oráculo fijado. El instrumento
+`compat/evidence/hdb-13/receipt.json`); los casos auditados comparan con
+`board export` del oráculo fijado la precedencia `most_progressed` y la
+frontera de identidad, ciclo de vida, prefijo y ventana inválida. El instrumento
 nombrado por AC7 se ejecuta con `python3 -B compat/runner/hdb13_record_replay.py`
 sobre los casos
 PAR-08 en repositorios Git efímeros (recibo en
