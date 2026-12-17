@@ -1499,7 +1499,7 @@ y `agents`.
   a `false` y en el hash del nombre de chunk, sin efecto en navegador.
   Por eso se sirve el artefacto del oráculo, verificado en el recibo.
 - **Evidencia de navegador.** `compat/runner/hdb20_browser_journeys.py
-  --candidate-bin <bin>` ejecuta 17 recorridos con Chromium headless de
+  --candidate-bin <bin>` ejecuta 20 recorridos con Chromium headless de
   Playwright contra ambos servidores (mismo fixture con mtimes
   estampados, viewport 1440x1000, locale `en-US`, tema claro fijado):
   lista, búsqueda con `Ctrl+K` y foco, panel y página de tarea con
@@ -1510,11 +1510,24 @@ y `agents`.
   aviso de enlace inválido, DnD de tablero lista→En curso verificado por
   API, documentación y decisiones con detalle, hitos, borradores,
   estadísticas, ajustes con toggle de tema, preguntas de tarea y cambio
-  externo en vivo por WebSocket. Salida: `compat/evidence/hdb-20/
-  journeys.json` y capturas en `screenshots/{oracle,candidate,empty-*}/`.
-  Las peticiones del cliente no salen del origen local (266 peticiones,
-  cero hosts externos en el candidato); los `501` repetidos son la sonda
+  externo en vivo por WebSocket, selección múltiple en tablero
+  (`Ctrl+clic` en dos tarjetas, barra «2 selected», `Escape` limpia y
+  movimiento por lote verificado por API), reordenación intra-columna
+  por DnD dentro de «In Progress» verificada por el ordinal persistido
+  en ambos servidores, y estado de carga aislado reteniendo las
+  respuestas API de datos (`/api/search`, `/api/task/`) en el driver
+  (esqueleto `[aria-label="Loading tasks"]` en lista/tablero,
+  `aria-busy="true"` sin contenido en el detalle de tarea y
+  «Loading statistics…», con liberación y carga posterior). Salida:
+  `compat/evidence/hdb-20/journeys.json` y capturas en
+  `screenshots/{oracle,candidate,empty-*}/`. Las peticiones del cliente
+  no salen del origen local (cero hosts externos; el conteo por
+  servidor queda en `journeys.json`); los `501` repetidos son la sonda
   de duplicados de PAR-21, clasificada y sin efecto en los recorridos.
+  Las capturas `loading-*` se conservan con su SHA-256 en el paso
+  `loading_states_isolated` pero no entran en la comparación de píxeles,
+  porque dependen de la fase de la animación `pulse`; ese estado se
+  verifica por aserciones DOM en ambos servidores.
 - **Comparación visual.** `compat/runner/hdb20_receipt.py --candidate-bin
   <bin>` agrega assets, recorridos y diferencias de píxeles por familia en
   `compat/evidence/hdb-20/receipt.json`, atribuido al HEAD y al SHA-256

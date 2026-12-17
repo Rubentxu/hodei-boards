@@ -48,6 +48,7 @@ LIMITATIONS = [
     "Los recorridos de mantenimiento (duplicados, reparacion y cleanup) son PAR-21; sus endpoints responden 501 y el cliente muestra el error sin romper el resto.",
     "Un unico Chromium headless de Playwright, viewport 1440x1000 y tema claro fijado por localStorage; no se acredita otro navegador ni el tema oscuro mas alla del toggle registrado en settings.",
     "Las capturas comparan oracle y candidato con el mismo fixture, mtimes estampados, viewport, tema y fuentes Geist empaquetadas; las diferencias de pixeles se clasifican por umbral declarado en el recibo.",
+    "El estado de carga se aisla reteniendo en el driver las respuestas API de datos (/api/search y /api/task/) y se verifica por aserciones DOM ([role=status][aria-label='Loading tasks'], aria-busy del detalle) en ambos servidores; las capturas loading-* se conservan con su sha256 en el paso pero no entran en la comparacion de pixeles porque dependen de la fase de la animacion pulse.",
 ]
 
 
@@ -522,6 +523,254 @@ def run_journeys(server: Server, browser: Any, shots_dir: Path) -> dict[str, Any
 
     step("task_questions_visible", j_questions)
     step("live_external_change", j_live_external)
+
+    # --- board multi-select, intra-column reorder, isolated loading ---------
+    def api_tasks_by_status(status: str) -> list[dict[str, Any]]:
+        _, data = api_request(address, "GET", "/api/tasks")
+        tasks = data.get("tasks") if isinstance(data, dict) else data
+        if not isinstance(tasks, list):
+            return []
+        selected = [t for t in tasks if isinstance(t, dict) and t.get("status") == status]
+        return sorted(selected, key=lambda t: (t.get("ordinal") is None, t.get("ordinal") or 0))
+
+    def j_board_multi_select() -> dict[str, Any]:
+        goto("/board")
+        page.wait_for_selector("text=Alpha", timeout=20000)
+        settle(page)
+
+        def ctrl_click_card(title: str) -> None:
+            page.locator("[draggable='true']", has_text=title).first.click(modifiers=["Control"])
+            time.sleep(0.6)
+
+        def selected_count() -> int:
+            return page.evaluate("document.querySelectorAll('[aria-selected=\"true\"]').length")
+
+        ctrl_click_card("Delta")
+        ctrl_click_card("Alpha")
+        page.wait_for_selector('[role="toolbar"][aria-label="Task selection"]', timeout=10000)
+        toolbar_text = page.locator('[role="toolbar"][aria-label="Task selection"]').first.inner_text()
+        selected_before = selected_count()
+        shots["board-multi-select"] = shot(page, shots_dir, "board-multi-select")
+        page.keyboard.press("Escape")
+        time.sleep(0.6)
+        cleared_on_escape = (
+            page.locator('[role="toolbar"][aria-label="Task selection"]').count() == 0
+            and selected_count() == 0
+        )
+        ctrl_click_card("Alpha")
+        ctrl_click_card("Delta")
+        selected_again = selected_count()
+        page.locator("#batch-move-status").select_option(label="In Progress")
+        time.sleep(0.3)
+        page.get_by_role("button", name="Move", exact=True).click()
+        time.sleep(2.0)
+        settle(page)
+        _, task1 = api_request(address, "GET", "/api/tasks/TASK-1")
+        _, task12 = api_request(address, "GET", "/api/tasks/TASK-12")
+        return {
+            "_passed": (
+                "2 selected" in toolbar_text
+                and selected_before == 2
+                and cleared_on_escape
+                and selected_again == 2
+                and task1.get("status") == "In Progress"
+                and task12.get("status") == "In Progress"
+                and page.locator('[role="toolbar"][aria-label="Task selection"]').count() == 0
+            ),
+            "toolbar_text": toolbar_text.replace("\n", " | "),
+            "selected_before_move": selected_before,
+            "cleared_on_escape": cleared_on_escape,
+            "selected_before_batch_move": selected_again,
+            "task1_status_after": task1.get("status"),
+            "task12_status_after": task12.get("status"),
+            "task1_ordinal_after": task1.get("ordinal"),
+            "task12_ordinal_after": task12.get("ordinal"),
+        }
+
+    def j_board_intra_reorder() -> dict[str, Any]:
+        before = api_tasks_by_status("In Progress")
+        before_ids = [t.get("id") for t in before]
+        before_ordinals = {t.get("id"): t.get("ordinal") for t in before}
+        page.evaluate(
+            """([status]) => {
+              const groups = [...document.querySelectorAll('div[role="group"]')];
+              const group = groups.find(g => g.querySelector('h3') && g.querySelector('h3').textContent.trim() === status);
+              if (!group) throw new Error('column not found');
+              const card = group.querySelector('[draggable="true"]');
+              if (!card) throw new Error('card not found');
+              const dt = new DataTransfer();
+              card.dispatchEvent(new DragEvent('dragstart', {bubbles: true, cancelable: true, dataTransfer: dt}));
+              group.dispatchEvent(new DragEvent('dragover', {bubbles: true, cancelable: true, dataTransfer: dt}));
+              group.dispatchEvent(new DragEvent('drop', {bubbles: true, cancelable: true, dataTransfer: dt}));
+              card.dispatchEvent(new DragEvent('dragend', {bubbles: true, cancelable: true, dataTransfer: dt}));
+            }""",
+            ["In Progress"],
+        )
+        time.sleep(2.0)
+        settle(page)
+        after = api_tasks_by_status("In Progress")
+        after_ids = [t.get("id") for t in after]
+        after_ordinals = {t.get("id"): t.get("ordinal") for t in after}
+        shots["board-after-intra-reorder"] = shot(page, shots_dir, "board-after-intra-reorder")
+        moved_id = before_ids[0] if before_ids else None
+        expected_ids = before_ids[1:] + before_ids[:1]
+        return {
+            "_passed": (
+                len(before_ids) >= 2
+                and after_ids == expected_ids
+                and moved_id is not None
+                and after_ordinals.get(moved_id) == max(after_ordinals.values())
+                and (after_ordinals.get(moved_id) or 0) > (before_ordinals.get(moved_id) or 0)
+            ),
+            "column": "In Progress",
+            "order_before": before_ids,
+            "order_after": after_ids,
+            "moved_task": moved_id,
+            "ordinal_before": before_ordinals.get(moved_id),
+            "ordinal_after": after_ordinals.get(moved_id),
+        }
+
+    def j_loading_states() -> dict[str, Any]:
+        ctx2 = browser.new_context(viewport=VIEWPORT, color_scheme="light", locale="en-US")
+        ctx2.add_init_script(
+            "try { localStorage.setItem('backlog-theme', 'light'); } catch (e) {}"
+        )
+        p2 = ctx2.new_page()
+        held: list[Any] = []
+
+        def handler(route: Any) -> None:
+            url = route.request.url
+            if "/api/search" in url or "/api/task/" in url:
+                held.append(route)
+                return
+            route.continue_()
+
+        def release() -> int:
+            count = len(held)
+            for route in held:
+                try:
+                    route.continue_()
+                except Exception:
+                    pass
+            held.clear()
+            return count
+
+        def poll(js: str, timeout: float = 20.0) -> Any:
+            deadline = time.time() + timeout
+            while time.time() < deadline:
+                try:
+                    value = p2.evaluate(js)
+                except Exception:
+                    value = None
+                if value:
+                    return value
+                time.sleep(0.25)
+            return None
+
+        detail: dict[str, Any] = {}
+        try:
+            p2.route("**/api/**", handler)
+            p2.goto(address + "/tasks", wait_until="commit", timeout=30000)
+            found = poll(
+                """() => {
+                  const el = document.querySelector('[role="status"][aria-label="Loading tasks"]');
+                  return el ? {pulses: el.querySelectorAll('.animate-pulse').length} : null;
+                }"""
+            )
+            list_shot = shot(p2, shots_dir, "loading-list")
+            held_at_list = len(held)
+            release()
+            p2.wait_for_selector("text=Alpha", timeout=20000)
+            detail["list"] = {
+                "skeleton_found": bool(found),
+                "pulses": (found or {}).get("pulses"),
+                "held_requests": held_at_list,
+                "screenshot": list_shot,
+                "loaded_after_release": True,
+            }
+            p2.goto(address + "/board", wait_until="commit", timeout=30000)
+            found = poll(
+                """() => {
+                  const el = document.querySelector('[role="status"][aria-label="Loading tasks"]');
+                  return el ? {pulses: el.querySelectorAll('.animate-pulse').length, text: (el.textContent || '').trim()} : null;
+                }"""
+            )
+            board_shot = shot(p2, shots_dir, "loading-board")
+            held_at_board = len(held)
+            release()
+            p2.wait_for_selector("text=Alpha", timeout=20000)
+            detail["board"] = {
+                "skeleton_found": bool(found),
+                "pulses": (found or {}).get("pulses"),
+                "status_text": (found or {}).get("text"),
+                "held_requests": held_at_board,
+                "screenshot": board_shot,
+                "loaded_after_release": True,
+            }
+            p2.goto(address + "/tasks/TASK-1/alpha", wait_until="commit", timeout=30000)
+            found = poll(
+                """() => {
+                  const el = document.querySelector('article[aria-busy="true"]');
+                  const body = document.body.innerText || '';
+                  return el ? {
+                    ariaLabel: el.getAttribute('aria-label'),
+                    ariaBusy: el.getAttribute('aria-busy'),
+                    detail_content_absent: !body.includes('Sessions expire'),
+                  } : null;
+                }"""
+            )
+            detail_shot = shot(p2, shots_dir, "loading-task-detail")
+            held_at_detail = len(held)
+            release()
+            p2.wait_for_selector("text=Sessions expire", timeout=20000)
+            busy_after = p2.evaluate(
+                "() => document.querySelector('article[aria-busy=\"true\"]') ? true : false"
+            )
+            detail["task_detail"] = {
+                "busy_found": bool(found),
+                "aria_label": (found or {}).get("ariaLabel"),
+                "aria_busy": (found or {}).get("ariaBusy"),
+                "detail_content_absent_while_loading": (found or {}).get("detail_content_absent"),
+                "held_requests": held_at_detail,
+                "screenshot": detail_shot,
+                "loaded_after_release": True,
+                "busy_after_release": busy_after,
+            }
+            p2.goto(address + "/statistics", wait_until="commit", timeout=30000)
+            found = poll(
+                """() => {
+                  const els = [...document.querySelectorAll('[role="status"]')];
+                  const el = els.find(e => (e.textContent || '').includes('Loading statistics'));
+                  return el ? {text: (el.textContent || '').trim()} : null;
+                }"""
+            )
+            held_at_stats = len(held)
+            release()
+            p2.wait_for_selector("text=Alpha", timeout=20000)
+            detail["statistics"] = {
+                "skeleton_found": bool(found),
+                "status_text": (found or {}).get("text"),
+                "held_requests": held_at_stats,
+                "loaded_after_release": True,
+            }
+        finally:
+            release()
+            ctx2.close()
+        return {
+            "_passed": (
+                detail.get("list", {}).get("skeleton_found") is True
+                and detail.get("board", {}).get("skeleton_found") is True
+                and detail.get("task_detail", {}).get("busy_found") is True
+                and detail.get("task_detail", {}).get("detail_content_absent_while_loading") is True
+                and detail.get("task_detail", {}).get("busy_after_release") is False
+                and detail.get("statistics", {}).get("skeleton_found") is True
+            ),
+            **detail,
+        }
+
+    step("board_multi_select", j_board_multi_select)
+    step("board_intra_column_reorder", j_board_intra_reorder)
+    step("loading_states_isolated", j_loading_states)
 
     external_hosts = sorted(
         {
