@@ -474,18 +474,20 @@ pub(crate) fn task_prefix(config: &BacklogConfig) -> String {
         .unwrap_or_else(|| "task".to_string())
 }
 
+/// Trims each value, drops empties and deduplicates, preserving order.
+/// Values are kept verbatim: a comma inside a value is part of that value.
+/// Only the CLI layer splits comma-delimited input before calling the core,
+/// and only dependencies are split here (see `split_csv_or_repeat`).
 pub(crate) fn normalize_list(values: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for value in values {
-        for part in value.split(',') {
-            let trimmed = part.trim();
-            if trimmed.is_empty() {
-                continue;
-            }
-            let candidate = trimmed.to_string();
-            if !out.iter().any(|existing| existing == &candidate) {
-                out.push(candidate);
-            }
+        let trimmed = value.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let candidate = trimmed.to_string();
+        if !out.iter().any(|existing| existing == &candidate) {
+            out.push(candidate);
         }
     }
     out
@@ -2940,8 +2942,11 @@ pub fn create_task(
         if is_draft { None } else { parent_id.as_deref() },
     );
     let all_tasks = occupied_task_records(project)?;
-    validate_dependency_target(&id, &[], &input.dependencies, &all_tasks, &prefix)?;
-    let dependencies = resolve_dependencies(&input.dependencies, &all_tasks, &prefix)?;
+    // Dependencies are the one list the shared contract parses as
+    // comma-delimited, on create as on edit.
+    let requested_dependencies = split_csv_or_repeat(&input.dependencies);
+    validate_dependency_target(&id, &[], &requested_dependencies, &all_tasks, &prefix)?;
+    let dependencies = resolve_dependencies(&requested_dependencies, &all_tasks, &prefix)?;
     validate_dependency_target(&id, &dependencies, &[], &all_tasks, &prefix)?;
     let active_ordinals: Vec<i64> = all_tasks
         .iter()

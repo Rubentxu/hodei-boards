@@ -309,6 +309,24 @@ MUTATION_CASES: list[tuple[str, str, str, str | None]] = [
     ("put-task-dod-add-and-comments-number", "PUT", "/api/tasks/task-1", '{"definitionOfDoneAdd":[123],"commentsAppend":[456]}'),
     ("put-config-definition-of-done-number", "PUT", "/api/config", '{"definitionOfDone":[123]}'),
     ("put-config-definition-of-done-scalar", "PUT", "/api/config", '{"definitionOfDone":"x"}'),
+    ("put-task-labels-nested-multi", "PUT", "/api/tasks/task-1", '{"labels":[["a","b"]]}'),
+    ("put-task-labels-comma-value", "PUT", "/api/tasks/task-1", '{"labels":["a,b"]}'),
+    ("post-task-labels-nested-multi", "POST", "/api/tasks", '{"title":"Nested Labels Multi","labels":[["a","b"]]}'),
+    ("post-task-labels-comma-value", "POST", "/api/tasks", '{"title":"Comma Labels Value","labels":["a,b"]}'),
+    ("put-task-assignee-nested-multi", "PUT", "/api/tasks/task-1", '{"assignee":[["a","b"]]}'),
+    ("put-task-assignee-comma-value", "PUT", "/api/tasks/task-1", '{"assignee":["a,b"]}'),
+    ("post-task-assignee-nested-multi", "POST", "/api/tasks", '{"title":"Nested Assignee Multi","assignee":[["a","b"]]}'),
+    ("post-task-assignee-comma-value", "POST", "/api/tasks", '{"title":"Comma Assignee Value","assignee":["a,b"]}'),
+    ("put-task-references-nested-multi", "PUT", "/api/tasks/task-1", '{"references":[["a","b"]]}'),
+    ("put-task-references-comma-value", "PUT", "/api/tasks/task-1", '{"references":["a,b"]}'),
+    ("post-task-references-nested-multi", "POST", "/api/tasks", '{"title":"Nested References Multi","references":[["a","b"]]}'),
+    ("post-task-references-comma-value", "POST", "/api/tasks", '{"title":"Comma References Value","references":["a,b"]}'),
+    ("put-task-modified-files-nested-multi", "PUT", "/api/tasks/task-1", '{"modifiedFiles":[["a","b"]]}'),
+    ("put-task-modified-files-comma-value", "PUT", "/api/tasks/task-1", '{"modifiedFiles":["a,b"]}'),
+    ("post-task-modified-files-nested-multi", "POST", "/api/tasks", '{"title":"Nested Modified Multi","modifiedFiles":[["a","b"]]}'),
+    ("post-task-modified-files-comma-value", "POST", "/api/tasks", '{"title":"Comma Modified Value","modifiedFiles":["a,b"]}'),
+    ("post-task-dependencies-nested-multi", "POST", "/api/tasks", '{"title":"Nested Dependencies Multi","dependencies":[["task-3","task-10"]]}'),
+    ("post-task-dependencies-comma-value", "POST", "/api/tasks", '{"title":"Comma Dependencies Value","dependencies":["task-3,task-10"]}'),
 ]
 
 TERMINAL_EDITOR_CASES: list[tuple[str, str, str, str | None]] = [
@@ -356,7 +374,6 @@ LIMITATIONS = [
     f"({RECORDED_FIXTURE_MTIME_ISO}, 1797512666276000000 ns) antes de arrancar los servidores, de modo que 'lastModified' es estable entre copias sin normalizarlo.",
     "En las rutas mutantes el instante 'updatedDate'/'lastModified' y el identificador de promocion los genera cada servidor al ejecutar; la comparacion normaliza solo esos valores generados y despues comprueba que cada 'revision' devuelta por el candidato coincide con el SHA-256 del fichero referido por filePath.",
     "La inicializacion correcta de un proyecto sin configuracion se acredita en el driver Rust; la comparacion diferencial de /api/init cubre los rechazos 400 sobre un proyecto ya inicializado, que es el contrato observable del servidor oraculo en ese estado.",
-    "Limitacion conocida fuera de este corte: un elemento array anidado con varios elementos en labels/assignee/references/modifiedFiles se coerciona con String() como en el oraculo (p. ej. 'a,b'), pero la normalizacion del core candidato parte despues por comas y persiste dos valores donde el oraculo persiste uno; la misma divergencia preexistente afecta a la cadena 'a,b' en esos campos. En dependencies ambos cores parten por comas y coinciden.",
 ]
 
 
