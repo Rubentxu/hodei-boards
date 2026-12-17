@@ -28,7 +28,19 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 WORKSPACE = REPO.parent
-ORACLE = WORKSPACE / "lab" / "oracle-bin" / "backlog-oracle-236629be"
+ORACLE_NAME = "backlog-oracle-236629be"
+
+
+def find_oracle() -> Path | None:
+    """Locates the pinned oracle binary from the repository or its workspace."""
+    for parent in [REPO, *REPO.parents]:
+        candidate = parent / "lab" / "oracle-bin" / ORACLE_NAME
+        if candidate.exists():
+            return candidate
+    return None
+
+
+ORACLE = find_oracle()
 FIXTURE = REPO / "compat" / "fixtures" / "minimal-project"
 
 # Routes of the project operation surface, compared against the oracle.
@@ -89,7 +101,7 @@ def free_port() -> int:
         return int(sock.getsockname()[1])
 
 
-def fetch(port: int, method: str, path: str, body: str | None) -> tuple[int, str, str]:
+def fetch(port: int, method: str, path: str, body: str | None = None) -> tuple[int, str, str]:
     url = f"http://127.0.0.1:{port}{path}"
     data = body.encode("utf-8") if body is not None else None
     request = urllib.request.Request(url, data=data, method=method)
@@ -265,7 +277,7 @@ def main() -> int:
         oracle = None
         try:
             candidate_ready = wait_ready(candidate_port, "/api/status", candidate)
-            if not arguments.skip_oracle and ORACLE.exists():
+            if not arguments.skip_oracle and ORACLE is not None:
                 oracle = subprocess.Popen(
                     [
                         str(ORACLE),
@@ -475,8 +487,8 @@ def main() -> int:
             "sha256": sha256_file(binary),
         },
         "oracle": {
-            "binary": str(ORACLE),
-            "sha256": sha256_file(ORACLE) if ORACLE.exists() else "",
+            "binary": str(ORACLE) if ORACLE else "",
+            "sha256": sha256_file(ORACLE) if ORACLE and ORACLE.exists() else "",
         },
         "normalizations": NORMALIZATIONS,
         "cases": cases,
