@@ -70,8 +70,12 @@ HDB-18):
 
 - Overview: líneas scrollables con el mismo contenido que el texto plano
   del snapshot; el oráculo dibuja cajas blessed separadas (Status /
-  Priority) con porcentajes. Comparación contra el oráculo hecha sobre el
-  pipe, donde ambas superficies imprimen el mismo texto.
+  Priority) con porcentajes. Sobre el pipe ambas superficies imprimen el
+  mismo cuerpo de estadísticas, incluido un proyecto recién inicializado
+  sin clave `priorities` (desglose `High: 1 tasks (100%)` y «No tasks
+  updated in the last 7 days» sin `updatedDate`); solo difieren las
+  líneas previas de ruido no determinista (Loading/Performance), con
+  tiempos distintos en cada ejecución.
 - Workspace browse: ratatui en lugar de prompts clack; el cuerpo de un
   registro nuevo se edita en el editor externo sobre un fichero temporal
   (los prompts inline del oráculo son de una línea/lista). Mismos efectos
@@ -80,10 +84,12 @@ HDB-18):
   gestionada `## Questions & answers`); el oráculo usa un modal blessed
   (`editTaskQuestions`). El detalle sí muestra preguntas/respuestas/
   decisión enlazada, y `w` sobre un borrador responde con el mensaje del
-  snapshot («Questions are available on tasks after draft promotion.»).
+  snapshot («Questions are available on tasks after draft promotion.»),
+  tanto en el detalle de tarea como en el detalle de borrador de Records.
 - Root entry: sin el logo ASCII del snapshot; las secciones Workspace /
-  Project setup / Common workflow y los comandos espejan `formatRootEntry`
-  con el nombre del binario `hodei-boards`.
+  Project setup / Common workflow / Local instructions y los comandos
+  (incluidas `task view` y `task create`) espejan `formatRootEntry` con
+  el nombre del binario `hodei-boards`.
 - Records de proyecto: lista de una columna con detalle a pantalla
   completa, frente a la ausencia de pantalla en el snapshot (ver arriba).
 

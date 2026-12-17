@@ -869,13 +869,38 @@ fn root_entry() -> String {
     } else {
         out.push_str("Common workflow:\n");
         out.push_str(
-            "  hodei-boards search \"query\" --plain  Search tasks, docs, and decisions\n",
+            "  hodei-boards search \"query\" --plain                 Search tasks, docs, and decisions\n",
         );
-        out.push_str("  hodei-boards task list --plain       List tasks\n");
-        out.push_str("  hodei-boards board                   Open the TUI Kanban board\n");
-        out.push_str("  hodei-boards overview                Open the project overview\n");
-        out.push_str("  hodei-boards browser                 Open the Web UI Kanban board\n");
+        out.push_str("  hodei-boards task list --plain                      List tasks\n");
+        out.push_str("  hodei-boards task view TASK-123 --plain             Read task context\n");
+        out.push_str("  hodei-boards task create \"Title\" -d \"Description\"   Create a task\n");
+        out.push_str(
+            "  hodei-boards board                                  Open the TUI Kanban board\n",
+        );
+        out.push_str(
+            "  hodei-boards overview                               Open the project overview\n",
+        );
+        out.push_str(
+            "  hodei-boards browser                                Open the Web UI Kanban board\n",
+        );
     }
+    out.push_str("\nLocal instructions:\n");
+    out.push_str("  hodei-boards instructions                          List workflow guides\n");
+    out.push_str(
+        "  hodei-boards instructions overview                 Required first read before answering any user request\n",
+    );
+    out.push_str(
+        "  hodei-boards instructions task-creation            How to search, scope, and create tasks\n",
+    );
+    out.push_str(
+        "  hodei-boards instructions task-execution           How to plan, update, and work through tasks\n",
+    );
+    out.push_str(
+        "  hodei-boards instructions task-finalization        How to verify, summarize, and finish work\n",
+    );
+    out.push_str(
+        "  hodei-boards instructions init-required            How to initialize Backlog.md in this directory\n",
+    );
     out.push_str("\nCommand help:\n");
     out.push_str("  hodei-boards <command> --help        Show options, fields, and examples\n");
     out.push_str("\nDocs: https://backlog.md\n");

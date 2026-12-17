@@ -110,6 +110,27 @@ def scenario_overview(candidate, base, out_dir):
     empty.mkdir()
     code_e, _, err_e = run_pipe([candidate, "overview"], empty)
     checks["pipe_no_project_fails"] = code_e == 1 and b"No backlog project found" in err_e
+    # Default-init project (config without a priorities key): the breakdown
+    # falls back to High/Medium/Low and Recently Updated requires an
+    # updatedDate, mirroring the oracle on the same project.
+    init_proj = base / "initproj"
+    init_proj.mkdir()
+    must([candidate, "init", "ProbeInit", "--no-git"], init_proj)
+    must([candidate, "task", "create", "InitTaskHigh", "--priority", "high",
+          "--plain"], init_proj)
+    _, out_ic, _ = run_pipe([candidate, "overview"], init_proj)
+    _, out_io, _ = run_pipe([str(ORACLE), "overview"], init_proj)
+    checks["init_default_high_breakdown"] = (
+        b"High: 1 tasks (100%)" in out_ic and b"High: 1 tasks (100%)" in out_io)
+    checks["init_default_no_recent_updated"] = (
+        b"No tasks updated in the last 7 days" in out_ic
+        and b"No tasks updated in the last 7 days" in out_io)
+    # Root entry (no command) on the pipe mirrors the oracle sections:
+    # Local instructions plus the task view/create workflow lines.
+    _, root_c, _ = run_pipe([candidate], project)
+    _, root_o, _ = run_pipe([str(ORACLE)], project)
+    for needle in (b"Local instructions:", b"task view TASK-123", b"task create"):
+        checks[f"root_both_{needle.decode()[:12]}"] = needle in root_c and needle in root_o
     # Interactive overview from the habitual entry and from the task list (`o`).
     sess = session(candidate, ["overview"], project)
     checks["tty_entered"] = h18.ALT_ENTER in sess.initial
@@ -208,6 +229,15 @@ def scenario_records_decisions_drafts_milestones(candidate, base, out_dir):
     sess.refresh()
     listing = open_family(sess, 2)  # Drafts
     checks["drafts_listed"] = "Draft idea" in h18.screen_text(listing)
+    sess.send(b"\r")  # draft detail
+    sess.refresh()
+    sess.send(b"w")   # questions on a draft: snapshot message, no modal
+    wafter = sess.refresh()
+    checks["draft_w_questions_message"] = (
+        "Questions are available on tasks after draft promotion."
+        in h18.screen_text(wafter))
+    sess.send(b"\x1b")  # back to the drafts list
+    sess.refresh()
     sess.send(b"p")  # promote
     promoted = sess.refresh()
     checks["draft_promote_message"] = "Promoted DRAFT-1" in h18.screen_text(promoted)
@@ -333,6 +363,8 @@ def scenario_workspace_browse(candidate, base, out_dir):
     sess.send(b"\r")
     sess.refresh()
     sess.send(b"Ws new doc")
+    typed = sess.refresh()
+    checks["ws_create_title_echo"] = "Ws new doc" in h18.screen_text(typed)
     sess.send(b"\r")
     created = sess.refresh()
     checks["ws_create_message"] = "Created workspace" in h18.screen_text(created)
