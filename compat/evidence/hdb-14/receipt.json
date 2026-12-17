@@ -1,9 +1,9 @@
 {
   "schema": "hodei-boards/hdb14-receipt@1",
   "program": "PAR-19/HDB-14",
-  "generated_at": "2026-12-17T11:51:05Z",
+  "generated_at": "2026-12-17T12:31:03Z",
   "workspace": {
-    "head": "69fb1e85a33919e581d6320ac9bdfd891741fefb",
+    "head": "a02bd4c81075b97f564e490b20b8f1c55c4a5979",
     "dirty": false
   },
   "lock": {
@@ -25,9 +25,9 @@
     "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
   },
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-14-fix/release/hodei-boards",
-    "sha256": "5c153c5a500456822c8a10d09fc938f81446c3220954352f65c008b61bfca6ab",
-    "version": "hodei-boards 0.1.0 (revision 69fb1e85a339, profile release)",
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards",
+    "sha256": "265afa2e39a235def21016a74a76ef318153f509f05ab4c5a5cc41329743b1e5",
+    "version": "hodei-boards 0.1.0 (revision a02bd4c81075, profile release)",
     "runtime": "candidate built executable"
   },
   "summary": {
@@ -134,7 +134,7 @@
         "cleanup-cancel"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "5c153c5a500456822c8a10d09fc938f81446c3220954352f65c008b61bfca6ab"
+      "candidate_sha256": "265afa2e39a235def21016a74a76ef318153f509f05ab4c5a5cc41329743b1e5"
     },
     {
       "id": "hdb14-doctor-clean",
@@ -158,7 +158,7 @@
         "doctor-clean"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "5c153c5a500456822c8a10d09fc938f81446c3220954352f65c008b61bfca6ab"
+      "candidate_sha256": "265afa2e39a235def21016a74a76ef318153f509f05ab4c5a5cc41329743b1e5"
     },
     {
       "id": "hdb14-doctor-fix",
@@ -184,7 +184,7 @@
         "doctor-after-fix"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "5c153c5a500456822c8a10d09fc938f81446c3220954352f65c008b61bfca6ab"
+      "candidate_sha256": "265afa2e39a235def21016a74a76ef318153f509f05ab4c5a5cc41329743b1e5"
     },
     {
       "id": "hdb14-doctor-prefix",
@@ -208,7 +208,7 @@
         "doctor-prefix"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "5c153c5a500456822c8a10d09fc938f81446c3220954352f65c008b61bfca6ab"
+      "candidate_sha256": "265afa2e39a235def21016a74a76ef318153f509f05ab4c5a5cc41329743b1e5"
     },
     {
       "id": "hdb14-doctor-readonly",
@@ -233,7 +233,7 @@
         "doctor-readonly-again"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "5c153c5a500456822c8a10d09fc938f81446c3220954352f65c008b61bfca6ab"
+      "candidate_sha256": "265afa2e39a235def21016a74a76ef318153f509f05ab4c5a5cc41329743b1e5"
     }
   ],
   "cases": [
@@ -306,7 +306,7 @@
       ],
       "observations": {
         "listing_stdout": "To Do:\n  TASK-1 - First\n  TASK-2 - Second\n\n",
-        "view_stdout": "File: /tmp/hodei-hdb14-identity-omu9npvu/work/backlog/tasks/task-2 - Second.md\n\nTask TASK-2 - Second\n==================================================\n\nStatus: ○ To Do\nCreated: 2026-01-01 00:00 (UTC)\n\nDescription:\n--------------------------------------------------\nSecond body.\n\nAcceptance Criteria:\n--------------------------------------------------\nNo acceptance criteria defined\n\nDefinition of Done:\n--------------------------------------------------\nNo Definition of Done items defined\n\n"
+        "view_stdout": "File: /tmp/hodei-hdb14-identity-gekn8ve9/work/backlog/tasks/task-2 - Second.md\n\nTask TASK-2 - Second\n==================================================\n\nStatus: ○ To Do\nCreated: 2026-01-01 00:00 (UTC)\n\nDescription:\n--------------------------------------------------\nSecond body.\n\nAcceptance Criteria:\n--------------------------------------------------\nNo acceptance criteria defined\n\nDefinition of Done:\n--------------------------------------------------\nNo Definition of Done items defined\n\n"
       }
     },
     {
