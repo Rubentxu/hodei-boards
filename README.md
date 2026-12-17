@@ -655,7 +655,7 @@ fijado (HDB-10):
   tests `crates/hodei-boards/tests/decisions_questions.rs` y unitarios de
   `hodei-boards-backlog`, y recibo versionado en
   `compat/evidence/hdb-10/receipt.json` generado por
-  `compat/runner/hdb10_receipt.py` (8 escenarios + recuperación interrumpida,
+  `compat/runner/hdb10_receipt.py` (9 escenarios + recuperación interrumpida,
   reutilización dinámica de IDs e inventario PAR-11).
 
 Límites explícitos: el fallo inyectado entre publicación y vínculo se cubre
@@ -663,7 +663,10 @@ con el test unitario `promotion::tests::interrupted_link_recovers_without_duplic
 la resolución entre proyectos remotos de un scope workspace futuro y las
 superficies MCP/HTTP/TUI quedan para PAR-12/PAR-13/PAR-14; `--help` mantiene
 el estilo conciso y no replica commander; el parser YAML propio cubre los
-casos observados; los locks de decisiones/preguntas son fail-closed (HDB-5).
+casos observados y la decisión sin frontmatter, pero todavía no rechaza todo
+lo que `js-yaml` rechaza (frontmatter YAML inválido): es el gap N1 declarado
+en el recibo y en `compat/README.md`; los locks de decisiones/preguntas son
+fail-closed (HDB-5).
 ## Corte local PAR-06 (2026-12-17)
 
 Superficie de planificación con paridad contra el oráculo fijado (HDB-11):

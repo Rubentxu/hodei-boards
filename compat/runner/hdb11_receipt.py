@@ -79,8 +79,9 @@ LIMITATIONS = [
     "El filtro difuso de --milestone aproxima el Fuse del oraculo con Sellers/Levenshtein y umbral; los casos de los escenarios coinciden (Release On, Release Thre, Hito Inic, Hito), pero una puntuacion Fuse extrema fuera de esos casos podria divergir.",
     "El rechazo global de 'task list' ante IDs duplicados en el corpus (aviso de integridad y salida 1) pertenece al diagnostico PAR-19/HDB-14 y no forma parte de este corte; readiness y dependencyGraph si resuelven la dependencia ambigua como no resuelta y la explican (hdb11-ambiguous-dependencies compara task view en texto y JSON).",
     "Los textos de --help mantienen el estilo conciso del producto y no replican la ayuda de commander del oraculo; los escenarios no comparan invocaciones --help.",
-    "Los escenarios usan git.init=false porque el auto-commit Git pertenece a PAR-07/HDB-12.",
+    "Los escenarios usan git.init=false, de modo que el auto-commit Git de PAR-07/HDB-12, ya implementado en el producto, queda fuera del recibo de PAR-06.",
     "task edit --milestone resuelve alias/ID/titulo exactos y conserva el valor recortado si no existe, igual que el oraculo; no aplica coincidencia difusa (la coincidencia difusa se usa en task list --milestone).",
+    "El movimiento de un hito al archivo usa enlace duro sin reemplazo: si el destino ya existiera no se sobrescribe, mientras que el oraculo lo sobrescribe; la identidad unica del ID de hito hace que ese caso no se produzca de forma natural y los escenarios no lo ejercitan.",
     "Las superficies HTTP/MCP/UI/TUI de milestones y la vista interactiva quedan fuera de PAR-06 (PAR-12/PAR-13/PAR-14/PAR-16).",
 ]
 

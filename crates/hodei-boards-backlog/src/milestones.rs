@@ -1123,6 +1123,69 @@ pub fn rename_milestone(
     })
 }
 
+/// Task edits applied by a milestone removal, with the values needed to roll
+/// them back when the removal does not commit.
+#[derive(Debug)]
+struct RemovalTaskUpdates {
+    /// Identifiers of the tasks whose milestone changed.
+    updated_task_ids: Vec<String>,
+    /// Milestone of every edited task before the edit.
+    previous: Vec<(String, Option<String>)>,
+}
+
+/// Applies the task policy of a milestone removal while the milestone identity
+/// lock is held.
+///
+/// The ownership check runs before every edit, so a lock reclaimed while the
+/// tasks are updated rolls those edits back and fails the removal instead of
+/// leaving the corpus half-updated.
+fn apply_removal_task_policy(
+    project: &ProjectContext,
+    source_title: &str,
+    matches: &[crate::task::Task],
+    handling: TaskHandling,
+    target: Option<&Milestone>,
+    verify_owner: &dyn Fn() -> Result<(), MutationError>,
+) -> Result<RemovalTaskUpdates, MilestoneError> {
+    let mut previous: Vec<(String, Option<String>)> = Vec::new();
+    let mut updated_task_ids: Vec<String> = Vec::new();
+    for task in matches {
+        if let Err(error) = verify_owner() {
+            let failed_rollback = rollback_task_milestones(project, &previous);
+            let detail = if failed_rollback.is_empty() {
+                String::new()
+            } else {
+                format!(" (failed rollback for: {})", failed_rollback.join(", "))
+            };
+            return Err(MilestoneError::Validation(format!(
+                "Failed while updating tasks for milestone removal \"{source_title}\"{detail}: {error}"
+            )));
+        }
+        previous.push((task.id.clone(), task.milestone.clone()));
+        let value = match handling {
+            TaskHandling::Reassign => Some(target.expect("target").id.as_str()),
+            _ => None,
+        };
+        if let Err(error) = edit_task_milestone(project, &task.id, value) {
+            let failed_rollback = rollback_task_milestones(project, &previous);
+            let detail = if failed_rollback.is_empty() {
+                String::new()
+            } else {
+                format!(" (failed rollback for: {})", failed_rollback.join(", "))
+            };
+            return Err(MilestoneError::Validation(format!(
+                "Failed while updating tasks for milestone removal \"{source_title}\"{detail}: {error}"
+            )));
+        }
+        updated_task_ids.push(task.id.clone());
+    }
+    updated_task_ids.sort();
+    Ok(RemovalTaskUpdates {
+        updated_task_ids,
+        previous,
+    })
+}
+
 /// Removes a milestone by moving it to the archive and applying the requested task policy.
 pub fn remove_milestone(
     project: &ProjectContext,
@@ -1186,35 +1249,30 @@ pub fn remove_milestone(
     } else {
         Vec::new()
     };
-    let mut previous: Vec<(String, Option<String>)> = Vec::new();
-    let mut updated_task_ids: Vec<String> = Vec::new();
-    if handling != TaskHandling::Keep {
-        for task in &matches {
-            previous.push((task.id.clone(), task.milestone.clone()));
-            let value = match handling {
-                TaskHandling::Reassign => Some(target.as_ref().expect("target").id.as_str()),
-                _ => None,
-            };
-            if let Err(error) = edit_task_milestone(project, &task.id, value) {
-                let failed_rollback = rollback_task_milestones(project, &previous);
-                let detail = if failed_rollback.is_empty() {
-                    String::new()
-                } else {
-                    format!(" (failed rollback for: {})", failed_rollback.join(", "))
-                };
-                return Err(MilestoneError::Validation(format!(
-                    "Failed while updating tasks for milestone removal \"{}\"{detail}: {error}",
-                    source.title
-                )));
-            }
-            updated_task_ids.push(task.id.clone());
-        }
-        updated_task_ids.sort();
-    }
+    // The identity lock must still be owned before the first task edit, so a
+    // lock reclaimed meanwhile never leaves the corpus half-updated.
+    let verify_owner = milestone_owner_check(Some(&guard));
+    let updates = apply_removal_task_policy(
+        project,
+        &source.title,
+        &matches,
+        handling,
+        target.as_ref(),
+        &verify_owner,
+    )?;
+    let updated_task_ids = updates.updated_task_ids;
+    let previous = updates.previous;
     let archive_dir = project.backlog_path.join("archive").join("milestones");
     fs::create_dir_all(&archive_dir).map_err(|error| io_error(&archive_dir, error))?;
     let target_path = archive_dir.join(&source.file_name);
-    guard.ensure_owned().map_err(MutationError::Lock)?;
+    // The lock is checked again before the record leaves the active directory:
+    // a lock lost while the tasks were edited rolls those edits back.
+    if let Err(error) = guard.ensure_owned() {
+        if handling != TaskHandling::Keep {
+            let _ = rollback_task_milestones(project, &previous);
+        }
+        return Err(MutationError::Lock(error).into());
+    }
     if move_to_new_path(&source.file_path, &target_path).is_err() {
         if handling != TaskHandling::Keep {
             let _ = rollback_task_milestones(project, &previous);
@@ -1624,6 +1682,115 @@ mod tests {
             held.is_empty(),
             "the identity lock must be released: {held:?}"
         );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    fn write_task(root: &Path, id: &str, title: &str) {
+        let content = format!(
+            "---\nid: {id}\ntitle: {title}\nstatus: To Do\nassignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nlabels: []\ndependencies: []\npriority: medium\nordinal: 1\nmilestone: m-0\n---\n\n## Description\n\n{title} body.\n"
+        );
+        fs::write(
+            root.join(format!("backlog/tasks/{id} - {title}.md")),
+            content,
+        )
+        .expect("write task");
+    }
+
+    #[test]
+    fn removal_task_policy_rolls_back_the_edited_tasks_when_the_lock_is_lost() {
+        let root = temp_project("lock-lost");
+        fs::create_dir_all(root.join("backlog/archive/tasks")).expect("create archive dir");
+        write_task(&root, "TASK-1", "First");
+        write_task(&root, "TASK-2", "Second");
+        let project = ProjectContext::open(&root).expect("open project");
+        let matches: Vec<crate::task::Task> = local_active_tasks(&project)
+            .expect("load tasks")
+            .into_iter()
+            .filter(|task| task.milestone.as_deref() == Some("m-0"))
+            .collect();
+        assert_eq!(matches.len(), 2, "both tasks must reference the milestone");
+
+        // The identity lock is reported as lost right before the second task
+        // is edited, after the first one was already updated.
+        let checks = std::cell::Cell::new(0usize);
+        let verify_owner = || {
+            checks.set(checks.get() + 1);
+            if checks.get() == 2 {
+                Err(MutationError::Lock(LockError::TaskContended {
+                    task_id: "m-0".to_string(),
+                }))
+            } else {
+                Ok(())
+            }
+        };
+        let error = apply_removal_task_policy(
+            &project,
+            "Release Uno",
+            &matches,
+            TaskHandling::Clear,
+            None,
+            &verify_owner,
+        )
+        .expect_err("a lost identity lock must abort the removal");
+        assert!(
+            matches!(&error, MilestoneError::Validation(message) if message.contains("being modified by another process")),
+            "unexpected error: {error:?}"
+        );
+        let first = fs::read_to_string(root.join("backlog/tasks/TASK-1 - First.md"))
+            .expect("read first task");
+        assert!(
+            first.contains("milestone: m-0"),
+            "the first task must keep its milestone: {first}"
+        );
+        let second = fs::read_to_string(root.join("backlog/tasks/TASK-2 - Second.md"))
+            .expect("read second task");
+        assert!(
+            second.contains("milestone: m-0"),
+            "the second task must keep its milestone: {second}"
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn removal_task_policy_edits_no_task_when_the_lock_is_already_lost() {
+        let root = temp_project("lock-lost-up-front");
+        fs::create_dir_all(root.join("backlog/archive/tasks")).expect("create archive dir");
+        write_task(&root, "TASK-1", "First");
+        write_task(&root, "TASK-2", "Second");
+        let project = ProjectContext::open(&root).expect("open project");
+        let matches: Vec<crate::task::Task> = local_active_tasks(&project)
+            .expect("load tasks")
+            .into_iter()
+            .filter(|task| task.milestone.as_deref() == Some("m-0"))
+            .collect();
+        assert_eq!(matches.len(), 2, "both tasks must reference the milestone");
+
+        let verify_owner = || {
+            Err(MutationError::Lock(LockError::TaskContended {
+                task_id: "m-0".to_string(),
+            }))
+        };
+        let error = apply_removal_task_policy(
+            &project,
+            "Release Uno",
+            &matches,
+            TaskHandling::Clear,
+            None,
+            &verify_owner,
+        )
+        .expect_err("a lost identity lock must abort the removal");
+        assert!(
+            matches!(&error, MilestoneError::Validation(message) if message.contains("being modified by another process")),
+            "unexpected error: {error:?}"
+        );
+        for (id, title) in [("TASK-1", "First"), ("TASK-2", "Second")] {
+            let content = fs::read_to_string(root.join(format!("backlog/tasks/{id} - {title}.md")))
+                .expect("read task");
+            assert!(
+                content.contains("milestone: m-0"),
+                "{id} must not be edited: {content}"
+            );
+        }
         let _ = fs::remove_dir_all(&root);
     }
 }

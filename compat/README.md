@@ -95,10 +95,11 @@ del home repo y cada superficie tiene un propietario `PAR-*`.
   decisión reutilizados; `hdb10-decision-metadata` preserva metadata de
   workspace y migra secciones legacy; `hdb10-decision-status-edge` cubre
   CRLF/BOM, estado plegado, comentarios, flow mapping y escalares en blanco;
-  `hdb10-decision-corrupt` cubre decisiones con fichero o frontmatter
-  ilegibles (entrada listada sin ID y ID reservado para que no se reutilice) y
-  un fichero con bytes UTF-8 inválidos (lectura con pérdida y rechazo de la
-  escritura).
+  `hdb10-decision-corrupt` cubre una decisión sin frontmatter (fichero
+  que no es YAML: entrada listada sin ID e ID reservado para que no se
+  reutilice) y un fichero con bytes UTF-8 inválidos (lectura con pérdida y
+  rechazo de la escritura). El escenario no ejercita un frontmatter YAML
+  inválido.
 - `compat/fixtures/hdb11-planning`, `compat/fixtures/hdb11-i18n`,
   `compat/fixtures/hdb11-ambiguous` y `compat/scenarios/hdb11-*.json`: casos
   de PAR-06 para planificación. `hdb11-dependencies-ready` cubre readiness con
@@ -552,7 +553,7 @@ El inventario versionado está en `compat/parity/`:
   secciones con marcadores, supersesión, paginación y errores), estados
   configurables, anteriores/legacy y metadata de workspace, bordes de estado
   (CRLF/BOM, plegado, comentarios, flow mapping y escalares en blanco),
-  decisiones ilegibles y UTF-8 inválido (`hdb10-decision-corrupt`),
+  decisiones sin frontmatter y UTF-8 inválido (`hdb10-decision-corrupt`),
   `task ask|answer|promote-answer` con `needsFeedback` y
   `task list --needs-feedback`, promoción idempotente, recuperación de
   vínculo pendiente e IDs reutilizados. `hdb10-question-promotion` excluye
@@ -588,8 +589,11 @@ El inventario versionado está en `compat/parity/`:
   MCP/HTTP/TUI quedan fuera de este corte (PAR-12/PAR-13/PAR-14); `--help`
   mantiene el estilo conciso y no se compara; los locks de decisiones y
   preguntas son fail-closed y no reclaman obsoletos (HDB-5); el parser YAML
-  propio cubre los casos observados y construcciones exóticas no ejercitadas
-  pueden divergir; `decision list` no declara filtro por estado.
+  propio cubre los casos observados y la decisión sin frontmatter, pero
+  todavía no rechaza todo lo que `js-yaml` rechaza (un frontmatter YAML
+  inválido): es el gap N1 del corte, declarado como limitación en el recibo;
+  construcciones exóticas no ejercitadas pueden divergir; `decision list` no
+  declara filtro por estado.
 ## PAR-06: planificación, dependencias e hitos (HDB-11)
 
 - **Casos compatibles con el oráculo.** Los escenarios `hdb11-*.json`
@@ -639,14 +643,17 @@ El inventario versionado está en `compat/parity/`:
   pero una puntuación extrema fuera de ellos podría divergir. El rechazo
   global de `task list` ante IDs duplicados en el corpus pertenece al
   diagnóstico PAR-19/HDB-14; readiness y el grafo sí fallan cerrado y explican
-  la dependencia ambigua. Los escenarios usan `git.init=false` porque el
-  auto-commit pertenece a PAR-07/HDB-12. `--help` mantiene el estilo conciso y
-  no se compara. Las superficies HTTP/MCP/UI/TUI de milestones quedan para
-  PAR-12/PAR-13/PAR-14/PAR-16. El movimiento de un hito al archivo usa
-  enlace duro sin reemplazo: si el destino ya existiera no se sobrescribe,
-  mientras que el oráculo lo sobrescribe; la identidad única del ID de hito
-  hace que ese caso no se produzca de forma natural y los escenarios no lo
-  ejercitan.
+  la dependencia ambigua. Los escenarios usan `git.init=false`, de modo que
+  el auto-commit Git de PAR-07/HDB-12, ya implementado en el producto, queda
+  fuera del recibo de PAR-06. `--help` mantiene el estilo conciso y no se
+  compara. `task edit --milestone` resuelve alias, ID y título exactos y
+  conserva el valor recortado si no existe, igual que el oráculo; no aplica
+  coincidencia difusa, que se usa en `task list --milestone`. Las superficies
+  HTTP/MCP/UI/TUI de milestones quedan para PAR-12/PAR-13/PAR-14/PAR-16. El
+  movimiento de un hito al archivo usa enlace duro sin reemplazo: si el
+  destino ya existiera no se sobrescribe, mientras que el oráculo lo
+  sobrescribe; la identidad única del ID de hito hace que ese caso no se
+  produzca de forma natural y los escenarios no lo ejercitan.
 
 ## PAR-07 / HDB-12: escritura Git, worktrees y callbacks
 
