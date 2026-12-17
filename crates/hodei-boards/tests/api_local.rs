@@ -224,8 +224,10 @@ async fn the_websocket_reports_external_edits_and_survives_a_reconnection() {
     let address = start_server(state.clone()).await;
 
     let mut socket = connect(address).await;
-    let loading = next_text(&mut socket).await;
-    assert!(loading.contains("loading"), "{loading}");
+    let first_loading = next_text(&mut socket).await;
+    assert!(first_loading.contains("loading"), "{first_loading}");
+    let second_loading = next_text(&mut socket).await;
+    assert!(second_loading.contains("loading"), "{second_loading}");
     let loaded = next_text(&mut socket).await;
     assert!(loaded.contains("loaded"), "{loaded}");
 
@@ -247,10 +249,11 @@ async fn the_websocket_reports_external_edits_and_survives_a_reconnection() {
     assert_eq!(state.connection_count(), 0);
 
     let mut socket = connect(address).await;
-    let loading = next_text(&mut socket).await;
-    assert!(loading.contains("loading"), "{loading}");
     let loaded = next_text(&mut socket).await;
     assert!(loaded.contains("loaded"), "{loaded}");
+    assert!(next_text_within(&mut socket, Duration::from_millis(250))
+        .await
+        .is_none());
     assert_eq!(state.connection_count(), 1);
 
     std::fs::write(
@@ -386,8 +389,10 @@ async fn a_local_mutation_emits_one_tasks_updated_event() {
     spawn_watcher(state.clone());
     let address = start_server(state.clone()).await;
     let mut socket = connect(address).await;
-    let loading = next_text(&mut socket).await;
-    assert!(loading.contains("loading"), "{loading}");
+    let first_loading = next_text(&mut socket).await;
+    assert!(first_loading.contains("loading"), "{first_loading}");
+    let second_loading = next_text(&mut socket).await;
+    assert!(second_loading.contains("loading"), "{second_loading}");
     let loaded = next_text(&mut socket).await;
     assert!(loaded.contains("loaded"), "{loaded}");
 
@@ -733,7 +738,7 @@ async fn open_in_editor_validates_the_project_file_boundary() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn put_task_rejects_empty_title_and_omits_last_modified() {
+async fn put_task_rejects_empty_title_and_reports_cached_last_modified() {
     let root = fixture_root();
     let state = state_for(&root);
     let address = start_server(state).await;
@@ -766,7 +771,13 @@ async fn put_task_rejects_empty_title_and_omits_last_modified() {
     assert_eq!(status, 200, "{body}");
     let updated = serde_json::from_str::<serde_json::Value>(&body).expect("updated json");
     assert_eq!(updated["title"], "Renamed");
-    assert!(updated.get("lastModified").is_none(), "{body}");
+    assert!(
+        updated
+            .get("lastModified")
+            .and_then(serde_json::Value::as_str)
+            .is_some(),
+        "{body}"
+    );
     std::fs::remove_dir_all(&root).ok();
 }
 
@@ -802,5 +813,295 @@ async fn move_orders_the_target_column_by_ordinal() {
     assert_eq!(changed.len(), 1, "{body}");
     assert_eq!(changed[0]["id"], "TASK-3");
     assert_eq!(result["tasks"][0]["ordinal"], 6000, "{body}");
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn put_and_create_map_core_fields_and_oracle_errors() {
+    let root = fixture_root();
+    let state = state_for(&root);
+    let address = start_server(state).await;
+    let (status, _, body) = request(
+        address,
+        "POST",
+        "/api/tasks",
+        Some(
+            r#"{"title":"Fields","acceptanceCriteriaItems":[{"text":" ac one ","checked":true},{"text":"","checked":true}],"definitionOfDoneAdd":[" dod "]}"#,
+        ),
+        None,
+    );
+    assert_eq!(status, 201, "{body}");
+    let created = serde_json::from_str::<serde_json::Value>(&body).expect("created json");
+    let id = created["id"].as_str().expect("id").to_string();
+    let criteria = created["acceptanceCriteriaItems"]
+        .as_array()
+        .expect("criteria");
+    assert_eq!(criteria.len(), 1, "{body}");
+    assert_eq!(criteria[0]["text"], "ac one");
+    assert_eq!(criteria[0]["checked"], true);
+    let dod = created["definitionOfDoneItems"].as_array().expect("dod");
+    assert!(dod.iter().any(|item| item["text"] == "dod"), "{body}");
+
+    let (status, _, body) = request(
+        address,
+        "PUT",
+        &format!("/api/tasks/{id}"),
+        Some(
+            r#"{"acceptanceCriteriaItems":[{"text":"x","checked":true},{"text":"y","checked":false}],"definitionOfDoneAdd":["extra"]}"#,
+        ),
+        None,
+    );
+    assert_eq!(status, 200, "{body}");
+    let updated = serde_json::from_str::<serde_json::Value>(&body).expect("updated json");
+    let criteria = updated["acceptanceCriteriaItems"]
+        .as_array()
+        .expect("criteria");
+    assert_eq!(criteria.len(), 2, "{body}");
+    assert_eq!(criteria[0]["checked"], true);
+    assert_eq!(criteria[1]["checked"], false);
+    let dod = updated["definitionOfDoneItems"].as_array().expect("dod");
+    assert!(dod.iter().any(|item| item["text"] == "extra"), "{body}");
+
+    let (status, _, body) = request(
+        address,
+        "PUT",
+        &format!("/api/tasks/{id}"),
+        Some(r#"{"definitionOfDoneRemove":[-1]}"#),
+        None,
+    );
+    assert_eq!(status, 400, "{body}");
+    assert!(
+        body.contains("Definition of Done item #-1 not found."),
+        "{body}"
+    );
+    let (status, _, body) = request(
+        address,
+        "PUT",
+        &format!("/api/tasks/{id}"),
+        Some(r#"{"definitionOfDoneRemove":["x"]}"#),
+        None,
+    );
+    assert_eq!(status, 400, "{body}");
+    assert!(
+        body.contains("definitionOfDoneRemove must be an array of finite numbers."),
+        "{body}"
+    );
+    let (status, _, _) = request(
+        address,
+        "PUT",
+        &format!("/api/tasks/{id}"),
+        Some("[]"),
+        None,
+    );
+    assert_eq!(status, 200);
+    let (status, content_type, body) = request(
+        address,
+        "PUT",
+        &format!("/api/tasks/{id}"),
+        Some("notjson"),
+        None,
+    );
+    assert_eq!(status, 500, "{body}");
+    assert_eq!(content_type, "text/plain;charset=utf-8");
+    assert_eq!(body, "Internal Server Error");
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn task_list_and_search_preserve_repeated_parameters_and_validation() {
+    let root = fixture_root();
+    let state = state_for(&root);
+    let address = start_server(state).await;
+    for body in [
+        r#"{"title":"Alpha","status":"To Do","priority":"High","labels":["one"]}"#,
+        r#"{"title":"Beta","status":"Done","priority":"Low","labels":["two"]}"#,
+    ] {
+        let (status, _, created) = request(address, "POST", "/api/tasks", Some(body), None);
+        assert_eq!(status, 201, "{created}");
+    }
+    let (status, _, body) = request(
+        address,
+        "GET",
+        "/api/tasks?status=To%20Do&status=Done",
+        None,
+        None,
+    );
+    assert_eq!(status, 200, "{body}");
+    let tasks = serde_json::from_str::<Vec<serde_json::Value>>(&body).expect("tasks json");
+    assert_eq!(tasks.len(), 1, "{body}");
+    assert_eq!(tasks[0]["title"], "Alpha");
+    assert_eq!(tasks[0]["source"], "local");
+    let (status, _, body) = request(address, "GET", "/api/tasks?label=one&label=two", None, None);
+    assert_eq!(status, 200, "{body}");
+    let tasks = serde_json::from_str::<Vec<serde_json::Value>>(&body).expect("tasks json");
+    assert_eq!(tasks.len(), 2, "{body}");
+    let (_, _, body) = request(address, "GET", "/api/tasks?crossBranch=false", None, None);
+    let tasks = serde_json::from_str::<Vec<serde_json::Value>>(&body).expect("tasks json");
+    assert!(
+        tasks.iter().all(|task| task.get("source").is_none()),
+        "{body}"
+    );
+    let (status, _, body) = request(
+        address,
+        "GET",
+        "/api/tasks?excludeStatus=Done&excludeStatus=To%20Do",
+        None,
+        None,
+    );
+    assert_eq!(status, 200, "{body}");
+    let tasks = serde_json::from_str::<Vec<serde_json::Value>>(&body).expect("tasks json");
+    assert!(tasks.is_empty(), "{body}");
+    let (status, _, body) = request(address, "GET", "/api/tasks?priority=Bogus", None, None);
+    assert_eq!(status, 400, "{body}");
+    assert!(
+        body.contains("Invalid priority filter. Valid values are: High, Medium, Low"),
+        "{body}"
+    );
+    let (status, _, body) = request(address, "GET", "/api/tasks?excludeStatus=Bogus", None, None);
+    assert_eq!(status, 400, "{body}");
+    assert!(
+        body.contains("Invalid excludeStatus filter: Bogus"),
+        "{body}"
+    );
+
+    let (status, _, body) = request(
+        address,
+        "GET",
+        "/api/search?type=task&types=document&query=Alpha",
+        None,
+        None,
+    );
+    assert_eq!(status, 200, "{body}");
+    let (status, _, _) = request(
+        address,
+        "GET",
+        "/api/search?type=bad&type=task&query=Alpha",
+        None,
+        None,
+    );
+    assert_eq!(status, 200);
+    let (status, _, body) = request(
+        address,
+        "GET",
+        "/api/search?type=bad&types=nope",
+        None,
+        None,
+    );
+    assert_eq!(status, 400, "{body}");
+    assert!(
+        body.contains("type must be task, document, or decision"),
+        "{body}"
+    );
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn method_and_error_shapes_follow_the_oracle() {
+    let root = fixture_root();
+    let state = state_for(&root);
+    let address = start_server(state).await;
+    let (status, content_type, body) = request(address, "GET", "/api/init", None, None);
+    assert_eq!(status, 404, "{body}");
+    assert_eq!(content_type, "text/plain;charset=utf-8");
+    assert_eq!(body, "Not Found");
+    let (status, _, body) = request(address, "POST", "/api/version", None, None);
+    assert_eq!(status, 404);
+    assert_eq!(body, "Not Found");
+    let (status, _, body) = request(address, "HEAD", "/api/tasks", None, None);
+    assert_eq!(status, 404);
+    assert!(body.is_empty());
+
+    for body in [r#"{"title":5}"#, "null", "notjson"] {
+        let (status, _, response) = request(address, "POST", "/api/milestones", Some(body), None);
+        assert_eq!(status, 500, "{body}: {response}");
+        assert_eq!(
+            response, r#"{"error":"Failed to create milestone"}"#,
+            "{body}"
+        );
+    }
+    for body in ["[]", "{}", r#"{"title":null}"#] {
+        let (status, _, response) = request(address, "POST", "/api/milestones", Some(body), None);
+        assert_eq!(status, 400, "{body}: {response}");
+        assert!(
+            response.contains("Milestone title is required"),
+            "{response}"
+        );
+    }
+    std::fs::remove_dir_all(&root).ok();
+
+    let root = fixture_root();
+    let state = LocalApiState::uninitialized(
+        root.clone(),
+        DEFAULT_HOSTNAME,
+        IpAddr::V4(Ipv4Addr::LOCALHOST),
+    );
+    let address = start_server(state).await;
+    let (status, _, body) = request(address, "POST", "/api/init", Some("null"), None);
+    assert_eq!(status, 500, "{body}");
+    assert!(
+        body.contains("null is not an object (evaluating 'X.projectName')"),
+        "{body}"
+    );
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn watcher_ignores_touches_and_idempotent_config_writes() {
+    let root = fixture_root();
+    let state = state_for(&root);
+    spawn_watcher(state.clone());
+    let address = start_server(state.clone()).await;
+    let mut socket = connect(address).await;
+    let _ = next_text(&mut socket).await;
+    let _ = next_text(&mut socket).await;
+    let loaded = next_text(&mut socket).await;
+    assert!(loaded.contains("loaded"), "{loaded}");
+    let (status, _, body) = request(
+        address,
+        "POST",
+        "/api/tasks",
+        Some(r#"{"title":"Watched"}"#),
+        None,
+    );
+    assert_eq!(status, 201, "{body}");
+    let task_event = next_text(&mut socket).await;
+    assert!(task_event.contains("tasks-updated"), "{task_event}");
+
+    let task_file = std::fs::read_dir(root.join("backlog").join("tasks"))
+        .expect("tasks dir")
+        .flatten()
+        .map(|entry| entry.path())
+        .next()
+        .expect("task file");
+    let content = std::fs::read(&task_file).expect("task content");
+    std::fs::write(&task_file, &content).expect("touch rewrite");
+    let config_path = root.join("backlog").join("config.yml");
+    let config_content = std::fs::read(&config_path).expect("config content");
+    std::fs::write(&config_path, &config_content).expect("config rewrite");
+    assert!(
+        next_text_within(&mut socket, Duration::from_millis(700))
+            .await
+            .is_none(),
+        "a touch or identical rewrite emitted a spurious event"
+    );
+
+    for _ in 0..2 {
+        let (status, _, body) = request(
+            address,
+            "PUT",
+            "/api/config",
+            Some(r#"{"defaultStatus":"In Progress"}"#),
+            None,
+        );
+        assert_eq!(status, 200, "{body}");
+    }
+    let event = next_text(&mut socket).await;
+    assert!(event.contains("config-updated"), "{event}");
+    assert!(
+        next_text_within(&mut socket, Duration::from_millis(700))
+            .await
+            .is_none(),
+        "a repeated idempotent config write emitted a second event"
+    );
     std::fs::remove_dir_all(&root).ok();
 }

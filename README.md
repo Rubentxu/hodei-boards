@@ -1008,9 +1008,9 @@ frontend upstream fijado y sus eventos para el cliente original de Backlog.md:
   record --http` y replay al candidato (56 casos GET, readiness `GET /api/status`,
   sin ruta health inventada, única normalización de dígitos de versión y corpus
   reubicable mediante marcadores de ruta del laboratorio); el recibo diferencial
-  compara cuerpo, estado y tipo de contenido de 62 rutas GET, de 112 peticiones
+  compara cuerpo, estado y tipo de contenido de 78 rutas GET, de 136 peticiones
   de inicialización/assets/mutaciones y de 8 casos de `open-in-editor` contra el
-  oráculo, con comparación del árbol de ficheros tras cada mutación (203 casos
+  oráculo, con comparación del árbol de ficheros tras cada mutación (245 casos
   en total, incluidos los auditados); el WebSocket tiene driver Rust propio y el
   frontend upstream se acredita con un smoke Playwright (cargar proyecto,
   crear/editar tarea y observar un cambio externo en vivo). El workspace

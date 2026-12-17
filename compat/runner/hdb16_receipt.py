@@ -121,6 +121,22 @@ DIFFERENTIAL_CASES: list[tuple[str, str, str | None]] = [
     ("GET", "/chunk-x36h4g4n.js", None),
     ("GET", "/chunk-t03whq8k.css", None),
     ("GET", "/favicon-nj6r3f8v.png", None),
+    ("GET", "/api/init", None),
+    ("GET", "/api/tasks?priority=Bogus", None),
+    ("GET", "/api/tasks?excludeStatus=Bogus", None),
+    ("GET", "/api/tasks?crossBranch=false", None),
+    ("GET", "/api/tasks?status=To%20Do&status=Done", None),
+    ("GET", "/api/tasks?label=backend&label=ui", None),
+    ("GET", "/api/tasks?excludeStatus=Done&excludeStatus=To%20Do", None),
+    ("GET", "/api/tasks?assignee=ana&assignee=bruno", None),
+    ("GET", "/api/search?type=task&types=document&query=alpha", None),
+    ("GET", "/api/search?type=bad&type=task&query=alpha", None),
+    ("GET", "/api/search?type=bad&types=nope", None),
+    ("GET", "/api/search?limit=2abc", None),
+    ("GET", "/api/search?priority=Bogus", None),
+    ("GET", "/api/search?excludeStatus=Bogus", None),
+    ("GET", "/api/search?project=missing", None),
+    ("GET", "/api/search?status=To%20Do&status=Done", None),
 ]
 
 # Mutating, initialization, asset and editor routes compared over fresh
@@ -239,6 +255,30 @@ MUTATION_CASES: list[tuple[str, str, str, str | None]] = [
     ("open-document-file-selector", "POST", "/api/docs/Plain%20Note.md/open-in-editor", None),
     ("open-decision", "POST", "/api/decisions/decision-2/open-in-editor", None),
     ("open-decision-missing", "POST", "/api/decisions/missing/open-in-editor", None),
+    ("method-get-init", "GET", "/api/init", None),
+    ("method-post-version", "POST", "/api/version", None),
+    ("method-put-search", "PUT", "/api/search", "{}"),
+    ("init-null-body", "POST", "/api/init", "null"),
+    ("create-milestone-title-number", "POST", "/api/milestones", '{"title":5}'),
+    ("create-milestone-title-object", "POST", "/api/milestones", '{"title":{}}'),
+    ("create-milestone-null-body", "POST", "/api/milestones", "null"),
+    ("create-milestone-empty-body", "POST", "/api/milestones", ""),
+    ("create-milestone-array-body", "POST", "/api/milestones", "[]"),
+    ("put-task-array-noop", "PUT", "/api/tasks/task-1", "[]"),
+    ("put-task-null-body", "PUT", "/api/tasks/task-1", "null"),
+    ("put-task-invalid-json", "PUT", "/api/tasks/task-1", "notjson"),
+    ("post-task-invalid-json", "POST", "/api/tasks", "notjson"),
+    ("put-task-acceptance-items", "PUT", "/api/tasks/task-1", '{"acceptanceCriteriaItems":[{"text":"AC one","checked":true},{"text":"","checked":false},{"text":"AC two","checked":false}]}'),
+    ("put-task-dod-add-check", "PUT", "/api/tasks/task-1", '{"definitionOfDoneAdd":["DOD extra"],"definitionOfDoneCheck":[1]}'),
+    ("put-task-dod-remove-negative", "PUT", "/api/tasks/task-1", '{"definitionOfDoneRemove":[-1]}'),
+    ("put-task-dod-remove-bad-type", "PUT", "/api/tasks/task-1", '{"definitionOfDoneRemove":["x"]}'),
+    ("put-task-milestone-clear", "PUT", "/api/tasks/task-1", '{"milestone":null,"project":null}'),
+    ("put-task-self-dependency", "PUT", "/api/tasks/task-1", '{"dependencies":["task-1"]}'),
+    ("put-task-comments-ask", "PUT", "/api/tasks/task-1", '{"commentsAppend":["note"],"commentAuthor":"ana"}'),
+    ("put-task-ask-question", "PUT", "/api/tasks/task-1", '{"askQuestion":{"body":"Q?","author":"ana"}}'),
+    ("post-task-acceptance-items", "POST", "/api/tasks", '{"title":"AC Task","acceptanceCriteriaItems":[{"text":"first","checked":true}],"definitionOfDoneAdd":["extra"],"disableDefinitionOfDoneDefaults":true}'),
+    ("post-task-null-body", "POST", "/api/tasks", "null"),
+    ("post-task-array-body", "POST", "/api/tasks", "[]"),
 ]
 
 TERMINAL_EDITOR_CASES: list[tuple[str, str, str, str | None]] = [
@@ -1367,6 +1407,23 @@ def main() -> int:
         (
             "audited:websocket-external-edit-and-reconnection-driver",
             ["the_websocket_reports_external_edits_and_survives_a_reconnection"],
+        ),
+        (
+            "audited:oracle-field-contracts",
+            [
+                "put_and_create_map_core_fields_and_oracle_errors",
+                "task_list_and_search_preserve_repeated_parameters_and_validation",
+                "method_and_error_shapes_follow_the_oracle",
+            ],
+        ),
+        (
+            "audited:websocket-loading-sequence-and-noop-events",
+            [
+                "the_websocket_reports_external_edits_and_survives_a_reconnection",
+                "a_local_mutation_emits_one_tasks_updated_event",
+                "watcher_ignores_touches_and_idempotent_config_writes",
+                "put_task_rejects_empty_title_and_reports_cached_last_modified",
+            ],
         ),
     ]:
         verdict = driver_case(workspace_tests, names)
