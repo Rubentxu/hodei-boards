@@ -3075,24 +3075,22 @@ fn branch_view_document(project: &ProjectContext) -> Result<serde_json::Value, S
         BranchReadOptions, BranchSource, BranchSourceKind, BranchTask, BranchTaskKind,
     };
     let config = &project.config;
-    let active_branch_days = match config.active_branch_days {
-        Some(hodei_boards_backlog::ConfigNumber::Int(value)) => value,
-        Some(hodei_boards_backlog::ConfigNumber::NotANumber) => 30,
-        None => 30,
-    };
+    let task_prefix = config
+        .task_prefix
+        .clone()
+        .unwrap_or_else(|| "task".to_string());
     let options = BranchReadOptions {
-        active_branch_days,
+        active_branch_days: config
+            .active_branch_days
+            .unwrap_or(hodei_boards_backlog::ConfigNumber::Int(30)),
         include_remote: config.remote_operations != Some(false),
         filesystem_only: config.filesystem_only == Some(true),
         check_active_branches: config.check_active_branches != Some(false),
+        task_prefix: task_prefix.clone(),
     };
-    let mut index = match repository_root(&project.root) {
-        Some(root) => {
-            let backlog_dir = relative_backlog_dir(&root, &project.backlog_path);
-            build_branch_index(&root, &backlog_dir, &options, &config.statuses)
-        }
-        None => hodei_boards_backlog::branch_view::BranchIndex::default(),
-    };
+    let index_root = repository_root(&project.root).unwrap_or_else(|| project.root.clone());
+    let backlog_dir = relative_backlog_dir(&index_root, &project.backlog_path);
+    let mut index = build_branch_index(&index_root, &backlog_dir, &options, &config.statuses);
     let tasks = load_all_tasks(project).map_err(|error| error.to_string())?;
     let working_tasks: Vec<BranchTask> = tasks
         .iter()
@@ -3114,16 +3112,22 @@ fn branch_view_document(project: &ProjectContext) -> Result<serde_json::Value, S
                         .map(|delta| delta.as_millis() as i64)
                 })
                 .unwrap_or_default();
+            let path = task
+                .file_path
+                .as_ref()
+                .map(|path| {
+                    path.strip_prefix(&index_root).map_or_else(
+                        |_| path.to_string_lossy().replace('\\', "/"),
+                        |relative| relative.to_string_lossy().replace('\\', "/"),
+                    )
+                })
+                .unwrap_or_default();
             BranchTask {
                 id: task.id.clone(),
                 title: task.title.clone(),
                 status: task.status.clone(),
                 kind,
-                path: task
-                    .file_path
-                    .as_ref()
-                    .map(|path| path.display().to_string())
-                    .unwrap_or_default(),
+                path,
                 source: BranchSource {
                     kind: BranchSourceKind::WorkingCopy,
                     name: "working-copy".to_string(),
@@ -3131,6 +3135,7 @@ fn branch_view_document(project: &ProjectContext) -> Result<serde_json::Value, S
                     committed_at: 0,
                 },
                 last_modified,
+                created_date: task.created_date.clone(),
             }
         })
         .collect();
@@ -3150,7 +3155,7 @@ fn branch_view_document(project: &ProjectContext) -> Result<serde_json::Value, S
         .collect();
     let tasks: Vec<serde_json::Value> = index
         .tasks
-        .values()
+        .iter()
         .map(|task| {
             serde_json::json!({
                 "id": task.id,

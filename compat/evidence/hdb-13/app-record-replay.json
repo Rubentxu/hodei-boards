@@ -1,8 +1,8 @@
 {
   "schema": "hodei-boards/hdb13-app@1",
-  "generated_at": "2026-12-17T17:37:25Z",
+  "generated_at": "2026-12-17T18:22:05Z",
   "workspace": {
-    "head": "d8fa4321bace1673c966030c682581fa223eb07c",
+    "head": "9bf1b9f7de9615533b524bc9b1ee0f78b8dd4510",
     "dirty": false
   },
   "tool": {
@@ -14,9 +14,9 @@
     "checkout": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/rust-anything"
   },
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-main/release/hodei-boards",
-    "sha256": "f12c98d95ddf42565ef2821ce60923ad989992f1bbba9e2884cbd781b0b27492",
-    "version": "hodei-boards 0.1.0 (revision b76e19ac94d2, profile release)"
+    "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-13-fix3/release/hodei-boards",
+    "sha256": "bf02dc8a3e30cf13b464bd58386627a4e7a2aefaebe34d0e08d970fe04eeb8f9",
+    "version": "hodei-boards 0.1.0 (revision 9bf1b9f7de96, profile release)"
   },
   "lab": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb13",
   "corpus": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb13/rust/app-cases",
@@ -28,7 +28,7 @@
     "does_not_prove": [
       "La secuencia del stream de '--watch': el instrumento graba una CLI que termina, y el stream no termina por si solo.",
       "Los codigos de salida 130 y 143 de SIGINT y SIGTERM, ni el cierre por pipe cerrado: eso lo acredita el driver persistente del caso auditado.",
-      "La reconstruccion del indice de ramas ni la reconciliacion: son superficies internas del port."
+      "La resolucion de precedencia, identidad o ciclo de vida de la vista de ramas, la frontera de ficheros (completed, drafts, prefijo configurado), la ventana invalida, la reconstruccion del indice de ramas ni la reconciliacion: esas superficies las cubren los escenarios y el caso auditado ra2_05."
     ]
   },
   "inputs": {
@@ -147,7 +147,7 @@
           "par08-cross-branch-view",
           "--json",
           "--build",
-          "/var/mnt/DiscoChino2-fast/cargo-targets-main/release/hodei-boards"
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-13-fix3/release/hodei-boards"
         ],
         "exit_code": 0,
         "passed": 1,
@@ -167,7 +167,7 @@
           "par08-watch-document",
           "--json",
           "--build",
-          "/var/mnt/DiscoChino2-fast/cargo-targets-main/release/hodei-boards"
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-13-fix3/release/hodei-boards"
         ],
         "exit_code": 0,
         "passed": 1,
@@ -408,6 +408,6 @@
     "El replay original-contra-original caracteriza el original grabado y no acredita avance Rust: solo el replay contra el candidato Rust exacto aporta esa evidencia.",
     "La captura de archivos regulares de rust-anything no se presenta como prueba de HEAD, refs, index, working tree, hooks ni worktrees: esos efectos se observan por el canal git_effects, caso a caso.",
     "El canal git_effects se observa en una tercera ejecucion del caso, con el mismo seed.sh y el mismo entorno que la grabacion, y no en la sesion efimera del propio replay.",
-    "El instrumento graba una CLI finita: el stream de '--watch', los codigos 130 y 143 y el cierre por pipe quedan fuera de su alcance y los acredita el driver persistente del caso auditado."
+    "El instrumento graba una CLI finita: el stream de '--watch', los codigos 130 y 143, el cierre por pipe y las invariantes de la vista de ramas (identidad, ciclo de vida, prefijo y ventana invalida) quedan fuera de su alcance y los acreditan el driver persistente y los casos auditados."
   ]
 }

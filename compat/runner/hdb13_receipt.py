@@ -23,7 +23,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -64,8 +64,17 @@ BEHAVIOR_SCENARIOS = {
 AC_CONTRACTS = {
     "AC1": {
         "description": "El mismo fixture Git produce las mismas tareas, procedencia, readonly y precedencia que upstream, incluidas las ramas fuera de ventana y las operaciones remotas deshabilitadas",
-        "scenarios": ["hdb13-cross-branch-view", "hdb13-watch-document"],
-        "cases": ["ra2_02_branch_view_and_reconciliation", "ra2_04_most_progressed_and_active_window"],
+        "scenarios": [
+            "hdb13-cross-branch-view",
+            "hdb13-watch-document",
+            "hdb13-window-invalid",
+            "hdb13-draft-completed-isolation",
+        ],
+        "cases": [
+            "ra2_02_branch_view_and_reconciliation",
+            "ra2_04_most_progressed_and_active_window",
+            "ra2_05_branch_lifecycle_identity_and_loader_frontier",
+        ],
     },
     "AC2": {
         "description": "El indice se puede borrar y reconstruir sin perder tareas y un cambio externo perdido se detecta por reconciliacion",
@@ -85,7 +94,12 @@ AC_CONTRACTS = {
     "AC5": {
         "description": "Las fuentes de trabajo y las ramas se distinguen en la vista y la cancelacion interrumpe trabajo prescindible sin declarar resultados incompletos como completos",
         "scenarios": ["hdb13-cross-branch-view"],
-        "cases": ["ra2_01_watch_stream_and_termination", "ra2_02_branch_view_and_reconciliation", "ra2_04_most_progressed_and_active_window"],
+        "cases": [
+            "ra2_01_watch_stream_and_termination",
+            "ra2_02_branch_view_and_reconciliation",
+            "ra2_04_most_progressed_and_active_window",
+            "ra2_05_branch_lifecycle_identity_and_loader_frontier",
+        ],
     },
     "AC6": {
         "description": "El comportamiento cross-branch distinto por superficie se conserva: la lista y la vista de una tarea leen solo la copia de trabajo y no se unifican",
@@ -104,9 +118,9 @@ AC_CONTRACTS = {
 }
 
 LIMITATIONS = [
-    "Upstream carga tareas cross-branch en 'board export' pero 'task list' y 'task view' leen solo la copia de trabajo y su error lo dice. La paridad diferencial de AC1 y AC6 se demuestra con ese mensaje exacto y con el estado resuelto de 'board export' como oraculo de precedencia; la vista de ramas es una superficie nueva de Hodei ('branch list --json') sin equivalente directo y el comando 'board export' no se implementa en el port.",
-    "La opcion check_active_branches se respeta en la vista de ramas: con el valor false 'branch list' lee solo la copia de trabajo, como upstream, que no consulta las otras ramas; con el valor true la lectura de ramas esta activa. La rama actual no se lista como fuente de rama porque sus ficheros ya se leen de la copia de trabajo; con active_branch_days <= 0 no se lee ninguna otra rama, igual que upstream, cuya lista de ramas recientes solo conserva la rama actual y despues la descarta.",
-    "El instrumento app record/replay de rust-anything captura la CLI finita de PAR-08: el documento de 'task list --json' y el error de 'task view' de una tarea que solo existe en otra rama. No captura el stream de '--watch' (no termina por si solo), ni las senales 130/143, ni el cierre por pipe: esa evidencia sigue viniendo del driver persistente del caso auditado. El recibo app-record-replay.json declara que aporta cada instrumento.",
+    "Upstream carga tareas cross-branch en 'board export' pero 'task list' y 'task view' leen solo la copia de trabajo y su error lo dice. La paridad diferencial de AC1 y AC6 se demuestra con ese mensaje exacto y con el estado y las identidades resueltas de 'board export' como oraculo de precedencia, ciclo de vida (archivadas y completadas incluidas, drafts excluidos), renombrados con la misma creacion y prefijo configurado; la vista de ramas es una superficie nueva de Hodei ('branch list --json') sin equivalente directo y el comando 'board export' no se implementa en el port.",
+    "La opcion check_active_branches se respeta en la vista de ramas: con el valor false 'branch list' lee solo la copia de trabajo, como upstream, que no consulta las otras ramas; con el valor true la lectura de ramas esta activa. La rama actual no se lista como fuente de rama porque sus ficheros ya se leen de la copia de trabajo; con active_branch_days <= 0 no se lee ninguna otra rama, igual que upstream, cuya lista de ramas recientes solo conserva la rama actual y despues la descarta; un active_branch_days no numerico se trata igual que sin ramas y no cae al valor por defecto de 30, como el NaN de upstream.",
+    "El instrumento app record/replay de rust-anything captura la CLI finita de PAR-08: el documento de 'task list --json' y el error de 'task view' de una tarea que solo existe en otra rama. No captura el stream de '--watch' (no termina por si solo), ni las senales 130/143, ni el cierre por pipe, ni la resolucion de precedencia, identidad o ciclo de vida de la vista de ramas, ni la frontera de ficheros (completed, drafts, prefijo) o la ventana invalida: esa evidencia sigue viniendo del driver persistente y de los casos auditados. El recibo app-record-replay.json declara que aporta cada instrumento.",
     "La deteccion de cambios compara el tamano y las tres marcas de tiempo de cada entrada (mtime, btime y ctime) con precision de nanosegundos, como los milisegundos de upstream: un cambio de igual tamano dentro del mismo segundo se detecta y una copia que conserva el mtime sigue detectable por ctime. El port sondea la firma cada 100 ms en lugar de recibir notificaciones del sistema de ficheros.",
     "El indice de ramas vive en memoria y se reconstruye en cada llamada: no hay un indice persistido en disco que borrar, pero el requisito de no perder tareas al reconstruir queda cubierto.",
     "La atribucion del instrumento app record/replay es por fuente, no por digest de binario: el recibo del instrumento registra la revision embebida por build.rs en '--version' y el runner exige que sea un commit limpio alcanzable desde HEAD, que el arbol fuente no haya cambiado entre esa revision y HEAD en crates, compat/runner, compat/scenarios, compat/fixtures, Cargo.toml, Cargo.lock, README.md y compat/README.md (compat/evidence excluido), y que el binario bajo prueba declare una revision limpia de la misma fuente. Los SHA-256 del candidato registrado y del actual quedan como datos observados, pero no se exige su igualdad: la revision Git y el perfil embebidos hacen que el digest cambie en cada revision aunque el comportamiento no cambie.",
@@ -262,21 +276,27 @@ def git(repo: Path, args: list[str], env: dict[str, str]) -> subprocess.Complete
     )
 
 
-def config_text() -> str:
+def config_text(active_branch_days: str = "30") -> str:
     return (
         "project_name: \"HDB13 Audit\"\ndefault_status: \"To Do\"\n"
         "statuses: [\"To Do\", \"In Progress\", \"Done\"]\nlabels: []\n"
         "date_format: \"yyyy-mm-dd\"\nmax_column_width: 20\ndefault_editor: '/usr/bin/msedit'\n"
         "auto_open_browser: true\ndefault_port: 6420\nbrowser_hostname: \"127.0.0.1\"\n"
         "remote_operations: false\nauto_commit: false\nfilesystem_only: false\n"
-        "check_active_branches: true\nactive_branch_days: 30\ntask_prefix: \"task\"\n"
+        "check_active_branches: true\n"
+        f"active_branch_days: {active_branch_days}\ntask_prefix: \"task\"\n"
     )
 
 
-def task_markdown(task_id: str, title: str, status: str = "To Do") -> str:
+def task_markdown(
+    task_id: str,
+    title: str,
+    status: str = "To Do",
+    created_date: str = "2026-01-01T00:00:00Z",
+) -> str:
     return (
         f"---\nid: {task_id}\ntitle: {title}\nstatus: {status}\nassignee: []\n"
-        "created_date: '2026-01-01T00:00:00Z'\nlabels: []\ndependencies: []\n"
+        f"created_date: '{created_date}'\nlabels: []\ndependencies: []\n"
         f"---\n\n## Description\n\n{title}.\n"
     )
 
@@ -704,6 +724,317 @@ def ra2_04_case(candidate_bin: str, oracle_bin: str) -> dict[str, Any]:
     }
 
 
+def init_audit_repo(root: Path, env: dict[str, str], active_branch_days: str = "30") -> None:
+    (root / "backlog/tasks").mkdir(parents=True, exist_ok=True)
+    (root / "backlog/config.yml").write_text(config_text(active_branch_days), encoding="utf-8")
+    git(root, ["init", "-q", "-b", "main"], env)
+    git(root, ["config", "user.name", "HDB13 Audit"], env)
+    git(root, ["config", "user.email", "audit@example.invalid"], env)
+
+
+def write_audit_task(
+    root: Path,
+    relative: str,
+    task_id: str,
+    title: str,
+    status: str = "To Do",
+    created_date: str = "2026-01-01T00:00:00Z",
+) -> None:
+    path = root / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        task_markdown(task_id, title, status, created_date), encoding="utf-8"
+    )
+
+
+def commit_audit(root: Path, message: str, hours_ago: float, env: dict[str, str]) -> None:
+    stamp = (datetime.now(timezone.utc) - timedelta(hours=hours_ago)).strftime(
+        "%Y-%m-%dT%H:%M:%SZ"
+    )
+    dated = dict(env)
+    dated["GIT_AUTHOR_DATE"] = stamp
+    dated["GIT_COMMITTER_DATE"] = stamp
+    git(root, ["add", "-A"], env)
+    git(root, ["commit", "-q", "--no-verify", "-m", message], dated)
+
+
+def parse_oracle_board_rows(board_text: str) -> list[tuple[str, str, str]]:
+    """Projects the oracle board rows onto (status, task id, title)."""
+    table = [line for line in board_text.splitlines() if line.strip().startswith("|")]
+    if len(table) < 3:
+        return []
+    headers = [cell.strip() for cell in table[0].strip("|").split("|")]
+    rows: list[tuple[str, str, str]] = []
+    for row in table[2:]:
+        cells = [cell.strip() for cell in row.strip("|").split("|")]
+        for index, cell in enumerate(cells):
+            match = re.search(r"\*\*([^*]+)\*\*\s*-\s*(.+)", cell)
+            if match and index < len(headers):
+                rows.append(
+                    (headers[index].strip(), match.group(1).strip(), match.group(2).strip())
+                )
+    return sorted(rows)
+
+
+def candidate_task_rows(document: dict[str, Any]) -> list[tuple[str, str, str]]:
+    return sorted(
+        (str(task.get("status")), str(task.get("id")), str(task.get("title")))
+        for task in document.get("tasks", [])
+    )
+
+
+def ra2_05_case(candidate_bin: str, oracle_bin: str) -> dict[str, Any]:
+    """Compares the branch view with the oracle board across identity frontiers.
+
+    Upstream exposes cross-branch resolution through 'board export'; the port
+    does not implement that command, so the audited case runs both programs on
+    the same ephemeral repository and compares the visible tasks, their status
+    and their title. Lifecycle, identity, drafts/completed and invalid window
+    boundaries stay pinned by the oracle.
+    """
+    env = audit_environment()
+    checks: list[dict[str, Any]] = []
+    observations: dict[str, Any] = {}
+
+    def build_archive_vs_active(root: Path) -> None:
+        init_audit_repo(root, env)
+        write_audit_task(root, "backlog/tasks/task-1 - Shared.md", "TASK-1", "Shared")
+        commit_audit(root, "chore: baseline", 6, env)
+        git(root, ["checkout", "-q", "-b", "feature-archive"], env)
+        (root / "backlog/archive/tasks").mkdir(parents=True, exist_ok=True)
+        git(
+            root,
+            [
+                "mv",
+                "backlog/tasks/task-1 - Shared.md",
+                "backlog/archive/tasks/task-1 - Shared.md",
+            ],
+            env,
+        )
+        commit_audit(root, "chore: archive task", 4, env)
+        git(root, ["checkout", "-q", "main"], env)
+        git(root, ["checkout", "-q", "-b", "feature-done"], env)
+        write_audit_task(
+            root, "backlog/tasks/task-1 - Shared.md", "TASK-1", "Shared", "Done"
+        )
+        commit_audit(root, "chore: done task", 5, env)
+        git(root, ["checkout", "-q", "main"], env)
+
+    def build_same_id_different_titles(root: Path) -> None:
+        init_audit_repo(root, env)
+        write_audit_task(
+            root,
+            "backlog/tasks/task-1 - Alpha.md",
+            "TASK-1",
+            "Alpha",
+            "To Do",
+            "2026-01-01T00:00:00Z",
+        )
+        commit_audit(root, "chore: baseline", 5, env)
+        git(root, ["checkout", "-q", "-b", "feature"], env)
+        write_audit_task(
+            root,
+            "backlog/tasks/task-1 - Beta.md",
+            "TASK-1",
+            "Beta",
+            "Done",
+            "2026-02-02T00:00:00Z",
+        )
+        commit_audit(root, "chore: beta", 4, env)
+        git(root, ["checkout", "-q", "main"], env)
+
+    def build_completed_vs_active(root: Path) -> None:
+        init_audit_repo(root, env)
+        write_audit_task(root, "backlog/tasks/task-0 - Seed.md", "TASK-0", "Seed", "Done")
+        commit_audit(root, "chore: baseline", 6, env)
+        git(root, ["checkout", "-q", "-b", "feature-completed"], env)
+        write_audit_task(
+            root,
+            "backlog/completed/task-1 - Shared.md",
+            "TASK-1",
+            "Shared",
+            "Done",
+        )
+        commit_audit(root, "chore: completed task", 4, env)
+        git(root, ["checkout", "-q", "main"], env)
+        git(root, ["checkout", "-q", "-b", "feature-active"], env)
+        write_audit_task(
+            root, "backlog/tasks/task-1 - Shared.md", "TASK-1", "Shared", "Done"
+        )
+        commit_audit(root, "chore: active task", 5, env)
+        git(root, ["checkout", "-q", "main"], env)
+
+    def build_draft_branches(root: Path) -> None:
+        init_audit_repo(root, env)
+        write_audit_task(root, "backlog/tasks/task-0 - Seed.md", "TASK-0", "Seed", "Done")
+        commit_audit(root, "chore: baseline", 6, env)
+        git(root, ["checkout", "-q", "-b", "feature"], env)
+        write_audit_task(root, "backlog/tasks/task-9 - Real.md", "TASK-9", "Real", "Done")
+        write_audit_task(
+            root, "backlog/drafts/draft-5 - Idea.md", "DRAFT-5", "Idea", "To Do"
+        )
+        write_audit_task(
+            root, "backlog/drafts/task-9 - Idea.md", "TASK-9", "Idea", "To Do"
+        )
+        write_audit_task(
+            root,
+            "backlog/archive/drafts/draft-9 - Old.md",
+            "DRAFT-9",
+            "Old",
+            "To Do",
+        )
+        commit_audit(root, "chore: drafts and active", 4, env)
+        git(root, ["checkout", "-q", "main"], env)
+
+    def build_invalid_active_branch_days(root: Path) -> None:
+        init_audit_repo(root, env, active_branch_days="nope")
+        write_audit_task(root, "backlog/tasks/task-1 - Shared.md", "TASK-1", "Shared")
+        commit_audit(root, "chore: baseline", 5, env)
+        git(root, ["checkout", "-q", "-b", "feature"], env)
+        write_audit_task(
+            root, "backlog/tasks/task-1 - Shared.md", "TASK-1", "Shared", "Done"
+        )
+        commit_audit(root, "chore: done task", 4, env)
+        git(root, ["checkout", "-q", "main"], env)
+
+    subcases = [
+        (
+            "archive_vs_active",
+            build_archive_vs_active,
+            [("Done", "TASK-1", "Shared")],
+        ),
+        (
+            "same_id_different_titles",
+            build_same_id_different_titles,
+            [("Done", "TASK-1", "Beta"), ("To Do", "TASK-1", "Alpha")],
+        ),
+        (
+            "completed_vs_active",
+            build_completed_vs_active,
+            [("Done", "TASK-0", "Seed")],
+        ),
+        (
+            "draft_branches",
+            build_draft_branches,
+            [("Done", "TASK-0", "Seed"), ("Done", "TASK-9", "Real")],
+        ),
+        (
+            "invalid_active_branch_days",
+            build_invalid_active_branch_days,
+            [("To Do", "TASK-1", "Shared")],
+        ),
+    ]
+    with tempfile.TemporaryDirectory(prefix="hodei-hdb13-ra205-") as temporary:
+        for label, builder, expected in subcases:
+            root = Path(temporary) / label / "work"
+            root.mkdir(parents=True)
+            builder(root)
+            view = subprocess.run(
+                [candidate_bin, "branch", "list", "--json"],
+                cwd=root,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+            document = json.loads(view.stdout) if view.returncode == 0 and view.stdout else {}
+            board = Path(temporary) / f"{label}-board.md"
+            export = subprocess.run(
+                [oracle_bin, "board", "export", str(board), "--force"],
+                cwd=root,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+            oracle_rows = (
+                parse_oracle_board_rows(board.read_text(encoding="utf-8"))
+                if board.is_file()
+                else []
+            )
+            candidate_rows = candidate_task_rows(document)
+            observations[label] = {
+                "candidate_tasks": document.get("tasks", []),
+                "candidate_sources": document.get("sources", []),
+                "candidate_rows": candidate_rows,
+                "oracle_rows": oracle_rows,
+                "candidate_exit_code": view.returncode,
+                "oracle_exit_code": export.returncode,
+            }
+            checks.append(
+                {
+                    "id": f"{label}-oracle-pins-the-expected-rows",
+                    "ok": export.returncode == 0 and oracle_rows == sorted(expected),
+                }
+            )
+            checks.append(
+                {
+                    "id": f"{label}-candidate-matches-oracle-board-export",
+                    "ok": view.returncode == 0 and candidate_rows == oracle_rows,
+                }
+            )
+
+        archive_tasks = observations["archive_vs_active"]["candidate_tasks"]
+        checks.append(
+            {
+                "id": "archive-vs-active-winner-keeps-provenance-and-readonly",
+                "ok": len(archive_tasks) == 1
+                and archive_tasks[0].get("status") == "Done"
+                and archive_tasks[0].get("source") == "feature-done"
+                and archive_tasks[0].get("sourceKind") == "local-branch"
+                and archive_tasks[0].get("readonly") is True,
+            }
+        )
+        same_id_tasks = observations["same_id_different_titles"]["candidate_tasks"]
+        checks.append(
+            {
+                "id": "same-id-different-titles-keeps-both-identities",
+                "ok": len(same_id_tasks) == 2
+                and {(task.get("title"), task.get("sourceKind")) for task in same_id_tasks}
+                == {("Alpha", "working-copy"), ("Beta", "local-branch")},
+            }
+        )
+        completed_rows = observations["completed_vs_active"]["candidate_rows"]
+        checks.append(
+            {
+                "id": "completed-branch-is-read-as-an-archived-lifecycle",
+                "ok": all(row[1] != "TASK-1" for row in completed_rows),
+            }
+        )
+        draft_ids = [
+            task.get("id") for task in observations["draft_branches"]["candidate_tasks"]
+        ]
+        checks.append(
+            {
+                "id": "draft-and-archive-drafts-branches-are-not-listed-as-tasks",
+                "ok": not any(str(task_id).startswith("DRAFT-") for task_id in draft_ids)
+                and "TASK-9" in draft_ids,
+            }
+        )
+        invalid_sources = observations["invalid_active_branch_days"]["candidate_sources"]
+        invalid_tasks = observations["invalid_active_branch_days"]["candidate_tasks"]
+        checks.append(
+            {
+                "id": "invalid-active-branch-days-reads-only-the-working-copy",
+                "ok": len(invalid_sources) == 1
+                and invalid_sources[0].get("kind") == "working-copy"
+                and len(invalid_tasks) == 1
+                and invalid_tasks[0].get("status") == "To Do"
+                and invalid_tasks[0].get("sourceKind") == "working-copy"
+                and invalid_tasks[0].get("readonly") is False,
+            }
+        )
+
+    failed = [check["id"] for check in checks if not check["ok"]]
+    return {
+        "id": "ra2_05_branch_lifecycle_identity_and_loader_frontier",
+        "outcome": "PASS" if not failed else "FAIL",
+        "checks": checks,
+        "failed": failed,
+        "observations": observations,
+    }
+
+
 def app_record_replay_case(candidate_bin: str, app_receipt: Path = APP_RECEIPT) -> dict[str, Any]:
     """Reads the versioned receipt of the instrument named by AC7.
 
@@ -920,6 +1251,7 @@ def main() -> int:
         ra2_01_case(candidate_bin),
         ra2_02_case(candidate_bin),
         ra2_04_case(candidate_bin, oracle["path"]),
+        ra2_05_case(candidate_bin, oracle["path"]),
         app_record_replay_case(candidate_bin, Path(args.app_receipt).resolve()),
     ]
     case_outcomes = {case["id"]: case["outcome"] for case in raw_cases}

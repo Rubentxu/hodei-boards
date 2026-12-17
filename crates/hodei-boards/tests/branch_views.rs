@@ -11,6 +11,7 @@ use hodei_boards_backlog::branch_view::{
     repository_root, BranchIndex, BranchReadOptions, BranchSource, BranchSourceKind, BranchTask,
     BranchTaskKind,
 };
+use hodei_boards_backlog::ConfigNumber;
 
 const BINARY: &str = env!("CARGO_BIN_EXE_hodei-boards");
 
@@ -165,6 +166,92 @@ fn configured_statuses() -> Vec<String> {
     vec!["To Do".to_string(), "Done".to_string()]
 }
 
+/// Finds a resolved task by identifier.
+fn task_by_id<'a>(index: &'a BranchIndex, id: &str) -> Option<&'a BranchTask> {
+    index.tasks.iter().find(|task| task.id == id)
+}
+
+/// Writes a task file at an explicit path with an explicit creation date.
+fn write_task_at(
+    root: &Path,
+    relative: &str,
+    id: &str,
+    title: &str,
+    status: &str,
+    created: &str,
+) -> PathBuf {
+    let path = root.join(relative);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).expect("task directory");
+    }
+    let content = format!(
+        "---\nid: {id}\ntitle: {title}\nstatus: {status}\nassignee: []\n\
+created_date: '{created}'\nlabels: []\ndependencies: []\n---\n\n\
+## Description\n\nBody.\n"
+    );
+    std::fs::write(&path, content).expect("task file");
+    path
+}
+
+/// Initializes a repository with configuration only.
+fn prepare_empty_repository(root: &Path) {
+    git(root, &["init", "-q", "-b", "main"]);
+    git(root, &["config", "user.name", "HDB13"]);
+    git(root, &["config", "user.email", "hdb13@example.invalid"]);
+    write_config(root, "");
+}
+
+/// Commits every change with a timestamp relative to now.
+fn commit_seconds_ago(root: &Path, message: &str, seconds_ago: u64) {
+    git(root, &["add", "-A"]);
+    git_seconds_ago(
+        root,
+        &["commit", "-q", "--no-verify", "-m", message],
+        seconds_ago,
+    );
+}
+
+/// Builds a branch index over a repository root with the test defaults.
+fn branch_index(root: &Path, options: &BranchReadOptions) -> BranchIndex {
+    let statuses = configured_statuses();
+    let repository = repository_root(root).expect("repository root");
+    let backlog_dir = relative_backlog_dir(&repository, &root.join("backlog"));
+    build_branch_index(&repository, &backlog_dir, options, &statuses)
+}
+
+/// Test branch read options with the default prefix and no remotes.
+fn branch_options() -> BranchReadOptions {
+    BranchReadOptions {
+        active_branch_days: ConfigNumber::Int(30),
+        include_remote: false,
+        filesystem_only: false,
+        check_active_branches: true,
+        task_prefix: "task".to_string(),
+    }
+}
+
+/// Builds a working-copy record for a task file under backlog/tasks.
+fn working_task(id: &str, title: &str, status: &str, created: &str) -> BranchTask {
+    BranchTask {
+        id: id.to_string(),
+        title: title.to_string(),
+        status: status.to_string(),
+        kind: BranchTaskKind::Task,
+        path: format!(
+            "backlog/tasks/task-{} - {title}.md",
+            id.to_lowercase().trim_start_matches("task-")
+        ),
+        source: BranchSource {
+            kind: BranchSourceKind::WorkingCopy,
+            name: "working-copy".to_string(),
+            commit: String::new(),
+            committed_at: 0,
+        },
+        last_modified: 1_000,
+        created_date: created.to_string(),
+    }
+}
+
 /// Creates a repository with one committed task.
 fn prepare_repository(root: &Path) {
     git(root, &["init", "-q", "-b", "main"]);
@@ -214,7 +301,8 @@ fn branch_view_excludes_the_current_branch_and_resolves_most_progressed() {
     let repository = repository_root(root).expect("repository root");
     let backlog_dir = relative_backlog_dir(&repository, &root.join("backlog"));
     let options = BranchReadOptions {
-        active_branch_days: 30,
+        active_branch_days: ConfigNumber::Int(30),
+        task_prefix: "task".to_string(),
         include_remote: false,
         filesystem_only: false,
         check_active_branches: true,
@@ -240,10 +328,10 @@ fn branch_view_excludes_the_current_branch_and_resolves_most_progressed() {
         "the other branch contributes its tree"
     );
     assert!(
-        index.tasks.values().all(|task| task.source.name != "main"),
+        index.tasks.iter().all(|task| task.source.name != "main"),
         "no task comes from the current branch as a branch source: {index:?}"
     );
-    let feature = index.tasks.get("TASK-2").expect("task of the other branch");
+    let feature = task_by_id(&index, "TASK-2").expect("task of the other branch");
     assert_eq!(feature.source.name, "feature");
     assert_eq!(feature.kind, BranchTaskKind::Task);
     assert_eq!(feature.status, "Done");
@@ -265,10 +353,11 @@ fn branch_view_excludes_the_current_branch_and_resolves_most_progressed() {
                 committed_at: 0,
             },
             last_modified: 2_000,
+            created_date: "2026-01-01T00:00:00Z".to_string(),
         }],
         &statuses,
     );
-    let winner = index.tasks.get("TASK-2").expect("merged task");
+    let winner = task_by_id(&index, "TASK-2").expect("merged task");
     assert_eq!(
         winner.title, "Feature",
         "the branch Done version is more progressed than the working copy To Do"
@@ -297,10 +386,11 @@ fn branch_view_excludes_the_current_branch_and_resolves_most_progressed() {
                 committed_at: 0,
             },
             last_modified: 1_000,
+            created_date: "2026-01-01T00:00:00Z".to_string(),
         }],
         &statuses,
     );
-    let winner = index.tasks.get("TASK-2").expect("merged task");
+    let winner = task_by_id(&index, "TASK-2").expect("merged task");
     assert_eq!(winner.title, "Working Copy Wins");
     assert_eq!(winner.source.kind, BranchSourceKind::WorkingCopy);
     assert!(!winner.source.is_readonly());
@@ -332,7 +422,8 @@ fn branch_view_excludes_branches_outside_the_window_and_disables_remotes() {
 
     let repository = repository_root(root).expect("repository root");
     let options = BranchReadOptions {
-        active_branch_days: 30,
+        active_branch_days: ConfigNumber::Int(30),
+        task_prefix: "task".to_string(),
         include_remote: false,
         filesystem_only: false,
         check_active_branches: true,
@@ -353,16 +444,16 @@ fn branch_view_excludes_branches_outside_the_window_and_disables_remotes() {
 
     // A zero window leaves only the current branch, which upstream also skips.
     let zero = BranchReadOptions {
-        active_branch_days: 0,
-        ..options
+        active_branch_days: ConfigNumber::Int(0),
+        ..options.clone()
     };
     assert!(
         list_branch_sources(&repository, &zero).is_empty(),
         "zero active days reads no other branch: {sources:?}"
     );
     let negative = BranchReadOptions {
-        active_branch_days: -1,
-        ..options
+        active_branch_days: ConfigNumber::Int(-1),
+        ..options.clone()
     };
     assert!(
         list_branch_sources(&repository, &negative).is_empty(),
@@ -387,7 +478,8 @@ fn branch_index_rebuilds_and_reconciles_an_external_change() {
     let repository = repository_root(root).expect("repository root");
     let backlog_dir = relative_backlog_dir(&repository, &root.join("backlog"));
     let options = BranchReadOptions {
-        active_branch_days: 30,
+        active_branch_days: ConfigNumber::Int(30),
+        task_prefix: "task".to_string(),
         include_remote: false,
         filesystem_only: false,
         check_active_branches: true,
@@ -443,7 +535,8 @@ fn branch_view_skips_the_branches_when_the_active_branch_check_is_off() {
     let repository = repository_root(root).expect("repository root");
     let backlog_dir = relative_backlog_dir(&repository, &root.join("backlog"));
     let options = BranchReadOptions {
-        active_branch_days: 30,
+        active_branch_days: ConfigNumber::Int(30),
+        task_prefix: "task".to_string(),
         include_remote: false,
         filesystem_only: false,
         check_active_branches: true,
@@ -451,7 +544,7 @@ fn branch_view_skips_the_branches_when_the_active_branch_check_is_off() {
     let statuses = configured_statuses();
     let index = build_branch_index(&repository, &backlog_dir, &options, &statuses);
     assert!(
-        index.tasks.contains_key("TASK-2"),
+        task_by_id(&index, "TASK-2").is_some(),
         "the branch contributes its task: {index:?}"
     );
 
@@ -465,7 +558,7 @@ fn branch_view_skips_the_branches_when_the_active_branch_check_is_off() {
         "no branch is read when the check is off: {unchecked_index:?}"
     );
     assert!(
-        !unchecked_index.tasks.contains_key("TASK-2"),
+        task_by_id(&unchecked_index, "TASK-2").is_none(),
         "the task of the branch is not read when the check is off"
     );
     assert_ne!(
@@ -560,17 +653,526 @@ fn branch_view_prefers_the_most_progressed_status_before_recency() {
     let repository = repository_root(root).expect("repository root");
     let backlog_dir = relative_backlog_dir(&repository, &root.join("backlog"));
     let options = BranchReadOptions {
-        active_branch_days: 30,
+        active_branch_days: ConfigNumber::Int(30),
+        task_prefix: "task".to_string(),
         include_remote: false,
         filesystem_only: false,
         check_active_branches: true,
     };
     let index = build_branch_index(&repository, &backlog_dir, &options, &statuses);
-    let winner = index.tasks.get("TASK-1").expect("resolved branch task");
+    let winner = task_by_id(&index, "TASK-1").expect("resolved branch task");
     assert_eq!(winner.status, "Done");
     assert_eq!(winner.source.name, "done-newer");
     assert_eq!(winner.title, "Done New");
 }
+
+#[test]
+fn branch_view_keeps_the_working_copy_lifecycle_over_a_newer_archived_branch() {
+    let scratch = Scratch::new("archive-active");
+    let root = scratch.path();
+    prepare_empty_repository(root);
+    write_task_at(
+        root,
+        "backlog/tasks/task-1 - Shared.md",
+        "TASK-1",
+        "Shared",
+        "To Do",
+        "2026-01-01T00:00:00Z",
+    );
+    commit_seconds_ago(root, "chore: baseline", 6 * 3_600);
+
+    git(root, &["checkout", "-q", "-b", "feature-archive"]);
+    std::fs::create_dir_all(root.join("backlog/archive/tasks")).expect("archive directory");
+    git(
+        root,
+        &[
+            "mv",
+            "backlog/tasks/task-1 - Shared.md",
+            "backlog/archive/tasks/task-1 - Shared.md",
+        ],
+    );
+    commit_seconds_ago(root, "chore: archive task", 4 * 3_600);
+    git(root, &["checkout", "-q", "main"]);
+
+    git(root, &["checkout", "-q", "-b", "feature-done"]);
+    write_task_at(
+        root,
+        "backlog/tasks/task-1 - Shared.md",
+        "TASK-1",
+        "Shared",
+        "Done",
+        "2026-01-01T00:00:00Z",
+    );
+    commit_seconds_ago(root, "chore: done task", 5 * 3_600);
+    git(root, &["checkout", "-q", "main"]);
+
+    let statuses = configured_statuses();
+    let mut index = branch_index(root, &branch_options());
+    merge_working_copy(
+        &mut index,
+        "",
+        vec![working_task(
+            "TASK-1",
+            "Shared",
+            "To Do",
+            "2026-01-01T00:00:00Z",
+        )],
+        &statuses,
+    );
+    let tasks: Vec<&BranchTask> = index
+        .tasks
+        .iter()
+        .filter(|task| task.id == "TASK-1")
+        .collect();
+    assert_eq!(
+        tasks.len(),
+        1,
+        "one identity resolves to one row: {:?}",
+        index.tasks
+    );
+    assert_eq!(tasks[0].status, "Done");
+    assert_eq!(tasks[0].title, "Shared");
+    assert_eq!(tasks[0].source.name, "feature-done");
+    assert!(tasks[0].source.is_readonly());
+}
+
+#[test]
+fn branch_view_excludes_a_newer_archived_lifecycle_without_a_working_record() {
+    let scratch = Scratch::new("archive-only");
+    let root = scratch.path();
+    prepare_empty_repository(root);
+    write_task_at(
+        root,
+        "backlog/tasks/task-0 - Seed.md",
+        "TASK-0",
+        "Seed",
+        "Done",
+        "2026-01-01T00:00:00Z",
+    );
+    commit_seconds_ago(root, "chore: baseline", 6 * 3_600);
+
+    git(root, &["checkout", "-q", "-b", "feature-archive"]);
+    write_task_at(
+        root,
+        "backlog/archive/tasks/task-1 - Shared.md",
+        "TASK-1",
+        "Shared",
+        "Done",
+        "2026-01-01T00:00:00Z",
+    );
+    commit_seconds_ago(root, "chore: archive task", 4 * 3_600);
+    git(root, &["checkout", "-q", "main"]);
+    git(root, &["checkout", "-q", "-b", "feature-done"]);
+    write_task_at(
+        root,
+        "backlog/tasks/task-1 - Shared.md",
+        "TASK-1",
+        "Shared",
+        "Done",
+        "2026-01-01T00:00:00Z",
+    );
+    commit_seconds_ago(root, "chore: done task", 5 * 3_600);
+    git(root, &["checkout", "-q", "main"]);
+
+    let statuses = configured_statuses();
+    let mut index = branch_index(root, &branch_options());
+    merge_working_copy(
+        &mut index,
+        "",
+        vec![working_task(
+            "TASK-0",
+            "Seed",
+            "Done",
+            "2026-01-01T00:00:00Z",
+        )],
+        &statuses,
+    );
+    assert!(
+        task_by_id(&index, "TASK-1").is_none(),
+        "an archived lifecycle is not listed as an active task: {:?}",
+        index.tasks
+    );
+    assert!(task_by_id(&index, "TASK-0").is_some());
+}
+
+#[test]
+fn branch_view_reads_completed_as_the_archived_lifecycle() {
+    let scratch = Scratch::new("completed");
+    let root = scratch.path();
+    prepare_empty_repository(root);
+    write_task_at(
+        root,
+        "backlog/tasks/task-0 - Seed.md",
+        "TASK-0",
+        "Seed",
+        "Done",
+        "2026-01-01T00:00:00Z",
+    );
+    commit_seconds_ago(root, "chore: baseline", 6 * 3_600);
+
+    git(root, &["checkout", "-q", "-b", "feature-completed"]);
+    write_task_at(
+        root,
+        "backlog/completed/task-1 - Shared.md",
+        "TASK-1",
+        "Shared",
+        "Done",
+        "2026-01-01T00:00:00Z",
+    );
+    commit_seconds_ago(root, "chore: completed task", 4 * 3_600);
+    git(root, &["checkout", "-q", "main"]);
+    git(root, &["checkout", "-q", "-b", "feature-active"]);
+    write_task_at(
+        root,
+        "backlog/tasks/task-1 - Shared.md",
+        "TASK-1",
+        "Shared",
+        "Done",
+        "2026-01-01T00:00:00Z",
+    );
+    commit_seconds_ago(root, "chore: active task", 5 * 3_600);
+    git(root, &["checkout", "-q", "main"]);
+
+    let statuses = configured_statuses();
+    let mut index = branch_index(root, &branch_options());
+    merge_working_copy(
+        &mut index,
+        "",
+        vec![working_task(
+            "TASK-0",
+            "Seed",
+            "Done",
+            "2026-01-01T00:00:00Z",
+        )],
+        &statuses,
+    );
+    assert!(
+        task_by_id(&index, "TASK-1").is_none(),
+        "completed is read and wins the archived lifecycle, so it is not listed: {:?}",
+        index.tasks
+    );
+}
+
+#[test]
+fn branch_view_keeps_distinct_identities_with_the_same_identifier() {
+    let scratch = Scratch::new("identities");
+    let root = scratch.path();
+    prepare_empty_repository(root);
+    write_task_at(
+        root,
+        "backlog/tasks/task-1 - Alpha.md",
+        "TASK-1",
+        "Alpha",
+        "To Do",
+        "2026-01-01T00:00:00Z",
+    );
+    commit_seconds_ago(root, "chore: baseline", 5 * 3_600);
+    git(root, &["checkout", "-q", "-b", "feature"]);
+    write_task_at(
+        root,
+        "backlog/tasks/task-1 - Beta.md",
+        "TASK-1",
+        "Beta",
+        "Done",
+        "2026-02-02T00:00:00Z",
+    );
+    commit_seconds_ago(root, "chore: beta", 4 * 3_600);
+    git(root, &["checkout", "-q", "main"]);
+
+    let statuses = configured_statuses();
+    let mut index = branch_index(root, &branch_options());
+    merge_working_copy(
+        &mut index,
+        "",
+        vec![working_task(
+            "TASK-1",
+            "Alpha",
+            "To Do",
+            "2026-01-01T00:00:00Z",
+        )],
+        &statuses,
+    );
+    let tasks: Vec<&BranchTask> = index
+        .tasks
+        .iter()
+        .filter(|task| task.id == "TASK-1")
+        .collect();
+    assert_eq!(
+        tasks.len(),
+        2,
+        "both identities stay visible: {:?}",
+        index.tasks
+    );
+    let working = tasks
+        .iter()
+        .find(|task| task.source.kind == BranchSourceKind::WorkingCopy)
+        .expect("working identity");
+    assert_eq!(working.title, "Alpha");
+    assert_eq!(working.status, "To Do");
+    let branch = tasks
+        .iter()
+        .find(|task| task.source.name == "feature")
+        .expect("branch identity");
+    assert_eq!(branch.title, "Beta");
+    assert_eq!(branch.status, "Done");
+}
+
+#[test]
+fn branch_view_links_renamed_copies_with_the_same_creation_second() {
+    let scratch = Scratch::new("renamed");
+    let root = scratch.path();
+    prepare_empty_repository(root);
+    write_task_at(
+        root,
+        "backlog/tasks/task-1 - Alpha.md",
+        "TASK-1",
+        "Alpha",
+        "To Do",
+        "2026-01-01T00:00:00Z",
+    );
+    commit_seconds_ago(root, "chore: baseline", 6 * 3_600);
+    git(root, &["checkout", "-q", "-b", "feature"]);
+    git(
+        root,
+        &[
+            "mv",
+            "backlog/tasks/task-1 - Alpha.md",
+            "backlog/tasks/task-1 - Beta.md",
+        ],
+    );
+    write_task_at(
+        root,
+        "backlog/tasks/task-1 - Beta.md",
+        "TASK-1",
+        "Beta",
+        "Done",
+        "2026-01-01T00:00:00Z",
+    );
+    commit_seconds_ago(root, "chore: rename", 4 * 3_600);
+    git(root, &["checkout", "-q", "main"]);
+
+    let statuses = configured_statuses();
+    let mut index = branch_index(root, &branch_options());
+    merge_working_copy(
+        &mut index,
+        "",
+        vec![working_task(
+            "TASK-1",
+            "Alpha",
+            "To Do",
+            "2026-01-01T00:00:00Z",
+        )],
+        &statuses,
+    );
+    let tasks: Vec<&BranchTask> = index
+        .tasks
+        .iter()
+        .filter(|task| task.id == "TASK-1")
+        .collect();
+    assert_eq!(
+        tasks.len(),
+        1,
+        "the renamed copy is one identity: {:?}",
+        index.tasks
+    );
+    assert_eq!(tasks[0].status, "Done");
+    assert_eq!(tasks[0].title, "Beta");
+    assert_eq!(tasks[0].source.name, "feature");
+}
+
+#[test]
+fn branch_view_ignores_drafts_archive_drafts_and_foreign_prefixes() {
+    let scratch = Scratch::new("drafts-prefix");
+    let root = scratch.path();
+    prepare_empty_repository(root);
+    write_task_at(
+        root,
+        "backlog/tasks/task-0 - Seed.md",
+        "TASK-0",
+        "Seed",
+        "Done",
+        "2026-01-01T00:00:00Z",
+    );
+    commit_seconds_ago(root, "chore: baseline", 6 * 3_600);
+    git(root, &["checkout", "-q", "-b", "feature"]);
+    write_task_at(
+        root,
+        "backlog/tasks/task-6 - Real.md",
+        "TASK-6",
+        "Real",
+        "Done",
+        "2026-01-01T00:00:00Z",
+    );
+    write_task_at(
+        root,
+        "backlog/drafts/draft-5 - Idea.md",
+        "DRAFT-5",
+        "Idea",
+        "To Do",
+        "2026-01-01T00:00:00Z",
+    );
+    write_task_at(
+        root,
+        "backlog/drafts/task-6 - Idea.md",
+        "TASK-6",
+        "Idea",
+        "To Do",
+        "2026-01-01T00:00:00Z",
+    );
+    write_task_at(
+        root,
+        "backlog/archive/drafts/draft-9 - Old.md",
+        "DRAFT-9",
+        "Old",
+        "To Do",
+        "2026-01-01T00:00:00Z",
+    );
+    write_task_at(
+        root,
+        "backlog/tasks/jira-1 - Foreign.md",
+        "JIRA-1",
+        "Foreign",
+        "Done",
+        "2026-01-01T00:00:00Z",
+    );
+    commit_seconds_ago(root, "chore: branch content", 4 * 3_600);
+    git(root, &["checkout", "-q", "main"]);
+
+    let statuses = configured_statuses();
+    let mut index = branch_index(root, &branch_options());
+    merge_working_copy(
+        &mut index,
+        "",
+        vec![working_task(
+            "TASK-0",
+            "Seed",
+            "Done",
+            "2026-01-01T00:00:00Z",
+        )],
+        &statuses,
+    );
+    let mut ids: Vec<&str> = index.tasks.iter().map(|task| task.id.as_str()).collect();
+    ids.sort_unstable();
+    assert_eq!(ids, vec!["TASK-0", "TASK-6"]);
+    let real = task_by_id(&index, "TASK-6").expect("active task");
+    assert_eq!(real.status, "Done");
+    assert_eq!(real.title, "Real");
+    assert_eq!(real.source.name, "feature");
+}
+
+#[test]
+fn branch_view_filters_branch_files_by_the_configured_prefix() {
+    let scratch = Scratch::new("custom-prefix");
+    let root = scratch.path();
+    prepare_empty_repository(root);
+    write_task_at(
+        root,
+        "backlog/tasks/task-0 - Seed.md",
+        "TASK-0",
+        "Seed",
+        "Done",
+        "2026-01-01T00:00:00Z",
+    );
+    commit_seconds_ago(root, "chore: baseline", 6 * 3_600);
+    git(root, &["checkout", "-q", "-b", "feature"]);
+    write_task_at(
+        root,
+        "backlog/tasks/jira-2 - Custom.md",
+        "JIRA-2",
+        "Custom",
+        "Done",
+        "2026-01-01T00:00:00Z",
+    );
+    write_task_at(
+        root,
+        "backlog/tasks/task-3 - Standard.md",
+        "TASK-3",
+        "Standard",
+        "Done",
+        "2026-01-01T00:00:00Z",
+    );
+    commit_seconds_ago(root, "chore: content", 4 * 3_600);
+    git(root, &["checkout", "-q", "main"]);
+
+    let options = BranchReadOptions {
+        task_prefix: "jira".to_string(),
+        ..branch_options()
+    };
+    let index = branch_index(root, &options);
+    let ids: Vec<&str> = index.tasks.iter().map(|task| task.id.as_str()).collect();
+    assert_eq!(ids, vec!["JIRA-2"], "only the configured prefix is loaded");
+}
+
+#[test]
+fn branch_view_treats_an_invalid_active_window_as_no_branches() {
+    let scratch = Scratch::new("invalid-days");
+    let root = scratch.path();
+    prepare_empty_repository(root);
+    write_task_at(
+        root,
+        "backlog/tasks/task-1 - Shared.md",
+        "TASK-1",
+        "Shared",
+        "To Do",
+        "2026-01-01T00:00:00Z",
+    );
+    commit_seconds_ago(root, "chore: baseline", 6 * 3_600);
+    git(root, &["checkout", "-q", "-b", "feature"]);
+    write_task_at(
+        root,
+        "backlog/tasks/task-1 - Shared.md",
+        "TASK-1",
+        "Shared",
+        "Done",
+        "2026-01-01T00:00:00Z",
+    );
+    commit_seconds_ago(root, "chore: feature", 4 * 3_600);
+    git(root, &["checkout", "-q", "main"]);
+
+    let options = BranchReadOptions {
+        active_branch_days: ConfigNumber::NotANumber,
+        ..branch_options()
+    };
+    let repository = repository_root(root).expect("repository root");
+    assert!(
+        list_branch_sources(&repository, &options).is_empty(),
+        "an unparseable window matches no branch"
+    );
+
+    let config = root.join("backlog/config.yml");
+    let content = std::fs::read_to_string(&config).expect("configuration");
+    std::fs::write(
+        &config,
+        content.replace("active_branch_days: 30", "active_branch_days: nope"),
+    )
+    .expect("configuration");
+    let output = Command::new(BINARY)
+        .args(["branch", "list", "--json"])
+        .current_dir(root)
+        .output()
+        .expect("branch list");
+    assert!(
+        output.status.success(),
+        "branch list failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let document: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("branch view document");
+    let sources = document["sources"].as_array().expect("sources");
+    assert_eq!(
+        sources.len(),
+        1,
+        "only the working copy is read: {sources:?}"
+    );
+    assert_eq!(sources[0]["kind"], "working-copy");
+    let tasks = document["tasks"].as_array().expect("tasks");
+    assert_eq!(tasks.len(), 1, "no branch task is merged: {tasks:?}");
+    assert_eq!(tasks[0]["id"], "TASK-1");
+    assert_eq!(tasks[0]["status"], "To Do");
+    assert_eq!(tasks[0]["sourceKind"], "working-copy");
+    assert_eq!(tasks[0]["readonly"], false);
+}
+
 #[test]
 fn watch_emits_documents_only_when_they_change_and_ends_with_the_signal() {
     let scratch = Scratch::new("watch");
