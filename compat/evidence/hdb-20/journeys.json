@@ -1,0 +1,1090 @@
+{
+  "schema": "hodei-boards/hdb20-journeys@1",
+  "generated_at": "2026-12-17T20:27:10Z",
+  "fixture": "compat/fixtures/hdb16-populated",
+  "fixture_mtime": "2026-12-17T13:04:26.276Z",
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "servers": {
+    "oracle": {
+      "server": "oracle",
+      "steps": [
+        {
+          "name": "list_load",
+          "status": "PASS",
+          "url": "/tasks",
+          "has_alpha_beta_gamma": false,
+          "gamma_in_collapsed_done_group": false
+        },
+        {
+          "name": "search_keyboard",
+          "status": "PASS",
+          "focus_after_open": {
+            "tag": "INPUT",
+            "ariaLabel": "Search",
+            "placeholder": "Search or jump to",
+            "text": ""
+          },
+          "dialog_closed_on_escape": true
+        },
+        {
+          "name": "panel_open",
+          "status": "PASS",
+          "url": "/tasks?task=TASK-1",
+          "focus": {
+            "tag": "ARTICLE",
+            "ariaLabel": "TASK-1: Alpha",
+            "placeholder": null,
+            "text": "HDB-16 PopulatedTasksTASK-1EditExpandAlphaPropertiesStatusTo DoTo DoIn ProgressD"
+          }
+        },
+        {
+          "name": "edit_acceptance_criterion",
+          "status": "PASS",
+          "checked": [
+            true,
+            true
+          ]
+        },
+        {
+          "name": "unsaved_changes_guard",
+          "status": "PASS",
+          "original_title": "Alpha",
+          "stayed_after_dismiss": true,
+          "title_after_accept": "Alpha",
+          "dialogs": [
+            {
+              "message": "Discard unsaved changes and leave this task?",
+              "action": "dismiss"
+            },
+            {
+              "message": "Discard unsaved changes and leave this task?",
+              "action": "accept"
+            }
+          ]
+        },
+        {
+          "name": "concurrency_error_feedback",
+          "status": "PASS",
+          "external_put_status": 200,
+          "feedback_visible": true,
+          "newer_version_notice": true,
+          "body_snippet": "Backlog.md | Search or jump to | ⌘K | Tasks | 4 | Needs feedback | 0 | Milestones | Drafts | Docs | 2 | Decisions | 2 | Statistics | Settings | v1.57.4 |  | HDB-16 Populated | TASK |  | Tasks | 4 | List | Board | Ready | Filter | New task | To Do | 2 | TASK-1 | Alpha external | Due 2026-06-30 | Type: | feature | backend | auth | 2/2 | ana | Updated | today | TASK-12 | Delta | Type: | feature | backend | Updated | 2026-01-04 | In Progress | 1 | TASK-2 | Beta | Type: | bug | ui | 0/1 | bruno | Updated | 2026-01-06 | Done | 1 | HDB-16 Populated | Tasks | TASK-1 | Cancel | Save | A newer version of this task is available. | Refresh and discard edits | DESCRIPTION | Handles login and token refresh for the API. |  | ACCEPTANCE CRITERIA | "
+        },
+        {
+          "name": "deeplink_page_escape_close",
+          "status": "PASS",
+          "before": "/tasks/TASK-2/beta",
+          "after_escape": "/tasks",
+          "focus": {
+            "tag": "BODY",
+            "ariaLabel": null,
+            "placeholder": null,
+            "text": "Backlog.mdSearch or jump to⌘KTasks4Needs feedback0MilestonesDraftsDocs2Decisions"
+          }
+        },
+        {
+          "name": "invalid_task_link_notice",
+          "status": "PASS",
+          "url": "/tasks",
+          "body_snippet": "Backlog.md | Search or jump to | ⌘K | Tasks | 4 | Needs feedback | 0 | Milestones | Drafts | Docs | 2 | Decisions | 2 | Statistics | Settings | v1.57.4 |  | HDB-16 Populated | TASK |  | Tasks | 4 | List | Board | Ready | Filter | New task | To Do | 2 | TASK-1 | Alpha external | Due 2026-06-30 | Type: | feature | backend | auth | 2/2 | ana | Updated | today | TASK-12 | Delta | Type: | feature | backend | Updated | 2026-01-04 | In Progress | 1 | TASK-2 | Beta | Type: | bug | ui | 0/1 | bruno | Updated | 2026-01-06 | Done | 1 | Task \"TASK-999\" was not found. | Dismiss"
+        },
+        {
+          "name": "board_dnd_move",
+          "status": "PASS",
+          "status_before": "To Do",
+          "status_after": "In Progress"
+        },
+        {
+          "name": "documentation_pages",
+          "status": "PASS",
+          "url": "/documentation/1/architecture"
+        },
+        {
+          "name": "decisions_pages",
+          "status": "PASS",
+          "url": "/decisions/1/adopt-fuse"
+        },
+        {
+          "name": "milestones_page",
+          "status": "PASS"
+        },
+        {
+          "name": "drafts_page",
+          "status": "PASS"
+        },
+        {
+          "name": "statistics_page",
+          "status": "PASS"
+        },
+        {
+          "name": "settings_page_theme_toggle",
+          "status": "PASS",
+          "dark_before": false,
+          "dark_after_toggle": true,
+          "dark_restored": false,
+          "toggle_labels": [
+            "Switch to dark mode",
+            "Switch to light mode"
+          ],
+          "body_snippet": "Backlog.md | Search or jump to | ⌘K | Tasks | 4 | Needs feedback | 0 | Milestones | Drafts | Docs | 2 | Decisions | 2 | Statistics | Settings | v1.57.4 |  | HDB-16 Populated | TASK |  | Settings | Cancel | Save | PROJECT | Project name | Date display format | yyyy-mm-dd | yyyy-mm-dd | dd/mm/yyyy | mm/dd/yyyy | WORKFLOW | Auto commit | Remote operations | Default s"
+        },
+        {
+          "name": "task_questions_visible",
+          "status": "PASS",
+          "has_question_and_answer": true
+        },
+        {
+          "name": "live_external_change",
+          "status": "PASS",
+          "put_status": 200
+        }
+      ],
+      "screenshots": {
+        "list": {
+          "path": "list.png",
+          "bytes": 65274,
+          "sha256": "31e963a40f30104c0e1fd61e1cf789cfa33706a260fce07de8766649f0833cab"
+        },
+        "search-dialog": {
+          "path": "search-dialog.png",
+          "bytes": 75612,
+          "sha256": "85f70e6f66cca27ced06336b7ba41c86cb43930f5cab5ae3836112e80e53708d"
+        },
+        "task-panel": {
+          "path": "task-panel.png",
+          "bytes": 116434,
+          "sha256": "6ec53faf6147e6cdf53825e0c7fdb498f7de48de80407983bb93f2debe5037da"
+        },
+        "task-panel-after-ac": {
+          "path": "task-panel-after-ac.png",
+          "bytes": 116494,
+          "sha256": "204878a5ca8e035f01f2c25c407120cd970d11478c4a24a461a4fa2781717417"
+        },
+        "list-after-discard": {
+          "path": "list-after-discard.png",
+          "bytes": 64585,
+          "sha256": "54937c9503af109e148efa822ffdc6f56d678fc56813ca32d0d7ca3ec2fcd1af"
+        },
+        "task-page": {
+          "path": "task-page.png",
+          "bytes": 128871,
+          "sha256": "4a3ca5261d33459f9b6704dd3e6b3e539296de519dad2d17722b0515682de80c"
+        },
+        "task-page-conflict": {
+          "path": "task-page-conflict.png",
+          "bytes": 120352,
+          "sha256": "4f9d08e19552b5fd179e564a05b71701d8df67fbd3a39452ba0965244a0037dc"
+        },
+        "invalid-task-link": {
+          "path": "invalid-task-link.png",
+          "bytes": 72001,
+          "sha256": "6283b52b496e3d165a9133a641935cf161919f695a24f2a1a6dc11094afbdccf"
+        },
+        "board": {
+          "path": "board.png",
+          "bytes": 67732,
+          "sha256": "cd57a17b335fd442c28b412441ee812e66e0690594b9e68b149c3977fe1c6d0c"
+        },
+        "board-after-dnd": {
+          "path": "board-after-dnd.png",
+          "bytes": 68012,
+          "sha256": "6aa0f6416bacb29bce9de3e237997645345e9200aecea168f6cdf360072eda87"
+        },
+        "documentation": {
+          "path": "documentation.png",
+          "bytes": 52931,
+          "sha256": "8788b514b7501ca15791ccebcb289103ef0a5400eef361aa9a3cb68eace879fe"
+        },
+        "documentation-detail": {
+          "path": "documentation-detail.png",
+          "bytes": 54547,
+          "sha256": "c17059b2c968de2179d4ac5937c98700e817850fffa0e889eb652442cb991480"
+        },
+        "decisions": {
+          "path": "decisions.png",
+          "bytes": 55356,
+          "sha256": "921165ea3d1227f20c1f3576b1e6b4de5c2de0714dd0c4a6d2b90782df9838bd"
+        },
+        "decision-detail": {
+          "path": "decision-detail.png",
+          "bytes": 75509,
+          "sha256": "8812097477d7ae86b6466394defd8d7bdea45c936a4add6cfe738c52031be592"
+        },
+        "milestones": {
+          "path": "milestones.png",
+          "bytes": 55988,
+          "sha256": "71b6697cb3fa6115276abfff1acc107fb925034a24b96ccd10cbd5cba3c810f2"
+        },
+        "drafts": {
+          "path": "drafts.png",
+          "bytes": 40007,
+          "sha256": "9ac020ef861bc40ef2c695b53a25a9096e3168ea2d5898b9657b0d3fd7c08f8a"
+        },
+        "statistics": {
+          "path": "statistics.png",
+          "bytes": 76583,
+          "sha256": "c580dc1f06eb313e5487b8007ab759b234c497cb4572e16ec0c9f486efdd4a92"
+        },
+        "settings": {
+          "path": "settings.png",
+          "bytes": 79001,
+          "sha256": "c9d1927a0de6037b2a5cf620194f79867b9ee0df99008dc1aba1462d9f4a588f"
+        },
+        "task-questions": {
+          "path": "task-questions.png",
+          "bytes": 116711,
+          "sha256": "a573b817585f34dceb47b6fbb4904e7ef8809c34b6b4c50474f11c9e808e8d02"
+        }
+      },
+      "dialogs": [
+        {
+          "message": "Discard unsaved changes and leave this task?",
+          "action": "dismiss"
+        },
+        {
+          "message": "Discard unsaved changes and leave this task?",
+          "action": "accept"
+        }
+      ],
+      "console_errors": [
+        "Failed to load resource: the server responded with a status of 409 (Conflict)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ],
+      "failed_responses": [
+        {
+          "status": 409,
+          "method": "PUT",
+          "url": "/api/tasks/TASK-1"
+        },
+        {
+          "status": 404,
+          "method": "GET",
+          "url": "/api/task/TASK-999"
+        },
+        {
+          "status": 404,
+          "method": "GET",
+          "url": "/api/task/TASK-999"
+        }
+      ],
+      "external_request_hosts": [],
+      "request_count": 232
+    },
+    "candidate": {
+      "server": "candidate",
+      "steps": [
+        {
+          "name": "list_load",
+          "status": "PASS",
+          "url": "/tasks",
+          "has_alpha_beta_gamma": false,
+          "gamma_in_collapsed_done_group": false
+        },
+        {
+          "name": "search_keyboard",
+          "status": "PASS",
+          "focus_after_open": {
+            "tag": "INPUT",
+            "ariaLabel": "Search",
+            "placeholder": "Search or jump to",
+            "text": ""
+          },
+          "dialog_closed_on_escape": true
+        },
+        {
+          "name": "panel_open",
+          "status": "PASS",
+          "url": "/tasks?task=TASK-1",
+          "focus": {
+            "tag": "ARTICLE",
+            "ariaLabel": "TASK-1: Alpha",
+            "placeholder": null,
+            "text": "HDB-16 PopulatedTasksTASK-1EditExpandAlphaPropertiesStatusTo DoTo DoIn ProgressD"
+          }
+        },
+        {
+          "name": "edit_acceptance_criterion",
+          "status": "PASS",
+          "checked": [
+            true,
+            true
+          ]
+        },
+        {
+          "name": "unsaved_changes_guard",
+          "status": "PASS",
+          "original_title": "Alpha",
+          "stayed_after_dismiss": true,
+          "title_after_accept": "Alpha",
+          "dialogs": [
+            {
+              "message": "Discard unsaved changes and leave this task?",
+              "action": "dismiss"
+            },
+            {
+              "message": "Discard unsaved changes and leave this task?",
+              "action": "accept"
+            }
+          ]
+        },
+        {
+          "name": "concurrency_error_feedback",
+          "status": "PASS",
+          "external_put_status": 200,
+          "feedback_visible": true,
+          "newer_version_notice": true,
+          "body_snippet": "Backlog.md | Search or jump to | ⌘K | Tasks | 4 | Needs feedback | 0 | Milestones | Drafts | Docs | 2 | Decisions | 2 | Statistics | Settings | v0.1.0 |  | HDB-16 Populated | TASK |  | Tasks | 4 | List | Board | Ready | Filter | New task | To Do | 2 | TASK-1 | Alpha external | Due 2026-06-30 | Type: | feature | backend | auth | 2/2 | ana | Updated | today | TASK-12 | Delta | Type: | feature | backend | Updated | 2026-01-04 | In Progress | 1 | TASK-2 | Beta | Type: | bug | ui | 0/1 | bruno | Updated | 2026-01-06 | Done | 1 | HDB-16 Populated | Tasks | TASK-1 | Cancel | Save | A newer version of this task is available. | Refresh and discard edits | DESCRIPTION | Handles login and token refresh for the API. |  | ACCEPTANCE CRITERIA | 2"
+        },
+        {
+          "name": "deeplink_page_escape_close",
+          "status": "PASS",
+          "before": "/tasks/TASK-2/beta",
+          "after_escape": "/tasks",
+          "focus": {
+            "tag": "BODY",
+            "ariaLabel": null,
+            "placeholder": null,
+            "text": "Backlog.mdSearch or jump to⌘KTasks4Needs feedback0MilestonesDraftsDocs2Decisions"
+          }
+        },
+        {
+          "name": "invalid_task_link_notice",
+          "status": "PASS",
+          "url": "/tasks",
+          "body_snippet": "Backlog.md | Search or jump to | ⌘K | Tasks | 4 | Needs feedback | 0 | Milestones | Drafts | Docs | 2 | Decisions | 2 | Statistics | Settings | v0.1.0 |  | HDB-16 Populated | TASK |  | Tasks | 4 | List | Board | Ready | Filter | New task | To Do | 2 | TASK-1 | Alpha external | Due 2026-06-30 | Type: | feature | backend | auth | 2/2 | ana | Updated | today | TASK-12 | Delta | Type: | feature | backend | Updated | 2026-01-04 | In Progress | 1 | TASK-2 | Beta | Type: | bug | ui | 0/1 | bruno | Updated | 2026-01-06 | Done | 1 | Task \"TASK-999\" was not found. | Dismiss"
+        },
+        {
+          "name": "board_dnd_move",
+          "status": "PASS",
+          "status_before": "To Do",
+          "status_after": "In Progress"
+        },
+        {
+          "name": "documentation_pages",
+          "status": "PASS",
+          "url": "/documentation/1/architecture"
+        },
+        {
+          "name": "decisions_pages",
+          "status": "PASS",
+          "url": "/decisions/1/adopt-fuse"
+        },
+        {
+          "name": "milestones_page",
+          "status": "PASS"
+        },
+        {
+          "name": "drafts_page",
+          "status": "PASS"
+        },
+        {
+          "name": "statistics_page",
+          "status": "PASS"
+        },
+        {
+          "name": "settings_page_theme_toggle",
+          "status": "PASS",
+          "dark_before": false,
+          "dark_after_toggle": true,
+          "dark_restored": false,
+          "toggle_labels": [
+            "Switch to dark mode",
+            "Switch to light mode"
+          ],
+          "body_snippet": "Backlog.md | Search or jump to | ⌘K | Tasks | 4 | Needs feedback | 0 | Milestones | Drafts | Docs | 2 | Decisions | 2 | Statistics | Settings | v0.1.0 |  | HDB-16 Populated | TASK |  | Settings | Cancel | Save | PROJECT | Project name | Date display format | yyyy-mm-dd | yyyy-mm-dd | dd/mm/yyyy | mm/dd/yyyy | WORKFLOW | Auto commit | Remote operations | Default st"
+        },
+        {
+          "name": "task_questions_visible",
+          "status": "PASS",
+          "has_question_and_answer": true
+        },
+        {
+          "name": "live_external_change",
+          "status": "PASS",
+          "put_status": 200
+        }
+      ],
+      "screenshots": {
+        "list": {
+          "path": "list.png",
+          "bytes": 65246,
+          "sha256": "2c89205e0d3f0a64261b07bf51f1d225b9b3a0c4b4df415562193d8ceef343c2"
+        },
+        "search-dialog": {
+          "path": "search-dialog.png",
+          "bytes": 75586,
+          "sha256": "40de251016abf035e480a586153bba9c24ff38363ebb95e012e1f26d84d24330"
+        },
+        "task-panel": {
+          "path": "task-panel.png",
+          "bytes": 116399,
+          "sha256": "91b063f8862070739cf4865ae6b64d88409bd905f8de5cee5944f1178a1c1d96"
+        },
+        "task-panel-after-ac": {
+          "path": "task-panel-after-ac.png",
+          "bytes": 116586,
+          "sha256": "d9b4642c1065c9c2586bc25f42e24081e6f53c065a5d47cdabcc9f9fcb733588"
+        },
+        "list-after-discard": {
+          "path": "list-after-discard.png",
+          "bytes": 64558,
+          "sha256": "41728c5701fe4246e8b3a43ab2127ba13ac159375b157a00973d9750a65a7d2e"
+        },
+        "task-page": {
+          "path": "task-page.png",
+          "bytes": 128913,
+          "sha256": "28ee7b43fa0f57084c399cbc7a4629be77e0de0ca4fd44a0513976b1979b2217"
+        },
+        "task-page-conflict": {
+          "path": "task-page-conflict.png",
+          "bytes": 120417,
+          "sha256": "9d95dc2f614f2fbf1e374830be17c258b359c279865010e390fde68018611566"
+        },
+        "invalid-task-link": {
+          "path": "invalid-task-link.png",
+          "bytes": 71975,
+          "sha256": "c9058dff2163ca759e2a6c8be4ae3e912951802f1031f15920b23000be29c384"
+        },
+        "board": {
+          "path": "board.png",
+          "bytes": 67705,
+          "sha256": "3b3f52a905f3d8d4b23219d3b42aecd44ad5d5ab0067ccf167f59917f53cd1e8"
+        },
+        "board-after-dnd": {
+          "path": "board-after-dnd.png",
+          "bytes": 67989,
+          "sha256": "7838ddfe8f4bc3d053aa662e2319547895c68cdad5353ea805916e77817b7a26"
+        },
+        "documentation": {
+          "path": "documentation.png",
+          "bytes": 52899,
+          "sha256": "9e80b9fb1a0b28714802d6ab35e0c2793d0ed38c50a4a72d1338c6c0875ab175"
+        },
+        "documentation-detail": {
+          "path": "documentation-detail.png",
+          "bytes": 54518,
+          "sha256": "63f9eab64964286ac5a75f732569ba1361d1a18f15a562610b509c8b9a0b8bc9"
+        },
+        "decisions": {
+          "path": "decisions.png",
+          "bytes": 55327,
+          "sha256": "2557c7c7e774c9bb1a0f902da61dc3a0ec6c5f3a8382020f933ab4b9f749cfb2"
+        },
+        "decision-detail": {
+          "path": "decision-detail.png",
+          "bytes": 75484,
+          "sha256": "8fb0bc2ced5b5f9a8f60c729d7e1a2bb8261a43747db35580ee9781b741abf86"
+        },
+        "milestones": {
+          "path": "milestones.png",
+          "bytes": 56000,
+          "sha256": "729502e1ecc5153849a3321b58f3d1dc284665f567a499622954baaa8d7a2657"
+        },
+        "drafts": {
+          "path": "drafts.png",
+          "bytes": 39977,
+          "sha256": "6ff843b5af70d49d9b8dfc252d5201b6ef26ae75aabeb733e03ab4e73771f96f"
+        },
+        "statistics": {
+          "path": "statistics.png",
+          "bytes": 76554,
+          "sha256": "47ca9033592526d52c561bca3f92f6d9c3e61fbc554a2f9af2446726c8c57631"
+        },
+        "settings": {
+          "path": "settings.png",
+          "bytes": 78970,
+          "sha256": "f852097ffda10503e2e533ada5eae0473782fbf65eadaf7cfa1a3537ce9deca0"
+        },
+        "task-questions": {
+          "path": "task-questions.png",
+          "bytes": 116691,
+          "sha256": "6cf80fd54dd5b7b8867e809ee2a0ecbaf76f596807ae35f04c53d7e28f1e3d06"
+        }
+      },
+      "dialogs": [
+        {
+          "message": "Discard unsaved changes and leave this task?",
+          "action": "dismiss"
+        },
+        {
+          "message": "Discard unsaved changes and leave this task?",
+          "action": "accept"
+        }
+      ],
+      "console_errors": [
+        "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
+        "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
+        "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
+        "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
+        "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
+        "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
+        "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
+        "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
+        "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
+        "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
+        "Failed to load resource: the server responded with a status of 409 (Conflict)",
+        "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
+        "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
+        "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
+        "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
+        "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
+        "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ],
+      "failed_responses": [
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 409,
+          "method": "PUT",
+          "url": "/api/tasks/TASK-1"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 404,
+          "method": "GET",
+          "url": "/api/task/TASK-999"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 404,
+          "method": "GET",
+          "url": "/api/task/TASK-999"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        }
+      ],
+      "external_request_hosts": [],
+      "request_count": 263
+    }
+  },
+  "empty": {
+    "oracle": {
+      "empty-tasks": {
+        "path": "empty-tasks.png",
+        "bytes": 42834,
+        "sha256": "16cfe46cb256a3bac45a354330cafacb7ac96df912c7fec2b48a9ff5f3ca9b2e"
+      },
+      "empty_tasks_body": "Backlog.md | Search or jump to | ⌘K | Tasks | 0 | Needs feedback | 0 | Milestones | Drafts | Docs | 0 | Decisions | 0 | Statistics | Settings | v1.57.4 |  | Compat Fixture | TASK |  | Tasks | 0 | List | Board | Ready | Filter | New task |  | No tasks yet",
+      "empty-documentation": {
+        "path": "empty-documentation.png",
+        "bytes": 42861,
+        "sha256": "b132760e003d533cb5e47861205a9a0180e93d232f0371615b66de0cf209e417"
+      },
+      "empty_documentation_body": "Backlog.md | Search or jump to | ⌘K | Tasks | 0 | Needs feedback | 0 | Milestones | Drafts | Docs | 0 | Decisions | 0 | Statistics | Settings | v1.57.4 |  | Compat Fixture | TASK |  | Docs | 0 | All | Readmes | Guides | Specifications | Other | New doc |  | No documents yet"
+    },
+    "candidate": {
+      "empty-tasks": {
+        "path": "empty-tasks.png",
+        "bytes": 42804,
+        "sha256": "711bb5bc65959ba2fe90bc9ace08d64b1f5b11bb315bd199be2484420c4664b5"
+      },
+      "empty_tasks_body": "Backlog.md | Search or jump to | ⌘K | Tasks | 0 | Needs feedback | 0 | Milestones | Drafts | Docs | 0 | Decisions | 0 | Statistics | Settings | v0.1.0 |  | Compat Fixture | TASK |  | Tasks | 0 | List | Board | Ready | Filter | New task |  | No tasks yet",
+      "empty-documentation": {
+        "path": "empty-documentation.png",
+        "bytes": 42832,
+        "sha256": "0ef6a07f1e205fa375c0faf271a999da8fbab221b61043197100c174814625a7"
+      },
+      "empty_documentation_body": "Backlog.md | Search or jump to | ⌘K | Tasks | 0 | Needs feedback | 0 | Milestones | Drafts | Docs | 0 | Decisions | 0 | Statistics | Settings | v0.1.0 |  | Compat Fixture | TASK |  | Docs | 0 | All | Readmes | Guides | Specifications | Other | New doc |  | No documents yet"
+    }
+  },
+  "screenshot_diffs": {
+    "board": {
+      "classification": "antialiasing-or-timing",
+      "differing_pixels_pct": 0.0226,
+      "max_channel_delta": 158,
+      "diff_bbox": [
+        175,
+        963,
+        227,
+        972
+      ]
+    },
+    "board-after-dnd": {
+      "classification": "antialiasing-or-timing",
+      "differing_pixels_pct": 0.0226,
+      "max_channel_delta": 158,
+      "diff_bbox": [
+        175,
+        963,
+        227,
+        972
+      ]
+    },
+    "decision-detail": {
+      "classification": "antialiasing-or-timing",
+      "differing_pixels_pct": 0.0226,
+      "max_channel_delta": 158,
+      "diff_bbox": [
+        175,
+        963,
+        227,
+        972
+      ]
+    },
+    "decisions": {
+      "classification": "antialiasing-or-timing",
+      "differing_pixels_pct": 0.0226,
+      "max_channel_delta": 158,
+      "diff_bbox": [
+        175,
+        963,
+        227,
+        972
+      ]
+    },
+    "documentation": {
+      "classification": "antialiasing-or-timing",
+      "differing_pixels_pct": 0.0226,
+      "max_channel_delta": 158,
+      "diff_bbox": [
+        175,
+        963,
+        227,
+        972
+      ]
+    },
+    "documentation-detail": {
+      "classification": "antialiasing-or-timing",
+      "differing_pixels_pct": 0.0226,
+      "max_channel_delta": 158,
+      "diff_bbox": [
+        175,
+        963,
+        227,
+        972
+      ]
+    },
+    "drafts": {
+      "classification": "antialiasing-or-timing",
+      "differing_pixels_pct": 0.0226,
+      "max_channel_delta": 158,
+      "diff_bbox": [
+        175,
+        963,
+        227,
+        972
+      ]
+    },
+    "invalid-task-link": {
+      "classification": "antialiasing-or-timing",
+      "differing_pixels_pct": 0.0226,
+      "max_channel_delta": 158,
+      "diff_bbox": [
+        175,
+        963,
+        227,
+        972
+      ]
+    },
+    "list": {
+      "classification": "antialiasing-or-timing",
+      "differing_pixels_pct": 0.025,
+      "max_channel_delta": 158,
+      "diff_bbox": [
+        175,
+        8,
+        1432,
+        972
+      ]
+    },
+    "list-after-discard": {
+      "classification": "antialiasing-or-timing",
+      "differing_pixels_pct": 0.0226,
+      "max_channel_delta": 158,
+      "diff_bbox": [
+        175,
+        963,
+        227,
+        972
+      ]
+    },
+    "milestones": {
+      "classification": "antialiasing-or-timing",
+      "differing_pixels_pct": 0.025,
+      "max_channel_delta": 158,
+      "diff_bbox": [
+        175,
+        99,
+        1269,
+        972
+      ]
+    },
+    "search-dialog": {
+      "classification": "antialiasing-or-timing",
+      "differing_pixels_pct": 0.0243,
+      "max_channel_delta": 95,
+      "diff_bbox": [
+        175,
+        8,
+        1432,
+        972
+      ]
+    },
+    "settings": {
+      "classification": "antialiasing-or-timing",
+      "differing_pixels_pct": 0.0226,
+      "max_channel_delta": 158,
+      "diff_bbox": [
+        175,
+        963,
+        227,
+        972
+      ]
+    },
+    "statistics": {
+      "classification": "antialiasing-or-timing",
+      "differing_pixels_pct": 0.0226,
+      "max_channel_delta": 158,
+      "diff_bbox": [
+        175,
+        963,
+        227,
+        972
+      ]
+    },
+    "task-page": {
+      "classification": "antialiasing-or-timing",
+      "differing_pixels_pct": 0.0297,
+      "max_channel_delta": 180,
+      "diff_bbox": [
+        175,
+        8,
+        1432,
+        992
+      ]
+    },
+    "task-page-conflict": {
+      "classification": "antialiasing-or-timing",
+      "differing_pixels_pct": 0.0276,
+      "max_channel_delta": 183,
+      "diff_bbox": [
+        175,
+        8,
+        1307,
+        992
+      ]
+    },
+    "task-panel": {
+      "classification": "antialiasing-or-timing",
+      "differing_pixels_pct": 0.024,
+      "max_channel_delta": 158,
+      "diff_bbox": [
+        175,
+        9,
+        1431,
+        992
+      ]
+    },
+    "task-panel-after-ac": {
+      "classification": "antialiasing-or-timing",
+      "differing_pixels_pct": 0.0344,
+      "max_channel_delta": 181,
+      "diff_bbox": [
+        175,
+        9,
+        1432,
+        992
+      ]
+    },
+    "task-questions": {
+      "classification": "antialiasing-or-timing",
+      "differing_pixels_pct": 0.0226,
+      "max_channel_delta": 158,
+      "diff_bbox": [
+        175,
+        963,
+        227,
+        972
+      ]
+    },
+    "empty-tasks": {
+      "classification": "antialiasing-or-timing",
+      "differing_pixels_pct": 0.0226,
+      "max_channel_delta": 158,
+      "diff_bbox": [
+        175,
+        963,
+        227,
+        972
+      ]
+    },
+    "empty-documentation": {
+      "classification": "antialiasing-or-timing",
+      "differing_pixels_pct": 0.0226,
+      "max_channel_delta": 158,
+      "diff_bbox": [
+        175,
+        963,
+        227,
+        972
+      ]
+    }
+  },
+  "limitations": [
+    "Solo se recorren los flujos de proyecto del inventario (PAR-14); la navegacion workspace multiproyecto es PAR-17 y no se simula como terminada.",
+    "Los recorridos de mantenimiento (duplicados, reparacion y cleanup) son PAR-21; sus endpoints responden 501 y el cliente muestra el error sin romper el resto.",
+    "Un unico Chromium headless de Playwright, viewport 1440x1000 y tema claro fijado por localStorage; no se acredita otro navegador ni el tema oscuro mas alla del toggle registrado en settings.",
+    "Las capturas comparan oracle y candidato con el mismo fixture, mtimes estampados, viewport, tema y fuentes Geist empaquetadas; las diferencias de pixeles se clasifican por umbral declarado en el recibo."
+  ],
+  "browser": {
+    "driver": "playwright",
+    "engine": "chromium",
+    "version": "159.0.8154.6",
+    "executable": "/home/rubentxu/.cache/ms-playwright/chromium-1259/chrome-linux64/chrome",
+    "headless": true,
+    "viewport": {
+      "width": 1440,
+      "height": 1000
+    },
+    "color_scheme": "light",
+    "locale": "en-US"
+  },
+  "comparison": {
+    "oracle_steps": {
+      "list_load": "PASS",
+      "search_keyboard": "PASS",
+      "panel_open": "PASS",
+      "edit_acceptance_criterion": "PASS",
+      "unsaved_changes_guard": "PASS",
+      "concurrency_error_feedback": "PASS",
+      "deeplink_page_escape_close": "PASS",
+      "invalid_task_link_notice": "PASS",
+      "board_dnd_move": "PASS",
+      "documentation_pages": "PASS",
+      "decisions_pages": "PASS",
+      "milestones_page": "PASS",
+      "drafts_page": "PASS",
+      "statistics_page": "PASS",
+      "settings_page_theme_toggle": "PASS",
+      "task_questions_visible": "PASS",
+      "live_external_change": "PASS"
+    },
+    "candidate_steps": {
+      "list_load": "PASS",
+      "search_keyboard": "PASS",
+      "panel_open": "PASS",
+      "edit_acceptance_criterion": "PASS",
+      "unsaved_changes_guard": "PASS",
+      "concurrency_error_feedback": "PASS",
+      "deeplink_page_escape_close": "PASS",
+      "invalid_task_link_notice": "PASS",
+      "board_dnd_move": "PASS",
+      "documentation_pages": "PASS",
+      "decisions_pages": "PASS",
+      "milestones_page": "PASS",
+      "drafts_page": "PASS",
+      "statistics_page": "PASS",
+      "settings_page_theme_toggle": "PASS",
+      "task_questions_visible": "PASS",
+      "live_external_change": "PASS"
+    },
+    "step_status_matches": true,
+    "candidate_all_pass": true
+  }
+}

@@ -1,0 +1,388 @@
+{
+  "schema": "hodei-boards/hdb20-receipt@1",
+  "task": "HDB-20",
+  "surface": "PAR-14",
+  "generated_at": "2026-12-17T20:28:53Z",
+  "workspace": {
+    "head": "bba3809b111d19f38095317ad4d1dbbec9a20762",
+    "dirty": false
+  },
+  "candidate": {
+    "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-20-work/release/hodei-boards",
+    "version": "hodei-boards 0.1.0 (revision bba3809b111d-dirty, profile release)",
+    "sha256": "e276d080f0bbcb166103998a927f73bc7fa43a8e9a346057f2f728ccbeb8b22d"
+  },
+  "oracle_lock": [
+    "# Recibo fijo del oraculo de compatibilidad de Hodei Boards",
+    "# Artefacto versionado del producto: identifica el snapshot de Backlog.md que",
+    "# define el comportamiento de referencia del port. No es una dependencia de",
+    "# build, runtime ni test del workspace.",
+    "",
+    "[snapshot]"
+  ],
+  "assets": {
+    "embedded": {
+      "index.html": {
+        "bytes": 4351,
+        "sha256": "3fd2a35eadf9e825f1674b816223c68cf95c5443e7657640e4391a14dfc65834"
+      },
+      "chunk-x36h4g4n.js": {
+        "bytes": 7376255,
+        "sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788"
+      },
+      "chunk-t03whq8k.css": {
+        "bytes": 346720,
+        "sha256": "05d1eb054f9f4a864b93129fb71d5b51f74f080af2aff667cbeabf65e86376f1"
+      },
+      "favicon-nj6r3f8v.png": {
+        "bytes": 30987,
+        "sha256": "3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70"
+      }
+    },
+    "oracle_served": {
+      "index.html": {
+        "bytes": 4351,
+        "sha256": "3fd2a35eadf9e825f1674b816223c68cf95c5443e7657640e4391a14dfc65834"
+      },
+      "chunk-x36h4g4n.js": {
+        "bytes": 7376255,
+        "sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788"
+      },
+      "chunk-t03whq8k.css": {
+        "bytes": 346720,
+        "sha256": "05d1eb054f9f4a864b93129fb71d5b51f74f080af2aff667cbeabf65e86376f1"
+      },
+      "favicon-nj6r3f8v.png": {
+        "bytes": 30987,
+        "sha256": "3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70"
+      }
+    },
+    "candidate_served": {
+      "index.html": {
+        "bytes": 4351,
+        "sha256": "3fd2a35eadf9e825f1674b816223c68cf95c5443e7657640e4391a14dfc65834"
+      },
+      "chunk-x36h4g4n.js": {
+        "bytes": 7376255,
+        "sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788"
+      },
+      "chunk-t03whq8k.css": {
+        "bytes": 346720,
+        "sha256": "05d1eb054f9f4a864b93129fb71d5b51f74f080af2aff667cbeabf65e86376f1"
+      },
+      "favicon-nj6r3f8v.png": {
+        "bytes": 30987,
+        "sha256": "3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70"
+      }
+    },
+    "byte_identical": true,
+    "notice": "crates/hodei-boards/assets/web/NOTICE.md (MIT Backlog.md 2025 + OFL Geist)"
+  },
+  "journeys": {
+    "file": "compat/evidence/hdb-20/journeys.json",
+    "browser": {
+      "driver": "playwright",
+      "engine": "chromium",
+      "version": "159.0.8154.6",
+      "executable": "/home/rubentxu/.cache/ms-playwright/chromium-1259/chrome-linux64/chrome",
+      "headless": true,
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "color_scheme": "light",
+      "locale": "en-US"
+    },
+    "candidate_steps": {
+      "list_load": "PASS",
+      "search_keyboard": "PASS",
+      "panel_open": "PASS",
+      "edit_acceptance_criterion": "PASS",
+      "unsaved_changes_guard": "PASS",
+      "concurrency_error_feedback": "PASS",
+      "deeplink_page_escape_close": "PASS",
+      "invalid_task_link_notice": "PASS",
+      "board_dnd_move": "PASS",
+      "documentation_pages": "PASS",
+      "decisions_pages": "PASS",
+      "milestones_page": "PASS",
+      "drafts_page": "PASS",
+      "statistics_page": "PASS",
+      "settings_page_theme_toggle": "PASS",
+      "task_questions_visible": "PASS",
+      "live_external_change": "PASS"
+    },
+    "oracle_steps": {
+      "list_load": "PASS",
+      "search_keyboard": "PASS",
+      "panel_open": "PASS",
+      "edit_acceptance_criterion": "PASS",
+      "unsaved_changes_guard": "PASS",
+      "concurrency_error_feedback": "PASS",
+      "deeplink_page_escape_close": "PASS",
+      "invalid_task_link_notice": "PASS",
+      "board_dnd_move": "PASS",
+      "documentation_pages": "PASS",
+      "decisions_pages": "PASS",
+      "milestones_page": "PASS",
+      "drafts_page": "PASS",
+      "statistics_page": "PASS",
+      "settings_page_theme_toggle": "PASS",
+      "task_questions_visible": "PASS",
+      "live_external_change": "PASS"
+    },
+    "step_status_matches": true,
+    "candidate_all_pass": true,
+    "external_request_hosts_candidate": [],
+    "failed_responses_candidate_summary": [
+      "404 GET /api/task/TASK-999",
+      "409 PUT /api/tasks/TASK-1",
+      "501 GET /api/tasks/duplicates"
+    ]
+  },
+  "visual": {
+    "families": {
+      "board": {
+        "classification": "antialiasing-or-timing",
+        "differing_pixels_pct": 0.0226,
+        "max_channel_delta": 158,
+        "diff_bbox": [
+          175,
+          963,
+          227,
+          972
+        ]
+      },
+      "board-after-dnd": {
+        "classification": "antialiasing-or-timing",
+        "differing_pixels_pct": 0.0226,
+        "max_channel_delta": 158,
+        "diff_bbox": [
+          175,
+          963,
+          227,
+          972
+        ]
+      },
+      "decision-detail": {
+        "classification": "antialiasing-or-timing",
+        "differing_pixels_pct": 0.0226,
+        "max_channel_delta": 158,
+        "diff_bbox": [
+          175,
+          963,
+          227,
+          972
+        ]
+      },
+      "decisions": {
+        "classification": "antialiasing-or-timing",
+        "differing_pixels_pct": 0.0226,
+        "max_channel_delta": 158,
+        "diff_bbox": [
+          175,
+          963,
+          227,
+          972
+        ]
+      },
+      "documentation": {
+        "classification": "antialiasing-or-timing",
+        "differing_pixels_pct": 0.0226,
+        "max_channel_delta": 158,
+        "diff_bbox": [
+          175,
+          963,
+          227,
+          972
+        ]
+      },
+      "documentation-detail": {
+        "classification": "antialiasing-or-timing",
+        "differing_pixels_pct": 0.0226,
+        "max_channel_delta": 158,
+        "diff_bbox": [
+          175,
+          963,
+          227,
+          972
+        ]
+      },
+      "drafts": {
+        "classification": "antialiasing-or-timing",
+        "differing_pixels_pct": 0.0226,
+        "max_channel_delta": 158,
+        "diff_bbox": [
+          175,
+          963,
+          227,
+          972
+        ]
+      },
+      "invalid-task-link": {
+        "classification": "antialiasing-or-timing",
+        "differing_pixels_pct": 0.0226,
+        "max_channel_delta": 158,
+        "diff_bbox": [
+          175,
+          963,
+          227,
+          972
+        ]
+      },
+      "list": {
+        "classification": "antialiasing-or-timing",
+        "differing_pixels_pct": 0.025,
+        "max_channel_delta": 158,
+        "diff_bbox": [
+          175,
+          8,
+          1432,
+          972
+        ]
+      },
+      "list-after-discard": {
+        "classification": "antialiasing-or-timing",
+        "differing_pixels_pct": 0.0226,
+        "max_channel_delta": 158,
+        "diff_bbox": [
+          175,
+          963,
+          227,
+          972
+        ]
+      },
+      "milestones": {
+        "classification": "antialiasing-or-timing",
+        "differing_pixels_pct": 0.025,
+        "max_channel_delta": 158,
+        "diff_bbox": [
+          175,
+          99,
+          1269,
+          972
+        ]
+      },
+      "search-dialog": {
+        "classification": "antialiasing-or-timing",
+        "differing_pixels_pct": 0.0243,
+        "max_channel_delta": 95,
+        "diff_bbox": [
+          175,
+          8,
+          1432,
+          972
+        ]
+      },
+      "settings": {
+        "classification": "antialiasing-or-timing",
+        "differing_pixels_pct": 0.0226,
+        "max_channel_delta": 158,
+        "diff_bbox": [
+          175,
+          963,
+          227,
+          972
+        ]
+      },
+      "statistics": {
+        "classification": "antialiasing-or-timing",
+        "differing_pixels_pct": 0.0226,
+        "max_channel_delta": 158,
+        "diff_bbox": [
+          175,
+          963,
+          227,
+          972
+        ]
+      },
+      "task-page": {
+        "classification": "antialiasing-or-timing",
+        "differing_pixels_pct": 0.0297,
+        "max_channel_delta": 180,
+        "diff_bbox": [
+          175,
+          8,
+          1432,
+          992
+        ]
+      },
+      "task-page-conflict": {
+        "classification": "antialiasing-or-timing",
+        "differing_pixels_pct": 0.0276,
+        "max_channel_delta": 183,
+        "diff_bbox": [
+          175,
+          8,
+          1307,
+          992
+        ]
+      },
+      "task-panel": {
+        "classification": "antialiasing-or-timing",
+        "differing_pixels_pct": 0.024,
+        "max_channel_delta": 158,
+        "diff_bbox": [
+          175,
+          9,
+          1431,
+          992
+        ]
+      },
+      "task-panel-after-ac": {
+        "classification": "antialiasing-or-timing",
+        "differing_pixels_pct": 0.0344,
+        "max_channel_delta": 181,
+        "diff_bbox": [
+          175,
+          9,
+          1432,
+          992
+        ]
+      },
+      "task-questions": {
+        "classification": "antialiasing-or-timing",
+        "differing_pixels_pct": 0.0226,
+        "max_channel_delta": 158,
+        "diff_bbox": [
+          175,
+          963,
+          227,
+          972
+        ]
+      },
+      "empty-tasks": {
+        "classification": "antialiasing-or-timing",
+        "differing_pixels_pct": 0.0226,
+        "max_channel_delta": 158,
+        "diff_bbox": [
+          175,
+          963,
+          227,
+          972
+        ]
+      },
+      "empty-documentation": {
+        "classification": "antialiasing-or-timing",
+        "differing_pixels_pct": 0.0226,
+        "max_channel_delta": 158,
+        "diff_bbox": [
+          175,
+          963,
+          227,
+          972
+        ]
+      }
+    },
+    "structural": {},
+    "thresholds": "identical=max_delta 0; antialiasing-or-timing<=0.5% pixels; structural above",
+    "classified_note": "La region distinta verificada en las capturas es el pie de version v0.1.0 (candidato) frente a v1.57.4 (oraculo)."
+  },
+  "limitations": [
+    "Solo se recorren los flujos de proyecto del inventario (PAR-14); la navegacion workspace multiproyecto es PAR-17 y no se simula como terminada.",
+    "Los recorridos de mantenimiento (duplicados, reparacion y cleanup) son PAR-21; sus endpoints responden 501 y el cliente muestra el error sin romper el resto.",
+    "Un unico Chromium headless de Playwright, viewport 1440x1000 y tema claro fijado por localStorage; no se acredita otro navegador ni el tema oscuro mas alla del toggle registrado en settings.",
+    "Las capturas comparan oracle y candidato con el mismo fixture, mtimes estampados, viewport, tema y fuentes Geist empaquetadas; las diferencias de pixeles se clasifican por umbral declarado en el recibo."
+  ],
+  "outcome": "PASS"
+}
