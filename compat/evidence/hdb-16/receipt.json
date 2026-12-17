@@ -3,14 +3,14 @@
   "task": "HDB-16",
   "surface": "PAR-13",
   "workspace": {
-    "head": "0aae8c20f24104ce819bdac89943abb6bb9583df",
+    "head": "1bdfe4f29d525db83faf0c397a555f3f9e5c6966",
     "dirty": false
   },
   "fixture": "compat/fixtures/hdb16-populated",
   "candidate": {
-    "binary": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-16fix2/release/hodei-boards",
-    "version": "hodei-boards 0.1.0 (revision 0aae8c20f241, profile release)",
-    "sha256": "f140e266fc30da0dddf43336982f98a79e9ccb63836955e7a0c49161244353b5"
+    "binary": "/var/mnt/DiscoChino2-fast/cargo-targets-main/release/hodei-boards",
+    "version": "hodei-boards 0.1.0 (revision 1bdfe4f29d52, profile release)",
+    "sha256": "d870f91cb7e9dd1279a389230ec8098ceab6e3f5ba8baf11ac0e1f00f394c3ba"
   },
   "oracle": {
     "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
@@ -1283,10 +1283,10 @@
       "channel": "audited",
       "status": "PASS",
       "get_status": 200,
-      "get_elapsed_ms": 2.2,
+      "get_elapsed_ms": 2.0,
       "create_was_pending_before_release": true,
       "create_status_after_release": 201,
-      "create_body_excerpt": "{\"revision\":\"c17435a4b24d76755a49f6d7f21f05be444ca0631abe982659cdc2691c7e6351\",\"id\":\"TASK-13\",\"title\":\"Blocked by create lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T16:15:21Z\",",
+      "create_body_excerpt": "{\"revision\":\"cbfb974271dda4769f7ab88fad68fd851365c6e598026108aacc7adf24d07004\",\"id\":\"TASK-13\",\"title\":\"Blocked by create lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T16:19:51Z\",",
       "get_body_excerpt": "[{\"revision\":\"316a96b5672272c8a79a3d0de0df8cadc4510fa3be5e683e8fa58b446e0369da\",\"id\":\"TASK-1\",\"title\":\"Alpha\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"reporter\":\"pm\",\"createdDate\":\"2026-01-01T00:00:00Z\",\""
     },
     {
@@ -1294,8 +1294,8 @@
       "channel": "audited",
       "status": "PASS",
       "status_code": 201,
-      "elapsed_ms": 2.5,
-      "body_excerpt": "{\"revision\":\"fe6c03852786e178c16d980ce1794c47192f471b076396713a41e212ac1b4e32\",\"id\":\"TASK-14\",\"title\":\"Reclaims the stale lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T16:15:21Z\""
+      "elapsed_ms": 2.3,
+      "body_excerpt": "{\"revision\":\"70fd1d16bef52e833fc132a66397226906cb533fddff98e56bcce257084b237d\",\"id\":\"TASK-14\",\"title\":\"Reclaims the stale lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T16:19:51Z\""
     },
     {
       "id": "audited:conflict-on-stale-revision",
@@ -4686,23 +4686,7 @@
             "status": "PASS"
           },
           {
-            "name": "document_updates_validate_fields_and_first_query_value",
-            "status": "PASS"
-          },
-          {
-            "name": "a_stale_revision_answers_with_a_conflict",
-            "status": "PASS"
-          },
-          {
-            "name": "move_orders_the_target_column_by_ordinal",
-            "status": "PASS"
-          },
-          {
             "name": "assets_are_served_from_the_project_assets_folder",
-            "status": "PASS"
-          },
-          {
-            "name": "milestone_mutations_follow_the_oracle_envelopes",
             "status": "PASS"
           },
           {
@@ -4710,15 +4694,19 @@
             "status": "PASS"
           },
           {
-            "name": "open_in_editor_validates_the_project_file_boundary",
+            "name": "move_orders_the_target_column_by_ordinal",
             "status": "PASS"
           },
           {
-            "name": "rejects_requests_from_an_untrusted_authority",
+            "name": "a_stale_revision_answers_with_a_conflict",
             "status": "PASS"
           },
           {
-            "name": "refuses_the_maintenance_routes_with_an_honest_error",
+            "name": "document_updates_validate_fields_and_first_query_value",
+            "status": "PASS"
+          },
+          {
+            "name": "milestone_mutations_follow_the_oracle_envelopes",
             "status": "PASS"
           },
           {
@@ -4726,11 +4714,23 @@
             "status": "PASS"
           },
           {
+            "name": "refuses_the_maintenance_routes_with_an_honest_error",
+            "status": "PASS"
+          },
+          {
             "name": "the_project_file_boundary_rejects_escapes_and_reports_missing",
             "status": "PASS"
           },
           {
+            "name": "open_in_editor_validates_the_project_file_boundary",
+            "status": "PASS"
+          },
+          {
             "name": "put_task_rejects_empty_title_and_omits_last_modified",
+            "status": "PASS"
+          },
+          {
+            "name": "rejects_requests_from_an_untrusted_authority",
             "status": "PASS"
           },
           {
