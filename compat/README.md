@@ -950,8 +950,12 @@ El inventario versionado está en `compat/parity/`:
   con errata, Unicode, ID abreviado, ID numérico y sin coincidencia),
   `hdb15-search-filters` (10 pasos: filtro combinado, exclusión de estado,
   tipo de tarea, fichero modificado, paginación con `total`/`nextSkip`,
-  contador, labels y `task list --search`), `hdb15-search-parity` (44 pasos:
-  `doc search` con salida de texto, guardas de `--task-type`/`--project`,
+  contador, labels y `task list --search`), `hdb15-search-parity` (64 pasos:
+  `doc search` con salida de texto y con el límite `-l` leído como `Number()`
+  de JavaScript, incluidas las formas radix `0x10`, `0b11` y `0o10`, la
+  frontera 1-100 y los rechazos con signo, guion bajo, dígito inválido y
+  vacío, mientras `--max-count`, `--skip` y el `--limit` de `search` siguen
+  estrictos, guardas de `--task-type`/`--project`,
   `--type` exacto con comas, vacío, espacios, repetidos y mayúsculas,
   rechazo de `--count` con `--json`, separador `--`, `doc search` sin
   argumento y con `-l1`/`-l=1`, `--status` con solo comas y validación de

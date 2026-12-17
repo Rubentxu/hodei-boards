@@ -453,6 +453,206 @@
         "",
         "--plain"
       ]
+    },
+    {
+      "name": "doc-search-limit-hex",
+      "args": [
+        "doc",
+        "search",
+        "portal",
+        "-l",
+        "0x10"
+      ]
+    },
+    {
+      "name": "doc-search-limit-hex-uppercase",
+      "args": [
+        "doc",
+        "search",
+        "portal",
+        "-l",
+        "0X10"
+      ]
+    },
+    {
+      "name": "doc-search-limit-hex-one",
+      "args": [
+        "doc",
+        "search",
+        "portal",
+        "-l",
+        "0x1"
+      ]
+    },
+    {
+      "name": "doc-search-limit-binary",
+      "args": [
+        "doc",
+        "search",
+        "portal",
+        "-l",
+        "0b11"
+      ]
+    },
+    {
+      "name": "doc-search-limit-octal",
+      "args": [
+        "doc",
+        "search",
+        "portal",
+        "-l",
+        "0o10"
+      ]
+    },
+    {
+      "name": "doc-search-limit-hex-max",
+      "args": [
+        "doc",
+        "search",
+        "portal",
+        "-l",
+        "0x64"
+      ]
+    },
+    {
+      "name": "doc-search-limit-decimal-leading-zero",
+      "args": [
+        "doc",
+        "search",
+        "portal",
+        "-l",
+        "01"
+      ]
+    },
+    {
+      "name": "doc-search-limit-decimal-trailing-dot",
+      "args": [
+        "doc",
+        "search",
+        "portal",
+        "-l",
+        "5."
+      ]
+    },
+    {
+      "name": "doc-search-limit-decimal-exponent",
+      "args": [
+        "doc",
+        "search",
+        "portal",
+        "-l",
+        ".5e1"
+      ]
+    },
+    {
+      "name": "doc-search-limit-spaces",
+      "args": [
+        "doc",
+        "search",
+        "portal",
+        "-l",
+        " 0x10 "
+      ]
+    },
+    {
+      "name": "doc-search-limit-hex-over-max",
+      "args": [
+        "doc",
+        "search",
+        "portal",
+        "-l",
+        "0x65"
+      ]
+    },
+    {
+      "name": "doc-search-limit-hex-zero",
+      "args": [
+        "doc",
+        "search",
+        "portal",
+        "-l",
+        "0x0"
+      ]
+    },
+    {
+      "name": "doc-search-limit-negative-hex",
+      "args": [
+        "doc",
+        "search",
+        "portal",
+        "-l",
+        "-0x10"
+      ]
+    },
+    {
+      "name": "doc-search-limit-plus-hex",
+      "args": [
+        "doc",
+        "search",
+        "portal",
+        "-l",
+        "+0x10"
+      ]
+    },
+    {
+      "name": "doc-search-limit-underscore",
+      "args": [
+        "doc",
+        "search",
+        "portal",
+        "-l",
+        "1_0"
+      ]
+    },
+    {
+      "name": "doc-search-limit-invalid-hex-digit",
+      "args": [
+        "doc",
+        "search",
+        "portal",
+        "-l",
+        "0xg"
+      ]
+    },
+    {
+      "name": "doc-search-limit-empty",
+      "args": [
+        "doc",
+        "search",
+        "portal",
+        "-l",
+        ""
+      ]
+    },
+    {
+      "name": "doc-search-max-count-hex-rejected",
+      "args": [
+        "doc",
+        "search",
+        "portal",
+        "--max-count",
+        "0x10"
+      ]
+    },
+    {
+      "name": "search-limit-hex-rejected",
+      "args": [
+        "search",
+        "portal",
+        "--limit",
+        "0x10",
+        "--plain"
+      ]
+    },
+    {
+      "name": "doc-list-max-count-hex-rejected",
+      "args": [
+        "doc",
+        "list",
+        "--max-count",
+        "0x10",
+        "--plain"
+      ]
     }
   ]
 }
