@@ -571,6 +571,21 @@ def contract_matrix_case(outcomes: dict[str, str], case_outcomes: dict[str, str]
     }
 
 
+def case_entry(case: dict[str, Any]) -> dict[str, Any]:
+    """Turns one audited case into its receipt entry."""
+    failed = [check["id"] for check in case["checks"] if not check["ok"]]
+    entry: dict[str, Any] = {
+        "id": case["id"],
+        "outcome": "PASS" if not failed else "FAIL",
+        "checks": case["checks"],
+        "failed": failed,
+    }
+    for key, value in case.items():
+        if key not in {"id", "checks"}:
+            entry[key] = value
+    return entry
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidate-bin", required=True)
@@ -592,22 +607,11 @@ def main() -> int:
         ra2_02_label_modes_case(candidate_bin, oracle_bin),
         ra2_03_result_kinds_case(candidate_bin, oracle_bin),
     ]
-    case_outcomes = {case["id"]: case["outcome"] for case in raw_cases}
-    raw_cases.append(contract_matrix_case(outcomes, case_outcomes))
-
     cases: list[dict[str, Any]] = []
     for case in raw_cases:
-        failed = [check["id"] for check in case["checks"] if not check["ok"]]
-        entry: dict[str, Any] = {
-            "id": case["id"],
-            "outcome": "PASS" if not failed else "FAIL",
-            "checks": case["checks"],
-            "failed": failed,
-        }
-        for key, value in case.items():
-            if key not in {"id", "checks"}:
-                entry[key] = value
-        cases.append(entry)
+        cases.append(case_entry(case))
+    case_outcomes = {case["id"]: case["outcome"] for case in cases}
+    cases.append(case_entry(contract_matrix_case(outcomes, case_outcomes)))
 
     passed_scenarios = [entry for entry in scenarios if entry["outcome"] == run_compat.STATE_PASS]
     passed_cases = [entry for entry in cases if entry["outcome"] == "PASS"]
