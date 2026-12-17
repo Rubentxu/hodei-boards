@@ -1,10 +1,10 @@
 {
   "schema": "hodei-boards/hdb15-receipt@1",
   "program": "PAR-09/HDB-15",
-  "generated_at": "2026-12-17T19:09:45Z",
+  "generated_at": "2026-12-17T19:34:02Z",
   "workspace": {
-    "head": "8e385dbc8b58d511f64e8b06729a10aefbefad83",
-    "dirty": false
+    "head": "ae5b1f916cab0b88d01a4e9ed621910e507ce22a",
+    "dirty": true
   },
   "lock": {
     "path": "compat/oracle.lock",
@@ -25,9 +25,9 @@
     "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
   },
   "candidate": {
-    "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-15-fix5/release/hodei-boards",
-    "sha256": "5f33aa97331ee57dd1450f47f15d582eba110974c72d3cbbffe705efc5b07a94",
-    "version": "hodei-boards 0.1.0 (revision 8e385dbc8b58, profile release)",
+    "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/main-final/release/hodei-boards",
+    "sha256": "0ab9e1caf6d87a6e2c4f8204889580b5930066ed9040f54f7446b010a81c9547",
+    "version": "hodei-boards 0.1.0 (revision ae5b1f916cab, profile release)",
     "runtime": "candidate built executable"
   },
   "summary": {
@@ -85,7 +85,7 @@
         "task-list-search"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "5f33aa97331ee57dd1450f47f15d582eba110974c72d3cbbffe705efc5b07a94"
+      "candidate_sha256": "0ab9e1caf6d87a6e2c4f8204889580b5930066ed9040f54f7446b010a81c9547"
     },
     {
       "id": "hdb15-search-parity",
@@ -173,7 +173,7 @@
         "doc-list-max-count-hex-rejected"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "5f33aa97331ee57dd1450f47f15d582eba110974c72d3cbbffe705efc5b07a94"
+      "candidate_sha256": "0ab9e1caf6d87a6e2c4f8204889580b5930066ed9040f54f7446b010a81c9547"
     },
     {
       "id": "hdb15-search-window",
@@ -219,7 +219,7 @@
         "doc-search-huge-max-count"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "5f33aa97331ee57dd1450f47f15d582eba110974c72d3cbbffe705efc5b07a94"
+      "candidate_sha256": "0ab9e1caf6d87a6e2c4f8204889580b5930066ed9040f54f7446b010a81c9547"
     },
     {
       "id": "hdb15-search",
@@ -252,7 +252,7 @@
         "no-match-plain"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "5f33aa97331ee57dd1450f47f15d582eba110974c72d3cbbffe705efc5b07a94"
+      "candidate_sha256": "0ab9e1caf6d87a6e2c4f8204889580b5930066ed9040f54f7446b010a81c9547"
     }
   ],
   "cases": [

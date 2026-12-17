@@ -1,22 +1,22 @@
 {
   "schema": "hodei-boards/hdb13-app@1",
-  "generated_at": "2026-12-17T18:31:05Z",
+  "generated_at": "2026-12-17T19:51:13Z",
   "workspace": {
-    "head": "872d1516cfd15273cc3b6c3ef59b0655351c7f29",
-    "dirty": false
+    "head": "ae5b1f916cab0b88d01a4e9ed621910e507ce22a",
+    "dirty": true
   },
   "tool": {
     "name": "rust-anything",
     "pinned_commit": "c77173a8d7ab8f6f4a7d6ea6ce8ea1abfae3ede9",
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+    "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/ra-tool/release/rust-anything",
     "sha256": "3d62137065957db20f13c664786060d1c3332f29dc0fa43d91cd68c24330d237",
     "version": "rust-anything 5.2.0",
     "checkout": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/rust-anything"
   },
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-main/release/hodei-boards",
-    "sha256": "5703663cd0fb24872f1c162d31bce361c1a97ddbf2341970c9ebdd254c28de27",
-    "version": "hodei-boards 0.1.0 (revision 872d1516cfd1, profile release)"
+    "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/main-final/release/hodei-boards",
+    "sha256": "0ab9e1caf6d87a6e2c4f8204889580b5930066ed9040f54f7446b010a81c9547",
+    "version": "hodei-boards 0.1.0 (revision ae5b1f916cab, profile release)"
   },
   "lab": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb13",
   "corpus": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb13/rust/app-cases",
@@ -96,7 +96,7 @@
       {
         "name": "par08-cross-branch-view",
         "command": [
-          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/ra-tool/release/rust-anything",
           "app",
           "replay",
           "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb13",
@@ -114,7 +114,7 @@
       {
         "name": "par08-watch-document",
         "command": [
-          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/ra-tool/release/rust-anything",
           "app",
           "replay",
           "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb13",
@@ -139,7 +139,7 @@
       {
         "name": "par08-cross-branch-view",
         "command": [
-          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/ra-tool/release/rust-anything",
           "app",
           "replay",
           "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb13",
@@ -147,7 +147,7 @@
           "par08-cross-branch-view",
           "--json",
           "--build",
-          "/var/mnt/DiscoChino2-fast/cargo-targets-main/release/hodei-boards"
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/main-final/release/hodei-boards"
         ],
         "exit_code": 0,
         "passed": 1,
@@ -159,7 +159,7 @@
       {
         "name": "par08-watch-document",
         "command": [
-          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/ra-tool/release/rust-anything",
           "app",
           "replay",
           "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb13",
@@ -167,7 +167,7 @@
           "par08-watch-document",
           "--json",
           "--build",
-          "/var/mnt/DiscoChino2-fast/cargo-targets-main/release/hodei-boards"
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/main-final/release/hodei-boards"
         ],
         "exit_code": 0,
         "passed": 1,
