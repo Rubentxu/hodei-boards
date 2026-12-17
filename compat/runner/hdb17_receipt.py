@@ -10,15 +10,20 @@ cancellation, process shutdown and the agent instruction commands.
 
 import argparse
 import difflib
+import fcntl
 import hashlib
 import json
 import os
+import pty
 import re
+import select
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
+import termios
 import threading
 import time
 
@@ -1287,10 +1292,234 @@ def compare_cli(cases, candidate, oracle):
         )
 
 
+ANSI_RE = re.compile(r'\x1b\[[0-9;?]*[A-Za-z@`]')
+
+
+def summary_lines(data):
+    text = ANSI_RE.sub('', data.decode('utf-8', 'replace'))
+    lines = [line.strip() for line in text.replace('\r', '\n').splitlines()]
+    return [
+        line
+        for line in lines
+        if line.startswith('Updated ') or line.startswith('No files selected')
+    ]
+
+
+def run_agents_tty(binary, cwd, keys, timeout=30):
+    master, slave = pty.openpty()
+    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 40, 120, 0, 0))
+    env = dict(os.environ)
+    env['TERM'] = 'xterm-256color'
+    process = subprocess.Popen(
+        [binary, 'agents', '--update-instructions'],
+        stdin=slave,
+        stdout=slave,
+        stderr=slave,
+        cwd=cwd,
+        env=env,
+        close_fds=True,
+    )
+    os.close(slave)
+    buffer = b''
+    sent = False
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        ready, _, _ = select.select([master], [], [], 0.2)
+        if ready:
+            try:
+                data = os.read(master, 65536)
+            except OSError:
+                data = b''
+            if data:
+                buffer += data
+        if not sent and b'Select agent instruction files' in buffer:
+            time.sleep(0.3)
+            for key in keys:
+                os.write(master, key)
+                time.sleep(0.3)
+            sent = True
+        if process.poll() is not None:
+            time.sleep(0.2)
+            try:
+                while True:
+                    ready, _, _ = select.select([master], [], [], 0.2)
+                    if not ready:
+                        break
+                    data = os.read(master, 65536)
+                    if not data:
+                        break
+                    buffer += data
+            except OSError:
+                pass
+            break
+    if process.poll() is None:
+        process.kill()
+    returncode = process.wait()
+    os.close(master)
+    return returncode, buffer
+
+
+def compare_projects_and_agents(cases, candidate, oracle):
+    base = tempfile.mkdtemp(prefix='hdb17-receipt-projects-agents-')
+
+    def record(label, ok, detail):
+        cases.append(
+            {'case': label, 'status': 'PASS' if ok else 'FAIL', 'detail': detail}
+        )
+
+    def with_projects(tag, projects):
+        project = fresh_project(base, tag)
+        config_path = os.path.join(project, 'backlog', 'config.yml')
+        with open(config_path, 'a', encoding='utf-8') as handle:
+            handle.write('projects: ' + json.dumps(projects) + '\n')
+        return project
+
+    def tools_schemas(binary, project):
+        client = Client([binary, 'mcp', 'start'], project)
+        client.initialize(roots_capable=False)
+        response = client.request('tools/list', {})
+        client.close_stdin()
+        client.wait()
+        return schema_snapshot(response)
+
+    for label, projects in [
+        ('unnormalized', ['Core', 'core', ' WEB ', '', '  ']),
+        ('blank-only', [' ', '']),
+    ]:
+        oracle_project = with_projects('oracle-' + label, projects)
+        candidate_project = with_projects('candidate-' + label, projects)
+        oracle_schemas = tools_schemas(oracle, oracle_project)
+        candidate_schemas = tools_schemas(candidate, candidate_project)
+        ok = oracle_schemas == candidate_schemas
+        record(
+            'schemas with ' + label + ' projects match the oracle',
+            ok,
+            {'match': True}
+            if ok
+            else {'oracle': oracle_schemas, 'candidate': candidate_schemas},
+        )
+        if label == 'unnormalized':
+            oracle_get = cli_contract(oracle, ['config', 'get', 'projects'], oracle_project)
+            candidate_get = cli_contract(
+                candidate, ['config', 'get', 'projects'], candidate_project
+            )
+            ok = oracle_get == candidate_get
+            record(
+                'cli config get projects with unnormalized values matches the oracle',
+                ok,
+                {'match': True}
+                if ok
+                else {'oracle': oracle_get, 'candidate': candidate_get},
+            )
+
+    def agents_outcome(binary, project, mode, payload):
+        if mode == 'tty':
+            returncode, output = run_agents_tty(binary, project, payload)
+        else:
+            finished = subprocess.run(
+                [binary, 'agents', '--update-instructions'],
+                cwd=project,
+                input=payload,
+                capture_output=True,
+                timeout=30,
+            )
+            returncode, output = finished.returncode, finished.stdout
+        return {
+            'returncode': returncode,
+            'tree': snapshot_tree(project),
+            'summary': summary_lines(output),
+            'prompt': b'Select agent instruction files to update' in output,
+        }
+
+    def compare_agents(label, mode, payload, seed=None):
+        outcomes = {}
+        for name, binary in [('oracle', oracle), ('candidate', candidate)]:
+            project = fresh_project(base, label.replace(' ', '-') + '-' + name)
+            if seed is not None:
+                with open(
+                    os.path.join(project, 'AGENTS.md'), 'w', encoding='utf-8'
+                ) as handle:
+                    handle.write(seed)
+            outcomes[name] = agents_outcome(binary, project, mode, payload)
+        ok = outcomes['oracle'] == outcomes['candidate']
+        record(
+            label,
+            ok,
+            {'match': True}
+            if ok
+            else {
+                'oracle': {k: v for k, v in outcomes['oracle'].items() if k != 'tree'},
+                'candidate': {
+                    k: v for k, v in outcomes['candidate'].items() if k != 'tree'
+                },
+                'tree_difference': difference(
+                    outcomes['oracle']['tree'], outcomes['candidate']['tree']
+                ),
+            },
+        )
+
+    compare_agents(
+        'agents --update-instructions in a TTY writes the selected files like the oracle',
+        'tty',
+        [b' ', b'\x1b[B', b' ', b'\r'],
+    )
+    compare_agents(
+        'agents --update-instructions over piped keys writes the selected files like the oracle',
+        'pipe',
+        b' \x1b[B \r',
+    )
+    compare_agents(
+        'agents --update-instructions refreshes a stale block and drops the MCP block like the oracle',
+        'pipe',
+        b'\x1b[B \r',
+        seed=(
+            'Top\n<!-- BACKLOG.MD MCP GUIDELINES START -->\nMCP OLD\n'
+            '<!-- BACKLOG.MD MCP GUIDELINES END -->\n'
+            '<!-- BACKLOG.MD GUIDELINES START -->\n'
+            '<!-- backlog.md-instructions-version: 0.0.1 -->\nOLD\n'
+            '<!-- BACKLOG.MD GUIDELINES END -->\nBottom\n'
+        ),
+    )
+    compare_agents(
+        'agents --update-instructions with no selection matches the oracle',
+        'pipe',
+        b'\r',
+    )
+    compare_agents(
+        'agents --update-instructions on EOF writes nothing like the oracle',
+        'pipe',
+        b'',
+    )
+
+    empty = os.path.join(base, 'empty')
+    os.makedirs(empty)
+    results = {}
+    for name, binary in [('oracle', oracle), ('candidate', candidate)]:
+        finished = subprocess.run(
+            [binary, 'agents', '--update-instructions'],
+            cwd=empty,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=30,
+        )
+        results[name] = (
+            finished.returncode,
+            b'Failed to update agent instructions' in finished.stderr,
+            b'No Backlog project or workspace found.' in finished.stderr,
+        )
+    ok = results['oracle'] == results['candidate'] == (1, True, True)
+    record(
+        'agents --update-instructions outside a project fails like the oracle',
+        ok,
+        {'match': True} if ok else {'oracle': results['oracle'], 'candidate': results['candidate']},
+    )
+
+
 def run_cases(candidate, oracle):
     cases = []
     compare_main_session(cases, candidate, oracle)
     compare_cli(cases, candidate, oracle)
+    compare_projects_and_agents(cases, candidate, oracle)
 
     oracle_tasks = run_tool_sequence(oracle, TASK_CALLS)
     candidate_tasks = run_tool_sequence(candidate, TASK_CALLS)
