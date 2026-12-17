@@ -1,0 +1,236 @@
+[cross] ['doc', 'create', 'Rust Created', '-t', 'guide', '-p', 'cross/area'] exit=0
+stdout:
+Created document doc-6
+Path: backlog/docs/cross/area/doc-6 - Rust-Created.md
+stderr:
+
+[cross] ['doc', 'update', 'doc-6', '--title', 'Rust Created Updated', '--content', '# From Rust\n\nBody\n', '--tags', 'rust,interop'] exit=0
+stdout:
+Updated document doc-6
+Path: backlog/docs/cross/area/doc-6 - Rust-Created-Updated.md
+stderr:
+
+[cross] ['doc', 'view', 'doc-6', '--plain'] exit=0
+stdout:
+---
+id: doc-6
+title: Rust Created Updated
+type: guide
+created_date: '<TIMESTAMP>'
+updated_date: '<TIMESTAMP>'
+tags:
+  - rust
+  - interop
+---
+# From Rust
+
+Body
+
+stderr:
+
+[cross] ['doc', 'list'] exit=0
+stdout:
+doc-1 - Getting Started
+./notes/Manual.md - Manual
+doc-2 - Nested Guide
+./Plain.md - Plain Heading
+doc-6 - Rust Created Updated
+./WinFile.md - Win File
+stderr:
+
+[cross] ['doc', 'update', 'doc-6', '--title', 'Oracle Edited', '--content', 'Oracle body\n'] exit=0
+stdout:
+Updated document doc-6
+Path: backlog/docs/cross/area/doc-6 - Oracle-Edited.md
+stderr:
+
+[cross] ['doc', 'view', 'doc-6'] exit=0
+stdout:
+---
+id: doc-6
+title: Oracle Edited
+type: guide
+created_date: '<TIMESTAMP>'
+updated_date: '<TIMESTAMP>'
+tags:
+  - rust
+  - interop
+---
+Oracle body
+
+stderr:
+
+[cross] ['doc', 'update', 'doc-6', '--content', 'Back to Rust\n'] exit=0
+stdout:
+Updated document doc-6
+Path: backlog/docs/cross/area/doc-6 - Oracle-Edited.md
+stderr:
+
+[cross] ['doc', 'view', 'doc-6'] exit=0
+stdout:
+---
+id: doc-6
+title: Oracle Edited
+type: guide
+created_date: '<TIMESTAMP>'
+updated_date: '<TIMESTAMP>'
+tags:
+  - rust
+  - interop
+---
+Back to Rust
+
+stderr:
+
+[cross] ['doc', 'create', 'Oracle Created', '-t', 'specification', '-p', 'from/oracle'] exit=0
+stdout:
+Created document doc-7
+Path: backlog/docs/from/oracle/doc-7 - Oracle-Created.md
+stderr:
+
+[cross] ['doc', 'view', 'doc-7'] exit=0
+stdout:
+---
+id: doc-7
+title: Oracle Created
+type: specification
+created_date: '<TIMESTAMP>'
+---
+
+
+stderr:
+
+[cross] ['doc', 'update', 'doc-7', '--title', 'Rust Edited Oracle', '--content', 'Rust edit\n', '--tags', 'x'] exit=0
+stdout:
+Updated document doc-7
+Path: backlog/docs/from/oracle/doc-7 - Rust-Edited-Oracle.md
+stderr:
+
+[cross] ['doc', 'view', 'doc-7'] exit=0
+stdout:
+---
+id: doc-7
+title: Rust Edited Oracle
+type: specification
+created_date: '<TIMESTAMP>'
+updated_date: '<TIMESTAMP>'
+tags:
+  - x
+---
+Rust edit
+
+stderr:
+
+[cross] ['doc', 'archive', 'doc-6'] exit=0
+stdout:
+Archived document doc-6
+stderr:
+
+[cross] ['doc', 'view', 'doc-6'] exit=0
+stdout:
+This document is archived and read-only.
+
+---
+id: doc-6
+title: Oracle Edited
+type: guide
+created_date: '<TIMESTAMP>'
+updated_date: '<TIMESTAMP>'
+tags:
+  - rust
+  - interop
+---
+Back to Rust
+
+stderr:
+
+[cross] ['doc', 'update', 'doc-6', '--title', 'Blocked'] exit=1
+stdout:
+stderr:
+Document doc-6 is archived. Archived documents are read-only. Restore it first: backlog doc restore doc-6
+
+[cross] ['doc', 'restore', 'doc-6'] exit=0
+stdout:
+Restored document doc-6
+stderr:
+
+[cross] ['doc', 'view', 'doc-6'] exit=0
+stdout:
+---
+id: doc-6
+title: Oracle Edited
+type: guide
+created_date: '<TIMESTAMP>'
+updated_date: '<TIMESTAMP>'
+tags:
+  - rust
+  - interop
+---
+Back to Rust
+
+stderr:
+
+[cross] ['doc', 'archive', 'doc-6'] exit=0
+stdout:
+Archived document doc-6
+stderr:
+
+[cross] ['doc', 'delete', 'doc-6'] exit=0
+stdout:
+Deleted document doc-6
+stderr:
+
+[cross] ['doc', 'view', 'doc-6'] exit=1
+stdout:
+stderr:
+Document doc-6 not found.
+
+[cross] ['doc', 'update', './notes/Manual.md', '--title', 'Rust Manual', '--content', 'Rust manual body\n'] exit=0
+stdout:
+Updated document ./notes/Manual.md
+Path: backlog/docs/notes/Manual.md
+stderr:
+
+[cross] ['doc', 'view', './notes/Manual.md'] exit=0
+stdout:
+---
+title: "Rust Manual"
+---
+Rust manual body
+
+stderr:
+
+[cross] ['doc', 'update', './notes/Manual.md', '--title', 'Oracle Manual'] exit=0
+stdout:
+Updated document ./notes/Manual.md
+Path: backlog/docs/notes/Manual.md
+stderr:
+
+[cross] ['doc', 'view', './notes/Manual.md'] exit=0
+stdout:
+---
+title: "Oracle Manual"
+---
+Rust manual body
+
+stderr:
+
+[invalid] ['doc', 'create', 'Evil', '-t', 'guide', '-p', '../evil.md'] exit=1
+stdout:
+stderr:
+Document path cannot include traversal segments.
+
+[invalid] ['doc', 'create', 'Evil', '-t', 'guide', '-p', '/tmp/evil.md'] exit=1
+stdout:
+stderr:
+Document path must be relative to the docs directory.
+
+[invalid] ['doc', 'create', 'Evil', '-t', 'guide', '-p', 'a/../../evil.md'] exit=1
+stdout:
+stderr:
+Document path cannot include traversal segments.
+
+[invalid] ['doc', 'update', './notes/Manual.md', '--tags', 'x'] exit=1
+stdout:
+stderr:
+Only the title and body of a Markdown file can be edited.
