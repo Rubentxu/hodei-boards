@@ -1,9 +1,9 @@
 {
   "schema": "hodei-boards/hdb13-receipt@1",
   "program": "PAR-08/HDB-13",
-  "generated_at": "2026-12-17T15:23:44Z",
+  "generated_at": "2026-12-17T16:31:56Z",
   "workspace": {
-    "head": "8909ae503d21dd1f15348108b224556db4a22bc1",
+    "head": "8f6f2c74552226ea2ca0fb900d80472b243de2db",
     "dirty": false
   },
   "lock": {
@@ -26,26 +26,25 @@
   },
   "candidate": {
     "path": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards",
-    "sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c",
-    "version": "hodei-boards 0.1.0 (revision c0be88a89ba2, profile release)",
+    "sha256": "22eeb693e09de5c34c303dbbce45e22515dc631c08c9dc9f0744d58a29a5ee72",
+    "version": "hodei-boards 0.1.0 (revision 884796e96309, profile release)",
     "runtime": "candidate built executable"
   },
   "summary": {
     "scenarios_total": 3,
     "scenarios_pass": 3,
     "scenarios_non_pass": [],
-    "cases_total": 5,
-    "cases_pass": 5,
+    "cases_total": 6,
+    "cases_pass": 6,
     "cases_non_pass": [],
     "all_pass": true
   },
   "outcome": "PASS",
   "limitations": [
-    "Upstream no expone una superficie CLI cross-branch: 'task list' y 'task view' leen solo la copia de trabajo y su error lo dice. La paridad diferencial de AC1 y AC6 se demuestra con ese mensaje exacto; la vista de ramas es una superficie nueva de Hodei ('branch list --json') y no tiene equivalente upstream que comparar.",
-    "La precedencia cross-branch del port (copia de trabajo, luego rama local mas reciente, luego rama remota mas reciente) es explicita y determinista; upstream resuelve con la estrategia 'most_progressed' sobre una superficie que la CLI no expone, asi que no hay oraculo observable para esa precedencia.",
-    "La opcion check_active_branches se respeta en la vista de ramas: con el valor false 'branch list' lee solo la copia de trabajo, como upstream, que no consulta las otras ramas; con el valor true la lectura de ramas esta activa. El cambio es consciente y queda registrado aqui y en la documentacion del producto.",
+    "Upstream carga tareas cross-branch en 'board export' pero 'task list' y 'task view' leen solo la copia de trabajo y su error lo dice. La paridad diferencial de AC1 y AC6 se demuestra con ese mensaje exacto y con el estado resuelto de 'board export' como oraculo de precedencia; la vista de ramas es una superficie nueva de Hodei ('branch list --json') sin equivalente directo y el comando 'board export' no se implementa en el port.",
+    "La opcion check_active_branches se respeta en la vista de ramas: con el valor false 'branch list' lee solo la copia de trabajo, como upstream, que no consulta las otras ramas; con el valor true la lectura de ramas esta activa. La rama actual no se lista como fuente de rama porque sus ficheros ya se leen de la copia de trabajo; con active_branch_days <= 0 no se lee ninguna otra rama, igual que upstream, cuya lista de ramas recientes solo conserva la rama actual y despues la descarta.",
     "El instrumento app record/replay de rust-anything captura la CLI finita de PAR-08: el documento de 'task list --json' y el error de 'task view' de una tarea que solo existe en otra rama. No captura el stream de '--watch' (no termina por si solo), ni las senales 130/143, ni el cierre por pipe: esa evidencia sigue viniendo del driver persistente del caso auditado. El recibo app-record-replay.json declara que aporta cada instrumento.",
-    "La deteccion de cambios compara el tamano y las tres marcas de tiempo de cada entrada (mtime, btime y ctime). La marca de cambio de inodo si es observable con MetadataExt::ctime() y el port la usa, igual que upstream, de modo que una copia que conserva el mtime sigue detectable.",
+    "La deteccion de cambios compara el tamano y las tres marcas de tiempo de cada entrada (mtime, btime y ctime) con precision de nanosegundos, como los milisegundos de upstream: un cambio de igual tamano dentro del mismo segundo se detecta y una copia que conserva el mtime sigue detectable por ctime. El port sondea la firma cada 100 ms en lugar de recibir notificaciones del sistema de ficheros.",
     "El indice de ramas vive en memoria y se reconstruye en cada llamada: no hay un indice persistido en disco que borrar, pero el requisito de no perder tareas al reconstruir queda cubierto.",
     "La atribucion del instrumento app record/replay es por fuente, no por digest de binario: el recibo del instrumento registra la revision embebida por build.rs en '--version' y el runner exige que sea un commit limpio alcanzable desde HEAD, que el arbol fuente no haya cambiado entre esa revision y HEAD en crates, compat/runner, compat/scenarios, compat/fixtures, Cargo.toml, Cargo.lock, README.md y compat/README.md (compat/evidence excluido), y que el binario bajo prueba declare una revision limpia de la misma fuente. Los SHA-256 del candidato registrado y del actual quedan como datos observados, pero no se exige su igualdad: la revision Git y el perfil embebidos hacen que el digest cambie en cada revision aunque el comportamiento no cambie."
   ],
@@ -73,7 +72,7 @@
         "view-task-of-another-branch"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c"
+      "candidate_sha256": "22eeb693e09de5c34c303dbbce45e22515dc631c08c9dc9f0744d58a29a5ee72"
     },
     {
       "id": "hdb13-watch-document",
@@ -98,7 +97,7 @@
         "task-list-json"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c"
+      "candidate_sha256": "22eeb693e09de5c34c303dbbce45e22515dc631c08c9dc9f0744d58a29a5ee72"
     },
     {
       "id": "hdb13-watch-stream",
@@ -121,10 +120,11 @@
       ],
       "steps": [
         "watch-stream-sigterm",
-        "watch-stream-sigint"
+        "watch-stream-sigint",
+        "watch-stream-same-size-same-second"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c"
+      "candidate_sha256": "22eeb693e09de5c34c303dbbce45e22515dc631c08c9dc9f0744d58a29a5ee72"
     }
   ],
   "cases": [
@@ -142,6 +142,14 @@
         },
         {
           "id": "unchanged-content-is-not-emitted-again",
+          "ok": true
+        },
+        {
+          "id": "same-size-change-emits-a-document",
+          "ok": true
+        },
+        {
+          "id": "same-size-change-in-the-same-second-emits-a-document",
           "ok": true
         },
         {
@@ -172,6 +180,7 @@
       "failed": [],
       "observations": {
         "initial_document_bytes": 679,
+        "same_second_document_emitted": true,
         "sigterm_exit_code": 143,
         "sigint_exit_code": 130,
         "closed_pipe_exit_code": 0,
@@ -185,7 +194,7 @@
       "outcome": "PASS",
       "checks": [
         {
-          "id": "branch-view-lists-the-local-branches",
+          "id": "branch-view-lists-other-local-branches-and-skips-current",
           "ok": true
         },
         {
@@ -222,15 +231,8 @@
           {
             "kind": "local-branch",
             "name": "feature",
-            "commit": "8394a4f1a720554c8c7009ea1554bfe046f63362",
-            "committedAt": 1797521022,
-            "readonly": true
-          },
-          {
-            "kind": "local-branch",
-            "name": "main",
-            "commit": "555fb2e2146ff5725f8b998cb07b3a078b6f1b28",
-            "committedAt": 1797521022,
+            "commit": "7508090d7a0861e206cce8a66c4f7b02f2a03743",
+            "committedAt": 1797525114,
             "readonly": true
           }
         ],
@@ -238,11 +240,85 @@
           "TASK-1",
           "TASK-2"
         ],
-        "revision_before": "days=30;remote=false;filesystem=false;check=true;feature@8394a4f1a720554c8c7009ea1554bfe046f63362;main@555fb2e2146ff5725f8b998cb07b3a078b6f1b28;",
-        "revision_after": "days=30;remote=false;filesystem=false;check=true;other@80ef32e46eb570a10c05393a324d3f366e7df536;feature@8394a4f1a720554c8c7009ea1554bfe046f63362;main@555fb2e2146ff5725f8b998cb07b3a078b6f1b28;",
+        "revision_before": "days=30;remote=false;filesystem=false;check=true;statuses=To Do\u001fIn Progress\u001fDone;feature@7508090d7a0861e206cce8a66c4f7b02f2a03743;",
+        "revision_after": "days=30;remote=false;filesystem=false;check=true;statuses=To Do\u001fIn Progress\u001fDone;feature@7508090d7a0861e206cce8a66c4f7b02f2a03743;other@41400c9fde0cfd84429da745f85eeb1948e48a15;",
         "lookup_stderr": [
           "Task 2 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches."
         ]
+      }
+    },
+    {
+      "id": "ra2_04_most_progressed_and_active_window",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "current-branch-is-not-a-branch-source",
+          "ok": true
+        },
+        {
+          "id": "oracle-and-candidate-agree-on-the-most-progressed-winner",
+          "ok": true
+        },
+        {
+          "id": "winning-branch-task-keeps-its-provenance-and-readonly",
+          "ok": true
+        },
+        {
+          "id": "equal-status-keeps-the-working-copy",
+          "ok": true
+        },
+        {
+          "id": "zero-active-days-reads-only-the-working-copy",
+          "ok": true
+        },
+        {
+          "id": "oracle-and-candidate-agree-with-zero-active-days",
+          "ok": true
+        }
+      ],
+      "failed": [],
+      "observations": {
+        "oracle_status_most_progressed": "Done",
+        "candidate_task_most_progressed": {
+          "id": "TASK-1",
+          "title": "Shared",
+          "status": "Done",
+          "type": "task",
+          "path": "backlog/tasks/task-1 - Shared.md",
+          "source": "feature",
+          "sourceKind": "local-branch",
+          "readonly": true
+        },
+        "candidate_task_equal_status": {
+          "id": "TASK-1",
+          "title": "Shared",
+          "status": "Done",
+          "type": "task",
+          "path": "/tmp/hodei-hdb13-ra204-jlazpxcm/work/backlog/tasks/task-1 - Shared.md",
+          "source": "working-copy",
+          "sourceKind": "working-copy",
+          "readonly": false
+        },
+        "sources_zero_days": [
+          {
+            "kind": "working-copy",
+            "name": "working-copy",
+            "commit": "",
+            "committedAt": 0,
+            "readonly": false
+          }
+        ],
+        "oracle_status_zero_days": "To Do",
+        "candidate_task_zero_days": {
+          "id": "TASK-1",
+          "title": "Shared",
+          "status": "To Do",
+          "type": "task",
+          "path": "/tmp/hodei-hdb13-ra204-jlazpxcm/work/backlog/tasks/task-1 - Shared.md",
+          "source": "working-copy",
+          "sourceKind": "working-copy",
+          "readonly": false
+        }
       }
     },
     {
@@ -489,16 +565,16 @@
         "classifications": {
           "PASS": 2
         },
-        "recorded_candidate_sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c",
-        "candidate_sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c",
+        "recorded_candidate_sha256": "22eeb693e09de5c34c303dbbce45e22515dc631c08c9dc9f0744d58a29a5ee72",
+        "candidate_sha256": "22eeb693e09de5c34c303dbbce45e22515dc631c08c9dc9f0744d58a29a5ee72",
         "candidate_sha256_changed_since_instrument": false,
-        "recorded_build_version": "hodei-boards 0.1.0 (revision c0be88a89ba2, profile release)",
-        "recorded_revision": "c0be88a89ba2",
-        "recorded_revision_commit": "c0be88a89ba23e11f202e68442f06c1b7f2401de",
-        "current_head_revision": "8909ae503d21dd1f15348108b224556db4a22bc1",
-        "current_candidate_build_version": "hodei-boards 0.1.0 (revision c0be88a89ba2, profile release)",
-        "current_candidate_revision": "c0be88a89ba2",
-        "current_candidate_revision_commit": "c0be88a89ba23e11f202e68442f06c1b7f2401de",
+        "recorded_build_version": "hodei-boards 0.1.0 (revision 884796e96309, profile release)",
+        "recorded_revision": "884796e96309",
+        "recorded_revision_commit": "884796e96309b5c0a4dc8185c559892154cc0be2",
+        "current_head_revision": "8f6f2c74552226ea2ca0fb900d80472b243de2db",
+        "current_candidate_build_version": "hodei-boards 0.1.0 (revision 884796e96309, profile release)",
+        "current_candidate_revision": "884796e96309",
+        "current_candidate_revision_commit": "884796e96309b5c0a4dc8185c559892154cc0be2",
         "instrument_revision_reachable_from_head": true,
         "source_paths": [
           "crates",
@@ -611,11 +687,10 @@
         }
       ],
       "accepted_discrepancies": [
-        "Upstream no expone una superficie CLI cross-branch: 'task list' y 'task view' leen solo la copia de trabajo y su error lo dice. La paridad diferencial de AC1 y AC6 se demuestra con ese mensaje exacto; la vista de ramas es una superficie nueva de Hodei ('branch list --json') y no tiene equivalente upstream que comparar.",
-        "La precedencia cross-branch del port (copia de trabajo, luego rama local mas reciente, luego rama remota mas reciente) es explicita y determinista; upstream resuelve con la estrategia 'most_progressed' sobre una superficie que la CLI no expone, asi que no hay oraculo observable para esa precedencia.",
-        "La opcion check_active_branches se respeta en la vista de ramas: con el valor false 'branch list' lee solo la copia de trabajo, como upstream, que no consulta las otras ramas; con el valor true la lectura de ramas esta activa. El cambio es consciente y queda registrado aqui y en la documentacion del producto.",
+        "Upstream carga tareas cross-branch en 'board export' pero 'task list' y 'task view' leen solo la copia de trabajo y su error lo dice. La paridad diferencial de AC1 y AC6 se demuestra con ese mensaje exacto y con el estado resuelto de 'board export' como oraculo de precedencia; la vista de ramas es una superficie nueva de Hodei ('branch list --json') sin equivalente directo y el comando 'board export' no se implementa en el port.",
+        "La opcion check_active_branches se respeta en la vista de ramas: con el valor false 'branch list' lee solo la copia de trabajo, como upstream, que no consulta las otras ramas; con el valor true la lectura de ramas esta activa. La rama actual no se lista como fuente de rama porque sus ficheros ya se leen de la copia de trabajo; con active_branch_days <= 0 no se lee ninguna otra rama, igual que upstream, cuya lista de ramas recientes solo conserva la rama actual y despues la descarta.",
         "El instrumento app record/replay de rust-anything captura la CLI finita de PAR-08: el documento de 'task list --json' y el error de 'task view' de una tarea que solo existe en otra rama. No captura el stream de '--watch' (no termina por si solo), ni las senales 130/143, ni el cierre por pipe: esa evidencia sigue viniendo del driver persistente del caso auditado. El recibo app-record-replay.json declara que aporta cada instrumento.",
-        "La deteccion de cambios compara el tamano y las tres marcas de tiempo de cada entrada (mtime, btime y ctime). La marca de cambio de inodo si es observable con MetadataExt::ctime() y el port la usa, igual que upstream, de modo que una copia que conserva el mtime sigue detectable.",
+        "La deteccion de cambios compara el tamano y las tres marcas de tiempo de cada entrada (mtime, btime y ctime) con precision de nanosegundos, como los milisegundos de upstream: un cambio de igual tamano dentro del mismo segundo se detecta y una copia que conserva el mtime sigue detectable por ctime. El port sondea la firma cada 100 ms en lugar de recibir notificaciones del sistema de ficheros.",
         "El indice de ramas vive en memoria y se reconstruye en cada llamada: no hay un indice persistido en disco que borrar, pero el requisito de no perder tareas al reconstruir queda cubierto.",
         "La atribucion del instrumento app record/replay es por fuente, no por digest de binario: el recibo del instrumento registra la revision embebida por build.rs en '--version' y el runner exige que sea un commit limpio alcanzable desde HEAD, que el arbol fuente no haya cambiado entre esa revision y HEAD en crates, compat/runner, compat/scenarios, compat/fixtures, Cargo.toml, Cargo.lock, README.md y compat/README.md (compat/evidence excluido), y que el binario bajo prueba declare una revision limpia de la misma fuente. Los SHA-256 del candidato registrado y del actual quedan como datos observados, pero no se exige su igualdad: la revision Git y el perfil embebidos hacen que el digest cambie en cada revision aunque el comportamiento no cambie."
       ]
@@ -651,10 +726,12 @@
             "hdb13-watch-document": "PASS"
           },
           "cases": [
-            "ra2_02_branch_view_and_reconciliation"
+            "ra2_02_branch_view_and_reconciliation",
+            "ra2_04_most_progressed_and_active_window"
           ],
           "case_outcomes": {
-            "ra2_02_branch_view_and_reconciliation": "PASS"
+            "ra2_02_branch_view_and_reconciliation": "PASS",
+            "ra2_04_most_progressed_and_active_window": "PASS"
           }
         },
         {
@@ -714,11 +791,13 @@
           },
           "cases": [
             "ra2_01_watch_stream_and_termination",
-            "ra2_02_branch_view_and_reconciliation"
+            "ra2_02_branch_view_and_reconciliation",
+            "ra2_04_most_progressed_and_active_window"
           ],
           "case_outcomes": {
             "ra2_01_watch_stream_and_termination": "PASS",
-            "ra2_02_branch_view_and_reconciliation": "PASS"
+            "ra2_02_branch_view_and_reconciliation": "PASS",
+            "ra2_04_most_progressed_and_active_window": "PASS"
           }
         },
         {
@@ -755,11 +834,10 @@
         }
       ],
       "accepted_discrepancies": [
-        "Upstream no expone una superficie CLI cross-branch: 'task list' y 'task view' leen solo la copia de trabajo y su error lo dice. La paridad diferencial de AC1 y AC6 se demuestra con ese mensaje exacto; la vista de ramas es una superficie nueva de Hodei ('branch list --json') y no tiene equivalente upstream que comparar.",
-        "La precedencia cross-branch del port (copia de trabajo, luego rama local mas reciente, luego rama remota mas reciente) es explicita y determinista; upstream resuelve con la estrategia 'most_progressed' sobre una superficie que la CLI no expone, asi que no hay oraculo observable para esa precedencia.",
-        "La opcion check_active_branches se respeta en la vista de ramas: con el valor false 'branch list' lee solo la copia de trabajo, como upstream, que no consulta las otras ramas; con el valor true la lectura de ramas esta activa. El cambio es consciente y queda registrado aqui y en la documentacion del producto.",
+        "Upstream carga tareas cross-branch en 'board export' pero 'task list' y 'task view' leen solo la copia de trabajo y su error lo dice. La paridad diferencial de AC1 y AC6 se demuestra con ese mensaje exacto y con el estado resuelto de 'board export' como oraculo de precedencia; la vista de ramas es una superficie nueva de Hodei ('branch list --json') sin equivalente directo y el comando 'board export' no se implementa en el port.",
+        "La opcion check_active_branches se respeta en la vista de ramas: con el valor false 'branch list' lee solo la copia de trabajo, como upstream, que no consulta las otras ramas; con el valor true la lectura de ramas esta activa. La rama actual no se lista como fuente de rama porque sus ficheros ya se leen de la copia de trabajo; con active_branch_days <= 0 no se lee ninguna otra rama, igual que upstream, cuya lista de ramas recientes solo conserva la rama actual y despues la descarta.",
         "El instrumento app record/replay de rust-anything captura la CLI finita de PAR-08: el documento de 'task list --json' y el error de 'task view' de una tarea que solo existe en otra rama. No captura el stream de '--watch' (no termina por si solo), ni las senales 130/143, ni el cierre por pipe: esa evidencia sigue viniendo del driver persistente del caso auditado. El recibo app-record-replay.json declara que aporta cada instrumento.",
-        "La deteccion de cambios compara el tamano y las tres marcas de tiempo de cada entrada (mtime, btime y ctime). La marca de cambio de inodo si es observable con MetadataExt::ctime() y el port la usa, igual que upstream, de modo que una copia que conserva el mtime sigue detectable.",
+        "La deteccion de cambios compara el tamano y las tres marcas de tiempo de cada entrada (mtime, btime y ctime) con precision de nanosegundos, como los milisegundos de upstream: un cambio de igual tamano dentro del mismo segundo se detecta y una copia que conserva el mtime sigue detectable por ctime. El port sondea la firma cada 100 ms en lugar de recibir notificaciones del sistema de ficheros.",
         "El indice de ramas vive en memoria y se reconstruye en cada llamada: no hay un indice persistido en disco que borrar, pero el requisito de no perder tareas al reconstruir queda cubierto.",
         "La atribucion del instrumento app record/replay es por fuente, no por digest de binario: el recibo del instrumento registra la revision embebida por build.rs en '--version' y el runner exige que sea un commit limpio alcanzable desde HEAD, que el arbol fuente no haya cambiado entre esa revision y HEAD en crates, compat/runner, compat/scenarios, compat/fixtures, Cargo.toml, Cargo.lock, README.md y compat/README.md (compat/evidence excluido), y que el binario bajo prueba declare una revision limpia de la misma fuente. Los SHA-256 del candidato registrado y del actual quedan como datos observados, pero no se exige su igualdad: la revision Git y el perfil embebidos hacen que el digest cambie en cada revision aunque el comportamiento no cambie."
       ]
