@@ -280,6 +280,130 @@ def scenario_emoji(candidate, base, out_dir):
     return all(checks.values()), checks
 
 
+def sgr_mouse(button: int, x: int, y: int, press: bool = True) -> bytes:
+    # SGR mouse reporting (1006): ESC [< b ; x ; y M/m, 1-based coords.
+    return f"\x1b[<{button};{x};{y}{'M' if press else 'm'}".encode()
+
+
+def wait_for_board(session):
+    # The snapshot board still shows its loading screen for a couple of
+    # seconds; wait until the columns render before driving keys/mouse.
+    for _ in range(12):
+        if "In Progress" in screen_text(session.all):
+            return
+        session.all += session.drain(0.7)
+
+
+def wait_for_file(project: Path, needle: str, timeout=6.0):
+    end = time.time() + timeout
+    while time.time() < end:
+        for path in sorted((project / "backlog" / "tasks").glob("*.md")):
+            if needle in path.read_text(encoding="utf-8"):
+                return path
+        time.sleep(0.4)
+    return None
+
+
+def scenario_composer_extra_fields(candidate, base, out_dir):
+    # The snapshot composer exposes title/description/due-date text fields
+    # plus status/type/priority(/project) selectors (FIELD_ORDER in
+    # task-composer.ts); assignee/labels/dependencies/AC/DoD are NOT in
+    # the create form. Drive one create with description + due date on
+    # each program (each with its own navigation keys) and compare the
+    # resulting task file modulo the creation timestamp.
+    outcomes = {}
+    for label, binary in (("oracle", str(ORACLE)), ("candidate", candidate)):
+        project = make_project(base / label, binary)
+        session = PtySession([binary, "board"], project)
+        wait_for_board(session)
+        session.send(b"n")
+        session.send(b"ComposerMade")
+        session.send(b"\t")
+        session.send(b"DescText")
+        session.send(b"\t")
+        session.send(b"2030-01-15")
+        if label == "oracle":
+            # Tab through status/type/priority to the Create button.
+            for _ in range(4):
+                session.send(b"\t")
+            session.send(b"\r")
+        else:
+            session.send(b"\r")
+        created = wait_for_file(project, "ComposerMade")
+        session.send(b"\x1b")
+        session.finish()
+        outcomes[label] = created.read_text(encoding="utf-8") if created else ""
+        outcomes[label + "_name"] = created.name if created else ""
+    def masked(text):
+        return re.sub(r"created_date: '[^']*'", "created_date: '<ts>'", text)
+    checks = {
+        "oracle_created": bool(outcomes["oracle"]),
+        "candidate_created": bool(outcomes["candidate"]),
+        "same_filename": outcomes["oracle_name"] == outcomes["candidate_name"] != "",
+        "files_equal_modulo_created_date": masked(outcomes["oracle"]) == masked(outcomes["candidate"]) != "",
+        "due_date_present": "due_date: '2030-01-15'" in outcomes["candidate"],
+        "description_present": "DescText" in outcomes["candidate"],
+    }
+    (out_dir / "composer-extra-fields.txt").write_text(
+        "oracle+candidate composer create with description/due-date; files compared modulo created_date\n"
+        + outcomes["candidate"], encoding="utf-8")
+    return all(checks.values()), checks
+
+
+def scenario_mouse(candidate, base, out_dir):
+    project = make_project(base, candidate)
+    checks = {}
+    session = PtySession([candidate, "task", "list"], project)
+    # Click the second list row (SGR coords are 1-based; row 2 is y=4),
+    # then Enter opens its detail: click-to-select has observable focus.
+    session.send(sgr_mouse(0, 5, 4))
+    session.send(sgr_mouse(0, 5, 4, press=False))
+    session.send(b"\r")
+    detail = session.refresh()
+    checks["click_selects_task2_detail"] = "Beta" in screen_text(detail) and "TASK-2" in screen_text(detail)
+    session.send(b"\x1b")
+    # Wheel down (button 65) moves the selection to the third task.
+    session.send(sgr_mouse(65, 5, 5))
+    session.send(b"\r")
+    detail = session.refresh()
+    checks["wheel_down_moves_to_task3"] = "Gamma" in screen_text(detail) and "TASK-3" in screen_text(detail)
+    session.send(b"\x1b")
+    # Wheel up (button 64) returns to the second task.
+    session.send(sgr_mouse(64, 5, 5))
+    session.send(b"\r")
+    detail = session.refresh()
+    checks["wheel_up_returns_to_task2"] = "Beta" in screen_text(detail)
+    session.send(b"\x1b")
+    status, _ = session.quit_clean()
+    checks["list_exit_clean"] = status == 0
+    # Board: click selects the second card of the first column; a drag
+    # press/move/release sweep across columns changes no status. The
+    # snapshot probe (same SGR sequences on the oracle board) showed no
+    # mouse effect at all there, so no-drag is the parity level.
+    session = PtySession([candidate, "board"], project)
+    before = {p.name: task_status(project, p.name) for p in (project / "backlog" / "tasks").glob("*.md")}
+    session.send(sgr_mouse(0, 5, 5))
+    session.send(sgr_mouse(0, 5, 5, press=False))
+    session.send(b"\r")
+    detail = session.refresh()
+    checks["board_click_selects_task2"] = "Beta" in screen_text(detail)
+    session.send(b"\x1b")
+    session.send(sgr_mouse(0, 5, 3))
+    session.send(sgr_mouse(32, 25, 3))
+    session.send(sgr_mouse(32, 45, 3))
+    session.send(sgr_mouse(32, 65, 3))
+    session.send(sgr_mouse(0, 65, 3, press=False))
+    session.refresh()
+    after = {p.name: task_status(project, p.name) for p in (project / "backlog" / "tasks").glob("*.md")}
+    checks["board_drag_leaves_statuses"] = before == after
+    status, _ = session.quit_clean()
+    checks["board_exit_clean"] = status == 0
+    checks["alt_screen_left"] = ALT_LEAVE in session.all
+    (out_dir / "mouse-pty.txt").write_text(
+        screen_text(session.initial + detail), encoding="utf-8")
+    return all(checks.values()), checks
+
+
 def normalize_pipe(text: str) -> str:
     return re.sub(r"Generated on: .+", "Generated on: <normalized>", text)
 
@@ -322,6 +446,36 @@ def pipe_differential(candidate, base):
         diff = f"oracle=\n{results['oracle'][1]}\ncandidate=\n{results['candidate'][1]}"
     if not checks["board_export_text"]:
         diff += f"\nexport oracle=\n{results['oracle_export'][1]}\ncandidate=\n{results['candidate_export'][1]}"
+    # --readme/--export-version on the same shared project (separated
+    # stamps above keep the column order deterministic). An explicit
+    # export version makes the section title comparable; each program's
+    # default label is its own CLI version by design.
+    readme_results = {}
+    for label, binary in (("oracle", str(ORACLE)), ("candidate", candidate)):
+        readme_path = project / "README.md"
+        if readme_path.exists():
+            readme_path.unlink()
+        code, out, err = run_pipe(
+            [binary, "board", "export", "--readme", "--export-version", "9.9"], project)
+        text = readme_path.read_text(encoding="utf-8") if readme_path.exists() else ""
+        readme_results[label] = (code, out.decode("utf-8", errors="ignore"),
+                                 normalize_pipe(text), err)
+        code2, _, err2 = run_pipe(
+            [binary, "board", "export", label + "-v.md", "--export-version", "9.9", "--force"], project)
+        plain = project / (label + "-v.md")
+        plain_text = plain.read_text(encoding="utf-8") if plain.exists() else ""
+        readme_results[label + "_plain"] = (code2, normalize_pipe(plain_text), err2)
+    checks["readme_exit"] = readme_results["oracle"][0] == readme_results["candidate"][0] == 0
+    checks["readme_stdout"] = readme_results["oracle"][1] == readme_results["candidate"][1]
+    checks["readme_text"] = readme_results["oracle"][2] == readme_results["candidate"][2]
+    checks["export_version_plain_exit"] = (
+        readme_results["oracle_plain"][0] == readme_results["candidate_plain"][0] == 0)
+    checks["export_version_plain_text"] = (
+        readme_results["oracle_plain"][1] == readme_results["candidate_plain"][1])
+    if not checks["readme_text"]:
+        diff += f"\nreadme oracle=\n{readme_results['oracle'][2]}\ncandidate=\n{readme_results['candidate'][2]}"
+    if not checks["export_version_plain_text"]:
+        diff += f"\nplain-version oracle=\n{readme_results['oracle_plain'][1]}\ncandidate=\n{readme_results['candidate_plain'][1]}"
     return all(checks.values()), checks, diff
 
 
@@ -349,6 +503,8 @@ def main():
         ("editor-handoff", ["AC1", "AC4", "AC7"], scenario_editor_handoff),
         ("signals", ["AC5", "AC7"], scenario_signals),
         ("emoji", ["AC3", "AC7"], scenario_emoji),
+        ("composer-extra-fields", ["AC1", "AC7"], scenario_composer_extra_fields),
+        ("mouse-pty", ["AC3", "AC6", "AC7"], scenario_mouse),
     ]
     with tempfile.TemporaryDirectory(prefix="hdb18-") as tmp:
         base = Path(tmp)
@@ -389,9 +545,9 @@ def main():
         "driver": "compat/runner/hdb18_receipt.py (PTY fork with controlled size/keys/signals; pipes only for the non-TTY board differential)",
         "scenarios": scenarios,
         "limitations": [
-            "Mouse support covers click-to-select and wheel; drag-and-drop between columns is not claimed (oracle drag exists in pointer-capable terminals).",
+            "Mouse drag between columns: neither program moves a task on drag. PTY probe of the oracle board with SGR click/wheel/drag sequences (press+move+release sweeps at several rows) produced no output and no status change, and src/ui/board.ts registers no mouse/drag handlers (screen mouse:true only); the candidate implements the same no-drag level and the mouse-pty scenario asserts statuses stay unchanged. Keyboard move mode is the shared mechanism.",
             "Hide-empty-columns (Shift+H) is a session toggle; persisting it to config is not claimed.",
-            "Board export --readme/--export-version are not implemented; plain file export matches the oracle shape.",
+            "Board export --readme/--export-version: implemented over the shared Markdown export (markers/License/append rules); the default section version is each CLI's own version (oracle 1.57.4, candidate package version), so the differential pins --export-version 9.9.",
             "Visual layout is functional, not a snapshot replica: colors/borders come from ratatui defaults, not blessed's themes (recorded per AC6).",
         "Snapshot Markdown export order with equal second-precision stamps is unstable across runs/directories (async load race observed: TASK-1/TASK-2 swapped between runs); the candidate applies the comparator stated in src/board.ts (date desc, ID desc) deterministically, and the differential compares the separated-stamps path on a shared project.",
         ],
