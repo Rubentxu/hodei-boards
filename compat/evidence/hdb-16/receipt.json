@@ -3,12 +3,12 @@
   "task": "HDB-16",
   "surface": "PAR-13",
   "workspace": {
-    "head": "910d0a4c93eba71e35fcdab762feb14018239a78",
+    "head": "4874c2c693c21a8707915321ccc7c842c4e10940",
     "dirty": false
   },
   "candidate": {
-    "version": "hodei-boards 0.1.0 (revision 1c44e00f9cc2-dirty, profile release)",
-    "sha256": "4009c452852b34b72ed2bc1d574ecc9fb1bd8f8b0d0ba608f5df6108946f216b"
+    "version": "hodei-boards 0.1.0 (revision 4874c2c693c2, profile release)",
+    "sha256": "972754b832aeac21f81f222f808fe556b080ea9b7be218b6f4f4904093183e1c"
   },
   "oracle": {
     "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
@@ -541,15 +541,11 @@
         "failed": 0,
         "cases": [
           {
-            "name": "the_single_page_fallback_serves_html ..",
-            "status": "PASS"
-          },
-          {
-            "name": "the_project_file_stays_inside_the_project ..",
-            "status": "PASS"
-          },
-          {
             "name": "rejects_requests_from_an_untrusted_authority ..",
+            "status": "PASS"
+          },
+          {
+            "name": "the_single_page_fallback_serves_html ..",
             "status": "PASS"
           },
           {
@@ -558,6 +554,10 @@
           },
           {
             "name": "a_stale_revision_answers_with_a_conflict ..",
+            "status": "PASS"
+          },
+          {
+            "name": "the_project_file_stays_inside_the_project ..",
             "status": "PASS"
           },
           {
