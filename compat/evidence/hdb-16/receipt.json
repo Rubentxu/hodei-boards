@@ -3,14 +3,14 @@
   "task": "HDB-16",
   "surface": "PAR-13",
   "workspace": {
-    "head": "3f75de4aa37b035417a832f6feb30fb578cfc435",
+    "head": "05e22b23d7ba3cec521d38b1c9b15695ac9ac66d",
     "dirty": false
   },
   "fixture": "compat/fixtures/hdb16-populated",
   "candidate": {
-    "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-16-fix6/debug/hodei-boards",
-    "version": "hodei-boards 0.1.0 (revision 3f75de4aa37b, profile debug)",
-    "sha256": "abfdf7123cdd50cc9b54fa4a3733c8cc58a0ccb636e373e6ee839171fdf28291"
+    "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/main-final/release/hodei-boards",
+    "version": "hodei-boards 0.1.0 (revision 05e22b23d7ba, profile release)",
+    "sha256": "2dfa91c74246a826cbc509598e9f056d95f1d3fa3ff113c2d226aeeec628e0f8"
   },
   "oracle": {
     "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
@@ -1572,10 +1572,10 @@
       "channel": "audited",
       "status": "PASS",
       "get_status": 200,
-      "get_elapsed_ms": 5.5,
+      "get_elapsed_ms": 2.1,
       "create_was_pending_before_release": true,
       "create_status_after_release": 201,
-      "create_body_excerpt": "{\"revision\":\"a7947521766319cbd498885f0dd53496f7f66aca8c5ee396d71e2c82cf618b1e\",\"id\":\"TASK-13\",\"title\":\"Blocked by create lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T20:02:28Z\",",
+      "create_body_excerpt": "{\"revision\":\"30af231df0f4a9b2c1ca7d1e5660e938811ba3803ed5262e75714d7420292a27\",\"id\":\"TASK-13\",\"title\":\"Blocked by create lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T20:04:13Z\",",
       "get_body_excerpt": "[{\"revision\":\"316a96b5672272c8a79a3d0de0df8cadc4510fa3be5e683e8fa58b446e0369da\",\"id\":\"TASK-1\",\"title\":\"Alpha\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"reporter\":\"pm\",\"createdDate\":\"2026-01-01T00:00:00Z\",\""
     },
     {
@@ -1583,8 +1583,8 @@
       "channel": "audited",
       "status": "PASS",
       "status_code": 201,
-      "elapsed_ms": 7.1,
-      "body_excerpt": "{\"revision\":\"ce4b2d169ca9dc297171a7dd92e0dc6e829207b47aed975e1b01eaa1d539d89e\",\"id\":\"TASK-14\",\"title\":\"Reclaims the stale lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T20:02:28Z\""
+      "elapsed_ms": 2.1,
+      "body_excerpt": "{\"revision\":\"9b75917a4585a591d86f352171a52df0d7f530a613890ced21415038e39693fa\",\"id\":\"TASK-14\",\"title\":\"Reclaims the stale lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T20:04:13Z\""
     },
     {
       "id": "audited:conflict-on-stale-revision",
@@ -7690,19 +7690,19 @@
             "status": "PASS"
           },
           {
-            "name": "a_stale_revision_answers_with_a_conflict",
-            "status": "PASS"
-          },
-          {
             "name": "document_updates_validate_fields_and_first_query_value",
             "status": "PASS"
           },
           {
-            "name": "assets_are_served_from_the_project_assets_folder",
+            "name": "init_validates_the_name_and_reports_an_initialized_project",
             "status": "PASS"
           },
           {
-            "name": "init_validates_the_name_and_reports_an_initialized_project",
+            "name": "a_stale_revision_answers_with_a_conflict",
+            "status": "PASS"
+          },
+          {
+            "name": "assets_are_served_from_the_project_assets_folder",
             "status": "PASS"
           },
           {
@@ -7714,15 +7714,15 @@
             "status": "PASS"
           },
           {
-            "name": "move_orders_the_target_column_by_ordinal",
-            "status": "PASS"
-          },
-          {
             "name": "open_in_editor_validates_the_project_file_boundary",
             "status": "PASS"
           },
           {
-            "name": "refuses_the_maintenance_routes_with_an_honest_error",
+            "name": "move_orders_the_target_column_by_ordinal",
+            "status": "PASS"
+          },
+          {
+            "name": "milestone_mutations_follow_the_oracle_envelopes",
             "status": "PASS"
           },
           {
@@ -7730,7 +7730,7 @@
             "status": "PASS"
           },
           {
-            "name": "milestone_mutations_follow_the_oracle_envelopes",
+            "name": "refuses_the_maintenance_routes_with_an_honest_error",
             "status": "PASS"
           },
           {
@@ -7742,11 +7742,11 @@
             "status": "PASS"
           },
           {
-            "name": "the_single_page_fallback_serves_html",
+            "name": "the_project_file_boundary_rejects_escapes_and_reports_missing",
             "status": "PASS"
           },
           {
-            "name": "the_project_file_boundary_rejects_escapes_and_reports_missing",
+            "name": "the_single_page_fallback_serves_html",
             "status": "PASS"
           },
           {
