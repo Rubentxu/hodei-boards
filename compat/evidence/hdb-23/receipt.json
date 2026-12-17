@@ -1,0 +1,318 @@
+{
+  "schema": "hodei-boards/hdb23-receipt@1",
+  "task": "HDB-23",
+  "surface": "PAR-17",
+  "generated_at": "2026-12-17T21:55:00Z",
+  "workspace": {
+    "head": "69aabcfe3c654c37d72dbf66070af7c4a0be6201",
+    "git_status_porcelain_before_write": "?? compat/evidence/hdb-23/\n"
+  },
+  "candidate": {
+    "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-23-work/release/hodei-boards",
+    "version": "hodei-boards 0.1.0 (revision fc9c32639309-dirty, profile release)",
+    "sha256": "33cc45e85619b5e15b2ccb74a7d88879cb0130a20ea59620b7156f29a4f40e15"
+  },
+  "oracle": {
+    "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
+    "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
+  },
+  "cases": [
+    {
+      "ac": "1",
+      "case": "workspace list --json conserva keys/rutas/nombres/orden y cuentas",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "1",
+      "case": "workspace list --plain coincide",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "1",
+      "case": "alias a los mismos datos detectado en ambos",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "1",
+      "case": "claves duplicadas rechazadas",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "1",
+      "case": "clave de proyecto invalida rechazada",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "1",
+      "case": "proyecto sin path rechazado",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "1",
+      "case": "backlog_directory no relativo rechazado",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "1",
+      "case": "solape records/proyecto rechazado",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "2",
+      "case": "sin seleccion se exige proyecto explicito",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "2",
+      "case": "clave desconocida",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "2",
+      "case": "clave con proyecto no disponible",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "2",
+      "case": "escrituras CLI paralelas por proyecto",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "2",
+      "case": "tareas de alpha tras seleccion",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "2",
+      "case": "tareas de beta tras seleccion",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "2",
+      "case": "llamadas MCP paralelas pipelined por proyecto (sin estado global)",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "2",
+      "case": "archivos MCP paralelos caen en su proyecto",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "3",
+      "case": "workspace doc create/list en su autoridad",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "3",
+      "case": "promocion CLI de decision con procedencia",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "3",
+      "case": "re-promocion sin duplicar",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "3",
+      "case": "recuperacion de promocion pendiente",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "4",
+      "case": "MCP initialize/capabilities",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "4",
+      "case": "MCP tools/list workspace (nombres, esquemas, anotaciones)",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "4",
+      "case": "MCP resources/list workspace",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "4",
+      "case": "MCP resource overview workspace",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "4",
+      "case": "MCP get_backlog_instructions workspace",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "4",
+      "case": "workspace_list_projects",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "4",
+      "case": "workspace_project_tools nombres y esquema task_create",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "4",
+      "case": "workspace_project_call task_list",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "4",
+      "case": "workspace_project_call a proyecto no disponible",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "4",
+      "case": "tools de records workspace por MCP",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "4",
+      "case": "GET /api/workspace",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "4",
+      "case": "overview counts por proyecto",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "4",
+      "case": "overview records por proyecto",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "4",
+      "case": "record-index workspace",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "4",
+      "case": "move-to-workspace por HTTP",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "4",
+      "case": "create doc workspace por HTTP",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "4",
+      "case": "errores de direccion sin proyecto y proyecto desconocido/caido",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "4",
+      "case": "shell SPA y bundle JS servido identico",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "5",
+      "case": "busqueda por proyecto (entradas del agrupado Web)",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "7",
+      "case": "SSE records: conexion/cambio/reconexion/sin replay/cancelacion/cierre",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "ac": "6",
+      "case": "recorrido Web candidato: overview con alpha/beta, busqueda agrupa y abre el proyecto",
+      "status": "PASS",
+      "detail": {
+        "port": 48123,
+        "overview_shows_alpha": true,
+        "overview_shows_beta_name": true,
+        "overview_shows_gone_error": true,
+        "search_finds_review_page": true,
+        "search_names_alpha": true,
+        "search_declares_not_searched": true,
+        "opened_project_url": "http://127.0.0.1:48123/projects/alpha/board/TASK-1/review-page",
+        "opened_alpha_tasks": true
+      }
+    },
+    {
+      "ac": "6",
+      "case": "proyecto inaccesible visible como no observado (error en listing, sin acceso presumido)",
+      "status": "PASS",
+      "detail": {
+        "overview_shows_gone_error": true
+      }
+    },
+    {
+      "ac": "5",
+      "case": "busqueda Web declara proyectos no consultados (NOT SEARCHED con motivo)",
+      "status": "PASS",
+      "detail": {
+        "search_declares_not_searched": true
+      }
+    },
+    {
+      "ac": "4",
+      "case": "workspace browse TUI",
+      "status": "NOT_RUN",
+      "detail": "superficie TUI de HDB-26; ver limitaciones"
+    }
+  ],
+  "browser_journey": {
+    "port": 48123,
+    "overview_shows_alpha": true,
+    "overview_shows_beta_name": true,
+    "overview_shows_gone_error": true,
+    "search_finds_review_page": true,
+    "search_names_alpha": true,
+    "search_declares_not_searched": true,
+    "opened_project_url": "http://127.0.0.1:48123/projects/alpha/board/TASK-1/review-page",
+    "opened_alpha_tasks": true
+  },
+  "limitations": [
+    "workspace browse (TUI de records del workspace) pertenece a la superficie TUI de HDB-26 y no se ejecuta aqui: NOT_RUN.",
+    "El recorrido visual usa Chromium headless de Playwright contra el candidato; el oráculo no se recorre visualmente porque sirve el mismo bundle (bytes comparados en el escenario HTTP).",
+    "La búsqueda workspace agrupa en el cliente: la evidencia visual acredita el diálogo sobre el candidato y las respuestas por proyecto se comparan contra el oráculo por HTTP; no se afirma cobertura de ramas (el recorrido por proyecto es la copia de trabajo local).",
+    "Los proyectos no observados (gone/empty) se marcan con su error del manifiesto; no se presume acceso ni paridad en recursos privados desconocidos.",
+    "La igualdad de archivos promovidos se compara semánticamente (frontmatter parseado y cuerpo), no por orden de claves del frontmatter."
+  ],
+  "outcome": "PASS"
+}
