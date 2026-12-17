@@ -676,6 +676,29 @@ async fn get_workspace_listing(State(state): State<WorkspaceApiState>) -> Respon
     )
 }
 
+/// Renders one workspace decision with its provenance fields.
+fn decision_workspace_json(decision: &hodei_boards_backlog::decisions::Decision) -> Value {
+    let mut body = decision_full_json(decision);
+    if let Value::Object(map) = &mut body {
+        if let Some(source_project) = &decision.source_project {
+            map.insert("sourceProject".to_string(), json!(source_project));
+        }
+        if let Some(source_decision) = &decision.source_decision_id {
+            map.insert("sourceDecisionId".to_string(), json!(source_decision));
+        }
+        if let Some(promotion_id) = &decision.promotion_id {
+            map.insert("promotionId".to_string(), json!(promotion_id));
+        }
+        if let Some(origin) = &decision.source_question {
+            map.insert(
+                "sourceQuestion".to_string(),
+                json!({"taskId": origin.task_id, "index": origin.index}),
+            );
+        }
+    }
+    body
+}
+
 /// Indexes the workspace-owned documents and decisions.
 async fn workspace_record_index(State(state): State<WorkspaceApiState>) -> Response {
     let project = state
@@ -705,27 +728,7 @@ async fn workspace_record_index(State(state): State<WorkspaceApiState>) -> Respo
         .list_decisions()
         .unwrap_or_default()
         .iter()
-        .map(|decision| {
-            let mut body = decision_full_json(decision);
-            if let Value::Object(map) = &mut body {
-                if let Some(source_project) = &decision.source_project {
-                    map.insert("sourceProject".to_string(), json!(source_project));
-                }
-                if let Some(source_decision) = &decision.source_decision_id {
-                    map.insert("sourceDecisionId".to_string(), json!(source_decision));
-                }
-                if let Some(promotion_id) = &decision.promotion_id {
-                    map.insert("promotionId".to_string(), json!(promotion_id));
-                }
-                if let Some(origin) = &decision.source_question {
-                    map.insert(
-                        "sourceQuestion".to_string(),
-                        json!({"taskId": origin.task_id, "index": origin.index}),
-                    );
-                }
-            }
-            body
-        })
+        .map(decision_workspace_json)
         .collect();
     let statuses = hodei_boards_backlog::config::decision_status_values(&project.config);
     json_response(
@@ -1156,7 +1159,7 @@ async fn move_decision_to_workspace(
     ) {
         Ok(decision) => {
             state.request_watch();
-            json_response(StatusCode::OK, decision_full_json(&decision))
+            json_response(StatusCode::OK, decision_workspace_json(&decision))
         }
         Err(hodei_boards_backlog::workspace::PromotionError::Refused(message)) => {
             json_response(StatusCode::CONFLICT, json!({"error": message}))

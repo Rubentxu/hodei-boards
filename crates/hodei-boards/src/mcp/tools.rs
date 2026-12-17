@@ -1910,10 +1910,13 @@ fn renamed_records_entry(source_name: &str, workspace_name: &str) -> Option<Valu
         .find(|entry| entry.get("name").and_then(Value::as_str) == Some(source_name))?;
     let mut tool = Map::new();
     tool.insert("name".to_string(), json!(workspace_name));
-    tool.insert(
-        "description".to_string(),
-        entry.get("description").cloned().unwrap_or(Value::Null),
-    );
+    let description = match entry.get("description") {
+        Some(Value::String(text)) if source_name.starts_with("decision_") => json!(text
+            .replace("project decisions", "workspace decisions")
+            .replace("project decision", "workspace decision")),
+        other => other.cloned().unwrap_or(Value::Null),
+    };
+    tool.insert("description".to_string(), description);
     tool.insert(
         "inputSchema".to_string(),
         entry.get("schema").cloned().unwrap_or_else(|| json!({})),

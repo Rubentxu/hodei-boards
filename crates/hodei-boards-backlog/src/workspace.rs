@@ -1295,11 +1295,13 @@ fn update_frontmatter(text: &str, updates: &[(&str, Option<Vec<String>>)]) -> St
 /// half-finished move leaves in the workspace decision.
 fn pending_receipt(text: &str) -> Option<(String, String)> {
     let raw = frontmatter_value(text, "promotion_pending")?;
+    // Receipts appear either as a block mapping or inline flow mapping.
+    let flattened = raw.replace('{', " ").replace('}', " ");
     let field = |name: &str| -> Option<String> {
-        for line in raw.lines() {
-            if let Some(value) = line.trim().strip_prefix(name) {
+        for segment in flattened.split(',') {
+            let segment = segment.trim();
+            if let Some(value) = segment.strip_prefix(name) {
                 let value = value.trim().strip_prefix(':')?.trim();
-                let value = value.trim_end_matches([',', '}']);
                 let value = plain_scalar_value(value);
                 if !value.is_empty() {
                     return Some(value);

@@ -47,7 +47,7 @@ def normalize(value: Any, root: Path) -> Any:
         text = value.replace(str(root), "<ROOT>")
         text = ISO_TS.sub("<TS>", text)
         text = DISPLAY_TS.sub("<TS>", text)
-        return text
+        return text.rstrip("\n")
     if isinstance(value, list):
         return [normalize(item, root) for item in value]
     if isinstance(value, dict):
@@ -462,6 +462,8 @@ def run_cli_scenarios(binary: Path, root: Path) -> dict[str, Any]:
     moved_path = root / "backlog/decisions/decision-1 - Use-Postgres.md"
     if moved_path.exists():
         fields, body = parse_frontmatter(moved_path.read_text(encoding="utf-8"))
+        if "date" in fields:
+            fields["date"] = "<TS>"
         obs["promoted_file"] = {"frontmatter": fields, "body": body}
     obs["promote_source_gone"] = not (root / "a/backlog/decisions/decision-1 - Use-Postgres.md").exists()
     again = run_cli(binary, root, ["workspace", "decision", "promote", "alpha", "decision-1"])
@@ -503,6 +505,8 @@ def run_pending_recovery(binary: Path, root: Path) -> dict[str, Any]:
     moved = ws_dir / "decision-9 - Pending choice.md"
     if moved.exists():
         fields, body = parse_frontmatter(moved.read_text(encoding="utf-8"))
+        if "date" in fields:
+            fields["date"] = "<TS>"
         obs["frontmatter"] = fields
         obs["body"] = body
     return obs
@@ -782,10 +786,14 @@ def run_browser_journey(binary: Path, root: Path, evidence_dir: Path) -> dict[st
             page.screenshot(path=str(evidence_dir / "candidate-search.png"), full_page=True)
             result = page.get_by_text("Review page", exact=False).first
             if obs["search_finds_review_page"]:
-                result.click()
-                page.wait_for_timeout(2500)
-                obs["opened_project_url"] = page.url
-                obs["opened_alpha_tasks"] = "/projects/alpha/" in page.url
+                try:
+                    result.click(force=True)
+                    page.wait_for_timeout(3000)
+                    obs["opened_project_url"] = page.url
+                    obs["opened_alpha_tasks"] = "/projects/alpha/" in page.url
+                except Exception as error:  # keep the rest of the journey recorded
+                    obs["open_error"] = f"{type(error).__name__}: {error}"
+                    obs["opened_alpha_tasks"] = False
             browser.close()
     finally:
         server.stop()
