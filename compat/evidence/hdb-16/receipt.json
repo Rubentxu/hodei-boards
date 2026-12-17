@@ -3,12 +3,12 @@
   "task": "HDB-16",
   "surface": "PAR-13",
   "workspace": {
-    "head": "4874c2c693c21a8707915321ccc7c842c4e10940",
+    "head": "18c058bd9daea04a8180b716d64f3bf616b3e49d",
     "dirty": false
   },
   "candidate": {
-    "version": "hodei-boards 0.1.0 (revision 4874c2c693c2, profile release)",
-    "sha256": "972754b832aeac21f81f222f808fe556b080ea9b7be218b6f4f4904093183e1c"
+    "version": "hodei-boards 0.1.0 (revision 18c058bd9dae, profile release)",
+    "sha256": "b0ff8ca4d346ee8f5874c1d1c979928433443330dd1fef6c9ee03a79195182ff"
   },
   "oracle": {
     "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
@@ -541,7 +541,7 @@
         "failed": 0,
         "cases": [
           {
-            "name": "rejects_requests_from_an_untrusted_authority ..",
+            "name": "refuses_the_maintenance_routes_with_an_honest_error ..",
             "status": "PASS"
           },
           {
@@ -549,15 +549,15 @@
             "status": "PASS"
           },
           {
-            "name": "refuses_the_maintenance_routes_with_an_honest_error ..",
-            "status": "PASS"
-          },
-          {
-            "name": "a_stale_revision_answers_with_a_conflict ..",
+            "name": "rejects_requests_from_an_untrusted_authority ..",
             "status": "PASS"
           },
           {
             "name": "the_project_file_stays_inside_the_project ..",
+            "status": "PASS"
+          },
+          {
+            "name": "a_stale_revision_answers_with_a_conflict ..",
             "status": "PASS"
           },
           {
