@@ -1018,9 +1018,28 @@ pub fn decision_status_values(config: &BacklogConfig) -> Vec<String> {
 }
 
 /// Returns configured projects (empty when none are configured).
+///
+/// Values are trimmed, blank entries are dropped, and duplicates are removed
+/// case-insensitively, keeping the first entry's original case. Every surface
+/// that exposes configured projects (MCP schemas, config reads and project
+/// validation messages) consumes this normalized list.
 #[must_use]
 pub fn project_values(config: &BacklogConfig) -> Vec<String> {
-    config.projects.clone().unwrap_or_default()
+    let mut values: Vec<String> = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
+    for entry in config.projects.clone().unwrap_or_default() {
+        let trimmed = entry.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let normalized = trimmed.to_lowercase();
+        if seen.contains(&normalized) {
+            continue;
+        }
+        seen.push(normalized);
+        values.push(trimmed.to_string());
+    }
+    values
 }
 
 #[cfg(test)]
@@ -1042,6 +1061,21 @@ mod tests {
             error.to_string(),
             "Backlog could not start because /x/config.yml has an invalid value for \"statuses\": expected a list, got a scalar. Edit that key so its value is a list, then run the command again."
         );
+    }
+
+    #[test]
+    fn project_values_trim_dedup_case_insensitively_and_drop_blanks() {
+        let mut config = parse_config(
+            "project_name: \"P\"\nprojects: [\"Core\", \"core\", \" WEB \", \"\", \"  \"]\n",
+            Path::new("/x/config.yml"),
+        )
+        .expect("parse")
+        .config;
+        assert_eq!(project_values(&config), vec!["Core", "WEB"]);
+        config.projects = Some(vec![" ".to_string(), String::new()]);
+        assert!(project_values(&config).is_empty());
+        config.projects = None;
+        assert!(project_values(&config).is_empty());
     }
 
     #[test]

@@ -1359,14 +1359,31 @@ y `agents`.
   (`task_create`, `task_edit`, `task_list`, `task_search`) se generan en
   ejecución desde los estados, tipos, prioridades y proyectos configurados, y
   se recalculan al cambiar de raíz y cuando la configuración del proyecto está
-  rota.
+  rota. Los proyectos configurados se normalizan como en el oráculo
+  (`getProjectValues`): recorte de espacios, descarte de vacíos y deduplicado
+  insensible a mayúsculas conservando el primer caso; si no queda ningún valor,
+  el campo `project` se omite del esquema. La misma lista normalizada alimenta
+  la validación de valores y sus mensajes, y `config get projects`.
 - **Cancelación.** `notifications/cancelled` suprime la respuesta de una
   petición canalizada antes de que se escriba y la sesión sigue atendiendo la
   siguiente petición; sin cancelación, la misma secuencia responde todas.
 - **Instrucciones.** Las guías de workflow se publican como recursos y a
-  través de `get_backlog_instructions`; `instructions` y `agents` reproducen
-  la salida y la ayuda del oráculo, y no insertan permisos nuevos en los datos
-  de las tareas.
+  través de `get_backlog_instructions`; `instructions` reproduce la salida y la
+  ayuda del oráculo. `agents --update-instructions` presenta el mismo
+  multiselect (`Select agent instruction files to update…`, espacio para
+  marcar, flechas o `j`/`k` para moverte, enter para confirmar, escape para
+  cancelar), lee las teclas igual en TTY que por pipe y escribe el nudge CLI
+  (`BACKLOG.MD GUIDELINES`) en los ficheros elegidos
+  (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.github/copilot-instructions.md`)
+  con el algoritmo del oráculo: sustituye el bloque en sitio, elimina un
+  bloque MCP heredado, conserva el contenido exterior y no toca un bloque sin
+  cerrar. Al confirmar imprime `Updated N agent instruction file(s): …` (o
+  `No files selected for update.` sin selección); con EOF sale `0` sin
+  escribir ni resumir, y fuera de un proyecto sale `1` con
+  `Failed to update agent instructions`. Con `auto_commit` activo,
+  stagea y commitea los ficheros escritos con el mensaje del oráculo.
+  Ninguno de estos comandos inserta permisos nuevos en los datos de las
+  tareas.
 - **Sin API MCP HTTP.** La matriz distingue el canal **MCP stdio** de la API
   local HTTP de PAR-13: la API local no es una API MCP y no se simula desde
   campos residuales de configuración. No existe transporte MCP HTTP en este
@@ -1400,13 +1417,21 @@ y `agents`.
     ambas;
   - ciclo de vida: cierre de `stdin`, cierre de `stdout` y señales `SIGINT`,
     `SIGTERM`, `SIGHUP` y `SIGPIPE`, todos con código `0`;
-  - comandos CLI `instructions` y `agents` comparados contra el oráculo.
-  El recibo tiene 149 casos y sale 0 solo si todos son `PASS`.
+  - comandos CLI `instructions` y `agents` comparados contra el oráculo;
+  - esquemas de los cuatro tools con proyectos sin normalizar
+    (`["Core", "core", " WEB ", "", "  "]` → enum `["Core", "WEB"]`) y con
+    proyectos en blanco (campo omitido), más `config get projects`;
+  - `agents --update-instructions` en TTY real (pty) y por pipe: selección de
+    dos ficheros, refresco de un bloque obsoleto eliminando el bloque MCP
+    heredado, sin selección, EOF sin escrituras y fuera de proyecto; cada
+    caso compara código de salida, resumen y árbol de ficheros.
+  El recibo tiene 158 casos y sale 0 solo si todos son `PASS`.
 - `crates/hodei-boards/tests/mcp_stdio.rs` abre sesiones stdio reales contra
   un proyecto temporal (20 tests: protocolo, familias de tools, roots, pin,
   `init-required`, esquemas, cancelación y cierres), y
-  `crates/hodei-boards/tests/cli.rs` cubre `--help`, `instructions` y
-  `agents`.
+  `crates/hodei-boards/tests/cli.rs` cubre `--help`, `instructions` y el
+  selector de `agents` por pipe (selección, sin selección, EOF y fuera de
+  proyecto).
 - Recibo: `compat/evidence/hdb-17/receipt.json`.
 
 ### Límites honestos (PAR-12)
@@ -1427,6 +1452,16 @@ y `agents`.
   las raíces declaradas pertenecen a PAR-17 y no se anuncian ni se simulan en
   este corte. Tampoco existe transporte MCP HTTP: la API local de PAR-13 es
   REST.
+- `agents --update-instructions` en contexto workspace (manifiesto
+  `backlog-workspace.yml`, `.backlog-workspace` y `--workspace-file`) queda
+  para PAR-17, dueño del manifiesto: en una carpeta solo-workspace el
+  candidato responde el error de «sin proyecto» en lugar del selector.
+- El render del selector reproduce el texto, las teclas y los resúmenes del
+  oráculo, pero no la secuencia ANSI de redibujo de clack byte a byte; la
+  comparación del recibo usa código de salida, líneas de resumen y contenido
+  de ficheros. Fuera de proyecto, el oráculo vuelca el stack de su binario
+  compilado en `stderr` y el candidato imprime el título y el mensaje; el
+  código de salida (`1`) y ambas líneas coinciden.
 
 ## Límites honestos
 

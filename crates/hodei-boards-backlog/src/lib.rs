@@ -151,3 +151,200 @@ pub fn write_agent_instruction_file(
 pub fn write_agents_guidelines(root: &std::path::Path) -> Result<(), ProjectError> {
     write_agent_instruction_file(root, "AGENTS.md")
 }
+
+/// Start marker of the legacy MCP guideline block embedded in agent files.
+const MCP_AGENT_GUIDELINES_BEGIN: &str = "<!-- BACKLOG.MD MCP GUIDELINES START -->";
+
+/// End marker of the legacy MCP guideline block embedded in agent files.
+const MCP_AGENT_GUIDELINES_END: &str = "<!-- BACKLOG.MD MCP GUIDELINES END -->";
+
+/// Outcome of refreshing one agent instruction file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentInstructionOutcome {
+    /// The file did not exist and was created with the managed block.
+    Created,
+    /// The file existed and its content changed.
+    Updated,
+    /// The file already held the current content and was left untouched.
+    Unchanged,
+}
+
+/// Removes every complete guideline section delimited by the given markers.
+///
+/// The removal also absorbs the whitespace the block sits on: trailing spaces
+/// or tabs before the start marker, one preceding newline (with its carriage
+/// return), and one following CRLF or LF. Returns the remaining content,
+/// whether anything was removed, and the offset where the first removed
+/// section started.
+fn strip_guideline_section(content: &str, begin: &str, end: &str) -> (String, bool, Option<usize>) {
+    let mut result = content.to_string();
+    let mut removed = false;
+    let mut first_index: Option<usize> = None;
+    loop {
+        let Some(start) = result.find(begin) else {
+            break;
+        };
+        let Some(relative_end) = result[start..].find(end) else {
+            break;
+        };
+        let end_index = start + relative_end + end.len();
+        let bytes = result.as_bytes();
+        let mut removal_start = start;
+        while removal_start > 0 && matches!(bytes[removal_start - 1], b' ' | b'\t') {
+            removal_start -= 1;
+        }
+        if removal_start > 0 && bytes[removal_start - 1] == b'\n' {
+            removal_start -= 1;
+            if removal_start > 0 && bytes[removal_start - 1] == b'\r' {
+                removal_start -= 1;
+            }
+        } else if removal_start > 0 && bytes[removal_start - 1] == b'\r' {
+            removal_start -= 1;
+        }
+        let mut removal_end = end_index;
+        if removal_end < bytes.len() && bytes[removal_end] == b'\r' {
+            removal_end += 1;
+        }
+        if removal_end < bytes.len() && bytes[removal_end] == b'\n' {
+            removal_end += 1;
+        }
+        if first_index.is_none() {
+            first_index = Some(removal_start);
+        }
+        let mut next = String::with_capacity(result.len());
+        next.push_str(&result[..removal_start]);
+        next.push_str(&result[removal_end..]);
+        result = next;
+        removed = true;
+    }
+    (result, removed, first_index)
+}
+
+fn write_agent_instruction_content(
+    path: &std::path::Path,
+    content: &str,
+) -> Result<(), ProjectError> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| ProjectError::Io {
+            path: parent.display().to_string(),
+            message: error.to_string(),
+        })?;
+    }
+    std::fs::write(path, content).map_err(|error| ProjectError::Io {
+        path: path.display().to_string(),
+        message: error.to_string(),
+    })
+}
+
+/// Refreshes the managed CLI guideline block in one agent instruction file.
+///
+/// This mirrors the oracle update: a legacy MCP block is dropped, an existing
+/// CLI block is replaced in place by the current wrapped block, other content
+/// is preserved, and a file whose block cannot be parsed (start marker without
+/// end marker) is left unchanged. A missing or unreadable file receives the
+/// wrapped block on its own. Returns the typed project error when the file
+/// cannot be written.
+pub fn update_agent_instruction_file(
+    root: &std::path::Path,
+    relative_path: &str,
+) -> Result<AgentInstructionOutcome, ProjectError> {
+    let path = root.join(relative_path);
+    let exists = path.exists();
+    let Some(existing) = std::fs::read_to_string(&path).ok() else {
+        write_agent_instruction_content(&path, AGENTS_GUIDELINES)?;
+        return Ok(if exists {
+            AgentInstructionOutcome::Updated
+        } else {
+            AgentInstructionOutcome::Created
+        });
+    };
+    let (after_mcp, _, _) = strip_guideline_section(
+        &existing,
+        MCP_AGENT_GUIDELINES_BEGIN,
+        MCP_AGENT_GUIDELINES_END,
+    );
+    let (after_default, removed, first_index) =
+        strip_guideline_section(&after_mcp, AGENT_GUIDELINES_BEGIN, AGENT_GUIDELINES_END);
+    let final_content = if removed {
+        let at = first_index.unwrap_or(after_default.len());
+        let mut next = String::with_capacity(after_default.len() + AGENTS_GUIDELINES.len());
+        next.push_str(&after_default[..at]);
+        next.push_str(AGENTS_GUIDELINES);
+        next.push_str(&after_default[at..]);
+        next
+    } else if after_default.contains(AGENT_GUIDELINES_BEGIN) {
+        return Ok(AgentInstructionOutcome::Unchanged);
+    } else {
+        let mut next = after_default;
+        if !next.ends_with('\n') {
+            next.push('\n');
+        }
+        next.push_str(AGENTS_GUIDELINES);
+        next
+    };
+    if final_content == existing {
+        return Ok(AgentInstructionOutcome::Unchanged);
+    }
+    write_agent_instruction_content(&path, &final_content)?;
+    Ok(AgentInstructionOutcome::Updated)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scratch_dir(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "hodei-boards-agent-test-{}-{tag}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+        dir
+    }
+
+    #[test]
+    fn update_creates_missing_file_with_wrapped_block() {
+        let root = scratch_dir("create");
+        let outcome = update_agent_instruction_file(&root, "AGENTS.md").expect("update");
+        assert_eq!(outcome, AgentInstructionOutcome::Created);
+        let written = std::fs::read_to_string(root.join("AGENTS.md")).expect("read");
+        assert_eq!(written, AGENTS_GUIDELINES);
+        let again = update_agent_instruction_file(&root, "AGENTS.md").expect("update again");
+        assert_eq!(again, AgentInstructionOutcome::Unchanged);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn update_replaces_stale_block_and_drops_mcp_block() {
+        let root = scratch_dir("replace");
+        let stale = "Top\n<!-- BACKLOG.MD MCP GUIDELINES START -->\nMCP OLD\n<!-- BACKLOG.MD MCP GUIDELINES END -->\n<!-- BACKLOG.MD GUIDELINES START -->\n<!-- backlog.md-instructions-version: 0.0.1 -->\nOLD\n<!-- BACKLOG.MD GUIDELINES END -->\nBottom\n";
+        std::fs::write(root.join("AGENTS.md"), stale).expect("seed");
+        let outcome = update_agent_instruction_file(&root, "AGENTS.md").expect("update");
+        assert_eq!(outcome, AgentInstructionOutcome::Updated);
+        let written = std::fs::read_to_string(root.join("AGENTS.md")).expect("read");
+        let expected = format!("Top{AGENTS_GUIDELINES}Bottom\n");
+        assert_eq!(written, expected);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn update_appends_block_and_leaves_unclosed_block_untouched() {
+        let root = scratch_dir("append");
+        std::fs::write(root.join("CLAUDE.md"), "Mine\n").expect("seed");
+        let outcome = update_agent_instruction_file(&root, "CLAUDE.md").expect("update");
+        assert_eq!(outcome, AgentInstructionOutcome::Updated);
+        let written = std::fs::read_to_string(root.join("CLAUDE.md")).expect("read");
+        assert_eq!(written, format!("Mine\n{AGENTS_GUIDELINES}"));
+        std::fs::write(
+            root.join("GEMINI.md"),
+            "Keep\n<!-- BACKLOG.MD GUIDELINES START -->\nunclosed\n",
+        )
+        .expect("seed");
+        let outcome = update_agent_instruction_file(&root, "GEMINI.md").expect("update");
+        assert_eq!(outcome, AgentInstructionOutcome::Unchanged);
+        let kept = std::fs::read_to_string(root.join("GEMINI.md")).expect("read");
+        assert!(kept.starts_with("Keep\n"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

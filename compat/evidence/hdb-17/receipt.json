@@ -1,7 +1,7 @@
 {
  "candidate": {
-  "sha256": "f12c98d95ddf42565ef2821ce60923ad989992f1bbba9e2884cbd781b0b27492",
-  "version": "hodei-boards 0.1.0 (revision b76e19ac94d2, profile release)"
+  "sha256": "282b66dfec7b48bcb45626cf9949ddd1ab49681453b15681c81c5b983c0c1e43",
+  "version": "hodei-boards 0.1.0 (revision 9b9334193aa2, profile release)"
  },
  "cases": [
   {
@@ -157,6 +157,69 @@
   },
   {
    "case": "cli agents --help matches the oracle",
+   "detail": {
+    "match": true
+   },
+   "status": "PASS"
+  },
+  {
+   "case": "schemas with unnormalized projects match the oracle",
+   "detail": {
+    "match": true
+   },
+   "status": "PASS"
+  },
+  {
+   "case": "cli config get projects with unnormalized values matches the oracle",
+   "detail": {
+    "match": true
+   },
+   "status": "PASS"
+  },
+  {
+   "case": "schemas with blank-only projects match the oracle",
+   "detail": {
+    "match": true
+   },
+   "status": "PASS"
+  },
+  {
+   "case": "agents --update-instructions in a TTY writes the selected files like the oracle",
+   "detail": {
+    "match": true
+   },
+   "status": "PASS"
+  },
+  {
+   "case": "agents --update-instructions over piped keys writes the selected files like the oracle",
+   "detail": {
+    "match": true
+   },
+   "status": "PASS"
+  },
+  {
+   "case": "agents --update-instructions refreshes a stale block and drops the MCP block like the oracle",
+   "detail": {
+    "match": true
+   },
+   "status": "PASS"
+  },
+  {
+   "case": "agents --update-instructions with no selection matches the oracle",
+   "detail": {
+    "match": true
+   },
+   "status": "PASS"
+  },
+  {
+   "case": "agents --update-instructions on EOF writes nothing like the oracle",
+   "detail": {
+    "match": true
+   },
+   "status": "PASS"
+  },
+  {
+   "case": "agents --update-instructions outside a project fails like the oracle",
    "detail": {
     "match": true
    },
@@ -2540,10 +2603,10 @@
  ],
  "counts": {
   "failed": 0,
-  "passed": 149,
-  "total": 149
+  "passed": 158,
+  "total": 158
  },
- "duration_seconds": 20.455,
+ "duration_seconds": 24.284,
  "oracle": {
   "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
   "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
@@ -2553,6 +2616,6 @@
  "transport": "mcp-stdio",
  "workspace": {
   "dirty": false,
-  "head": "f9b68807b392fb8252939ced42a52cf4b0f4c96a"
+  "head": "9b9334193aa248874839d596029fe6398c98904d"
  }
 }
