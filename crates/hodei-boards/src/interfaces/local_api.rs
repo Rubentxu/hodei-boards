@@ -1223,6 +1223,47 @@ fn string_list(value: &Value) -> Option<Vec<String>> {
     Some(list)
 }
 
+/// Coerces each array element with JavaScript String() semantics, as the
+/// oracle core does for task list fields: numbers, booleans, null, objects
+/// and nested arrays all become their String() form before core validation.
+fn coerced_string_list(value: &Value) -> Option<Vec<String>> {
+    let items = value.as_array()?;
+    Some(items.iter().map(js_string_value).collect())
+}
+
+/// Error the oracle returns when a create-task list field is a truthy
+/// non-array scalar: its list normalizer calls `.map` on the raw value.
+const NON_ARRAY_LIST_MESSAGE: &str =
+    "J.map is not a function. (In 'J.map(($)=>String($).trim())', 'J.map' is undefined)";
+
+/// Decodes a create-task list field like the oracle core: an array coerces
+/// per element with String(), a null or otherwise falsy scalar means no
+/// values, and any other scalar is rejected with the oracle's own error.
+fn create_list_field(value: Option<&Value>) -> Result<Vec<String>, Response> {
+    match value {
+        None => Ok(Vec::new()),
+        Some(Value::Array(_)) => Ok(coerced_string_list(value.unwrap()).unwrap_or_default()),
+        Some(Value::Null | Value::Bool(false)) => Ok(Vec::new()),
+        Some(Value::Number(number)) if number.as_f64().is_some_and(|n| n == 0.0) => Ok(Vec::new()),
+        Some(Value::String(text)) if text.is_empty() => Ok(Vec::new()),
+        Some(_) => Err(error_response(
+            StatusCode::BAD_REQUEST,
+            NON_ARRAY_LIST_MESSAGE,
+        )),
+    }
+}
+
+/// Formats a reorder id like the oracle core: `String(id || "")`, so falsy
+/// elements (null, false, 0, "") become empty and drop out of the ordering.
+fn js_reorder_id(value: &Value) -> String {
+    match value {
+        Value::Null | Value::Bool(false) => String::new(),
+        Value::Number(number) if number.as_f64().is_some_and(|n| n == 0.0) => String::new(),
+        Value::String(text) if text.is_empty() => String::new(),
+        other => js_string_value(other),
+    }
+}
+
 /// Decodes the query string preserving repeated parameters like URLSearchParams.
 fn query_pairs(raw_query: Option<&str>) -> Vec<(String, String)> {
     raw_query
@@ -1557,6 +1598,34 @@ async fn create_task(State(state): State<LocalApiState>, body: Bytes) -> Respons
                 .collect()
         })
         .unwrap_or_default();
+    let assignee = match object.get("assignee") {
+        None => None,
+        Some(_) => match create_list_field(object.get("assignee")) {
+            Ok(values) => Some(values),
+            Err(response) => return response,
+        },
+    };
+    let labels = match create_list_field(object.get("labels")) {
+        Ok(values) => values,
+        Err(response) => return response,
+    };
+    let references = match create_list_field(object.get("references")) {
+        Ok(values) => values,
+        Err(response) => return response,
+    };
+    let modified_files = match create_list_field(object.get("modifiedFiles")) {
+        Ok(values) => values,
+        Err(response) => return response,
+    };
+    // The oracle core reads dependencies through a delimited-list parser that
+    // also accepts a single scalar value, coercing it with String().
+    let dependencies: Vec<String> = match object.get("dependencies") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(value) => match value.as_array() {
+            Some(items) => items.iter().map(js_string_value).collect(),
+            None => vec![js_string_value(value)],
+        },
+    };
     let input = CreateTaskInput {
         title,
         description: object
@@ -1567,11 +1636,8 @@ async fn create_task(State(state): State<LocalApiState>, body: Bytes) -> Respons
             .get("status")
             .and_then(Value::as_str)
             .map(str::to_string),
-        assignee: object.get("assignee").and_then(string_list),
-        labels: object
-            .get("labels")
-            .and_then(string_list)
-            .unwrap_or_default(),
+        assignee,
+        labels,
         priority: object
             .get("priority")
             .and_then(Value::as_str)
@@ -1596,19 +1662,10 @@ async fn create_task(State(state): State<LocalApiState>, body: Bytes) -> Respons
             .get("parentTaskId")
             .and_then(Value::as_str)
             .map(str::to_string),
-        dependencies: object
-            .get("dependencies")
-            .and_then(string_list)
-            .unwrap_or_default(),
-        references: object
-            .get("references")
-            .and_then(string_list)
-            .unwrap_or_default(),
+        dependencies,
+        references,
         documentation: Vec::new(),
-        modified_files: object
-            .get("modifiedFiles")
-            .and_then(string_list)
-            .unwrap_or_default(),
+        modified_files,
         ordinal: None,
         acceptance_criteria: Vec::new(),
         acceptance_criteria_items: acceptance_items,
@@ -1871,8 +1928,8 @@ async fn put_task(
             .get("status")
             .and_then(Value::as_str)
             .map(str::to_string),
-        assignee: object.get("assignee").and_then(string_list),
-        labels: object.get("labels").and_then(string_list),
+        assignee: object.get("assignee").and_then(coerced_string_list),
+        labels: object.get("labels").and_then(coerced_string_list),
         priority: object
             .get("priority")
             .and_then(Value::as_str)
@@ -1891,9 +1948,9 @@ async fn put_task(
             Some(Value::Null) => Some(None),
             _ => None,
         },
-        dependencies: object.get("dependencies").and_then(string_list),
-        references: object.get("references").and_then(string_list),
-        modified_files: object.get("modifiedFiles").and_then(string_list),
+        dependencies: object.get("dependencies").and_then(coerced_string_list),
+        references: object.get("references").and_then(coerced_string_list),
+        modified_files: object.get("modifiedFiles").and_then(coerced_string_list),
         implementation_plan: object
             .get("implementationPlan")
             .and_then(Value::as_str)
@@ -3817,9 +3874,10 @@ async fn reorder_tasks(State(state): State<LocalApiState>, body: Bytes) -> Respo
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_string();
-    let ordered = payload
+    let ordered: Vec<String> = payload
         .get("orderedTaskIds")
-        .and_then(string_list)
+        .and_then(Value::as_array)
+        .map(|items| items.iter().map(js_reorder_id).collect())
         .unwrap_or_default();
     if task_id.is_empty() || target_status.is_empty() || ordered.is_empty() {
         return error_response(
@@ -3871,9 +3929,16 @@ async fn move_tasks(State(state): State<LocalApiState>, body: Bytes) -> Response
         Ok(value) => value,
         Err(response) => return response,
     };
-    let ids = payload
+    // The oracle move handler keeps only string ids and drops the rest.
+    let ids: Vec<String> = payload
         .get("taskIds")
-        .and_then(string_list)
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| item.as_str().map(str::to_string))
+                .collect()
+        })
         .unwrap_or_default();
     let target_status = payload
         .get("targetStatus")
