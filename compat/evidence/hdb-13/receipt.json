@@ -1,9 +1,9 @@
 {
   "schema": "hodei-boards/hdb13-receipt@1",
   "program": "PAR-08/HDB-13",
-  "generated_at": "2026-12-17T11:12:22Z",
+  "generated_at": "2026-12-17T12:03:00Z",
   "workspace": {
-    "head": "f0e6c8d5e38e2acae9cd22d847cbae6de383b13c",
+    "head": "6277d63606b56ad4190e4ac666bca14611dbdff6",
     "dirty": false
   },
   "lock": {
@@ -25,17 +25,17 @@
     "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
   },
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards",
-    "sha256": "993ba12ad38542aecec5cf58ad2b0ab6e8ef8682173db8625d19127abd215312",
-    "version": "hodei-boards 0.1.0 (revision f0e6c8d5e38e, profile release)",
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-13-fix/release/hodei-boards",
+    "sha256": "53c4f1d87a1584860e002c3518224bd94d224e27a627061fef5c5909f67a4d88",
+    "version": "hodei-boards 0.1.0 (revision b4490428aa15, profile release)",
     "runtime": "candidate built executable"
   },
   "summary": {
-    "scenarios_total": 2,
-    "scenarios_pass": 2,
+    "scenarios_total": 3,
+    "scenarios_pass": 3,
     "scenarios_non_pass": [],
-    "cases_total": 4,
-    "cases_pass": 4,
+    "cases_total": 5,
+    "cases_pass": 5,
     "cases_non_pass": [],
     "all_pass": true
   },
@@ -43,9 +43,9 @@
   "limitations": [
     "Upstream no expone una superficie CLI cross-branch: 'task list' y 'task view' leen solo la copia de trabajo y su error lo dice. La paridad diferencial de AC1 y AC6 se demuestra con ese mensaje exacto; la vista de ramas es una superficie nueva de Hodei ('branch list --json') y no tiene equivalente upstream que comparar.",
     "La precedencia cross-branch del port (copia de trabajo, luego rama local mas reciente, luego rama remota mas reciente) es explicita y determinista; upstream resuelve con la estrategia 'most_progressed' sobre una superficie que la CLI no expone, asi que no hay oraculo observable para esa precedencia.",
-    "El watch se ejecuta como proceso real con control de senales y cierre de pipe; la captura de una CLI finita (app record de rust-anything) no se usa porque no valida secuencia, senales ni cierre por si sola.",
-    "rust-anything no se ejecuto en esta sesion: su ejecucion para Boards sigue pendiente y el driver persistente se valida con el proceso real del binario candidato.",
-    "La deteccion de cambios usa tamano y marcas de tiempo de las entradas; la marca de creacion (ctime) no es observable con la biblioteca estandar y no se compara.",
+    "La opcion check_active_branches se respeta en la vista de ramas: con el valor false 'branch list' lee solo la copia de trabajo, como upstream, que no consulta las otras ramas; con el valor true la lectura de ramas esta activa. El cambio es consciente y queda registrado aqui y en la documentacion del producto.",
+    "El instrumento app record/replay de rust-anything captura la CLI finita de PAR-08: el documento de 'task list --json' y el error de 'task view' de una tarea que solo existe en otra rama. No captura el stream de '--watch' (no termina por si solo), ni las senales 130/143, ni el cierre por pipe: esa evidencia sigue viniendo del driver persistente del caso auditado. El recibo app-record-replay.json declara que aporta cada instrumento.",
+    "La deteccion de cambios compara el tamano y las tres marcas de tiempo de cada entrada (mtime, btime y ctime). La marca de cambio de inodo si es observable con MetadataExt::ctime() y el port la usa, igual que upstream, de modo que una copia que conserva el mtime sigue detectable.",
     "El indice de ramas vive en memoria y se reconstruye en cada llamada: no hay un indice persistido en disco que borrar, pero el requisito de no perder tareas al reconstruir queda cubierto."
   ],
   "scenarios": [
@@ -72,7 +72,7 @@
         "view-task-of-another-branch"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "993ba12ad38542aecec5cf58ad2b0ab6e8ef8682173db8625d19127abd215312"
+      "candidate_sha256": "53c4f1d87a1584860e002c3518224bd94d224e27a627061fef5c5909f67a4d88"
     },
     {
       "id": "hdb13-watch-document",
@@ -97,7 +97,33 @@
         "task-list-json"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "993ba12ad38542aecec5cf58ad2b0ab6e8ef8682173db8625d19127abd215312"
+      "candidate_sha256": "53c4f1d87a1584860e002c3518224bd94d224e27a627061fef5c5909f67a4d88"
+    },
+    {
+      "id": "hdb13-watch-stream",
+      "path": "compat/scenarios/hdb13-watch-stream.json",
+      "fixture": "compat/fixtures/hdb13-watch",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "step_channels": {},
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "git_status"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "watch-stream-sigterm",
+        "watch-stream-sigint"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "53c4f1d87a1584860e002c3518224bd94d224e27a627061fef5c5909f67a4d88"
     }
   ],
   "cases": [
@@ -195,15 +221,15 @@
           {
             "kind": "local-branch",
             "name": "feature",
-            "commit": "8cf72c147c8452dfe2e5f076bf796f7edd154cd6",
-            "committedAt": 1797505941,
+            "commit": "869428cac6d5f6fe4124a7692104d99c2b059836",
+            "committedAt": 1797508979,
             "readonly": true
           },
           {
             "kind": "local-branch",
             "name": "main",
-            "commit": "91f782e6adeeaf08b2ebe2b214e81cac5964268b",
-            "committedAt": 1797505941,
+            "commit": "f50f00a2b96aca991a342e67138d258d12dd79d6",
+            "committedAt": 1797508979,
             "readonly": true
           }
         ],
@@ -211,11 +237,265 @@
           "TASK-1",
           "TASK-2"
         ],
-        "revision_before": "days=30;remote=false;filesystem=false;feature@8cf72c147c8452dfe2e5f076bf796f7edd154cd6;main@91f782e6adeeaf08b2ebe2b214e81cac5964268b;",
-        "revision_after": "days=30;remote=false;filesystem=false;feature@8cf72c147c8452dfe2e5f076bf796f7edd154cd6;main@91f782e6adeeaf08b2ebe2b214e81cac5964268b;other@e39c84cb5348fdf605fd11e9910612867a1df9d1;",
+        "revision_before": "days=30;remote=false;filesystem=false;check=true;feature@869428cac6d5f6fe4124a7692104d99c2b059836;main@f50f00a2b96aca991a342e67138d258d12dd79d6;",
+        "revision_after": "days=30;remote=false;filesystem=false;check=true;other@6506a24826e083bacd1f4507aa45bb1a7f076528;feature@869428cac6d5f6fe4124a7692104d99c2b059836;main@f50f00a2b96aca991a342e67138d258d12dd79d6;",
         "lookup_stderr": [
           "Task 2 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches."
         ]
+      }
+    },
+    {
+      "id": "ra2_03_app_record_replay",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "the-instrument-receipt-is-versioned",
+          "ok": true
+        },
+        {
+          "id": "the-instrument-reports-pass",
+          "ok": true
+        },
+        {
+          "id": "every-case-of-the-instrument-is-classified-pass",
+          "ok": true
+        },
+        {
+          "id": "the-instrument-is-the-pinned-one",
+          "ok": true
+        },
+        {
+          "id": "the-instrument-observed-the-same-candidate",
+          "ok": true
+        }
+      ],
+      "failed": [],
+      "observations": {
+        "receipt": "compat/evidence/hdb-13/app-record-replay.json",
+        "tool": "rust-anything",
+        "tool_version": "rust-anything 5.2.0",
+        "tool_pinned_commit": "c77173a8d7ab8f6f4a7d6ea6ce8ea1abfae3ede9",
+        "cases": [
+          {
+            "name": "par08-cross-branch-view",
+            "classification": "PASS",
+            "reason": "the candidate replayed the case as the original and observed the same Git effects",
+            "original": {
+              "exit_code": 1,
+              "stdout": "",
+              "stderr": "Task 2 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\n",
+              "git": {
+                "repository": true,
+                "head": "main",
+                "refs": {
+                  "refs/heads/feature": [
+                    {
+                      "subject": "chore: baseline",
+                      "changes": [
+                        "A\tbacklog/config.yml",
+                        "A\tbacklog/tasks/task-1 - Seed Task.md"
+                      ]
+                    },
+                    {
+                      "subject": "chore: feature",
+                      "changes": [
+                        "A\tbacklog/tasks/task-2 - Feature.md"
+                      ]
+                    }
+                  ],
+                  "refs/heads/main": [
+                    {
+                      "subject": "chore: baseline",
+                      "changes": [
+                        "A\tbacklog/config.yml",
+                        "A\tbacklog/tasks/task-1 - Seed Task.md"
+                      ]
+                    }
+                  ]
+                },
+                "index": [
+                  "100644 0 backlog/config.yml 498c76025ce06dc71daedf9d05a292b879caf538d7e7b9fc88dbab6874aea465",
+                  "100644 0 backlog/tasks/task-1 - Seed Task.md 52b4c023b941cb889ac146387c649ecbeea0bc794c1fdb1294a86137594f260e"
+                ],
+                "working_tree": [],
+                "worktrees": [
+                  "worktree <WORKDIR>/gitdir",
+                  "branch refs/heads/main",
+                  ""
+                ],
+                "hooks": [
+                  "pre-commit 0755 72fb0409a085b1b50e63dd72b86e82dc6ff05b780b7068fce36efa866c763200"
+                ]
+              }
+            },
+            "candidate": {
+              "exit_code": 1,
+              "stdout": "",
+              "stderr": "Task 2 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\n",
+              "git": {
+                "repository": true,
+                "head": "main",
+                "refs": {
+                  "refs/heads/feature": [
+                    {
+                      "subject": "chore: baseline",
+                      "changes": [
+                        "A\tbacklog/config.yml",
+                        "A\tbacklog/tasks/task-1 - Seed Task.md"
+                      ]
+                    },
+                    {
+                      "subject": "chore: feature",
+                      "changes": [
+                        "A\tbacklog/tasks/task-2 - Feature.md"
+                      ]
+                    }
+                  ],
+                  "refs/heads/main": [
+                    {
+                      "subject": "chore: baseline",
+                      "changes": [
+                        "A\tbacklog/config.yml",
+                        "A\tbacklog/tasks/task-1 - Seed Task.md"
+                      ]
+                    }
+                  ]
+                },
+                "index": [
+                  "100644 0 backlog/config.yml 498c76025ce06dc71daedf9d05a292b879caf538d7e7b9fc88dbab6874aea465",
+                  "100644 0 backlog/tasks/task-1 - Seed Task.md 52b4c023b941cb889ac146387c649ecbeea0bc794c1fdb1294a86137594f260e"
+                ],
+                "working_tree": [],
+                "worktrees": [
+                  "worktree <WORKDIR>/gitdir",
+                  "branch refs/heads/main",
+                  ""
+                ],
+                "hooks": [
+                  "pre-commit 0755 72fb0409a085b1b50e63dd72b86e82dc6ff05b780b7068fce36efa866c763200"
+                ]
+              }
+            },
+            "git_effects_match": true
+          },
+          {
+            "name": "par08-watch-document",
+            "classification": "PASS",
+            "reason": "the candidate replayed the case as the original and observed the same Git effects",
+            "original": {
+              "exit_code": 0,
+              "stdout": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"task-list\",\n  \"tasks\": [\n    {\n      \"id\": \"TASK-1\",\n      \"title\": \"Seed Task\",\n      \"status\": \"To Do\",\n      \"archived\": false,\n      \"type\": null,\n      \"priority\": null,\n      \"project\": null,\n      \"assignees\": [],\n      \"reporter\": null,\n      \"labels\": [],\n      \"milestone\": null,\n      \"parentTaskId\": null,\n      \"acceptanceCriteriaCompleted\": 0,\n      \"acceptanceCriteriaCount\": 0,\n      \"dependencies\": [],\n      \"references\": [],\n      \"modifiedFiles\": [],\n      \"ordinal\": null,\n      \"createdAt\": \"<TIMESTAMP>\",\n      \"updatedAt\": null,\n      \"dueDate\": null,\n      \"isReady\": true,\n      \"needsFeedback\": false\n    }\n  ]\n}\n",
+              "stderr": "",
+              "git": {
+                "repository": true,
+                "head": "main",
+                "refs": {
+                  "refs/heads/feature": [
+                    {
+                      "subject": "chore: baseline",
+                      "changes": [
+                        "A\tbacklog/config.yml",
+                        "A\tbacklog/tasks/task-1 - Seed Task.md"
+                      ]
+                    },
+                    {
+                      "subject": "chore: feature",
+                      "changes": [
+                        "A\tbacklog/tasks/task-2 - Feature.md"
+                      ]
+                    }
+                  ],
+                  "refs/heads/main": [
+                    {
+                      "subject": "chore: baseline",
+                      "changes": [
+                        "A\tbacklog/config.yml",
+                        "A\tbacklog/tasks/task-1 - Seed Task.md"
+                      ]
+                    }
+                  ]
+                },
+                "index": [
+                  "100644 0 backlog/config.yml 498c76025ce06dc71daedf9d05a292b879caf538d7e7b9fc88dbab6874aea465",
+                  "100644 0 backlog/tasks/task-1 - Seed Task.md 52b4c023b941cb889ac146387c649ecbeea0bc794c1fdb1294a86137594f260e"
+                ],
+                "working_tree": [],
+                "worktrees": [
+                  "worktree <WORKDIR>/gitdir",
+                  "branch refs/heads/main",
+                  ""
+                ],
+                "hooks": [
+                  "pre-commit 0755 72fb0409a085b1b50e63dd72b86e82dc6ff05b780b7068fce36efa866c763200"
+                ]
+              }
+            },
+            "candidate": {
+              "exit_code": 0,
+              "stdout": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"task-list\",\n  \"tasks\": [\n    {\n      \"id\": \"TASK-1\",\n      \"title\": \"Seed Task\",\n      \"status\": \"To Do\",\n      \"archived\": false,\n      \"type\": null,\n      \"priority\": null,\n      \"project\": null,\n      \"assignees\": [],\n      \"reporter\": null,\n      \"labels\": [],\n      \"milestone\": null,\n      \"parentTaskId\": null,\n      \"acceptanceCriteriaCompleted\": 0,\n      \"acceptanceCriteriaCount\": 0,\n      \"dependencies\": [],\n      \"references\": [],\n      \"modifiedFiles\": [],\n      \"ordinal\": null,\n      \"createdAt\": \"<TIMESTAMP>\",\n      \"updatedAt\": null,\n      \"dueDate\": null,\n      \"isReady\": true,\n      \"needsFeedback\": false\n    }\n  ]\n}\n",
+              "stderr": "",
+              "git": {
+                "repository": true,
+                "head": "main",
+                "refs": {
+                  "refs/heads/feature": [
+                    {
+                      "subject": "chore: baseline",
+                      "changes": [
+                        "A\tbacklog/config.yml",
+                        "A\tbacklog/tasks/task-1 - Seed Task.md"
+                      ]
+                    },
+                    {
+                      "subject": "chore: feature",
+                      "changes": [
+                        "A\tbacklog/tasks/task-2 - Feature.md"
+                      ]
+                    }
+                  ],
+                  "refs/heads/main": [
+                    {
+                      "subject": "chore: baseline",
+                      "changes": [
+                        "A\tbacklog/config.yml",
+                        "A\tbacklog/tasks/task-1 - Seed Task.md"
+                      ]
+                    }
+                  ]
+                },
+                "index": [
+                  "100644 0 backlog/config.yml 498c76025ce06dc71daedf9d05a292b879caf538d7e7b9fc88dbab6874aea465",
+                  "100644 0 backlog/tasks/task-1 - Seed Task.md 52b4c023b941cb889ac146387c649ecbeea0bc794c1fdb1294a86137594f260e"
+                ],
+                "working_tree": [],
+                "worktrees": [
+                  "worktree <WORKDIR>/gitdir",
+                  "branch refs/heads/main",
+                  ""
+                ],
+                "hooks": [
+                  "pre-commit 0755 72fb0409a085b1b50e63dd72b86e82dc6ff05b780b7068fce36efa866c763200"
+                ]
+              }
+            },
+            "git_effects_match": true
+          }
+        ],
+        "classifications": {
+          "PASS": 2
+        },
+        "candidate_sha256": "53c4f1d87a1584860e002c3518224bd94d224e27a627061fef5c5909f67a4d88",
+        "what_the_instrument_proves": {
+          "proves": [
+            "La salida de la CLI finita de PAR-08 (el documento de 'task list --json' y el error de 'task view' de una tarea que solo existe en otra rama) coincide con la del original grabado.",
+            "Los efectos Git observados por caso (HEAD, refs, index, working tree, hooks y worktrees) son los mismos en el original y en el candidato."
+          ],
+          "does_not_prove": [
+            "La secuencia del stream de '--watch': el instrumento graba una CLI que termina, y el stream no termina por si solo.",
+            "Los codigos de salida 130 y 143 de SIGINT y SIGTERM, ni el cierre por pipe cerrado: eso lo acredita el driver persistente del caso auditado.",
+            "La reconstruccion del indice de ramas ni la reconciliacion: son superficies internas del port."
+          ]
+        }
       }
     },
     {
@@ -224,6 +504,10 @@
       "checks": [
         {
           "id": "all-declared-par08-behaviors-present",
+          "ok": true
+        },
+        {
+          "id": "declared-behaviors-are-not-left-unexecuted",
           "ok": true
         },
         {
@@ -246,11 +530,15 @@
           "declared_tasks": [
             "HDB-13"
           ],
+          "execution_status": "PASS",
+          "rust_status": "PASS",
           "scenarios": [
-            "hdb13-watch-document"
+            "hdb13-watch-document",
+            "hdb13-watch-stream"
           ],
           "scenario_outcomes": {
-            "hdb13-watch-document": "PASS"
+            "hdb13-watch-document": "PASS",
+            "hdb13-watch-stream": "PASS"
           }
         },
         {
@@ -264,11 +552,15 @@
             "HDB-13",
             "HDB-18"
           ],
+          "execution_status": "PASS",
+          "rust_status": "PARTIAL_CLI",
           "scenarios": [
-            "hdb13-cross-branch-view"
+            "hdb13-cross-branch-view",
+            "hdb13-watch-stream"
           ],
           "scenario_outcomes": {
-            "hdb13-cross-branch-view": "PASS"
+            "hdb13-cross-branch-view": "PASS",
+            "hdb13-watch-stream": "PASS"
           }
         },
         {
@@ -280,6 +572,8 @@
           "declared_tasks": [
             "HDB-13"
           ],
+          "execution_status": "PASS",
+          "rust_status": "PARTIAL_CLI",
           "scenarios": [
             "hdb13-cross-branch-view"
           ],
@@ -291,9 +585,9 @@
       "accepted_discrepancies": [
         "Upstream no expone una superficie CLI cross-branch: 'task list' y 'task view' leen solo la copia de trabajo y su error lo dice. La paridad diferencial de AC1 y AC6 se demuestra con ese mensaje exacto; la vista de ramas es una superficie nueva de Hodei ('branch list --json') y no tiene equivalente upstream que comparar.",
         "La precedencia cross-branch del port (copia de trabajo, luego rama local mas reciente, luego rama remota mas reciente) es explicita y determinista; upstream resuelve con la estrategia 'most_progressed' sobre una superficie que la CLI no expone, asi que no hay oraculo observable para esa precedencia.",
-        "El watch se ejecuta como proceso real con control de senales y cierre de pipe; la captura de una CLI finita (app record de rust-anything) no se usa porque no valida secuencia, senales ni cierre por si sola.",
-        "rust-anything no se ejecuto en esta sesion: su ejecucion para Boards sigue pendiente y el driver persistente se valida con el proceso real del binario candidato.",
-        "La deteccion de cambios usa tamano y marcas de tiempo de las entradas; la marca de creacion (ctime) no es observable con la biblioteca estandar y no se compara.",
+        "La opcion check_active_branches se respeta en la vista de ramas: con el valor false 'branch list' lee solo la copia de trabajo, como upstream, que no consulta las otras ramas; con el valor true la lectura de ramas esta activa. El cambio es consciente y queda registrado aqui y en la documentacion del producto.",
+        "El instrumento app record/replay de rust-anything captura la CLI finita de PAR-08: el documento de 'task list --json' y el error de 'task view' de una tarea que solo existe en otra rama. No captura el stream de '--watch' (no termina por si solo), ni las senales 130/143, ni el cierre por pipe: esa evidencia sigue viniendo del driver persistente del caso auditado. El recibo app-record-replay.json declara que aporta cada instrumento.",
+        "La deteccion de cambios compara el tamano y las tres marcas de tiempo de cada entrada (mtime, btime y ctime). La marca de cambio de inodo si es observable con MetadataExt::ctime() y el port la usa, igual que upstream, de modo que una copia que conserva el mtime sigue detectable.",
         "El indice de ramas vive en memoria y se reconstruye en cada llamada: no hay un indice persistido en disco que borrar, pero el requisito de no perder tareas al reconstruir queda cubierto."
       ]
     },
@@ -350,10 +644,12 @@
           "id": "AC3",
           "description": "--json --watch emite documentos JSON completos pretty concatenados solo al cambiar y conserva orden y valores significativos",
           "scenarios": [
-            "hdb13-watch-document"
+            "hdb13-watch-document",
+            "hdb13-watch-stream"
           ],
           "scenario_outcomes": {
-            "hdb13-watch-document": "PASS"
+            "hdb13-watch-document": "PASS",
+            "hdb13-watch-stream": "PASS"
           },
           "cases": [
             "ra2_01_watch_stream_and_termination"
@@ -365,8 +661,12 @@
         {
           "id": "AC4",
           "description": "Consumidor lento, pipe cerrado y terminacion del supervisor no crean colas ilimitadas ni dejan el watcher vivo; SIGINT y SIGTERM devuelven 130 y 143",
-          "scenarios": [],
-          "scenario_outcomes": {},
+          "scenarios": [
+            "hdb13-watch-stream"
+          ],
+          "scenario_outcomes": {
+            "hdb13-watch-stream": "PASS"
+          },
           "cases": [
             "ra2_01_watch_stream_and_termination"
           ],
@@ -415,20 +715,22 @@
           "scenario_outcomes": {},
           "cases": [
             "ra2_01_watch_stream_and_termination",
-            "ra2_02_branch_view_and_reconciliation"
+            "ra2_02_branch_view_and_reconciliation",
+            "ra2_03_app_record_replay"
           ],
           "case_outcomes": {
             "ra2_01_watch_stream_and_termination": "PASS",
-            "ra2_02_branch_view_and_reconciliation": "PASS"
+            "ra2_02_branch_view_and_reconciliation": "PASS",
+            "ra2_03_app_record_replay": "PASS"
           }
         }
       ],
       "accepted_discrepancies": [
         "Upstream no expone una superficie CLI cross-branch: 'task list' y 'task view' leen solo la copia de trabajo y su error lo dice. La paridad diferencial de AC1 y AC6 se demuestra con ese mensaje exacto; la vista de ramas es una superficie nueva de Hodei ('branch list --json') y no tiene equivalente upstream que comparar.",
         "La precedencia cross-branch del port (copia de trabajo, luego rama local mas reciente, luego rama remota mas reciente) es explicita y determinista; upstream resuelve con la estrategia 'most_progressed' sobre una superficie que la CLI no expone, asi que no hay oraculo observable para esa precedencia.",
-        "El watch se ejecuta como proceso real con control de senales y cierre de pipe; la captura de una CLI finita (app record de rust-anything) no se usa porque no valida secuencia, senales ni cierre por si sola.",
-        "rust-anything no se ejecuto en esta sesion: su ejecucion para Boards sigue pendiente y el driver persistente se valida con el proceso real del binario candidato.",
-        "La deteccion de cambios usa tamano y marcas de tiempo de las entradas; la marca de creacion (ctime) no es observable con la biblioteca estandar y no se compara.",
+        "La opcion check_active_branches se respeta en la vista de ramas: con el valor false 'branch list' lee solo la copia de trabajo, como upstream, que no consulta las otras ramas; con el valor true la lectura de ramas esta activa. El cambio es consciente y queda registrado aqui y en la documentacion del producto.",
+        "El instrumento app record/replay de rust-anything captura la CLI finita de PAR-08: el documento de 'task list --json' y el error de 'task view' de una tarea que solo existe en otra rama. No captura el stream de '--watch' (no termina por si solo), ni las senales 130/143, ni el cierre por pipe: esa evidencia sigue viniendo del driver persistente del caso auditado. El recibo app-record-replay.json declara que aporta cada instrumento.",
+        "La deteccion de cambios compara el tamano y las tres marcas de tiempo de cada entrada (mtime, btime y ctime). La marca de cambio de inodo si es observable con MetadataExt::ctime() y el port la usa, igual que upstream, de modo que una copia que conserva el mtime sigue detectable.",
         "El indice de ramas vive en memoria y se reconstruye en cada llamada: no hay un indice persistido en disco que borrar, pero el requisito de no perder tareas al reconstruir queda cubierto."
       ]
     }
