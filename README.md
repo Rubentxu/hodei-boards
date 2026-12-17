@@ -231,7 +231,15 @@ con representación de documento preservadora y mutación mínima:
   por título, symlink y rollback) usan enlace duro atómico sin reemplazo
   (`hard_link` y retirada del origen) y la escritura final también pasa por el
   intercambio validado. Los documentos comparten la misma primitiva y validan
-  la preimagen de su contenido. En creación, `create_new` garantiza
+  la preimagen de su contenido. Los hitos (PAR-06) la comparten también:
+  `milestone add` escribe con `create_new` bajo el lock de creación y
+  verifica la propiedad después de escribir, y `rename`, `remove` y
+  `archive` toman el lock de identidad del hito
+  (`backlog/.locks/milestone-<id>`) y escriben el fichero existente con
+  preimagen SHA-256 e intercambio atómico, comprobando la propiedad antes y
+  después del intercambio; el rollback tras un fallo al actualizar las tareas
+  restaura los bytes originales con el mismo intercambio, sin truncar el
+  fichero. En creación, `create_new` garantiza
   exclusividad y tras escribir se verifica que el lock de creación siga siendo
   propio: si se perdió, se elimina solo el fichero recién creado cuando su
   inodo y bytes siguen siendo los propios y se devuelve el error de lock
@@ -654,6 +662,15 @@ Superficie de planificación con paridad contra el oráculo fijado (HDB-11):
   valor recortado si no existe; `task list --milestone` aplica coincidencia
   difusa aproximada. Los ficheros son la única autoridad editable:
   `config set milestones` se rechaza y `config get milestones` los lista.
+  Los escritores de hitos siguen el mismo protocolo de escritura que las
+  tareas y los documentos: `add` toma el lock de creación, escribe el
+  fichero con `create_new` y comprueba después que el lock sigue siendo
+  propio; `rename`, `remove` y `archive` toman el lock de identidad del
+  hito (`backlog/.locks/milestone-<id>`) y la escritura del fichero existente
+  se hace con preimagen SHA-256 e intercambio atómico, de modo que un fallo
+  de escritura deja el fichero con su contenido original en lugar de
+  truncarlo. El movimiento al archivo usa enlace duro sin reemplazo, que no
+  sobrescribe un destino existente.
 - **Due-date.** `task create`/`task edit --due-date` acepta fecha con hora o
   offset y la normaliza al día, valida el calendario real y rechaza el
   conflicto con `--clear-due-date`.

@@ -585,6 +585,18 @@ El inventario versionado está en `compat/parity/`:
   prioridades, ciclo de vida de milestones con due-date y clear/keep/reassign,
   autoridad de ficheros frente a config y normalización/validación de
   due-date.
+- **Escritura de hitos con fencing.** Los escritores de `backlog/milestones`
+  y `archive/milestones` usan el mismo protocolo que las tareas y los
+  documentos: lock de identidad del hito (`backlog/.locks/milestone-<id>`),
+  preimagen SHA-256 e intercambio atómico (`renameat2(RENAME_EXCHANGE)`) para
+  el fichero existente, y `create_new` con verificación de propiedad para la
+  creación. Un fallo de escritura deja el fichero de hito con su contenido
+  original, como el oráculo, que restaura el contenido previo cuando la
+  escritura falla; el movimiento al archivo usa enlace duro sin reemplazo.
+  `crates/hodei-boards/tests/milestone_fencing.rs` reproduce el fallo de
+  escritura de forma determinista (límite de tamaño de fichero a cero) y
+  comprueba que el registro sobrevive intacto, que el lock de identidad
+  bloquea una edición concurrente y que no queda residuo de lock.
 - **Límites declarados.** El filtro difuso de `--milestone` aproxima el Fuse
   del oráculo con Sellers/Levenshtein y umbral; los casos cubiertos coinciden,
   pero una puntuación extrema fuera de ellos podría divergir. El rechazo
@@ -593,7 +605,11 @@ El inventario versionado está en `compat/parity/`:
   la dependencia ambigua. Los escenarios usan `git.init=false` porque el
   auto-commit pertenece a PAR-07/HDB-12. `--help` mantiene el estilo conciso y
   no se compara. Las superficies HTTP/MCP/UI/TUI de milestones quedan para
-  PAR-12/PAR-13/PAR-14/PAR-16.
+  PAR-12/PAR-13/PAR-14/PAR-16. El movimiento de un hito al archivo usa
+  enlace duro sin reemplazo: si el destino ya existiera no se sobrescribe,
+  mientras que el oráculo lo sobrescribe; la identidad única del ID de hito
+  hace que ese caso no se produzca de forma natural y los escenarios no lo
+  ejercitan.
 
 ## PAR-07 / HDB-12: escritura Git, worktrees y callbacks
 
