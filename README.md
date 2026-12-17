@@ -933,7 +933,7 @@ para el cliente original de Backlog.md:
 
 `hodei-boards mcp start` sirve el contrato MCP por `stdin`/`stdout`: JSON-RPC
 2.0 con un mensaje por línea, `stdout` reservado al protocolo y cierre por
-`stdin` con código `0`. Expone los 31 tools de **proyecto** del snapshot
+`stdin` o por `SIGINT`/`SIGTERM`/`SIGHUP` con código `0`. Expone los 31 tools de **proyecto** del snapshot
 fijado (tareas, hitos, Definition of Done, documentos y decisiones) y las
 cuatro guías de workflow como recursos; `prompts/list` y
 `resources/templates/list` están vacíos.

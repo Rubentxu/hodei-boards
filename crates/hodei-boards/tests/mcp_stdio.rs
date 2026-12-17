@@ -360,3 +360,15 @@ fn stdout_carries_protocol_messages_only() {
         );
     }
 }
+
+#[test]
+fn a_termination_signal_ends_the_process_with_exit_code_zero() {
+    let root = temporary("signal");
+    let root = project(&root);
+    let mut session = Session::start(&root);
+    session.initialize();
+    let pid = session.child.id().to_string();
+    let _ = Command::new("kill").arg("-TERM").arg(&pid).status();
+    let status = session.child.wait().expect("wait for the server");
+    assert_eq!(status.code(), Some(0));
+}

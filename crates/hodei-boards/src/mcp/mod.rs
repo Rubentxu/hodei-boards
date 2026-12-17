@@ -427,6 +427,42 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     if debug {
         eprintln!("Backlog.md MCP server started (stdio transport)");
     }
+    install_signal_handlers();
     let mut transport = Transport::new();
     serve(&mut server, &mut transport)
+}
+
+/// Ends the server with a success code when the platform asks for a shutdown.
+fn install_signal_handlers() {
+    std::thread::spawn(|| {
+        let Ok(runtime) = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+        else {
+            return;
+        };
+        runtime.block_on(async {
+            use tokio::signal::unix::{signal, SignalKind};
+            let mut interrupt = signal(SignalKind::interrupt()).ok();
+            let mut terminate = signal(SignalKind::terminate()).ok();
+            let mut hangup = signal(SignalKind::hangup()).ok();
+            tokio::select! {
+                _ = wait_for_signal(interrupt.as_mut()) => {}
+                _ = wait_for_signal(terminate.as_mut()) => {}
+                _ = wait_for_signal(hangup.as_mut()) => {}
+            }
+            std::process::exit(0);
+        });
+    });
+}
+
+/// Waits for one signal of the platform.
+async fn wait_for_signal(stream: Option<&mut tokio::signal::unix::Signal>) {
+    match stream {
+        Some(stream) => {
+            stream.recv().await;
+        }
+        None => std::future::pending::<()>().await,
+    }
 }

@@ -1087,8 +1087,9 @@ contrato MCP del snapshot fijado (`236629be`).
   proyecto inicializado se expone `backlog://init-required` y no se anuncia
   ningún tool.
 - **stdout y cierre.** `stdout` transporta exclusivamente mensajes de
-  protocolo (los diagnósticos van a `stderr`) y el cierre de `stdin` termina
-  el proceso con código `0`, como el upstream.
+  protocolo (los diagnósticos van a `stderr`), el cierre de `stdin` termina
+  el proceso con código `0` y `SIGINT`, `SIGTERM` y `SIGHUP` también terminan
+  con código `0`, como el upstream.
 - **Esquemas vivos.** Los cuatro esquemas que dependen de la configuración
   (`task_create`, `task_edit`, `task_list`, `task_search`) se generan en
   ejecución desde los estados, tipos, prioridades y proyectos configurados, y
