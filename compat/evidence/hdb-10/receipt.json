@@ -1,9 +1,9 @@
 {
   "schema": "hodei-boards/hdb10-receipt@1",
   "program": "PAR-11/HDB-10",
-  "generated_at": "2026-12-17T10:46:54Z",
+  "generated_at": "2026-12-17T11:09:34Z",
   "workspace": {
-    "head": "de19b86b4a5190fd4bb2940f5ae7ca53880f7199",
+    "head": "f0e6c8d5e38e2acae9cd22d847cbae6de383b13c",
     "dirty": false
   },
   "lock": {
@@ -25,9 +25,9 @@
     "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
   },
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-doc-close/release/hodei-boards",
-    "sha256": "568db5637a3d482e6947b93a4de7d6cdf05753dbc6c539f4428fbec3b690c7cf",
-    "version": "hodei-boards 0.1.0 (revision de19b86b4a51, profile release)",
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards",
+    "sha256": "993ba12ad38542aecec5cf58ad2b0ab6e8ef8682173db8625d19127abd215312",
+    "version": "hodei-boards 0.1.0 (revision f0e6c8d5e38e, profile release)",
     "runtime": "candidate built executable"
   },
   "summary": {
@@ -96,7 +96,7 @@
         "edit-invalid"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "568db5637a3d482e6947b93a4de7d6cdf05753dbc6c539f4428fbec3b690c7cf"
+      "candidate_sha256": "993ba12ad38542aecec5cf58ad2b0ab6e8ef8682173db8625d19127abd215312"
     },
     {
       "id": "hdb10-decision-corrupt",
@@ -138,7 +138,7 @@
         "edit-corrupt"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "568db5637a3d482e6947b93a4de7d6cdf05753dbc6c539f4428fbec3b690c7cf"
+      "candidate_sha256": "993ba12ad38542aecec5cf58ad2b0ab6e8ef8682173db8625d19127abd215312"
     },
     {
       "id": "hdb10-decision-lifecycle",
@@ -222,7 +222,7 @@
         "list-count-json-error"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "568db5637a3d482e6947b93a4de7d6cdf05753dbc6c539f4428fbec3b690c7cf"
+      "candidate_sha256": "993ba12ad38542aecec5cf58ad2b0ab6e8ef8682173db8625d19127abd215312"
     },
     {
       "id": "hdb10-decision-metadata",
@@ -270,7 +270,7 @@
         "edit-archived"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "568db5637a3d482e6947b93a4de7d6cdf05753dbc6c539f4428fbec3b690c7cf"
+      "candidate_sha256": "993ba12ad38542aecec5cf58ad2b0ab6e8ef8682173db8625d19127abd215312"
     },
     {
       "id": "hdb10-decision-status-edge",
@@ -325,7 +325,7 @@
         "edit-blank-scalar"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "568db5637a3d482e6947b93a4de7d6cdf05753dbc6c539f4428fbec3b690c7cf"
+      "candidate_sha256": "993ba12ad38542aecec5cf58ad2b0ab6e8ef8682173db8625d19127abd215312"
     },
     {
       "id": "hdb10-promotion-recovery",
@@ -365,7 +365,7 @@
       ],
       "failed_steps": [],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "568db5637a3d482e6947b93a4de7d6cdf05753dbc6c539f4428fbec3b690c7cf"
+      "candidate_sha256": "993ba12ad38542aecec5cf58ad2b0ab6e8ef8682173db8625d19127abd215312"
     },
     {
       "id": "hdb10-question-promotion",
@@ -544,7 +544,7 @@
       ],
       "failed_steps": [],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "568db5637a3d482e6947b93a4de7d6cdf05753dbc6c539f4428fbec3b690c7cf"
+      "candidate_sha256": "993ba12ad38542aecec5cf58ad2b0ab6e8ef8682173db8625d19127abd215312"
     },
     {
       "id": "hdb10-questions",
@@ -607,7 +607,7 @@
         "answer-bad-number"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "568db5637a3d482e6947b93a4de7d6cdf05753dbc6c539f4428fbec3b690c7cf"
+      "candidate_sha256": "993ba12ad38542aecec5cf58ad2b0ab6e8ef8682173db8625d19127abd215312"
     },
     {
       "id": "hdb10-reused-ids",
@@ -651,7 +651,7 @@
         "promote-reused-decision"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "568db5637a3d482e6947b93a4de7d6cdf05753dbc6c539f4428fbec3b690c7cf"
+      "candidate_sha256": "993ba12ad38542aecec5cf58ad2b0ab6e8ef8682173db8625d19127abd215312"
     }
   ],
   "cases": [
