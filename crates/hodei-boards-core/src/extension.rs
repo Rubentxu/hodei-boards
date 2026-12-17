@@ -52,9 +52,16 @@ const OPERATIONAL_AUTHORITY_KEYS: &[&str] = &[
     "clientsecret",
     "clientsecrets",
     "sharedsecret",
+    "accesskey",
+    "accesskeyid",
+    "secretaccesskey",
+    "sessioncookie",
+    "cookie",
     "password",
     "passwords",
     "passwd",
+    "passphrase",
+    "passwordhash",
     "credential",
     "credentials",
     "apikey",
@@ -96,13 +103,18 @@ const OPERATIONAL_AUTHORITY_SUFFIXES: &[&str] = &[
     "secrets",
     "password",
     "passwd",
+    "passphrase",
+    "passwordhash",
     "credential",
     "credentials",
     "apikey",
+    "accesskey",
     "privatekey",
     "secretkey",
     "signingkey",
     "encryptionkey",
+    "sessioncookie",
+    "cookie",
     "lease",
     "leases",
     "fencing",
@@ -164,9 +176,19 @@ impl std::error::Error for ExtensionError {}
 /// Returns true when a field name denotes operational authority that must not
 /// travel in portable frontmatter.
 ///
+/// The policy is name based and has two rules:
+///
+/// 1. The name matches one of the known authority names (tokens and token
+///    families, secrets, credentials, keys, cookies, passphrases, leases,
+///    fencing, claims, grants, ACLs, permissions, roles and principals).
+/// 2. The name ends with an authority-bearing suffix, so compound names such
+///    as `auth_token`, `client_secret`, `secret_access_key` or
+///    `session_cookie` are covered too.
+///
 /// Matching is case-insensitive and ignores separators, so `api_key`,
-/// `apiKey` and `API-KEY` all match `apikey`. Compound names such as
-/// `auth_token` or `client_secret` match by their authority-bearing suffix.
+/// `apiKey` and `API-KEY` all match `apikey`. Plain words that merely
+/// contain a credential word, such as `monkey` or `tokenizer`, do not
+/// match: the policy never matches a bare `key`, `hash` or `session`.
 #[must_use]
 pub fn is_operational_authority_key(key: &str) -> bool {
     let compact: String = key
@@ -494,6 +516,10 @@ pub struct ImportExportReport {
     pub omitted_by_policy: Vec<String>,
     /// Field paths that cannot be represented in the portable typed model.
     pub not_representable: Vec<String>,
+    /// Field paths of the destination task that an import replaced without
+    /// carrying them over.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dropped_by_replacement: Vec<String>,
 }
 
 impl ImportExportReport {
@@ -509,6 +535,7 @@ impl ImportExportReport {
             &mut self.preserved,
             &mut self.omitted_by_policy,
             &mut self.not_representable,
+            &mut self.dropped_by_replacement,
         ] {
             list.sort();
             list.dedup();
@@ -556,6 +583,18 @@ mod tests {
         assert!(is_operational_authority_key("secret_key"));
         assert!(is_operational_authority_key("active_leases"));
         assert!(is_operational_authority_key("owner_acl"));
+        assert!(is_operational_authority_key("secret_access_key"));
+        assert!(is_operational_authority_key("access_key"));
+        assert!(is_operational_authority_key("session_cookie"));
+        assert!(is_operational_authority_key("password_hash"));
+        assert!(is_operational_authority_key("passphrase"));
+        assert!(is_operational_authority_key("api_token"));
+        assert!(is_operational_authority_key("x-api-key"));
+        assert!(is_operational_authority_key("authorization"));
+        assert!(is_operational_authority_key("credentials"));
+        assert!(!is_operational_authority_key("monkey"));
+        assert!(!is_operational_authority_key("tokenizer"));
+        assert!(!is_operational_authority_key("session"));
         assert!(!is_operational_authority_key("approval"));
         assert!(!is_operational_authority_key("team"));
         assert!(!is_operational_authority_key("state"));
@@ -646,6 +685,7 @@ mod tests {
             preserved: vec!["b".to_string(), "a".to_string(), "a".to_string()],
             omitted_by_policy: vec!["z".to_string(), "y".to_string()],
             not_representable: Vec::new(),
+            dropped_by_replacement: Vec::new(),
         };
         report.normalize();
         assert_eq!(report.preserved, vec!["a".to_string(), "b".to_string()]);

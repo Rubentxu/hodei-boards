@@ -455,16 +455,19 @@ El inventario versionado está en `compat/parity/`:
   identidad nombra otro `taskId` en export o import y la declaración explícita
   de ambigüedad cuando no hay encarnación persistida.
 - **Versión desconocida y política.** Un bloque con `schemaVersion: 2` se
-  preserva en crudo sin interpretarse; la redacción por política recorre de
-  forma recursiva el frontmatter ajeno anidado, el bloque crudo y los mapeos
-  flow, y el informe lista las rutas omitidas y las no representables sin que
-  los valores secretos aparezcan en la salida. El import rechaza versiones no
-  enteras, truncadas o distintas de 1 y falla cerrado sobre un bloque previo
-  desconocido o no parseable sin modificar la tarea.
+  preserva en crudo sin interpretarse; la redacción por política recorre el
+  frontmatter ajeno anidado, el bloque crudo y las formas YAML que pueden
+  llevar autoridad (escalares de bloque, colecciones flow de varias líneas y
+  mapas flow dentro de secuencias), y el informe lista las rutas omitidas y las
+  no representables sin que los valores secretos aparezcan en la salida. El
+  import rechaza versiones no enteras, truncadas o distintas de 1, rechaza
+  identificadores `schema` o `namespace` desconocidos y falla cerrado sobre
+  un bloque previo desconocido o no parseable sin modificar la tarea.
 - **Recibo.** `python3 compat/runner/hdb8_receipt.py --candidate-bin <bin>`
-  deja `compat/evidence/hdb-8/receipt.json` con el escenario y los cinco casos
-  (round-trip, identidad, versión desconocida, política/import y hardening de
-  política, identidad, versión estricta e import sobre bloque desconocido)
+  deja `compat/evidence/hdb-8/receipt.json` con el escenario y los seis casos
+  (round-trip, identidad, versión desconocida, política/import, hardening de
+  política, identidad, versión estricta e import sobre bloque desconocido, y
+  formas YAML con secretos)
   atribuidos a la revisión, oráculo y binario candidato. Sale 0 solo si todo es
   `PASS`. Limitaciones registradas en el recibo: la omisión por política
   aplica a los documentos portables y no borra campos ajenos existentes de la

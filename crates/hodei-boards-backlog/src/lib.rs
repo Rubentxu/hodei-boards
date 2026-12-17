@@ -46,10 +46,10 @@ pub use documents::{
     DocumentUpdateInput, ARCHIVED_DOCUMENT_NOTICE, DOCUMENT_TYPE_VALUES,
 };
 pub use extension::{
-    build_export_document, extension_import_blocker, parse_extension, prepare_import,
-    prepare_import_for_task, render_extension_block, BaselinePayload, ExportDocument,
-    ExtensionPayload, ExtensionStatus, IdentityResolution, ImportOutcome, NamespaceInfo,
-    ParsedExtension, RawField, RawSection, EXPORT_SCHEMA,
+    build_export_document, existing_extension_fields, extension_import_blocker, parse_extension,
+    prepare_import, prepare_import_for_task, render_extension_block, BaselinePayload,
+    ExistingExtensionFields, ExportDocument, ExtensionPayload, ExtensionStatus, IdentityResolution,
+    ImportOutcome, NamespaceInfo, ParsedExtension, RawField, RawSection, EXPORT_SCHEMA,
 };
 pub use git_port::{GitPort, LocalGitPort, NoGitPort};
 pub use git_write::{CommitFailure, GitWriteError};
