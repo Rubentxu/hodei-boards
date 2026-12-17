@@ -910,24 +910,34 @@ versión de Git lo soporta y recurre al hook heredado cuando no.
 
 ## Corte local PAR-13 (2026-12-17)
 
-`hodei-boards browser [--port N] [--host H]` sirve la API local y sus eventos
-para el cliente original de Backlog.md:
+`hodei-boards browser [--port N] [--host H]` sirve la API local, el bundle del
+frontend upstream fijado y sus eventos para el cliente original de Backlog.md:
 
 - **Rutas.** Expone las rutas de operación normal de proyecto (tareas,
-  borradores, configuración y estado, documentos, decisiones, hitos, búsqueda y
-  `project-file`) más el WebSocket de eventos en `GET /ws`. Las rutas de
-  mantenimiento (`/api/tasks/cleanup`, `/api/tasks/duplicates` y
-  `/api/tasks/cleanup/execute`) pertenecen a la superficie de reparación
-  (PAR-21) y responden `501` con un error honesto, sin fingir un éxito.
+  borradores, configuración y estado, workspace en modo single, documentos,
+  decisiones, hitos, búsqueda y `project-file`), el bundle React embebido byte a
+  byte y el WebSocket de eventos en `GET /ws` y en `/` (el cliente abre la raíz
+  en modo single). Las rutas de mantenimiento (`/api/tasks/cleanup`,
+  `/api/tasks/duplicates` y `/api/tasks/cleanup/execute`) pertenecen a la
+  superficie de reparación (PAR-21) y responden `501` con un error honesto, sin
+  fingir un éxito.
 - **Autenticación.** No hay: la API local es de un solo usuario y no multiusuario
   autenticada. La confianza se apoya en la guarda de `Host` y `Origin`, que
-  rechaza con `403` las autoridades que no resuelven a esta máquina.
+  rechaza con `403` las autoridades que no resuelven a esta máquina. `--host`
+  acepta IP literal o nombre resuelto por el sistema; un nombre irresoluble falla
+  con un error explícito.
 - **Consistencia.** Las mutaciones usan el mismo núcleo que la CLI (bloqueos por
-  identidad, bloqueo de creación y escritura atómica con preimagen SHA-256), así
-  que una revisión obsoleta o una contención de bloqueo responden `409`.
-- **Límites.** El recorrido con el frontend upstream fijado no está acreditado
-  en este corte: no hay navegador automatizado en el entorno. La cobertura certificada es la comparación diferencial de HTTP contra el oráculo y el driver
-  Rust del WebSocket (externo, reconexión y conexiones duplicadas).
+  identidad, bloqueo de creación con recuperación del obsoleto tras 10 s y
+  escritura atómica con preimagen SHA-256), así que una revisión obsoleta o una
+  contención de bloqueo responden `409`; las lecturas no se bloquean por un
+  create lock retenido y cada mutación emite un único evento.
+- **Límites.** El REST finito se caracteriza con `rust-anything app record --http`
+  y replay al candidato (56 rutas, readiness `GET /api/status`, sin ruta health
+  inventada y con única normalización de dígitos de versión); el recibo
+  diferencial compara cuerpo, estado y tipo de contenido; el WebSocket tiene
+  driver Rust propio y el frontend upstream se acredita con un smoke Playwright
+  (cargar proyecto, crear/editar tarea y observar un cambio externo en vivo). El
+  workspace multiproyecto pertenece a PAR-17.
 
 ## Corte local PAR-14 (2026-12-17)
 

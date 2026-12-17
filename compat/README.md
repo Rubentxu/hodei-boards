@@ -1001,17 +1001,24 @@ driver persistente del caso auditado. El corpus grabado se versiona en
 
 - **Qué sirve.** `hodei-boards browser [--port N] [--host H]` levanta la API local
   del proyecto del directorio de trabajo: HTTP para las rutas de operación normal
-  de proyecto y un WebSocket de eventos en `GET /ws`. El servidor es local y de un
-  solo usuario.
+  de proyecto, el bundle del frontend upstream fijado y un WebSocket de eventos en
+  `GET /ws` y en la raíz `/` cuando el servidor sirve un solo proyecto (el
+  cliente original abre `ws://<host>/`). El servidor es local y de un solo
+  usuario. En modo single `GET /api/workspace` responde `{"mode":"single"}`.
+- **Frontend y estáticos.** El bundle del oráculo fijado se embebe byte a byte en
+  `crates/hodei-boards/assets/web/` (`index.html`, `chunk-x36h4g4n.js`,
+  `chunk-t03whq8k.css` y `favicon-nj6r3f8v.png`) y se sirve con sus cabeceras
+  exactas: `/` y rutas SPA con `text/html;charset=utf-8` y sin caché; cada
+  asset con su tipo. El recibo diferencial compara esos bytes por SHA-256.
 - **Rutas certificadas en este corte.**
   - Tareas: `GET /api/tasks`, `POST /api/tasks`, `GET /api/tasks/{id}`,
     `GET /api/task/{id}`, `PUT /api/tasks/{id}`, `POST /api/tasks/{id}/archive`,
     `POST /api/tasks/{id}/demote`, `POST /api/tasks/{id}/promote-answer`,
     `POST /api/tasks/reorder` y `POST /api/tasks/move`.
   - Borradores: `GET /api/drafts` y `POST /api/drafts/{id}/promote`.
-  - Configuración y estado: `GET /api/config`, `PUT /api/config`,
+  - Configuración, estado y workspace: `GET /api/config`, `PUT /api/config`,
     `GET /api/statuses`, `GET /api/decision-statuses`, `GET /api/status`,
-    `GET /api/statistics` y `GET /api/version`.
+    `GET /api/statistics`, `GET /api/version` y `GET /api/workspace`.
   - Documentos: `GET /api/docs`, `POST /api/docs`, `GET /api/doc/{id}`,
     `GET /api/docs/{id}`, `PUT /api/docs/{id}`, `POST /api/docs/{id}/archive`,
     `POST /api/docs/{id}/open-in-editor`, `GET /api/document-files`,
@@ -1024,41 +1031,72 @@ driver persistente del caso auditado. El corpus grabado se versiona en
     `POST /api/milestones/{id}/archive`.
   - Búsqueda y ficheros del proyecto: `GET /api/search`, `GET /api/project-file` y
     `POST /api/project-file/open-in-editor`.
-  - Eventos: `GET /ws` (mejora de WebSocket).
+  - Eventos: upgrade WebSocket en `GET /ws` y en `/`; mensajes `loading`,
+    `loaded`, `tasks-updated`, `milestones-updated` y `config-updated`;
+    `ping` responde `pong`. Un único emisor (el watcher) deduplica: cada
+    mutación local produce un solo `tasks-updated`.
 - **Rutas fuera del alcance certificado (PAR-21).** `GET /api/tasks/cleanup`,
   `POST /api/tasks/cleanup/execute`, `GET /api/tasks/duplicates` y
   `POST /api/tasks/duplicates` pertenecen a la superficie de reparación. Responden
-  `501` con un error explícito: nunca simulan un éxito ni un `200` vacío.
+  `501` con un error explícito: nunca simulan un éxito ni un `200` vacío. El
+  cliente consulta `GET /api/tasks/duplicates` al cargar y registra ese `501` sin
+  afectar a la conexión ni a los flujos básicos.
 - **Autenticación.** No hay. La API local no es multiusuario autenticada: no hay
   tenant, no hay credencial y no hay autorización. La frontera es la guarda de
   `Host` y `Origin`, que acepta el host configurado, la dirección a la que
   resuelve y los nombres de loopback; el puerto no se compara, de modo que un
   puerto reenviado sigue funcionando. Una solicitud con otra autoridad recibe
   `403 Forbidden`.
-- **Mutaciones.** Toda escritura pasa por el mismo núcleo que la CLI: los bloqueos
-  por identidad, el bloqueo de creación y el protocolo de escritura atómica con
-  preimagen SHA-256 y `renameat2(RENAME_EXCHANGE)`. La capa HTTP no reimplementa
-  reglas de dominio. Una revisión obsoleta (`expectedRevision`) o una
-  contención de bloqueo responden `409`.
-- **Alcance de `project-file` y `open-in-editor`.** `GET /api/project-file` solo
-  lee dentro de la raíz del proyecto: una ruta absoluta o con `..` se rechaza con
-  `400` y no revela contenido fuera del proyecto. `open-in-editor` valida la
-  misma frontera y, sin comando de editor configurado, responde con la
-  información del editor sin lanzar ningún proceso.
+- **Host y resolución.** `--host` acepta una IP literal o un nombre que se resuelve
+  por el resolver del sistema (se prefiere IPv4). Un nombre irresoluble falla con
+  `cannot resolve host '<host>'` en vez de ignorarse en silencio.
+- **Mutaciones, bloqueos y orden.**
+  - Toda escritura pasa por el mismo núcleo que la CLI: bloqueos por identidad,
+    bloqueo de creación y escritura atómica con preimagen SHA-256 y
+    `renameat2(RENAME_EXCHANGE)`. Una revisión obsoleta (`expectedRevision`) o
+    una contención de bloqueo responden `409`.
+  - El create lock obsoleto (mtime de edad `>=` `stale_ms`, 10 s por defecto) se
+    reclama; los bloqueos de tarea y de contenido nunca se roban. Las lecturas no
+    se bloquean por un create lock retenido y la creación corre en el pool
+    bloqueante, sin parar el runtime async.
+  - `/api/tasks`, `/api/drafts` y las tareas de `/api/search` se ordenan por ID
+    numérico de tarea. En `/api/tasks`, `lastModified` aparece solo cuando la
+    petición no lleva query params (cualquier query lo omite, como el oráculo).
+  - Los números de `score` en `/api/search` se serializan con el formato de
+    `JSON.stringify` (decimal en `[1e-6, 1e21)`, exponente fuera) y el orden de
+    claves de `dependencyGraph.nodes` sigue al oráculo (los nodos resueltos
+    listan `completed` antes de las profundidades; los no resueltos después).
+- **Alcance de `project-file` y `open-in-editor`.** `GET /api/project-file`
+  canonicaliza la ruta y la mantiene dentro de la raíz del proyecto: un enlace
+  simbólico cuyo destino sale del proyecto o una ruta absoluta ajena responde
+  `403` con `{"error":"<ruta pedida> is outside the project folder."}` sin
+  revelar el destino; una ruta inexistente o un symlink roto responde `404` con
+  `{"error":"<ruta pedida> is not in this checkout."}`; una carpeta responde
+  `422`; una ruta vacía o inválida `400`. Una ruta relativa que normaliza
+  dentro del proyecto (`backlog/../backlog/config.yml`) se sirve `200`.
+  `open-in-editor` valida la misma frontera y, sin comando de editor configurado,
+  responde con la información del editor y `opened:false` sin lanzar proceso.
 - **Límites (RA2-01 y RA2-02).**
-  - RA2-01: el REST finito se caracteriza con un replay REST dirigido al
-    candidato (`compat/runner/hdb16_receipt.py`, canal `http`) que compara
-    estado, tipo de contenido y una proyección declarada del cuerpo contra el
-    oráculo fijado. No se inventa una ruta `health`: la comprobación de
-    disponibilidad usa `GET /api/status`, que es una ruta real del oráculo.
-  - RA2-02: el WebSocket, la mejora de protocolo, los eventos y la reconexión
-    tienen un driver propio: las pruebas Rust de `crates/hodei-boards/tests/api_local.rs`
-    abren un WebSocket real contra el servidor en un puerto efímero y comprueban
-    la edición externa, la reconexión y el número de conexiones. Un replay REST
-    verde no cierra esos contratos.
-  - El frontend upstream fijado no se accredited en este corte (AC6): no hay
-    navegador automatizado en el entorno, así que el recorrido del cliente
-    original queda como `NOT_RUN`.
+  - RA2-01: el REST finito se caracteriza con `rust-anything app record --http` y
+    replay dirigido al candidato (`compat/runner/hdb16_record_replay.py`, 56
+    rutas REST): arranque real `browser --port {port} --host 127.0.0.1`
+    (`--no-open` en el oráculo), puerto libre por `PORT`/`{port}`, readiness con
+    `GET /api/status` (ruta real; no se inventa `health`) y única normalización
+    declarada `version=[0-9]+\.[0-9]+\.[0-9]+` sobre `/api/version`; estado,
+    errores y resto del cuerpo se comparan byte a byte. El recibo diferencial
+    `compat/runner/hdb16_receipt.py` compara cuerpo JSON canónico completo,
+    estado y `Content-Type` de 62 rutas y ejecuta los casos auditados. Evidencia:
+    `compat/evidence/hdb-16/app-record-replay.json` y
+    `compat/evidence/hdb-16/receipt.json`.
+  - RA2-02: upgrade, eventos, ping/pong, edición externa, reconexión y emisión
+    única tienen driver propio en `crates/hodei-boards/tests/api_local.rs`; un
+    replay REST verde no cierra esos contratos.
+  - AC6: `compat/runner/hdb16_browser_smoke.py` conduce Chromium headless de
+    Playwright contra el servidor Rust sirviendo el bundle upstream fijado:
+    carga el proyecto, crea una tarea, la edita y observa un cambio externo en
+    vivo sin recargar. Evidencia:
+    `compat/evidence/hdb-16/browser-smoke.json`. Acredita conexión y esos
+    flujos, no toda la UX; el workspace multiproyecto (PAR-17) queda fuera.
 
 ## PAR-14 / HDB-17: servidor MCP stdio (2026-12-17)
 
