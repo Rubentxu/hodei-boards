@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use hodei_boards_backlog::locks::acquire_task_lock;
+use hodei_boards_backlog::locks::{acquire_task_lock, sha256_hex};
 use hodei_boards_backlog::{parse_task, ProjectContext};
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -281,6 +281,75 @@ fn lock_interop_task_lock_both_directions() {
     assert_eq!(parsed_c.status, "In Progress");
     let _ = fs::remove_dir_all(&project_c);
 
+    // Direction D: an aged Rust lock is reclaimed by the oracle's stale
+    // recovery. The oracle's confirmed update survives, the stale holder's
+    // release does not delete the new owner's lock, and a stale expected
+    // revision is rejected without overwriting the oracle update.
+    let project_d = project("d");
+    let task_d = project_d.join("backlog/tasks/task-1 - Original.md");
+    let lock_d = project_d.join("backlog/.locks/task-task-1");
+    let before_d = fs::read(&task_d).expect("read task D");
+    let stale_revision = sha256_hex(&before_d);
+    let context_d = ProjectContext::open(&project_d).expect("open project D");
+    let guard_d =
+        acquire_task_lock(&context_d, "TASK-1", &task_d).expect("acquire stale Rust lock");
+    let aged = SystemTime::now() - Duration::from_secs(15);
+    fs::File::open(&lock_d)
+        .expect("open Rust lock D")
+        .set_modified(aged)
+        .expect("age Rust lock D");
+    let reclaimed = run_oracle(
+        &oracle,
+        &project_d,
+        &["task", "edit", "1", "--status", "In Progress"],
+    );
+    assert!(
+        reclaimed.status.success(),
+        "oracle must reclaim the stale Rust lock: {}",
+        stderr(&reclaimed)
+    );
+    let oracle_bytes = fs::read(&task_d).expect("read oracle update");
+    assert_ne!(oracle_bytes, before_d, "oracle update must be written");
+    let new_owner =
+        acquire_task_lock(&context_d, "TASK-1", &task_d).expect("acquire new owner lock");
+    assert!(lock_d.is_dir(), "new owner lock must exist");
+    drop(guard_d);
+    assert!(
+        lock_d.is_dir(),
+        "stale holder release must not remove the new owner lock"
+    );
+    drop(new_owner);
+    assert!(!lock_d.exists(), "new owner must release its own lock");
+    let stale_edit = run_candidate(
+        &project_d,
+        &[
+            "task",
+            "edit",
+            "1",
+            "--expected-revision",
+            &stale_revision,
+            "--status",
+            "Done",
+        ],
+    );
+    assert_eq!(
+        stale_edit.status.code(),
+        Some(1),
+        "stale revision must be rejected after the oracle update"
+    );
+    assert!(
+        stderr(&stale_edit)
+            .contains("Task TASK-1 has changed. Refresh and discard your edits before saving."),
+        "unexpected stale edit stderr: {}",
+        stderr(&stale_edit)
+    );
+    assert_eq!(
+        fs::read(&task_d).expect("read task D after stale edit"),
+        oracle_bytes,
+        "the oracle confirmed update must remain intact"
+    );
+    let _ = fs::remove_dir_all(&project_d);
+
     println!(
         "lock_interop candidate={} oracle={} node={} proper_lockfile={}",
         env!("CARGO_BIN_EXE_hodei-boards"),
@@ -294,5 +363,8 @@ fn lock_interop_task_lock_both_directions() {
     println!("direction_b=PASS rust_lock_blocks_oracle_edit lock=backlog/.locks/task-task-1");
     println!(
         "direction_c=PASS rust_heartbeat_keeps_lock_fresh_beyond_stale_interval hold_ms=11000"
+    );
+    println!(
+        "direction_d=PASS oracle_reclaims_stale_rust_lock_and_stale_holder_cannot_delete_new_owner_lock"
     );
 }

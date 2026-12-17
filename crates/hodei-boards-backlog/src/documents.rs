@@ -13,14 +13,14 @@ use std::path::{Path, PathBuf};
 
 use crate::config::ConfigNumber;
 use crate::locks::{
-    acquire_content_record_lock, acquire_create_lock_at, create_lock_path, utc_now_timestamp,
-    ContentRecordLockGuard, LockError,
+    acquire_content_record_lock, acquire_create_lock_at, create_lock_path, sha256_hex,
+    utc_now_timestamp, ContentRecordLockGuard, LockError,
 };
 use crate::mutate::{
     collect_unknown_frontmatter_with, move_to_new_path, preserved_merge_conflict_with,
     sanitize_filename, validate_merged_owned_fields_with, validate_owned_yaml_fields_with,
-    validate_preserved_yaml_with, write_document_atomically, write_new_file, yaml_list,
-    yaml_scalar, MutationError,
+    validate_preserved_yaml_with, write_document_atomically, write_new_file_owned, yaml_list,
+    yaml_scalar, AtomicWrite, MutationError,
 };
 use crate::project::ProjectContext;
 use crate::task::parse_task;
@@ -249,6 +249,9 @@ impl From<MutationError> for DocumentError {
         match error {
             MutationError::Validation(message)
             | MutationError::FrontmatterReference { message, .. } => Self::Validation(message),
+            MutationError::TaskChanged { id } => Self::Validation(format!(
+                "Document {id} has changed. Refresh and discard your edits before saving."
+            )),
             MutationError::Lock(error) => Self::Lock(error),
             MutationError::Io { path, message } => Self::Io { path, message },
             other => Self::Validation(other.to_string()),
@@ -597,13 +600,27 @@ impl DocumentStore {
                 input.content.as_deref(),
             )?;
             if updated != original {
-                let verify = || -> Result<(), MutationError> {
+                let expected_preimage = sha256_hex(original.as_bytes());
+                let verify_owner = || -> Result<(), MutationError> {
                     if let Some(guard) = guard {
                         guard.ensure_owned().map_err(MutationError::Lock)?;
                     }
                     Ok(())
                 };
-                write_document_atomically(&file_path, &file_path, &updated, &verify)?;
+                let document_key = if existing.id.is_empty() {
+                    existing.path.clone()
+                } else {
+                    existing.id.clone()
+                };
+                let changed = || MutationError::TaskChanged {
+                    id: document_key.clone(),
+                };
+                let spec = AtomicWrite {
+                    expected_preimage: &expected_preimage,
+                    verify_owner: &verify_owner,
+                    changed: &changed,
+                };
+                write_document_atomically(&file_path, &file_path, &updated, &spec)?;
             }
             return parse_document(&updated, Some(&existing.path));
         }
@@ -702,15 +719,42 @@ impl DocumentStore {
             document.updated_date = Some(normalize_stored_timestamp(updated));
         }
         let serialized = serialize_document(&document, &unknown);
-        let verify = || -> Result<(), MutationError> {
+        let expected_preimage = match original.as_deref() {
+            Some(source) => Some(sha256_hex(source.as_bytes())),
+            None => match loaded_from.as_deref() {
+                Some(path) if path.exists() || fs::symlink_metadata(path).is_ok() => {
+                    let bytes = fs::read(path).map_err(|error| io_error(path, error))?;
+                    Some(sha256_hex(&bytes))
+                }
+                _ => None,
+            },
+        };
+        let document_id = document.id.clone();
+        let verify_owner = || -> Result<(), MutationError> {
             if let Some(guard) = guard {
                 guard.ensure_owned().map_err(MutationError::Lock)?;
             }
             Ok(())
         };
+        let changed = || MutationError::TaskChanged {
+            id: document_id.clone(),
+        };
         match loaded_from {
             Some(old_path) if old_path.exists() || fs::symlink_metadata(&old_path).is_ok() => {
-                write_document_atomically(&old_path, &target, &serialized, &verify)?;
+                let Some(expected) = expected_preimage.as_deref() else {
+                    return Err(DocumentError::Io {
+                        path: old_path.display().to_string(),
+                        message:
+                            "the previous document bytes could not be read for revision fencing"
+                                .to_string(),
+                    });
+                };
+                let spec = AtomicWrite {
+                    expected_preimage: expected,
+                    verify_owner: &verify_owner,
+                    changed: &changed,
+                };
+                write_document_atomically(&old_path, &target, &serialized, &spec)?;
             }
             _ => {
                 if fs::symlink_metadata(&target).is_ok() {
@@ -720,8 +764,8 @@ impl DocumentStore {
                     ))
                     .into());
                 }
-                verify()?;
-                write_new_file(&target, &serialized)?;
+                verify_owner()?;
+                write_new_file_owned(&target, &serialized, &verify_owner)?;
             }
         }
         document.path = relative_path;

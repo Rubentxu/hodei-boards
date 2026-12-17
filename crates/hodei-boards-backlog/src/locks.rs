@@ -10,12 +10,15 @@
 //! left by a crashed process is an explicit parity limitation documented in
 //! `compat/evidence/hdb-5/lock-interop.json`.
 //!
-//! Ownership is tracked through the directory mtime, the same signal upstream
-//! uses, so no extra entries are written inside the lock directory (upstream
-//! reclaims with plain `rmdir`). A guard only releases the directory while its
-//! recorded mtime is still the current one and the heartbeat is healthy; a
-//! replaced or lost lock is never deleted or refreshed by the previous holder,
-//! and mutations fail closed before committing.
+//! Ownership is tracked through the directory mtime and inode, the same
+//! signal upstream uses, so no extra entries are written inside the lock
+//! directory (upstream reclaims with plain `rmdir`). A guard only releases the
+//! directory while its recorded inode and mtime are still the current ones and
+//! the heartbeat is healthy. Release captures the directory with an atomic
+//! rename to a private tombstone and removes it only when the captured inode
+//! and mtime are still the holder's own; a foreign lock captured or acquired
+//! during release is restored or left untouched, never deleted. Mutations fail
+//! closed before committing.
 
 use std::fmt;
 use std::fs;
@@ -26,6 +29,8 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use hodei_boards_fs::rename_noreplace;
 
 use crate::project::ProjectContext;
 
@@ -41,6 +46,9 @@ const LOCK_HEARTBEAT_INTERVAL_MS: u64 = 2_000;
 /// Message reported when the create lock is held past its timeout.
 pub const CREATE_LOCK_ERROR_MESSAGE: &str =
     "Another task create/promote/demote operation is already in progress. Please try again.";
+/// Message reported when the create lock is lost before a write commits.
+pub const CREATE_LOCK_LOST_MESSAGE: &str =
+    "The create lock was lost before the task file could be written; retry when appropriate.";
 
 /// Typed lock failures with the contract messages.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -112,9 +120,28 @@ impl Default for CreateLockOptions {
     }
 }
 
+type LockIdentity = Option<(u64, u64)>;
+
+fn metadata_identity(metadata: &fs::Metadata) -> LockIdentity {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        Some((metadata.dev(), metadata.ino()))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = metadata;
+        None
+    }
+}
+
 #[derive(Debug)]
 struct LockOwnership {
     last_mtime: Mutex<SystemTime>,
+    /// Directory identity captured at acquisition. The directory inode makes a
+    /// recreated lock distinguishable even if its mtime is set to the same
+    /// value, so a reclaimed lock is never mistaken for the original one.
+    identity: LockIdentity,
     /// Maximum age allowed for the recorded mtime while we still claim the
     /// lock: half of the upstream stale interval leaves a wide margin so no
     /// compliant holder can consider the lock stale during our check, write
@@ -125,10 +152,12 @@ struct LockOwnership {
 
 impl LockOwnership {
     fn new(lock_dir: &Path, stale_ms: u64) -> std::io::Result<Arc<Self>> {
-        let mtime = fs::metadata(lock_dir)?.modified()?;
+        let metadata = fs::metadata(lock_dir)?;
+        let mtime = metadata.modified()?;
         let stale = Duration::from_millis(stale_ms.max(2_000));
         Ok(Arc::new(Self {
             last_mtime: Mutex::new(mtime),
+            identity: metadata_identity(&metadata),
             freshness_window: stale / 2,
             compromised: AtomicBool::new(false),
         }))
@@ -140,6 +169,13 @@ impl LockOwnership {
             .map_or(true, |age| age < self.freshness_window)
     }
 
+    fn identity_matches(&self, metadata: &fs::Metadata) -> bool {
+        match (self.identity, metadata_identity(metadata)) {
+            (Some(expected), Some(current)) => expected == current,
+            _ => true,
+        }
+    }
+
     fn is_owned(&self, lock_dir: &Path) -> bool {
         let Ok(last) = self.last_mtime.lock() else {
             return false;
@@ -147,8 +183,31 @@ impl LockOwnership {
         if self.compromised.load(Ordering::SeqCst) {
             return false;
         }
-        match fs::metadata(lock_dir).and_then(|meta| meta.modified()) {
-            Ok(current) => current == *last && self.is_fresh(current),
+        match fs::metadata(lock_dir) {
+            Ok(metadata) => match metadata.modified() {
+                Ok(current) => {
+                    current == *last && self.identity_matches(&metadata) && self.is_fresh(current)
+                }
+                Err(_) => false,
+            },
+            Err(_) => false,
+        }
+    }
+
+    fn tombstone_is_owned(&self, tombstone: &Path) -> bool {
+        let Ok(last) = self.last_mtime.lock() else {
+            return false;
+        };
+        if self.compromised.load(Ordering::SeqCst) {
+            return false;
+        }
+        match fs::metadata(tombstone) {
+            Ok(metadata) => match metadata.modified() {
+                Ok(current) => {
+                    current == *last && self.identity_matches(&metadata) && self.is_fresh(current)
+                }
+                Err(_) => false,
+            },
             Err(_) => false,
         }
     }
@@ -161,8 +220,11 @@ impl LockOwnership {
         if self.compromised.load(Ordering::SeqCst) {
             return false;
         }
-        match fs::metadata(lock_dir).and_then(|meta| meta.modified()) {
-            Ok(current) if current == *last && self.is_fresh(current) => {}
+        match fs::metadata(lock_dir) {
+            Ok(metadata)
+                if metadata.modified().is_ok_and(|current| {
+                    current == *last && self.identity_matches(&metadata) && self.is_fresh(current)
+                }) => {}
             _ => {
                 self.compromised.store(true, Ordering::SeqCst);
                 return false;
@@ -182,6 +244,22 @@ impl LockOwnership {
             }
         }
     }
+}
+
+static RELEASE_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn release_tombstone_path(lock_dir: &Path) -> Option<PathBuf> {
+    let name = lock_dir.file_name()?.to_str()?;
+    let parent = lock_dir.parent()?;
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0);
+    let counter = RELEASE_COUNTER.fetch_add(1, Ordering::SeqCst);
+    Some(parent.join(format!(
+        ".{name}.release-{}-{nanos}-{counter}",
+        std::process::id()
+    )))
 }
 
 struct LockHeartbeat {
@@ -266,8 +344,34 @@ impl OwnedLock {
 
     fn release(&mut self) {
         drop(self.heartbeat.take());
-        if self.is_owned() {
-            let _ = fs::remove_dir(&self.lock_dir);
+        self.release_with_hooks(&|| {}, &|| {});
+    }
+
+    /// Releases the lock without ever removing a foreign lock directory.
+    ///
+    /// After the ownership check the directory is captured with an atomic
+    /// rename to a private tombstone path. The captured directory is removed
+    /// only when its inode and mtime are still the recorded ones; otherwise it
+    /// belongs to another holder and is restored with RENAME_NOREPLACE, so a
+    /// lock acquired during the capture is never overwritten or deleted. A
+    /// foreign tombstone that cannot be restored is left in place as evidence
+    /// instead of being deleted.
+    fn release_with_hooks(&mut self, after_check: &dyn Fn(), after_capture: &dyn Fn()) {
+        if !self.is_owned() {
+            return;
+        }
+        after_check();
+        let Some(tombstone) = release_tombstone_path(&self.lock_dir) else {
+            return;
+        };
+        if fs::rename(&self.lock_dir, &tombstone).is_err() {
+            return;
+        }
+        after_capture();
+        if self.ownership.tombstone_is_owned(&tombstone) {
+            let _ = fs::remove_dir(&tombstone);
+        } else {
+            let _ = rename_noreplace(&tombstone, &self.lock_dir);
         }
     }
 }
@@ -291,10 +395,7 @@ impl CreateLockGuard {
         if self.inner.is_owned() {
             Ok(())
         } else {
-            Err(LockError::Create(
-                "The create lock was lost before the task file could be written; retry when appropriate."
-                    .to_string(),
-            ))
+            Err(LockError::Create(CREATE_LOCK_LOST_MESSAGE.to_string()))
         }
     }
 }
@@ -794,6 +895,112 @@ mod tests {
         assert!(lock.ownership.compromised.load(Ordering::SeqCst));
         drop(lock);
         assert!(lock_dir.is_dir(), "stale lock must not be removed on drop");
+        cleanup(&lock_dir);
+    }
+
+    #[test]
+    fn replaced_lock_with_same_mtime_is_not_owned() {
+        let lock_dir = temp_lock_dir("same-mtime");
+        let lock = OwnedLock::create(&lock_dir, DEFAULT_LOCK_STALE_MS)
+            .expect("create lock")
+            .expect("acquired");
+        let recorded = fs::metadata(&lock_dir)
+            .expect("metadata")
+            .modified()
+            .expect("modified");
+        replace_lock_dir(&lock_dir, recorded);
+        assert!(
+            !lock.is_owned(),
+            "a recreated lock directory is foreign even with the same mtime"
+        );
+        drop(lock);
+        assert!(
+            lock_dir.is_dir(),
+            "foreign lock must not be removed on drop"
+        );
+        cleanup(&lock_dir);
+    }
+
+    #[test]
+    fn release_never_removes_foreign_lock_acquired_after_ownership_check() {
+        let lock_dir = temp_lock_dir("release-race");
+        let mut lock = OwnedLock::create(&lock_dir, DEFAULT_LOCK_STALE_MS)
+            .expect("create lock")
+            .expect("acquired");
+        let foreign = SystemTime::now() + Duration::from_secs(60);
+        let stored = std::cell::Cell::new(None);
+        lock.release_with_hooks(
+            &|| {
+                // Simulates the holder being suspended after the ownership
+                // check while the stale lock is reclaimed and reacquired.
+                stored.set(Some(replace_lock_dir(&lock_dir, foreign)));
+            },
+            &|| {},
+        );
+        assert!(lock_dir.is_dir(), "foreign lock must survive release");
+        let after = fs::metadata(&lock_dir)
+            .expect("metadata")
+            .modified()
+            .expect("modified");
+        assert_eq!(Some(after), stored.get(), "foreign mtime must be untouched");
+        let tombstones: Vec<_> = fs::read_dir(lock_dir.parent().expect("parent"))
+            .expect("read parent")
+            .filter_map(Result::ok)
+            .filter(|entry| entry.file_name().to_string_lossy().contains(".release-"))
+            .collect();
+        assert!(
+            tombstones.is_empty(),
+            "foreign lock must be restored, not parked"
+        );
+        drop(lock);
+        assert!(lock_dir.is_dir(), "foreign lock must remain after drop");
+        cleanup(&lock_dir);
+    }
+
+    #[test]
+    fn release_keeps_new_lock_acquired_during_capture() {
+        let lock_dir = temp_lock_dir("release-capture");
+        let mut lock = OwnedLock::create(&lock_dir, DEFAULT_LOCK_STALE_MS)
+            .expect("create lock")
+            .expect("acquired");
+        let foreign = SystemTime::now() + Duration::from_secs(120);
+        let stored = std::cell::Cell::new(None);
+        lock.release_with_hooks(&|| {}, &|| {
+            // Simulates another process acquiring the freed path right
+            // after the holder captures its own directory.
+            fs::create_dir(&lock_dir).expect("acquire foreign lock");
+            fs::File::open(&lock_dir)
+                .expect("open foreign lock")
+                .set_modified(foreign)
+                .expect("set foreign mtime");
+            stored.set(Some(
+                fs::metadata(&lock_dir)
+                    .expect("foreign metadata")
+                    .modified()
+                    .expect("foreign modified"),
+            ));
+        });
+        assert!(lock_dir.is_dir(), "new lock must survive the release");
+        let after = fs::metadata(&lock_dir)
+            .expect("metadata")
+            .modified()
+            .expect("modified");
+        assert_eq!(
+            Some(after),
+            stored.get(),
+            "new lock mtime must be untouched"
+        );
+        let tombstones: Vec<_> = fs::read_dir(lock_dir.parent().expect("parent"))
+            .expect("read parent")
+            .filter_map(Result::ok)
+            .filter(|entry| entry.file_name().to_string_lossy().contains(".release-"))
+            .collect();
+        assert!(
+            tombstones.is_empty(),
+            "the holder's own captured directory must be removed"
+        );
+        drop(lock);
+        assert!(lock_dir.is_dir(), "new lock must remain after drop");
         cleanup(&lock_dir);
     }
 }

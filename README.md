@@ -60,7 +60,8 @@ hodei-boards 0.1.0 (revision <sha-corto-12>[-dirty], profile release)
 
 | Crate | Contrato publicado | Uso en el bootstrap |
 | --- | --- | --- |
-| `hodei-boards-backlog` | interno (`serde`, `serde_json`) | Lectura/escritura del formato compatible Backlog.md: descubrimiento de proyecto, configuración YAML con roundtrip, parser de tareas Markdown y renderizado de texto/JSON |
+| `hodei-boards-backlog` | interno (`serde`, `serde_json`, `hodei-boards-fs`) | Lectura/escritura del formato compatible Backlog.md: descubrimiento de proyecto, configuración YAML con roundtrip, parser de tareas Markdown y renderizado de texto/JSON |
+| `hodei-boards-fs` | interno (sin dependencias externas) | Primitivas atómicas de fichero en Linux (`renameat2` con `RENAME_EXCHANGE` y `RENAME_NOREPLACE`) encapsuladas con API segura |
 | `hodei-boards-core` | `hodei-hrn = "=0.2.1"` | `WorkItemRef` y tipos puros de registro (`Project`, `BacklogSource`, `RepositoryBinding`, `BoardView`) sobre HRN canónico sin IO ni Cedar |
 | `hodei-boards-store` | `hodei-hrn = "=0.2.1"` | Puerto `RegistryStore` y adaptador en memoria con claves acotadas por cuenta |
 | `hodei-boards` | `hodei-authz = "=0.1.2"`, `hodei-authz-axum = "=0.2.1"` | `authz::authorize_state`/`scope_authorize_state`, middleware Axum fail-closed, casos de uso de registro y entradas HTTP/MCP/CLI remota/trabajos |
@@ -191,38 +192,55 @@ con representación de documento preservadora y mutación mínima:
   rutas numéricas y subtareas con puntos coincide con el oráculo; una
   identidad ambigua falla cerrada sin elegir un fichero por orden y sugiere
   `backlog doctor`. `task view` usa la misma resolución estricta.
-- **Locks interproceso.** El lock de creación usa la convención del oráculo
-  (`<git-common-dir>/backlog.md/locks/create` o `backlog/.locks/create`) y el
-  lock por tarea `backlog/.locks/task-<id>` se adquiere con `mkdir` atómico y
-  falla rápido en contención con el mensaje del contrato. La propiedad se
-  sigue por el mtime del directorio (la misma señal que upstream, sin escribir
-  entradas dentro para no romper su `rmdir`): un heartbeat cada 2s refresca
-  solo si el mtime sigue siendo el propio y tiene menos de la mitad del
-  intervalo stale (margen de frescura), un guard no borra ni refresca un lock
-  ajeno o vencido y la mutación falla cerrada antes de escribir si la
-  propiedad se perdió. La ventana entre comprobar y liberar es la misma que
-  admite el protocolo de directorios de upstream; el margen de frescura evita
-  que un holder conforme considere stale el lock durante la comprobación.
-  Inmediatamente antes de cada `rename` de la escritura se re-verifica la
-  propiedad del lock y que los bytes del fichero sigan siendo los releídos bajo
-  lock (si otro proceso escribió, la edición falla con `TaskChanged` y no
-  pisa el cambio). El rollback de un renombrado fallido solo se ejecuta si la
-  propiedad del lock y la identidad del fichero siguen siendo las propias y el
-  destino está libre. Los movimientos de la ruta de tarea (renombrado por
-  título, symlink y rollback) usan enlace duro atómico sin reemplazo
-  (`hard_link` y retirada del origen) en lugar de `rename`: un destino creado
-  entre la comprobación y el movimiento provoca error sin sobrescribirlo, y si
-  el sistema de ficheros no admite enlaces duros la operación falla cerrada; la
-  escritura final del temporal sobre el destino sigue siendo un `rename` de
-  reemplazo bajo lock. Sin protocolo cooperativo/fencing entre ambos escritores,
-  la ventana entre comprobar y escribir no es atómica: un proceso suspendido
-  tras comprobar puede ser superado por la recuperación stale del oráculo, y
-  esa limitación se conserva explícita en vez de declarar garantía total.
-  Varios procesos de creación obtienen IDs únicos; en las ediciones
-  concurrentes observadas, la contención, la revisión SHA-256 y la
-  re-verificación previa al rename hacen fallar la edición perdedora en vez de
-  perder una actualización confirmada, pero la ventana TOCTOU residual descrita
-  arriba impide declarar garantía absoluta con el protocolo actual.
+- **Locks interproceso y fencing de escritura.** El lock de creación usa la
+  convención del oráculo (`<git-common-dir>/backlog.md/locks/create` o
+  `backlog/.locks/create`) y el lock por tarea `backlog/.locks/task-<id>` se
+  adquiere con `mkdir` atómico y falla rápido en contención con el mensaje del
+  contrato. La propiedad se sigue por mtime e inodo del directorio (la misma
+  convención de directorio que upstream, sin escribir entradas dentro para no
+  romper su `rmdir`): un heartbeat cada 2s refresca solo si el inodo y el mtime
+  siguen siendo los propios y el mtime tiene menos de la mitad del intervalo
+  stale (margen de frescura). La liberación captura el directorio con un
+  `rename` atómico a un tombstone privado y solo lo elimina si el inodo y el
+  mtime capturados siguen siendo los del holder; si capturó un lock ajeno lo
+  restaura con `renameat2(RENAME_NOREPLACE)` y si el destino ya está ocupado
+  lo deja en el tombstone, nunca lo borra. Un lock ajeno o vencido no se
+  refresca ni se elimina.
+  La escritura de un fichero existente usa intercambio atómico
+  `renameat2(RENAME_EXCHANGE)` sobre el temporal y el destino: antes del
+  intercambio comprueba propiedad del lock y que el SHA-256 de los bytes sea
+  la preimagen esperada; tras el intercambio el contenido desplazado queda en
+  el temporal y solo se confirma si su SHA-256 sigue siendo la preimagen y el
+  lock sigue siendo propio. Si cualquiera falla, intercambia de vuelta de forma
+  atómica (restaurando la actualización ajena), elimina su temporal y devuelve
+  `TaskChanged` o el error de contención; si el rollback no pudiera completarse
+  conserva el contenido desplazado en un fichero
+  `.<nombre>.<pid>.<stamp>.conflict` y falla cerrado indicando la ruta. Esto
+  cierra la ventana TOCTOU entre comprobar y escribir: un escritor suspendido
+  tras la comprobación cuyo lock fue reclamado no puede pisar una actualización
+  confirmada sin detectarlo y restaurarla. Los movimientos de ruta (renombrado
+  por título, symlink y rollback) usan enlace duro atómico sin reemplazo
+  (`hard_link` y retirada del origen) y la escritura final también pasa por el
+  intercambio validado. Los documentos comparten la misma primitiva y validan
+  la preimagen de su contenido. En creación, `create_new` garantiza
+  exclusividad y tras escribir se verifica que el lock de creación siga siendo
+  propio: si se perdió, se elimina solo el fichero recién creado cuando su
+  inodo y bytes siguen siendo los propios y se devuelve el error de lock
+  perdido; una colisión de ruta se traduce al mismo error de contención, de modo
+  que no queda un ID duplicado ni se sobrescribe nada. Varios procesos de
+  creación obtienen IDs únicos y las ediciones concurrentes nunca pierden la
+  actualización del ganador.
+  Límites residuales honestos: Rust no reclama locks obsoletos de un proceso
+  caído (el oráculo sí); la contención cruzada del lock de creación con timeout
+  de 30s no se ejecuta como caso cruzado; el oráculo no coopera con tokens de
+  fencing, por lo que si reclama el lock entre el preflight y el intercambio, el
+  contenido propio puede quedar visible durante el breve ciclo de dos syscalls
+  hasta la restauración atómica, sin pérdida de la actualización confirmada; y
+  en una edición que además cambia el título, una pérdida de lock concurrente
+  restaura el contenido confirmado en la ruta nueva pero puede dejar la ruta
+  renombrada, devolviendo error. El protocolo requiere Linux con
+  `renameat2`; un sistema de ficheros que no lo soporte falla cerrado antes de
+  modificar el destino.
 - **Tareas enlazadas por symlink.** Si el fichero de tarea es un symlink, la
   lectura lo sigue y la escritura atómica se hace sobre el destino real
   conservando el enlace (también al renombrar por cambio de título: se mueve
@@ -235,22 +253,21 @@ con representación de documento preservadora y mutación mínima:
   rechaza la edición obsoleta aunque el cambio externo esté en metadata
   desconocida. El CLI original no expone esta opción; el núcleo upstream sí
   conserva la comprobación de revisión interna.
-- **Interoperabilidad de locks (caracterizada).** Un caso cruzado real
-  demuestra exclusión mutua en ambas direcciones: un lock de
-  `proper-lockfile` del oráculo bloquea a Rust y un lock Rust bloquea al
-  oráculo, con el mensaje de contención esperado; un lock Rust retenido 11s
+- **Interoperabilidad de locks (caracterizada).** Cuatro casos cruzados
+  reales demuestran exclusión mutua y recuperación stale: un lock de
+  `proper-lockfile` del oráculo bloquea a Rust, un lock Rust bloquea al
+  oráculo con el mensaje de contención esperado, un lock Rust retenido 11s
   (más que `stale=10s`) sigue bloqueando al oráculo gracias al heartbeat de
-  mtime. Evidencia: `compat/evidence/hdb-5/lock-interop.json`. Limitaciones
-  explícitas: no se declara coexistencia simultánea de dos escritores; Rust
-  refresca su mtime, exige margen de frescura (mitad del intervalo stale) y
-  detecta si el lock fue sustituido (no borra ni refresca locks ajenos o
-  vencidos y falla cerrado antes de escribir), pero no reclama locks obsoletos
-  dejados por un proceso caído (el oráculo sí aplica recuperación stale sobre
-  el directorio vacío), por lo que puede requerir limpieza manual o del
-  oráculo; la comprobación y la liberación no son atómicas entre sí, igual que
-  en proper-lockfile, y el margen de frescura acota esa ventana; la contención
-  cruzada del lock de creación (timeout de 30s) no se ejecuta como caso
-  cruzado. Queda pendiente de resolución para la paridad completa.
+  mtime, y un lock Rust envejecido es reclamado por el oráculo sin que el
+  holder obsoleto borre el lock del nuevo propietario y con rechazo
+  `TaskChanged` de la revisión obsoleta. Evidencia:
+  `compat/evidence/hdb-5/lock-interop.json`. Limitaciones explícitas: no se
+  declara coexistencia simultánea de dos escritores; Rust no reclama locks
+  obsoletos dejados por un proceso caído (el oráculo sí aplica recuperación
+  stale sobre el directorio vacío), por lo que puede requerir limpieza manual o
+  del oráculo; la contención cruzada del lock de creación (timeout de 30s) no
+  se ejecuta como caso cruzado. La ventana exacta entre preflight e intercambio
+  se demuestra con tests unitarios deterministas en `locks.rs` y `mutate.rs`.
 - **CRLF y divergencia de integridad observada.** El candidato conserva
   CRLF y bytes ajenos exactos; el oráculo mezcla finales de línea de campos
   propios con el contenido y elimina una línea en blanco. Ambos programas leen
@@ -531,6 +548,7 @@ salidas derivadas de `analyze`/`obligations` están en `compat/parity/`.
 | --- | --- |
 | `hodei-boards-core` | Modelo de trabajo, identidad y reglas puras, sin SQL, HTTP ni Cedar |
 | `hodei-boards-backlog` | Formato compatible y adaptación de Git/Markdown |
+| `hodei-boards-fs` | Primitivas atómicas de fichero Linux (`renameat2`) aisladas del resto del workspace |
 | `hodei-boards-store` | Puerto `RegistryStore` con adaptador en memoria; proyecciones y estado operacional durable |
 | `hodei-boards` | Composición, casos de uso, CLI/MCP/HTTP y conectores |
 

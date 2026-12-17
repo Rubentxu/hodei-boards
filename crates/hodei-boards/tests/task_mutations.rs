@@ -1377,3 +1377,96 @@ fn flow_sequence_alias_anchor_supplying_owned_key_is_rejected() {
     assert!(!project.join("backlog/.locks").exists());
     let _ = fs::remove_dir_all(project);
 }
+
+#[test]
+fn concurrent_edits_with_the_same_expected_revision_never_lose_the_winner_update() {
+    let project = unique_project("revision-race");
+    let path = write_task(&project, "task-1 - Original.md", TASK_BASE);
+    let revision = sha256_hex(&fs::read(&path).expect("read initial"));
+    let mut children = Vec::new();
+    for index in 0..8 {
+        let label = format!("revision-{index}");
+        let child = command(
+            &project,
+            &[
+                "task",
+                "edit",
+                "1",
+                "--expected-revision",
+                &revision,
+                "--add-label",
+                &label,
+            ],
+        )
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn expected revision edit");
+        children.push((label, child));
+    }
+    let mut succeeded = Vec::new();
+    for (label, child) in children {
+        let output = child
+            .wait_with_output()
+            .expect("wait expected revision edit");
+        if output.status.success() {
+            succeeded.push(label);
+        } else {
+            assert_eq!(output.status.code(), Some(1), "unexpected exit");
+            let error = stderr(&output);
+            assert!(
+                error.contains(
+                    "Edit failed: TASK-1 is being modified by another process; retry if appropriate."
+                ) || error.contains(
+                    "Task TASK-1 has changed. Refresh and discard your edits before saving."
+                ),
+                "unexpected stale revision error: {error}"
+            );
+            assert!(
+                error.contains("No changes were applied."),
+                "stale revision error must be fail-closed: {error}"
+            );
+        }
+    }
+    assert_eq!(
+        succeeded.len(),
+        1,
+        "exactly one writer with the same expected revision may commit"
+    );
+    let final_text = fs::read_to_string(&path).expect("read final");
+    let parsed = parse_task(&final_text, Some(&path)).expect("parse final");
+    assert_eq!(parsed.labels, succeeded);
+    let _ = fs::remove_dir_all(project);
+}
+
+#[test]
+fn dropping_a_lock_whose_directory_was_replaced_with_the_same_mtime_keeps_the_foreign_lock() {
+    let project = unique_project("lock-identity");
+    let path = write_task(&project, "task-1 - Original.md", TASK_BASE);
+    let context = ProjectContext::open(&project).expect("open project");
+    let guard = acquire_task_lock(&context, "TASK-1", &path).expect("acquire task lock");
+    let lock_dir = project.join("backlog/.locks/task-task-1");
+    let recorded = fs::metadata(&lock_dir)
+        .expect("lock metadata")
+        .modified()
+        .expect("lock mtime");
+    // Simulates stale reclaim and reacquisition that reproduces the recorded
+    // mtime but uses a new directory inode.
+    fs::remove_dir(&lock_dir).expect("reclaim stale lock");
+    fs::create_dir(&lock_dir).expect("acquire foreign lock");
+    fs::File::open(&lock_dir)
+        .expect("open foreign lock")
+        .set_modified(recorded)
+        .expect("set foreign mtime");
+    drop(guard);
+    assert!(
+        lock_dir.is_dir(),
+        "a foreign lock with the same mtime must not be removed by the previous holder"
+    );
+    let after = fs::metadata(&lock_dir)
+        .expect("foreign metadata")
+        .modified()
+        .expect("foreign mtime");
+    assert_eq!(after, recorded, "foreign lock mtime must be untouched");
+    let _ = fs::remove_dir_all(project);
+}
