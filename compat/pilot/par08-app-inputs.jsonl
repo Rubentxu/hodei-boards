@@ -1,0 +1,2 @@
+{"name":"par08-cross-branch-view","args":["task","view","2","--json"]}
+{"name":"par08-watch-document","args":["task","list","--json"]}

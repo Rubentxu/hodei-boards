@@ -1432,8 +1432,8 @@
       "behavior": "--json --watch emite JSON completo pretty concatenado solo cuando cambia, con backpressure y salida al cerrar padre/pipe",
       "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
       "observation_status": "SOURCE_INSPECTED",
-      "execution_status": "NOT_RUN",
-      "rust_status": "NOT_IMPLEMENTED",
+      "execution_status": "PASS",
+      "rust_status": "PASS",
       "owners": [
         "PAR-08"
       ],
@@ -1464,8 +1464,8 @@
       "behavior": "SIGINT/SIGTERM watch producen 130/143; EPIPE termina sin fallo espurio; modo no TTY evita UI interactiva",
       "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
       "observation_status": "SOURCE_INSPECTED",
-      "execution_status": "NOT_RUN",
-      "rust_status": "NOT_IMPLEMENTED",
+      "execution_status": "PASS",
+      "rust_status": "PARTIAL_CLI",
       "owners": [
         "PAR-08",
         "PAR-15"
@@ -1538,8 +1538,8 @@
       "behavior": "Lectura de ramas distingue local/remote/archived/local-branch, configura ventana y permite offline",
       "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
       "observation_status": "SOURCE_INSPECTED",
-      "execution_status": "NOT_RUN",
-      "rust_status": "NOT_IMPLEMENTED",
+      "execution_status": "PASS",
+      "rust_status": "PARTIAL_CLI",
       "owners": [
         "PAR-08"
       ],

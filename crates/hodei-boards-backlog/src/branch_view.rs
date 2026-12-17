@@ -107,6 +107,12 @@ pub struct BranchReadOptions {
     pub include_remote: bool,
     /// Filesystem-only projects never read Git.
     pub filesystem_only: bool,
+    /// Whether the branches are consulted at all.
+    ///
+    /// Upstream stops reading the other branches when this option is off, so
+    /// the port reads only the working copy instead of paying for a branch
+    /// scan whose result the project asked not to use.
+    pub check_active_branches: bool,
 }
 
 impl Default for BranchReadOptions {
@@ -115,6 +121,7 @@ impl Default for BranchReadOptions {
             active_branch_days: 30,
             include_remote: true,
             filesystem_only: false,
+            check_active_branches: true,
         }
     }
 }
@@ -175,7 +182,7 @@ fn git_output(root: &Path, args: &[String]) -> Option<String> {
 /// not depend on the order Git reports the refs.
 #[must_use]
 pub fn list_branch_sources(root: &Path, options: &BranchReadOptions) -> Vec<BranchSource> {
-    if options.filesystem_only {
+    if options.filesystem_only || !options.check_active_branches {
         return Vec::new();
     }
     let format = "--format=%(refname:short)|%(objectname)|%(committerdate:unix)";
@@ -358,8 +365,11 @@ pub fn reconcile(previous: &BranchIndex, current: &BranchIndex) -> BranchReconci
 /// Fingerprint of the branch tips and the settings that produced them.
 fn revision_fingerprint(sources: &[BranchSource], options: &BranchReadOptions) -> String {
     let mut revision = format!(
-        "days={};remote={};filesystem={};",
-        options.active_branch_days, options.include_remote, options.filesystem_only
+        "days={};remote={};filesystem={};check={};",
+        options.active_branch_days,
+        options.include_remote,
+        options.filesystem_only,
+        options.check_active_branches
     );
     for source in sources {
         revision.push_str(&format!("{}@{};", source.name, source.commit));

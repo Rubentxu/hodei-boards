@@ -150,6 +150,7 @@ fn branch_view_reads_local_branches_and_keeps_the_working_copy_first() {
         active_branch_days: 30,
         include_remote: false,
         filesystem_only: false,
+        check_active_branches: true,
     };
     let sources = list_branch_sources(&repository, &options);
     assert!(
@@ -217,6 +218,7 @@ fn branch_view_excludes_branches_outside_the_window_and_disables_remotes() {
         active_branch_days: 30,
         include_remote: false,
         filesystem_only: false,
+        check_active_branches: true,
     };
     let sources = list_branch_sources(&repository, &options);
     assert!(
@@ -260,6 +262,7 @@ fn branch_index_rebuilds_and_reconciles_an_external_change() {
         active_branch_days: 30,
         include_remote: false,
         filesystem_only: false,
+        check_active_branches: true,
     };
 
     let first: BranchIndex = build_branch_index(&repository, &backlog_dir, &options);
@@ -292,6 +295,98 @@ fn branch_index_rebuilds_and_reconciles_an_external_change() {
         reconciliation.added.contains(&"TASK-2".to_string()),
         "the task of the new branch is reported as added: {reconciliation:?}"
     );
+}
+
+#[test]
+fn branch_view_skips_the_branches_when_the_active_branch_check_is_off() {
+    let scratch = Scratch::new("check-off");
+    let root = scratch.path();
+    prepare_repository(root);
+    git(root, &["checkout", "-q", "-b", "feature"]);
+    write_task(root, "2", "Feature", "Done");
+    git(root, &["add", "-A"]);
+    git(
+        root,
+        &["commit", "-q", "--no-verify", "-m", "chore: feature"],
+    );
+    git(root, &["checkout", "-q", "main"]);
+
+    let repository = repository_root(root).expect("repository root");
+    let backlog_dir = relative_backlog_dir(&repository, &root.join("backlog"));
+    let options = BranchReadOptions {
+        active_branch_days: 30,
+        include_remote: false,
+        filesystem_only: false,
+        check_active_branches: true,
+    };
+    let index = build_branch_index(&repository, &backlog_dir, &options);
+    assert!(
+        index.tasks.contains_key("TASK-2"),
+        "the branch contributes its task: {index:?}"
+    );
+
+    let unchecked = BranchReadOptions {
+        check_active_branches: false,
+        ..options
+    };
+    let unchecked_index = build_branch_index(&repository, &backlog_dir, &unchecked);
+    assert!(
+        unchecked_index.sources.is_empty(),
+        "no branch is read when the check is off: {unchecked_index:?}"
+    );
+    assert!(
+        !unchecked_index.tasks.contains_key("TASK-2"),
+        "the task of the branch is not read when the check is off"
+    );
+    assert_ne!(
+        index.revision, unchecked_index.revision,
+        "the revision records the option"
+    );
+}
+
+#[test]
+fn branch_list_reads_only_the_working_copy_when_the_active_branch_check_is_off() {
+    let scratch = Scratch::new("check-off-cli");
+    let root = scratch.path();
+    prepare_repository(root);
+    git(root, &["checkout", "-q", "-b", "feature"]);
+    write_task(root, "2", "Feature", "Done");
+    git(root, &["add", "-A"]);
+    git(
+        root,
+        &["commit", "-q", "--no-verify", "-m", "chore: feature"],
+    );
+    git(root, &["checkout", "-q", "main"]);
+    let config = root.join("backlog/config.yml");
+    let content = std::fs::read_to_string(&config).expect("configuration");
+    std::fs::write(
+        &config,
+        content.replace(
+            "check_active_branches: true",
+            "check_active_branches: false",
+        ),
+    )
+    .expect("configuration");
+
+    let output = Command::new(BINARY)
+        .args(["branch", "list", "--json"])
+        .current_dir(root)
+        .output()
+        .expect("branch list");
+    assert!(
+        output.status.success(),
+        "branch list failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let document: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("branch view document");
+    let sources = document["sources"].as_array().expect("sources");
+    assert_eq!(
+        sources.len(),
+        1,
+        "only the working copy is read when the check is off: {sources:?}"
+    );
+    assert_eq!(sources[0]["kind"], "working-copy");
 }
 
 #[test]
