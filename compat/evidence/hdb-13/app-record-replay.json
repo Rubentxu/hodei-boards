@@ -1,8 +1,8 @@
 {
   "schema": "hodei-boards/hdb13-app@1",
-  "generated_at": "2026-12-17T12:57:48Z",
+  "generated_at": "2026-12-17T13:54:54Z",
   "workspace": {
-    "head": "0db9187df10a417ddac0409c89280871ee5c4245",
+    "head": "8fcaf35c95d7b9380da770d8eeee3ff772d2fb6f",
     "dirty": false
   },
   "tool": {
@@ -14,9 +14,9 @@
     "checkout": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/rust-anything"
   },
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-13-ra2fix/release/hodei-boards",
-    "sha256": "d41ea5db46a4cd06ea6ac6be1fdfa1117d6abf889c488598b9c08dff8ef4de8b",
-    "version": "hodei-boards 0.1.0 (revision 0db9187df10a, profile release)"
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards",
+    "sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca",
+    "version": "hodei-boards 0.1.0 (revision 8fcaf35c95d7, profile release)"
   },
   "lab": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb13",
   "corpus": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb13/rust/app-cases",
@@ -147,7 +147,7 @@
           "par08-cross-branch-view",
           "--json",
           "--build",
-          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-13-ra2fix/release/hodei-boards"
+          "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards"
         ],
         "exit_code": 0,
         "passed": 1,
@@ -167,7 +167,7 @@
           "par08-watch-document",
           "--json",
           "--build",
-          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-13-ra2fix/release/hodei-boards"
+          "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards"
         ],
         "exit_code": 0,
         "passed": 1,
