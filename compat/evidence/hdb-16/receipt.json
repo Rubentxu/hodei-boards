@@ -3,14 +3,14 @@
   "task": "HDB-16",
   "surface": "PAR-13",
   "workspace": {
-    "head": "c26cbde3284d04b7d46f9e3162760e7bb5eff775",
+    "head": "631110ba55038d91e9c621ee99338cf1fb8dfe81",
     "dirty": false
   },
   "fixture": "compat/fixtures/hdb16-populated",
   "candidate": {
     "binary": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-16fix/release/hodei-boards",
-    "version": "hodei-boards 0.1.0 (revision c26cbde3284d, profile release)",
-    "sha256": "16f8f482b4da8d26c4bcc6a425d0d569f1b83d3ee38c8c7690e9dbfc8beedcc7"
+    "version": "hodei-boards 0.1.0 (revision 631110ba5503, profile release)",
+    "sha256": "745834d2190d899857c6a1804a28f074ec19d1b8a1ceaa50db8ffc14820885e6"
   },
   "oracle": {
     "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
@@ -1276,10 +1276,10 @@
       "channel": "audited",
       "status": "PASS",
       "get_status": 200,
-      "get_elapsed_ms": 1.7,
+      "get_elapsed_ms": 2.0,
       "create_was_pending_before_release": true,
       "create_status_after_release": 201,
-      "create_body_excerpt": "{\"revision\":\"a31ae9aab6f1f9a20d26edb1e89ec7d9bd027eca360d5a1c6ad335a0bcdae2de\",\"id\":\"TASK-13\",\"title\":\"Blocked by create lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T13:37:28Z\",",
+      "create_body_excerpt": "{\"revision\":\"d675f530f62d1ca9dbcc0f9ed3a6d016a34241e2a07b43bda57df068de877cdd\",\"id\":\"TASK-13\",\"title\":\"Blocked by create lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T13:41:51Z\",",
       "get_body_excerpt": "[{\"revision\":\"316a96b5672272c8a79a3d0de0df8cadc4510fa3be5e683e8fa58b446e0369da\",\"id\":\"TASK-1\",\"title\":\"Alpha\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"reporter\":\"pm\",\"createdDate\":\"2026-01-01T00:00:00Z\",\""
     },
     {
@@ -1287,8 +1287,8 @@
       "channel": "audited",
       "status": "PASS",
       "status_code": 201,
-      "elapsed_ms": 2.0,
-      "body_excerpt": "{\"revision\":\"995194552f33ce23d8b6ad5409d3ab8fe4780185436af9af7d0ea82ed45a2190\",\"id\":\"TASK-14\",\"title\":\"Reclaims the stale lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T13:37:28Z\""
+      "elapsed_ms": 2.1,
+      "body_excerpt": "{\"revision\":\"046498beeea6c33957881740bea6c435e8270c7273190df58f555b627db59e01\",\"id\":\"TASK-14\",\"title\":\"Reclaims the stale lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T13:41:51Z\""
     },
     {
       "id": "audited:conflict-on-stale-revision",
@@ -1311,7 +1311,7 @@
         "failed": 0,
         "cases": [
           {
-            "name": "refuses_the_maintenance_routes_with_an_honest_error",
+            "name": "a_stale_create_lock_is_reclaimed_after_the_stale_interval",
             "status": "PASS"
           },
           {
@@ -1319,19 +1319,19 @@
             "status": "PASS"
           },
           {
-            "name": "the_project_file_stays_inside_the_project",
-            "status": "PASS"
-          },
-          {
             "name": "the_project_file_boundary_rejects_escapes_and_reports_missing",
             "status": "PASS"
           },
           {
-            "name": "a_stale_revision_answers_with_a_conflict",
+            "name": "the_project_file_stays_inside_the_project",
             "status": "PASS"
           },
           {
-            "name": "a_stale_create_lock_is_reclaimed_after_the_stale_interval",
+            "name": "refuses_the_maintenance_routes_with_an_honest_error",
+            "status": "PASS"
+          },
+          {
+            "name": "a_stale_revision_answers_with_a_conflict",
             "status": "PASS"
           },
           {
