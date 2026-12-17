@@ -1,6 +1,6 @@
 {
   "schema": "hodei-boards/hdb12-app@1",
-  "generated_at": "2026-12-17T17:27:58Z",
+  "generated_at": "2026-12-17T17:34:56Z",
   "instrument_scope": {
     "proves": [
       "El replay contra el original grabado reproduce la salida de la CLI finita de cada caso PAR-07 en su repositorio Git efimero.",
@@ -13,7 +13,7 @@
     ]
   },
   "workspace": {
-    "head": "f88c5cb4791456395e1851de169c7f738a800c61",
+    "head": "b76e19ac94d2a22eadb2162b9e161d1b333dc4a7",
     "dirty": false
   },
   "tool": {
@@ -26,8 +26,8 @@
   },
   "candidate": {
     "path": "/var/mnt/DiscoChino2-fast/cargo-targets-main/release/hodei-boards",
-    "sha256": "d4b7953bca634f01021a867c29a656d99d6fe61e74e47b7bdfe4cea4e6eba69c",
-    "version": "hodei-boards 0.1.0 (revision f88c5cb47914, profile release)"
+    "sha256": "f12c98d95ddf42565ef2821ce60923ad989992f1bbba9e2884cbd781b0b27492",
+    "version": "hodei-boards 0.1.0 (revision b76e19ac94d2, profile release)"
   },
   "lab": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb12",
   "corpus": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb12/rust/app-cases",
