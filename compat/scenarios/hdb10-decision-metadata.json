@@ -1,0 +1,226 @@
+{
+  "schema": "hodei-boards/compat-scenario@1",
+  "id": "hdb10-decision-metadata",
+  "reference": {
+    "commit": "236629be15381f6c3694026854d6e53441b2280c",
+    "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+    "package_version": "1.57.4"
+  },
+  "fixture": "compat/fixtures/hdb10-decision-metadata",
+  "git": {
+    "init": false,
+    "commit_fixture": false
+  },
+  "timeout_seconds": 30,
+  "environment": {
+    "NO_COLOR": "1",
+    "TZ": "UTC",
+    "LC_ALL": "C.UTF-8",
+    "remove": [
+      "BACKLOG_CWD"
+    ]
+  },
+  "fixture_prepare": [
+    {
+      "action": "mkdir",
+      "path": "backlog/decisions"
+    },
+    {
+      "action": "mkdir",
+      "path": "backlog/archive/decisions"
+    },
+    {
+      "action": "mkdir",
+      "path": "backlog/tasks"
+    },
+    {
+      "action": "mkdir",
+      "path": "backlog/archive/tasks"
+    },
+    {
+      "action": "mkdir",
+      "path": "backlog/drafts"
+    },
+    {
+      "action": "mkdir",
+      "path": "backlog/archive/drafts"
+    },
+    {
+      "action": "mkdir",
+      "path": "backlog/docs"
+    },
+    {
+      "action": "mkdir",
+      "path": "backlog/milestones"
+    }
+  ],
+  "channels": [
+    "exit_code",
+    "stdout",
+    "stderr",
+    "files",
+    "raw_files",
+    "symlinks",
+    "modes",
+    "locks",
+    "residue",
+    "directories",
+    "git_status"
+  ],
+  "normalizations": [
+    {
+      "name": "workdir",
+      "kind": "literal-prefix",
+      "replacement": "<WORKDIR>",
+      "contract": "Sustituye solo la ruta absoluta raiz de la copia de trabajo por <WORKDIR>; no toca nombres de fichero ni contenido relativo."
+    },
+    {
+      "name": "timestamps",
+      "kind": "regex",
+      "pattern": "\\b\\d{4}-\\d{2}-\\d{2}(?:[T ]\\d{2}:\\d{2}(?::\\d{2}(?:[.,]\\d+)?)?(?:Z|[+-]\\d{2}:?\\d{2})?)?\\b",
+      "replacement": "<TIMESTAMP>",
+      "contract": "Sustituye solo valores fecha/hora (frontmatter created_date/updated_date, date y lineas Date/Updated) conservando el nombre del campo, el orden de lineas y el resto del texto."
+    }
+  ],
+  "steps": [
+    {
+      "name": "view-workspace-plain",
+      "args": [
+        "decision",
+        "view",
+        "1",
+        "--plain"
+      ]
+    },
+    {
+      "name": "view-workspace-json",
+      "args": [
+        "decision",
+        "view",
+        "1",
+        "--json"
+      ]
+    },
+    {
+      "name": "edit-workspace-context",
+      "args": [
+        "decision",
+        "edit",
+        "1",
+        "--context",
+        "Edited context"
+      ]
+    },
+    {
+      "name": "view-workspace-after-edit",
+      "args": [
+        "decision",
+        "view",
+        "1",
+        "--plain"
+      ]
+    },
+    {
+      "name": "supersede-workspace",
+      "args": [
+        "decision",
+        "edit",
+        "1",
+        "-s",
+        "superseded",
+        "--superseded-by",
+        "decision-2"
+      ]
+    },
+    {
+      "name": "view-workspace-superseded",
+      "args": [
+        "decision",
+        "view",
+        "1",
+        "--json"
+      ]
+    },
+    {
+      "name": "archive-workspace",
+      "args": [
+        "decision",
+        "archive",
+        "1"
+      ]
+    },
+    {
+      "name": "view-workspace-archived-plain",
+      "args": [
+        "decision",
+        "view",
+        "1",
+        "--plain"
+      ]
+    },
+    {
+      "name": "view-workspace-archived-json",
+      "args": [
+        "decision",
+        "view",
+        "1",
+        "--json"
+      ]
+    },
+    {
+      "name": "edit-archived",
+      "args": [
+        "decision",
+        "edit",
+        "1",
+        "--context",
+        "Nope"
+      ]
+    },
+    {
+      "name": "restore-workspace",
+      "args": [
+        "decision",
+        "restore",
+        "1"
+      ]
+    },
+    {
+      "name": "list-decisions",
+      "args": [
+        "decision",
+        "list",
+        "--plain"
+      ]
+    },
+    {
+      "name": "migrate-legacy-status",
+      "args": [
+        "decision",
+        "edit",
+        "3",
+        "-s",
+        "superseded"
+      ]
+    },
+    {
+      "name": "migrate-legacy-repeat",
+      "args": [
+        "decision",
+        "edit",
+        "3",
+        "-s",
+        "superseded"
+      ]
+    },
+    {
+      "name": "view-legacy-plain",
+      "args": [
+        "decision",
+        "view",
+        "3",
+        "--plain"
+      ]
+    }
+  ]
+}

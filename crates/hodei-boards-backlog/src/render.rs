@@ -162,6 +162,8 @@ struct QuestionJson {
     created_at: Option<String>,
     author: Option<String>,
     answer: Option<TaskEntryJson>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    decision_id: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -292,7 +294,7 @@ fn summary_of(task: &Task, all_tasks: &[Task], config: &BacklogConfig) -> TaskSu
         updated_at: normalize_public_date(task.updated_date.as_deref()),
         due_date: normalize_public_date(task.due_date.as_deref()),
         is_ready: readiness.is_ready,
-        needs_feedback: false,
+        needs_feedback: crate::questions::needs_feedback(task),
     }
 }
 
@@ -899,7 +901,22 @@ fn details_of(
                 })
                 .collect()
         },
-        questions: Vec::new(),
+        questions: task
+            .questions
+            .iter()
+            .map(|question| QuestionJson {
+                index: question.index,
+                body: question.body.clone(),
+                created_at: normalize_public_date(Some(question.created_date.as_str())),
+                author: question.author.clone(),
+                answer: question.answer.as_ref().map(|answer| TaskEntryJson {
+                    body: answer.body.clone(),
+                    created_at: normalize_public_date(Some(answer.created_date.as_str())),
+                    author: answer.author.clone(),
+                }),
+                decision_id: task.question_decision_links.get(&question.index).cloned(),
+            })
+            .collect(),
         final_summary: task.final_summary.clone(),
     }
 }
@@ -1097,6 +1114,17 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let day = doy - (153 * mp + 2) / 5 + 1;
     let month = mp + if mp < 10 { 3 } else { -9 };
     (year + if month <= 2 { 1 } else { 0 }, month, day)
+}
+
+fn format_entry_header(label: &str, created_date: Option<&str>, author: Option<&str>) -> String {
+    let mut parts = vec![label.to_string()];
+    if let Some(author) = author.filter(|value| !value.is_empty()) {
+        parts.push(author.to_string());
+    }
+    if let Some(date) = created_date.filter(|value| !value.is_empty()) {
+        parts.push(format_display_date(Some(date), true));
+    }
+    parts.join(" - ")
 }
 
 fn format_display_date(date: Option<&str>, append_utc: bool) -> String {
@@ -1473,6 +1501,35 @@ pub fn render_task_view_plain(
             task.modified_files.join(", ")
         ));
         lines.push(String::new());
+    }
+    if !task.questions.is_empty() {
+        lines.push("Questions and answers:".to_string());
+        lines.push("-".repeat(50));
+        for question in &task.questions {
+            lines.push(format_entry_header(
+                &format!("Q{}", question.index),
+                Some(question.created_date.as_str()),
+                question.author.as_deref(),
+            ));
+            lines.push(question.body.clone());
+            if let Some(answer) = &question.answer {
+                lines.push(format_entry_header(
+                    "Answer",
+                    Some(answer.created_date.as_str()),
+                    answer.author.as_deref(),
+                ));
+                lines.push(answer.body.clone());
+                if question.decision_id.is_some() {
+                    match task.question_decision_links.get(&question.index) {
+                        Some(link) => lines.push(format!("Project decision: {link}")),
+                        None => lines.push("Project decision unavailable".to_string()),
+                    }
+                }
+            } else {
+                lines.push("Unanswered".to_string());
+            }
+            lines.push(String::new());
+        }
     }
     let comments: Vec<&crate::structured::TaskComment> = task
         .comments

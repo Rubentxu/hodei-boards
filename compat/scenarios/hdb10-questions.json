@@ -1,0 +1,320 @@
+{
+  "schema": "hodei-boards/compat-scenario@1",
+  "id": "hdb10-questions",
+  "reference": {
+    "commit": "236629be15381f6c3694026854d6e53441b2280c",
+    "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+    "package_version": "1.57.4"
+  },
+  "fixture": "compat/fixtures/hdb10-questions",
+  "git": {
+    "init": false,
+    "commit_fixture": false
+  },
+  "timeout_seconds": 30,
+  "environment": {
+    "NO_COLOR": "1",
+    "TZ": "UTC",
+    "LC_ALL": "C.UTF-8",
+    "remove": [
+      "BACKLOG_CWD"
+    ]
+  },
+  "fixture_prepare": [
+    {
+      "action": "mkdir",
+      "path": "backlog/decisions"
+    },
+    {
+      "action": "mkdir",
+      "path": "backlog/archive/decisions"
+    },
+    {
+      "action": "mkdir",
+      "path": "backlog/tasks"
+    },
+    {
+      "action": "mkdir",
+      "path": "backlog/archive/tasks"
+    },
+    {
+      "action": "mkdir",
+      "path": "backlog/drafts"
+    },
+    {
+      "action": "mkdir",
+      "path": "backlog/archive/drafts"
+    },
+    {
+      "action": "mkdir",
+      "path": "backlog/docs"
+    },
+    {
+      "action": "mkdir",
+      "path": "backlog/milestones"
+    }
+  ],
+  "channels": [
+    "exit_code",
+    "stdout",
+    "stderr",
+    "files",
+    "raw_files",
+    "symlinks",
+    "modes",
+    "locks",
+    "residue",
+    "directories",
+    "git_status"
+  ],
+  "normalizations": [
+    {
+      "name": "workdir",
+      "kind": "literal-prefix",
+      "replacement": "<WORKDIR>",
+      "contract": "Sustituye solo la ruta absoluta raiz de la copia de trabajo por <WORKDIR>; no toca nombres de fichero ni contenido relativo."
+    },
+    {
+      "name": "timestamps",
+      "kind": "regex",
+      "pattern": "\\b\\d{4}-\\d{2}-\\d{2}(?:[T ]\\d{2}:\\d{2}(?::\\d{2}(?:[.,]\\d+)?)?(?:Z|[+-]\\d{2}:?\\d{2})?)?\\b",
+      "replacement": "<TIMESTAMP>",
+      "contract": "Sustituye solo valores fecha/hora (frontmatter created_date/updated_date, date y lineas Date/Updated) conservando el nombre del campo, el orden de lineas y el resto del texto."
+    }
+  ],
+  "steps": [
+    {
+      "name": "create-task",
+      "args": [
+        "task",
+        "create",
+        "Fix login",
+        "--plain"
+      ]
+    },
+    {
+      "name": "ask-1",
+      "args": [
+        "task",
+        "ask",
+        "TASK-1",
+        "What now?",
+        "--author",
+        "@sam",
+        "--plain"
+      ]
+    },
+    {
+      "name": "ask-2",
+      "args": [
+        "task",
+        "ask",
+        "TASK-1",
+        "First line\nSecond line",
+        "--plain"
+      ]
+    },
+    {
+      "name": "ask-missing-question",
+      "args": [
+        "task",
+        "ask",
+        "TASK-1"
+      ]
+    },
+    {
+      "name": "ask-missing-task",
+      "args": [
+        "task",
+        "ask",
+        "TASK-99",
+        "Hello"
+      ]
+    },
+    {
+      "name": "view-asked-plain",
+      "args": [
+        "task",
+        "view",
+        "TASK-1",
+        "--plain"
+      ]
+    },
+    {
+      "name": "view-asked-json",
+      "args": [
+        "task",
+        "view",
+        "TASK-1",
+        "--json"
+      ]
+    },
+    {
+      "name": "list-needs-plain",
+      "args": [
+        "task",
+        "list",
+        "--needs-feedback",
+        "--plain"
+      ]
+    },
+    {
+      "name": "list-needs-json",
+      "args": [
+        "task",
+        "list",
+        "--needs-feedback",
+        "--json"
+      ]
+    },
+    {
+      "name": "answer-1",
+      "args": [
+        "task",
+        "answer",
+        "TASK-1",
+        "1",
+        "Do it",
+        "--author",
+        "@alex",
+        "--plain"
+      ]
+    },
+    {
+      "name": "list-needs-after-one",
+      "args": [
+        "task",
+        "list",
+        "--needs-feedback",
+        "--plain"
+      ]
+    },
+    {
+      "name": "answer-missing-q",
+      "args": [
+        "task",
+        "answer",
+        "TASK-1",
+        "9",
+        "Nope"
+      ]
+    },
+    {
+      "name": "answer-repeat",
+      "args": [
+        "task",
+        "answer",
+        "TASK-1",
+        "1",
+        "Again"
+      ]
+    },
+    {
+      "name": "answer-2",
+      "args": [
+        "task",
+        "answer",
+        "TASK-1",
+        "2",
+        "Use UTC rather than local time",
+        "--plain"
+      ]
+    },
+    {
+      "name": "list-needs-after-all",
+      "args": [
+        "task",
+        "list",
+        "--needs-feedback",
+        "--plain"
+      ]
+    },
+    {
+      "name": "ask-3",
+      "args": [
+        "task",
+        "ask",
+        "TASK-1",
+        "Still open?",
+        "--plain"
+      ]
+    },
+    {
+      "name": "list-needs-reappears",
+      "args": [
+        "task",
+        "list",
+        "--needs-feedback",
+        "--plain"
+      ]
+    },
+    {
+      "name": "promote-unanswered",
+      "args": [
+        "task",
+        "promote-answer",
+        "TASK-1",
+        "3",
+        "--plain"
+      ]
+    },
+    {
+      "name": "answer-3",
+      "args": [
+        "task",
+        "answer",
+        "TASK-1",
+        "3",
+        "Final answer",
+        "--plain"
+      ]
+    },
+    {
+      "name": "list-needs-final",
+      "args": [
+        "task",
+        "list",
+        "--needs-feedback",
+        "--plain"
+      ]
+    },
+    {
+      "name": "view-answered-plain",
+      "args": [
+        "task",
+        "view",
+        "TASK-1",
+        "--plain"
+      ]
+    },
+    {
+      "name": "view-answered-json",
+      "args": [
+        "task",
+        "view",
+        "TASK-1",
+        "--json"
+      ]
+    },
+    {
+      "name": "answer-missing-task",
+      "args": [
+        "task",
+        "answer",
+        "TASK-99",
+        "1",
+        "Hi"
+      ]
+    },
+    {
+      "name": "answer-bad-number",
+      "args": [
+        "task",
+        "answer",
+        "TASK-1",
+        "abc",
+        "Hi"
+      ]
+    }
+  ]
+}

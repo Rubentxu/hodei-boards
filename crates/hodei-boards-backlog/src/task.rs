@@ -25,6 +25,11 @@ pub enum TaskError {
         /// Entry index when known.
         entry_index: Option<usize>,
     },
+    /// The managed Questions & answers section is malformed.
+    Questions {
+        /// Explanation of the rejected section.
+        message: String,
+    },
     /// A filesystem operation failed while reading tasks.
     Io {
         /// Path involved.
@@ -55,6 +60,7 @@ impl fmt::Display for TaskError {
                     location
                 )
             }
+            Self::Questions { message } => write!(f, "Invalid task questions: {message}"),
             Self::Io { path, message } => write!(f, "Cannot read {path}: {message}"),
         }
     }
@@ -114,6 +120,10 @@ pub struct Task {
     pub final_summary: Option<String>,
     /// Parsed task comments from the managed Comments section.
     pub comments: Vec<crate::structured::TaskComment>,
+    /// Parsed task questions and answers from the managed section.
+    pub questions: Vec<crate::questions::TaskQuestion>,
+    /// Decision IDs linked to their questions after validating the current record.
+    pub question_decision_links: BTreeMap<u32, String>,
     /// Acceptance criteria checklist.
     pub acceptance_criteria_items: Vec<ChecklistItem>,
     /// Definition of Done checklist.
@@ -899,6 +909,8 @@ pub fn parse_task(content: &str, path: Option<&Path>) -> Result<Task, TaskError>
     let definition_of_done_items =
         parse_all_checklist_items(&body, ChecklistKind::DefinitionOfDone);
     let comments = parse_comments(&body);
+    let questions = crate::questions::parse_questions(&body)
+        .map_err(|message| TaskError::Questions { message })?;
     let assignee = match values.get("assignee") {
         Some(FrontValue::List(items)) => list_scalars(items),
         Some(FrontValue::Scalar(value)) if !value.is_empty() => vec![value.clone()],
@@ -981,6 +993,8 @@ pub fn parse_task(content: &str, path: Option<&Path>) -> Result<Task, TaskError>
         implementation_notes,
         final_summary,
         comments,
+        questions,
+        question_decision_links: BTreeMap::new(),
         acceptance_criteria_items,
         definition_of_done_items,
         parent_task_id,

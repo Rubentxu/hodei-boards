@@ -288,8 +288,41 @@ pub struct CreateTaskInput {
     pub final_summary: Option<String>,
 }
 
-/// Input accepted by task editing; absent fields leave the current value.
+/// Replacement of the decision link fields on one task question.
 #[derive(Debug, Clone)]
+pub struct QuestionLinkInput {
+    /// 1-based question number.
+    pub index: u32,
+    /// Final decision link: outer None keeps, Some(None) clears, Some(Some(id)) sets.
+    pub decision_id: Option<Option<String>>,
+    /// Pending decision link before publication: outer None keeps, Some(None) clears, Some(Some(id)) sets.
+    pub pending_decision_id: Option<Option<String>>,
+    /// Promotion identity recorded with the question when present.
+    pub promotion_id: Option<String>,
+}
+
+/// One question to add to a task body.
+#[derive(Debug, Clone)]
+pub struct QuestionInput {
+    /// Question body text.
+    pub body: String,
+    /// Optional author recorded with the question.
+    pub author: Option<String>,
+}
+
+/// One answer to record on an existing task question.
+#[derive(Debug, Clone)]
+pub struct AnswerQuestionInput {
+    /// 1-based question number.
+    pub index: u32,
+    /// Answer body text.
+    pub body: String,
+    /// Optional author recorded with the answer.
+    pub author: Option<String>,
+}
+
+/// Input accepted by task editing; absent fields leave the current value.
+#[derive(Debug, Clone, Default)]
 pub struct EditTaskInput {
     /// Replacement title.
     pub title: Option<String>,
@@ -373,6 +406,12 @@ pub struct EditTaskInput {
     pub comments_append: Vec<String>,
     /// Author recorded for appended comments.
     pub comment_author: Option<String>,
+    /// Question to add to the task body.
+    pub ask_question: Option<QuestionInput>,
+    /// Answer to record on an existing question.
+    pub answer_question: Option<AnswerQuestionInput>,
+    /// Decision link fields to update on an existing question.
+    pub question_link: Option<QuestionLinkInput>,
     /// Replacement portable extension document written under the `hodei` key.
     pub extension: Option<ExtensionDocument>,
     /// Expected SHA-256 of the full file, checked after rereading under lock.
@@ -2874,6 +2913,8 @@ pub fn create_task(
         implementation_notes: notes.clone(),
         final_summary: final_summary.clone(),
         comments: Vec::new(),
+        questions: Vec::new(),
+        question_decision_links: BTreeMap::new(),
         acceptance_criteria_items: parse_checklist_items(&criteria),
         definition_of_done_items: parse_checklist_items(&dod_items),
         parent_task_id: parent_id,
@@ -3652,6 +3693,100 @@ fn append_chunks(current: Option<&str>, chunks: &[String]) -> Option<String> {
     }
 }
 
+fn apply_question_input(task: &mut Task, input: &EditTaskInput) -> Result<bool, MutationError> {
+    if input.ask_question.is_some() && input.answer_question.is_some() {
+        return Err(MutationError::Validation(
+            "Ask or answer one question at a time.".to_string(),
+        ));
+    }
+    if let Some(link) = &input.question_link {
+        let question = task
+            .questions
+            .iter_mut()
+            .find(|question| question.index == link.index)
+            .ok_or_else(|| {
+                MutationError::Validation(format!(
+                    "Question Q{} not found on {}.",
+                    link.index, task.id
+                ))
+            })?;
+        if let Some(decision_id) = &link.decision_id {
+            question.decision_id = decision_id.clone();
+        }
+        if let Some(pending) = &link.pending_decision_id {
+            question.pending_decision_id = pending.clone();
+        }
+        if let Some(promotion) = &link.promotion_id {
+            question.promotion_id = Some(promotion.clone());
+        }
+        return Ok(true);
+    }
+    if input.ask_question.is_none() && input.answer_question.is_none() {
+        return Ok(false);
+    }
+    let entry = if let Some(question) = &input.ask_question {
+        (None, &question.body, question.author.as_deref())
+    } else {
+        let answer = input.answer_question.as_ref().expect("answer checked");
+        (Some(answer.index), &answer.body, answer.author.as_deref())
+    };
+    let normalized_body = entry.1.replace("\r\n", "\n").replace('\r', "\n");
+    let body_text = normalized_body.trim().to_string();
+    if body_text.is_empty() {
+        return Err(MutationError::Validation(
+            "A task question or answer cannot be empty.".to_string(),
+        ));
+    }
+    let author = entry
+        .2
+        .map(|value| value.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|value| !value.is_empty());
+    let message = crate::questions::TaskQuestionMessage {
+        body: body_text,
+        created_date: crate::locks::utc_now_timestamp(),
+        author,
+    };
+    if let Some(index) = entry.0 {
+        let question = task
+            .questions
+            .iter()
+            .find(|question| question.index == index)
+            .cloned()
+            .ok_or_else(|| {
+                MutationError::Validation(format!("Question Q{index} not found on {}.", task.id))
+            })?;
+        if question.answer.is_some() {
+            return Err(MutationError::Validation(format!(
+                "Question Q{index} already has an answer."
+            )));
+        }
+        for existing in &mut task.questions {
+            if existing.index == index {
+                existing.answer = Some(message.clone());
+            }
+        }
+    } else {
+        let next = task
+            .questions
+            .iter()
+            .map(|question| question.index)
+            .max()
+            .unwrap_or(0)
+            + 1;
+        task.questions.push(crate::questions::TaskQuestion {
+            index: next,
+            body: message.body,
+            created_date: message.created_date,
+            author: message.author,
+            answer: None,
+            decision_id: None,
+            pending_decision_id: None,
+            promotion_id: None,
+        });
+    }
+    Ok(true)
+}
+
 fn changed_field_names(original: &Task, updated: &Task) -> Vec<String> {
     let mut changed = Vec::new();
     if original.title != updated.title {
@@ -4222,6 +4357,9 @@ pub(crate) fn edit_record(
         body_changed = true;
     }
 
+    if apply_question_input(&mut task, &input)? {
+        body_changed = true;
+    }
     let field_changes = changed_field_names(&original_task, &task);
     for key in &field_changes {
         if !changed_keys.contains(key) {
@@ -4339,6 +4477,11 @@ pub(crate) fn edit_record(
     let has_existing_comments = !original_comments.is_empty();
     if (!task.comments.is_empty() || has_existing_comments) && original_comments != task.comments {
         body = update_comments_content(&body, &task.comments).map_err(MutationError::Validation)?;
+    }
+    if original_body_task.questions != task.questions {
+        let updated_questions = crate::questions::write_questions(body.trim(), &task.questions)
+            .map_err(MutationError::Validation)?;
+        body = updated_questions;
     }
     if normalize_optional(original_body_task.final_summary.as_deref())
         != normalize_optional(task.final_summary.as_deref())
