@@ -1,9 +1,9 @@
 {
   "schema": "hodei-boards/hdb12-receipt@1",
   "program": "PAR-07/HDB-12",
-  "generated_at": "2026-12-17T08:53:00Z",
+  "generated_at": "2026-12-17T08:59:11Z",
   "workspace": {
-    "head": "053d1987afd44d1a2e21307e70204b48e9dfac0f",
+    "head": "2e765f6cebd57235b2d9635786e6ab8f30616b7d",
     "dirty": false
   },
   "lock": {
@@ -25,9 +25,9 @@
     "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
   },
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-12/release/hodei-boards",
-    "sha256": "80f3b569a6fdfb7b8c49504b24b685d644545addb6b20ba7ba38a48d4c0026a9",
-    "version": "hodei-boards 0.1.0 (revision 053d1987afd4, profile release)",
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards",
+    "sha256": "6fb279adbe4bd49e9b0561ad6fc9a7e9ebf8ac82d2c9d299987f0add9c8b479b",
+    "version": "hodei-boards 0.1.0 (revision 2e765f6cebd5, profile release)",
     "runtime": "candidate built executable"
   },
   "summary": {
@@ -88,7 +88,7 @@
         "draft-create"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "80f3b569a6fdfb7b8c49504b24b685d644545addb6b20ba7ba38a48d4c0026a9"
+      "candidate_sha256": "6fb279adbe4bd49e9b0561ad6fc9a7e9ebf8ac82d2c9d299987f0add9c8b479b"
     },
     {
       "id": "hdb12-callbacks",
@@ -117,7 +117,7 @@
         "failing-callback"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "80f3b569a6fdfb7b8c49504b24b685d644545addb6b20ba7ba38a48d4c0026a9"
+      "candidate_sha256": "6fb279adbe4bd49e9b0561ad6fc9a7e9ebf8ac82d2c9d299987f0add9c8b479b"
     },
     {
       "id": "hdb12-commit-failure",
@@ -146,7 +146,7 @@
         "delete-fails"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "80f3b569a6fdfb7b8c49504b24b685d644545addb6b20ba7ba38a48d4c0026a9"
+      "candidate_sha256": "6fb279adbe4bd49e9b0561ad6fc9a7e9ebf8ac82d2c9d299987f0add9c8b479b"
     },
     {
       "id": "hdb12-hooks-bypass",
@@ -172,7 +172,7 @@
         "create-bypass"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "80f3b569a6fdfb7b8c49504b24b685d644545addb6b20ba7ba38a48d4c0026a9"
+      "candidate_sha256": "6fb279adbe4bd49e9b0561ad6fc9a7e9ebf8ac82d2c9d299987f0add9c8b479b"
     },
     {
       "id": "hdb12-hooks",
@@ -199,7 +199,7 @@
         "edit-with-hooks"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "80f3b569a6fdfb7b8c49504b24b685d644545addb6b20ba7ba38a48d4c0026a9"
+      "candidate_sha256": "6fb279adbe4bd49e9b0561ad6fc9a7e9ebf8ac82d2c9d299987f0add9c8b479b"
     },
     {
       "id": "hdb12-worktree-ids",
@@ -228,7 +228,7 @@
         "list-worktree"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "80f3b569a6fdfb7b8c49504b24b685d644545addb6b20ba7ba38a48d4c0026a9"
+      "candidate_sha256": "6fb279adbe4bd49e9b0561ad6fc9a7e9ebf8ac82d2c9d299987f0add9c8b479b"
     }
   ],
   "cases": [
@@ -277,10 +277,10 @@
         ],
         "archive_stderr": [
           "Task TASK-1 was archived, but committing the change failed: Git command failed (exit code 128): git add --all -- backlog/tasks/task-1 - Scoped-Work.md",
-          "fatal: Unable to create '/tmp/hodei-hdb12-ra201-7nnbyifu/work/.git/index.lock': File exists."
+          "fatal: Unable to create '/tmp/hodei-hdb12-ra201-yelus8d3/work/.git/index.lock': File exists."
         ],
         "create_stderr": [
-          "Git operation 'commit task file /tmp/hodei-hdb12-ra201-7nnbyifu/work/backlog/tasks/task-2 - Never-Created.md' failed after 3 attempts: Git command failed (exit code 128): git add backlog/tasks/task-2 - Never-Created.md"
+          "Git operation 'commit task file /tmp/hodei-hdb12-ra201-yelus8d3/work/backlog/tasks/task-2 - Never-Created.md' failed after 3 attempts: Git command failed (exit code 128): git add backlog/tasks/task-2 - Never-Created.md"
         ]
       }
     },
