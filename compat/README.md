@@ -677,10 +677,22 @@ El inventario versionado está en `compat/parity/`:
 - **Fallo de commit con recibo.** Cuando el commit falla tras persistir el
   cambio, la CLI devuelve salida 1 con
   `<cambio>, but committing the change failed: <razón>` y mantiene el efecto
-  en disco; la creación de tarea revierte el fichero y la entrada de índice.
-  Los fallos de tarea en edición/creación usan el envoltorio
+  en disco. La creación de tarea restaura la entrada de índice solo mientras
+  sigue siendo la que la creación stageó y borra el fichero solo si su
+  contenido sigue siendo el creado; si un hook o un proceso ajeno lo cambió,
+  lo conserva y emite `Task creation failed, and cleanup could not safely
+  remove the changed file at <ruta>...`, y si el índice dejó de pertenecer a
+  la operación conserva también el estado staged con `Task creation failed,
+  and Backlog no longer owned the staged entry...`. Los fallos de tarea en
+  edición/creación usan el envoltorio
   `Git operation 'commit task file <ruta>' failed after 3 attempts: ...`, que
   solo se emite tras tres intentos reales.
+- **Edición de varias tareas.** `task edit` con varios IDs recorre las
+  tareas una a una: cada una se guarda y commitea con su propio mensaje
+  `Update task <id>`, los mismos reintentos y hooks, ejecuta su callback de
+  estado y reporta `Updated task <id>`. Un fallo por tarea se emite como
+  `Failed to update <id>: ...` sin detener las demás y la salida es 1 si
+  hubo algún fallo.
 - **Reintentos de staging y guardas de propiedad.** El staging de un fichero
   de tarea se intenta hasta tres veces con espera de 100 ms y 200 ms, como
   `addAndCommitTaskFile` del oráculo. Antes de cada intento se comprueba el
@@ -708,11 +720,17 @@ El inventario versionado está en `compat/parity/`:
   `hdb12-autocommit-scope` (create/edit/rename/archive/restore/demote/promote,
   documento y decisión con `PEER.txt` staged y `OTHER.txt` untracked),
   `hdb12-commit-failure` (`.git/index.lock` sobre archive/edit/create/delete,
-  con recibo y efectos persistidos), `hdb12-callbacks` (global, override,
-  sin cambio de estado y fallo), `hdb12-hooks` y `hdb12-hooks-bypass`, y
-  `hdb12-worktree-ids` (worktree anidado con ID compartido).
+  con recibo y efectos persistidos), `hdb12-commit-failure-changed` (hook
+  `pre-commit` que modifica el fichero creado y aborta: el fichero se
+  conserva y el índice se restaura), `hdb12-callbacks` (global, override,
+  sin cambio de estado y fallo), `hdb12-multi-edit` (`task edit` sobre dos
+  IDs con dos commits `Update task TASK-1` y `Update task TASK-2` y sus
+  callbacks), `hdb12-multi-edit-failure` (`.git/index.lock` en la edición
+  multi-ID: dos líneas `Failed to update` y ediciones persistidas),
+  `hdb12-hooks` y `hdb12-hooks-bypass`, y `hdb12-worktree-ids` (worktree
+  anidado con ID compartido).
 - **Evidencia reproducible.** `python3 -B compat/runner/hdb12_receipt.py
-  --candidate-bin <bin>` ejecuta los seis escenarios y cuatro casos de
+  --candidate-bin <bin>` ejecuta los nueve escenarios y cinco casos de
   auditoría en `compat/evidence/hdb-12/receipt.json` (esquema
   `hodei-boards/hdb12-receipt@1`): `ra2_01` (alcance de índice, mensajes
   `Add document`, recibo y rollback de fallo de commit en repo efímero),
@@ -721,7 +739,11 @@ El inventario versionado está en `compat/parity/`:
   procesos concurrentes sobre el mismo repositorio efímero: dos creaciones
   commiteadas con árbol limpio, carrera sobre el mismo registro con divergencia
   explícita y modificación concurrente rechazada sin commitear contenido ajeno,
-  contrastados contra el oráculo en el mismo fixture), `ra2_04` (recibo de la
+  contrastados contra el oráculo en el mismo fixture), `ra2_05` (rollback de
+  creación que conserva el fichero cambiado y restaura el índice, conserva el
+  índice ajeno si dejó de pertenecer a la operación, edición multi-ID con dos
+  commits y mensajes por tarea y fallo de commit multi-ID con las dos líneas
+  `Failed to update` y las ediciones persistidas), `ra2_04` (recibo de la
   grabación/replay de `rust-anything` con la identidad de la herramienta fijada,
   la clasificación por caso y la nota de que el replay original-contra-original
   no acredita avance Rust), inventario de COMP-011/034/036/046 y matriz
@@ -731,10 +753,12 @@ El inventario versionado está en `compat/parity/`:
   índice con estado ajeno, fallo de commit con recibo y rollback, hooks y
   bypass, callbacks con override/fallo/perfil Hosted, asignación de IDs entre
   worktrees con archivados reservados, mensajes de commit de documentos,
-  decisiones, drafts y renombrado, y dos casos de concurrencia: dos procesos
-  simultáneos que commitean ambos cambios con árbol limpio, y una modificación
-  concurrente del fichero que el candidato rechaza con salida distinta de cero
-  en vez de commitear el contenido ajeno.
+  decisiones, drafts y renombrado, rollback de creación con fichero cambiado
+  por un hook y con índice ya no propio, edición multi-ID con dos commits y
+  con fallo por tarea, y dos casos de concurrencia: dos procesos simultáneos
+  que commitean ambos cambios con árbol limpio, y una modificación concurrente
+  del fichero que el candidato rechaza con salida distinta de cero en vez de
+  commitear el contenido ajeno.
 - **Grabación/replay de `rust-anything` (RA2-01).** La herramienta fijada en
   `compat/locks/rust-anything.lock` (`rust-anything` 5.2.0, commit
   `c77173a8…`, checkout de laboratorio `lab/rust-anything`) graba y reproduce
@@ -772,8 +796,9 @@ El inventario versionado está en `compat/parity/`:
   grabación, y no en la sesión efímera del propio replay. El perfil Hosted se
   verifica en tests Rust. Las carreras entre procesos reales se cubren en el
   caso `ra2_03` (candidato y oráculo en el mismo fixture efímero), no en los
-  escenarios diferenciales; los hooks que abortan el commit se ejecutan en ese
-  caso auditado y en el caso grabado `par07-commit-failure`. La lectura entre
+  escenarios diferenciales; los hooks que modifican el fichero y abortan el
+  commit se cubren en el escenario `hdb12-commit-failure-changed` y en el
+  caso grabado `par07-commit-failure`. La lectura entre
   ramas/remotos sigue sin cubrir (PAR-08); los hashes de commit se normalizan
   por subject/name-status y no se comparan blob SHAs crudos. La carrera sobre
   el mismo registro se rechaza en capas distintas (el candidato al stagear,

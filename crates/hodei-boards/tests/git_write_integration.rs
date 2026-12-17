@@ -7,7 +7,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use hodei_boards_backlog::status_callback::{
     execute_status_callback, CallbackProfile, StatusCallbackOptions,
@@ -599,4 +599,264 @@ fn document_decision_draft_and_rename_commit_messages_match_oracle() {
             "backlog: Demote task TASK-1",
         ]
     );
+}
+
+#[test]
+fn create_commit_failure_preserves_changed_file_and_restores_index() {
+    let project = unique_project("rollback-changed", &config(true, false, false, ""));
+    init_repository(&project);
+    let baseline = git_text(&project, &["rev-parse", "HEAD"]);
+    let hook = write_file(
+        &project,
+        ".git/hooks/pre-commit",
+        "#!/bin/sh\nfor f in backlog/tasks/task-1*; do\n  [ -e \"$f\" ] || continue\n  printf '\\nchanged by hook\\n' >> \"$f\"\ndone\nexit 1\n",
+    );
+    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).expect("chmod hook");
+
+    let created = run(&project, &["task", "create", "Changed Then Failed"]);
+    assert!(
+        !created.status.success(),
+        "a failed create must exit non-zero: {}",
+        stdout(&created)
+    );
+    let err = stderr(&created);
+    assert!(
+        err.starts_with(
+            "Task creation failed, and cleanup could not safely remove the changed file at "
+        ),
+        "stderr: {err}"
+    );
+    assert!(
+        err.contains("Your changes were preserved."),
+        "stderr: {err}"
+    );
+    assert!(err.contains("TASK-1 remains in use."), "stderr: {err}");
+    assert!(stdout(&created).is_empty(), "stdout: {}", stdout(&created));
+
+    let created_path = project.join("backlog/tasks/task-1 - Changed-Then-Failed.md");
+    let content = fs::read_to_string(&created_path).expect("preserved created file");
+    assert!(content.contains("id: TASK-1"), "content: {content}");
+    assert!(content.contains("changed by hook"), "content: {content}");
+    assert_eq!(
+        git_text(&project, &["rev-parse", "HEAD"]),
+        baseline,
+        "no commit may land when the create commit failed"
+    );
+    let tracked = git_text(
+        &project,
+        &[
+            "ls-files",
+            "--",
+            "backlog/tasks/task-1 - Changed-Then-Failed.md",
+        ],
+    );
+    assert!(
+        tracked.is_empty(),
+        "the staged entry the creation produced must be restored: {tracked}"
+    );
+    let status = git_text(
+        &project,
+        &["status", "--porcelain", "--untracked-files=all"],
+    );
+    assert!(
+        status.contains("?? \"backlog/tasks/task-1 - Changed-Then-Failed.md\""),
+        "the preserved file must stay untracked: {status}"
+    );
+}
+
+#[test]
+fn create_commit_failure_preserves_index_when_no_longer_owned() {
+    let project = unique_project("rollback-unowned", &config(true, false, false, ""));
+    init_repository(&project);
+    let baseline = git_text(&project, &["rev-parse", "HEAD"]);
+    let hook = write_file(
+        &project,
+        ".git/hooks/pre-commit",
+        "#!/bin/sh\nfor f in backlog/tasks/task-1*; do\n  [ -e \"$f\" ] || continue\n  printf '\\nchanged and restaged\\n' >> \"$f\"\n  env -u GIT_INDEX_FILE git add \"$f\"\ndone\nexit 1\n",
+    );
+    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).expect("chmod hook");
+
+    let created = run(&project, &["task", "create", "Restaged Then Failed"]);
+    assert!(!created.status.success());
+    let err = stderr(&created);
+    assert!(
+        err.starts_with("Task creation failed, and Backlog no longer owned the staged entry for "),
+        "stderr: {err}"
+    );
+    assert!(
+        err.contains("The task file and staged Git state were preserved, TASK-1 remains in use"),
+        "stderr: {err}"
+    );
+    let created_path = project.join("backlog/tasks/task-1 - Restaged-Then-Failed.md");
+    let content = fs::read_to_string(&created_path).expect("preserved created file");
+    assert!(
+        content.contains("changed and restaged"),
+        "content: {content}"
+    );
+    assert_eq!(git_text(&project, &["rev-parse", "HEAD"]), baseline);
+    let status = git_text(&project, &["status", "--porcelain"]);
+    assert!(
+        status.contains("A  \"backlog/tasks/task-1 - Restaged-Then-Failed.md\""),
+        "the foreign staged entry must be preserved: {status}"
+    );
+}
+
+#[test]
+fn batch_edit_commits_each_task_with_its_own_message() {
+    let project = unique_project("batch-success", &config(true, false, false, ""));
+    write_file(
+        &project,
+        "backlog/tasks/task-1 - First.md",
+        &task_file("TASK-1", "First", ""),
+    );
+    write_file(
+        &project,
+        "backlog/tasks/task-2 - Second.md",
+        &task_file("TASK-2", "Second", ""),
+    );
+    init_repository(&project);
+
+    let result = run(&project, &["task", "edit", "1", "2", "--status", "Done"]);
+    assert!(result.status.success(), "stderr: {}", stderr(&result));
+    assert_eq!(
+        stdout(&result),
+        "Updated task TASK-1\nUpdated task TASK-2\n",
+        "each task must be reported once"
+    );
+    assert_eq!(
+        subjects(&project),
+        vec![
+            "chore: baseline",
+            "Update task TASK-1",
+            "Update task TASK-2",
+        ],
+        "each task edit must commit with its own oracle message"
+    );
+    for relative in [
+        "backlog/tasks/task-1 - First.md",
+        "backlog/tasks/task-2 - Second.md",
+    ] {
+        let content = fs::read_to_string(project.join(relative)).expect("edited task");
+        assert!(content.contains("status: Done"), "{relative}: {content}");
+    }
+    let status = git_text(&project, &["status", "--porcelain"]);
+    assert!(status.is_empty(), "the tree must be clean: {status}");
+}
+
+#[test]
+fn batch_edit_commit_failure_reports_every_task_and_keeps_edits() {
+    let project = unique_project("batch-failure", &config(true, false, false, ""));
+    write_file(
+        &project,
+        "backlog/tasks/task-1 - First.md",
+        &task_file("TASK-1", "First", ""),
+    );
+    write_file(
+        &project,
+        "backlog/tasks/task-2 - Second.md",
+        &task_file("TASK-2", "Second", ""),
+    );
+    init_repository(&project);
+    let baseline = git_text(&project, &["rev-parse", "HEAD"]);
+    write_file(&project, ".git/index.lock", "");
+
+    let result = run(&project, &["task", "edit", "1", "2", "--status", "Done"]);
+    assert!(!result.status.success());
+    assert!(stdout(&result).is_empty(), "stdout: {}", stdout(&result));
+    let err = stderr(&result);
+    assert!(
+        err.contains("Failed to update TASK-1: Git operation 'commit task file "),
+        "stderr: {err}"
+    );
+    assert!(
+        err.contains("Failed to update TASK-2: Git operation 'commit task file "),
+        "stderr: {err}"
+    );
+    assert_eq!(
+        err.matches("failed after 3 attempts:").count(),
+        2,
+        "each task failure must come from a real retried commit: {err}"
+    );
+    assert!(
+        !err.contains("No changes were applied."),
+        "edits persisted before the failed commits: {err}"
+    );
+    assert_eq!(
+        git_text(&project, &["rev-parse", "HEAD"]),
+        baseline,
+        "no commit may land while the index is locked"
+    );
+    for relative in [
+        "backlog/tasks/task-1 - First.md",
+        "backlog/tasks/task-2 - Second.md",
+    ] {
+        let content = fs::read_to_string(project.join(relative)).expect("edited task");
+        assert!(content.contains("status: Done"), "{relative}: {content}");
+    }
+}
+
+#[test]
+fn task_edit_keeps_lock_across_commit_and_status_callback() {
+    let project = unique_project("lock-hold", &config(true, false, false, ""));
+    write_file(
+        &project,
+        "backlog/tasks/task-1 - Locked.md",
+        &task_file("TASK-1", "Locked", ""),
+    );
+    init_repository(&project);
+    let marker = project.join(".git/edit-hook-started");
+    let hook = write_file(
+        &project,
+        ".git/hooks/pre-commit",
+        "#!/bin/sh\n: > \"$HDB_EDIT_LOCK_MARKER\"\nsleep 1\n",
+    );
+    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).expect("chmod hook");
+
+    let first = spawn_with_env(
+        &project,
+        &["task", "edit", "1", "--status", "Done"],
+        &[("HDB_EDIT_LOCK_MARKER", marker.to_str().unwrap_or_default())],
+    );
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !marker.exists() {
+        assert!(
+            Instant::now() < deadline,
+            "the first edit never reached its commit hook"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    let contended = run(&project, &["task", "edit", "1", "--status", "In Progress"]);
+    assert!(
+        !contended.status.success(),
+        "a concurrent edit must be rejected while the owner commits: {}",
+        stdout(&contended)
+    );
+    let contended_err = stderr(&contended);
+    assert!(
+        contended_err.contains("TASK-1 is being modified by another process"),
+        "stderr: {contended_err}"
+    );
+    assert!(
+        contended_err.contains("No changes were applied."),
+        "stderr: {contended_err}"
+    );
+
+    let first_output = first.wait_with_output().expect("first edit output");
+    assert!(
+        first_output.status.success(),
+        "the owner edit must succeed: {}",
+        stderr(&first_output)
+    );
+    assert_eq!(stdout(&first_output), "Updated task TASK-1\n");
+    assert_eq!(
+        subjects(&project),
+        vec!["chore: baseline", "Update task TASK-1"],
+        "the rejected edit must not add a commit"
+    );
+    let content =
+        fs::read_to_string(project.join("backlog/tasks/task-1 - Locked.md")).expect("edited task");
+    assert!(content.contains("status: Done"), "content: {content}");
+    let status = git_text(&project, &["status", "--porcelain"]);
+    assert!(status.is_empty(), "the tree must be clean: {status}");
 }

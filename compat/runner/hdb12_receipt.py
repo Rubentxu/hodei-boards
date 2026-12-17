@@ -55,9 +55,18 @@ BUILD_REVISION = re.compile(r"\(revision ([0-9a-fA-F]+)(-dirty)?, profile ")
 
 BEHAVIOR_SCENARIOS = {
     "COMP-011": ["hdb12-worktree-ids"],
-    "COMP-034": ["hdb12-autocommit-scope", "hdb12-hooks", "hdb12-hooks-bypass"],
-    "COMP-036": ["hdb12-commit-failure"],
-    "COMP-046": ["hdb12-callbacks"],
+    "COMP-034": [
+        "hdb12-autocommit-scope",
+        "hdb12-hooks",
+        "hdb12-hooks-bypass",
+        "hdb12-multi-edit",
+    ],
+    "COMP-036": [
+        "hdb12-commit-failure",
+        "hdb12-commit-failure-changed",
+        "hdb12-multi-edit-failure",
+    ],
+    "COMP-046": ["hdb12-callbacks", "hdb12-multi-edit"],
 }
 
 # Contract matrix aligned with the authoritative HDB-12 acceptance criteria
@@ -76,21 +85,35 @@ AC_CONTRACTS = {
     },
     "AC3": {
         "description": "Los callbacks reciben el entorno y las variables del contrato, respetan su momento de ejecucion y la capacidad se expone solo en perfil local confiable",
-        "scenarios": ["hdb12-callbacks"],
+        "scenarios": ["hdb12-callbacks", "hdb12-multi-edit"],
         "cases": ["ra2_02_worktree_ids_and_callbacks"],
     },
     "AC4": {
         "description": "Un commit o callback fallido produce stdout, stderr, exit y recibo equivalentes, conserva el estado persistido y el cliente distingue un cambio ya aplicado",
-        "scenarios": ["hdb12-commit-failure", "hdb12-callbacks"],
+        "scenarios": [
+            "hdb12-commit-failure",
+            "hdb12-commit-failure-changed",
+            "hdb12-multi-edit-failure",
+            "hdb12-callbacks",
+        ],
         "cases": [
             "ra2_01_autocommit_scope_and_failure_effects",
             "ra2_02_worktree_ids_and_callbacks",
+            "ra2_05_rollback_and_batch_edit",
         ],
     },
     "AC5": {
         "description": "Las operaciones entre multiples ficheros preservan el conjunto de rutas touched y las comprobaciones pertinentes de Git y hooks",
-        "scenarios": ["hdb12-autocommit-scope", "hdb12-hooks", "hdb12-hooks-bypass"],
-        "cases": ["ra2_01_autocommit_scope_and_failure_effects"],
+        "scenarios": [
+            "hdb12-autocommit-scope",
+            "hdb12-hooks",
+            "hdb12-hooks-bypass",
+            "hdb12-multi-edit",
+        ],
+        "cases": [
+            "ra2_01_autocommit_scope_and_failure_effects",
+            "ra2_05_rollback_and_batch_edit",
+        ],
     },
     "AC6": {
         "description": "Las pruebas usan repositorios y remotes locales aislados y no invocan hooks ni credenciales de un checkout real",
@@ -98,14 +121,18 @@ AC_CONTRACTS = {
             "hdb12-autocommit-scope",
             "hdb12-callbacks",
             "hdb12-commit-failure",
+            "hdb12-commit-failure-changed",
             "hdb12-hooks",
             "hdb12-hooks-bypass",
+            "hdb12-multi-edit",
+            "hdb12-multi-edit-failure",
             "hdb12-worktree-ids",
         ],
         "cases": [
             "ra2_01_autocommit_scope_and_failure_effects",
             "ra2_02_worktree_ids_and_callbacks",
             "ra2_03_concurrent_writers",
+            "ra2_05_rollback_and_batch_edit",
         ],
     },
     "AC7": {
@@ -121,20 +148,24 @@ AC_CONTRACTS = {
     },
     "AC8": {
         "description": "RA2-02: una carrera entre procesos y el fallo de commit despues de persistir un archivo conservan sus resultados y divergencias detectables",
-        "scenarios": ["hdb12-commit-failure"],
-        "cases": ["ra2_03_concurrent_writers"],
+        "scenarios": [
+            "hdb12-commit-failure",
+            "hdb12-commit-failure-changed",
+            "hdb12-multi-edit-failure",
+        ],
+        "cases": ["ra2_03_concurrent_writers", "ra2_05_rollback_and_batch_edit"],
     },
 }
 
 LIMITATIONS = [
     "El perfil Hosted de callbacks se verifica en tests Rust (fail-closed sin spawn de sh -c); la CLI diferencial usa el perfil local compatible, igual que el oraculo en ejecucion local.",
-    "AC7 (RA2-01) queda cubierta por dos instrumentos distintos y separables: el comparador diferencial del producto (escenarios hdb12-* y casos auditados ra2_01/ra2_02/ra2_03) y la grabacion/replay de rust-anything sobre los casos PAR-07 en repositorios Git efimeros, versionada en compat/evidence/hdb-12/app-record-replay.json. El replay original-contra-original solo caracteriza al original grabado y no acredita avance Rust: el avance Rust lo aporta el replay contra el candidato Rust. El recibo del instrumento declara instrument_scope (que prueba y que no). La captura de archivos regulares de rust-anything no se presenta como prueba de HEAD, refs, index, working tree, hooks ni worktrees: esos efectos se agregan por caso en el canal git_effects de ese recibo en una tercera ejecucion del caso.",
+    "AC7 (RA2-01) queda cubierta por dos instrumentos distintos y separables: el comparador diferencial del producto (escenarios hdb12-* y casos auditados ra2_01/ra2_02/ra2_03/ra2_05) y la grabacion/replay de rust-anything sobre los casos PAR-07 en repositorios Git efimeros, versionada en compat/evidence/hdb-12/app-record-replay.json. El replay original-contra-original solo caracteriza al original grabado y no acredita avance Rust: el avance Rust lo aporta el replay contra el candidato Rust. El recibo del instrumento declara instrument_scope (que prueba y que no). La captura de archivos regulares de rust-anything no se presenta como prueba de HEAD, refs, index, working tree, hooks ni worktrees: esos efectos se agregan por caso en el canal git_effects de ese recibo en una tercera ejecucion del caso.",
     "La atribucion del recibo del instrumento es por fuente, no por digest de binario: la revision embebida por build.rs en --version debe ser un commit limpio alcanzable desde HEAD, sin cambios fuente entre esa revision y HEAD en crates, compat/runner, compat/scenarios, compat/fixtures, Cargo.toml, Cargo.lock, README.md y compat/README.md (compat/evidence excluido), y el binario candidato bajo prueba debe declarar una revision limpia de la misma fuente. Los SHA-256 del candidato registrado y del actual quedan como datos observados; la revision y el perfil embebidos hacen que el digest cambie entre revisiones aunque el comportamiento no cambie.",
     "AC2: el create-lock compartido entre worktrees se resuelve bajo el directorio comun de Git (create_lock_path), de modo que dos worktrees usan el mismo lock; la cobertura es por codigo y por el escenario y el test de asignacion de IDs entre worktrees, sin una prueba negativa adicional de contencion entre dos worktrees.",
-    "AC8 (RA2-02) queda cubierta con una carrera real entre dos procesos concurrentes sobre un repositorio efimero (caso ra2_03), contrastada contra el oraculo en el mismo fixture, mas el fallo de commit con el fichero ya persistido (hdb12-commit-failure y ra2_01). Esa carrera se reproduce caso a caso, no como una serie grabada y replayed.",
+    "AC8 (RA2-02) queda cubierta con una carrera real entre dos procesos concurrentes sobre un repositorio efimero (caso ra2_03), contrastada contra el oraculo en el mismo fixture, mas el fallo de commit con el fichero ya persistido (hdb12-commit-failure, hdb12-commit-failure-changed y hdb12-multi-edit-failure, casos ra2_01 y ra2_05). Esa carrera se reproduce caso a caso, no como una serie grabada y replayed.",
     "Worktrees: se prueba asignacion compartida en worktrees locales anidados y reserva de IDs archivados; la lectura entre ramas/remotos y la ausencia global de conflictos pertenecen a PAR-08/HDB-13.",
     "Los hashes de commit y objetos Git difieren por fechas; la observacion Git normaliza commits por subject/name-status y el indice por digest de contenido normalizado, no por blob SHA crudo.",
-    "Los escenarios diferenciales no cubren hooks que abortan el commit; el caso ra2_03 los ejecuta de forma auditada sobre el repositorio efimero, con el candidato y el oraculo en el mismo fixture.",
+    "El escenario hdb12-commit-failure-changed cubre de forma diferencial un hook pre-commit que modifica el fichero creado y aborta el commit; el caso ra2_03 sigue ejecutando de forma auditada sus hooks de modificacion concurrente sobre el repositorio efimero, con el candidato y el oraculo en el mismo fixture.",
     "La carrera sobre el mismo registro se rechaza en capas distintas: el candidato la detecta al stagear (indice de Git ocupado) y el oraculo al tomar el lock de tarea. La clase de resultado observada coincide (un escritor con exito, un rechazo explicito, un commit y arbol limpio), pero el mensaje del rechazo no es el mismo.",
     "Los textos de --help y superficies HTTP/MCP/TUI quedan fuera de PAR-07; el corte cubre la CLI local y la capa Git de escritura.",
 ]
@@ -751,6 +782,172 @@ def ra2_03_case(candidate_bin: str, oracle_bin: str | None) -> dict[str, Any]:
     }
 
 
+def ra2_05_case(candidate_bin: str) -> dict[str, Any]:
+    """Creation rollback keeps changed files; batch task edits commit per task."""
+    env = audit_environment()
+    checks: list[dict[str, Any]] = []
+    observations: dict[str, Any] = {}
+
+    with tempfile.TemporaryDirectory(prefix="hodei-hdb12-ra205-rollback-") as temporary:
+        root = Path(temporary) / "work"
+        root.mkdir()
+        prepare_repo(root, config_text(auto_commit=True, filesystem_only=False), {}, env)
+        hook = root / ".git" / "hooks" / "pre-commit"
+        hook.parent.mkdir(parents=True, exist_ok=True)
+        hook.write_text(
+            "#!/bin/sh\nfor f in backlog/tasks/task-1*; do\n  [ -e \"$f\" ] || continue\n"
+            "  printf '\\n\\nchanged by hook\\n' >> \"$f\"\ndone\nexit 1\n",
+            encoding="utf-8",
+        )
+        hook.chmod(0o755)
+        baseline = git(root, ["rev-parse", "HEAD"], env).stdout.strip()
+        created = run_bin(candidate_bin, root, ["task", "create", "Changed Then Failed"], env)
+        created_path = root / "backlog/tasks/task-1 - Changed-Then-Failed.md"
+        content = created_path.read_text(encoding="utf-8") if created_path.is_file() else ""
+        head_after = git(root, ["rev-parse", "HEAD"], env).stdout.strip()
+        tracked = git(
+            root,
+            ["ls-files", "--", "backlog/tasks/task-1 - Changed-Then-Failed.md"],
+            env,
+        ).stdout.strip()
+        checks.append(
+            {
+                "id": "create-failure-preserves-changed-file-and-reports-it",
+                "ok": created.returncode == 1
+                and created.stdout == ""
+                and created.stderr.startswith(
+                    "Task creation failed, and cleanup could not safely remove the changed file at "
+                )
+                and "Your changes were preserved." in created.stderr
+                and "TASK-1 remains in use." in created.stderr
+                and "changed by hook" in content
+                and "id: TASK-1" in content,
+            }
+        )
+        checks.append(
+            {
+                "id": "create-failure-restores-index-and-head",
+                "ok": head_after == baseline and tracked == "",
+            }
+        )
+        observations["changed_rollback_stderr"] = created.stderr.strip().splitlines()[:1]
+
+    with tempfile.TemporaryDirectory(prefix="hodei-hdb12-ra205-unowned-") as temporary:
+        root = Path(temporary) / "work"
+        root.mkdir()
+        prepare_repo(root, config_text(auto_commit=True, filesystem_only=False), {}, env)
+        hook = root / ".git" / "hooks" / "pre-commit"
+        hook.parent.mkdir(parents=True, exist_ok=True)
+        hook.write_text(
+            "#!/bin/sh\nfor f in backlog/tasks/task-1*; do\n  [ -e \"$f\" ] || continue\n"
+            "  printf '\\n\\nchanged and restaged\\n' >> \"$f\"\n"
+            "  env -u GIT_INDEX_FILE git add \"$f\"\ndone\nexit 1\n",
+            encoding="utf-8",
+        )
+        hook.chmod(0o755)
+        baseline = git(root, ["rev-parse", "HEAD"], env).stdout.strip()
+        created = run_bin(candidate_bin, root, ["task", "create", "Restaged Then Failed"], env)
+        created_path = root / "backlog/tasks/task-1 - Restaged-Then-Failed.md"
+        content = created_path.read_text(encoding="utf-8") if created_path.is_file() else ""
+        status = git(root, ["status", "--porcelain"], env).stdout
+        head_after = git(root, ["rev-parse", "HEAD"], env).stdout.strip()
+        checks.append(
+            {
+                "id": "create-failure-preserves-unowned-index-and-file",
+                "ok": created.returncode == 1
+                and created.stderr.startswith(
+                    "Task creation failed, and Backlog no longer owned the staged entry for "
+                )
+                and "The task file and staged Git state were preserved, TASK-1 remains in use"
+                in created.stderr
+                and "changed and restaged" in content
+                and 'A  "backlog/tasks/task-1 - Restaged-Then-Failed.md"' in status
+                and head_after == baseline,
+            }
+        )
+        observations["unowned_rollback_stderr"] = created.stderr.strip().splitlines()[:1]
+
+    with tempfile.TemporaryDirectory(prefix="hodei-hdb12-ra205-batch-") as temporary:
+        base = Path(temporary)
+        tasks = {
+            "backlog/tasks/task-1 - First.md": task_markdown("TASK-1", "First"),
+            "backlog/tasks/task-2 - Second.md": task_markdown("TASK-2", "Second"),
+        }
+        root = base / "success"
+        root.mkdir()
+        prepare_repo(root, config_text(auto_commit=True, filesystem_only=False), tasks, env)
+        edited = run_bin(candidate_bin, root, ["task", "edit", "1", "2", "--status", "Done"], env)
+        subjects = git(root, ["log", "--reverse", "--format=%s"], env).stdout.splitlines()
+        contents = [
+            (root / relative).read_text(encoding="utf-8")
+            for relative in (
+                "backlog/tasks/task-1 - First.md",
+                "backlog/tasks/task-2 - Second.md",
+            )
+        ]
+        status = git(root, ["status", "--porcelain"], env).stdout
+        checks.append(
+            {
+                "id": "batch-edit-commits-each-task-with-oracle-message",
+                "ok": edited.returncode == 0
+                and edited.stdout.splitlines() == ["Updated task TASK-1", "Updated task TASK-2"]
+                and edited.stderr == ""
+                and subjects == [
+                    "chore: baseline",
+                    "Update task TASK-1",
+                    "Update task TASK-2",
+                ]
+                and all("status: Done" in content for content in contents)
+                and status.strip() == "",
+            }
+        )
+        observations["batch_success_subjects"] = subjects
+        observations["batch_success_stdout"] = edited.stdout.strip().splitlines()
+
+        failed_root = base / "failure"
+        failed_root.mkdir()
+        prepare_repo(
+            failed_root, config_text(auto_commit=True, filesystem_only=False), tasks, env
+        )
+        failed_baseline = git(failed_root, ["rev-parse", "HEAD"], env).stdout.strip()
+        (failed_root / ".git" / "index.lock").write_text("", encoding="utf-8")
+        failed = run_bin(
+            candidate_bin, failed_root, ["task", "edit", "1", "2", "--status", "Done"], env
+        )
+        failed_contents = [
+            (failed_root / relative).read_text(encoding="utf-8")
+            for relative in (
+                "backlog/tasks/task-1 - First.md",
+                "backlog/tasks/task-2 - Second.md",
+            )
+        ]
+        failed_head = git(failed_root, ["rev-parse", "HEAD"], env).stdout.strip()
+        checks.append(
+            {
+                "id": "batch-edit-commit-failure-reports-every-task-and-keeps-edits",
+                "ok": failed.returncode == 1
+                and failed.stdout == ""
+                and "Failed to update TASK-1: Git operation 'commit task file " in failed.stderr
+                and "Failed to update TASK-2: Git operation 'commit task file " in failed.stderr
+                and failed.stderr.count("failed after 3 attempts:") == 2
+                and "No changes were applied." not in failed.stderr
+                and all("status: Done" in content for content in failed_contents)
+                and failed_head == failed_baseline,
+            }
+        )
+        observations["batch_failure_stderr"] = [
+            line for line in failed.stderr.splitlines() if line.startswith("Failed to update ")
+        ]
+    failed = [check["id"] for check in checks if not check["ok"]]
+    return {
+        "id": "ra2_05_rollback_and_batch_edit",
+        "outcome": "PASS" if not failed else "FAIL",
+        "checks": checks,
+        "failed": failed,
+        "observations": observations,
+    }
+
+
 def pinned_tool_commit() -> str:
     """The tool identity fixed by the lock.
 
@@ -1029,9 +1226,29 @@ def contract_matrix_case(outcomes: dict[str, str], case_outcomes: dict[str, str]
             and has_step("hdb12-autocommit-scope", ["doc", "archive"])
             and has_step("hdb12-autocommit-scope", ["decision", "restore"])
             and has_step("hdb12-commit-failure", ["task", "archive"])
+            and has_step("hdb12-commit-failure-changed", ["task", "create"])
             and has_step("hdb12-callbacks", ["task", "edit"])
+            and has_step("hdb12-multi-edit", ["task", "edit", "1", "2"])
+            and has_step("hdb12-multi-edit-failure", ["task", "edit", "1", "2"])
             and has_step("hdb12-hooks", ["task", "create"])
             and has_step("hdb12-worktree-ids", ["task", "create"]),
+        },
+        {
+            "id": "p1-paths-have-dedicated-scenarios",
+            "ok": any(
+                action.get("action") == "write"
+                and action.get("path") == ".git/hooks/pre-commit"
+                for action in scenarios.get("hdb12-commit-failure-changed", {}).get(
+                    "fixture_prepare", []
+                )
+            )
+            and any(
+                action.get("path") == ".git/index.lock"
+                for action in scenarios.get("hdb12-multi-edit-failure", {}).get(
+                    "fixture_prepare", []
+                )
+            )
+            and has_step("hdb12-multi-edit", ["task", "edit", "1", "2", "--status", "Done"]),
         },
         {
             "id": "accepted-discrepancies-declared",
@@ -1061,6 +1278,7 @@ def main() -> int:
         ra2_01_case(candidate_bin),
         ra2_02_case(candidate_bin),
         ra2_03_case(candidate_bin, oracle["path"] if oracle else None),
+        ra2_05_case(candidate_bin),
         ra2_04_record_replay_receipt(candidate_bin, Path(args.app_receipt).resolve()),
     ]
     case_outcomes = {case["id"]: case["outcome"] for case in raw_cases}
