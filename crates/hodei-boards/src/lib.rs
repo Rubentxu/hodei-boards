@@ -14,6 +14,8 @@ pub mod build_info;
 /// Local CLI commands for initialization, configuration and task reading.
 pub mod cli;
 pub mod interfaces;
+/// MCP stdio server for the project surface.
+pub mod mcp;
 pub mod registry;
 /// Persistent driver for JSON watch streams.
 pub mod watch;

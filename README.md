@@ -929,6 +929,28 @@ para el cliente original de Backlog.md:
   en este corte: no hay navegador automatizado en el entorno. La cobertura certificada es la comparación diferencial de HTTP contra el oráculo y el driver
   Rust del WebSocket (externo, reconexión y conexiones duplicadas).
 
+## Corte local PAR-14 (2026-12-17)
+
+`hodei-boards mcp start` sirve el contrato MCP por `stdin`/`stdout`: JSON-RPC
+2.0 con un mensaje por línea, `stdout` reservado al protocolo y cierre por
+`stdin` con código `0`. Expone los 31 tools de **proyecto** del snapshot
+fijado (tareas, hitos, Definition of Done, documentos y decisiones) y las
+cuatro guías de workflow como recursos; `prompts/list` y
+`resources/templates/list` están vacíos.
+
+- Una raíz explícita (`--cwd` o `BACKLOG_CWD`) fija el proyecto; sin ella el
+  servidor sigue las raíces que declara el cliente. Sin proyecto inicializado
+  se expone `backlog://init-required`.
+- Los tools `workspace_*` no se anuncian: pertenecen a PAR-17.
+- Los esquemas de `task_create`, `task_edit`, `task_list` y `task_search` se
+  generan desde la configuración del proyecto seleccionado y cambian con la
+  raíz.
+- Las mutaciones reutilizan los casos de uso comunes del núcleo, con los
+  bloqueos y la escritura atómica de HDB-5.
+- No hay transporte MCP HTTP: la API local de PAR-13 es REST y no MCP.
+
+Detalle y evidencia: [`compat/README.md`](compat/README.md).
+
 ## Herramienta de porting (rust-anything)
 
 `compat/locks/rust-anything.lock` fija la identidad observada de

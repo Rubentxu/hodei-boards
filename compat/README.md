@@ -1060,6 +1060,75 @@ driver persistente del caso auditado. El corpus grabado se versiona en
     navegador automatizado en el entorno, así que el recorrido del cliente
     original queda como `NOT_RUN`.
 
+## PAR-14 / HDB-17: servidor MCP stdio (2026-12-17)
+
+El comando `hodei-boards mcp start` habla JSON-RPC 2.0 sobre `stdin` y
+`stdout`, con un mensaje por línea, y expone la superficie de **proyecto** del
+contrato MCP del snapshot fijado (`236629be`).
+
+- **Tools de proyecto (31).** `get_backlog_instructions`, la familia `task_*`,
+  `milestone_*`, `definition_of_done_defaults_*`, `document_*` y `decision_*`.
+  Cada una registra el mismo nombre, descripción, anotaciones y esquema que el
+  oráculo, y delega en los casos de uso comunes del núcleo: los mismos
+  bloqueos por identidad, el mismo bloqueo de creación y el mismo protocolo de
+  escritura atómica con preimagen SHA-256 y `renameat2(RENAME_EXCHANGE)` que
+  usa la CLI.
+- **Recursos (4).** `backlog://workflow/overview`,
+  `backlog://workflow/task-creation`, `backlog://workflow/task-execution` y
+  `backlog://workflow/task-finalization`. `prompts/list` y
+  `resources/templates/list` devuelven listas vacías, igual que el oráculo.
+- **Alcance de workspace (PAR-17).** Los tools `workspace_*` del oráculo
+  **no se anuncian**: no se implementan antes que su dueño. El manifiesto
+  workspace se completa en PAR-17.
+- **Raíz y pin.** Un `--cwd` explícito o `BACKLOG_CWD` fija la raíz y el
+  servidor nunca consulta las raíces del cliente. Sin pin, el servidor pide
+  `roots/list` al cliente y sigue el proyecto que este declara; con varias
+  raíces candidatas responde `InvalidParams` con el mensaje del oráculo. Sin
+  proyecto inicializado se expone `backlog://init-required` y no se anuncia
+  ningún tool.
+- **stdout y cierre.** `stdout` transporta exclusivamente mensajes de
+  protocolo (los diagnósticos van a `stderr`) y el cierre de `stdin` termina
+  el proceso con código `0`, como el upstream.
+- **Esquemas vivos.** Los cuatro esquemas que dependen de la configuración
+  (`task_create`, `task_edit`, `task_list`, `task_search`) se generan en
+  ejecución desde los estados, tipos, prioridades y proyectos configurados, y
+  se recalculan al cambiar de raíz.
+- **Instrucciones.** Las guías de workflow se publican como recursos y a
+  través de `get_backlog_instructions`; son las mismas del oráculo y no
+  insertan permisos nuevos en los datos de las tareas.
+- **Sin API MCP HTTP.** La matriz distingue el canal **MCP stdio** de la API
+  local HTTP de PAR-13: la API local no es una API MCP y no se simula desde
+  campos residuales de configuración. No existe transporte MCP HTTP en este
+  corte.
+
+### Evidencia
+
+- `compat/runner/hdb17_receipt.py` habla el protocolo contra el oráculo fijado
+  y contra el candidato: compara `tools/list` (nombres, descripciones,
+  anotaciones y esquemas), `resources/list`, `resources/read`, `prompts/list`,
+  `resources/templates/list`, tool inexistente, argumentos inválidos, tarea
+  inexistente, selección de raíz y pin, `init-required`, stdout solo de
+  protocolo, cierre de `stdin`, esquemas que siguen la configuración y
+  cancelación.
+- `crates/hodei-boards/tests/mcp_stdio.rs` abre sesiones stdio reales contra
+  un proyecto temporal.
+- Recibo: `compat/evidence/hdb-17/receipt.json`.
+
+### Límites honestos (PAR-14)
+
+- Los metadatos de las tools y el texto de las guías de workflow se versionan
+  como assets capturados del oráculo fijado
+  (`crates/hodei-boards/assets/mcp/`); los cuatro esquemas dependientes de la
+  configuración se generan en código y se comparan contra el oráculo en cada
+  recibo.
+- La paridad de MCP se certifica **solo** por el canal stdio con un cliente de
+  protocolo. Los casos de CLI o HTTP de rust-anything se reutilizan únicamente
+  para reglas compartidas y no se presentan como certificación MCP.
+- El texto de salida de las tools de escritura se compara con el oráculo en
+  el recibo para el flujo cubierto (crear, editar, archivar, restaurar,
+  preguntas y decisiones); el resto de salidas comparten el renderizador del
+  núcleo, pero no están certificadas una a una en este corte.
+
 ## Límites honestos
 
 Nada de esto declara paridad completa del port. `NOT_RUN`, `BLOCKED` o

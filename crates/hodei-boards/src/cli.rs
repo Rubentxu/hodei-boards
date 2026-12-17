@@ -360,6 +360,9 @@ fn is_negative_number(value: &str) -> bool {
 }
 
 /// Runs the CLI with arguments without the program name.
+/// Help text of the MCP command.
+pub const MCP_HELP: &str = "Usage: hodei-boards mcp start [options]\n\nStart the MCP server using the stdio transport.\nThe server exposes the project tools and the workflow resources of the\nBacklog.md contract. The workspace scope belongs to a later increment.\n\nOptions:\n  --cwd <path>      Directory to resolve the Backlog root from (overrides BACKLOG_CWD)\n  --debug           Enable debug logging on stderr\n  -h, --help        Display this help\n\nEffects:\n  Serves the project of the working directory, or follows the client roots when\n  the root is not pinned. stdout carries only protocol messages.\n";
+
 pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
     let args: Vec<String> = args.into_iter().collect();
     let Some(first) = args.first() else {
@@ -382,6 +385,7 @@ pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
         "milestone" | "milestones" => return run_milestone(first, &args[1..]),
         "extension" => return run_extension(&args[1..]),
         "browser" => return crate::browser::run(&args[1..]),
+        "mcp" => return crate::mcp::run(&args[1..]),
         other if other.starts_with('-') => {
             return fail_exit2(&format!(
                 "error: unexpected argument '{other}'\n\n{}",
