@@ -1,0 +1,69 @@
+{
+  "schema": "hodei-boards/document-lock-interop@1",
+  "generated_at": "2026-12-17T00:10:55Z",
+  "workspace": {
+    "head": "a25e162cf916d4609540de9570096c0186f8148f",
+    "dirty": false
+  },
+  "oracle": {
+    "commit": "236629be15381f6c3694026854d6e53441b2280c",
+    "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+    "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
+    "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
+  },
+  "node": "/var/home/rubentxu/.asdf/installs/nodejs/25.9.0/bin/node",
+  "proper_lockfile": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/backlog-md-oracle/node_modules/proper-lockfile",
+  "holder": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-7/compat/runner/proper_lock_holder.cjs",
+  "cases": [
+    {
+      "id": "oracle-proper-lockfile-blocks-rust-document-edit",
+      "direction": "oracle -> rust",
+      "outcome": "PASS",
+      "detail": "PASS oracle_proper_lockfile_blocks_rust_document_edit lock=backlog/.locks/document-doc-1"
+    },
+    {
+      "id": "rust-document-lock-blocks-oracle-edit",
+      "direction": "rust -> oracle",
+      "outcome": "PASS",
+      "detail": "PASS rust_document_lock_blocks_oracle_edit lock=backlog/.locks/document-doc-1"
+    },
+    {
+      "id": "oracle-proper-lockfile-blocks-rust-file-edit",
+      "direction": "oracle -> rust",
+      "outcome": "PASS",
+      "detail": "PASS oracle_proper_lockfile_blocks_rust_file_edit key=file:notes/Manual.md"
+    },
+    {
+      "id": "rust-file-lock-blocks-oracle-edit",
+      "direction": "rust -> oracle",
+      "outcome": "PASS",
+      "detail": "PASS rust_file_lock_blocks_oracle_edit key=file:notes/Manual.md"
+    }
+  ],
+  "limitations": [
+    "La exclusión cruzada se demuestra para el lock de edición de documento gestionado backlog/.locks/document-doc-1 y para el lock de fichero Markdown backlog/.locks/document-<sha256(file:<ruta>)>, en ambas direcciones (proper-lockfile bloquea a Rust y Rust bloquea al oráculo). No se declara coexistencia simultánea de dos escritores.",
+    "Rust no reclama locks obsoletos dejados por un proceso caído: cualquier directorio existente es contención fail-closed. El oráculo proper-lockfile sí aplica recuperación stale tras 10s; un lock abandonado por un proceso Rust puede requerir limpieza manual o del propio oráculo. Limitación heredada de HDB-5, pendiente para paridad completa.",
+    "El heartbeat de mtime del primitivo de lock compartido (retención de 11s más allá de stale) está evidenciado para el lock de tarea en compat/evidence/hdb-5/lock-interop.json y no se repite aquí; el lock de creación con timeout de 30s tampoco se cruza entre implementaciones por coste."
+  ],
+  "outcome": "PASS",
+  "reason": null,
+  "command": [
+    "cargo",
+    "test",
+    "--offline",
+    "-p",
+    "hodei-boards",
+    "--test",
+    "document_lock_interop",
+    "--",
+    "--nocapture",
+    "--test-threads=1"
+  ],
+  "log": "/tmp/hdb7-evidence/document-lock-interop.log",
+  "exit_code": 0,
+  "candidate": {
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-7/debug/hodei-boards",
+    "sha256": "7b724f5b809e5d275a4dc44252f0dbd4bf46ea03d28a64d78e957471ecc2848a",
+    "version": "hodei-boards 0.1.0 (revision a25e162cf916, profile debug)"
+  }
+}

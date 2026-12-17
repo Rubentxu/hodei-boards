@@ -1,0 +1,327 @@
+{
+  "schema": "hodei-boards/compat-scenario@1",
+  "id": "hdb7-doc-validation",
+  "reference": {
+    "commit": "236629be15381f6c3694026854d6e53441b2280c",
+    "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+    "package_version": "1.57.4"
+  },
+  "fixture": "compat/fixtures/hdb7-docs",
+  "fixture_config": "backlog/config.yml",
+  "fixture_config_sha256": "3f8038bf03cb622418e193353519a2485ed4d8dfad1107cf1846f0f1a81f4610",
+  "fixture_tree_sha256": "ce9fb00b659bdc71f630e52cfa3ec571e2a9d8b1aec78ee1437d913f8565b7d8",
+  "git": {
+    "init": false,
+    "commit_fixture": false
+  },
+  "timeout_seconds": 30,
+  "environment": {
+    "NO_COLOR": "1",
+    "TZ": "UTC",
+    "LC_ALL": "C.UTF-8",
+    "remove": [
+      "BACKLOG_CWD"
+    ]
+  },
+  "channels": [
+    "exit_code",
+    "stdout",
+    "stderr",
+    "files",
+    "raw_files",
+    "symlinks",
+    "modes",
+    "locks",
+    "residue",
+    "directories",
+    "git_status"
+  ],
+  "normalizations": [
+    {
+      "name": "workdir",
+      "kind": "literal-prefix",
+      "replacement": "<WORKDIR>",
+      "contract": "Sustituye solo la ruta absoluta raiz de la copia de trabajo por <WORKDIR>; no toca nombres de fichero ni contenido relativo."
+    },
+    {
+      "name": "timestamps",
+      "kind": "regex",
+      "pattern": "\\b\\d{4}-\\d{2}-\\d{2}(?:[T ]\\d{2}:\\d{2}(?::\\d{2}(?:[.,]\\d+)?)?(?:Z|[+-]\\d{2}:?\\d{2})?)?\\b",
+      "replacement": "<TIMESTAMP>",
+      "contract": "Sustituye solo valores fecha/hora (frontmatter created_date/updated_date y lineas Created/Updated) conservando el nombre del campo, el orden de lineas y el resto del texto."
+    }
+  ],
+  "steps": [
+    {
+      "name": "list-initial",
+      "args": [
+        "doc",
+        "list"
+      ]
+    },
+    {
+      "name": "create-missing-title",
+      "args": [
+        "doc",
+        "create"
+      ]
+    },
+    {
+      "name": "create-empty-title",
+      "args": [
+        "doc",
+        "create",
+        "",
+        "-t",
+        "guide"
+      ]
+    },
+    {
+      "name": "create-bad-type",
+      "args": [
+        "doc",
+        "create",
+        "Bad Type",
+        "-t",
+        "bogus"
+      ]
+    },
+    {
+      "name": "create-content-option",
+      "args": [
+        "doc",
+        "create",
+        "With Content",
+        "-t",
+        "guide",
+        "--content",
+        "body"
+      ]
+    },
+    {
+      "name": "create-traversal",
+      "args": [
+        "doc",
+        "create",
+        "Evil",
+        "-t",
+        "guide",
+        "-p",
+        "../evil.md"
+      ]
+    },
+    {
+      "name": "create-absolute",
+      "args": [
+        "doc",
+        "create",
+        "Evil",
+        "-t",
+        "guide",
+        "-p",
+        "/tmp/evil.md"
+      ]
+    },
+    {
+      "name": "create-nested-traversal",
+      "args": [
+        "doc",
+        "create",
+        "Evil",
+        "-t",
+        "guide",
+        "-p",
+        "a/../../evil.md"
+      ]
+    },
+    {
+      "name": "update-missing",
+      "args": [
+        "doc",
+        "update",
+        "doc-77",
+        "--title",
+        "Z"
+      ]
+    },
+    {
+      "name": "update-empty-title",
+      "args": [
+        "doc",
+        "update",
+        "doc-1",
+        "--title",
+        ""
+      ]
+    },
+    {
+      "name": "update-bad-type",
+      "args": [
+        "doc",
+        "update",
+        "doc-1",
+        "-t",
+        "bogus"
+      ]
+    },
+    {
+      "name": "view-missing",
+      "args": [
+        "doc",
+        "view",
+        "doc-77"
+      ]
+    },
+    {
+      "name": "archive-missing",
+      "args": [
+        "doc",
+        "archive",
+        "doc-77"
+      ]
+    },
+    {
+      "name": "restore-missing",
+      "args": [
+        "doc",
+        "restore",
+        "doc-77"
+      ]
+    },
+    {
+      "name": "delete-missing",
+      "args": [
+        "doc",
+        "delete",
+        "doc-77"
+      ]
+    },
+    {
+      "name": "restore-not-archived",
+      "args": [
+        "doc",
+        "restore",
+        "doc-2"
+      ]
+    },
+    {
+      "name": "delete-not-archived",
+      "args": [
+        "doc",
+        "delete",
+        "doc-2"
+      ]
+    },
+    {
+      "name": "update-file-tags",
+      "args": [
+        "doc",
+        "update",
+        "./notes/Manual.md",
+        "--tags",
+        "x"
+      ]
+    },
+    {
+      "name": "update-file-type",
+      "args": [
+        "doc",
+        "update",
+        "./notes/Manual.md",
+        "-t",
+        "guide"
+      ]
+    },
+    {
+      "name": "update-file-path",
+      "args": [
+        "doc",
+        "update",
+        "./notes/Manual.md",
+        "-p",
+        "sub"
+      ]
+    },
+    {
+      "name": "view-bare-path",
+      "args": [
+        "doc",
+        "view",
+        "notes/Manual.md"
+      ]
+    },
+    {
+      "name": "archive-collision",
+      "args": [
+        "doc",
+        "archive",
+        "doc-8"
+      ]
+    },
+    {
+      "name": "restore-collision",
+      "args": [
+        "doc",
+        "restore",
+        "doc-9"
+      ]
+    },
+    {
+      "name": "view-ambiguous",
+      "args": [
+        "doc",
+        "view",
+        "doc-7"
+      ]
+    },
+    {
+      "name": "update-ambiguous",
+      "args": [
+        "doc",
+        "update",
+        "doc-7",
+        "--title",
+        "X"
+      ]
+    },
+    {
+      "name": "list-final",
+      "args": [
+        "doc",
+        "list"
+      ]
+    }
+  ],
+  "fixture_prepare": [
+    {
+      "action": "write",
+      "path": "backlog/docs/doc-8 - Blocked.md",
+      "content": "---\nid: doc-8\ntitle: Blocked\ntype: guide\ncreated_date: '2025-01-01'\nupdated_date: '2025-01-02'\ntags: []\n---\nBlocked body\n"
+    },
+    {
+      "action": "write",
+      "path": "backlog/archive/docs/doc-8 - Blocked.md",
+      "content": "plain archive occupant\n"
+    },
+    {
+      "action": "write",
+      "path": "backlog/docs/doc-9 - Restorable.md",
+      "content": "plain docs occupant\n"
+    },
+    {
+      "action": "write",
+      "path": "backlog/archive/docs/doc-9 - Restorable.md",
+      "content": "---\nid: doc-9\ntitle: Restorable\ntype: guide\ncreated_date: '2025-01-01'\nupdated_date: '2025-01-02'\ntags: []\n---\nRestorable body\n"
+    },
+    {
+      "action": "write",
+      "path": "backlog/docs/doc-7 - ambiguous-a.md",
+      "content": "---\nid: doc-7\ntitle: Ambiguous A\ntype: guide\ncreated_date: '2025-01-01'\nupdated_date: '2025-01-02'\ntags: []\n---\nAmbiguous A body\n"
+    },
+    {
+      "action": "write",
+      "path": "backlog/docs/doc-7 - ambiguous-b.md",
+      "content": "---\nid: doc-7\ntitle: Ambiguous B\ntype: guide\ncreated_date: '2025-01-01'\nupdated_date: '2025-01-02'\ntags: []\n---\nAmbiguous B body\n"
+    }
+  ]
+}

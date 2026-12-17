@@ -426,6 +426,25 @@ pub fn acquire_create_lock_with(
     }
 }
 
+/// Acquires a project create lock at an explicit lock directory.
+///
+/// This is the explicit-root form used by records stored outside a `ProjectContext`, such as workspace records.
+pub fn acquire_create_lock_at(lock_dir: &Path) -> Result<CreateLockGuard, LockError> {
+    let options = CreateLockOptions::default();
+    let started = Instant::now();
+    let timeout = Duration::from_millis(options.timeout_ms);
+    let delay = Duration::from_millis(options.retry_delay_ms.max(1));
+    loop {
+        if let Some(guard) = try_create_lock_dir(lock_dir, options.stale_ms)? {
+            return Ok(guard);
+        }
+        if started.elapsed() >= timeout {
+            return Err(LockError::CreateTimeout);
+        }
+        thread::sleep(delay);
+    }
+}
+
 /// Acquires the per-task edit lock fail-fast, without waiting on contention.
 ///
 /// The file must exist: a vanished file yields the moved-or-removed error the
@@ -448,6 +467,84 @@ pub fn acquire_task_lock(
         }),
         None => Err(LockError::TaskContended {
             task_id: task_id.to_string(),
+        }),
+    }
+}
+
+/// Guard that releases a content-record lock when dropped.
+#[derive(Debug)]
+pub struct ContentRecordLockGuard {
+    inner: OwnedLock,
+    entity_id: String,
+}
+
+impl ContentRecordLockGuard {
+    /// Fails closed when the held record lock was replaced or lost.
+    pub(crate) fn ensure_owned(&self) -> Result<(), LockError> {
+        if self.inner.is_owned() {
+            Ok(())
+        } else {
+            Err(LockError::TaskContended {
+                task_id: self.entity_id.clone(),
+            })
+        }
+    }
+}
+
+/// Portable lock name for one content-record identity, matching upstream.
+///
+/// Upstream hashes any identity whose sanitized form differs from the exact
+/// spelling, such as a file-path key, so distinct identities cannot collide on
+/// one lock directory. Identities that already fit keep the readable name.
+#[must_use]
+pub fn content_record_lock_name(scope: &str, entity_id: &str) -> String {
+    let trimmed = entity_id.trim().to_lowercase();
+    let mut key = String::new();
+    let mut last_dash = false;
+    for ch in trimmed.chars() {
+        if ch.is_ascii_lowercase() || ch.is_ascii_digit() || matches!(ch, '.' | '_' | '-') {
+            key.push(ch);
+            last_dash = false;
+        } else if !last_dash {
+            key.push('-');
+            last_dash = true;
+        }
+    }
+    let key = key.trim_start_matches('.').to_string();
+    let empty = key.is_empty();
+    let readable = format!("{scope}-{}", if empty { "unknown" } else { key.as_str() });
+    if !empty && key == trimmed && readable.len() <= 255 && !readable.ends_with('.') {
+        readable
+    } else {
+        format!("{scope}-{}", sha256_hex(entity_id.as_bytes()))
+    }
+}
+
+/// Returns the lock directory for one content record under an explicit
+/// backlog root, so workspace records reuse the same rules.
+#[must_use]
+pub fn content_record_lock_path(backlog_path: &Path, scope: &str, entity_id: &str) -> PathBuf {
+    backlog_path
+        .join(".locks")
+        .join(content_record_lock_name(scope, entity_id))
+}
+
+/// Acquires the per-record edit lock fail-fast, before resolving a filename
+/// that another edit can rename. Existing lock directories are contention;
+/// the upstream stale reclaim is not performed by this lock implementation.
+pub fn acquire_content_record_lock(
+    backlog_path: &Path,
+    scope: &str,
+    entity_id: &str,
+) -> Result<ContentRecordLockGuard, LockError> {
+    let lock_dir = content_record_lock_path(backlog_path, scope, entity_id);
+    match OwnedLock::create(&lock_dir, DEFAULT_LOCK_STALE_MS)? {
+        Some(inner) => Ok(ContentRecordLockGuard {
+            inner,
+            entity_id: entity_id.to_string(),
+        }),
+        None => Err(LockError::TaskContended {
+            task_id: entity_id.to_string(),
         }),
     }
 }

@@ -12,6 +12,7 @@
 
 mod browser_host;
 pub mod config;
+pub mod documents;
 pub mod locks;
 pub mod mutate;
 pub mod project;
@@ -23,6 +24,13 @@ pub use config::{
     decision_status_values, parse_config, priority_options, project_values, serialize_config,
     task_type_values, BacklogConfig, ConfigDocument, ConfigError, ConfigNumber,
     DEFAULT_DECISION_STATUSES, DEFAULT_PRIORITIES, DEFAULT_STATUSES, DEFAULT_TASK_TYPES,
+};
+pub use documents::{
+    document_id_key, document_ids_equal, document_selector,
+    get_document_sub_path_from_relative_path, is_document_file_selector, normalize_document_id,
+    normalize_document_relative_path, normalize_document_sub_path, Document, DocumentChange,
+    DocumentCreateInput, DocumentError, DocumentKind, DocumentSelectorKind, DocumentStore,
+    DocumentUpdateInput, ARCHIVED_DOCUMENT_NOTICE, DOCUMENT_TYPE_VALUES,
 };
 pub use project::{
     find_project_root, has_git_repository, initialize_project, normalize_project_backlog_directory,

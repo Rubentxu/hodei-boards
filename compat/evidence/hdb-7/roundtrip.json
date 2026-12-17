@@ -1,0 +1,413 @@
+{
+  "schema": "hodei-boards/hdb7-roundtrip@1",
+  "generated_at": "2026-12-17T00:10:52Z",
+  "workspace": {
+    "head": "a25e162cf916d4609540de9570096c0186f8148f",
+    "dirty": false
+  },
+  "oracle": {
+    "commit": "236629be15381f6c3694026854d6e53441b2280c",
+    "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+    "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
+    "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
+  },
+  "candidate": {
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-7/release/hodei-boards",
+    "sha256": "c7af6ca2b5d59ee170e49a665529b4c3a8ddb3714bd88191519e3e5d3695e70f",
+    "version": "hodei-boards 0.1.0 (revision a25e162cf916, profile release)"
+  },
+  "cases": [
+    {
+      "id": "rust-creates-oracle-reads-and-edits",
+      "outcome": "PASS",
+      "detail": "Rust crea y edita doc-6; el oráculo lo abre, lista y edita; Rust relee y edita de vuelta; el fichero final es cross/area/doc-6 - Oracle-Edited.md"
+    },
+    {
+      "id": "oracle-creates-rust-reads-and-edits",
+      "outcome": "PASS",
+      "detail": "El oráculo crea doc-7; Rust lo abre y edita; el oráculo relee el cambio"
+    },
+    {
+      "id": "archived-read-only-boundary-cross-implementation",
+      "outcome": "PASS",
+      "detail": "Rust archiva doc-6; el oráculo lo ve archivado y rechaza editarlo; el oráculo restaura; Rust archiva y el oráculo elimina; Rust deja de encontrarlo"
+    },
+    {
+      "id": "plain-markdown-file-cross-editing",
+      "outcome": "PASS",
+      "detail": "Rust y oráculo editan ./notes/Manual.md alternativamente conservando cuerpo y título"
+    },
+    {
+      "id": "invalid-paths-and-file-metadata-rejections-leave-tree-intact",
+      "outcome": "PASS",
+      "detail": "Rutas con traversal/absolutas y metadatos no editables de fichero fallan con exit 1 sin modificar ni crear ficheros ni locks"
+    }
+  ],
+  "limitations": [
+    "La paridad evaluada de mensajes cubre las salidas de gestión documental (create/update/view/list/archive/restore/delete). La ayuda --help mantiene el estilo conciso del producto y no replica literalmente la ayuda de commander del oráculo.",
+    "doc search queda fuera de este corte y pertenece a PAR-09/HDB-15.",
+    "El parser/serializador YAML de documentos propios replica los casos observados: campos propios, listas en bloque, comillas, preservación cruda de claves ajenas y rechazo conservador de referencias. Construcciones YAML exóticas no cubiertas por los escenarios (mapas raíz en flujo, escalares de bloque multilínea en claves ajenas con alias, claves explícitas ?) pueden divergir.",
+    "Los locks de documento de Rust son fail-closed y no reclaman locks obsoletos; el oráculo reclaima directorios stale tras 10s. Limitación heredada de HDB-5.",
+    "El descubrimiento de documentos no escanea IDs reservados en ramas Git; solo docs y archive/docs."
+  ],
+  "outcome": "PASS",
+  "reason": null,
+  "steps": [
+    {
+      "workdir": "cross",
+      "args": [
+        "doc",
+        "create",
+        "Rust Created",
+        "-t",
+        "guide",
+        "-p",
+        "cross/area"
+      ],
+      "exit_code": 0,
+      "stdout": "Created document doc-6\nPath: backlog/docs/cross/area/doc-6 - Rust-Created.md\n",
+      "stderr": ""
+    },
+    {
+      "workdir": "cross",
+      "args": [
+        "doc",
+        "update",
+        "doc-6",
+        "--title",
+        "Rust Created Updated",
+        "--content",
+        "# From Rust\n\nBody\n",
+        "--tags",
+        "rust,interop"
+      ],
+      "exit_code": 0,
+      "stdout": "Updated document doc-6\nPath: backlog/docs/cross/area/doc-6 - Rust-Created-Updated.md\n",
+      "stderr": ""
+    },
+    {
+      "workdir": "cross",
+      "args": [
+        "doc",
+        "view",
+        "doc-6",
+        "--plain"
+      ],
+      "exit_code": 0,
+      "stdout": "---\nid: doc-6\ntitle: Rust Created Updated\ntype: guide\ncreated_date: '<TIMESTAMP>'\nupdated_date: '<TIMESTAMP>'\ntags:\n  - rust\n  - interop\n---\n# From Rust\n\nBody\n\n",
+      "stderr": ""
+    },
+    {
+      "workdir": "cross",
+      "args": [
+        "doc",
+        "list"
+      ],
+      "exit_code": 0,
+      "stdout": "doc-1 - Getting Started\n./notes/Manual.md - Manual\ndoc-2 - Nested Guide\n./Plain.md - Plain Heading\ndoc-6 - Rust Created Updated\n./WinFile.md - Win File\n",
+      "stderr": ""
+    },
+    {
+      "workdir": "cross",
+      "args": [
+        "doc",
+        "update",
+        "doc-6",
+        "--title",
+        "Oracle Edited",
+        "--content",
+        "Oracle body\n"
+      ],
+      "exit_code": 0,
+      "stdout": "Updated document doc-6\nPath: backlog/docs/cross/area/doc-6 - Oracle-Edited.md\n",
+      "stderr": ""
+    },
+    {
+      "workdir": "cross",
+      "args": [
+        "doc",
+        "view",
+        "doc-6"
+      ],
+      "exit_code": 0,
+      "stdout": "---\nid: doc-6\ntitle: Oracle Edited\ntype: guide\ncreated_date: '<TIMESTAMP>'\nupdated_date: '<TIMESTAMP>'\ntags:\n  - rust\n  - interop\n---\nOracle body\n\n",
+      "stderr": ""
+    },
+    {
+      "workdir": "cross",
+      "args": [
+        "doc",
+        "update",
+        "doc-6",
+        "--content",
+        "Back to Rust\n"
+      ],
+      "exit_code": 0,
+      "stdout": "Updated document doc-6\nPath: backlog/docs/cross/area/doc-6 - Oracle-Edited.md\n",
+      "stderr": ""
+    },
+    {
+      "workdir": "cross",
+      "args": [
+        "doc",
+        "view",
+        "doc-6"
+      ],
+      "exit_code": 0,
+      "stdout": "---\nid: doc-6\ntitle: Oracle Edited\ntype: guide\ncreated_date: '<TIMESTAMP>'\nupdated_date: '<TIMESTAMP>'\ntags:\n  - rust\n  - interop\n---\nBack to Rust\n\n",
+      "stderr": ""
+    },
+    {
+      "workdir": "cross",
+      "args": [
+        "doc",
+        "create",
+        "Oracle Created",
+        "-t",
+        "specification",
+        "-p",
+        "from/oracle"
+      ],
+      "exit_code": 0,
+      "stdout": "Created document doc-7\nPath: backlog/docs/from/oracle/doc-7 - Oracle-Created.md\n",
+      "stderr": ""
+    },
+    {
+      "workdir": "cross",
+      "args": [
+        "doc",
+        "view",
+        "doc-7"
+      ],
+      "exit_code": 0,
+      "stdout": "---\nid: doc-7\ntitle: Oracle Created\ntype: specification\ncreated_date: '<TIMESTAMP>'\n---\n\n\n",
+      "stderr": ""
+    },
+    {
+      "workdir": "cross",
+      "args": [
+        "doc",
+        "update",
+        "doc-7",
+        "--title",
+        "Rust Edited Oracle",
+        "--content",
+        "Rust edit\n",
+        "--tags",
+        "x"
+      ],
+      "exit_code": 0,
+      "stdout": "Updated document doc-7\nPath: backlog/docs/from/oracle/doc-7 - Rust-Edited-Oracle.md\n",
+      "stderr": ""
+    },
+    {
+      "workdir": "cross",
+      "args": [
+        "doc",
+        "view",
+        "doc-7"
+      ],
+      "exit_code": 0,
+      "stdout": "---\nid: doc-7\ntitle: Rust Edited Oracle\ntype: specification\ncreated_date: '<TIMESTAMP>'\nupdated_date: '<TIMESTAMP>'\ntags:\n  - x\n---\nRust edit\n\n",
+      "stderr": ""
+    },
+    {
+      "workdir": "cross",
+      "args": [
+        "doc",
+        "archive",
+        "doc-6"
+      ],
+      "exit_code": 0,
+      "stdout": "Archived document doc-6\n",
+      "stderr": ""
+    },
+    {
+      "workdir": "cross",
+      "args": [
+        "doc",
+        "view",
+        "doc-6"
+      ],
+      "exit_code": 0,
+      "stdout": "This document is archived and read-only.\n\n---\nid: doc-6\ntitle: Oracle Edited\ntype: guide\ncreated_date: '<TIMESTAMP>'\nupdated_date: '<TIMESTAMP>'\ntags:\n  - rust\n  - interop\n---\nBack to Rust\n\n",
+      "stderr": ""
+    },
+    {
+      "workdir": "cross",
+      "args": [
+        "doc",
+        "update",
+        "doc-6",
+        "--title",
+        "Blocked"
+      ],
+      "exit_code": 1,
+      "stdout": "",
+      "stderr": "Document doc-6 is archived. Archived documents are read-only. Restore it first: backlog doc restore doc-6\n"
+    },
+    {
+      "workdir": "cross",
+      "args": [
+        "doc",
+        "restore",
+        "doc-6"
+      ],
+      "exit_code": 0,
+      "stdout": "Restored document doc-6\n",
+      "stderr": ""
+    },
+    {
+      "workdir": "cross",
+      "args": [
+        "doc",
+        "view",
+        "doc-6"
+      ],
+      "exit_code": 0,
+      "stdout": "---\nid: doc-6\ntitle: Oracle Edited\ntype: guide\ncreated_date: '<TIMESTAMP>'\nupdated_date: '<TIMESTAMP>'\ntags:\n  - rust\n  - interop\n---\nBack to Rust\n\n",
+      "stderr": ""
+    },
+    {
+      "workdir": "cross",
+      "args": [
+        "doc",
+        "archive",
+        "doc-6"
+      ],
+      "exit_code": 0,
+      "stdout": "Archived document doc-6\n",
+      "stderr": ""
+    },
+    {
+      "workdir": "cross",
+      "args": [
+        "doc",
+        "delete",
+        "doc-6"
+      ],
+      "exit_code": 0,
+      "stdout": "Deleted document doc-6\n",
+      "stderr": ""
+    },
+    {
+      "workdir": "cross",
+      "args": [
+        "doc",
+        "view",
+        "doc-6"
+      ],
+      "exit_code": 1,
+      "stdout": "",
+      "stderr": "Document doc-6 not found.\n"
+    },
+    {
+      "workdir": "cross",
+      "args": [
+        "doc",
+        "update",
+        "./notes/Manual.md",
+        "--title",
+        "Rust Manual",
+        "--content",
+        "Rust manual body\n"
+      ],
+      "exit_code": 0,
+      "stdout": "Updated document ./notes/Manual.md\nPath: backlog/docs/notes/Manual.md\n",
+      "stderr": ""
+    },
+    {
+      "workdir": "cross",
+      "args": [
+        "doc",
+        "view",
+        "./notes/Manual.md"
+      ],
+      "exit_code": 0,
+      "stdout": "---\ntitle: \"Rust Manual\"\n---\nRust manual body\n\n",
+      "stderr": ""
+    },
+    {
+      "workdir": "cross",
+      "args": [
+        "doc",
+        "update",
+        "./notes/Manual.md",
+        "--title",
+        "Oracle Manual"
+      ],
+      "exit_code": 0,
+      "stdout": "Updated document ./notes/Manual.md\nPath: backlog/docs/notes/Manual.md\n",
+      "stderr": ""
+    },
+    {
+      "workdir": "cross",
+      "args": [
+        "doc",
+        "view",
+        "./notes/Manual.md"
+      ],
+      "exit_code": 0,
+      "stdout": "---\ntitle: \"Oracle Manual\"\n---\nRust manual body\n\n",
+      "stderr": ""
+    },
+    {
+      "workdir": "invalid",
+      "args": [
+        "doc",
+        "create",
+        "Evil",
+        "-t",
+        "guide",
+        "-p",
+        "../evil.md"
+      ],
+      "exit_code": 1,
+      "stdout": "",
+      "stderr": "Document path cannot include traversal segments.\n"
+    },
+    {
+      "workdir": "invalid",
+      "args": [
+        "doc",
+        "create",
+        "Evil",
+        "-t",
+        "guide",
+        "-p",
+        "/tmp/evil.md"
+      ],
+      "exit_code": 1,
+      "stdout": "",
+      "stderr": "Document path must be relative to the docs directory.\n"
+    },
+    {
+      "workdir": "invalid",
+      "args": [
+        "doc",
+        "create",
+        "Evil",
+        "-t",
+        "guide",
+        "-p",
+        "a/../../evil.md"
+      ],
+      "exit_code": 1,
+      "stdout": "",
+      "stderr": "Document path cannot include traversal segments.\n"
+    },
+    {
+      "workdir": "invalid",
+      "args": [
+        "doc",
+        "update",
+        "./notes/Manual.md",
+        "--tags",
+        "x"
+      ],
+      "exit_code": 1,
+      "stdout": "",
+      "stderr": "Only the title and body of a Markdown file can be edited.\n"
+    }
+  ]
+}
