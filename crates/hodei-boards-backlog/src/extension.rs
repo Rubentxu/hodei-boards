@@ -358,11 +358,228 @@ fn parse_flat_mapping(
     map
 }
 
-fn redact_policy_fields(raw: &str) -> (String, Vec<String>) {
+fn matching_flow_end(chars: &[char], start: usize, open: char, close: char) -> Option<usize> {
+    let mut depth = 0usize;
+    let mut quote: Option<char> = None;
+    let mut index = start;
+    while index < chars.len() {
+        let ch = chars[index];
+        if let Some(active) = quote {
+            if active == '\'' {
+                if ch == '\'' {
+                    if chars.get(index + 1) == Some(&'\'') {
+                        index += 2;
+                        continue;
+                    }
+                    quote = None;
+                }
+            } else if active == '"' {
+                if ch == '\\' {
+                    index += 2;
+                    continue;
+                }
+                if ch == '"' {
+                    quote = None;
+                }
+            }
+            index += 1;
+            continue;
+        }
+        match ch {
+            '\'' | '"' => quote = Some(ch),
+            candidate if candidate == open => depth += 1,
+            candidate if candidate == close => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return Some(index);
+                }
+            }
+            _ => {}
+        }
+        index += 1;
+    }
+    None
+}
+
+fn split_top_level_commas(inner: &str) -> Vec<String> {
+    let mut parts = Vec::new();
+    let mut current = String::new();
+    let mut depth = 0i32;
+    let mut quote: Option<char> = None;
+    let mut chars = inner.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if let Some(active) = quote {
+            current.push(ch);
+            if active == '\'' {
+                if ch == '\'' {
+                    if chars.peek() == Some(&'\'') {
+                        current.push(chars.next().unwrap_or('\''));
+                    } else {
+                        quote = None;
+                    }
+                }
+            } else if ch == '\\' {
+                if let Some(next) = chars.next() {
+                    current.push(next);
+                }
+            } else if ch == '"' {
+                quote = None;
+            }
+            continue;
+        }
+        match ch {
+            '\'' | '"' => {
+                quote = Some(ch);
+                current.push(ch);
+            }
+            '{' | '[' => {
+                depth += 1;
+                current.push(ch);
+            }
+            '}' | ']' => {
+                depth -= 1;
+                current.push(ch);
+            }
+            ',' if depth == 0 => parts.push(std::mem::take(&mut current)),
+            _ => current.push(ch),
+        }
+    }
+    parts.push(current);
+    parts
+}
+
+fn split_entry_key_value(entry: &str) -> Option<(&str, &str)> {
+    let mut quote: Option<char> = None;
+    let mut chars = entry.char_indices().peekable();
+    while let Some((index, ch)) = chars.next() {
+        if let Some(active) = quote {
+            if active == '\'' {
+                if ch == '\'' {
+                    if chars.peek().map(|(_, next)| *next) == Some('\'') {
+                        chars.next();
+                    } else {
+                        quote = None;
+                    }
+                }
+            } else if ch == '\\' {
+                chars.next();
+            } else if ch == '"' {
+                quote = None;
+            }
+            continue;
+        }
+        match ch {
+            '\'' | '"' => quote = Some(ch),
+            ':' => return Some((&entry[..index], &entry[index + 1..])),
+            _ => {}
+        }
+    }
+    None
+}
+
+fn redact_flow_map_inner(inner: &str, base_path: &str, omitted: &mut Vec<String>) -> String {
+    let entries = split_top_level_commas(inner);
+    let mut redacted_entries = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let Some((raw_key, raw_value)) = split_entry_key_value(&entry) else {
+            redacted_entries.push(redact_flow_text(&entry, base_path, omitted));
+            continue;
+        };
+        let key = normalize_key(raw_key);
+        if key.is_empty() {
+            redacted_entries.push(redact_flow_text(&entry, base_path, omitted));
+            continue;
+        }
+        let key_path = format!("{base_path}.{key}");
+        if is_operational_authority_key(&key) {
+            omitted.push(key_path);
+            redacted_entries.push(format!("{}: '[REDACTED]'", raw_key.trim_end()));
+        } else {
+            let value = redact_flow_text(raw_value, &key_path, omitted);
+            redacted_entries.push(format!("{raw_key}:{value}"));
+        }
+    }
+    redacted_entries.join(",")
+}
+
+fn redact_flow_text(text: &str, base_path: &str, omitted: &mut Vec<String>) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::new();
+    let mut index = 0usize;
+    while index < chars.len() {
+        let ch = chars[index];
+        if ch == '\'' {
+            out.push(ch);
+            index += 1;
+            while index < chars.len() {
+                let current = chars[index];
+                out.push(current);
+                index += 1;
+                if current == '\'' {
+                    if index < chars.len() && chars[index] == '\'' {
+                        out.push(chars[index]);
+                        index += 1;
+                    } else {
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
+        if ch == '"' {
+            out.push(ch);
+            index += 1;
+            while index < chars.len() {
+                let current = chars[index];
+                out.push(current);
+                index += 1;
+                if current == '\\' && index < chars.len() {
+                    out.push(chars[index]);
+                    index += 1;
+                } else if current == '"' {
+                    break;
+                }
+            }
+            continue;
+        }
+        if ch == '{' {
+            if let Some(end) = matching_flow_end(&chars, index, '{', '}') {
+                let inner: String = chars[index + 1..end].iter().collect();
+                let redacted = redact_flow_map_inner(&inner, base_path, omitted);
+                out.push('{');
+                out.push_str(&redacted);
+                out.push('}');
+                index = end + 1;
+                continue;
+            }
+        }
+        if ch == '[' {
+            if let Some(end) = matching_flow_end(&chars, index, '[', ']') {
+                let inner: String = chars[index + 1..end].iter().collect();
+                let redacted = redact_flow_text(&inner, base_path, omitted);
+                out.push('[');
+                out.push_str(&redacted);
+                out.push(']');
+                index = end + 1;
+                continue;
+            }
+        }
+        out.push(ch);
+        index += 1;
+    }
+    out
+}
+
+fn redact_block(
+    raw: &str,
+    root_path: &str,
+    root_container: bool,
+    omitted: &mut Vec<String>,
+) -> String {
     let mut out: Vec<String> = Vec::new();
-    let mut keys: Vec<String> = Vec::new();
+    let mut stack: Vec<(usize, String)> = Vec::new();
     let mut skip_above: Option<usize> = None;
-    for line in raw.split('\n') {
+    for (line_index, line) in raw.split('\n').enumerate() {
         let indent = indent_of(line);
         if let Some(limit) = skip_above {
             if line.trim().is_empty() || indent > limit {
@@ -370,26 +587,88 @@ fn redact_policy_fields(raw: &str) -> (String, Vec<String>) {
             }
             skip_above = None;
         }
-        if let Some((indent, trimmed)) = line_info(line) {
-            if let Some((raw_key, _)) = trimmed.split_once(':') {
-                let key = decode_yaml_key(raw_key).trim().to_string();
-                if is_operational_authority_key(&key) {
-                    out.push(format!(
-                        "{}{}: '[REDACTED]'",
-                        " ".repeat(indent),
-                        raw_key.trim()
-                    ));
-                    if !keys.contains(&key) {
-                        keys.push(key);
-                    }
-                    skip_above = Some(indent);
-                    continue;
-                }
+        let Some((_, trimmed)) = line_info(line) else {
+            out.push(line.to_string());
+            continue;
+        };
+        let (prefix, body) = match trimmed.strip_prefix('-') {
+            Some(rest) if rest.is_empty() || rest.starts_with(' ') || rest.starts_with('\t') => {
+                let body = rest.trim_start();
+                (&trimmed[..trimmed.len() - body.len()], body)
             }
+            _ => ("", trimmed),
+        };
+        let Some((raw_key, raw_value)) = body.split_once(':') else {
+            out.push(line.to_string());
+            continue;
+        };
+        let key = normalize_key(raw_key);
+        if key.is_empty() {
+            out.push(line.to_string());
+            continue;
         }
-        out.push(line.to_string());
+        let is_extension_root = root_container && line_index == 0 && key == EXTENSION_KEY;
+        let line_path = if is_extension_root {
+            root_path.to_string()
+        } else {
+            while stack.last().is_some_and(|(level, _)| *level >= indent) {
+                stack.pop();
+            }
+            let parent = stack
+                .last()
+                .map(|(_, path)| path.as_str())
+                .unwrap_or(root_path);
+            format!("{parent}.{key}")
+        };
+        if is_extension_root && raw_value.trim().is_empty() {
+            stack.push((indent, root_path.to_string()));
+            out.push(line.to_string());
+            continue;
+        }
+        if is_operational_authority_key(&key) {
+            omitted.push(line_path);
+            out.push(format!(
+                "{}{}{}: '[REDACTED]'",
+                " ".repeat(indent),
+                prefix,
+                raw_key.trim_end()
+            ));
+            if raw_value.trim().is_empty() {
+                skip_above = Some(indent);
+            }
+            continue;
+        }
+        let flow_base = if is_extension_root {
+            root_path
+        } else {
+            line_path.as_str()
+        };
+        let redacted_value = if raw_value.contains('{') || raw_value.contains('[') {
+            redact_flow_text(raw_value, flow_base, omitted)
+        } else {
+            raw_value.to_string()
+        };
+        let rendered = format!(
+            "{}{}{}:{}",
+            " ".repeat(indent),
+            prefix,
+            &body[..raw_key.len()],
+            redacted_value
+        );
+        out.push(rendered);
+        if raw_value.trim().is_empty() {
+            stack.push((indent, line_path));
+        }
     }
-    (out.join("\n"), keys)
+    out.join("\n")
+}
+
+fn redact_policy_fields(raw: &str) -> (String, Vec<String>) {
+    let mut omitted = Vec::new();
+    let redacted = redact_block(raw, "extension", true, &mut omitted);
+    omitted.sort();
+    omitted.dedup();
+    (redacted, omitted)
 }
 
 fn parse_extension_raw(raw: &str) -> ParsedExtension {
@@ -401,10 +680,7 @@ fn parse_extension_raw(raw: &str) -> ParsedExtension {
         document: None,
         raw: Some(redacted_raw),
         preserved: Vec::new(),
-        omitted_by_policy: redacted_keys
-            .into_iter()
-            .map(|key| format!("extension.{key}"))
-            .collect(),
+        omitted_by_policy: redacted_keys,
         not_representable: Vec::new(),
     };
     let Some(first) = lines.first().copied() else {
@@ -812,8 +1088,17 @@ pub fn build_export_document(
                 .omitted_by_policy
                 .push(format!("frontmatter.{}", block.key));
         } else {
-            report.preserved.push(format!("frontmatter.{}", block.key));
-            foreign_frontmatter.push(block);
+            let mut nested_omitted = Vec::new();
+            let redacted = redact_block(&block.raw, "frontmatter", false, &mut nested_omitted);
+            if nested_omitted.is_empty() {
+                report.preserved.push(format!("frontmatter.{}", block.key));
+            } else {
+                report.omitted_by_policy.extend(nested_omitted);
+            }
+            foreign_frontmatter.push(RawField {
+                key: block.key,
+                raw: redacted,
+            });
         }
     }
     let sections = split_sections(body);
@@ -878,7 +1163,7 @@ pub fn build_export_document(
     };
     let resolved_identity = match identity {
         Some(stored) => {
-            if !stored.belongs_to(account, source_id) {
+            if !stored.belongs_to(account, source_id, &task.id) {
                 return Err(ExtensionError::IdentityConflict {
                     recorded: format!("{}/{}/{}", stored.account, stored.source_id, stored.task_id),
                     requested: format!("{account}/{source_id}/{}", task.id),
@@ -965,20 +1250,56 @@ pub fn build_export_document(
     })
 }
 
+fn collect_nested_authority(value: &Value, path: &str, report: &mut ImportExportReport) {
+    match value {
+        Value::Object(object) => {
+            for (key, child) in object {
+                let child_path = format!("{path}.{key}");
+                if is_operational_authority_key(key) {
+                    report.omitted_by_policy.push(child_path);
+                } else {
+                    collect_nested_authority(child, &child_path, report);
+                }
+            }
+        }
+        Value::Array(items) => {
+            for (index, item) in items.iter().enumerate() {
+                collect_nested_authority(item, &format!("{path}[{index}]"), report);
+            }
+        }
+        _ => {}
+    }
+}
+
 fn scan_unknown_keys(value: &Value, path: &str, allowed: &[&str], report: &mut ImportExportReport) {
     let Some(object) = value.as_object() else {
         return;
     };
-    for (key, _) in object {
+    for (key, child) in object {
         if allowed.contains(&key.as_str()) {
             continue;
         }
+        let child_path = format!("{path}.{key}");
         if is_operational_authority_key(key) {
-            report.omitted_by_policy.push(format!("{path}.{key}"));
+            report.omitted_by_policy.push(child_path);
         } else {
-            report.not_representable.push(format!("{path}.{key}"));
+            report.not_representable.push(child_path.clone());
+            collect_nested_authority(child, &child_path, report);
         }
     }
+}
+
+fn strict_schema_version(value: &Value, field: &'static str) -> Result<u32, ExtensionError> {
+    let Some(number) = value.as_u64() else {
+        return Err(ExtensionError::InvalidField(field));
+    };
+    let Ok(number) = u32::try_from(number) else {
+        return Err(ExtensionError::InvalidField(field));
+    };
+    if number != EXTENSION_VERSION {
+        return Err(ExtensionError::UnsupportedVersion(number));
+    }
+    Ok(number)
 }
 
 /// Parses a portable export document for import, applying the portability
@@ -990,16 +1311,12 @@ pub fn prepare_import(value: &Value) -> Result<ImportOutcome, ExtensionError> {
     let mut report = ImportExportReport::new();
 
     if let Some(namespace) = root.get("namespace") {
-        if let Some(version) = namespace.get("version").and_then(Value::as_u64) {
-            if version as u32 != EXTENSION_VERSION {
-                return Err(ExtensionError::UnsupportedVersion(version as u32));
-            }
+        if let Some(version) = namespace.get("version") {
+            strict_schema_version(version, "namespace.version")?;
         }
     }
-    if let Some(schema_version) = root.get("schemaVersion").and_then(Value::as_u64) {
-        if schema_version as u32 != EXTENSION_VERSION {
-            return Err(ExtensionError::UnsupportedVersion(schema_version as u32));
-        }
+    if let Some(schema_version) = root.get("schemaVersion") {
+        strict_schema_version(schema_version, "schemaVersion")?;
     }
 
     let extension_value = if let Some(extension) = root.get("extension") {
@@ -1033,6 +1350,9 @@ pub fn prepare_import(value: &Value) -> Result<ImportOutcome, ExtensionError> {
         value
     };
 
+    if let Some(schema_version) = extension_value.get("schemaVersion") {
+        strict_schema_version(schema_version, "extension.schemaVersion")?;
+    }
     if let Some(status) = extension_value.get("status").and_then(Value::as_str) {
         if status != "known" && status != "absent" {
             return Err(ExtensionError::InvalidField("extension.status"));
@@ -1109,6 +1429,45 @@ pub fn prepare_import(value: &Value) -> Result<ImportOutcome, ExtensionError> {
     }
     report.normalize();
     Ok(ImportOutcome { document, report })
+}
+
+/// Parses a portable document for import and binds its identity to the
+/// destination task visible ID.
+///
+/// A document that names another task fails closed so an imported identity
+/// can never point evidence at a task different from the one being written.
+pub fn prepare_import_for_task(
+    value: &Value,
+    expected_task_id: &str,
+) -> Result<ImportOutcome, ExtensionError> {
+    let outcome = prepare_import(value)?;
+    if let Some(identity) = &outcome.document.identity {
+        if identity.task_id != expected_task_id {
+            return Err(ExtensionError::IdentityConflict {
+                recorded: identity_label(identity),
+                requested: format!(
+                    "{}/{}/{}",
+                    identity.account, identity.source_id, expected_task_id
+                ),
+            });
+        }
+    }
+    Ok(outcome)
+}
+
+/// Returns a fail-closed reason when replacing the extension block of a task
+/// would silently destroy an unknown or unparseable block.
+#[must_use]
+pub fn extension_import_blocker(content: &str) -> Option<String> {
+    match parse_extension(content).status {
+        ExtensionStatus::UnknownVersion(version) => Some(format!(
+            "existing extension schemaVersion {version} is not interpreted and would be overwritten"
+        )),
+        ExtensionStatus::Unparseable => {
+            Some("existing extension block is unparseable and would be overwritten".to_string())
+        }
+        ExtensionStatus::Absent | ExtensionStatus::Known => None,
+    }
 }
 
 /// Maps an extension-core result into a redacted display representation.
@@ -1255,5 +1614,162 @@ mod tests {
             prepare_import(&missing),
             Err(ExtensionError::InvalidField("identity.incarnation"))
         );
+    }
+
+    #[test]
+    fn foreign_nested_and_flow_authority_values_are_redacted() {
+        let task = Task {
+            id: "TASK-1".to_string(),
+            title: "Sample".to_string(),
+            status: "To Do".to_string(),
+            ..Task::default()
+        };
+        let content = "---\nid: TASK-1\ntitle: Sample\nstatus: To Do\napproval:\n  state: awaiting\n  token: NESTSECRET\nclient_secret: CLIENTSECRET\nauth_token: AUTHTOKEN\nauthz: [ADMINVAL]\nflowed: {token: FLOWSECRET, acl: x}\n---\n\n## Description\n\nBody\n";
+        let export = build_export_document(&task, content, "acme", "home-repo").expect("export");
+        for path in [
+            "frontmatter.approval.token",
+            "frontmatter.client_secret",
+            "frontmatter.auth_token",
+            "frontmatter.authz",
+            "frontmatter.flowed.token",
+            "frontmatter.flowed.acl",
+        ] {
+            assert!(
+                export.report.omitted_by_policy.contains(&path.to_string()),
+                "missing omitted path {path}: {:?}",
+                export.report.omitted_by_policy
+            );
+        }
+        let text = serde_json::to_string(&export).expect("json");
+        for secret in [
+            "NESTSECRET",
+            "CLIENTSECRET",
+            "AUTHTOKEN",
+            "ADMINVAL",
+            "FLOWSECRET",
+        ] {
+            assert!(!text.contains(secret), "leaked {secret}: {text}");
+        }
+        let foreign = export
+            .baseline
+            .foreign_frontmatter
+            .iter()
+            .find(|field| field.key == "approval")
+            .expect("approval preserved");
+        assert!(foreign.raw.contains("token: '[REDACTED]'"));
+        let flowed = export
+            .baseline
+            .foreign_frontmatter
+            .iter()
+            .find(|field| field.key == "flowed")
+            .expect("flowed preserved");
+        assert_eq!(
+            flowed.raw,
+            "flowed: {token: '[REDACTED]', acl: '[REDACTED]'}"
+        );
+    }
+
+    #[test]
+    fn extension_raw_flow_and_nested_authority_values_are_redacted() {
+        let unknown_flow =
+            "---\nid: TASK-1\nhodei: {schemaVersion: 2, token: FLOWSECRET, acl: x}\n---\nBody\n";
+        let parsed = parse_extension(unknown_flow);
+        let raw = parsed.raw.as_deref().expect("raw");
+        assert!(!raw.contains("FLOWSECRET"));
+        assert!(raw.contains("token: '[REDACTED]'"));
+        assert!(parsed
+            .omitted_by_policy
+            .contains(&"extension.token".to_string()));
+        assert!(parsed
+            .omitted_by_policy
+            .contains(&"extension.acl".to_string()));
+
+        let known_flow = "---\nid: TASK-1\nhodei:\n  schemaVersion: 1\n  identity:\n    account: acme\n    sourceId: home-repo\n    taskId: TASK-1\n    incarnation: inc-01\n  extra: {token: KNOWNFLOWSECRET}\n  approval:\n    token: NESTEDEXT\n---\nBody\n";
+        let parsed = parse_extension(known_flow);
+        assert_eq!(parsed.status, ExtensionStatus::Known);
+        assert!(parsed
+            .omitted_by_policy
+            .contains(&"extension.extra.token".to_string()));
+        assert!(parsed
+            .omitted_by_policy
+            .contains(&"extension.approval.token".to_string()));
+        let task = Task {
+            id: "TASK-1".to_string(),
+            title: "Sample".to_string(),
+            status: "To Do".to_string(),
+            ..Task::default()
+        };
+        let export = build_export_document(&task, known_flow, "acme", "home-repo").expect("export");
+        let text = serde_json::to_string(&export).expect("json");
+        assert!(!text.contains("KNOWNFLOWSECRET"));
+        assert!(!text.contains("NESTEDEXT"));
+        assert!(export
+            .extension
+            .raw_preserved
+            .as_deref()
+            .is_some_and(|raw| raw.contains("token: '[REDACTED]'")));
+    }
+
+    #[test]
+    fn export_rejects_identity_naming_another_task() {
+        let task = Task {
+            id: "TASK-1".to_string(),
+            title: "Sample".to_string(),
+            status: "To Do".to_string(),
+            ..Task::default()
+        };
+        let content = SAMPLE.replace("taskId: TASK-1", "taskId: TASK-999");
+        let err =
+            build_export_document(&task, &content, "acme", "home-repo").expect_err("task mismatch");
+        assert!(matches!(err, ExtensionError::IdentityConflict { .. }));
+    }
+
+    #[test]
+    fn import_binds_identity_to_destination_task_and_rejects_loose_versions() {
+        let mismatched: Value = serde_json::from_str(
+            r#"{"schemaVersion":1,"identity":{"account":"acme","sourceId":"home-repo","taskId":"TASK-999","incarnation":"inc-01"},"links":[],"planning":{}}"#,
+        )
+        .expect("json");
+        assert!(matches!(
+            prepare_import_for_task(&mismatched, "TASK-1"),
+            Err(ExtensionError::IdentityConflict { .. })
+        ));
+        assert!(prepare_import_for_task(&mismatched, "TASK-999").is_ok());
+
+        for document in [
+            r#"{"schemaVersion":4294967297,"identity":{"account":"acme","sourceId":"home-repo","taskId":"TASK-1","incarnation":"inc-01"},"links":[],"planning":{}}"#,
+            r#"{"schemaVersion":"2","identity":{"account":"acme","sourceId":"home-repo","taskId":"TASK-1","incarnation":"inc-01"},"links":[],"planning":{}}"#,
+            r#"{"schemaVersion":1.0,"identity":{"account":"acme","sourceId":"home-repo","taskId":"TASK-1","incarnation":"inc-01"},"links":[],"planning":{}}"#,
+            r#"{"schemaVersion":1,"namespace":{"version":4294967297},"identity":{"account":"acme","sourceId":"home-repo","taskId":"TASK-1","incarnation":"inc-01"},"links":[],"planning":{}}"#,
+            r#"{"schemaVersion":1,"namespace":{"version":"1"},"identity":{"account":"acme","sourceId":"home-repo","taskId":"TASK-1","incarnation":"inc-01"},"links":[],"planning":{}}"#,
+        ] {
+            let value: Value = serde_json::from_str(document).expect("json");
+            assert!(
+                prepare_import(&value).is_err(),
+                "loose version accepted: {document}"
+            );
+        }
+        let unsupported: Value = serde_json::from_str(
+            r#"{"schema":"hodei-boards/extension-export@1","namespace":{"version":2},"extension":{"status":"known","identity":{"account":"acme","sourceId":"home-repo","taskId":"TASK-1","incarnation":"inc-01"},"links":[],"planning":{}}}"#,
+        )
+        .expect("json");
+        assert_eq!(
+            prepare_import(&unsupported),
+            Err(ExtensionError::UnsupportedVersion(2))
+        );
+    }
+
+    #[test]
+    fn import_blocker_detects_unknown_and_unparseable_existing_blocks() {
+        let unknown = "---\nid: TASK-1\nhodei:\n  schemaVersion: 2\n  future: keepme\n---\nBody\n";
+        assert!(extension_import_blocker(unknown)
+            .as_deref()
+            .is_some_and(|reason| reason.contains("schemaVersion 2")));
+        let unparseable = "---\nid: TASK-1\nhodei: {schemaVersion: 1}\n---\nBody\n";
+        assert!(extension_import_blocker(unparseable)
+            .as_deref()
+            .is_some_and(|reason| reason.contains("unparseable")));
+        assert!(extension_import_blocker(SAMPLE).is_none());
+        assert!(extension_import_blocker("---\nid: TASK-1\n---\nBody\n").is_none());
     }
 }

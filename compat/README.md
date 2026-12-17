@@ -422,20 +422,25 @@ El inventario versionado está en `compat/parity/`:
 - **Identidad y encarnación.** `compat/runner/hdb8_receipt.py` demuestra
   claves de ámbito distintas para dos fuentes homónimas, para dos encarnaciones
   de un ID reutilizado y para un proyecto movido (identidad y revisión
-  estables), el conflicto de fuente fail-closed y la declaración explícita de
-  ambigüedad cuando no hay encarnación persistida.
+  estables), el conflicto de fuente fail-closed, el fallo cerrado cuando la
+  identidad nombra otro `taskId` en export o import y la declaración explícita
+  de ambigüedad cuando no hay encarnación persistida.
 - **Versión desconocida y política.** Un bloque con `schemaVersion: 2` se
-  preserva en crudo sin interpretarse, se redactan por política las claves de
-  autoridad del bloque exportado y el informe lista preservados, omitidos por
-  política y no representables; los valores secretos no aparecen en la salida.
+  preserva en crudo sin interpretarse; la redacción por política recorre de
+  forma recursiva el frontmatter ajeno anidado, el bloque crudo y los mapeos
+  flow, y el informe lista las rutas omitidas y las no representables sin que
+  los valores secretos aparezcan en la salida. El import rechaza versiones no
+  enteras, truncadas o distintas de 1 y falla cerrado sobre un bloque previo
+  desconocido o no parseable sin modificar la tarea.
 - **Recibo.** `python3 compat/runner/hdb8_receipt.py --candidate-bin <bin>`
-  deja `compat/evidence/hdb-8/receipt.json` con el escenario y los cuatro
-  casos (round-trip, identidad, versión desconocida, política/import) atribuidos
-  a la revisión, oráculo y binario candidato. Sale 0 solo si todo es `PASS`.
-  Limitaciones registradas en el recibo: la omisión por política aplica a los
-  documentos portables y no borra campos ajenos existentes de la tarea; la
-  asignación de encarnación nueva queda fuera de esta superficie; los comandos
-  `extension` son extensión Hodei y no se comparan con el oráculo.
+  deja `compat/evidence/hdb-8/receipt.json` con el escenario y los cinco casos
+  (round-trip, identidad, versión desconocida, política/import y hardening de
+  política, identidad, versión estricta e import sobre bloque desconocido)
+  atribuidos a la revisión, oráculo y binario candidato. Sale 0 solo si todo es
+  `PASS`. Limitaciones registradas en el recibo: la omisión por política
+  aplica a los documentos portables y no borra campos ajenos existentes de la
+  tarea; la asignación de encarnación nueva queda fuera de esta superficie; los
+  comandos `extension` son extensión Hodei y no se comparan con el oráculo.
 
 ## PAR-05: ciclo de vida de borradores y tareas (HDB-9)
 

@@ -1,8 +1,8 @@
 {
   "schema": "hodei-boards/ext01-receipt@1",
-  "generated_at": "2026-12-17T00:01:27Z",
+  "generated_at": "2026-12-17T02:07:22Z",
   "workspace": {
-    "head": "dbda7ac72930ed9d69cde3ac35d117c4ee858686",
+    "head": "9cafb5ff53d5914976ac2fca6ee1151fa5fc3bc7",
     "dirty": false
   },
   "oracle": {
@@ -13,9 +13,9 @@
     "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
   },
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-8/release/hodei-boards",
-    "sha256": "724a497557e9fae21ba45755f786cd3611238a7bd5af981303cdd3e1361de6d6",
-    "version": "hodei-boards 0.1.0 (revision dbda7ac72930, profile release)"
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-8-fix/release/hodei-boards",
+    "sha256": "d1887d1a4a7b47574c3c54706bbacd4303e014e351709a5f022a9ce8582a2f62",
+    "version": "hodei-boards 0.1.0 (revision 9cafb5ff53d5, profile release)"
   },
   "scenario": {
     "id": "compat_scenario_ext01_extension_task_preserve",
@@ -158,20 +158,51 @@
         }
       ],
       "failed": []
+    },
+    {
+      "id": "policy_identity_and_version_hardening",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "nested-and-flow-authority-redacted-and-reported",
+          "ok": true
+        },
+        {
+          "id": "flow-hodei-authority-redacted",
+          "ok": true
+        },
+        {
+          "id": "export-identity-task-id-mismatch-fails-closed",
+          "ok": true
+        },
+        {
+          "id": "import-identity-task-id-mismatch-fails-closed",
+          "ok": true
+        },
+        {
+          "id": "import-rejects-truncated-and-non-integer-versions",
+          "ok": true
+        },
+        {
+          "id": "import-over-unknown-extension-fails-closed",
+          "ok": true
+        }
+      ],
+      "failed": []
     }
   ],
   "summary": {
     "scenario_outcome": "PASS",
-    "cases_total": 4,
-    "cases_pass": 4,
+    "cases_total": 5,
+    "cases_pass": 5,
     "all_pass": true
   },
   "outcome": "PASS",
   "limitations": [
     "La preservacion en disco de campos ajenos (incluidos valores con nombre de autoridad) es responsabilidad del baseline Backlog.md; la omision por politica se aplica a los documentos portables de export/import, no borra datos existentes de la tarea.",
-    "Las claves con nombre de autoridad dentro de bloques de version desconocida se redactan en el documento exportado (rawPreserved) sin interpretar la version; la tarea en disco conserva el bloque original sin cambios.",
+    "La redaccion por politica recorre de forma recursiva el frontmatter ajeno, el bloque extension crudo y los mapeos flow del documento exportado; la tarea en disco conserva el bloque original sin cambios.",
     "La revision de contenido es el SHA-256 de los bytes completos del fichero de tarea; no sustituye a la identidad ni a una generacion operacional.",
-    "El import exige una identidad con encarnacion persistente y falla cerrado ante versiones desconocidas; la asignacion de una encarnacion nueva a una tarea sin ella queda fuera de esta superficie (la ambiguedad se declara).",
+    "El import exige una identidad con encarnacion persistente ligada a la cuenta, fuente y taskId destino, versiones enteras exactas iguales a 1 y falla cerrado si la tarea existente lleva un bloque extension de version desconocida o no parseable; la asignacion de una encarnacion nueva a una tarea sin ella queda fuera de esta superficie (la ambiguedad se declara).",
     "Los escenarios compat solo comparan comandos que el oraculo conoce; los comandos extension export/import son extensiones Hodei verificadas por este recibo, no por el oraculo."
   ]
 }

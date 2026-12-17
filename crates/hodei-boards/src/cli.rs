@@ -37,7 +37,10 @@ use hodei_boards_backlog::task::{
     canonical_task_id, load_all_tasks, resolve_task_for_view, sort_tasks, task_readiness, Task,
     TaskError,
 };
-use hodei_boards_backlog::{build_export_document, prepare_import, write_agent_instruction_file};
+use hodei_boards_backlog::{
+    build_export_document, extension_import_blocker, prepare_import_for_task,
+    write_agent_instruction_file,
+};
 
 macro_rules! println {
     ($($arg:tt)*) => {{
@@ -3686,7 +3689,15 @@ fn extension_import(args: &[String]) -> ExitCode {
         Ok(value) => value,
         Err(error) => return fail(&format!("Invalid import document: {error}")),
     };
-    let outcome = match prepare_import(&value) {
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let task_before = match resolve_task_local(&project, &positionals[0]) {
+        Ok(task) => task,
+        Err(message) => return fail(&message),
+    };
+    let outcome = match prepare_import_for_task(&value, &task_before.id) {
         Ok(outcome) => outcome,
         Err(error) => return fail(&error.to_string()),
     };
@@ -3708,14 +3719,6 @@ fn extension_import(args: &[String]) -> ExitCode {
             }
         }
     }
-    let project = match project_context() {
-        Ok(project) => project,
-        Err(code) => return code,
-    };
-    let task_before = match resolve_task_local(&project, &positionals[0]) {
-        Ok(task) => task,
-        Err(message) => return fail(&message),
-    };
     let Some(file_path) = task_before.file_path.clone() else {
         return fail("Task has no file path");
     };
@@ -3723,6 +3726,9 @@ fn extension_import(args: &[String]) -> ExitCode {
         Ok(content) => content,
         Err(error) => return fail(&format!("Cannot read {}: {error}", file_path.display())),
     };
+    if let Some(reason) = extension_import_blocker(&before) {
+        return fail(&format!("Cannot import into {}: {reason}", task_before.id));
+    }
     let mut input = empty_edit_input();
     input.extension = Some(outcome.document.clone());
     let result = match edit_task(&project, &positionals[0], input) {
