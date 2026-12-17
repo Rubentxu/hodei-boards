@@ -332,6 +332,15 @@ async fn get_statuses(State(state): State<LocalApiState>) -> Response {
     json_response(StatusCode::OK, json!(project.config.statuses))
 }
 
+/// Names the source of the backlog directory the way the oracle does.
+fn backlog_directory_source(directory: &str) -> &'static str {
+    match directory {
+        "backlog" => "backlog",
+        ".backlog" => ".backlog",
+        _ => "custom",
+    }
+}
+
 /// Reports the configured decision statuses.
 async fn get_decision_statuses(State(state): State<LocalApiState>) -> Response {
     let project = state.project.read().expect("project lock");
@@ -353,11 +362,11 @@ async fn get_status(State(state): State<LocalApiState>) -> Response {
             "initialized": true,
             "projectPath": project.root.display().to_string(),
             "backlogDirectory": project.backlog_dir_name,
-            "backlogDirectorySource": match project.config_source {
+            "backlogDirectorySource": backlog_directory_source(&project.backlog_dir_name),
+            "configLocation": match project.config_source {
                 hodei_boards_backlog::project::ConfigLocation::Root => "root",
                 hodei_boards_backlog::project::ConfigLocation::Folder => "folder",
             },
-            "configLocation": project.config_path.display().to_string(),
             "rootConfigPath": project.root.join("config.yml").display().to_string(),
         }),
     )
@@ -594,7 +603,8 @@ fn apply_config(project: &mut ProjectContext, payload: &Map<String, Value>) -> O
 
 fn config_number(value: &Option<ConfigNumber>) -> Value {
     match value {
-        Some(number) => json!(number.to_string()),
+        Some(ConfigNumber::Int(number)) => json!(number),
+        Some(ConfigNumber::NotANumber) => Value::Null,
         None => Value::Null,
     }
 }
@@ -905,7 +915,13 @@ async fn get_statistics(State(state): State<LocalApiState>) -> Response {
         status_counts.insert(status.clone(), json!(0));
     }
     let mut priority_counts: Map<String, Value> = Map::new();
-    for priority in project.config.priorities.clone().unwrap_or_default() {
+    let priorities = project.config.priorities.clone().unwrap_or_else(|| {
+        hodei_boards_backlog::config::DEFAULT_PRIORITIES
+            .iter()
+            .map(|(_, value)| (*value).to_string())
+            .collect()
+    });
+    for priority in priorities {
         priority_counts.insert(priority, json!(0));
     }
     let mut no_priority = 0usize;
@@ -1006,7 +1022,7 @@ async fn read_project_file(
     let path = query.get("path").cloned().unwrap_or_default();
     match read_project_text(&project, &path) {
         Ok(content) => json_response(StatusCode::OK, json!({ "path": path, "content": content })),
-        Err(message) => error_response(StatusCode::BAD_REQUEST, &message),
+        Err(error) => error_response(error.status, &error.message),
     }
 }
 
@@ -1033,18 +1049,21 @@ async fn open_project_file_in_editor(State(state): State<LocalApiState>, body: B
                 "message": "No editor command is configured for this project.",
             }),
         ),
-        Err(message) => error_response(StatusCode::BAD_REQUEST, &message),
+        Err(error) => error_response(error.status, &error.message),
     }
 }
 
 /// Reads a project-relative file without leaving the project root.
-fn read_project_text(project: &ProjectContext, path: &str) -> Result<String, String> {
+fn read_project_text(project: &ProjectContext, path: &str) -> Result<String, ProjectFileError> {
     let trimmed = path.trim();
     if trimmed.is_empty() {
-        return Err("A project-relative path is required.".to_string());
+        return Err(ProjectFileError {
+            status: StatusCode::BAD_REQUEST,
+            message: "A project-relative path is required.".to_string(),
+        });
     }
     if Path::new(trimmed).is_absolute() {
-        return Err(format!("{trimmed} is outside the project folder."));
+        return Err(ProjectFileError::outside(trimmed));
     }
     let mut resolved = project.root.clone();
     for segment in trimmed.split('/') {
@@ -1052,15 +1071,32 @@ fn read_project_text(project: &ProjectContext, path: &str) -> Result<String, Str
             continue;
         }
         if segment == ".." {
-            return Err(format!("{trimmed} is outside the project folder."));
+            return Err(ProjectFileError::outside(trimmed));
         }
         resolved.push(segment);
     }
     if !resolved.starts_with(&project.root) {
-        return Err(format!("{trimmed} is outside the project folder."));
+        return Err(ProjectFileError::outside(trimmed));
     }
-    std::fs::read_to_string(&resolved)
-        .map_err(|error| format!("{trimmed} could not be read: {error}"))
+    std::fs::read_to_string(&resolved).map_err(|error| ProjectFileError {
+        status: StatusCode::NOT_FOUND,
+        message: format!("{trimmed} could not be read: {error}"),
+    })
+}
+
+/// Failure of a project file read, with the status of the oracle.
+struct ProjectFileError {
+    status: StatusCode,
+    message: String,
+}
+
+impl ProjectFileError {
+    fn outside(path: &str) -> Self {
+        Self {
+            status: StatusCode::NOT_FOUND,
+            message: format!("{path} could not be read."),
+        }
+    }
 }
 
 /// Lists the milestones of the project.

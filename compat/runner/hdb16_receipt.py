@@ -84,6 +84,8 @@ NORMALIZATIONS = [
     "the text of an error message is not compared: the port reports the "
     "contract wording of the core and the oracle reports its own wording",
     "ports, identifiers and dates are not compared; they are assigned per run",
+    "the version reported by the product identifies its own build and is not compared",
+    "absolute paths are replaced by a placeholder before the bodies are compared",
 ]
 
 
@@ -133,8 +135,26 @@ def project(status: int, content_type: str, text: str) -> dict:
         if isinstance(data, dict):
             if "error" in data:
                 return {"error": True}
-            return {"object": {key: data[key] for key in sorted(data)}}
+            return {
+                "object": {
+                    key: ("<version>" if key == "version" else normalize_value(data[key]))
+                    for key in sorted(data)
+                }
+            }
     return {"text": text[:120], "status": status}
+
+
+def normalize_value(value: object) -> object:
+    """Replaces the run specific values that both sides cannot share."""
+    if isinstance(value, str):
+        if value.startswith("/"):
+            return "<absolute-path>"
+        return value
+    if isinstance(value, list):
+        return [normalize_value(entry) for entry in value]
+    if isinstance(value, dict):
+        return {key: normalize_value(entry) for key, entry in value.items()}
+    return value
 
 
 def item(entry: object) -> object:
@@ -148,11 +168,17 @@ def compare_bodies(candidate: dict, oracle: dict) -> tuple[bool, dict]:
         left = candidate["object"]
         right = oracle["object"]
         shared = sorted(set(left) & set(right))
-        equal = all(left[key] == right[key] for key in shared)
+        differences = {
+            key: {"candidate": left[key], "oracle": right[key]}
+            for key in shared
+            if left[key] != right[key]
+        }
+        equal = not differences
         detail = {
             "shared_keys": shared,
             "candidate_only_keys": sorted(set(left) - set(right)),
             "oracle_only_keys": sorted(set(right) - set(left)),
+            "differences": differences,
         }
         return equal, detail
     if "items" in candidate and "items" in oracle:
@@ -379,7 +405,7 @@ def main() -> int:
                     "/api/project-file?path=../outside.txt",
                     None,
                     None,
-                    400,
+                    404,
                 ),
                 (
                     "audited:spa-fallback",

@@ -167,7 +167,7 @@ async fn the_project_file_stays_inside_the_project() {
         None,
         None,
     );
-    assert_eq!(status, 400, "{body}");
+    assert_eq!(status, 404, "{body}");
     assert!(!body.contains("root"), "{body}");
     let (status, _, body) = request(
         address,
