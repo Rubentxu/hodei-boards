@@ -490,7 +490,17 @@ fn decode_decision_scalar(raw: &str) -> String {
     trimmed.to_string()
 }
 
-fn parse_flow_mapping(fields: &str) -> Option<Vec<(String, Option<String>)>> {
+/// One entry of a YAML flow mapping, keeping the source text of key and value.
+struct FlowEntry {
+    /// Decoded key without its quotes.
+    key: String,
+    /// Source text of the key, quotes included.
+    source_key: String,
+    /// Source text of the value, trailing spaces included.
+    source_value: String,
+}
+
+fn split_flow_mapping_parts(fields: &str) -> Option<Vec<String>> {
     let mut remainder = fields;
     loop {
         let trimmed = remainder.trim_start();
@@ -507,7 +517,6 @@ fn parse_flow_mapping(fields: &str) -> Option<Vec<(String, Option<String>)>> {
         }
         let close = trimmed.rfind('}')?;
         let inner = &trimmed[1..close];
-        let mut entries = Vec::new();
         let mut current = String::new();
         let mut quote: Option<char> = None;
         let mut escaped = false;
@@ -538,15 +547,69 @@ fn parse_flow_mapping(fields: &str) -> Option<Vec<(String, Option<String>)>> {
         if !current.trim().is_empty() {
             parts.push(current);
         }
-        for part in parts {
-            let Some((key, value)) = part.split_once(':') else {
-                continue;
-            };
-            let key = key.trim().trim_matches('"').trim_matches('\'').to_string();
-            let raw = value.trim();
-            entries.push((key, Some(decode_decision_scalar(split_quoted_comment(raw)))));
-        }
-        return Some(entries);
+        return Some(parts);
+    }
+}
+
+fn parse_flow_mapping(fields: &str) -> Option<Vec<(String, Option<String>)>> {
+    let mut entries = Vec::new();
+    for part in split_flow_mapping_parts(fields)? {
+        let Some((key, value)) = part.split_once(':') else {
+            continue;
+        };
+        let key = key.trim().trim_matches('"').trim_matches('\'').to_string();
+        let raw = value.trim();
+        entries.push((key, Some(decode_decision_scalar(split_quoted_comment(raw)))));
+    }
+    Some(entries)
+}
+
+/// Parses a YAML flow mapping keeping the source text of every entry.
+fn parse_flow_mapping_raw(fields: &str) -> Option<Vec<FlowEntry>> {
+    let mut entries = Vec::new();
+    for part in split_flow_mapping_parts(fields)? {
+        let Some((key, value)) = part.split_once(':') else {
+            continue;
+        };
+        let source_key = key.trim().to_string();
+        entries.push(FlowEntry {
+            key: source_key.trim_matches('"').trim_matches('\'').to_string(),
+            source_key,
+            source_value: value.trim_start().to_string(),
+        });
+    }
+    Some(entries)
+}
+
+/// Reads the entries of a header written as one YAML flow mapping.
+fn flow_header_entries(lines: &[String]) -> Option<Vec<FlowEntry>> {
+    let body = lines.concat();
+    if !body.trim_start().starts_with('{') {
+        return None;
+    }
+    parse_flow_mapping_raw(&body)
+}
+
+/// Builds the placeholder record used for a decision file that cannot be parsed.
+fn unparsable_decision(source: &str) -> Decision {
+    Decision {
+        id: String::new(),
+        title: String::new(),
+        date: String::new(),
+        status: "proposed".to_string(),
+        updated_date: None,
+        superseded_by: None,
+        context: String::new(),
+        decision: String::new(),
+        consequences: String::new(),
+        alternatives: None,
+        source_question: None,
+        source_project: None,
+        source_decision_id: None,
+        promotion_id: None,
+        raw_content: source.trim().to_string(),
+        archived: false,
+        path: String::new(),
     }
 }
 
@@ -764,15 +827,19 @@ impl DecisionStore {
             .filter_map(|entry| entry.file_name().into_string().ok())
             .filter(|name| name.to_lowercase().ends_with(".md"))
             .collect();
-        names.sort();
+        // The reference reader keeps the directory order and only sorts by ID, so
+        // files claiming the same ID stay in the order the directory reports them.
         for name in names {
             let path = directory.join(&name);
             let Ok(bytes) = fs::read(&path) else {
                 continue;
             };
             let source = String::from_utf8_lossy(&bytes).into_owned();
-            let Ok(mut decision) = parse_decision(&source) else {
-                continue;
+            let mut decision = match parse_decision(&source) {
+                Ok(decision) => decision,
+                // A malformed file keeps its slot in the list and its name still
+                // reserves the ID, so no other record can take it over.
+                Err(_) => unparsable_decision(&source),
             };
             decision.path = name;
             decision.archived = archived;
@@ -1578,6 +1645,13 @@ fn split_header_text(source: &str) -> Result<HeaderSplit<'_>, DecisionError> {
     ))
 }
 
+/// The refusal reported when a metadata entry cannot be changed in place.
+fn decision_header_change_refused(decision_id: &str, key: &str) -> DecisionError {
+    DecisionError::Validation(format!(
+        "Cannot save {decision_id}: the \"{key}\" entry cannot be changed without rewriting other metadata. Edit the reference or its anchor in the file, then try again."
+    ))
+}
+
 fn apply_decision_header_change(
     header: &str,
     key: &str,
@@ -1613,6 +1687,30 @@ fn apply_decision_header_change(
                 "Cannot save {decision_id}: the \"{key}\" entry cannot be changed without rewriting other metadata. Edit the reference or its anchor in the file, then try again."
             ))
         })?;
+    // A YAML flow mapping keeps every key on one line: rewrite the whole header as
+    // block entries, the way the reference writer does, before changing a key.
+    if let Some(entries) = flow_header_entries(&lines[1..closing_index]) {
+        if key == "status" {
+            return Err(decision_header_change_refused(decision_id, key));
+        }
+        let mut block: Vec<String> = Vec::with_capacity(entries.len() + 1);
+        if let Some(value) = value {
+            block.push(format!("{key}: {}{}", yaml_scalar(value), newline));
+        }
+        for entry in &entries {
+            if entry.key == key {
+                continue;
+            }
+            block.push(format!(
+                "{}: {}{}",
+                entry.source_key, entry.source_value, newline
+            ));
+        }
+        let mut rewritten: Vec<String> = vec![lines[0].clone()];
+        rewritten.extend(block);
+        rewritten.extend(lines[closing_index..].iter().cloned());
+        return Ok(rewritten.concat());
+    }
     if key == "status" {
         if let Some(entry_index) = (1..closing_index).find(|index| {
             let line = lines[*index].trim_end_matches(['\r', '\n']);

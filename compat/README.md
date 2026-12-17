@@ -94,8 +94,11 @@ del home repo y cada superficie tiene un propietario `PAR-*`.
   vínculo pendiente con UUID fijo; `hdb10-reused-ids` cubre IDs de tarea y
   decisión reutilizados; `hdb10-decision-metadata` preserva metadata de
   workspace y migra secciones legacy; `hdb10-decision-status-edge` cubre
-  CRLF/BOM, estado plegado, comentarios, flow mapping, escalares en blanco y
-  UTF-8 inválido.
+  CRLF/BOM, estado plegado, comentarios, flow mapping y escalares en blanco;
+  `hdb10-decision-corrupt` cubre decisiones con fichero o frontmatter
+  ilegibles (entrada listada sin ID y ID reservado para que no se reutilice) y
+  un fichero con bytes UTF-8 inválidos (lectura con pérdida y rechazo de la
+  escritura).
 - `compat/fixtures/hdb11-planning`, `compat/fixtures/hdb11-i18n`,
   `compat/fixtures/hdb11-ambiguous` y `compat/scenarios/hdb11-*.json`: casos
   de PAR-06 para planificación. `hdb11-dependencies-ready` cubre readiness con
@@ -219,7 +222,17 @@ El inventario versionado está en `compat/parity/`:
   `PAR-*`, tareas `HDB-*` y superficies enlazadas. Las filas semilla son
   semillas, no el denominador. Los 7 pendientes `DISCOVERED` (COMP-002,
   COMP-005, COMP-009, COMP-025, COMP-037, COMP-038, COMP-045) permanecen
-  visibles en `discovered_pending`.
+  visibles en `discovered_pending`. `execution_status` y `rust_status` usan el
+  vocabulario de este fichero: `NOT_RUN`/`NOT_IMPLEMENTED` cuando la conducta
+  no se ha ejecutado contra el oráculo fijado ni tiene soporte en Rust;
+  `PASS` cuando la conducta se ha ejecutado de forma diferencial contra el
+  oráculo fijado con todos los pasos comparados iguales; y `PARTIAL_CLI`
+  cuando el port Rust cubre la superficie CLI del comportamiento y las
+  superficies HTTP/MCP/UI/TUI enlazadas siguen fuera de alcance. COMP-027
+  (archive/restore/delete y locks de docs y decisiones) y COMP-044
+  (ask/answer, `needsFeedback` y promoción idempotente) pasan a `PASS` y
+  `PARTIAL_CLI` con los escenarios `hdb10-*` de este corte; el resto de filas
+  conserva `NOT_RUN`/`NOT_IMPLEMENTED`.
 - `derived/`: salidas completas de `rust-anything analyze` y `obligations`
   sobre el snapshot fijado y `derived-index.json`, que enlaza unidades y
   familias de obligaciones con `COMP-*`, propietarios `PAR-*` y tareas
@@ -516,12 +529,13 @@ El inventario versionado está en `compat/parity/`:
 
 ## PAR-11: decisiones de proyecto y preguntas de tareas (HDB-10)
 
-- **Casos compatibles con el oráculo.** Los ocho escenarios `hdb10-*.json`
+- **Casos compatibles con el oráculo.** Los nueve escenarios `hdb10-*.json`
   comparan oráculo y candidato sobre fixtures `compat/fixtures/hdb10-*`:
   ciclo de vida de decisiones (`create/edit/view/list/archive/restore/delete`,
   secciones con marcadores, supersesión, paginación y errores), estados
   configurables, anteriores/legacy y metadata de workspace, bordes de estado
-  (CRLF/BOM, plegado, comentarios, flow mapping, UTF-8 inválido),
+  (CRLF/BOM, plegado, comentarios, flow mapping y escalares en blanco),
+  decisiones ilegibles y UTF-8 inválido (`hdb10-decision-corrupt`),
   `task ask|answer|promote-answer` con `needsFeedback` y
   `task list --needs-feedback`, promoción idempotente, recuperación de
   vínculo pendiente e IDs reutilizados. `hdb10-question-promotion` excluye
@@ -541,8 +555,14 @@ El inventario versionado está en `compat/parity/`:
 - **Pruebas propias.** `crates/hodei-boards/tests/decisions_questions.rs`
   cubre AC1–AC6: ciclo de vida y errores de decisiones, estados configurados
   con metadata de workspace/CRLF/legacy, ask/answer/needsFeedback/promoción
-  idempotente, recuperación interrumpida y reutilización de IDs; los unitarios
-  de `hodei-boards-backlog` incluyen la inyección de fallo entre publicación y
+  idempotente, recuperación interrumpida y reutilización de IDs; además,
+  la reescritura de un header flow-style a claves bloque, la decisión
+  ilegible que conserva su hueco y reserva su ID, la lectura con pérdida y el
+  rechazo de escritura de un fichero con bytes UTF-8 inválidos, el número de
+  pregunta negativo, la tarea cuyo vínculo `Decision:` está corrupto (se
+  responde como inexistente, igual que el oráculo) y el orden de directorio
+  entre decisiones con ID duplicado; los unitarios de
+  `hodei-boards-backlog` incluyen la inyección de fallo entre publicación y
   vínculo (`promotion::tests::interrupted_link_recovers_without_duplicates`).
 - **Límites declarados.** El fallo inyectado entre publicación y vínculo no
   tiene punto de inyección equivalente en el oráculo: se demuestra con el test

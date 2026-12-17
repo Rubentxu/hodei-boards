@@ -208,6 +208,54 @@
       ]
     },
     {
+      "name": "edit-flow-title",
+      "args": [
+        "decision",
+        "edit",
+        "6",
+        "--title",
+        "Renamed 6"
+      ]
+    },
+    {
+      "name": "view-flow-renamed",
+      "args": [
+        "decision",
+        "view",
+        "6",
+        "--plain"
+      ]
+    },
+    {
+      "name": "edit-flow-context",
+      "args": [
+        "decision",
+        "edit",
+        "6",
+        "--context",
+        "Fresh context"
+      ]
+    },
+    {
+      "name": "edit-flow-superseded",
+      "args": [
+        "decision",
+        "edit",
+        "6",
+        "--superseded-by",
+        "1"
+      ]
+    },
+    {
+      "name": "view-flow-superseded",
+      "args": [
+        "decision",
+        "view",
+        "6",
+        "--plain"
+      ]
+    },
+    {
       "name": "edit-blank-scalar",
       "args": [
         "decision",

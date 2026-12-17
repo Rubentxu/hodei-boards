@@ -2918,7 +2918,11 @@ pub(crate) fn occupied_task_records(project: &ProjectContext) -> Result<Vec<Task
         paths.sort();
         for path in paths {
             let content = fs::read_to_string(&path).map_err(|error| io_error(&path, error))?;
-            let mut task = parse_task(&content, Some(&path))?;
+            // A file that cannot be parsed does not occupy the board: the reference
+            // reader skips it, so every lookup answers that the task is missing.
+            let Ok(mut task) = parse_task(&content, Some(&path)) else {
+                continue;
+            };
             task.archived = archived;
             tasks.push(task);
         }

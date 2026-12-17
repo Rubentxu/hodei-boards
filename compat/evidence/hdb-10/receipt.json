@@ -1,9 +1,9 @@
 {
   "schema": "hodei-boards/hdb10-receipt@1",
   "program": "PAR-11/HDB-10",
-  "generated_at": "2026-12-17T08:27:18Z",
+  "generated_at": "2026-12-17T09:28:12Z",
   "workspace": {
-    "head": "525281635f5476c1502525b13d3cf835263f07fa",
+    "head": "2528f637a6d1c16eff471db743342ae754b4cb10",
     "dirty": false
   },
   "lock": {
@@ -25,14 +25,14 @@
     "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
   },
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards",
-    "sha256": "b73ff51a21973ec519ee13976235fbb45ad4357f67587a8abed177a290cb3c2d",
-    "version": "hodei-boards 0.1.0 (revision 525281635f54, profile release)",
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-10-fix/release/hodei-boards",
+    "sha256": "3580a3ade62afaef86197f845b597794b14923a302d807e26ff0e77e681d0d32",
+    "version": "hodei-boards 0.1.0 (revision 2528f637a6d1, profile release)",
     "runtime": "candidate built executable"
   },
   "summary": {
-    "scenarios_total": 8,
-    "scenarios_pass": 8,
+    "scenarios_total": 9,
+    "scenarios_pass": 9,
     "scenarios_non_pass": [],
     "cases_total": 3,
     "cases_pass": 3,
@@ -46,7 +46,8 @@
     "Los textos de --help de decision y task ask/answer/promote-answer siguen el estilo conciso del producto y no replican literalmente la ayuda de commander del oraculo; los canales de los escenarios no comparan invocaciones --help.",
     "La interoperabilidad con un scope workspace futuro se evidencia conservando source_project, source_decision, source_question, answer_promotion y metadata ajena en frontmatter, vistas y edicion/archivado; la resolucion entre proyectos remotos no forma parte de este corte.",
     "Las superficies MCP/HTTP y la UI de decisiones y preguntas quedan fuera de este recibo (PAR-12/PAR-13/PAR-14).",
-    "El parser YAML propio cubre los casos observados (flow mapping, block scalars, comentarios, BOM/CRLF, UTF-8 invalido); construcciones exoticas no ejercitadas pueden divergir, igual que en cortes anteriores.",
+    "El parser YAML propio cubre los casos observados (flow mapping, block scalars, comentarios, BOM/CRLF) y el caso UTF-8 invalido se compara en hdb10-decision-corrupt; construcciones exoticas no ejercitadas pueden divergir, igual que en cortes anteriores.",
+    "Las decisiones con ID duplicado se listan en el orden en que el directorio las informa, como el oraculo; ese orden depende del sistema de ficheros y no es estable entre sistemas.",
     "Los locks de decisiones y preguntas son fail-closed y no reclaman locks obsoletos (HDB-5); la contencion cruzada de locks de decision/pregunta no forma parte de este recibo.",
     "decision list no declara filtro por estado en el inventario PAR-11; los escenarios cubren listado, paginacion (--skip/--max-count) y --count en plain y JSON."
   ],
@@ -95,7 +96,49 @@
         "edit-invalid"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "b73ff51a21973ec519ee13976235fbb45ad4357f67587a8abed177a290cb3c2d"
+      "candidate_sha256": "3580a3ade62afaef86197f845b597794b14923a302d807e26ff0e77e681d0d32"
+    },
+    {
+      "id": "hdb10-decision-corrupt",
+      "path": "compat/scenarios/hdb10-decision-corrupt.json",
+      "fixture": "compat/fixtures/hdb10-decision-corrupt",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "step_channels": {},
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "raw_files",
+        "symlinks",
+        "modes",
+        "locks",
+        "residue",
+        "directories"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "list-plain",
+        "view-corrupt",
+        "view-valid",
+        "view-invalid-utf8",
+        "edit-invalid-utf8",
+        "edit-corrupt",
+        "create-new",
+        "list-plain-after"
+      ],
+      "failed_steps": [
+        "view-corrupt",
+        "edit-invalid-utf8",
+        "edit-corrupt"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "3580a3ade62afaef86197f845b597794b14923a302d807e26ff0e77e681d0d32"
     },
     {
       "id": "hdb10-decision-lifecycle",
@@ -179,7 +222,7 @@
         "list-count-json-error"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "b73ff51a21973ec519ee13976235fbb45ad4357f67587a8abed177a290cb3c2d"
+      "candidate_sha256": "3580a3ade62afaef86197f845b597794b14923a302d807e26ff0e77e681d0d32"
     },
     {
       "id": "hdb10-decision-metadata",
@@ -227,7 +270,7 @@
         "edit-archived"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "b73ff51a21973ec519ee13976235fbb45ad4357f67587a8abed177a290cb3c2d"
+      "candidate_sha256": "3580a3ade62afaef86197f845b597794b14923a302d807e26ff0e77e681d0d32"
     },
     {
       "id": "hdb10-decision-status-edge",
@@ -268,6 +311,11 @@
         "view-no-status-plain",
         "view-flow-plain",
         "edit-flow",
+        "edit-flow-title",
+        "view-flow-renamed",
+        "edit-flow-context",
+        "edit-flow-superseded",
+        "view-flow-superseded",
         "edit-blank-scalar",
         "list-plain"
       ],
@@ -277,7 +325,7 @@
         "edit-blank-scalar"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "b73ff51a21973ec519ee13976235fbb45ad4357f67587a8abed177a290cb3c2d"
+      "candidate_sha256": "3580a3ade62afaef86197f845b597794b14923a302d807e26ff0e77e681d0d32"
     },
     {
       "id": "hdb10-promotion-recovery",
@@ -317,7 +365,7 @@
       ],
       "failed_steps": [],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "b73ff51a21973ec519ee13976235fbb45ad4357f67587a8abed177a290cb3c2d"
+      "candidate_sha256": "3580a3ade62afaef86197f845b597794b14923a302d807e26ff0e77e681d0d32"
     },
     {
       "id": "hdb10-question-promotion",
@@ -496,7 +544,7 @@
       ],
       "failed_steps": [],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "b73ff51a21973ec519ee13976235fbb45ad4357f67587a8abed177a290cb3c2d"
+      "candidate_sha256": "3580a3ade62afaef86197f845b597794b14923a302d807e26ff0e77e681d0d32"
     },
     {
       "id": "hdb10-questions",
@@ -559,7 +607,7 @@
         "answer-bad-number"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "b73ff51a21973ec519ee13976235fbb45ad4357f67587a8abed177a290cb3c2d"
+      "candidate_sha256": "3580a3ade62afaef86197f845b597794b14923a302d807e26ff0e77e681d0d32"
     },
     {
       "id": "hdb10-reused-ids",
@@ -603,7 +651,7 @@
         "promote-reused-decision"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "b73ff51a21973ec519ee13976235fbb45ad4357f67587a8abed177a290cb3c2d"
+      "candidate_sha256": "3580a3ade62afaef86197f845b597794b14923a302d807e26ff0e77e681d0d32"
     }
   ],
   "cases": [
@@ -1229,6 +1277,7 @@
           "options": [],
           "scenarios": [
             "hdb10-custom-statuses",
+            "hdb10-decision-corrupt",
             "hdb10-decision-lifecycle",
             "hdb10-decision-metadata",
             "hdb10-decision-status-edge",
@@ -1236,7 +1285,7 @@
             "hdb10-question-promotion",
             "hdb10-reused-ids"
           ],
-          "steps": 89,
+          "steps": 102,
           "error_steps": [
             "archive-again",
             "archive-missing",
@@ -1248,13 +1297,16 @@
             "delete-missing",
             "edit-archived",
             "edit-blank-scalar",
+            "edit-corrupt",
             "edit-flow",
             "edit-invalid",
+            "edit-invalid-utf8",
             "edit-no-status",
             "edit-status-invalid",
             "list-count-json-error",
             "restore-active",
             "restore-missing",
+            "view-corrupt",
             "view-missing"
           ]
         },
@@ -1306,9 +1358,10 @@
           ],
           "scenarios": [
             "hdb10-custom-statuses",
+            "hdb10-decision-corrupt",
             "hdb10-decision-lifecycle"
           ],
-          "steps": 10,
+          "steps": 11,
           "error_steps": [
             "create-empty-title",
             "create-invalid",
@@ -1377,17 +1430,20 @@
           ],
           "scenarios": [
             "hdb10-custom-statuses",
+            "hdb10-decision-corrupt",
             "hdb10-decision-lifecycle",
             "hdb10-decision-metadata",
             "hdb10-decision-status-edge",
             "hdb10-reused-ids"
           ],
-          "steps": 23,
+          "steps": 28,
           "error_steps": [
             "edit-archived",
             "edit-blank-scalar",
+            "edit-corrupt",
             "edit-flow",
             "edit-invalid",
+            "edit-invalid-utf8",
             "edit-no-status",
             "edit-status-invalid"
           ]
@@ -1415,6 +1471,7 @@
           ],
           "scenarios": [
             "hdb10-custom-statuses",
+            "hdb10-decision-corrupt",
             "hdb10-decision-lifecycle",
             "hdb10-decision-metadata",
             "hdb10-decision-status-edge",
@@ -1422,8 +1479,9 @@
             "hdb10-question-promotion",
             "hdb10-reused-ids"
           ],
-          "steps": 29,
+          "steps": 34,
           "error_steps": [
+            "view-corrupt",
             "view-missing"
           ]
         },
@@ -1521,13 +1579,14 @@
           ],
           "scenarios": [
             "hdb10-custom-statuses",
+            "hdb10-decision-corrupt",
             "hdb10-decision-lifecycle",
             "hdb10-decision-metadata",
             "hdb10-decision-status-edge",
             "hdb10-promotion-recovery",
             "hdb10-question-promotion"
           ],
-          "steps": 15,
+          "steps": 17,
           "error_steps": [
             "list-count-json-error"
           ]
@@ -1539,7 +1598,8 @@
         "Los textos de --help de decision y task ask/answer/promote-answer siguen el estilo conciso del producto y no replican literalmente la ayuda de commander del oraculo; los canales de los escenarios no comparan invocaciones --help.",
         "La interoperabilidad con un scope workspace futuro se evidencia conservando source_project, source_decision, source_question, answer_promotion y metadata ajena en frontmatter, vistas y edicion/archivado; la resolucion entre proyectos remotos no forma parte de este corte.",
         "Las superficies MCP/HTTP y la UI de decisiones y preguntas quedan fuera de este recibo (PAR-12/PAR-13/PAR-14).",
-        "El parser YAML propio cubre los casos observados (flow mapping, block scalars, comentarios, BOM/CRLF, UTF-8 invalido); construcciones exoticas no ejercitadas pueden divergir, igual que en cortes anteriores.",
+        "El parser YAML propio cubre los casos observados (flow mapping, block scalars, comentarios, BOM/CRLF) y el caso UTF-8 invalido se compara en hdb10-decision-corrupt; construcciones exoticas no ejercitadas pueden divergir, igual que en cortes anteriores.",
+        "Las decisiones con ID duplicado se listan en el orden en que el directorio las informa, como el oraculo; ese orden depende del sistema de ficheros y no es estable entre sistemas.",
         "Los locks de decisiones y preguntas son fail-closed y no reclaman locks obsoletos (HDB-5); la contencion cruzada de locks de decision/pregunta no forma parte de este recibo.",
         "decision list no declara filtro por estado en el inventario PAR-11; los escenarios cubren listado, paginacion (--skip/--max-count) y --count en plain y JSON."
       ]

@@ -151,7 +151,8 @@ LIMITATIONS = [
     "Los textos de --help de decision y task ask/answer/promote-answer siguen el estilo conciso del producto y no replican literalmente la ayuda de commander del oraculo; los canales de los escenarios no comparan invocaciones --help.",
     "La interoperabilidad con un scope workspace futuro se evidencia conservando source_project, source_decision, source_question, answer_promotion y metadata ajena en frontmatter, vistas y edicion/archivado; la resolucion entre proyectos remotos no forma parte de este corte.",
     "Las superficies MCP/HTTP y la UI de decisiones y preguntas quedan fuera de este recibo (PAR-12/PAR-13/PAR-14).",
-    "El parser YAML propio cubre los casos observados (flow mapping, block scalars, comentarios, BOM/CRLF, UTF-8 invalido); construcciones exoticas no ejercitadas pueden divergir, igual que en cortes anteriores.",
+    "El parser YAML propio cubre los casos observados (flow mapping, block scalars, comentarios, BOM/CRLF) y el caso UTF-8 invalido se compara en hdb10-decision-corrupt; construcciones exoticas no ejercitadas pueden divergir, igual que en cortes anteriores.",
+    "Las decisiones con ID duplicado se listan en el orden en que el directorio las informa, como el oraculo; ese orden depende del sistema de ficheros y no es estable entre sistemas.",
     "Los locks de decisiones y preguntas son fail-closed y no reclaman locks obsoletos (HDB-5); la contencion cruzada de locks de decision/pregunta no forma parte de este recibo.",
     "decision list no declara filtro por estado en el inventario PAR-11; los escenarios cubren listado, paginacion (--skip/--max-count) y --count en plain y JSON.",
 ]
