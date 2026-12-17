@@ -96,7 +96,7 @@ use crate::build_info::version_line;
 
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  draft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  draft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -715,11 +715,11 @@ fn run_workspace(args: &[String]) -> ExitCode {
         "-h" | "--help" => print_help(WORKSPACE_HELP),
         "list" => run_workspace_list(&args[1..]),
         "browse" => {
-            let (explicit, _) = take_workspace_file(&args[1..]);
-            if let Err(code) = resolve_records_manifest(explicit.as_deref()) {
-                return code;
+            let (explicit, rest) = take_workspace_file(&args[1..]);
+            if rest.iter().any(|arg| arg == "-h" || arg == "--help") {
+                return print_help(WORKSPACE_BROWSE_HELP);
             }
-            fail("workspace browse is not available in this build: the terminal workspace browser belongs to the TUI surface")
+            run_workspace_browse_cmd(explicit.as_deref())
         }
         "doc" | "docs" => {
             let (explicit, rest) = take_workspace_file(&args[1..]);
@@ -782,6 +782,104 @@ fn run_workspace(args: &[String]) -> ExitCode {
         )),
         other => fail(&format!("error: unknown command '{other}'")),
     }
+}
+
+const WORKSPACE_BROWSE_HELP: &str = "Usage: hodei-boards workspace browse [--file <path>]\n\nOpen workspace documents and decisions in the terminal. Requires an interactive terminal.\n";
+
+/// Runs `workspace browse`: the terminal workspace records browser.
+fn run_workspace_browse_cmd(explicit: Option<&str>) -> ExitCode {
+    let manifest = match resolve_records_manifest(explicit) {
+        Ok(path) => path,
+        Err(code) => return code,
+    };
+    if !crate::tui::interactive_terminal() {
+        return fail("Workspace browse requires an interactive terminal.");
+    }
+    match crate::tui::run_workspace_browse(manifest) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => fail(&message),
+    }
+}
+
+const OVERVIEW_HELP: &str = "Usage: hodei-boards overview\n\nDisplay project statistics and metrics. On a terminal this opens the overview TUI; on a pipe it prints plain text.\n";
+
+/// Runs `overview`: statistics TUI on a terminal, plain text on a pipe.
+fn run_overview_cmd(args: &[String]) -> ExitCode {
+    if args.iter().any(|arg| arg == "-h" || arg == "--help") {
+        return print_help(OVERVIEW_HELP);
+    }
+    let project = match ProjectContext::open_runtime(None) {
+        Ok(project) => project,
+        Err(_) => {
+            return fail("No backlog project found. Initialize one first with: backlog init");
+        }
+    };
+    let started = std::time::Instant::now();
+    let tasks = match hodei_boards_backlog::task::load_tasks(&project) {
+        Ok(tasks) => tasks,
+        Err(error) => return fail(&error.to_string()),
+    };
+    let drafts = hodei_boards_backlog::lifecycle::list_drafts(&project).len();
+    let stats_ms = started.elapsed().as_millis();
+    println!(
+        "\nPerformance summary: Total time {}ms (stats calculation: {}ms)",
+        started.elapsed().as_millis(),
+        stats_ms
+    );
+    if !crate::tui::interactive_terminal() {
+        print!(
+            "{}",
+            crate::tui::render_overview_plain(&tasks, drafts, &project.config)
+        );
+        return ExitCode::SUCCESS;
+    }
+    match crate::tui::run_overview(project) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => fail(&message),
+    }
+}
+
+/// Root entry printed with no command, mirroring the snapshot sections
+/// (workspace, uninitialized, or initialized project).
+fn root_entry() -> String {
+    let cwd = resolve_runtime_cwd(None).unwrap_or_default();
+    let in_workspace = matches!(
+        hodei_boards_backlog::workspace::find_backlog_context(&cwd, None),
+        Ok(Some(
+            hodei_boards_backlog::workspace::BacklogContext::Workspace(_)
+        ))
+    );
+    let initialized = ProjectContext::open_runtime(None).is_ok();
+    let mut out = String::from(
+        "hodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\n",
+    );
+    if in_workspace {
+        out.push_str("Workspace:\n");
+        out.push_str("  hodei-boards workspace list            List projects and their keys\n");
+        out.push_str("  hodei-boards --workspace-project <key> board  Open a project board\n");
+        out.push_str("  hodei-boards workspace browse        Open the workspace records browser\n");
+    } else if !initialized {
+        out.push_str("This directory is not initialized for Backlog.md.\n\n");
+        out.push_str("Project setup:\n");
+        out.push_str(
+            "  hodei-boards init                    Initialize Backlog.md interactively\n",
+        );
+        out.push_str("  hodei-boards init --defaults         Initialize with default settings\n");
+        out.push_str("  hodei-boards init --no-git           Initialize without Git integration\n");
+    } else {
+        out.push_str("Common workflow:\n");
+        out.push_str(
+            "  hodei-boards search \"query\" --plain  Search tasks, docs, and decisions\n",
+        );
+        out.push_str("  hodei-boards task list --plain       List tasks\n");
+        out.push_str("  hodei-boards board                   Open the TUI Kanban board\n");
+        out.push_str("  hodei-boards overview                Open the project overview\n");
+        out.push_str("  hodei-boards browser                 Open the Web UI Kanban board\n");
+    }
+    out.push_str("\nCommand help:\n");
+    out.push_str("  hodei-boards <command> --help        Show options, fields, and examples\n");
+    out.push_str("\nDocs: https://backlog.md\n");
+    out
 }
 
 fn run_workspace_list(args: &[String]) -> ExitCode {
@@ -1374,7 +1472,7 @@ pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
         Err(code) => return code,
     };
     let Some(first) = args.first() else {
-        print!("{}", top_usage());
+        print!("{}", root_entry());
         return ExitCode::SUCCESS;
     };
     match first.as_str() {
@@ -1393,6 +1491,7 @@ pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
         "milestone" | "milestones" => return run_milestone(first, &args[1..]),
         "extension" => return run_extension(&args[1..]),
         "board" => return crate::tui::run_board_command(&args[1..]),
+        "overview" => return run_overview_cmd(&args[1..]),
         "browser" => return crate::browser::run(&args[1..]),
         "instructions" => return run_instructions(&args[1..]),
         "agents" => return run_agents(&args[1..]),

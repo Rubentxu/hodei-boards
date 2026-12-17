@@ -58,6 +58,10 @@ const BOARD_HELP: &[&str] = &[
     " f                 Focus filters; arrows choose, Up/Down cycle values",
     " s / p / t         Cycle status / priority / type filter",
     " u                 Toggle unassigned-only filter",
+    " o                 Project overview (statistics)",
+    " r                 Records: documents, decisions, drafts, milestones, questions",
+    " w                 Edit task questions in the external editor (task detail)",
+    " In records: Enter detail, e editor, a archive, p promote (drafts), / search, Esc back",
     " v                 Toggle horizontal/vertical board layout",
     " y                 Copy selected task ID to the clipboard",
     " a                 Archive selected task",
@@ -443,6 +447,10 @@ pub struct TuiFilters {
     pub task_type: Option<String>,
     /// Unassigned-only toggle.
     pub unassigned: bool,
+    /// Milestone filter (title or key), when set.
+    pub milestone: Option<String>,
+    /// Label filter, when set.
+    pub label: Option<String>,
 }
 
 impl TuiFilters {
@@ -453,6 +461,8 @@ impl TuiFilters {
             || self.priority.is_some()
             || self.task_type.is_some()
             || self.unassigned
+            || self.milestone.is_some()
+            || self.label.is_some()
     }
 
     /// Applies every active filter, preserving the input order.
@@ -487,6 +497,21 @@ impl TuiFilters {
                         return false;
                     }
                 }
+                if let Some(milestone) = &self.milestone {
+                    let own = task.milestone.clone().unwrap_or_default();
+                    if !own.eq_ignore_ascii_case(milestone.trim()) {
+                        return false;
+                    }
+                }
+                if let Some(label) = &self.label {
+                    if !task
+                        .labels
+                        .iter()
+                        .any(|v| v.eq_ignore_ascii_case(label.trim()))
+                    {
+                        return false;
+                    }
+                }
                 if !query.is_empty() {
                     let haystack = format!("{} {} {}", task.id, task.title, task.labels.join(" "))
                         .to_lowercase();
@@ -517,6 +542,12 @@ impl TuiFilters {
         }
         if self.unassigned {
             parts.push("unassigned".to_string());
+        }
+        if let Some(m) = &self.milestone {
+            parts.push(format!("milestone:{m}"));
+        }
+        if let Some(l) = &self.label {
+            parts.push(format!("label:{l}"));
         }
         parts.join(" ")
     }
@@ -633,6 +664,34 @@ pub fn detail_lines(task: &Task, _config: &BacklogConfig) -> Vec<String> {
     if !task.dependencies.is_empty() {
         lines.push(format!("Depends on: {}", task.dependencies.join(", ")));
     }
+    if !task.documentation.is_empty() {
+        lines.push(String::new());
+        lines.push("Documentation".to_string());
+        for doc in &task.documentation {
+            lines.push(format!("  {doc}"));
+        }
+    }
+    if !task.references.is_empty() {
+        lines.push(String::new());
+        lines.push("References".to_string());
+        for reference in &task.references {
+            lines.push(format!("  {reference}"));
+        }
+    }
+    if !task.questions.is_empty() {
+        lines.push(String::new());
+        lines.push("Questions & Answers".to_string());
+        for question in &task.questions {
+            lines.push(format!("  {}. {}", question.index, question.body));
+            match &question.answer {
+                Some(answer) => lines.push(format!("     Answer: {}", answer.body)),
+                None => lines.push("     (unanswered)".to_string()),
+            }
+            if let Some(decision_id) = &question.decision_id {
+                lines.push(format!("     Decision: {decision_id}"));
+            }
+        }
+    }
     lines
 }
 
@@ -649,6 +708,132 @@ enum View {
     Composer,
     /// Help overlay (returns to the previous view).
     Help,
+    /// Project overview statistics (read-only).
+    Overview,
+    /// Record family list (documents, decisions, drafts, milestones,
+    /// questions, or a menu of families / workspace actions).
+    Records,
+    /// Single record detail.
+    RecordDetail,
+}
+
+/// Record families reachable from the records surfaces.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecordFamily {
+    /// Project or workspace documents.
+    Documents,
+    /// Project or workspace decisions.
+    Decisions,
+    /// Draft tasks of the project.
+    Drafts,
+    /// Project milestones.
+    Milestones,
+    /// Tasks carrying questions.
+    Questions,
+}
+
+impl RecordFamily {
+    /// Display label used in titles and menus.
+    pub fn label(self) -> &'static str {
+        match self {
+            RecordFamily::Documents => "Documents",
+            RecordFamily::Decisions => "Decisions",
+            RecordFamily::Drafts => "Drafts",
+            RecordFamily::Milestones => "Milestones",
+            RecordFamily::Questions => "Questions",
+        }
+    }
+}
+
+/// Where a record lives; writes always use the scope captured in the
+/// record, never whatever scope happens to be visible (AC3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RecordSource {
+    /// Records owned by the opened project.
+    Project,
+    /// Records owned by the workspace at this manifest path.
+    Workspace(PathBuf),
+}
+
+/// Menu action bound to a synthetic record row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MenuAction {
+    /// Open a record family in the captured scope.
+    OpenFamily(RecordFamily, RecordSource),
+    /// Open the overview.
+    Overview,
+    /// Create a workspace record of this family.
+    CreateWorkspace(RecordFamily, PathBuf),
+    /// Start moving a project decision into the workspace.
+    MoveProjectDecision(PathBuf),
+    /// Pick a source project for the move flow (key, absolute path).
+    PickProject(String, PathBuf),
+    /// Pick a decision of the chosen project for the move flow.
+    PickDecision {
+        /// Workspace manifest.
+        manifest: PathBuf,
+        /// Source project key.
+        key: String,
+        /// Source project path.
+        path: PathBuf,
+        /// Decision id.
+        decision_id: String,
+        /// Decision title for the confirmation prompt.
+        title: String,
+    },
+    /// Leave the records surface.
+    Back,
+}
+
+/// One row of a records list, with its detail lines pre-rendered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecordItem {
+    /// Record id (selector written to the CLI use cases).
+    pub id: String,
+    /// Row label.
+    pub title: String,
+    /// Extra meta shown after the title (status, dates).
+    pub meta: String,
+    /// Archived records are readonly, like the snapshot browser.
+    pub archived: bool,
+    /// File backing the record, for the editor hand-off.
+    pub path: Option<PathBuf>,
+    /// Scope captured when the row was loaded.
+    pub source: RecordSource,
+    /// Detail lines shown on Enter.
+    pub detail: Vec<String>,
+    /// Menu action for synthetic rows (menus and pickers).
+    pub menu: Option<MenuAction>,
+}
+
+impl RecordItem {
+    fn menu_row(title: &str, action: MenuAction, source: RecordSource) -> Self {
+        RecordItem {
+            id: String::new(),
+            title: title.to_string(),
+            meta: String::new(),
+            archived: false,
+            path: None,
+            source,
+            detail: Vec::new(),
+            menu: Some(action),
+        }
+    }
+}
+
+/// Pending workspace decision move awaiting confirmation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingMove {
+    /// Workspace manifest.
+    pub manifest: PathBuf,
+    /// Source project key.
+    pub key: String,
+    /// Source project path.
+    pub path: PathBuf,
+    /// Decision id to move.
+    pub decision_id: String,
+    /// Decision title for the prompt.
+    pub title: String,
 }
 
 /// Board arrangement.
@@ -679,6 +864,20 @@ pub enum Entry {
     Detail {
         /// Task to show.
         task_id: String,
+    },
+    /// Project overview statistics.
+    Overview,
+    /// Records menu/list for one family in the opened project.
+    Records {
+        /// Family to list first.
+        family: RecordFamily,
+    },
+    /// Workspace records browser menu for this manifest.
+    WorkspaceBrowse {
+        /// Absolute workspace manifest path.
+        manifest: PathBuf,
+        /// Manifest load error shown as a recoverable message, if any.
+        load_error: Option<String>,
     },
 }
 
@@ -797,6 +996,20 @@ pub struct App {
     pub filter_slot: usize,
     /// Last rendered list row areas for mouse hit-testing.
     pub row_areas: Vec<(Rect, String)>,
+    /// Rows of the records surface as last loaded.
+    pub records: Vec<RecordItem>,
+    /// Family currently listed, when the records surface shows records.
+    pub record_family: Option<RecordFamily>,
+    /// Selected index into the visible records.
+    pub record_selected: usize,
+    /// Scroll offset of overview / record detail.
+    pub text_scroll: u16,
+    /// Title being typed for a workspace record create, when pending.
+    pub pending_create: Option<(RecordFamily, PathBuf, String)>,
+    /// Workspace decision move awaiting y/n confirmation.
+    pub pending_move: Option<PendingMove>,
+    /// Draft count captured at load time for the overview.
+    pub overview_drafts: usize,
 }
 
 /// Side effect requested by a key transition, executed by the event loop.
@@ -822,6 +1035,70 @@ pub fn run_detail(project: ProjectContext, task_id: String) -> Result<(), String
     run_app(project, Entry::Detail { task_id })
 }
 
+/// Opens the project overview TUI (`backlog overview` on a terminal).
+pub fn run_overview(project: ProjectContext) -> Result<(), String> {
+    run_app(project, Entry::Overview)
+}
+
+/// Opens the records surface for a family of the opened project.
+pub fn run_records(project: ProjectContext, family: RecordFamily) -> Result<(), String> {
+    run_app(project, Entry::Records { family })
+}
+
+/// Opens the workspace records browser for an absolute manifest path.
+/// The caller resolves the manifest; an unreadable manifest surfaces as
+/// a recoverable message inside the browser, like the snapshot.
+pub fn run_workspace_browse(manifest: PathBuf) -> Result<(), String> {
+    let (project, load_error) = workspace_records_project(&manifest);
+    run_app(
+        project,
+        Entry::WorkspaceBrowse {
+            manifest,
+            load_error,
+        },
+    )
+}
+
+/// Synthetic project bound to a workspace records store, mirroring the
+/// CLI workspace context: configuration is irrelevant for record rows.
+/// An unreadable manifest yields a dummy context plus the load error so
+/// the browser can start and report it as a recoverable message.
+pub fn workspace_records_project(manifest: &PathBuf) -> (ProjectContext, Option<String>) {
+    use hodei_boards_backlog::project::ConfigLocation;
+    match hodei_boards_backlog::workspace::workspace_record_location(manifest) {
+        Ok(location) => (
+            ProjectContext {
+                root: location.root.clone(),
+                backlog_dir_name: location.records_directory.clone(),
+                backlog_path: location.root.join(&location.records_directory),
+                config_path: manifest.clone(),
+                config_source: ConfigLocation::Folder,
+                config: BacklogConfig::default(),
+                config_written: false,
+            },
+            None,
+        ),
+        Err(message) => {
+            let root = manifest
+                .parent()
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from("."));
+            (
+                ProjectContext {
+                    backlog_path: root.join("backlog"),
+                    root,
+                    backlog_dir_name: "backlog".to_string(),
+                    config_path: manifest.clone(),
+                    config_source: ConfigLocation::Folder,
+                    config: BacklogConfig::default(),
+                    config_written: false,
+                },
+                Some(message),
+            )
+        }
+    }
+}
+
 impl App {
     /// Fresh state over a loaded task set.
     pub fn new(tasks: Vec<Task>, _config: &BacklogConfig, entry: &Entry) -> Self {
@@ -829,6 +1106,9 @@ impl App {
             Entry::List { selected_id } => (View::List, selected_id.clone()),
             Entry::Board { .. } => (View::Board, None),
             Entry::Detail { task_id } => (View::Detail, Some(task_id.clone())),
+            Entry::Overview => (View::Overview, None),
+            Entry::Records { .. } => (View::Records, None),
+            Entry::WorkspaceBrowse { .. } => (View::Records, None),
         };
         let mut app = App {
             view,
@@ -861,6 +1141,13 @@ impl App {
             filter_focus: false,
             filter_slot: 0,
             row_areas: Vec::new(),
+            records: Vec::new(),
+            record_family: None,
+            record_selected: 0,
+            text_scroll: 0,
+            pending_create: None,
+            pending_move: None,
+            overview_drafts: 0,
         };
         if let Some(id) = selected_id {
             if let Some(index) = app.visible_tasks().iter().position(|t| t.id == id) {
@@ -919,6 +1206,167 @@ impl App {
             _ => self.selected_task(config),
         }
     }
+
+    /// Whether a write is pending (open composer, create title, or move
+    /// confirmation). Scope changes are refused while one is pending so
+    /// the write can never land in another project or workspace (AC3).
+    pub fn pending_write(&self) -> bool {
+        self.composer.is_some() || self.pending_create.is_some() || self.pending_move.is_some()
+    }
+
+    /// Records visible under the active records search text.
+    pub fn visible_records(&self) -> Vec<RecordItem> {
+        let query = self.filters.search.trim().to_lowercase();
+        if query.is_empty() {
+            return self.records.clone();
+        }
+        self.records
+            .iter()
+            .filter(|item| {
+                let haystack = format!("{} {} {}", item.id, item.title, item.meta).to_lowercase();
+                query.split_whitespace().all(|term| haystack.contains(term))
+            })
+            .cloned()
+            .collect()
+    }
+
+    /// Currently selected record row, if any.
+    pub fn selected_record(&self) -> Option<RecordItem> {
+        self.visible_records().get(self.record_selected).cloned()
+    }
+
+    /// Replaces the records rows and keeps the selection in range.
+    pub fn set_records(&mut self, items: Vec<RecordItem>, family: Option<RecordFamily>) {
+        self.records = items;
+        self.record_family = family;
+        self.record_selected = 0;
+        self.text_scroll = 0;
+        self.searching = false;
+        self.filters.search.clear();
+        self.view = View::Records;
+    }
+
+    /// Project records menu (families plus overview and back).
+    pub fn records_menu(&self) -> Vec<RecordItem> {
+        let source = RecordSource::Project;
+        let mut items: Vec<RecordItem> = [
+            RecordFamily::Documents,
+            RecordFamily::Decisions,
+            RecordFamily::Drafts,
+            RecordFamily::Milestones,
+            RecordFamily::Questions,
+        ]
+        .iter()
+        .map(|family| {
+            RecordItem::menu_row(
+                family.label(),
+                MenuAction::OpenFamily(*family, source.clone()),
+                source.clone(),
+            )
+        })
+        .collect();
+        items.push(RecordItem::menu_row(
+            "Overview",
+            MenuAction::Overview,
+            source.clone(),
+        ));
+        items.push(RecordItem::menu_row("Back", MenuAction::Back, source));
+        items
+    }
+
+    /// Workspace records menu, mirroring the snapshot row order.
+    pub fn workspace_menu(manifest: &PathBuf) -> Vec<RecordItem> {
+        let source = RecordSource::Workspace(manifest.clone());
+        vec![
+            RecordItem::menu_row(
+                "Documents",
+                MenuAction::OpenFamily(RecordFamily::Documents, source.clone()),
+                source.clone(),
+            ),
+            RecordItem::menu_row(
+                "Decisions",
+                MenuAction::OpenFamily(RecordFamily::Decisions, source.clone()),
+                source.clone(),
+            ),
+            RecordItem::menu_row(
+                "Create a document",
+                MenuAction::CreateWorkspace(RecordFamily::Documents, manifest.clone()),
+                source.clone(),
+            ),
+            RecordItem::menu_row(
+                "Create a decision",
+                MenuAction::CreateWorkspace(RecordFamily::Decisions, manifest.clone()),
+                source.clone(),
+            ),
+            RecordItem::menu_row(
+                "Move a project decision to the workspace",
+                MenuAction::MoveProjectDecision(manifest.clone()),
+                source.clone(),
+            ),
+            RecordItem::menu_row("Quit", MenuAction::Back, source),
+        ]
+    }
+
+    /// Opens the records menu, or refuses while a write is pending.
+    pub fn open_records_menu(&mut self) -> bool {
+        if self.pending_write() {
+            self.message =
+                Some("Finish or cancel the pending write before switching scope.".into());
+            return false;
+        }
+        if self.view != View::Records && self.view != View::RecordDetail {
+            self.return_view = match self.view {
+                View::Board => View::Board,
+                View::Detail => View::Detail,
+                _ => View::List,
+            };
+        }
+        let items = self.records_menu();
+        self.set_records(items, None);
+        self.message = None;
+        true
+    }
+
+    /// Opens the overview, or refuses while a write is pending.
+    pub fn open_overview(&mut self) -> bool {
+        if self.pending_write() {
+            self.message =
+                Some("Finish or cancel the pending write before switching scope.".into());
+            return false;
+        }
+        if self.view != View::Records
+            && self.view != View::RecordDetail
+            && self.view != View::Overview
+        {
+            self.return_view = match self.view {
+                View::Board => View::Board,
+                View::Detail => View::Detail,
+                _ => View::List,
+            };
+        }
+        self.view = View::Overview;
+        self.text_scroll = 0;
+        self.message = None;
+        true
+    }
+
+    fn move_record_selection(&mut self, delta: i64) {
+        let len = self.visible_records().len() as i64;
+        if len == 0 {
+            self.record_selected = 0;
+            return;
+        }
+        let next = (self.record_selected as i64 + delta).clamp(0, len - 1);
+        self.record_selected = next as usize;
+        self.message = None;
+    }
+
+    fn clamp_record_selected(&mut self) {
+        let len = self.visible_records().len();
+        if len == 0 || self.record_selected >= len {
+            self.record_selected = len.saturating_sub(1);
+        }
+    }
 }
 
 /// Effect variant carried from key handling to the event loop.
@@ -940,6 +1388,36 @@ pub enum Effect {
     PersistHideEmpty(bool),
     /// Archive one task by id.
     Archive(String),
+    /// Suspend the TUI and run the external editor on a record file.
+    OpenEditorPath(PathBuf, String),
+    /// Archive one record; the item carries its captured scope.
+    ArchiveRecord(RecordItem, Option<RecordFamily>),
+    /// Promote one draft to a task by id.
+    PromoteDraft(String),
+    /// Create a workspace record after editing its body externally.
+    CreateWorkspaceRecord {
+        /// Family to create.
+        family: RecordFamily,
+        /// Workspace manifest owning the record.
+        manifest: PathBuf,
+        /// Typed title.
+        title: String,
+    },
+    /// Move a confirmed project decision into the workspace.
+    PromoteWorkspaceDecision(PendingMove),
+    /// Load one record family in the captured scope.
+    LoadRecords(RecordFamily, RecordSource),
+    /// Start the workspace move flow at the project picker.
+    StartMovePick(PathBuf),
+    /// Load one project's decisions for the workspace move flow.
+    LoadProjectDecisions {
+        /// Workspace manifest.
+        manifest: PathBuf,
+        /// Source project key.
+        key: String,
+        /// Source project path.
+        path: PathBuf,
+    },
 }
 
 pub(crate) fn page_size() -> usize {
@@ -1188,6 +1666,12 @@ impl App {
         if ctrl && key.code == KeyCode::Char('c') {
             return Effect::Quit;
         }
+        if self.pending_create.is_some() {
+            return self.handle_create_title_key(key);
+        }
+        if self.pending_move.is_some() && self.view == View::Records {
+            return self.handle_move_confirm_key(key);
+        }
         if self.searching {
             return self.handle_search_key(key);
         }
@@ -1210,8 +1694,286 @@ impl App {
             View::Detail => self.handle_detail_key(key, config),
             View::List => self.handle_list_key(key, config),
             View::Board => self.handle_board_key(key, config),
+            View::Overview => self.handle_overview_key(key),
+            View::Records => self.handle_records_key(key, config),
+            View::RecordDetail => self.handle_record_detail_key(key, config),
             View::Composer => Effect::None,
         }
+    }
+
+    fn handle_create_title_key(&mut self, key: KeyEvent) -> Effect {
+        let Some((family, manifest, title)) = self.pending_create.clone() else {
+            return Effect::None;
+        };
+        match key.code {
+            KeyCode::Esc => {
+                self.pending_create = None;
+                self.message = Some("Create cancelled".into());
+            }
+            KeyCode::Enter => {
+                let title = title.trim().to_string();
+                if title.is_empty() {
+                    self.message = Some("Enter a title.".into());
+                    return Effect::None;
+                }
+                self.pending_create = None;
+                return Effect::CreateWorkspaceRecord {
+                    family,
+                    manifest,
+                    title,
+                };
+            }
+            KeyCode::Backspace => {
+                if let Some((_, _, text)) = &mut self.pending_create {
+                    text.pop();
+                }
+            }
+            KeyCode::Char(c) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+                if let Some((_, _, text)) = &mut self.pending_create {
+                    text.push(c);
+                }
+            }
+            _ => {}
+        }
+        Effect::None
+    }
+
+    fn handle_move_confirm_key(&mut self, key: KeyEvent) -> Effect {
+        match key.code {
+            KeyCode::Char('y') | KeyCode::Char('Y') => {
+                if let Some(pending) = self.pending_move.take() {
+                    return Effect::PromoteWorkspaceDecision(pending);
+                }
+            }
+            KeyCode::Char('n') | KeyCode::Char('N') | KeyCode::Esc => {
+                self.pending_move = None;
+                self.message = Some("Move cancelled".into());
+            }
+            _ => {}
+        }
+        Effect::None
+    }
+
+    fn handle_overview_key(&mut self, key: KeyEvent) -> Effect {
+        match key.code {
+            KeyCode::Esc | KeyCode::Char('q') => {
+                self.view = self.return_view;
+            }
+            KeyCode::Down | KeyCode::Char('j') => {
+                self.text_scroll = self.text_scroll.saturating_add(1);
+            }
+            KeyCode::Up | KeyCode::Char('k') => {
+                self.text_scroll = self.text_scroll.saturating_sub(1);
+            }
+            KeyCode::PageDown | KeyCode::Char(' ') => {
+                self.text_scroll = self.text_scroll.saturating_add(10);
+            }
+            KeyCode::PageUp | KeyCode::Char('b') => {
+                self.text_scroll = self.text_scroll.saturating_sub(10);
+            }
+            KeyCode::Home | KeyCode::Char('g') => self.text_scroll = 0,
+            KeyCode::Char('?') => {
+                self.return_view = View::Overview;
+                self.view = View::Help;
+            }
+            _ => {}
+        }
+        Effect::None
+    }
+
+    fn back_from_records(&mut self) {
+        self.pending_create = None;
+        self.pending_move = None;
+        match &self
+            .selected_record()
+            .map(|item| item.source.clone())
+            .unwrap_or(RecordSource::Project)
+        {
+            RecordSource::Workspace(manifest) => {
+                let items = Self::workspace_menu(manifest);
+                self.set_records(items, None);
+            }
+            RecordSource::Project => {
+                if self.record_family.is_some() {
+                    let items = self.records_menu();
+                    self.set_records(items, None);
+                } else {
+                    self.view = self.return_view;
+                }
+            }
+        }
+    }
+
+    fn handle_records_key(&mut self, key: KeyEvent, config: &BacklogConfig) -> Effect {
+        let _ = config;
+        match key.code {
+            KeyCode::Char('q') | KeyCode::Esc => {
+                if self.record_family.is_none() {
+                    match self.records.first().map(|item| item.source.clone()) {
+                        Some(RecordSource::Workspace(_)) => return Effect::Quit,
+                        _ => return Effect::Quit,
+                    }
+                }
+                self.back_from_records();
+            }
+            KeyCode::Down | KeyCode::Char('j') => self.move_record_selection(1),
+            KeyCode::Up | KeyCode::Char('k') => self.move_record_selection(-1),
+            KeyCode::PageDown => self.move_record_selection(page_size() as i64),
+            KeyCode::PageUp => self.move_record_selection(-(page_size() as i64)),
+            KeyCode::Home | KeyCode::Char('g') => self.record_selected = 0,
+            KeyCode::End | KeyCode::Char('G') => {
+                let len = self.visible_records().len();
+                self.record_selected = len.saturating_sub(1);
+            }
+            KeyCode::Char('/') => {
+                self.searching = true;
+            }
+            KeyCode::Char('?') => {
+                self.return_view = View::Records;
+                self.view = View::Help;
+            }
+            KeyCode::Enter => return self.activate_record(),
+            KeyCode::Char('e') | KeyCode::Char('E') => {
+                if let Some(item) = self.selected_record() {
+                    if item.archived {
+                        self.message = Some(format!("{} is archived (readonly).", item.id));
+                    } else if let Some(path) = &item.path {
+                        return Effect::OpenEditorPath(path.clone(), item.id.clone());
+                    } else {
+                        self.message = Some("This row has no file to edit.".into());
+                    }
+                }
+            }
+            KeyCode::Char('a') | KeyCode::Char('A') => {
+                if let Some(item) = self.selected_record() {
+                    if item.menu.is_some() {
+                        self.message = Some("Select a record first.".into());
+                    } else if item.archived {
+                        self.message = Some(format!("{} is archived (readonly).", item.id));
+                    } else if self.record_family == Some(RecordFamily::Questions) {
+                        self.message = Some(
+                            "Questions belong to a task; archive the task from the list.".into(),
+                        );
+                    } else {
+                        return Effect::ArchiveRecord(item, self.record_family);
+                    }
+                }
+            }
+            KeyCode::Char('p') | KeyCode::Char('P') => {
+                if self.record_family == Some(RecordFamily::Drafts) {
+                    if let Some(item) = self.selected_record() {
+                        return Effect::PromoteDraft(item.id.clone());
+                    }
+                }
+            }
+            _ => {}
+        }
+        Effect::None
+    }
+
+    fn activate_record(&mut self) -> Effect {
+        let Some(item) = self.selected_record() else {
+            return Effect::None;
+        };
+        if let Some(action) = item.menu.clone() {
+            return self.activate_menu(action, item.source.clone());
+        }
+        self.return_view = View::Records;
+        self.view = View::RecordDetail;
+        self.text_scroll = 0;
+        Effect::None
+    }
+
+    fn activate_menu(&mut self, action: MenuAction, source: RecordSource) -> Effect {
+        match action {
+            MenuAction::Back => Effect::Quit,
+            MenuAction::Overview => {
+                self.open_overview();
+                Effect::None
+            }
+            MenuAction::OpenFamily(family, source) => Effect::LoadRecords(family, source),
+            MenuAction::CreateWorkspace(family, manifest) => {
+                self.pending_create = Some((family, manifest, String::new()));
+                self.message = Some("Title: (Enter edits body, Esc cancels)".into());
+                Effect::None
+            }
+            MenuAction::MoveProjectDecision(manifest) => Effect::StartMovePick(manifest),
+            MenuAction::PickProject(key, path) => {
+                let manifest = match &source {
+                    RecordSource::Workspace(manifest) => manifest.clone(),
+                    RecordSource::Project => PathBuf::new(),
+                };
+                Effect::LoadProjectDecisions {
+                    manifest,
+                    key,
+                    path,
+                }
+            }
+            MenuAction::PickDecision {
+                manifest,
+                key,
+                path,
+                decision_id,
+                title,
+            } => {
+                self.pending_move = Some(PendingMove {
+                    manifest,
+                    key,
+                    path,
+                    decision_id: decision_id.clone(),
+                    title: title.clone(),
+                });
+                self.message = Some(format!(
+                    "Move {decision_id} \"{title}\" to this workspace? (y/n)"
+                ));
+                Effect::None
+            }
+        }
+    }
+
+    fn handle_record_detail_key(&mut self, key: KeyEvent, config: &BacklogConfig) -> Effect {
+        match key.code {
+            KeyCode::Esc | KeyCode::Char('q') | KeyCode::Left | KeyCode::Char('h') => {
+                self.view = View::Records;
+            }
+            KeyCode::Down | KeyCode::Char('j') => {
+                self.text_scroll = self.text_scroll.saturating_add(1);
+            }
+            KeyCode::Up | KeyCode::Char('k') => {
+                self.text_scroll = self.text_scroll.saturating_sub(1);
+            }
+            KeyCode::PageDown | KeyCode::Char(' ') => {
+                self.text_scroll = self.text_scroll.saturating_add(10);
+            }
+            KeyCode::PageUp | KeyCode::Char('b') => {
+                self.text_scroll = self.text_scroll.saturating_sub(10);
+            }
+            KeyCode::Home | KeyCode::Char('g') => self.text_scroll = 0,
+            KeyCode::Char('e') | KeyCode::Char('E') => {
+                if let Some(item) = self.selected_record() {
+                    if item.archived {
+                        self.message = Some(format!("{} is archived (readonly).", item.id));
+                    } else if let Some(path) = &item.path {
+                        return Effect::OpenEditorPath(path.clone(), item.id.clone());
+                    }
+                }
+            }
+            KeyCode::Char('a') | KeyCode::Char('A') => {
+                if let Some(item) = self.selected_record() {
+                    if !item.archived && item.menu.is_none() {
+                        return Effect::ArchiveRecord(item, self.record_family);
+                    }
+                    self.message = Some(format!("{} is archived (readonly).", item.id));
+                }
+            }
+            KeyCode::Char('?') => {
+                self.return_view = View::RecordDetail;
+                self.view = View::Help;
+            }
+            _ => {}
+        }
+        let _ = config;
+        Effect::None
     }
 
     fn handle_search_key(&mut self, key: KeyEvent) -> Effect {
@@ -1251,6 +2013,27 @@ impl App {
                 if let Some(task) = self.active_task(config) {
                     return Effect::OpenEditor(task.id);
                 }
+            }
+            KeyCode::Char('w') | KeyCode::Char('W') => {
+                if let Some(task) = self.active_task(config) {
+                    let in_drafts = task.file_path.as_ref().is_some_and(|path| {
+                        path.parent()
+                            .and_then(|p| p.file_name())
+                            .is_some_and(|name| name == "drafts")
+                    });
+                    if in_drafts {
+                        self.message =
+                            Some("Questions are available on tasks after draft promotion.".into());
+                    } else if let Some(path) = &task.file_path {
+                        return Effect::OpenEditorPath(path.clone(), task.id);
+                    }
+                }
+            }
+            KeyCode::Char('o') | KeyCode::Char('O') => {
+                self.open_overview();
+            }
+            KeyCode::Char('r') | KeyCode::Char('R') => {
+                self.open_records_menu();
             }
             KeyCode::Char('?') => {
                 self.return_view = View::Detail;
@@ -1355,7 +2138,7 @@ impl App {
                 self.filter_slot = self.filter_slot.saturating_sub(1);
             }
             KeyCode::Right | KeyCode::Char('l') => {
-                self.filter_slot = (self.filter_slot + 1).min(4);
+                self.filter_slot = (self.filter_slot + 1).min(6);
             }
             KeyCode::Up | KeyCode::Down => {
                 let down = key.code == KeyCode::Down;
@@ -1401,6 +2184,29 @@ impl App {
             2 => self.filters.priority = step(&self.filters.priority.clone(), &priorities),
             3 => self.filters.task_type = step(&self.filters.task_type.clone(), &types),
             4 => self.filters.unassigned = !self.filters.unassigned,
+            5 => {
+                let mut values: Vec<String> = Vec::new();
+                for task in &self.tasks {
+                    if let Some(milestone) = &task.milestone {
+                        if !milestone.is_empty() && !values.contains(milestone) {
+                            values.push(milestone.clone());
+                        }
+                    }
+                }
+                self.filters.milestone = step(&self.filters.milestone.clone(), &values);
+            }
+            6 => {
+                let mut values: Vec<String> = Vec::new();
+                for task in &self.tasks {
+                    for label in &task.labels {
+                        if !values.contains(label) {
+                            values.push(label.clone());
+                        }
+                    }
+                }
+                values.sort();
+                self.filters.label = step(&self.filters.label.clone(), &values);
+            }
             _ => {}
         }
         self.clamp_selected(config);
@@ -1448,6 +2254,14 @@ impl App {
             KeyCode::Char('u') | KeyCode::Char('U') => {
                 self.filters.unassigned = !self.filters.unassigned;
                 self.clamp_selected(config);
+                Some(Effect::None)
+            }
+            KeyCode::Char('o') | KeyCode::Char('O') => {
+                self.open_overview();
+                Some(Effect::None)
+            }
+            KeyCode::Char('r') | KeyCode::Char('R') => {
+                self.open_records_menu();
                 Some(Effect::None)
             }
             KeyCode::Char('v') | KeyCode::Char('V') => {
@@ -1638,6 +2452,12 @@ fn header_line(app: &App, config: &BacklogConfig) -> String {
         View::Detail => "Task detail",
         View::Composer => "New task",
         View::Help => "Help",
+        View::Overview => "Overview",
+        View::Records => match app.record_family {
+            Some(family) => family.label(),
+            None => "Records",
+        },
+        View::RecordDetail => "Record detail",
     };
     let layout = match app.layout {
         BoardLayout::Horizontal => "horizontal",
@@ -1667,6 +2487,8 @@ fn footer_line(app: &App) -> String {
                 "unassigned:{}",
                 if app.filters.unassigned { "yes" } else { "no" }
             ),
+            format!("milestone:{}", empty_or_opt(&app.filters.milestone)),
+            format!("label:{}", empty_or_opt(&app.filters.label)),
         ];
         let rendered: Vec<String> = slots
             .iter()
@@ -1687,12 +2509,18 @@ fn footer_line(app: &App) -> String {
     if let Some(message) = &app.message {
         return message.clone();
     }
+    if let Some((_, _, title)) = &app.pending_create {
+        return format!("Title: {title}  (Enter edits body, Esc cancels)");
+    }
     match app.view {
-        View::List => "j/k move · Enter detail · n new · e editor · / search · s/p/t/u filters · Tab board · ? help · q quit".into(),
-        View::Board => "j/k/h/l move · Enter detail · m move · M recruit · n new · e editor · v layout · Tab list · ? help · q quit".into(),
-        View::Detail => "j/k scroll · e editor · Esc back · ? help".into(),
+        View::List => "j/k move · Enter detail · n new · e editor · / search · s/p/t/u filters · o overview · r records · Tab board · ? help · q quit".into(),
+        View::Board => "j/k/h/l move · Enter detail · m move · M recruit · n new · e editor · o overview · r records · v layout · Tab list · ? help · q quit".into(),
+        View::Detail => "j/k scroll · e editor · w questions · o overview · r records · Esc back · ? help".into(),
         View::Composer => "Tab/Up/Down/Enter field · Left/Right value · Enter on Create creates · Esc cancel".into(),
         View::Help => "Esc/q back".into(),
+        View::Overview => "j/k scroll · Esc back".into(),
+        View::Records => "j/k move · Enter open · e editor · a archive · p promote draft · / search records · Esc back · q quit".into(),
+        View::RecordDetail => "j/k scroll · e editor · a archive · Esc back".into(),
     }
 }
 
@@ -1948,6 +2776,110 @@ fn draw_composer(frame: &mut Frame, area: Rect, app: &App, config: &BacklogConfi
     frame.render_widget(paragraph, area);
 }
 
+fn draw_records(frame: &mut Frame, area: Rect, app: &mut App, config: &BacklogConfig) {
+    let _ = config;
+    let visible = app.visible_records();
+    let title = match app.record_family {
+        Some(family) => format!(
+            " {} ({}) ",
+            match &app.records.first().map(|item| &item.source) {
+                Some(RecordSource::Workspace(manifest)) => {
+                    format!("Workspace records · {}", manifest.display())
+                }
+                _ => family.label().to_string(),
+            },
+            visible.len()
+        ),
+        None => match &app.records.first().map(|item| &item.source) {
+            Some(RecordSource::Workspace(manifest)) => {
+                format!(" Workspace records · {} ", manifest.display())
+            }
+            _ => " Records ".to_string(),
+        },
+    };
+    let block = Block::default().borders(Borders::ALL).title(title);
+    let items: Vec<ListItem> = if visible.is_empty() {
+        vec![ListItem::new("No records found.")]
+    } else {
+        visible
+            .iter()
+            .map(|item| {
+                let suffix = if item.meta.is_empty() {
+                    String::new()
+                } else {
+                    format!("  ({})", item.meta)
+                };
+                let archived = if item.archived { "  [archived]" } else { "" };
+                let id = if item.id.is_empty() {
+                    String::new()
+                } else {
+                    format!("{} ", item.id)
+                };
+                ListItem::new(format!("{id}{}{suffix}{archived}", item.title))
+            })
+            .collect()
+    };
+    let mut state = ListState::default();
+    state.select(if visible.is_empty() {
+        None
+    } else {
+        Some(app.record_selected.min(visible.len() - 1))
+    });
+    let list = List::new(items)
+        .block(block)
+        .highlight_style(Style::default().add_modifier(Modifier::REVERSED));
+    frame.render_stateful_widget(list, area, &mut state);
+}
+
+fn draw_record_detail(frame: &mut Frame, area: Rect, app: &mut App, config: &BacklogConfig) {
+    let _ = config;
+    let Some(item) = app.selected_record() else {
+        let block = Block::default().borders(Borders::ALL).title(" Record ");
+        frame.render_widget(Paragraph::new("No record selected.").block(block), area);
+        return;
+    };
+    let mut lines = item.detail.clone();
+    if item.archived {
+        lines.push(String::new());
+        lines.push("(archived — readonly)".to_string());
+    }
+    let height = area.height.saturating_sub(2) as usize;
+    let max_scroll = lines.len().saturating_sub(height.max(1)) as u16;
+    if app.text_scroll > max_scroll {
+        app.text_scroll = max_scroll;
+    }
+    let title = if item.id.is_empty() {
+        item.title.clone()
+    } else {
+        item.id.clone()
+    };
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .title(format!(" {title} "));
+    let paragraph = Paragraph::new(lines.join("\n"))
+        .block(block)
+        .wrap(Wrap { trim: false })
+        .scroll((app.text_scroll, 0));
+    frame.render_widget(paragraph, area);
+}
+
+fn draw_overview(frame: &mut Frame, area: Rect, app: &mut App, config: &BacklogConfig) {
+    let lines = overview_lines(&app.tasks, app.overview_drafts, config);
+    let height = area.height.saturating_sub(2) as usize;
+    let max_scroll = lines.len().saturating_sub(height.max(1)) as u16;
+    if app.text_scroll > max_scroll {
+        app.text_scroll = max_scroll;
+    }
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .title(format!(" {} - Project Overview ", config.project_name));
+    let paragraph = Paragraph::new(lines.join("\n"))
+        .block(block)
+        .wrap(Wrap { trim: false })
+        .scroll((app.text_scroll, 0));
+    frame.render_widget(paragraph, area);
+}
+
 fn draw_help(frame: &mut Frame, area: Rect) {
     let block = Block::default().borders(Borders::ALL).title(" Help ");
     let paragraph = Paragraph::new(BOARD_HELP.join("\n"))
@@ -1975,6 +2907,9 @@ pub fn draw(frame: &mut Frame, app: &mut App, config: &BacklogConfig) {
         View::List => draw_list(frame, rows[1], app, config),
         View::Board => draw_board(frame, rows[1], app, config),
         View::Detail => draw_detail(frame, rows[1], app, config),
+        View::Overview => draw_overview(frame, rows[1], app, config),
+        View::Records => draw_records(frame, rows[1], app, config),
+        View::RecordDetail => draw_record_detail(frame, rows[1], app, config),
         View::Composer => {
             let popup = centered_rect(area);
             frame.render_widget(Clear, popup);
@@ -2186,10 +3121,463 @@ fn move_message(outcome: &MoveOutcome, target: &str) -> String {
     message
 }
 
+/// Builds the document and decision stores for a record scope.
+fn stores_for_source(
+    project: &ProjectContext,
+    source: &RecordSource,
+) -> Result<
+    (
+        hodei_boards_backlog::documents::DocumentStore,
+        hodei_boards_backlog::decisions::DecisionStore,
+    ),
+    String,
+> {
+    match source {
+        RecordSource::Project => Ok((
+            hodei_boards_backlog::documents::DocumentStore::from_project(project),
+            hodei_boards_backlog::decisions::DecisionStore::from_project(project),
+        )),
+        RecordSource::Workspace(manifest) => {
+            let location = hodei_boards_backlog::workspace::workspace_record_location(manifest)?;
+            let backlog_path = location.root.join(&location.records_directory);
+            Ok((
+                hodei_boards_backlog::documents::DocumentStore::from_roots(
+                    &location.root,
+                    &location.records_directory,
+                    &backlog_path,
+                ),
+                hodei_boards_backlog::decisions::DecisionStore::from_roots(
+                    &location.root,
+                    &location.records_directory,
+                    &backlog_path,
+                ),
+            ))
+        }
+    }
+}
+
+/// Loads the rows of one record family from its captured scope.
+pub fn load_record_items(
+    project: &ProjectContext,
+    tasks: &[Task],
+    family: RecordFamily,
+    source: &RecordSource,
+) -> Result<Vec<RecordItem>, String> {
+    let (docs, decisions) = stores_for_source(project, source)?;
+    match family {
+        RecordFamily::Documents => {
+            let mut items = Vec::new();
+            for (documents, archived) in [
+                (docs.list_documents(), false),
+                (docs.list_archived_documents(), true),
+            ] {
+                for document in documents.map_err(|error| error.to_string())? {
+                    let mut detail = vec![format!("{} — {}", document.id, document.title)];
+                    if !document.doc_type.is_empty() {
+                        detail.push(format!("Type:     {}", document.doc_type));
+                    }
+                    if !document.created_date.is_empty() {
+                        detail.push(format!("Created:  {}", document.created_date));
+                    }
+                    if !document.tags.is_empty() {
+                        detail.push(format!("Tags:     {}", document.tags.join(", ")));
+                    }
+                    detail.push(String::new());
+                    detail.extend(document.raw_content.lines().map(str::to_string));
+                    items.push(RecordItem {
+                        id: if document.id.is_empty() {
+                            document.path.clone()
+                        } else {
+                            document.id.clone()
+                        },
+                        title: document.title.clone(),
+                        meta: document.doc_type.clone(),
+                        archived: archived || document.archived,
+                        path: Some(docs.file_path(&document)),
+                        source: source.clone(),
+                        detail,
+                        menu: None,
+                    });
+                }
+            }
+            Ok(items)
+        }
+        RecordFamily::Decisions => {
+            let mut items = Vec::new();
+            for (list, archived) in [
+                (decisions.list_decisions(), false),
+                (decisions.list_archived_decisions(), true),
+            ] {
+                for decision in list.map_err(|error| error.to_string())? {
+                    items.push(RecordItem {
+                        id: decision.id.clone(),
+                        title: decision.title.clone(),
+                        meta: decision.status.clone(),
+                        archived: archived || decision.archived,
+                        path: Some(decisions.file_path(&decision)),
+                        source: source.clone(),
+                        detail: hodei_boards_backlog::decisions::format_decision_plain_text(
+                            &decision,
+                        )
+                        .lines()
+                        .map(str::to_string)
+                        .collect(),
+                        menu: None,
+                    });
+                }
+            }
+            Ok(items)
+        }
+        RecordFamily::Drafts => {
+            let drafts = hodei_boards_backlog::lifecycle::list_drafts(project);
+            Ok(drafts
+                .iter()
+                .map(|task| RecordItem {
+                    id: task.id.clone(),
+                    title: task.title.clone(),
+                    meta: task.status.clone(),
+                    archived: false,
+                    path: task.file_path.clone(),
+                    source: source.clone(),
+                    detail: detail_lines(task, &project.config),
+                    menu: None,
+                })
+                .collect())
+        }
+        RecordFamily::Milestones => {
+            let mut items = Vec::new();
+            for (milestones, archived) in [
+                (
+                    hodei_boards_backlog::milestones::list_active_milestones(project),
+                    false,
+                ),
+                (
+                    hodei_boards_backlog::milestones::list_archived_milestones(project),
+                    true,
+                ),
+            ] {
+                for milestone in milestones {
+                    let mut detail = vec![milestone.title.clone()];
+                    if let Some(due) = &milestone.due_date {
+                        detail.push(format!("Due:        {due}"));
+                    }
+                    if !milestone.description.is_empty() {
+                        detail.push(String::new());
+                        detail.push("Description".to_string());
+                        detail.extend(milestone.description.lines().map(str::to_string));
+                    }
+                    items.push(RecordItem {
+                        id: milestone.title.clone(),
+                        title: milestone.title.clone(),
+                        meta: milestone.due_date.clone().unwrap_or_default(),
+                        archived: archived || milestone.archived,
+                        path: Some(milestone.file_path.clone()),
+                        source: source.clone(),
+                        detail,
+                        menu: None,
+                    });
+                }
+            }
+            Ok(items)
+        }
+        RecordFamily::Questions => {
+            let mut items = Vec::new();
+            for task in tasks {
+                if task.questions.is_empty() {
+                    continue;
+                }
+                let mut detail = vec![format!("{} — {}", task.id, task.title), String::new()];
+                for question in &task.questions {
+                    detail.push(format!("{}. {}", question.index, question.body));
+                    match &question.answer {
+                        Some(answer) => detail.push(format!("   Answer: {}", answer.body)),
+                        None => detail.push("   (unanswered)".to_string()),
+                    }
+                    if let Some(decision_id) = &question.decision_id {
+                        detail.push(format!("   Decision: {decision_id}"));
+                    }
+                }
+                let open = task
+                    .questions
+                    .iter()
+                    .filter(|question| question.answer.is_none())
+                    .count();
+                items.push(RecordItem {
+                    id: task.id.clone(),
+                    title: task.title.clone(),
+                    meta: format!("{} question(s), {open} open", task.questions.len()),
+                    archived: false,
+                    path: task.file_path.clone(),
+                    source: source.clone(),
+                    detail,
+                    menu: None,
+                });
+            }
+            Ok(items)
+        }
+    }
+}
+
+/// Days since the Unix epoch for a `yyyy-mm-dd` prefix (Hinnant's
+/// civil-from-days inverse); `None` when the prefix is not a date.
+fn day_number(date_prefix: &str) -> Option<i64> {
+    let bytes = date_prefix.as_bytes();
+    if bytes.len() < 10 {
+        return None;
+    }
+    let year: i64 = date_prefix.get(0..4)?.parse().ok()?;
+    if bytes.get(4) != Some(&b'-') || bytes.get(7) != Some(&b'-') {
+        return None;
+    }
+    let month: i64 = date_prefix.get(5..7)?.parse().ok()?;
+    let day: i64 = date_prefix.get(8..10)?.parse().ok()?;
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+    let shifted_year = if month <= 2 { year - 1 } else { year };
+    let era = if shifted_year >= 0 {
+        shifted_year
+    } else {
+        shifted_year - 399
+    } / 400;
+    let year_of_era = shifted_year - era * 400;
+    let day_of_year = (153 * (if month > 2 { month - 3 } else { month + 9 }) + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    Some(era * 146097 + day_of_era - 719468)
+}
+
+/// Overview lines shared by the TUI boxes and the pipe plain text.
+pub fn overview_lines(tasks: &[Task], draft_count: usize, config: &BacklogConfig) -> Vec<String> {
+    let total = tasks.len();
+    let mut lines = vec![
+        format!("{} - Project Overview", config.project_name),
+        String::new(),
+        "Status Overview:".to_string(),
+    ];
+    let mut counted: Vec<String> = Vec::new();
+    let mut status_rows: Vec<(String, usize)> = config
+        .statuses
+        .iter()
+        .map(|status| {
+            counted.push(status.to_lowercase());
+            (
+                status.clone(),
+                tasks
+                    .iter()
+                    .filter(|t| t.status.eq_ignore_ascii_case(status))
+                    .count(),
+            )
+        })
+        .collect();
+    for task in tasks {
+        if !counted.contains(&task.status.to_lowercase()) {
+            counted.push(task.status.to_lowercase());
+            status_rows.push((
+                task.status.clone(),
+                tasks
+                    .iter()
+                    .filter(|t| t.status.eq_ignore_ascii_case(&task.status))
+                    .count(),
+            ));
+        }
+    }
+    for (status, count) in &status_rows {
+        let pct = if total > 0 { count * 100 / total } else { 0 };
+        lines.push(format!("  {status}: {count} tasks ({pct}%)"));
+    }
+    let done: usize = status_rows
+        .iter()
+        .filter(|(status, _)| is_terminal_status(status, config))
+        .map(|(_, count)| *count)
+        .sum();
+    let completion = if total > 0 { done * 100 / total } else { 0 };
+    lines.push(String::new());
+    lines.push(format!("  Total Tasks: {total}"));
+    lines.push(format!("  Completion: {completion}%"));
+    if draft_count > 0 {
+        lines.push(format!("  Drafts: {draft_count}"));
+    }
+    lines.push(String::new());
+    lines.push("Priority Breakdown:".to_string());
+    let priorities = config.priorities.clone().unwrap_or_default();
+    let mut no_priority = 0usize;
+    for priority in &priorities {
+        let count = tasks
+            .iter()
+            .filter(|t| {
+                t.priority
+                    .as_deref()
+                    .is_some_and(|value| value.eq_ignore_ascii_case(priority))
+            })
+            .count();
+        if count > 0 {
+            let pct = if total > 0 { count * 100 / total } else { 0 };
+            lines.push(format!("  {priority}: {count} tasks ({pct}%)"));
+        }
+    }
+    for task in tasks {
+        if task.priority.is_none() {
+            no_priority += 1;
+        }
+    }
+    if no_priority > 0 {
+        let pct = if total > 0 {
+            no_priority * 100 / total
+        } else {
+            0
+        };
+        lines.push(format!("  No Priority: {no_priority} tasks ({pct}%)"));
+    }
+    let today = day_number(&format_utc_seconds(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0),
+    ));
+    let day_of = |task: &Task, updated: bool| -> Option<i64> {
+        let raw = if updated {
+            task.updated_date
+                .clone()
+                .unwrap_or_else(|| task.created_date.clone())
+        } else {
+            task.created_date.clone()
+        };
+        day_number(&raw)
+    };
+    let recent = |updated: bool| -> Vec<&Task> {
+        let Some(today) = today else {
+            return Vec::new();
+        };
+        tasks
+            .iter()
+            .filter(|task| day_of(task, updated).is_some_and(|day| today.saturating_sub(day) < 7))
+            .collect()
+    };
+    lines.push(String::new());
+    lines.push("Recent Activity:".to_string());
+    lines.push("  Recently Created:".to_string());
+    let created = recent(false);
+    if created.is_empty() {
+        lines.push("    No tasks created in the last 7 days".to_string());
+    } else {
+        for task in created {
+            lines.push(format!("    {} - {}", task.id, task.title));
+        }
+    }
+    lines.push(String::new());
+    lines.push("  Recently Updated:".to_string());
+    let updated = recent(true);
+    if updated.is_empty() {
+        lines.push("    No tasks updated in the last 7 days".to_string());
+    } else {
+        for task in updated {
+            lines.push(format!("    {} - {}", task.id, task.title));
+        }
+    }
+    let ages: Vec<i64> = tasks
+        .iter()
+        .filter_map(|task| match (today, day_of(task, false)) {
+            (Some(today), Some(created)) => Some(today - created),
+            _ => None,
+        })
+        .collect();
+    let average_age = if ages.is_empty() {
+        0
+    } else {
+        ages.iter().sum::<i64>() / ages.len() as i64
+    };
+    let stale: Vec<&Task> = tasks
+        .iter()
+        .filter(|task| {
+            matches!(
+                (today, day_of(task, true)),
+                (Some(today), Some(day)) if today - day > 30 && !is_terminal_status(&task.status, config)
+            )
+        })
+        .collect();
+    let ids_terminal: std::collections::HashSet<&str> = tasks
+        .iter()
+        .filter(|task| is_terminal_status(&task.status, config))
+        .map(|task| task.id.as_str())
+        .collect();
+    let blocked: Vec<&Task> = tasks
+        .iter()
+        .filter(|task| {
+            !is_terminal_status(&task.status, config)
+                && task
+                    .dependencies
+                    .iter()
+                    .any(|dep| !ids_terminal.contains(dep.as_str()))
+        })
+        .collect();
+    lines.push(String::new());
+    lines.push("Project Health:".to_string());
+    lines.push(format!("  Average Task Age: {average_age} days"));
+    lines.push(String::new());
+    lines.push("  Stale Tasks (>30 days without updates):".to_string());
+    if stale.is_empty() {
+        lines.push("    No stale tasks".to_string());
+    } else {
+        for task in stale {
+            lines.push(format!("    {} - {}", task.id, task.title));
+        }
+    }
+    lines.push(String::new());
+    lines.push("  Blocked Tasks (waiting on dependencies):".to_string());
+    if blocked.is_empty() {
+        lines.push("    No blocked tasks".to_string());
+    } else {
+        for task in blocked {
+            lines.push(format!("    {} - {}", task.id, task.title));
+        }
+    }
+    lines
+}
+
+/// Pipe shape of `overview`, mirroring the snapshot plain text output.
+pub fn render_overview_plain(tasks: &[Task], draft_count: usize, config: &BacklogConfig) -> String {
+    let mut out = String::from("\n");
+    let body = overview_lines(tasks, draft_count, config);
+    out.push_str(&format!("{}\n{}\n\n", body[0], "=".repeat(40)));
+    for line in &body[2..] {
+        out.push_str(line);
+        out.push('\n');
+    }
+    out.push('\n');
+    out
+}
+
 /// Runs the interactive loop until quit, signal, or a fatal terminal error.
 pub fn run_app(mut project: ProjectContext, entry: Entry) -> Result<(), String> {
     let tasks = load_tasks(&project).map_err(|e| e.to_string())?;
     let mut app = App::new(tasks, &project.config, &entry);
+    app.overview_drafts = hodei_boards_backlog::lifecycle::list_drafts(&project).len();
+    match &entry {
+        Entry::Records { family } => {
+            match load_record_items(
+                &project,
+                &app.tasks.clone(),
+                *family,
+                &RecordSource::Project,
+            ) {
+                Ok(items) => app.set_records(items, Some(*family)),
+                Err(message) => {
+                    let items = app.records_menu();
+                    app.set_records(items, None);
+                    app.message = Some(message);
+                }
+            }
+        }
+        Entry::WorkspaceBrowse {
+            manifest,
+            load_error,
+        } => {
+            let items = App::workspace_menu(manifest);
+            app.set_records(items, None);
+            app.message = load_error.clone();
+        }
+        _ => {}
+    }
     let signalled = Arc::new(AtomicBool::new(false));
     spawn_signal_watcher(Arc::clone(&signalled));
     let guard = TerminalGuard::enter()?;
@@ -2434,7 +3822,311 @@ fn apply_effect(
             }
             Ok(true)
         }
+        Effect::LoadRecords(family, source) => {
+            match load_record_items(project, &app.tasks.clone(), family, &source) {
+                Ok(items) => {
+                    app.set_records(items, Some(family));
+                    app.message = None;
+                }
+                Err(message) => {
+                    app.message = Some(message);
+                }
+            }
+            Ok(true)
+        }
+        Effect::StartMovePick(manifest) => {
+            match hodei_boards_backlog::workspace::read_workspace_projects(&manifest) {
+                Ok(projects) => {
+                    let source = RecordSource::Workspace(manifest.clone());
+                    let items: Vec<RecordItem> = projects
+                        .iter()
+                        .map(|project| {
+                            RecordItem::menu_row(
+                                &project
+                                    .name
+                                    .clone()
+                                    .map(|name| format!("{name} ({})", project.id))
+                                    .unwrap_or_else(|| project.id.clone()),
+                                MenuAction::PickProject(project.id.clone(), project.path.clone()),
+                                source.clone(),
+                            )
+                        })
+                        .collect();
+                    app.set_records(items, None);
+                    app.message = Some("Source project".into());
+                }
+                Err(message) => app.message = Some(message),
+            }
+            Ok(true)
+        }
+        Effect::LoadProjectDecisions {
+            manifest,
+            key,
+            path,
+        } => {
+            match hodei_boards_backlog::workspace::open_project_readonly(&path) {
+                Ok(source_project) => {
+                    let store = hodei_boards_backlog::decisions::DecisionStore::from_project(
+                        &source_project,
+                    );
+                    match store.list_decisions() {
+                        Ok(decisions) => {
+                            let source = RecordSource::Workspace(manifest.clone());
+                            let items: Vec<RecordItem> = decisions
+                                .iter()
+                                .map(|decision| {
+                                    RecordItem::menu_row(
+                                        &format!(
+                                            "{} — {} ({})",
+                                            decision.id, decision.title, decision.status
+                                        ),
+                                        MenuAction::PickDecision {
+                                            manifest: manifest.clone(),
+                                            key: key.clone(),
+                                            path: path.clone(),
+                                            decision_id: decision.id.clone(),
+                                            title: decision.title.clone(),
+                                        },
+                                        source.clone(),
+                                    )
+                                })
+                                .collect();
+                            app.set_records(items, None);
+                            app.message = Some(format!("Decisions in {key}"));
+                        }
+                        Err(error) => app.message = Some(error.to_string()),
+                    }
+                }
+                Err(message) => app.message = Some(message),
+            }
+            Ok(true)
+        }
+        Effect::ArchiveRecord(item, family) => {
+            match archive_record_with_scope(project, &item, family) {
+                Ok(()) => {
+                    app.message = Some(format!("Archived {}", item.id));
+                    if let Some(family) = family {
+                        if let Ok(items) =
+                            load_record_items(project, &app.tasks.clone(), family, &item.source)
+                        {
+                            let (selected, scroll) = (app.record_selected, app.text_scroll);
+                            app.set_records(items, Some(family));
+                            app.record_selected = selected;
+                            app.text_scroll = scroll;
+                            app.clamp_record_selected();
+                        }
+                    }
+                }
+                Err(message) => app.message = Some(message),
+            }
+            Ok(true)
+        }
+        Effect::PromoteDraft(draft_id) => {
+            match hodei_boards_backlog::lifecycle::promote_draft(project, &draft_id) {
+                Ok(task) => {
+                    app.message = Some(format!("Promoted {draft_id} to {}", task.id));
+                    reload(app, project);
+                    if let Ok(items) = load_record_items(
+                        project,
+                        &app.tasks.clone(),
+                        RecordFamily::Drafts,
+                        &RecordSource::Project,
+                    ) {
+                        app.set_records(items, Some(RecordFamily::Drafts));
+                    }
+                }
+                Err(error) => app.message = Some(format!("Promote failed: {error}")),
+            }
+            Ok(true)
+        }
+        Effect::OpenEditorPath(path, label) => {
+            match run_editor_on_path(terminal, project, &path) {
+                Ok(()) => {
+                    app.message = Some(format!("Reloaded {label} after editor"));
+                    reload(app, project);
+                    if matches!(app.view, View::Records | View::RecordDetail) {
+                        if let Some(family) = app.record_family {
+                            let source = app
+                                .selected_record()
+                                .map(|item| item.source.clone())
+                                .unwrap_or(RecordSource::Project);
+                            if let Ok(items) =
+                                load_record_items(project, &app.tasks.clone(), family, &source)
+                            {
+                                let selected = app.record_selected;
+                                app.set_records(items, Some(family));
+                                app.record_selected = selected;
+                                app.clamp_record_selected();
+                                if app.view == View::RecordDetail {
+                                    app.view = View::RecordDetail;
+                                }
+                            }
+                        }
+                    }
+                }
+                Err(message) => {
+                    app.message = Some(format!("Failed to open editor: {message}"));
+                }
+            }
+            Ok(true)
+        }
+        Effect::CreateWorkspaceRecord {
+            family,
+            manifest,
+            title,
+        } => {
+            let result =
+                create_workspace_record_via_editor(terminal, project, family, &manifest, &title);
+            app.message = Some(match result {
+                Ok(message) => message,
+                Err(message) => message,
+            });
+            if app
+                .message
+                .as_deref()
+                .is_some_and(|m| m.starts_with("Created workspace"))
+            {
+                let items = App::workspace_menu(&manifest);
+                app.set_records(items, None);
+            }
+            Ok(true)
+        }
+        Effect::PromoteWorkspaceDecision(pending) => {
+            match hodei_boards_backlog::workspace::promote_workspace_decision(
+                &pending.manifest,
+                &pending.key,
+                &pending.decision_id,
+                Some(&pending.path),
+            ) {
+                Ok(decision) => {
+                    app.message = Some(format!(
+                        "Moved {}/{} to workspace as {}.",
+                        pending.key, pending.decision_id, decision.id
+                    ));
+                }
+                Err(error) => app.message = Some(error.to_string()),
+            }
+            let items = App::workspace_menu(&pending.manifest);
+            app.set_records(items, None);
+            Ok(true)
+        }
     }
+}
+
+/// Archives one record through its family's CLI use case in the scope
+/// captured on the row.
+fn archive_record_with_scope(
+    project: &ProjectContext,
+    item: &RecordItem,
+    family: Option<RecordFamily>,
+) -> Result<(), String> {
+    let family = family.ok_or_else(|| "No record family selected.".to_string())?;
+    match family {
+        RecordFamily::Documents => {
+            let (store, _) = stores_for_source(project, &item.source)?;
+            store
+                .archive_document(&item.id)
+                .map_err(|error| format!("Archive failed: {error}"))?;
+        }
+        RecordFamily::Decisions => {
+            let (_, store) = stores_for_source(project, &item.source)?;
+            store
+                .archive_decision(&item.id)
+                .map_err(|error| format!("Archive failed: {error}"))?;
+        }
+        RecordFamily::Drafts => {
+            hodei_boards_backlog::lifecycle::archive_draft(project, &item.id)
+                .map_err(|error| format!("Archive failed: {error}"))?;
+        }
+        RecordFamily::Milestones => {
+            hodei_boards_backlog::milestones::archive_milestone(project, &item.id)
+                .map_err(|error| format!("Archive failed: {error}"))?;
+        }
+        RecordFamily::Questions => {
+            return Err("Questions belong to a task; archive the task from the list.".into());
+        }
+    }
+    Ok(())
+}
+
+/// Runs the external editor on an arbitrary file with the same
+/// suspend/re-enter seam as the task editor hand-off.
+fn run_editor_on_path(
+    _terminal: &mut Terminal<CrosstermBackend<std::io::Stdout>>,
+    project: &ProjectContext,
+    path: &PathBuf,
+) -> Result<(), String> {
+    restore_terminal();
+    let command_text = editor_command(&project.config);
+    let mut parts = command_text.split_whitespace();
+    let program = parts.next().unwrap_or("vi");
+    let extra: Vec<&str> = parts.collect();
+    let status = std::process::Command::new(program)
+        .args(&extra)
+        .arg(path)
+        .status()
+        .map_err(|e| format!("Failed to open editor: {e}"));
+    enable_raw_mode().map_err(|e| e.to_string())?;
+    let mut stdout = std::io::stdout();
+    let _ = stdout.execute(EnterAlternateScreen);
+    let _ = stdout.execute(event::EnableMouseCapture);
+    match status {
+        Ok(_) => Ok(()),
+        Err(message) => Err(message),
+    }
+}
+
+/// Creates a workspace record: the body is edited in the external editor
+/// on a scratch file (registered difference from the snapshot inline
+/// multiline prompt), then written through the record store.
+fn create_workspace_record_via_editor(
+    terminal: &mut Terminal<CrosstermBackend<std::io::Stdout>>,
+    project: &ProjectContext,
+    family: RecordFamily,
+    manifest: &PathBuf,
+    title: &str,
+) -> Result<String, String> {
+    let source = RecordSource::Workspace(manifest.clone());
+    let (mut docs, mut decisions) = stores_for_source(project, &source)?;
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let scratch = std::env::temp_dir().join(format!("hodei-boards-record-{stamp}.md"));
+    let template = match family {
+        RecordFamily::Decisions => "# Decision\n\n## Context\n\n## Decision\n\n## Consequences\n",
+        _ => "# Body\n",
+    };
+    std::fs::write(&scratch, template).map_err(|error| error.to_string())?;
+    let edited = run_editor_on_path(terminal, project, &scratch);
+    let body = std::fs::read_to_string(&scratch).unwrap_or_default();
+    let _ = std::fs::remove_file(&scratch);
+    edited?;
+    let created = match family {
+        RecordFamily::Documents => {
+            let document = docs
+                .create_document(hodei_boards_backlog::documents::DocumentCreateInput {
+                    title: title.to_string(),
+                    content: Some(body),
+                    ..Default::default()
+                })
+                .map_err(|error| error.to_string())?;
+            format!("Created workspace {} — {}", document.id, document.title)
+        }
+        RecordFamily::Decisions => {
+            let decision = decisions
+                .create_decision(hodei_boards_backlog::decisions::DecisionCreateInput {
+                    title: title.to_string(),
+                    decision: Some(body),
+                    ..Default::default()
+                })
+                .map_err(|error| error.to_string())?;
+            format!("Created workspace {} — {}", decision.id, decision.title)
+        }
+        _ => return Err("Only documents and decisions can be created here.".into()),
+    };
+    let _ = (&mut docs, &mut decisions);
+    Ok(created)
 }
 
 fn ordered_move_ids(app: &App, op: &MoveOp, columns: &[BoardColumn]) -> Vec<String> {
@@ -2761,6 +4453,137 @@ mod tests {
             Effect::PersistHideEmpty(false)
         );
         assert!(!app.hide_empty);
+    }
+
+    #[test]
+    fn filters_match_milestone_and_label() {
+        let mut tasks = fixture();
+        tasks[0].milestone = Some("M1".into());
+        tasks[0].labels = vec!["ui".into()];
+        tasks[1].labels = vec!["api".into()];
+        let by_milestone = TuiFilters {
+            milestone: Some("m1".into()),
+            ..Default::default()
+        };
+        assert_eq!(by_milestone.apply(&tasks).len(), 1);
+        assert_eq!(by_milestone.apply(&tasks)[0].id, "TASK-1");
+        let by_label = TuiFilters {
+            label: Some("API".into()),
+            ..Default::default()
+        };
+        assert_eq!(by_label.apply(&tasks).len(), 1);
+        assert_eq!(by_label.apply(&tasks)[0].id, "TASK-2");
+        assert!(by_milestone.is_active() && by_label.is_active());
+        assert!(by_milestone.summary().contains("milestone:m1"));
+    }
+
+    #[test]
+    fn overview_lines_report_status_priority_and_drafts() {
+        let mut tasks = fixture();
+        tasks[0].priority = Some("high".into());
+        tasks[0].created_date = "2000-01-01".into();
+        let config = config();
+        let lines = overview_lines(&tasks, 2, &config);
+        let joined = lines.join("\n");
+        assert!(joined.contains("Fixture - Project Overview"), "{joined}");
+        assert!(joined.contains("To Do: 2 tasks (66%)"), "{joined}");
+        assert!(joined.contains("Total Tasks: 3"), "{joined}");
+        assert!(joined.contains("Drafts: 2"), "{joined}");
+        assert!(joined.contains("high: 1 tasks (33%)"), "{joined}");
+        assert!(joined.contains("No Priority: 2 tasks (66%)"), "{joined}");
+        let plain = render_overview_plain(&tasks, 2, &config);
+        assert!(plain.contains("=".repeat(40).as_str()), "{plain}");
+        assert!(plain.contains("Status Overview:"), "{plain}");
+        assert!(plain.contains("Project Health:"), "{plain}");
+    }
+
+    #[test]
+    fn records_navigation_and_scope_guard() {
+        let config = config();
+        let mut app = App::new(fixture(), &config, &Entry::List { selected_id: None });
+        // `r` opens the records menu; Enter on Documents requests a load.
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('r')), &config),
+            Effect::None
+        );
+        assert_eq!(app.view, View::Records);
+        assert_eq!(app.records.len(), 7);
+        app.record_selected = 1;
+        assert_eq!(
+            app.handle_key(key(KeyCode::Enter), &config),
+            Effect::LoadRecords(RecordFamily::Decisions, RecordSource::Project)
+        );
+        // A pending composer write blocks scope changes (AC3).
+        app.view = View::List;
+        app.composer = Some(Composer::new());
+        assert!(app.pending_write());
+        assert!(!app.open_records_menu());
+        assert_eq!(app.view, View::List);
+        assert!(!app.open_overview());
+        assert_eq!(app.view, View::List);
+        // Cancelling the composer releases the guard.
+        app.composer = None;
+        assert!(app.open_records_menu());
+        // Esc from a family returns to the menu, search narrows rows.
+        app.set_records(
+            vec![
+                RecordItem {
+                    id: "DOC-1".into(),
+                    title: "Guide".into(),
+                    meta: String::new(),
+                    archived: false,
+                    path: None,
+                    source: RecordSource::Project,
+                    detail: vec!["x".into()],
+                    menu: None,
+                },
+                RecordItem {
+                    id: "DOC-2".into(),
+                    title: "Other".into(),
+                    meta: String::new(),
+                    archived: true,
+                    path: None,
+                    source: RecordSource::Project,
+                    detail: vec!["y".into()],
+                    menu: None,
+                },
+            ],
+            Some(RecordFamily::Documents),
+        );
+        app.filters.search = "guide".into();
+        assert_eq!(app.visible_records().len(), 1);
+        app.filters.search.clear();
+        let effect = app.handle_key(key(KeyCode::Char('a')), &config);
+        assert!(matches!(effect, Effect::ArchiveRecord(_, _)), "{effect:?}");
+        app.record_selected = 1;
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('a')), &config),
+            Effect::None
+        );
+        assert!(app.message.unwrap().contains("readonly"));
+    }
+
+    #[test]
+    fn detail_lines_show_docs_references_and_questions() {
+        let mut item = task("TASK-1", "Alpha", "To Do");
+        item.documentation = vec!["DOC-1".into()];
+        item.references = vec!["decision-1".into()];
+        item.questions = vec![hodei_boards_backlog::questions::TaskQuestion {
+            index: 1,
+            body: "Which approach?".into(),
+            created_date: "2026-01-01".into(),
+            author: None,
+            answer: None,
+            decision_id: None,
+            pending_decision_id: None,
+            promotion_id: None,
+        }];
+        let joined = detail_lines(&item, &config()).join("\n");
+        assert!(joined.contains("Documentation"), "{joined}");
+        assert!(joined.contains("DOC-1"), "{joined}");
+        assert!(joined.contains("decision-1"), "{joined}");
+        assert!(joined.contains("Which approach?"), "{joined}");
+        assert!(joined.contains("(unanswered)"), "{joined}");
     }
 
     #[test]
