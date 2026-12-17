@@ -807,6 +807,64 @@ El inventario versionado está en `compat/parity/`:
   `compat/evidence/hdb-15/receipt.json` (esquema
   `hodei-boards/hdb15-receipt@1`) y sale con 0 solo si todo pasa.
 
+## PAR-19 / HDB-14: diagnóstico y reparación del corpus
+
+- **Comportamiento real.** `hodei-boards doctor [--fix] [--yes]` diagnostica el
+  corpus y repara lo reparable sin perder datos. Sin `--fix` solo lee:
+  informa de los mismos problemas que el oráculo y no escribe ningún fichero.
+  Con `--fix --yes` renombra los ficheros de tarea duplicados que nombra la
+  vista previa, reescribe su identidad en el frontmatter y mueve a la carpeta
+  de archivo los ficheros de tarea archivados que están fuera de ella. Un
+  registro que no nombra la vista previa nunca se reescribe, y un registro que
+  cambió después de la vista previa se deja intacto y se reporta.
+- **Qué detecta.** IDs de tarea duplicados (con el criterio de prioridad del
+  original: en el tablero manda la tarea y, entre las archivadas, la que está
+  fuera de la carpeta de archivo), tareas que dependen de sí mismas, ciclos de
+  dependencias, IDs de documento y decisión duplicados, ficheros de documento
+  y decisión sin `id` o ilegibles, IDs de borrador duplicados y borradores
+  cuyo frontmatter no concuerda con el nombre del fichero, ficheros de tarea
+  archivados fuera de la carpeta de archivo y prefijos de tarea que chocan
+  con un prefijo reservado (`draft`, `doc`, `decision`).
+- **Qué NO hace.** No archiva por rutina: `cleanup` exige una confirmación
+  explícita (`--yes`) y sin ella cancela sin escribir nada. No reescribe el
+  corpus en bloque: solo se tocan los candidatos que nombra la vista previa.
+  No reescribe las referencias textuales a un ID duplicado: se listan para
+  revisión humana. No repara borradores ni IDs de documento o decisión: sus
+  hallazgos son solo diagnóstico. No resuelve un prefijo reservado: no hay
+  migración automática.
+- **UTF-8 inválido (gap N3 traspasado).** Un fichero de tarea que no es UTF-8
+  válido inutiliza el tablero. El doctor lo detecta explícitamente, no lo lee
+  ni lo escribe como si fuera válido y lo reporta en `Unreadable task files`;
+  el corpus falla en modo cerrado (`task list` sale con error). Es una
+  divergencia deliberada: el original lee esos ficheros con sustitución
+  `lossy` y sigue contando la tarea como sana, así que el caso se cubre con
+  los casos auditados del candidato y no se presenta como paridad diferencial.
+- **Escenarios diferenciales.** `compat/scenarios/hdb14-*.json` comparan contra
+  el oráculo fijado: `hdb14-doctor-readonly` (doctor readonly dos veces: el
+  corpus no cambia), `hdb14-doctor-fix` (vista previa, reparación y estado
+  posterior), `hdb14-doctor-clean` (corpus sano), `hdb14-doctor-prefix`
+  (prefijo migrado) y `hdb14-cleanup-cancel` (cancelación del cleanup).
+  Canales `exit_code`, `stdout`, `stderr`, `files` y `git_status`, con
+  las normalizaciones honestas de ruta y marcas de tiempo.
+- **Casos auditados.** El recibo ejecuta además doce casos propios: doctor
+  readonly sin mutación, preservación de registros no afectados, identidad
+  propia tras la reparación, prefijo migrado legible, carpeta legacy movida,
+  cleanup con selección, edad y política, cleanup sin confirmación, colisión
+  con evidencia del candidato, contención con efectos parciales, UTF-8 inválido
+  detectado y no escrito, estado terminal que no es prueba de integridad y
+  handlers públicos compartidos con la CLI.
+- **Límites.** La reparación de duplicados del original es transaccional y
+  revierte los ficheros ya movidos cuando un candidato falla; el port aplica
+  cada candidato de forma atómica e independiente y reporta los candidatos
+  fallidos y los efectos parciales. El `cleanup` del original es interactivo
+  (pregunta la edad y pide confirmación por terminal): la comparación
+  diferencial solo puede observar la cancelación sin terminal, y la selección
+  por edad y política se cubre con los casos auditados del candidato.
+- **Evidencia reproducible.** `python3 -B compat/runner/hdb14_receipt.py
+  --candidate-bin <binario>` deja el recibo en
+  `compat/evidence/hdb-14/receipt.json` (esquema
+  `hodei-boards/hdb14-receipt@1`) y sale con 0 solo si todo pasa.
+
 ## Piloto rust-anything
 
 `compat/pilot/` conserva el piloto de `RA2-01` a `RA2-03`: entradas del

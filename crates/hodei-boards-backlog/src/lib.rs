@@ -15,6 +15,8 @@ mod browser_host;
 pub mod config;
 pub mod decisions;
 mod decisions_sections;
+/// Corpus diagnosis and repair.
+pub mod doctor;
 pub mod documents;
 pub mod extension;
 /// Fuse-compatible fuzzy search core.
