@@ -746,15 +746,25 @@ El inventario versionado está en `compat/parity/`:
   `compat/evidence/hdb-12/app-record-replay.json`
   (`compat/runner/hdb12_record_replay.py`) reproduce el mismo esquema que el
   recibo de HDB-6 y agrega por caso HEAD, refs, index, working tree, hooks y
-  worktrees (`git_effects`), el digest del binario candidato y la
-  clasificación por caso (`PASS`/`FAIL`/`BLOCKED`/`NOT_RUN`/`STALE`).
+  worktrees (`git_effects`), el digest y la revisión embebida del binario
+  candidato, la clasificación por caso
+  (`PASS`/`FAIL`/`BLOCKED`/`NOT_RUN`/`STALE`) y su
+  `instrument_scope` (`proves`/`does_not_prove`). El recibo se atribuye por
+  fuente: la revisión registrada debe ser un commit limpio alcanzable desde
+  `HEAD`, sin cambios fuente entre esa revisión y `HEAD` en `crates`,
+  `compat/runner`, `compat/scenarios`, `compat/fixtures`, `Cargo.toml`,
+  `Cargo.lock`, `README.md` y `compat/README.md` (`compat/evidence`
+  excluido), y el binario candidato bajo prueba debe proceder de la misma
+  fuente; los SHA-256 quedan como datos observados.
   El corpus grabado se versiona en `compat/pilot/par07-recorded/` y el informe
   de la herramienta en `compat/pilot/par07-record.json`.
 - **Límites declarados.** RA2-02 sigue siendo un caso auditado reproducible
   (carrera real entre procesos) y no una serie grabada y reproducida. El
   replay original-contra-original solo caracteriza al original grabado y no
   acredita avance Rust: el avance lo aporta el replay contra el candidato Rust
-  exacto, con su digest registrado. La captura de archivos regulares de
+  construido de la misma fuente revisada (revisión limpia alcanzable desde
+  `HEAD` sin cambios en las rutas fuente; el digest SHA-256 es un dato
+  observado, no una igualdad). La captura de archivos regulares de
   `rust-anything` no se presenta como prueba de HEAD, refs, index, working
   tree, hooks ni worktrees: esos efectos se agregan por el canal
   `git_effects` del recibo. El canal `git_effects` se observa en una tercera
