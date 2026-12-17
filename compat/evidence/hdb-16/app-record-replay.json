@@ -1,8 +1,8 @@
 {
   "schema": "hodei-boards/hdb16-app@1",
-  "generated_at": "2026-12-17T13:35:50Z",
+  "generated_at": "2026-12-17T13:37:35Z",
   "workspace": {
-    "head": "0a74974009b27d77d9b3cdb36d9018be1d8e0719",
+    "head": "c26cbde3284d04b7d46f9e3162760e7bb5eff775",
     "dirty": false
   },
   "tool": {
@@ -15,8 +15,8 @@
   },
   "candidate": {
     "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-16fix/release/hodei-boards",
-    "sha256": "3e5a5654d923f9d14915dc3eeeab0b89f089c9d6e2ddd4f4d7016457cb002709",
-    "version": "hodei-boards 0.1.0 (revision 5edf069dc8dd-dirty, profile release)"
+    "sha256": "16f8f482b4da8d26c4bcc6a425d0d569f1b83d3ee38c8c7690e9dbfc8beedcc7",
+    "version": "hodei-boards 0.1.0 (revision c26cbde3284d, profile release)"
   },
   "oracle": {
     "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
