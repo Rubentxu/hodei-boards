@@ -1,8 +1,8 @@
 {
   "schema": "hodei-boards/ext01-receipt@1",
-  "generated_at": "2026-12-17T11:08:18Z",
+  "generated_at": "2026-12-17T11:42:55Z",
   "workspace": {
-    "head": "f0e6c8d5e38e2acae9cd22d847cbae6de383b13c",
+    "head": "50fb94c00509b798dc8ab94a478d58d94e340d44",
     "dirty": false
   },
   "oracle": {
@@ -14,8 +14,8 @@
   },
   "candidate": {
     "path": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards",
-    "sha256": "993ba12ad38542aecec5cf58ad2b0ab6e8ef8682173db8625d19127abd215312",
-    "version": "hodei-boards 0.1.0 (revision f0e6c8d5e38e, profile release)"
+    "sha256": "bd283da766d5325dce118448e64446a8b415919a91a1344ff603492779a43b3e",
+    "version": "hodei-boards 0.1.0 (revision 50fb94c00509, profile release)"
   },
   "scenario": {
     "id": "compat_scenario_ext01_extension_task_preserve",
