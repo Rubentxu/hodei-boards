@@ -592,6 +592,67 @@ El inventario versionado está en `compat/parity/`:
   no se compara. Las superficies HTTP/MCP/UI/TUI de milestones quedan para
   PAR-12/PAR-13/PAR-14/PAR-16.
 
+## PAR-07 / HDB-12: escritura Git, worktrees y callbacks
+
+- **Escritura con auto-commit por operación.** Con `auto_commit: true`,
+  `filesystem_only: false` y un repositorio Git, cada operación commitea solo
+  las rutas que tocó (más los movimientos borrador→tarea, archivo/restauración
+  o limpieza de IDs vacantes) con el mensaje y staging del oráculo. El índice
+  temporal, los hooks (`pre-commit`, `prepare-commit-msg`, `commit-msg`,
+  `post-commit`), `commit-tree` y `update-ref` CAS replican
+  `src/git/operations.ts`; `bypass_git_hooks` solo omite `pre-commit` y
+  `commit-msg`, como el oráculo. El índice real conserva entradas ajenas
+  (staged/untracked) y no barre estado sucio no relacionado.
+- **Fallo de commit con recibo.** Cuando el commit falla tras persistir el
+  cambio, la CLI devuelve salida 1 con
+  `<cambio>, but committing the change failed: <razón>` y mantiene el efecto
+  en disco; la creación de tarea revierte el fichero y la entrada de índice.
+  Los fallos de tarea en edición/creación usan el envoltorio
+  `Git operation 'commit task file <ruta>' failed after 3 attempts: ...`.
+- **Worktrees e IDs compartidos.** La reserva de IDs de tarea escanea los
+  ficheros de `tasks`, `archive/tasks` y `completed` de los worktrees
+  locales del mismo repositorio (incluidos worktrees anidados bajo el checkout
+  principal) y mantiene reservados los IDs archivados. El create lock vive en
+  el directorio común de Git; no se promete ausencia global de conflictos ni
+  lectura entre ramas/remotos (PAR-08).
+- **Callbacks `onStatusChange`.** Se ejecutan tras el commit y solo si cambió
+  el estado, con entorno `TASK_ID`, `OLD_STATUS`, `NEW_STATUS` y
+  `TASK_TITLE`; el override por tarea (`onStatusChange` en frontmatter)
+  prevalece sobre `on_status_change` de config. Un fallo se registra en
+  stderr (`Status change callback failed for <id>: ...`, más
+  `Callback output: ...`) y no bloquea el cambio. El perfil interno
+  `CallbackProfile::Hosted` falla cerrado sin lanzar `sh -c`.
+- **Escenarios diferenciales.** `compat/scenarios/hdb12-*.json` comparan
+  oráculo y candidato con `git.init=true` y el canal
+  `git_observation` (commits por ref normalizados por subject/name-status,
+  índice por digest de contenido normalizado, refs, worktrees y hooks):
+  `hdb12-autocommit-scope` (create/edit/rename/archive/restore/demote/promote,
+  documento y decisión con `PEER.txt` staged y `OTHER.txt` untracked),
+  `hdb12-commit-failure` (`.git/index.lock` sobre archive/edit/create/delete,
+  con recibo y efectos persistidos), `hdb12-callbacks` (global, override,
+  sin cambio de estado y fallo), `hdb12-hooks` y `hdb12-hooks-bypass`, y
+  `hdb12-worktree-ids` (worktree anidado con ID compartido).
+- **Evidencia reproducible.** `python3 -B compat/runner/hdb12_receipt.py
+  --candidate-bin <bin>` ejecuta los seis escenarios y cuatro casos de
+  auditoría en `compat/evidence/hdb-12/receipt.json` (esquema
+  `hodei-boards/hdb12-receipt@1`): `ra2_01` (alcance de índice, mensajes
+  `Add document`, recibo y rollback de fallo de commit en repo efímero),
+  `ra2_02` (IDs compartidos en worktree, reserva de archivados, prefijo
+  configurado y callbacks global/override/fallo), inventario de
+  COMP-011/034/036/046 y matriz AC1–AC8. Sale 0 solo si todo es `PASS`.
+- **Pruebas propias.** `crates/hodei-boards/tests/git_write_integration.rs`
+  cubre auto-commit deshabilitado por config/filesystem_only, alcance de
+  índice con estado ajeno, fallo de commit con recibo y rollback, hooks y
+  bypass, callbacks con override/fallo/perfil Hosted, asignación de IDs entre
+  worktrees con archivados reservados, y mensajes de commit de documentos,
+  decisiones, drafts y renombrado.
+- **Límites declarados.** RA2-01/RA2-02 son casos auditados reproducibles
+  ejecutados directamente contra el binario candidato en repos efímeros, no
+  grabaciones de `rust-anything`; el perfil Hosted se verifica en tests Rust.
+  No se cubren hooks que abortan el commit, carreras entre procesos reales ni
+  lectura entre ramas/remotos (PAR-08); los hashes de commit se normalizan por
+  subject/name-status y no se comparan blob SHAs crudos.
+
 ## Piloto rust-anything
 
 `compat/pilot/` conserva el piloto de `RA2-01` a `RA2-03`: entradas del
