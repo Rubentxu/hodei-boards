@@ -1,29 +1,33 @@
 {
-  "schema": "hodei-boards/hdb16-receipt@2",
+  "schema": "hodei-boards/hdb16-receipt@3",
   "task": "HDB-16",
   "surface": "PAR-13",
   "workspace": {
-    "head": "be86b1d32791b540934b29e9d2731785e2384607",
+    "head": "0aae8c20f24104ce819bdac89943abb6bb9583df",
     "dirty": false
   },
   "fixture": "compat/fixtures/hdb16-populated",
   "candidate": {
-    "binary": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards",
-    "version": "hodei-boards 0.1.0 (revision 8fcaf35c95d7, profile release)",
-    "sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca"
+    "binary": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-16fix2/release/hodei-boards",
+    "version": "hodei-boards 0.1.0 (revision 0aae8c20f241, profile release)",
+    "sha256": "f140e266fc30da0dddf43336982f98a79e9ccb63836955e7a0c49161244353b5"
   },
   "oracle": {
     "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
     "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
   },
   "normalizations": [
-    "the absolute fixture root path is replaced by the placeholder <ROOT> before comparing JSON bodies: both servers run on their own copy",
+    "the absolute fixture root path is replaced by the placeholder <ROOT> before comparing JSON bodies and project files: both servers run on their own copy",
     "the version field of /api/version is replaced by <VERSION>: each build reports its own version string",
-    "the receipt compares the full canonical JSON body (all keys and list order), the HTTP status and the exact Content-Type; no field, message or list element is excluded",
-    "non-JSON bodies (HTML shell, hashed client assets, unknown-route text) are compared byte-for-byte and recorded by SHA-256 digest"
+    "the GET channel compares the full canonical JSON body (all keys and list order), the HTTP status and the exact Content-Type; no field, message or list element is excluded",
+    "non-JSON bodies (HTML shell, hashed client assets, unknown-route text) are compared byte-for-byte and recorded by SHA-256 digest",
+    "the mutation and open-in-editor channels compare status, Content-Type and the full JSON body after replacing only values generated during the request: timestamps within ten minutes of the run become <TIMESTAMP>, generated UUIDs become <UUID>, and the derived task 'revision' field becomes <REVISION>; fixture timestamps and every field, message and key stay compared",
+    "after every mutation step the normalized project tree of both servers is compared file by file with the same generated-timestamp and generated-UUID replacements, so the written files are compared as well"
   ],
   "limitations": [
-    "Git no versiona los mtimes del fixture: el runner copia el fixture y estampa de forma determinista el instante constante de la grabacion (2026-12-17T13:04:26.276Z, 1797512666276000000 ns) antes de arrancar los servidores, de modo que 'lastModified' es estable entre copias sin normalizarlo."
+    "Git no versiona los mtimes del fixture: el runner copia el fixture y estampa de forma determinista el instante constante de la grabacion (2026-12-17T13:04:26.276Z, 1797512666276000000 ns) antes de arrancar los servidores, de modo que 'lastModified' es estable entre copias sin normalizarlo.",
+    "En las rutas mutantes el instante 'updatedDate'/'lastModified' y el identificador de promocion los genera cada servidor al ejecutar; la comparacion normaliza solo esos valores generados y despues comprueba que cada 'revision' devuelta por el candidato coincide con el SHA-256 del fichero referido por filePath.",
+    "La inicializacion correcta de un proyecto sin configuracion se acredita en el driver Rust; la comparacion diferencial de /api/init cubre los rechazos 400 sobre un proyecto ya inicializado, que es el contrato observable del servidor oraculo en ese estado."
   ],
   "cases": [
     {
@@ -1279,10 +1283,10 @@
       "channel": "audited",
       "status": "PASS",
       "get_status": 200,
-      "get_elapsed_ms": 2.0,
+      "get_elapsed_ms": 2.2,
       "create_was_pending_before_release": true,
       "create_status_after_release": 201,
-      "create_body_excerpt": "{\"revision\":\"14f6c688cadd16c1e9eef914fd0eec0782be8a5baee46335eeda1d6d0b7018ea\",\"id\":\"TASK-13\",\"title\":\"Blocked by create lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T14:00:47Z\",",
+      "create_body_excerpt": "{\"revision\":\"c17435a4b24d76755a49f6d7f21f05be444ca0631abe982659cdc2691c7e6351\",\"id\":\"TASK-13\",\"title\":\"Blocked by create lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T16:15:21Z\",",
       "get_body_excerpt": "[{\"revision\":\"316a96b5672272c8a79a3d0de0df8cadc4510fa3be5e683e8fa58b446e0369da\",\"id\":\"TASK-1\",\"title\":\"Alpha\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"reporter\":\"pm\",\"createdDate\":\"2026-01-01T00:00:00Z\",\""
     },
     {
@@ -1290,8 +1294,8 @@
       "channel": "audited",
       "status": "PASS",
       "status_code": 201,
-      "elapsed_ms": 2.1,
-      "body_excerpt": "{\"revision\":\"59fdd4fc827e5c7027ab1d67e4ff96a444fd00e68616e663aa95e1e2e8ef2b01\",\"id\":\"TASK-14\",\"title\":\"Reclaims the stale lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T14:00:47Z\""
+      "elapsed_ms": 2.5,
+      "body_excerpt": "{\"revision\":\"fe6c03852786e178c16d980ce1794c47192f471b076396713a41e212ac1b4e32\",\"id\":\"TASK-14\",\"title\":\"Reclaims the stale lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T16:15:21Z\""
     },
     {
       "id": "audited:conflict-on-stale-revision",
@@ -1300,7 +1304,3371 @@
       "expected_status": 409,
       "observed_status": 409,
       "create_status": 201,
-      "body_excerpt": "{\"error\":\"Task TASK-15 has changed. Refresh and discard your edits before saving.\"}"
+      "body_excerpt": "{\"error\":\"Task TASK-15 has changed. Refresh and discard your edits before saving.\",\"code\":\"TASK_CHANGED\"}"
+    },
+    {
+      "id": "differential:init-missing-name",
+      "channel": "differential",
+      "kind": "init",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/init",
+      "request_body": "{}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "differential:init-already-initialized",
+      "channel": "differential",
+      "kind": "init",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/init",
+      "request_body": "{\"projectName\":\"X\"}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "differential:init-empty-body",
+      "channel": "differential",
+      "kind": "init",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/init",
+      "request_body": "",
+      "candidate": {
+        "status": 500,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 500,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "differential:init-invalid-json",
+      "channel": "differential",
+      "kind": "init",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/init",
+      "request_body": "notjson",
+      "candidate": {
+        "status": 500,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 500,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "differential:init-invalid-prefix",
+      "channel": "differential",
+      "kind": "init",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/init",
+      "request_body": "{\"projectName\":\"X\",\"advancedConfig\":{\"taskPrefix\":\"1bad\"}}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "differential:init-reserved-prefix",
+      "channel": "differential",
+      "kind": "init",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/init",
+      "request_body": "{\"projectName\":\"X\",\"advancedConfig\":{\"taskPrefix\":\"doc\"}}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "differential:asset-root",
+      "channel": "differential",
+      "kind": "asset",
+      "status": "PASS",
+      "method": "GET",
+      "path": "/assets",
+      "request_body": null,
+      "candidate": {
+        "status": 404,
+        "content_type": "text/plain;charset=utf-8"
+      },
+      "oracle": {
+        "status": 404,
+        "content_type": "text/plain;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "differential:asset-text",
+      "channel": "differential",
+      "kind": "asset",
+      "status": "PASS",
+      "method": "GET",
+      "path": "/assets/logo.txt",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "text/plain"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "text/plain"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "differential:asset-svg",
+      "channel": "differential",
+      "kind": "asset",
+      "status": "PASS",
+      "method": "GET",
+      "path": "/assets/sub/x.svg",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "image/svg+xml"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "image/svg+xml"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "differential:asset-dot-segments",
+      "channel": "differential",
+      "kind": "asset",
+      "status": "PASS",
+      "method": "GET",
+      "path": "/assets/sub/../logo.txt",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "text/plain"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "text/plain"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "differential:asset-encoded-dot",
+      "channel": "differential",
+      "kind": "asset",
+      "status": "PASS",
+      "method": "GET",
+      "path": "/assets/sub/%2e%2e/logo.txt",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "text/plain"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "text/plain"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "differential:asset-traversal-raw",
+      "channel": "differential",
+      "kind": "asset",
+      "status": "PASS",
+      "method": "GET",
+      "path": "/assets/../config.yml",
+      "request_body": null,
+      "candidate": {
+        "status": 404,
+        "content_type": "text/plain;charset=utf-8"
+      },
+      "oracle": {
+        "status": 404,
+        "content_type": "text/plain;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "differential:asset-traversal-encoded",
+      "channel": "differential",
+      "kind": "asset",
+      "status": "PASS",
+      "method": "GET",
+      "path": "/assets/..%2Fconfig.yml",
+      "request_body": null,
+      "candidate": {
+        "status": 404,
+        "content_type": "text/plain;charset=utf-8"
+      },
+      "oracle": {
+        "status": 404,
+        "content_type": "text/plain;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "differential:asset-missing",
+      "channel": "differential",
+      "kind": "asset",
+      "status": "PASS",
+      "method": "GET",
+      "path": "/assets/missing.txt",
+      "request_body": null,
+      "candidate": {
+        "status": 404,
+        "content_type": "text/plain;charset=utf-8"
+      },
+      "oracle": {
+        "status": 404,
+        "content_type": "text/plain;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "differential:asset-directory",
+      "channel": "differential",
+      "kind": "asset",
+      "status": "PASS",
+      "method": "GET",
+      "path": "/assets/sub",
+      "request_body": null,
+      "candidate": {
+        "status": 404,
+        "content_type": "text/plain;charset=utf-8"
+      },
+      "oracle": {
+        "status": 404,
+        "content_type": "text/plain;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "differential:create-task",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/tasks",
+      "request_body": "{\"title\":\"New Task\"}",
+      "candidate": {
+        "status": 201,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 201,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/tasks/task-13 - New-Task.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/tasks/task-13 - New-Task.md"
+        ],
+        "files_compared": 22
+      }
+    },
+    {
+      "id": "differential:list-tasks-after-create",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "GET",
+      "path": "/api/tasks",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 5
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 22
+      }
+    },
+    {
+      "id": "differential:get-task-initial",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "GET",
+      "path": "/api/tasks/task-1",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 22
+      }
+    },
+    {
+      "id": "differential:put-task-title",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"title\":\"Alpha Edited\"}",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/tasks/task-1 - Alpha-Edited.md",
+          "backlog/tasks/task-1 - Alpha.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/tasks/task-1 - Alpha-Edited.md",
+          "backlog/tasks/task-1 - Alpha.md"
+        ],
+        "files_compared": 22
+      }
+    },
+    {
+      "id": "differential:get-task-after-title",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "GET",
+      "path": "/api/tasks/task-1",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 22
+      }
+    },
+    {
+      "id": "differential:get-task-repeated",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "GET",
+      "path": "/api/tasks/task-1",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 22
+      }
+    },
+    {
+      "id": "differential:list-tasks-after-title",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "GET",
+      "path": "/api/tasks",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 5
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 22
+      }
+    },
+    {
+      "id": "differential:statistics-after-title",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "GET",
+      "path": "/api/statistics",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 5
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 22
+      }
+    },
+    {
+      "id": "differential:put-task-empty-title",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"title\":\"\"}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 22
+      }
+    },
+    {
+      "id": "differential:put-task-invalid-priority",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"priority\":\"bogus\"}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 22
+      }
+    },
+    {
+      "id": "differential:put-task-labels",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"labels\":[\"x\"],\"unknownField\":1}",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/tasks/task-1 - Alpha-Edited.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/tasks/task-1 - Alpha-Edited.md"
+        ],
+        "files_compared": 22
+      }
+    },
+    {
+      "id": "differential:put-task-missing",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/missing",
+      "request_body": "{\"title\":\"x\"}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 22
+      }
+    },
+    {
+      "id": "differential:put-task-description",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"description\":\"new body\"}",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/tasks/task-1 - Alpha-Edited.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/tasks/task-1 - Alpha-Edited.md"
+        ],
+        "files_compared": 22
+      }
+    },
+    {
+      "id": "differential:put-task-stale-revision",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"title\":\"Stale\",\"expectedRevision\":\"deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef\"}",
+      "candidate": {
+        "status": 409,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 409,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 22
+      }
+    },
+    {
+      "id": "differential:create-task-empty-title",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/tasks",
+      "request_body": "{\"title\":\"\"}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 22
+      }
+    },
+    {
+      "id": "differential:create-task-subtask",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/tasks",
+      "request_body": "{\"title\":\"Sub\",\"parentTaskId\":\"task-1\"}",
+      "candidate": {
+        "status": 201,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 201,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/tasks/task-1.1 - Sub.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/tasks/task-1.1 - Sub.md"
+        ],
+        "files_compared": 23
+      }
+    },
+    {
+      "id": "differential:archive-task",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/tasks/task-2/archive",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/archive/tasks/task-2 - Beta.md",
+          "backlog/tasks/task-2 - Beta.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/archive/tasks/task-2 - Beta.md",
+          "backlog/tasks/task-2 - Beta.md"
+        ],
+        "files_compared": 23
+      }
+    },
+    {
+      "id": "differential:list-tasks-after-archive",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "GET",
+      "path": "/api/tasks",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 5
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 23
+      }
+    },
+    {
+      "id": "differential:promote-draft",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/drafts/draft-1/promote",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/drafts/draft-1 - Idea.md",
+          "backlog/tasks/task-14 - Idea.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/drafts/draft-1 - Idea.md",
+          "backlog/tasks/task-14 - Idea.md"
+        ],
+        "files_compared": 23
+      }
+    },
+    {
+      "id": "differential:list-tasks-after-promote",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "GET",
+      "path": "/api/tasks",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 6
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 23
+      }
+    },
+    {
+      "id": "differential:list-drafts-after-promote",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "GET",
+      "path": "/api/drafts",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 23
+      }
+    },
+    {
+      "id": "differential:create-milestone-bad-due-date",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/milestones",
+      "request_body": "{\"title\":\"M\",\"dueDate\":\"bad\"}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 23
+      }
+    },
+    {
+      "id": "differential:create-milestone-duplicate-id",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/milestones",
+      "request_body": "{\"title\":\"m-0\"}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 23
+      }
+    },
+    {
+      "id": "differential:create-milestone-duplicate-numeric",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/milestones",
+      "request_body": "{\"title\":\"0\"}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 23
+      }
+    },
+    {
+      "id": "differential:create-milestone",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/milestones",
+      "request_body": "{\"title\":\"M\",\"description\":\"d\",\"dueDate\":\"2026-12-31\"}",
+      "candidate": {
+        "status": 201,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 201,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/milestones/m-2 - m.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/milestones/m-2 - m.md"
+        ],
+        "files_compared": 24
+      }
+    },
+    {
+      "id": "differential:put-milestone",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/milestones/m-0",
+      "request_body": "{\"title\":\"Release Two\",\"updateTasks\":false,\"dueDate\":null}",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/milestones/m-0 - Release.md",
+          "backlog/milestones/m-0 - release-two.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/milestones/m-0 - Release.md",
+          "backlog/milestones/m-0 - release-two.md"
+        ],
+        "files_compared": 24
+      }
+    },
+    {
+      "id": "differential:put-milestone-empty-body",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/milestones/m-0",
+      "request_body": "{}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 24
+      }
+    },
+    {
+      "id": "differential:put-milestone-bad-due-date",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/milestones/m-0",
+      "request_body": "{\"title\":\"Release Two\",\"dueDate\":\"bad\"}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 24
+      }
+    },
+    {
+      "id": "differential:put-milestone-missing",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/milestones/missing",
+      "request_body": "{\"title\":\"X\"}",
+      "candidate": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 24
+      }
+    },
+    {
+      "id": "differential:delete-milestone-no-body",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "DELETE",
+      "path": "/api/milestones/m-1",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/archive/milestones/m-1 - Later.md",
+          "backlog/milestones/m-1 - Later.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/archive/milestones/m-1 - Later.md",
+          "backlog/milestones/m-1 - Later.md"
+        ],
+        "files_compared": 24
+      }
+    },
+    {
+      "id": "differential:delete-milestone-missing",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "DELETE",
+      "path": "/api/milestones/missing",
+      "request_body": null,
+      "candidate": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 24
+      }
+    },
+    {
+      "id": "differential:delete-milestone-invalid-handling",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "DELETE",
+      "path": "/api/milestones/m-0",
+      "request_body": "{\"taskHandling\":\"invalid\"}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 24
+      }
+    },
+    {
+      "id": "differential:delete-milestone-keep",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "DELETE",
+      "path": "/api/milestones/m-0",
+      "request_body": "{\"taskHandling\":\"keep\"}",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/archive/milestones/m-0 - release-two.md",
+          "backlog/milestones/m-0 - release-two.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/archive/milestones/m-0 - release-two.md",
+          "backlog/milestones/m-0 - release-two.md"
+        ],
+        "files_compared": 24
+      }
+    },
+    {
+      "id": "differential:archive-milestone",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/milestones/m-2/archive",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/archive/milestones/m-2 - m.md",
+          "backlog/milestones/m-2 - m.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/archive/milestones/m-2 - m.md",
+          "backlog/milestones/m-2 - m.md"
+        ],
+        "files_compared": 24
+      }
+    },
+    {
+      "id": "differential:archive-milestone-missing",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/milestones/missing/archive",
+      "request_body": null,
+      "candidate": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 24
+      }
+    },
+    {
+      "id": "differential:reorder-task",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/tasks/reorder",
+      "request_body": "{\"taskId\":\"task-12\",\"targetStatus\":\"To Do\",\"orderedTaskIds\":[\"task-12\",\"task-2\"],\"targetMilestone\":null}",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 2
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/tasks/task-12 - Delta.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/tasks/task-12 - Delta.md"
+        ],
+        "files_compared": 24
+      }
+    },
+    {
+      "id": "differential:reorder-task-status",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/tasks/reorder",
+      "request_body": "{\"taskId\":\"task-2\",\"targetStatus\":\"Done\",\"orderedTaskIds\":[\"task-2\"]}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 24
+      }
+    },
+    {
+      "id": "differential:reorder-task-missing",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/tasks/reorder",
+      "request_body": "{\"taskId\":\"task-404\",\"targetStatus\":\"To Do\",\"orderedTaskIds\":[\"task-404\"]}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 24
+      }
+    },
+    {
+      "id": "differential:reorder-task-missing-fields",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/tasks/reorder",
+      "request_body": "{\"taskId\":\"task-2\"}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 24
+      }
+    },
+    {
+      "id": "differential:move-task",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/tasks/move",
+      "request_body": "{\"taskIds\":[\"task-12\"],\"targetStatus\":\"Done\",\"targetMilestone\":\"m-0\"}",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 2
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/tasks/task-12 - Delta.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/tasks/task-12 - Delta.md"
+        ],
+        "files_compared": 24
+      }
+    },
+    {
+      "id": "differential:move-task-with-failure",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/tasks/move",
+      "request_body": "{\"taskIds\":[\"task-404\",\"task-1\"],\"targetStatus\":\"Done\"}",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 2
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/tasks/task-1 - Alpha-Edited.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/tasks/task-1 - Alpha-Edited.md"
+        ],
+        "files_compared": 24
+      }
+    },
+    {
+      "id": "differential:move-task-missing-fields",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/tasks/move",
+      "request_body": "{}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 24
+      }
+    },
+    {
+      "id": "differential:create-decision-unknown-field",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/decisions",
+      "request_body": "{\"title\":\"Decision X\",\"bogus\":1}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 24
+      }
+    },
+    {
+      "id": "differential:create-decision",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/decisions",
+      "request_body": "{\"title\":\"Decision X\"}",
+      "candidate": {
+        "status": 201,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 201,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/decisions/decision-3 - Decision-X.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/decisions/decision-3 - Decision-X.md"
+        ],
+        "files_compared": 25
+      }
+    },
+    {
+      "id": "differential:create-decision-duplicate",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/decisions",
+      "request_body": "{\"title\":\"Decision X\"}",
+      "candidate": {
+        "status": 201,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 201,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/decisions/decision-4 - Decision-X.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/decisions/decision-4 - Decision-X.md"
+        ],
+        "files_compared": 26
+      }
+    },
+    {
+      "id": "differential:create-decision-full",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/decisions",
+      "request_body": "{\"title\":\"D\",\"status\":\"proposed\",\"context\":\"c\",\"decision\":\"d\",\"consequences\":\"x\",\"alternatives\":\"y\"}",
+      "candidate": {
+        "status": 201,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 201,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/decisions/decision-5 - D.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/decisions/decision-5 - D.md"
+        ],
+        "files_compared": 27
+      }
+    },
+    {
+      "id": "differential:create-decision-empty-title",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/decisions",
+      "request_body": "{\"title\":\"\"}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 27
+      }
+    },
+    {
+      "id": "differential:create-decision-non-string",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/decisions",
+      "request_body": "{\"title\":\"D2\",\"status\":1}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 27
+      }
+    },
+    {
+      "id": "differential:put-decision",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/decisions/decision-1",
+      "request_body": "{\"title\":\"Adopt Fuse v2\"}",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/decisions/decision-1 - Adopt Fuse.md",
+          "backlog/decisions/decision-1 - Adopt-Fuse-v2.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/decisions/decision-1 - Adopt Fuse.md",
+          "backlog/decisions/decision-1 - Adopt-Fuse-v2.md"
+        ],
+        "files_compared": 27
+      }
+    },
+    {
+      "id": "differential:put-decision-unknown-field",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/decisions/decision-1",
+      "request_body": "{\"title\":\"x\",\"bogus\":1}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 27
+      }
+    },
+    {
+      "id": "differential:put-decision-missing",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/decisions/missing",
+      "request_body": "{\"title\":\"x\"}",
+      "candidate": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 27
+      }
+    },
+    {
+      "id": "differential:put-decision-status",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/decisions/decision-2",
+      "request_body": "{\"status\":\"accepted\"}",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/decisions/decision-2 - Pending Choice.md",
+          "backlog/decisions/decision-2 - Pending-Choice.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/decisions/decision-2 - Pending Choice.md",
+          "backlog/decisions/decision-2 - Pending-Choice.md"
+        ],
+        "files_compared": 27
+      }
+    },
+    {
+      "id": "differential:promote-answer",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/tasks/task-12/promote-answer",
+      "request_body": "{\"index\":1,\"title\":\"Use shared store\",\"decision\":\"Use shared store\"}",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/decisions/decision-6 - Use-shared-store.md",
+          "backlog/tasks/task-12 - Delta.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/decisions/decision-6 - Use-shared-store.md",
+          "backlog/tasks/task-12 - Delta.md"
+        ],
+        "files_compared": 28
+      }
+    },
+    {
+      "id": "differential:archive-decision",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/decisions/decision-1/archive",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/archive/decisions/decision-1 - Adopt-Fuse-v2.md",
+          "backlog/decisions/decision-1 - Adopt-Fuse-v2.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/archive/decisions/decision-1 - Adopt-Fuse-v2.md",
+          "backlog/decisions/decision-1 - Adopt-Fuse-v2.md"
+        ],
+        "files_compared": 28
+      }
+    },
+    {
+      "id": "differential:archive-decision-missing",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/decisions/missing/archive",
+      "request_body": null,
+      "candidate": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 28
+      }
+    },
+    {
+      "id": "differential:archive-document",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/docs/doc-1/archive",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/archive/docs/doc-1 - Architecture.md",
+          "backlog/docs/doc-1 - Architecture.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/archive/docs/doc-1 - Architecture.md",
+          "backlog/docs/doc-1 - Architecture.md"
+        ],
+        "files_compared": 28
+      }
+    },
+    {
+      "id": "differential:archive-document-missing",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/docs/missing/archive",
+      "request_body": null,
+      "candidate": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 28
+      }
+    },
+    {
+      "id": "differential:create-document",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/docs",
+      "request_body": "{\"title\":\"New Doc\",\"content\":\"body\"}",
+      "candidate": {
+        "status": 201,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 201,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/docs/doc-2 - New-Doc.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/docs/doc-2 - New-Doc.md"
+        ],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:create-document-empty-title",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/docs",
+      "request_body": "{\"title\":\"\"}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:put-document",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/docs/doc-1",
+      "request_body": "{\"content\":\"changed\"}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:put-document-unknown-field",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/docs/doc-1",
+      "request_body": "{\"bogus\":1}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:put-document-non-string-content",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/docs/doc-1",
+      "request_body": "{\"content\":5}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:put-document-missing",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/docs/missing",
+      "request_body": "{\"content\":\"x\"}",
+      "candidate": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:put-document-file",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/document-files?path=Plain%20Note.md",
+      "request_body": "{\"content\":\"changed file\"}",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/docs/Plain Note.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/docs/Plain Note.md"
+        ],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:put-document-file-title",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/document-files?path=Plain%20Note.md",
+      "request_body": "{\"title\":\"Plain Note\"}",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:open-project-file",
+      "channel": "differential",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/project-file/open-in-editor",
+      "request_body": "{\"path\":\"backlog/config.yml\"}",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:open-project-file-outside",
+      "channel": "differential",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/project-file/open-in-editor",
+      "request_body": "{\"path\":\"../outside.txt\"}",
+      "candidate": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:open-project-file-absolute",
+      "channel": "differential",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/project-file/open-in-editor",
+      "request_body": "{\"path\":\"/etc/passwd\"}",
+      "candidate": {
+        "status": 403,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 403,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:open-project-file-missing",
+      "channel": "differential",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/project-file/open-in-editor",
+      "request_body": "{\"path\":\"missing\"}",
+      "candidate": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:open-project-file-folder",
+      "channel": "differential",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/project-file/open-in-editor",
+      "request_body": "{\"path\":\"backlog/tasks\"}",
+      "candidate": {
+        "status": 422,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 422,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:open-project-file-empty",
+      "channel": "differential",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/project-file/open-in-editor",
+      "request_body": "{\"path\":\"\"}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:open-project-file-no-path",
+      "channel": "differential",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/project-file/open-in-editor",
+      "request_body": "{}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:open-project-file-invalid-json",
+      "channel": "differential",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/project-file/open-in-editor",
+      "request_body": "notjson",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:open-project-file-escape-link",
+      "channel": "differential",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/project-file/open-in-editor",
+      "request_body": "{\"path\":\"backlog/docs/escape-link.md\"}",
+      "candidate": {
+        "status": 403,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 403,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:open-project-file-broken-link",
+      "channel": "differential",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/project-file/open-in-editor",
+      "request_body": "{\"path\":\"backlog/docs/broken-link.md\"}",
+      "candidate": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:open-project-file-dot",
+      "channel": "differential",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/project-file/open-in-editor",
+      "request_body": "{\"path\":\".\"}",
+      "candidate": {
+        "status": 403,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 403,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:open-project-file-double-slash",
+      "channel": "differential",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/project-file/open-in-editor",
+      "request_body": "{\"path\":\"backlog//config.yml\"}",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:open-project-file-dir-slash",
+      "channel": "differential",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/project-file/open-in-editor",
+      "request_body": "{\"path\":\"backlog/docs/\"}",
+      "candidate": {
+        "status": 422,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 422,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:open-project-file-null-path",
+      "channel": "differential",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/project-file/open-in-editor",
+      "request_body": "{\"path\":null}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:open-project-file-number-path",
+      "channel": "differential",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/project-file/open-in-editor",
+      "request_body": "{\"path\":5}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:open-project-file-array-body",
+      "channel": "differential",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/project-file/open-in-editor",
+      "request_body": "[]",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:open-document-file",
+      "channel": "differential",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/document-files/open-in-editor?path=Plain%20Note.md",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:open-document-file-traversal",
+      "channel": "differential",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/document-files/open-in-editor?path=../config.yml",
+      "request_body": null,
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:open-document-file-encoded-traversal",
+      "channel": "differential",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/document-files/open-in-editor?path=..%2Fconfig.yml",
+      "request_body": null,
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:open-document-file-missing",
+      "channel": "differential",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/document-files/open-in-editor?path=missing.md",
+      "request_body": null,
+      "candidate": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:open-document-file-empty-path",
+      "channel": "differential",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/document-files/open-in-editor?path=",
+      "request_body": null,
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:open-document-file-managed-path",
+      "channel": "differential",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/document-files/open-in-editor?path=doc-1%20-%20Architecture.md",
+      "request_body": null,
+      "candidate": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:open-document-file-non-markdown",
+      "channel": "differential",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/document-files/open-in-editor?path=notes.txt",
+      "request_body": null,
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:open-document-file-absolute",
+      "channel": "differential",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/document-files/open-in-editor?path=/etc/passwd",
+      "request_body": null,
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:open-document-file-nested",
+      "channel": "differential",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/document-files/open-in-editor?path=sub/../Plain%20Note.md",
+      "request_body": null,
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:open-document-file-first-query",
+      "channel": "differential",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/document-files/open-in-editor?path=Plain%20Note.md&path=missing.md",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:open-document-file-body-ignored",
+      "channel": "differential",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/document-files/open-in-editor",
+      "request_body": "{\"path\":\"Plain Note.md\"}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:open-document",
+      "channel": "differential",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/docs/doc-1/open-in-editor",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:open-document-missing",
+      "channel": "differential",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/docs/missing/open-in-editor",
+      "request_body": null,
+      "candidate": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:open-document-file-selector",
+      "channel": "differential",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/docs/Plain%20Note.md/open-in-editor",
+      "request_body": null,
+      "candidate": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:open-decision",
+      "channel": "differential",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/decisions/decision-2/open-in-editor",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:open-decision-missing",
+      "channel": "differential",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/decisions/missing/open-in-editor",
+      "request_body": null,
+      "candidate": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "open-in-editor:terminal:open-project-file-terminal",
+      "channel": "open-in-editor",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/project-file/open-in-editor",
+      "request_body": "{\"path\":\"backlog/config.yml\"}",
+      "candidate": {
+        "status": 422,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 422,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "open-in-editor:terminal:open-document-file-terminal",
+      "channel": "open-in-editor",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/document-files/open-in-editor?path=Plain%20Note.md",
+      "request_body": null,
+      "candidate": {
+        "status": 422,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 422,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "open-in-editor:terminal:open-document-terminal",
+      "channel": "open-in-editor",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/docs/doc-1/open-in-editor",
+      "request_body": null,
+      "candidate": {
+        "status": 422,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 422,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "open-in-editor:terminal:open-decision-terminal",
+      "channel": "open-in-editor",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/decisions/decision-1/open-in-editor",
+      "request_body": null,
+      "candidate": {
+        "status": 422,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 422,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "open-in-editor:failed:open-project-file-editor-failure",
+      "channel": "open-in-editor",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/project-file/open-in-editor",
+      "request_body": "{\"path\":\"backlog/config.yml\"}",
+      "candidate": {
+        "status": 422,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 422,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "open-in-editor:failed:open-document-file-editor-failure",
+      "channel": "open-in-editor",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/document-files/open-in-editor?path=Plain%20Note.md",
+      "request_body": null,
+      "candidate": {
+        "status": 422,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 422,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "open-in-editor:missing:open-project-file-editor-failure",
+      "channel": "open-in-editor",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/project-file/open-in-editor",
+      "request_body": "{\"path\":\"backlog/config.yml\"}",
+      "candidate": {
+        "status": 422,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 422,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "open-in-editor:missing:open-document-file-editor-failure",
+      "channel": "open-in-editor",
+      "kind": "open-in-editor",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/document-files/open-in-editor?path=Plain%20Note.md",
+      "request_body": null,
+      "candidate": {
+        "status": 422,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 422,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
     },
     {
       "id": "audited:websocket-contract-driver",
@@ -1310,11 +4678,39 @@
         "instrument": "cargo test --offline -p hodei-boards --test api_local",
         "label": "api_local",
         "exit_code": 0,
-        "passed": 10,
+        "passed": 17,
         "failed": 0,
         "cases": [
           {
-            "name": "refuses_the_maintenance_routes_with_an_honest_error",
+            "name": "a_stale_create_lock_is_reclaimed_after_the_stale_interval",
+            "status": "PASS"
+          },
+          {
+            "name": "document_updates_validate_fields_and_first_query_value",
+            "status": "PASS"
+          },
+          {
+            "name": "a_stale_revision_answers_with_a_conflict",
+            "status": "PASS"
+          },
+          {
+            "name": "move_orders_the_target_column_by_ordinal",
+            "status": "PASS"
+          },
+          {
+            "name": "assets_are_served_from_the_project_assets_folder",
+            "status": "PASS"
+          },
+          {
+            "name": "milestone_mutations_follow_the_oracle_envelopes",
+            "status": "PASS"
+          },
+          {
+            "name": "init_validates_the_name_and_reports_an_initialized_project",
+            "status": "PASS"
+          },
+          {
+            "name": "open_in_editor_validates_the_project_file_boundary",
             "status": "PASS"
           },
           {
@@ -1322,7 +4718,7 @@
             "status": "PASS"
           },
           {
-            "name": "the_project_file_boundary_rejects_escapes_and_reports_missing",
+            "name": "refuses_the_maintenance_routes_with_an_honest_error",
             "status": "PASS"
           },
           {
@@ -1330,11 +4726,11 @@
             "status": "PASS"
           },
           {
-            "name": "a_stale_create_lock_is_reclaimed_after_the_stale_interval",
+            "name": "the_project_file_boundary_rejects_escapes_and_reports_missing",
             "status": "PASS"
           },
           {
-            "name": "a_stale_revision_answers_with_a_conflict",
+            "name": "put_task_rejects_empty_title_and_omits_last_modified",
             "status": "PASS"
           },
           {
@@ -1425,8 +4821,8 @@
     }
   ],
   "summary": {
-    "total": 83,
-    "passed": 83,
+    "total": 203,
+    "passed": 203,
     "failed": 0,
     "blocked": 0
   }
