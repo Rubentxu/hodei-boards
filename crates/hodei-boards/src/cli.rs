@@ -1368,22 +1368,38 @@ fn parse_status_filter(raw_values: &[String]) -> Vec<String> {
     }
 }
 
-fn parse_list_positive(value: &str, option: &str, command: &str) -> Result<usize, String> {
-    match value.trim().parse::<usize>() {
-        Ok(number) if number >= 1 => Ok(number),
-        _ => Err(format!(
-            "{option} must be a positive integer (1 or greater). Try '{command} --help' for options."
-        )),
+/// Parses an integer option like the oracle: digits only, saturating huge values.
+fn parse_window_positive(value: &str) -> Option<usize> {
+    let raw = value.trim();
+    let bytes = raw.as_bytes();
+    if bytes.is_empty() || !(b'1'..=b'9').contains(&bytes[0]) {
+        return None;
     }
+    if !bytes.iter().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    Some(raw.parse::<usize>().unwrap_or(usize::MAX))
+}
+
+fn parse_window_skip(value: &str) -> Option<usize> {
+    let raw = value.trim();
+    let bytes = raw.as_bytes();
+    if bytes.is_empty() || !bytes.iter().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    Some(raw.parse::<usize>().unwrap_or(usize::MAX))
+}
+
+fn parse_list_positive(value: &str, option: &str, command: &str) -> Result<usize, String> {
+    parse_window_positive(value).ok_or_else(|| {
+        format!("{option} must be a positive integer (1 or greater). Try '{command} --help' for options.")
+    })
 }
 
 fn parse_list_skip(value: &str, command: &str) -> Result<usize, String> {
-    match value.trim().parse::<usize>() {
-        Ok(number) => Ok(number),
-        _ => Err(format!(
-            "--skip must be a non-negative integer (0 or greater). Try '{command} --help' for options."
-        )),
-    }
+    parse_window_skip(value).ok_or_else(|| {
+        format!("--skip must be a non-negative integer (0 or greater). Try '{command} --help' for options.")
+    })
 }
 
 /// Reports a usage error the way the snapshot does, with the help hint.
@@ -1652,27 +1668,18 @@ fn run_search(args: &[String]) -> ExitCode {
     };
     let results = search(&corpus, &query, types, &filters, limit);
 
-    let total = results.len();
     let skip_count = skip.unwrap_or(0);
-    let end = match max_count {
-        Some(window) => total.min(skip_count.saturating_add(window)),
-        None => total,
-    };
-    let selected: Vec<SearchResult> = results
-        .iter()
-        .skip(skip_count)
-        .take(end.saturating_sub(skip_count))
-        .cloned()
-        .collect();
-    let cut = selected.len() < total;
-    let next_skip = if end < total { Some(end) } else { None };
 
     if count {
+        let printed = search_results_in_printed_order(&results);
+        let (selected, _, _, _) = select_search_window(&printed, skip_count, max_count);
         println!("{}", selected.len());
         return ExitCode::SUCCESS;
     }
 
     if json {
+        let (selected, total, cut, next_skip) =
+            select_search_window(&results, skip_count, max_count);
         let page = if cut { Some((total, next_skip)) } else { None };
         print!(
             "{}",
@@ -1681,9 +1688,11 @@ fn run_search(args: &[String]) -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
-    let printed = search_results_in_printed_order(&selected);
-    if !printed.is_empty() || total == 0 {
-        print_search_results(&printed);
+    // The snapshot groups plain results by type before it cuts the window.
+    let printed = search_results_in_printed_order(&results);
+    let (selected, total, cut, next_skip) = select_search_window(&printed, skip_count, max_count);
+    if !selected.is_empty() || total == 0 {
+        print_search_results(&selected);
     }
     if cut {
         let shown = selected.len();
@@ -1700,6 +1709,28 @@ fn run_search(args: &[String]) -> ExitCode {
     }
     let _ = plain;
     ExitCode::SUCCESS
+}
+
+/// Cuts a window of search results with the same bounds the snapshot uses.
+fn select_search_window<'a>(
+    items: &'a [SearchResult<'a>],
+    skip: usize,
+    max_count: Option<usize>,
+) -> (Vec<SearchResult<'a>>, usize, bool, Option<usize>) {
+    let total = items.len();
+    let end = match max_count {
+        Some(window) => total.min(skip.saturating_add(window)),
+        None => total,
+    };
+    let selected: Vec<SearchResult<'a>> = items
+        .iter()
+        .skip(skip)
+        .take(end.saturating_sub(skip))
+        .cloned()
+        .collect();
+    let cut = selected.len() < total;
+    let next_skip = if end < total { Some(end) } else { None };
+    (selected, total, cut, next_skip)
 }
 
 /// Groups the results by type the way the plain output of the snapshot does.
@@ -5473,21 +5504,11 @@ fn doc_view(args: &[String]) -> ExitCode {
 }
 
 fn parse_doc_list_positive(value: &str, command: &str) -> Result<usize, String> {
-    match value.trim().parse::<usize>() {
-        Ok(number) if number >= 1 => Ok(number),
-        _ => Err(format!(
-            "--max-count must be a positive integer (1 or greater). Try '{command} --help' for options."
-        )),
-    }
+    parse_list_positive(value, "--max-count", command)
 }
 
 fn parse_doc_list_skip(value: &str, command: &str) -> Result<usize, String> {
-    match value.trim().parse::<usize>() {
-        Ok(number) => Ok(number),
-        _ => Err(format!(
-            "--skip must be a non-negative integer (0 or greater). Try '{command} --help' for options."
-        )),
-    }
+    parse_list_skip(value, command)
 }
 
 /// Reads the limit of a document search, the way the snapshot reads it.

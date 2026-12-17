@@ -768,16 +768,26 @@ están declarados en ese recibo.
 
 ## Corte local PAR-09 (2026-12-17)
 
-El port busca y filtra tareas, documentos y decisiones con el mismo ranking
-que el snapshot fijado, sin diferencias ocultas de relevancia.
+El port busca y filtra tareas, documentos y decisiones con el mismo ranking,
+el mismo orden base del corpus y la misma agrupación y ventana que el snapshot
+fijado, sin diferencias ocultas de relevancia.
 
 - **Superficie `search`.** `hodei-boards search [query] [--plain|--json]`
   busca en la copia de trabajo. La salida de texto agrupa por tipo y muestra
   el score invertido con tres decimales; el JSON publica `schemaVersion` 1,
   `kind` `search`, `results` con `type` y `data`, y `total`/`nextSkip`
-  solo cuando la lista queda cortada. Admite `--type`, `--task-type`,
+  solo cuando la lista queda cortada. La salida de texto agrupa por tipo antes
+  de aplicar `--skip` y `--max-count`, de modo que la ventana corta la lista
+  agrupada (`Tasks:`, `Documents:`, `Decisions:`) y no el ranking; el JSON
+  conserva el orden de relevancia. Admite `--type`, `--task-type`,
   `--status`, `--exclude-status`, `--priority`, `--project`,
   `--modified-file`, `--limit`, `--max-count`, `--skip` y `--count`.
+- **Orden del corpus.** Las tareas se leen ordenadas por ID numérico como
+  `sortByTaskId`/`compareTaskIds` del snapshot (prefijo alfabético,
+  segmentos decimales, sufijos y ceros a la izquierda); dos tareas con el
+  mismo título y cuerpo empatan en Fuse y conservan ese orden (`TASK-2` antes
+  de `TASK-10`). Los documentos se ordenan por título y las decisiones por
+  ID, igual que en el original.
 - **Superficie `doc search`.** `hodei-boards doc search <query>`
   [--limit N] [--max-count N] [--skip N] [--count] busca documentos con el
   mismo índice compartido y devuelve la fila del documento con su score, su
@@ -817,7 +827,13 @@ que el snapshot fijado, sin diferencias ocultas de relevancia.
   `doc search` aceptan `--` para cerrar las opciones y `doc search` toma
   valores cortos pegados (`-l1`) y exige el argumento de consulta con el
   error de uso del original. `--count` no se combina con `--json`: falla con
-  exit 1 y el mensaje exacto del snapshot.
+  exit 1 y el mensaje exacto del snapshot. `--limit`, `--max-count` y
+  `--skip` aceptan solo dígitos (`--limit` y `--max-count` exigen un entero
+  positivo sin signo ni cero inicial; `--skip` admite cero y ceros a la
+  izquierda) y aceptan enteros enormes con el resultado del original; un valor
+  inválido falla con exit 1 y el mensaje exacto (`... must be a positive
+  integer (1 or greater). Try 'backlog ... --help' for options.` o su
+  variante de `--skip`).
 
 Evidencia: `compat/scenarios/hdb15-*.json` y
 `python3 -B compat/runner/hdb15_receipt.py` (recibo en

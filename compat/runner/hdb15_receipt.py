@@ -38,8 +38,13 @@ DEFAULT_OUTPUT = REPO_ROOT / "compat" / "evidence" / "hdb-15" / "receipt.json"
 AC_CONTRACTS = {
     "AC1": {
         "description": "La busqueda reproduce resultados, orden, scores y matches de Fuse del snapshot sobre el corpus caracterizado, incluidos empates y Unicode",
-        "scenarios": ["hdb15-search", "hdb15-search-filters", "hdb15-search-parity"],
-        "cases": ["ra2_01_fuse_core_without_javascript"],
+        "scenarios": [
+            "hdb15-search",
+            "hdb15-search-filters",
+            "hdb15-search-parity",
+            "hdb15-search-window",
+        ],
+        "cases": ["ra2_01_fuse_core_without_javascript", "search_order_and_plain_window_parity"],
     },
     "AC2": {
         "description": "Los filtros de labels any/all conservan su semantica por superficie y no se duplican entre CLI y servicios",
@@ -53,13 +58,27 @@ AC_CONTRACTS = {
     },
     "AC4": {
         "description": "Los resultados de docs, decisiones y tareas mantienen tipo y procedencia, y el alcance es el de la copia de trabajo",
-        "scenarios": ["hdb15-search", "hdb15-search-filters", "hdb15-search-parity"],
+        "scenarios": [
+            "hdb15-search",
+            "hdb15-search-filters",
+            "hdb15-search-parity",
+            "hdb15-search-window",
+        ],
         "cases": ["ra2_03_result_kinds_and_json_contract"],
     },
     "AC5": {
         "description": "La comparacion con consulta vacia, typo, ID abreviado, filtro combinado y resultado paginado no deja discrepancias sin explicar",
-        "scenarios": ["hdb15-search", "hdb15-search-filters", "hdb15-search-parity"],
-        "cases": ["ra2_01_fuse_core_without_javascript", "search_boundary_parity"],
+        "scenarios": [
+            "hdb15-search",
+            "hdb15-search-filters",
+            "hdb15-search-parity",
+            "hdb15-search-window",
+        ],
+        "cases": [
+            "ra2_01_fuse_core_without_javascript",
+            "search_boundary_parity",
+            "search_order_and_plain_window_parity",
+        ],
     },
     "AC6": {
         "description": "No hay una implementacion alternativa de busqueda: el ranking es el de Fuse y el candidato no ofrece un perfil incompatible",
@@ -73,8 +92,18 @@ AC_CONTRACTS = {
     },
     "AC8": {
         "description": "La busqueda se contrasta sobre Task y SearchEntity reales con keys y pesos, threshold 0.35, includeMatches, Unicode, empates, rangos y ranking del baseline, sin fallback JS",
-        "scenarios": ["hdb15-search", "hdb15-search-filters", "hdb15-search-parity"],
-        "cases": ["ra2_01_fuse_core_without_javascript", "ra2_02_label_modes_per_surface", "search_boundary_parity"],
+        "scenarios": [
+            "hdb15-search",
+            "hdb15-search-filters",
+            "hdb15-search-parity",
+            "hdb15-search-window",
+        ],
+        "cases": [
+            "ra2_01_fuse_core_without_javascript",
+            "ra2_02_label_modes_per_surface",
+            "search_boundary_parity",
+            "search_order_and_plain_window_parity",
+        ],
     },
     "AC9": {
         "description": "El nucleo reutilizado del ejemplo de Fuse esta separado de napi y del wrapper generado, y se publica que logica se ha reutilizado, completado y verificado",
@@ -88,7 +117,9 @@ LIMITATIONS = [
     "El JSON del comando 'search' del upstream no publica score ni matches: solo publica tipo y resumen. Los scores y los rangos se comparan en la salida de texto y en los vectores del nucleo, no en el JSON.",
     "El port cubre las claves, el umbral, la normalizacion de pesos y el rango de coincidencias del indice de tareas. No cubre la busqueda extendida, la busqueda por token ni el indice invertido de Fuse.js, que el snapshot no usa.",
     "La plegatura de diacriticos del port cubre el rango latino; el original pliega todas las marcas combinantes. La opcion ignoreDiacritics esta desactivada en la configuracion que usa Backlog.md, asi que la diferencia no es observable en el snapshot.",
-    "El comparador de empates reproduce el orden por indice de documento de Fuse.js; un empate de puntuacion exacto se resuelve por la posicion en el corpus, no por el identificador.",
+    "El comparador de empates reproduce el orden por indice de documento de Fuse.js; un empate de puntuacion exacto se resuelve por la posicion en el corpus, que en el snapshot es el orden numerico de ID de las tareas (sortByTaskId), no el orden alfabetico de rutas.",
+    "El desempate final de IDs con las mismas partes numericas reproduce la colacion base con orden numerico del original para ASCII y el rango latino; otros alfabetos usan el orden de puntos de codigo y no se cubren con comparacion diferencial.",
+    "El parseo de --limit, --max-count y --skip acepta enteros enormes saturando su valor al maximo representable: para cualquier lista real el resultado es el mismo que el del original, pero no se reproduce el redondeo de coma flotante de JavaScript en valores intermedios gigantes.",
     "rust-anything no se ejecuto en esta sesion: el nucleo se portó desde el codigo de Fuse.js 7.5.0 fijado en el lock, y el adaptador withRust del ejemplo no se uso porque delega objetos, keys ponderadas e includeMatches al Fuse original.",
     "La ayuda --help del port mantiene el estilo conciso del producto y no reproduce el texto del original; la comparacion diferencial de esta superficie no cubre la ayuda, solo el comportamiento y los mensajes de error.",
     "El upstream expone tambien 'workspace doc search'; el port no tiene superficie de workspace en este corte, asi que ese nodo del inventario sigue sin entrega.",
@@ -995,6 +1026,189 @@ def search_boundary_parity_case(candidate_bin: str, oracle_bin: str) -> dict[str
     }
 
 
+def search_order_and_plain_window_case(candidate_bin: str, oracle_bin: str) -> dict[str, Any]:
+    """Contrasts multi-digit corpus order, exact ties, plain grouping and window parsing."""
+    checks: list[dict[str, Any]] = []
+    observations: dict[str, Any] = {}
+    with tempfile.TemporaryDirectory(prefix="hodei-hdb15-order-") as temporary:
+        root = Path(temporary) / "work"
+        root.mkdir()
+        prepare_project(root)
+        tasks = root / "backlog" / "tasks"
+        entries = [
+            ("TASK-1", "Portal API", "Handles portal requests."),
+            ("TASK-2", "Empate real", "Same title and body for the tie."),
+            ("TASK-3", "Portal UI", "Shows the portal screens."),
+            ("TASK-10", "Empate real", "Same title and body for the tie."),
+            ("TASK-11", "Portal de pagos", "The payment portal uses the shared index."),
+            ("TASK-20", "Portal de clientes", "The customer portal lists the tasks."),
+        ]
+        for task_id, title, body in entries:
+            filename = f"{task_id.lower()} - {title.replace(' ', '-')}.md"
+            (tasks / filename).write_text(
+                task_markdown(task_id, title, body=body), encoding="utf-8"
+            )
+        docs = root / "backlog" / "docs"
+        (docs / "doc-1 - Arquitectura del Portal.md").write_text(
+            "---\nid: doc-1\ntitle: Arquitectura del Portal\ntype: architecture\n"
+            "created_date: '2026-01-04T00:00:00Z'\ntags:\n  - portal\n---\n\n"
+            "# Arquitectura del Portal\n\nEl portal usa el indice compartido de busqueda.\n",
+            encoding="utf-8",
+        )
+        (docs / "notas de despliegue.md").write_text(
+            "# Notas de despliegue\n\nEl portal se despliega con el indice.\n",
+            encoding="utf-8",
+        )
+        decisions = root / "backlog" / "decisions"
+        (decisions / "decision-1 - Portal publico.md").write_text(
+            "---\nid: decision-1\ntitle: Portal publico con Fuse\nstatus: accepted\n"
+            "date: '2026-01-05'\n---\n\n## Context\n\nEl portal publico usa Fuse.\n",
+            encoding="utf-8",
+        )
+        probes = [
+            ["search", "--plain"],
+            ["search", "--json"],
+            ["search", "Empate real", "--plain"],
+            ["search", "Empate real", "--json"],
+            ["search", "portal", "--plain"],
+            ["search", "portal", "--plain", "--max-count", "2"],
+            ["search", "portal", "--plain", "--skip", "1", "--max-count", "2"],
+            ["search", "portal", "--plain", "--skip", "2", "--max-count", "2"],
+            ["search", "portal", "--plain", "--skip", "4", "--max-count", "2"],
+            ["search", "portal", "--count", "--max-count", "2"],
+            ["search", "--limit", "01", "--plain"],
+            ["search", "--limit", "+1", "--plain"],
+            ["search", "--max-count", "01", "--plain"],
+            ["search", "--skip", "+1", "--plain"],
+            ["search", "--limit", "100000000000000000000", "--plain"],
+            ["search", "--skip", "100000000000000000000", "--plain"],
+            ["task", "list", "--limit", "01", "--plain"],
+            ["task", "list", "--max-count", "01", "--plain"],
+            ["task", "list", "--skip", "+1", "--plain"],
+            ["task", "list", "--skip", "01", "--plain"],
+            ["doc", "list", "--max-count", "01", "--plain"],
+            ["doc", "list", "--skip", "+1", "--plain"],
+            ["doc", "search", "portal", "--max-count", "01"],
+            ["doc", "search", "portal", "--skip", "+1"],
+            ["doc", "search", "portal", "--max-count", "100000000000000000000"],
+        ]
+        runs: dict[str, dict[str, Any]] = {}
+        for args in probes:
+            key = " ".join(args)
+            candidate = run_binary(candidate_bin, args, root)
+            oracle = run_binary(oracle_bin, args, root)
+            differences = compare_runs(candidate, oracle)
+            runs[key] = candidate
+            checks.append(
+                {
+                    "id": f"order-window-matches-oracle:{key}",
+                    "ok": not differences,
+                    "differences": differences,
+                }
+            )
+        observations["empty_query_plain"] = runs["search --plain"]["stdout"]
+        observations["tie_plain"] = runs["search Empate real --plain"]["stdout"]
+        observations["portal_window_2"] = runs["search portal --plain --max-count 2"]["stdout"]
+        observations["portal_window_skip_2"] = runs[
+            "search portal --plain --skip 2 --max-count 2"
+        ]["stdout"]
+
+        def task_lines(text: str) -> list[str]:
+            return [line.strip() for line in text.splitlines() if line.strip().startswith("TASK-")]
+
+        empty_tasks = task_lines(observations["empty_query_plain"])
+        checks.append(
+            {
+                "id": "multi-digit-empty-query-keeps-numeric-corpus-order",
+                "observations": {"tasks": empty_tasks},
+                "ok": [line.split(" ", 1)[0] for line in empty_tasks]
+                == ["TASK-1", "TASK-2", "TASK-3", "TASK-10", "TASK-11", "TASK-20"],
+            }
+        )
+        tie_tasks = task_lines(observations["tie_plain"])
+        tie_scores = [
+            line.split("[score ", 1)[1].split("]", 1)[0] for line in tie_tasks if "[score " in line
+        ]
+        checks.append(
+            {
+                "id": "exact-tie-orders-single-digit-before-multi-digit",
+                "observations": {"tasks": tie_tasks, "scores": tie_scores},
+                "ok": len(tie_tasks) == 2
+                and tie_tasks[0].startswith("TASK-2 ")
+                and tie_tasks[1].startswith("TASK-10 ")
+                and len(tie_scores) == 2
+                and tie_scores[0] == tie_scores[1],
+            }
+        )
+        first_page = observations["portal_window_2"]
+        first_tasks = task_lines(first_page)
+        checks.append(
+            {
+                "id": "plain-window-groups-by-type-before-cutting",
+                "observations": {"tasks": first_tasks, "stdout": first_page},
+                "ok": len(first_tasks) == 2
+                and "Tasks:" in first_page
+                and "Documents:" not in first_page
+                and "Decisions:" not in first_page
+                and "Showing 1-2 of" in first_page,
+            }
+        )
+        checks.append(
+            {
+                "id": "plain-window-pages-follow-type-groups",
+                "observations": {"stdout": observations["portal_window_skip_2"]},
+                "ok": "Tasks:" in observations["portal_window_skip_2"]
+                and "Documents:" not in observations["portal_window_skip_2"]
+                and "Showing 3-4 of" in observations["portal_window_skip_2"],
+            }
+        )
+        leading_zero = runs["search --limit 01 --plain"]
+        checks.append(
+            {
+                "id": "limit-rejects-a-leading-zero-with-the-snapshot-message",
+                "ok": leading_zero["exit_code"] == 1
+                and leading_zero["stderr"]
+                == "--limit must be a positive integer (1 or greater). Try 'backlog search --help' for options.\n",
+            }
+        )
+        plus_zero = runs["search --skip +1 --plain"]
+        checks.append(
+            {
+                "id": "skip-rejects-a-plus-sign-with-the-snapshot-message",
+                "ok": plus_zero["exit_code"] == 1
+                and plus_zero["stderr"]
+                == "--skip must be a non-negative integer (0 or greater). Try 'backlog search --help' for options.\n",
+            }
+        )
+        doc_zero = runs["doc search portal --max-count 01"]
+        checks.append(
+            {
+                "id": "doc-search-window-reports-its-own-command-in-the-error",
+                "ok": doc_zero["exit_code"] == 1
+                and doc_zero["stderr"]
+                == "--max-count must be a positive integer (1 or greater). Try 'backlog doc search --help' for options.\n",
+            }
+        )
+        huge_limit = runs["search --limit 100000000000000000000 --plain"]
+        checks.append(
+            {
+                "id": "huge-window-integers-are-accepted-like-the-oracle",
+                "ok": huge_limit["exit_code"] == 0 and "Tasks:" in huge_limit["stdout"],
+            }
+        )
+    return {
+        "id": "search_order_and_plain_window_parity",
+        "checks": checks,
+        "observations": observations,
+        "conditions": [
+            "orden base del corpus de tareas por ID numerico igual que sortByTaskId",
+            "empates reales de Fuse entre IDs de uno y de dos digitos",
+            "agrupacion por tipo antes de aplicar --skip y --max-count en salida plain",
+            "parseo de enteros de ventana con digitos estrictos y enteros enormes",
+        ],
+    }
+
+
 def contract_matrix_case(outcomes: dict[str, str], case_outcomes: dict[str, str]) -> dict[str, Any]:
     contracts = []
     for ac, contract in AC_CONTRACTS.items():
@@ -1086,6 +1300,7 @@ def main() -> int:
         ra2_02_label_modes_case(candidate_bin, oracle_bin),
         ra2_03_result_kinds_case(candidate_bin, oracle_bin),
         search_boundary_parity_case(candidate_bin, oracle_bin),
+        search_order_and_plain_window_case(candidate_bin, oracle_bin),
     ]
     cases: list[dict[str, Any]] = []
     for case in raw_cases:

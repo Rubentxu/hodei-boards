@@ -615,7 +615,7 @@ fn strip_diacritics(text: &str) -> String {
 ///
 /// The original folds every combining mark of the Unicode decomposition. This
 /// port folds the Latin range only.
-fn fold_latin(character: char) -> Option<&'static str> {
+pub(crate) fn fold_latin(character: char) -> Option<&'static str> {
     Some(match character {
         '\u{00C0}' | '\u{00C1}' | '\u{00C2}' | '\u{00C3}' | '\u{00C5}' | '\u{0100}'
         | '\u{0102}' | '\u{0104}' => "A",

@@ -1198,6 +1198,7 @@ fn read_task_dir(directory: &Path, archived: bool) -> Result<Vec<Task>, TaskErro
             Err(_) => {}
         }
     }
+    tasks.sort_by(|left, right| compare_task_ids(&left.id, &right.id));
     Ok(tasks)
 }
 
@@ -1588,35 +1589,166 @@ fn priority_rank(priority: Option<&str>, config: &BacklogConfig) -> usize {
     }
 }
 
-fn parse_task_id(value: &str) -> Vec<i64> {
-    let trimmed = value.trim();
-    let body = match trimmed.find('-') {
-        Some(dash) if trimmed[..dash].chars().all(|ch| ch.is_ascii_alphabetic()) => {
-            &trimmed[dash + 1..]
+/// Parses an integer prefix the way JavaScript's parseInt(value, 10) does.
+fn parse_js_integer(text: &str) -> Option<f64> {
+    let trimmed = text.trim_start();
+    let mut characters = trimmed.chars().peekable();
+    let negative = match characters.peek() {
+        Some('+') => {
+            characters.next();
+            false
         }
-        _ => trimmed,
+        Some('-') => {
+            characters.next();
+            true
+        }
+        _ => false,
     };
-    let parts: Vec<i64> = body
-        .split('.')
-        .map(|part| part.parse::<i64>().ok())
-        .take_while(Option::is_some)
-        .flatten()
+    let digits: String = characters
+        .take_while(|character| character.is_ascii_digit())
         .collect();
-    if !parts.is_empty() && parts.len() == body.split('.').count() {
-        return parts;
+    if digits.is_empty() {
+        return None;
+    }
+    let signed = if negative {
+        format!("-{digits}")
+    } else {
+        digits
+    };
+    Some(signed.parse::<f64>().unwrap_or(if negative {
+        f64::NEG_INFINITY
+    } else {
+        f64::INFINITY
+    }))
+}
+
+/// Strips the leading letter prefix the way the oracle's parseTaskId does.
+fn strip_task_prefix(value: &str) -> &str {
+    let bytes = value.as_bytes();
+    let mut end = 0usize;
+    while end < bytes.len() && bytes[end].is_ascii_alphabetic() {
+        end += 1;
+    }
+    if end > 0 && end < bytes.len() && bytes[end] == b'-' {
+        &value[end + 1..]
+    } else {
+        value
+    }
+}
+
+fn parse_task_id(value: &str) -> Vec<f64> {
+    let body = strip_task_prefix(value);
+    let parts: Vec<&str> = body.split('.').collect();
+    let mut numbers = Vec::with_capacity(parts.len());
+    let mut all_numeric = true;
+    for part in &parts {
+        match parse_js_integer(part) {
+            Some(number) => numbers.push(number),
+            None => {
+                all_numeric = false;
+                break;
+            }
+        }
+    }
+    if all_numeric {
+        return numbers;
     }
     let digits: String = body
         .chars()
         .rev()
-        .take_while(|ch| ch.is_ascii_digit())
+        .take_while(|character| character.is_ascii_digit())
         .collect::<String>()
         .chars()
         .rev()
         .collect();
     if digits.is_empty() {
-        vec![0]
+        vec![0.0]
     } else {
-        vec![digits.parse::<i64>().unwrap_or(0)]
+        vec![digits.parse::<f64>().unwrap_or(f64::INFINITY)]
+    }
+}
+
+/// Orders one character by the root collation the oracle's localeCompare uses.
+fn collation_weight(character: char) -> u32 {
+    const PUNCTUATION: &str = " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
+    if let Some(index) = PUNCTUATION.find(character) {
+        return index as u32;
+    }
+    if character.is_ascii_digit() {
+        return 100 + u32::from(character) - u32::from('0');
+    }
+    if character.is_ascii_lowercase() {
+        return 200 + u32::from(character) - u32::from('a');
+    }
+    300 + u32::from(character)
+}
+
+fn fold_for_collation(value: &str) -> Vec<char> {
+    let mut folded = String::new();
+    for character in value.chars() {
+        match crate::fuse::fold_latin(character) {
+            Some(replacement) => folded.push_str(replacement),
+            None => folded.push(character),
+        }
+    }
+    folded
+        .chars()
+        .flat_map(char::to_lowercase)
+        .collect::<Vec<char>>()
+}
+
+/// Compares two strings like localeCompare with base sensitivity and numeric order.
+fn compare_collation_base_numeric(left: &str, right: &str) -> std::cmp::Ordering {
+    let left = fold_for_collation(left);
+    let right = fold_for_collation(right);
+    let mut left_index = 0usize;
+    let mut right_index = 0usize;
+    while left_index < left.len() && right_index < right.len() {
+        let left_char = left[left_index];
+        let right_char = right[right_index];
+        if left_char.is_ascii_digit() && right_char.is_ascii_digit() {
+            let left_end = left[left_index..]
+                .iter()
+                .position(|character| !character.is_ascii_digit())
+                .map_or(left.len(), |offset| left_index + offset);
+            let right_end = right[right_index..]
+                .iter()
+                .position(|character| !character.is_ascii_digit())
+                .map_or(right.len(), |offset| right_index + offset);
+            let left_digits: Vec<char> = left[left_index..left_end]
+                .iter()
+                .copied()
+                .skip_while(|character| *character == '0')
+                .collect();
+            let right_digits: Vec<char> = right[right_index..right_end]
+                .iter()
+                .copied()
+                .skip_while(|character| *character == '0')
+                .collect();
+            let ordering = left_digits
+                .len()
+                .cmp(&right_digits.len())
+                .then_with(|| left_digits.cmp(&right_digits));
+            if ordering != std::cmp::Ordering::Equal {
+                return ordering;
+            }
+            left_index = left_end;
+            right_index = right_end;
+            continue;
+        }
+        let ordering = collation_weight(left_char).cmp(&collation_weight(right_char));
+        if ordering != std::cmp::Ordering::Equal {
+            return ordering;
+        }
+        left_index += 1;
+        right_index += 1;
+    }
+    if left_index == left.len() && right_index == right.len() {
+        std::cmp::Ordering::Equal
+    } else if left_index == left.len() {
+        std::cmp::Ordering::Less
+    } else {
+        std::cmp::Ordering::Greater
     }
 }
 
@@ -1627,14 +1759,17 @@ pub fn compare_task_ids(left: &str, right: &str) -> std::cmp::Ordering {
     let right_parts = parse_task_id(right);
     let length = left_parts.len().max(right_parts.len());
     for index in 0..length {
-        let left_value = left_parts.get(index).copied().unwrap_or(0);
-        let right_value = right_parts.get(index).copied().unwrap_or(0);
-        let ordering = left_value.cmp(&right_value);
-        if ordering != std::cmp::Ordering::Equal {
-            return ordering;
+        let left_value = left_parts.get(index).copied().unwrap_or(0.0);
+        let right_value = right_parts.get(index).copied().unwrap_or(0.0);
+        if left_value != right_value {
+            return if left_value < right_value {
+                std::cmp::Ordering::Less
+            } else {
+                std::cmp::Ordering::Greater
+            };
         }
     }
-    left.to_lowercase().cmp(&right.to_lowercase())
+    compare_collation_base_numeric(left, right)
 }
 
 /// Sorts tasks according to the oracle's named orders.
@@ -1866,6 +2001,47 @@ mod tests {
                 task_id: "TASK-6".to_string(),
                 entry_index: Some(0),
             }
+        );
+    }
+
+    #[test]
+    fn compares_task_ids_like_the_oracle() {
+        fn sorted(ids: &[&str]) -> Vec<String> {
+            let mut values: Vec<String> = ids.iter().map(|id| (*id).to_string()).collect();
+            values.sort_by(|left, right| compare_task_ids(left, right));
+            values
+        }
+        assert_eq!(
+            sorted(&["TASK-20", "TASK-11", "TASK-3", "TASK-10", "TASK-2", "TASK-1"]),
+            ["TASK-1", "TASK-2", "TASK-3", "TASK-10", "TASK-11", "TASK-20"]
+        );
+        assert_eq!(
+            sorted(&["TASK-2A.3", "TASK-2.1", "TASK-2.0", "TASK-2A", "TASK-2"]),
+            ["TASK-2", "TASK-2.0", "TASK-2A", "TASK-2.1", "TASK-2A.3"]
+        );
+        assert_eq!(
+            sorted(&["TASK-2.10", "TASK-2", "TASK-2.2", "TASK-2.1"]),
+            ["TASK-2", "TASK-2.1", "TASK-2.2", "TASK-2.10"]
+        );
+        assert_eq!(
+            sorted(&["TASK-1B", "TASK-1", "TASK-1A", "TASK-0"]),
+            ["TASK-0", "TASK-1", "TASK-1A", "TASK-1B"]
+        );
+        assert_eq!(
+            sorted(&["Z-2", "TASK-2", "JIRA-2", "DRAFT-2", "ABC-2"]),
+            ["ABC-2", "DRAFT-2", "JIRA-2", "TASK-2", "Z-2"]
+        );
+        assert_eq!(
+            sorted(&["TASK-01", "TASK-2", "TASK-001", "TASK-20"]),
+            ["TASK-01", "TASK-001", "TASK-2", "TASK-20"]
+        );
+        assert_eq!(
+            compare_task_ids("TASK-2A01", "TASK-2A1"),
+            std::cmp::Ordering::Equal
+        );
+        assert_eq!(
+            compare_task_ids("TASK-2Ñ", "TASK-2N"),
+            std::cmp::Ordering::Equal
         );
     }
 }

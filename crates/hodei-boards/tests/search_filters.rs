@@ -905,3 +905,188 @@ fn the_task_list_surface_uses_the_shared_filters() {
         stderr(&project_filter)
     );
 }
+
+#[test]
+fn the_search_surface_orders_the_corpus_by_numeric_task_id() {
+    let project = unique_project("numeric-order");
+    for (index, (id, title, body)) in [
+        ("TASK-20", "Other twenty", "Other body."),
+        ("TASK-2", "Empate real", "Same title and body for the tie."),
+        ("TASK-11", "Other eleven", "Other body."),
+        ("TASK-10", "Empate real", "Same title and body for the tie."),
+        ("TASK-1", "Other one", "Other body."),
+    ]
+    .iter()
+    .enumerate()
+    {
+        write_file(
+            &project,
+            &format!("backlog/tasks/task-{id} - {index}.md"),
+            &format!(
+                "---\nid: {id}\ntitle: {title}\nstatus: To Do\ncreated_date: '2026-01-01T00:00:00Z'\ndependencies: []\n---\n\n## Description\n\n{body}\n"
+            ),
+        );
+    }
+    let empty = run(&project, &["search", "--plain"]);
+    let empty_text = stdout(&empty);
+    assert!(empty.status.success(), "{empty_text}");
+    let ids: Vec<&str> = empty_text
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("TASK-"))
+        .filter_map(|rest| rest.split(' ').next())
+        .collect();
+    assert_eq!(ids, ["1", "2", "10", "11", "20"]);
+
+    let tie = run(&project, &["search", "Empate real", "--plain"]);
+    let tie_text = stdout(&tie);
+    assert!(tie.status.success(), "{tie_text}");
+    let rows: Vec<&str> = tie_text
+        .lines()
+        .filter(|line| line.trim().starts_with("TASK-"))
+        .collect();
+    assert_eq!(rows.len(), 2, "{tie_text}");
+    assert!(rows[0].trim().starts_with("TASK-2 "), "{}", rows[0]);
+    assert!(rows[1].trim().starts_with("TASK-10 "), "{}", rows[1]);
+    let score = |row: &str| -> Option<String> {
+        row.split("[score ")
+            .nth(1)
+            .and_then(|rest| rest.split(']').next())
+            .map(str::to_string)
+    };
+    assert_eq!(score(rows[0]), score(rows[1]));
+    assert!(score(rows[0]).is_some());
+}
+
+#[test]
+fn the_search_surface_groups_plain_results_before_cutting_the_window() {
+    let project = unique_project("plain-window");
+    for id in ["TASK-11", "TASK-20"] {
+        write_file(
+            &project,
+            &format!("backlog/tasks/{}.md", id.to_lowercase()),
+            &format!(
+                "---\nid: {id}\ntitle: Portal {id}\nstatus: To Do\ncreated_date: '2026-01-01T00:00:00Z'\ndependencies: []\n---\n\n## Description\n\nPortal body.\n"
+            ),
+        );
+    }
+    write_file(
+        &project,
+        "backlog/docs/doc-1 - Portal.md",
+        "---\nid: doc-1\ntitle: Portal doc\ntype: architecture\ncreated_date: '2026-01-04T00:00:00Z'\n---\n\n# Portal doc\n\nPortal body.\n",
+    );
+    write_file(
+        &project,
+        "backlog/decisions/decision-1 - Portal.md",
+        "---\nid: decision-1\ntitle: Portal decision\nstatus: accepted\ndate: '2026-01-05'\n---\n\nPortal body.\n",
+    );
+    let first = run(
+        &project,
+        &["search", "portal", "--plain", "--max-count", "2"],
+    );
+    let first_text = stdout(&first);
+    assert!(first.status.success(), "{first_text}");
+    assert!(first_text.contains("Tasks:"), "{first_text}");
+    assert!(!first_text.contains("Documents:"), "{first_text}");
+    assert!(!first_text.contains("Decisions:"), "{first_text}");
+    assert!(
+        first_text.contains("Showing 1-2 of 4 items."),
+        "{first_text}"
+    );
+
+    let second = run(
+        &project,
+        &[
+            "search",
+            "portal",
+            "--plain",
+            "--skip",
+            "2",
+            "--max-count",
+            "2",
+        ],
+    );
+    let second_text = stdout(&second);
+    assert!(second.status.success(), "{second_text}");
+    assert!(!second_text.contains("Tasks:"), "{second_text}");
+    assert!(second_text.contains("Documents:"), "{second_text}");
+    assert!(second_text.contains("Decisions:"), "{second_text}");
+    assert!(
+        second_text.contains("Showing 3-4 of 4 items."),
+        "{second_text}"
+    );
+    let json = run(
+        &project,
+        &["search", "portal", "--json", "--max-count", "2"],
+    );
+    let json_text = stdout(&json);
+    assert!(json.status.success(), "{json_text}");
+    assert!(json_text.contains("\"total\": 4"), "{json_text}");
+    assert!(json_text.contains("\"nextSkip\": 2"), "{json_text}");
+}
+
+#[test]
+fn the_window_options_parse_integers_like_the_snapshot() {
+    let project = fixture_project("window-parse");
+    for (args, message) in [
+        (
+            vec!["search", "--limit", "01", "--plain"],
+            "--limit must be a positive integer (1 or greater). Try 'backlog search --help' for options.\n",
+        ),
+        (
+            vec!["search", "--limit", "+1", "--plain"],
+            "--limit must be a positive integer (1 or greater). Try 'backlog search --help' for options.\n",
+        ),
+        (
+            vec!["search", "--max-count", "01", "--plain"],
+            "--max-count must be a positive integer (1 or greater). Try 'backlog search --help' for options.\n",
+        ),
+        (
+            vec!["search", "--skip", "+1", "--plain"],
+            "--skip must be a non-negative integer (0 or greater). Try 'backlog search --help' for options.\n",
+        ),
+        (
+            vec!["task", "list", "--max-count", "01", "--plain"],
+            "--max-count must be a positive integer (1 or greater). Try 'backlog task list --help' for options.\n",
+        ),
+        (
+            vec!["doc", "search", "portal", "--skip", "+1"],
+            "--skip must be a non-negative integer (0 or greater). Try 'backlog doc search --help' for options.\n",
+        ),
+        (
+            vec!["doc", "list", "--max-count", "01", "--plain"],
+            "--max-count must be a positive integer (1 or greater). Try 'backlog doc list --help' for options.\n",
+        ),
+    ] {
+        let output = run(&project, &args);
+        assert_eq!(output.status.code(), Some(1), "{args:?}");
+        assert_eq!(stderr(&output), message, "{args:?}");
+    }
+    let huge_limit = run(
+        &project,
+        &["search", "--limit", "100000000000000000000", "--plain"],
+    );
+    assert!(huge_limit.status.success(), "{}", stderr(&huge_limit));
+    assert!(stdout(&huge_limit).contains("Tasks:"));
+    let huge_skip = run(
+        &project,
+        &["search", "--skip", "100000000000000000000", "--plain"],
+    );
+    assert!(huge_skip.status.success(), "{}", stderr(&huge_skip));
+    let huge_doc = run(
+        &project,
+        &[
+            "doc",
+            "search",
+            "portal",
+            "--max-count",
+            "100000000000000000000",
+        ],
+    );
+    assert!(huge_doc.status.success(), "{}", stderr(&huge_doc));
+    let leading_zero_skip = run(&project, &["search", "--skip", "01", "--plain"]);
+    assert!(
+        leading_zero_skip.status.success(),
+        "{}",
+        stderr(&leading_zero_skip)
+    );
+}

@@ -1,9 +1,9 @@
 {
   "schema": "hodei-boards/hdb15-receipt@1",
   "program": "PAR-09/HDB-15",
-  "generated_at": "2026-12-17T15:25:14Z",
+  "generated_at": "2026-12-17T16:39:03Z",
   "workspace": {
-    "head": "8909ae503d21dd1f15348108b224556db4a22bc1",
+    "head": "66ecc32e50b3bd181fdd6d696fd17eabed024c0c",
     "dirty": false
   },
   "lock": {
@@ -25,17 +25,17 @@
     "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
   },
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards",
-    "sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c",
-    "version": "hodei-boards 0.1.0 (revision c0be88a89ba2, profile release)",
+    "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-15-fix3/target/release/hodei-boards",
+    "sha256": "3d212ae889367f77e6df35b4f6d8d3b36b8b24459c2a50e2bb2ed33cf4717047",
+    "version": "hodei-boards 0.1.0 (revision 66ecc32e50b3, profile release)",
     "runtime": "candidate built executable"
   },
   "summary": {
-    "scenarios_total": 3,
-    "scenarios_pass": 3,
+    "scenarios_total": 4,
+    "scenarios_pass": 4,
     "scenarios_non_pass": [],
-    "cases_total": 5,
-    "cases_pass": 5,
+    "cases_total": 6,
+    "cases_pass": 6,
     "cases_non_pass": [],
     "all_pass": true
   },
@@ -45,7 +45,9 @@
     "El JSON del comando 'search' del upstream no publica score ni matches: solo publica tipo y resumen. Los scores y los rangos se comparan en la salida de texto y en los vectores del nucleo, no en el JSON.",
     "El port cubre las claves, el umbral, la normalizacion de pesos y el rango de coincidencias del indice de tareas. No cubre la busqueda extendida, la busqueda por token ni el indice invertido de Fuse.js, que el snapshot no usa.",
     "La plegatura de diacriticos del port cubre el rango latino; el original pliega todas las marcas combinantes. La opcion ignoreDiacritics esta desactivada en la configuracion que usa Backlog.md, asi que la diferencia no es observable en el snapshot.",
-    "El comparador de empates reproduce el orden por indice de documento de Fuse.js; un empate de puntuacion exacto se resuelve por la posicion en el corpus, no por el identificador.",
+    "El comparador de empates reproduce el orden por indice de documento de Fuse.js; un empate de puntuacion exacto se resuelve por la posicion en el corpus, que en el snapshot es el orden numerico de ID de las tareas (sortByTaskId), no el orden alfabetico de rutas.",
+    "El desempate final de IDs con las mismas partes numericas reproduce la colacion base con orden numerico del original para ASCII y el rango latino; otros alfabetos usan el orden de puntos de codigo y no se cubren con comparacion diferencial.",
+    "El parseo de --limit, --max-count y --skip acepta enteros enormes saturando su valor al maximo representable: para cualquier lista real el resultado es el mismo que el del original, pero no se reproduce el redondeo de coma flotante de JavaScript en valores intermedios gigantes.",
     "rust-anything no se ejecuto en esta sesion: el nucleo se portó desde el codigo de Fuse.js 7.5.0 fijado en el lock, y el adaptador withRust del ejemplo no se uso porque delega objetos, keys ponderadas e includeMatches al Fuse original.",
     "La ayuda --help del port mantiene el estilo conciso del producto y no reproduce el texto del original; la comparacion diferencial de esta superficie no cubre la ayuda, solo el comportamiento y los mensajes de error.",
     "El upstream expone tambien 'workspace doc search'; el port no tiene superficie de workspace en este corte, asi que ese nodo del inventario sigue sin entrega."
@@ -83,7 +85,7 @@
         "task-list-search"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c"
+      "candidate_sha256": "3d212ae889367f77e6df35b4f6d8d3b36b8b24459c2a50e2bb2ed33cf4717047"
     },
     {
       "id": "hdb15-search-parity",
@@ -151,7 +153,53 @@
         "search-status-empty"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c"
+      "candidate_sha256": "3d212ae889367f77e6df35b4f6d8d3b36b8b24459c2a50e2bb2ed33cf4717047"
+    },
+    {
+      "id": "hdb15-search-window",
+      "path": "compat/scenarios/hdb15-search-window.json",
+      "fixture": "compat/fixtures/hdb15-search",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "step_channels": {},
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "git_status"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "empty-query-order-plain",
+        "empty-query-order-json",
+        "unicode-tie-plain",
+        "unicode-tie-json",
+        "mixed-portal-plain",
+        "mixed-portal-window-2",
+        "mixed-portal-window-skip-1",
+        "mixed-portal-window-skip-2",
+        "mixed-portal-window-skip-4",
+        "mixed-portal-count-window",
+        "search-limit-leading-zero",
+        "search-limit-plus-sign",
+        "search-max-count-leading-zero",
+        "search-skip-plus-sign",
+        "search-huge-limit",
+        "search-huge-skip",
+        "task-list-limit-leading-zero",
+        "task-list-skip-plus-sign",
+        "doc-list-max-count-leading-zero",
+        "doc-search-max-count-leading-zero",
+        "doc-search-skip-plus-sign",
+        "doc-search-huge-max-count"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "3d212ae889367f77e6df35b4f6d8d3b36b8b24459c2a50e2bb2ed33cf4717047"
     },
     {
       "id": "hdb15-search",
@@ -184,7 +232,7 @@
         "no-match-plain"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c"
+      "candidate_sha256": "3d212ae889367f77e6df35b4f6d8d3b36b8b24459c2a50e2bb2ed33cf4717047"
     }
   ],
   "cases": [
@@ -747,6 +795,212 @@
       ]
     },
     {
+      "id": "search_order_and_plain_window_parity",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "order-window-matches-oracle:search --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "order-window-matches-oracle:search --json",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "order-window-matches-oracle:search Empate real --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "order-window-matches-oracle:search Empate real --json",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "order-window-matches-oracle:search portal --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "order-window-matches-oracle:search portal --plain --max-count 2",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "order-window-matches-oracle:search portal --plain --skip 1 --max-count 2",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "order-window-matches-oracle:search portal --plain --skip 2 --max-count 2",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "order-window-matches-oracle:search portal --plain --skip 4 --max-count 2",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "order-window-matches-oracle:search portal --count --max-count 2",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "order-window-matches-oracle:search --limit 01 --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "order-window-matches-oracle:search --limit +1 --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "order-window-matches-oracle:search --max-count 01 --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "order-window-matches-oracle:search --skip +1 --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "order-window-matches-oracle:search --limit 100000000000000000000 --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "order-window-matches-oracle:search --skip 100000000000000000000 --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "order-window-matches-oracle:task list --limit 01 --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "order-window-matches-oracle:task list --max-count 01 --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "order-window-matches-oracle:task list --skip +1 --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "order-window-matches-oracle:task list --skip 01 --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "order-window-matches-oracle:doc list --max-count 01 --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "order-window-matches-oracle:doc list --skip +1 --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "order-window-matches-oracle:doc search portal --max-count 01",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "order-window-matches-oracle:doc search portal --skip +1",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "order-window-matches-oracle:doc search portal --max-count 100000000000000000000",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "multi-digit-empty-query-keeps-numeric-corpus-order",
+          "observations": {
+            "tasks": [
+              "TASK-1 - Portal API (To Do)",
+              "TASK-2 - Empate real (To Do)",
+              "TASK-3 - Portal UI (To Do)",
+              "TASK-10 - Empate real (To Do)",
+              "TASK-11 - Portal de pagos (To Do)",
+              "TASK-20 - Portal de clientes (To Do)"
+            ]
+          },
+          "ok": true
+        },
+        {
+          "id": "exact-tie-orders-single-digit-before-multi-digit",
+          "observations": {
+            "tasks": [
+              "TASK-2 - Empate real (To Do) [score 1.000]",
+              "TASK-10 - Empate real (To Do) [score 1.000]"
+            ],
+            "scores": [
+              "1.000",
+              "1.000"
+            ]
+          },
+          "ok": true
+        },
+        {
+          "id": "plain-window-groups-by-type-before-cutting",
+          "observations": {
+            "tasks": [
+              "TASK-1 - Portal API (To Do) [score 0.920]",
+              "TASK-3 - Portal UI (To Do) [score 0.908]"
+            ],
+            "stdout": "Tasks:\n  TASK-1 - Portal API (To Do) [score 0.920]\n  TASK-3 - Portal UI (To Do) [score 0.908]\nShowing 1-2 of 7 items. Next: backlog search portal --plain --max-count 2 --skip 2\n"
+          },
+          "ok": true
+        },
+        {
+          "id": "plain-window-pages-follow-type-groups",
+          "observations": {
+            "stdout": "Tasks:\n  TASK-20 - Portal de clientes (To Do) [score 0.857]\n  TASK-11 - Portal de pagos (To Do) [score 0.850]\nShowing 3-4 of 7 items. Next: backlog search portal --plain --max-count 2 --skip 4\n"
+          },
+          "ok": true
+        },
+        {
+          "id": "limit-rejects-a-leading-zero-with-the-snapshot-message",
+          "ok": true
+        },
+        {
+          "id": "skip-rejects-a-plus-sign-with-the-snapshot-message",
+          "ok": true
+        },
+        {
+          "id": "doc-search-window-reports-its-own-command-in-the-error",
+          "ok": true
+        },
+        {
+          "id": "huge-window-integers-are-accepted-like-the-oracle",
+          "ok": true
+        }
+      ],
+      "failed": [],
+      "observations": {
+        "empty_query_plain": "Tasks:\n  TASK-1 - Portal API (To Do)\n  TASK-2 - Empate real (To Do)\n  TASK-3 - Portal UI (To Do)\n  TASK-10 - Empate real (To Do)\n  TASK-11 - Portal de pagos (To Do)\n  TASK-20 - Portal de clientes (To Do)\n\nDocuments:\n  doc-1 - Arquitectura del Portal\n  ./notas de despliegue.md - Notas de despliegue\n\nDecisions:\n  decision-1 - Portal publico con Fuse\n",
+        "tie_plain": "Tasks:\n  TASK-2 - Empate real (To Do) [score 1.000]\n  TASK-10 - Empate real (To Do) [score 1.000]\n",
+        "portal_window_2": "Tasks:\n  TASK-1 - Portal API (To Do) [score 0.920]\n  TASK-3 - Portal UI (To Do) [score 0.908]\nShowing 1-2 of 7 items. Next: backlog search portal --plain --max-count 2 --skip 2\n",
+        "portal_window_skip_2": "Tasks:\n  TASK-20 - Portal de clientes (To Do) [score 0.857]\n  TASK-11 - Portal de pagos (To Do) [score 0.850]\nShowing 3-4 of 7 items. Next: backlog search portal --plain --max-count 2 --skip 4\n"
+      },
+      "conditions": [
+        "orden base del corpus de tareas por ID numerico igual que sortByTaskId",
+        "empates reales de Fuse entre IDs de uno y de dos digitos",
+        "agrupacion por tipo antes de aplicar --skip y --max-count en salida plain",
+        "parseo de enteros de ventana con digitos estrictos y enteros enormes"
+      ]
+    },
+    {
       "id": "search_contract_matrix",
       "outcome": "PASS",
       "checks": [
@@ -775,18 +1029,22 @@
           "scenarios": [
             "hdb15-search",
             "hdb15-search-filters",
-            "hdb15-search-parity"
+            "hdb15-search-parity",
+            "hdb15-search-window"
           ],
           "scenario_outcomes": {
             "hdb15-search": "PASS",
             "hdb15-search-filters": "PASS",
-            "hdb15-search-parity": "PASS"
+            "hdb15-search-parity": "PASS",
+            "hdb15-search-window": "PASS"
           },
           "cases": [
-            "ra2_01_fuse_core_without_javascript"
+            "ra2_01_fuse_core_without_javascript",
+            "search_order_and_plain_window_parity"
           ],
           "case_outcomes": {
-            "ra2_01_fuse_core_without_javascript": "PASS"
+            "ra2_01_fuse_core_without_javascript": "PASS",
+            "search_order_and_plain_window_parity": "PASS"
           }
         },
         {
@@ -835,12 +1093,14 @@
           "scenarios": [
             "hdb15-search",
             "hdb15-search-filters",
-            "hdb15-search-parity"
+            "hdb15-search-parity",
+            "hdb15-search-window"
           ],
           "scenario_outcomes": {
             "hdb15-search": "PASS",
             "hdb15-search-filters": "PASS",
-            "hdb15-search-parity": "PASS"
+            "hdb15-search-parity": "PASS",
+            "hdb15-search-window": "PASS"
           },
           "cases": [
             "ra2_03_result_kinds_and_json_contract"
@@ -855,20 +1115,24 @@
           "scenarios": [
             "hdb15-search",
             "hdb15-search-filters",
-            "hdb15-search-parity"
+            "hdb15-search-parity",
+            "hdb15-search-window"
           ],
           "scenario_outcomes": {
             "hdb15-search": "PASS",
             "hdb15-search-filters": "PASS",
-            "hdb15-search-parity": "PASS"
+            "hdb15-search-parity": "PASS",
+            "hdb15-search-window": "PASS"
           },
           "cases": [
             "ra2_01_fuse_core_without_javascript",
-            "search_boundary_parity"
+            "search_boundary_parity",
+            "search_order_and_plain_window_parity"
           ],
           "case_outcomes": {
             "ra2_01_fuse_core_without_javascript": "PASS",
-            "search_boundary_parity": "PASS"
+            "search_boundary_parity": "PASS",
+            "search_order_and_plain_window_parity": "PASS"
           }
         },
         {
@@ -907,22 +1171,26 @@
           "scenarios": [
             "hdb15-search",
             "hdb15-search-filters",
-            "hdb15-search-parity"
+            "hdb15-search-parity",
+            "hdb15-search-window"
           ],
           "scenario_outcomes": {
             "hdb15-search": "PASS",
             "hdb15-search-filters": "PASS",
-            "hdb15-search-parity": "PASS"
+            "hdb15-search-parity": "PASS",
+            "hdb15-search-window": "PASS"
           },
           "cases": [
             "ra2_01_fuse_core_without_javascript",
             "ra2_02_label_modes_per_surface",
-            "search_boundary_parity"
+            "search_boundary_parity",
+            "search_order_and_plain_window_parity"
           ],
           "case_outcomes": {
             "ra2_01_fuse_core_without_javascript": "PASS",
             "ra2_02_label_modes_per_surface": "PASS",
-            "search_boundary_parity": "PASS"
+            "search_boundary_parity": "PASS",
+            "search_order_and_plain_window_parity": "PASS"
           }
         },
         {
@@ -943,7 +1211,9 @@
         "El JSON del comando 'search' del upstream no publica score ni matches: solo publica tipo y resumen. Los scores y los rangos se comparan en la salida de texto y en los vectores del nucleo, no en el JSON.",
         "El port cubre las claves, el umbral, la normalizacion de pesos y el rango de coincidencias del indice de tareas. No cubre la busqueda extendida, la busqueda por token ni el indice invertido de Fuse.js, que el snapshot no usa.",
         "La plegatura de diacriticos del port cubre el rango latino; el original pliega todas las marcas combinantes. La opcion ignoreDiacritics esta desactivada en la configuracion que usa Backlog.md, asi que la diferencia no es observable en el snapshot.",
-        "El comparador de empates reproduce el orden por indice de documento de Fuse.js; un empate de puntuacion exacto se resuelve por la posicion en el corpus, no por el identificador.",
+        "El comparador de empates reproduce el orden por indice de documento de Fuse.js; un empate de puntuacion exacto se resuelve por la posicion en el corpus, que en el snapshot es el orden numerico de ID de las tareas (sortByTaskId), no el orden alfabetico de rutas.",
+        "El desempate final de IDs con las mismas partes numericas reproduce la colacion base con orden numerico del original para ASCII y el rango latino; otros alfabetos usan el orden de puntos de codigo y no se cubren con comparacion diferencial.",
+        "El parseo de --limit, --max-count y --skip acepta enteros enormes saturando su valor al maximo representable: para cualquier lista real el resultado es el mismo que el del original, pero no se reproduce el redondeo de coma flotante de JavaScript en valores intermedios gigantes.",
         "rust-anything no se ejecuto en esta sesion: el nucleo se portó desde el codigo de Fuse.js 7.5.0 fijado en el lock, y el adaptador withRust del ejemplo no se uso porque delega objetos, keys ponderadas e includeMatches al Fuse original.",
         "La ayuda --help del port mantiene el estilo conciso del producto y no reproduce el texto del original; la comparacion diferencial de esta superficie no cubre la ayuda, solo el comportamiento y los mensajes de error.",
         "El upstream expone tambien 'workspace doc search'; el port no tiene superficie de workspace en este corte, asi que ese nodo del inventario sigue sin entrega."
