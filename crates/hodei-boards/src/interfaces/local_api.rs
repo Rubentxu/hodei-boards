@@ -10,15 +10,17 @@
 //! no credentials: the trust boundary is the Host and Origin guard, which
 //! only accepts names that resolve to this machine.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use axum::body::Bytes;
-use axum::extract::{FromRequestParts, Path as AxPath, Query, Request, State, WebSocketUpgrade};
+use axum::extract::{
+    FromRequestParts, OriginalUri, Path as AxPath, Query, Request, State, WebSocketUpgrade,
+};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -37,14 +39,15 @@ use hodei_boards_backlog::locks::sha256_hex;
 use hodei_boards_backlog::milestones::{
     self, DueDateChange, MilestoneError, RenameMilestoneOptions, TaskHandling,
 };
-use hodei_boards_backlog::mutate::{CreateTaskInput, EditTaskInput, MutationError};
-use hodei_boards_backlog::project::ProjectContext;
+use hodei_boards_backlog::mutate::{CreateTaskInput, EditTaskInput, MutationError, LOCAL_TASK_LOOKUP_HINT};
+use hodei_boards_backlog::project::{ConfigLocation, InitOptions, ProjectContext};
 use hodei_boards_backlog::search::{
     self, SearchCorpus, SearchEntity, SearchTypes, TaskFilterOptions,
 };
 use hodei_boards_backlog::task::{
     self, is_terminal_status, load_archived_tasks, task_readiness, Task,
 };
+use crate::interfaces::editor;
 use serde_json::{json, Map, Value};
 use tokio::sync::broadcast;
 
@@ -160,6 +163,11 @@ pub struct LocalApiState {
     policy: HostPolicy,
     connections: Arc<AtomicUsize>,
     watcher_signal: Arc<(Mutex<bool>, Condvar)>,
+    /// Whether the served project has configuration on disk.
+    initialized: Arc<AtomicBool>,
+    /// Set by the first request that loads the task corpus; the oracle
+    /// reports `lastModified` only on that first read.
+    task_corpus_read: Arc<AtomicBool>,
 }
 
 impl std::fmt::Debug for LocalApiState {
@@ -183,7 +191,52 @@ impl LocalApiState {
             policy: HostPolicy::new(hostname, address),
             connections: Arc::new(AtomicUsize::new(0)),
             watcher_signal: Arc::new((Mutex::new(false), Condvar::new())),
+            initialized: Arc::new(AtomicBool::new(true)),
+            task_corpus_read: Arc::new(AtomicBool::new(false)),
         }
+    }
+
+    /// Builds the state of a project root that awaits `POST /api/init`.
+    ///
+    /// The oracle browser command refuses to start without configuration; this
+    /// constructor exists so the init handler can be exercised over HTTP on an
+    /// uninitialized root without changing that command-line contract.
+    #[must_use]
+    pub fn uninitialized(root: PathBuf, hostname: &str, address: IpAddr) -> Self {
+        let project = ProjectContext {
+            backlog_path: root.join("backlog"),
+            backlog_dir_name: "backlog".to_string(),
+            config_path: root.join("backlog").join("config.yml"),
+            config_source: ConfigLocation::Folder,
+            config: hodei_boards_backlog::config::BacklogConfig::default(),
+            config_written: false,
+            root,
+        };
+        let (events, _) = broadcast::channel(256);
+        Self {
+            project: Arc::new(RwLock::new(project)),
+            events,
+            policy: HostPolicy::new(hostname, address),
+            connections: Arc::new(AtomicUsize::new(0)),
+            watcher_signal: Arc::new((Mutex::new(false), Condvar::new())),
+            initialized: Arc::new(AtomicBool::new(false)),
+            task_corpus_read: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    /// Reports whether the project has been initialized.
+    fn is_initialized(&self) -> bool {
+        self.initialized.load(Ordering::SeqCst)
+    }
+
+    /// Returns true exactly once, on the first task-corpus read of the process.
+    fn take_first_task_read(&self) -> bool {
+        !self.task_corpus_read.swap(true, Ordering::SeqCst)
+    }
+
+    /// Marks the task corpus as loaded without returning the first-read flag.
+    fn consume_task_read(&self) {
+        self.task_corpus_read.store(true, Ordering::SeqCst);
     }
 
     /// Number of WebSocket connections currently attached.
@@ -222,6 +275,7 @@ pub fn router(state: LocalApiState) -> Router {
         .route("/api/workspace", get(get_workspace))
         .route("/api/statuses", get(get_statuses))
         .route("/api/status", get(get_status))
+        .route("/api/init", post(init_project))
         .route("/api/config", get(get_config).put(put_config))
         .route("/api/tasks", get(list_tasks).post(create_task))
         .route("/api/task/{id}", get(get_task))
@@ -309,6 +363,7 @@ pub fn router(state: LocalApiState) -> Router {
             crate::interfaces::web_assets::FAVICON_PATH,
             get(crate::interfaces::web_assets::favicon),
         )
+        .route("/assets/{*path}", get(get_asset))
         .fallback(not_found)
         .layer(middleware::from_fn_with_state(state.clone(), guard_host));
 
@@ -341,6 +396,11 @@ async fn guard_host(
 
 /// Answers an unknown route like the oracle's HTTP router.
 async fn not_found() -> Response {
+    not_found_response()
+}
+
+/// Builds the text/plain 404 answer without crossing an await point.
+fn not_found_response() -> Response {
     (
         StatusCode::NOT_FOUND,
         [
@@ -408,6 +468,19 @@ async fn get_workspace() -> Response {
 /// Reports the state of the project served by this server.
 async fn get_status(State(state): State<LocalApiState>) -> Response {
     let project = state.project.read().expect("project lock");
+    if !state.is_initialized() {
+        return json_response(
+            StatusCode::OK,
+            json!({
+                "initialized": false,
+                "projectPath": project.root.display().to_string(),
+                "backlogDirectory": null,
+                "backlogDirectorySource": null,
+                "configLocation": null,
+                "rootConfigPath": null,
+            }),
+        );
+    }
     json_response(
         StatusCode::OK,
         json!({
@@ -426,6 +499,319 @@ async fn get_status(State(state): State<LocalApiState>) -> Response {
                 .to_string(),
         }),
     )
+}
+
+/// Parses the loose boolean accepted by the init payload: booleans and the
+/// strings `"true"`/`"false"` count; anything else is absent.
+fn parse_optional_bool(value: Option<&Value>) -> Option<bool> {
+    match value? {
+        Value::Bool(flag) => Some(*flag),
+        Value::String(text) => match text.trim().to_ascii_lowercase().as_str() {
+            "true" => Some(true),
+            "false" => Some(false),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Validates the init task prefix the way the oracle accepts it verbatim.
+fn task_prefix_error(prefix: &str) -> Option<String> {
+    if prefix.is_empty() {
+        return None;
+    }
+    if !prefix.chars().all(|ch| ch.is_ascii_alphabetic()) {
+        return Some("Task prefix must contain only letters (a-z, A-Z).".to_string());
+    }
+    let lowered = prefix.trim().to_ascii_lowercase();
+    if matches!(lowered.as_str(), "draft" | "doc" | "decision") {
+        return Some(format!(
+            "Task prefix \"{prefix}\" is reserved for drafts, docs, or decisions. Choose a different prefix."
+        ));
+    }
+    None
+}
+
+/// Decodes one URL path like `decodeURIComponent`.
+fn percent_decode(input: &str) -> Result<String, ()> {
+    let bytes = input.as_bytes();
+    let mut output = Vec::with_capacity(bytes.len());
+    let mut index = 0usize;
+    while index < bytes.len() {
+        if bytes[index] == b'%' {
+            if index + 2 >= bytes.len() {
+                return Err(());
+            }
+            let hex = std::str::from_utf8(&bytes[index + 1..index + 3]).map_err(|_| ())?;
+            let value = u8::from_str_radix(hex, 16).map_err(|_| ())?;
+            output.push(value);
+            index += 3;
+        } else {
+            output.push(bytes[index]);
+            index += 1;
+        }
+    }
+    String::from_utf8(output).map_err(|_| ())
+}
+
+/// Reports the server error shape used for malformed init payloads.
+fn server_error(message: &str) -> Response {
+    json_response(StatusCode::INTERNAL_SERVER_ERROR, json!({ "error": message }))
+}
+
+/// Initializes a project, or refuses when the served project already is.
+async fn init_project(State(state): State<LocalApiState>, body: Bytes) -> Response {
+    let payload: Value = match serde_json::from_slice(&body) {
+        Ok(value) => value,
+        Err(_) => return server_error("Failed to parse JSON"),
+    };
+    let object = match &payload {
+        Value::Object(map) => Some(map),
+        Value::Null => {
+            return server_error("null is not an object (evaluating 'body.projectName')")
+        }
+        _ => None,
+    };
+    let field = |key: &str| object.and_then(|map| map.get(key));
+    let project_name = field("projectName")
+        .and_then(Value::as_str)
+        .map(|value| value.trim().to_string())
+        .unwrap_or_default();
+    let backlog_directory = field("backlogDirectory")
+        .and_then(Value::as_str)
+        .map(|value| value.trim().to_string());
+    let backlog_directory_source = match field("backlogDirectorySource").and_then(Value::as_str) {
+        Some("backlog") => Some("backlog"),
+        Some(".backlog") => Some(".backlog"),
+        Some("custom") => Some("custom"),
+        _ => None,
+    };
+    let config_location = match field("configLocation").and_then(Value::as_str) {
+        Some("folder") => Some(ConfigLocation::Folder),
+        Some("root") => Some(ConfigLocation::Root),
+        _ => None,
+    };
+    let integration_mode = field("integrationMode")
+        .and_then(Value::as_str)
+        .unwrap_or("none")
+        .to_string();
+    let mcp_clients: Vec<String> = field("mcpClients")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    let filesystem_only = parse_optional_bool(field("filesystemOnly")).unwrap_or(false);
+    let mut advanced = field("advancedConfig")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    // The browser cannot choose a command for the server to run.
+    advanced.remove("defaultEditor");
+
+    if project_name.is_empty() {
+        return error_response(StatusCode::BAD_REQUEST, "Project name is required");
+    }
+    let task_prefix = advanced
+        .get("taskPrefix")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    if let Some(message) = task_prefix_error(task_prefix) {
+        return error_response(StatusCode::BAD_REQUEST, &message);
+    }
+    if state.is_initialized() {
+        return error_response(StatusCode::BAD_REQUEST, "Project is already initialized");
+    }
+
+    let normalized_directory = backlog_directory
+        .as_deref()
+        .and_then(hodei_boards_backlog::project::normalize_project_backlog_directory);
+    let inferred_source = match normalized_directory.as_deref() {
+        Some(".backlog") => Some(".backlog"),
+        Some("backlog") => Some("backlog"),
+        Some(_) => Some("custom"),
+        None => None,
+    };
+    if let (Some(provided), Some(inferred)) = (backlog_directory_source, inferred_source) {
+        if provided != inferred {
+            return server_error("Backlog directory source and backlog directory value must agree.");
+        }
+    }
+    let effective_source = backlog_directory_source.or(inferred_source);
+    if effective_source == Some("custom") && normalized_directory.is_none() {
+        return server_error("Backlog directory must be a valid project-relative path.");
+    }
+    let effective_location = config_location.unwrap_or_else(|| {
+        if effective_source == Some("custom") {
+            ConfigLocation::Root
+        } else {
+            ConfigLocation::Folder
+        }
+    });
+    if effective_source == Some("custom") && effective_location != ConfigLocation::Root {
+        return server_error("Custom backlog directories require root config discovery.");
+    }
+    let selected_directory = match normalized_directory {
+        Some(value) => Some(value),
+        None if effective_source == Some(".backlog") => Some(".backlog".to_string()),
+        None => Some("backlog".to_string()),
+    };
+    let options = InitOptions {
+        project_name: project_name.clone(),
+        backlog_directory: selected_directory,
+        config_location: Some(effective_location),
+        task_prefix: if task_prefix.is_empty() {
+            None
+        } else {
+            Some(task_prefix.to_string())
+        },
+        no_git: filesystem_only,
+        include_remote: advanced
+            .get("remoteOperations")
+            .and_then(Value::as_bool),
+        check_branches: advanced
+            .get("checkActiveBranches")
+            .and_then(Value::as_bool),
+        branch_days: advanced
+            .get("activeBranchDays")
+            .and_then(Value::as_u64)
+            .and_then(|value| u32::try_from(value).ok()),
+        bypass_git_hooks: advanced.get("bypassGitHooks").and_then(Value::as_bool),
+        zero_padded_ids: advanced
+            .get("zeroPaddedIds")
+            .and_then(Value::as_u64)
+            .and_then(|value| u32::try_from(value).ok())
+            .filter(|value| *value > 0),
+        default_editor: None,
+        web_port: advanced
+            .get("defaultPort")
+            .and_then(Value::as_u64)
+            .and_then(|value| u16::try_from(value).ok()),
+        auto_open_browser: advanced.get("autoOpenBrowser").and_then(Value::as_bool),
+        auto_commit: advanced.get("autoCommit").and_then(Value::as_bool),
+        definition_of_done: advanced
+            .get("definitionOfDone")
+            .and_then(Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect()
+            }),
+    };
+
+    let mut project = state.project.write().expect("project lock");
+    let root = project.root.clone();
+    if let Err(error) = hodei_boards_backlog::project::initialize_project(&root, &options) {
+        return server_error(&error.to_string());
+    }
+    match ProjectContext::open(&root) {
+        Ok(opened) => {
+            *project = opened;
+            state.initialized.store(true, Ordering::SeqCst);
+        }
+        Err(error) => return server_error(&error.to_string()),
+    }
+    drop(project);
+
+    let mut mcp_results = Map::new();
+    if integration_mode == "mcp" {
+        for client in &mcp_clients {
+            if client == "guide" {
+                mcp_results.insert(
+                    "guide".to_string(),
+                    json!("Setup guide: https://github.com/MrLesk/Backlog.md#-mcp-integration-model-context-protocol"),
+                );
+            }
+        }
+    }
+    let mut response = Map::new();
+    response.insert("success".to_string(), json!(true));
+    response.insert("projectName".to_string(), json!(project_name));
+    if !mcp_results.is_empty() {
+        response.insert("mcpResults".to_string(), Value::Object(mcp_results));
+    }
+    json_response(StatusCode::OK, Value::Object(response))
+}
+
+/// Content type served for one asset path, keyed by its extension.
+fn asset_content_type(file_path: &Path) -> &'static str {
+    let text = file_path.to_string_lossy();
+    let last_slash = text.rfind('/').map_or(0, |index| index + 1);
+    let after_slash = &text[last_slash..];
+    let extension = after_slash
+        .rfind('.')
+        .filter(|dot| *dot + 1 < after_slash.len())
+        .map(|dot| after_slash[dot + 1..].to_ascii_lowercase())
+        .unwrap_or_default();
+    match extension.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "svg" => "image/svg+xml",
+        "webp" => "image/webp",
+        "avif" => "image/avif",
+        "pdf" => "application/pdf",
+        "txt" => "text/plain",
+        "css" => "text/css",
+        "js" => "application/javascript",
+        _ => "application/octet-stream",
+    }
+}
+
+/// Serves one file from the project's `assets` folder under `/assets/*`.
+async fn get_asset(State(state): State<LocalApiState>, OriginalUri(uri): OriginalUri) -> Response {
+    let decoded = match percent_decode(uri.path()) {
+        Ok(value) => value,
+        Err(()) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
+                "Internal Server Error",
+            )
+                .into_response()
+        }
+    };
+    const PREFIX: &str = "/assets/";
+    let Some(relative) = decoded.strip_prefix(PREFIX) else {
+        return not_found_response();
+    };
+    if relative.contains("..") {
+        return not_found_response();
+    }
+    let project = state.project.read().expect("project lock");
+    let assets_root = project.backlog_path.join("assets");
+    let file_path = assets_root.join(relative);
+    if !file_path.starts_with(&assets_root) {
+        return not_found_response();
+    }
+    let metadata = match std::fs::metadata(&file_path) {
+        Ok(metadata) if metadata.is_file() => metadata,
+        _ => return not_found_response(),
+    };
+    let _ = metadata;
+    let bytes = match std::fs::read(&file_path) {
+        Ok(bytes) => bytes,
+        Err(_) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
+                "Internal Server Error",
+            )
+                .into_response()
+        }
+    };
+    (
+        StatusCode::OK,
+        [(header::CONTENT_TYPE, asset_content_type(&file_path))],
+        bytes,
+    )
+        .into_response()
 }
 
 /// Reports the project configuration.
@@ -755,10 +1141,10 @@ async fn list_tasks(
             })
         })
         .collect();
-    let options = if filters.filtered {
-        TaskJsonOptions::filtered_list()
-    } else {
+    let options = if state.take_first_task_read() {
         TaskJsonOptions::list()
+    } else {
+        TaskJsonOptions::list_without_last_modified()
     };
     let body: Vec<Value> = selected
         .iter()
@@ -884,6 +1270,7 @@ async fn create_task(State(state): State<LocalApiState>, body: Bytes) -> Respons
 
 /// Reads one task or draft.
 async fn get_task(State(state): State<LocalApiState>, AxPath(id): AxPath<String>) -> Response {
+    let first_read = state.take_first_task_read();
     let project = state.project.read().expect("project lock");
     let tasks = match task::load_tasks(&project) {
         Ok(tasks) => tasks,
@@ -899,7 +1286,7 @@ async fn get_task(State(state): State<LocalApiState>, AxPath(id): AxPath<String>
     {
         return json_response(
             StatusCode::OK,
-            task_detail_json(task, &corpus, &project.config, Some("local")),
+            task_detail_json(task, &corpus, &project.config, Some("local"), first_read),
         );
     }
     if let Some(task) = archived
@@ -908,7 +1295,7 @@ async fn get_task(State(state): State<LocalApiState>, AxPath(id): AxPath<String>
     {
         return json_response(
             StatusCode::OK,
-            task_detail_json(task, &corpus, &project.config, Some("archived")),
+            task_detail_json(task, &corpus, &project.config, Some("archived"), first_read),
         );
     }
     if let Some(task) = drafts
@@ -917,7 +1304,7 @@ async fn get_task(State(state): State<LocalApiState>, AxPath(id): AxPath<String>
     {
         return json_response(
             StatusCode::OK,
-            task_detail_json(task, &corpus, &project.config, None),
+            task_detail_json(task, &corpus, &project.config, None, first_read),
         );
     }
     error_response(StatusCode::NOT_FOUND, &format!("Task {id} not found"))
@@ -983,13 +1370,35 @@ async fn put_task(
         ..EditTaskInput::default()
     };
     let project = state.project.read().expect("project lock");
+    let previous = task::load_tasks(&project).ok().and_then(|tasks| {
+        tasks
+            .into_iter()
+            .find(|task| task::task_ids_equal(&task.id, &id, "task"))
+            .map(|task| {
+                let modified = task
+                    .file_path
+                    .as_ref()
+                    .and_then(|path| file_modified_iso(path));
+                (task.raw_content, modified)
+            })
+    });
     match hodei_boards_backlog::mutate::edit_task(&project, &id, input) {
         Ok(updated) => {
             state.request_watch();
-            json_response(
-                StatusCode::OK,
-                task_json_with(&updated.task, TaskJsonOptions::updated()),
-            )
+            let mut body = task_json_with(&updated.task, TaskJsonOptions::updated());
+            if let Value::Object(map) = &mut body {
+                if let Some((raw_content, modified)) = &previous {
+                    map.insert("rawContent".to_string(), json!(raw_content));
+                    if let Some(modified) = modified {
+                        map.insert("lastModified".to_string(), json!(modified));
+                    }
+                    map.insert("source".to_string(), json!("local"));
+                }
+            }
+            json_response(StatusCode::OK, body)
+        }
+        Err(MutationError::NotFound { .. }) | Err(MutationError::InvalidId { .. }) => {
+            error_response(StatusCode::BAD_REQUEST, &format!("Task not found: {id}"))
         }
         Err(error) => mutation_response(&error),
     }
@@ -999,14 +1408,30 @@ async fn put_task(
 async fn archive_task(State(state): State<LocalApiState>, AxPath(id): AxPath<String>) -> Response {
     let project = state.project.read().expect("project lock");
     match lifecycle::archive_task(&project, &id) {
-        Ok(task) => {
+        Ok(_) => {
             state.request_watch();
-            json_response(
-                StatusCode::OK,
-                json!({ "success": true, "task": task_json(&task) }),
-            )
+            json_response(StatusCode::OK, json!({ "success": true }))
         }
-        Err(error) => error.http_response(),
+        Err(LifecycleError::TaskNotFound { .. }) => {
+            error_response(StatusCode::NOT_FOUND, &format!("Task {id} not found."))
+        }
+        Err(error @ (LifecycleError::Lock(_) | LifecycleError::AmbiguousDraft { .. })) => {
+            error_response(StatusCode::CONFLICT, &error.to_string())
+        }
+        Err(
+            error @ LifecycleError::Mutation(MutationError::Lock(_) | MutationError::Ambiguous { .. }),
+        ) => error_response(StatusCode::CONFLICT, &error.to_string()),
+        Err(error @ (LifecycleError::ArchivedReadOnly { .. }
+        | LifecycleError::NotArchived { .. }
+        | LifecycleError::HasSubtasks { .. }
+        | LifecycleError::FileExists { .. }
+        | LifecycleError::Validation(_)
+        | LifecycleError::DraftUnreadable { .. }
+        | LifecycleError::DraftIdentity { .. }
+        | LifecycleError::Mutation(_))) => {
+            error_response(StatusCode::BAD_REQUEST, &format_error_for_web(&error.to_string()))
+        }
+        Err(error) => error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
     }
 }
 
@@ -1020,12 +1445,17 @@ async fn demote_task(State(state): State<LocalApiState>, AxPath(id): AxPath<Stri
                 StatusCode::OK,
                 json!({
                     "success": true,
-                    "taskId": outcome.task_id,
                     "cleanedTaskIds": outcome.cleaned_task_ids,
                 }),
             )
         }
-        Err(error) => error.http_response(),
+        Err(LifecycleError::TaskNotFound { .. }) => {
+            error_response(StatusCode::NOT_FOUND, &format!("Task {id} not found."))
+        }
+        Err(error @ (LifecycleError::Lock(_) | LifecycleError::AmbiguousDraft { .. })) => {
+            error_response(StatusCode::CONFLICT, &error.to_string())
+        }
+        Err(error) => error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
     }
 }
 
@@ -1045,19 +1475,26 @@ async fn list_drafts(State(state): State<LocalApiState>) -> Response {
 async fn promote_draft(State(state): State<LocalApiState>, AxPath(id): AxPath<String>) -> Response {
     let project = state.project.read().expect("project lock");
     match lifecycle::promote_draft(&project, &id) {
-        Ok(task) => {
+        Ok(_) => {
             state.request_watch();
-            json_response(
-                StatusCode::OK,
-                json!({ "success": true, "task": task_json(&task) }),
-            )
+            json_response(StatusCode::OK, json!({ "success": true }))
         }
-        Err(error) => error.http_response(),
+        Err(LifecycleError::DraftNotFound { .. }) => {
+            error_response(StatusCode::NOT_FOUND, "Draft not found")
+        }
+        Err(error @ (LifecycleError::Lock(_) | LifecycleError::AmbiguousDraft { .. })) => {
+            error_response(StatusCode::CONFLICT, &error.to_string())
+        }
+        Err(
+            error @ LifecycleError::Mutation(MutationError::Lock(_) | MutationError::Ambiguous { .. }),
+        ) => error_response(StatusCode::CONFLICT, &error.to_string()),
+        Err(_) => error_response(StatusCode::INTERNAL_SERVER_ERROR, "Failed to promote draft"),
     }
 }
 
 /// Reports the corpus statistics of the project.
 async fn get_statistics(State(state): State<LocalApiState>) -> Response {
+    let first_read = state.take_first_task_read();
     let project = state.project.read().expect("project lock");
     let mut tasks = task::load_tasks(&project).unwrap_or_default();
     tasks.extend(load_archived_tasks(&project).unwrap_or_default());
@@ -1176,6 +1613,10 @@ async fn get_statistics(State(state): State<LocalApiState>) -> Response {
     } else {
         ((completed as f64 / total as f64) * 100.0).round() as i64
     };
+    let health_options = TaskJsonOptions {
+        last_modified: first_read,
+        source: Some("local"),
+    };
     json_response(
         StatusCode::OK,
         json!({
@@ -1203,12 +1644,12 @@ async fn get_statistics(State(state): State<LocalApiState>) -> Response {
                 "staleTasks": stale
                     .iter()
                     .take(5)
-                    .map(|task| task_json_with(task, TaskJsonOptions::updated()))
+                    .map(|task| task_json_with(task, health_options))
                     .collect::<Vec<_>>(),
                 "blockedTasks": blocked
                     .iter()
                     .take(5)
-                    .map(|task| task_json_with(task, TaskJsonOptions::updated()))
+                    .map(|task| task_json_with(task, health_options))
                     .collect::<Vec<_>>(),
             },
         }),
@@ -1220,6 +1661,7 @@ async fn search(
     State(state): State<LocalApiState>,
     Query(query): Query<std::collections::HashMap<String, String>>,
 ) -> Response {
+    state.consume_task_read();
     let project = state.project.read().expect("project lock");
     let mut tasks = task::load_tasks(&project).unwrap_or_default();
     tasks.sort_by(|left, right| task::compare_task_ids(&left.id, &right.id));
@@ -1444,39 +1886,44 @@ async fn read_project_file(
     }
 }
 
-/// Opens one file of the project in the configured editor.
-async fn open_project_file_in_editor(State(state): State<LocalApiState>, body: Bytes) -> Response {
-    let payload = match parse_body(&body) {
-        Ok(value) => value,
-        Err(response) => return response,
-    };
-    let path = payload
-        .get("path")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_string();
-    let project = state.project.read().expect("project lock");
-    match read_project_text(&project, &path) {
-        Ok(_) => json_response(
-            StatusCode::OK,
-            json!({
-                "success": true,
-                "path": path,
-                "editor": project.config.default_editor,
-                "opened": false,
-                "message": "No editor command is configured for this project.",
-            }),
+/// Answers a successful open-in-editor request.
+fn editor_started_response() -> Response {
+    json_response(StatusCode::OK, json!({ "success": true }))
+}
+
+/// Opens `file_path` with the resolved editor and reports unsupported
+/// editors with the oracle's status and project-relative path.
+fn open_in_editor_response(
+    project: &ProjectContext,
+    file_path: &Path,
+    project_path: &str,
+) -> Response {
+    match editor::start_editor_without_terminal(file_path, &project.config, &project.root) {
+        Ok(()) => editor_started_response(),
+        Err(reason) => json_response(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            json!({ "error": reason, "path": project_path }),
         ),
-        Err(error) => error_response(error.status, &error.message),
     }
 }
 
-/// Reads a project-relative file confined to the canonical project root.
+/// Reports a project-file resolution failure with the requested path.
+fn project_file_error_with_path(error: &ProjectFileError, path: &str) -> Response {
+    json_response(
+        error.status,
+        json!({ "error": error.message, "path": path }),
+    )
+}
+
+/// Resolves a project-relative file confined to the canonical project root.
 ///
 /// The resolution mirrors the oracle: the candidate path is canonicalized
 /// (which follows symbolic links and normalizes ".."), the canonical project
-/// root must contain it, and the file must be a small text file.
-fn read_project_text(project: &ProjectContext, path: &str) -> Result<String, ProjectFileError> {
+/// root must contain it, and the target must be a regular file.
+fn resolve_project_file_path(
+    project: &ProjectContext,
+    path: &str,
+) -> Result<(PathBuf, std::fs::Metadata), ProjectFileError> {
     if path.is_empty() || path.contains('\0') {
         return Err(ProjectFileError {
             status: StatusCode::BAD_REQUEST,
@@ -1548,6 +1995,34 @@ fn read_project_text(project: &ProjectContext, path: &str) -> Result<String, Pro
             message: format!("{path} is not a regular file."),
         });
     }
+    Ok((resolved, metadata))
+}
+
+/// Opens one file of the project in the configured editor.
+async fn open_project_file_in_editor(State(state): State<LocalApiState>, body: Bytes) -> Response {
+    let payload: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    let path = match &payload {
+        Value::Object(map) => map
+            .get("path")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string(),
+        _ => String::new(),
+    };
+    let project = state.project.read().expect("project lock");
+    match resolve_project_file_path(&project, &path) {
+        Ok((resolved, _)) => open_in_editor_response(&project, &resolved, &path),
+        Err(error) => project_file_error_with_path(&error, &path),
+    }
+}
+
+/// Reads a project-relative file confined to the canonical project root.
+///
+/// The resolution mirrors the oracle: the candidate path is canonicalized
+/// (which follows symbolic links and normalizes ".."), the canonical project
+/// root must contain it, and the file must be a small text file.
+fn read_project_text(project: &ProjectContext, path: &str) -> Result<String, ProjectFileError> {
+    let (resolved, metadata) = resolve_project_file_path(project, path)?;
     const LIMIT: u64 = 1024 * 1024;
     if metadata.len() > LIMIT {
         return Err(ProjectFileError {
@@ -1708,15 +2183,139 @@ async fn create_milestone(State(state): State<LocalApiState>, body: Bytes) -> Re
     }
 }
 
+/// Maps a milestone failure onto the oracle's status, message and code.
+fn milestone_error_response(error: &MilestoneError) -> Response {
+    let (status, code) = match error {
+        MilestoneError::NotFound(_) => (StatusCode::NOT_FOUND, "NOT_FOUND"),
+        MilestoneError::Validation(_) => (StatusCode::BAD_REQUEST, "VALIDATION_ERROR"),
+        MilestoneError::Io { .. } => (StatusCode::INTERNAL_SERVER_ERROR, "INTERNAL_ERROR"),
+    };
+    json_response(
+        status,
+        json!({ "error": error.to_string(), "code": code }),
+    )
+}
+
+/// Reads the optional JSON object body of a milestone mutation.
+///
+/// An empty body is an empty object; malformed JSON and non-object values are
+/// rejected with the oracle's validation code.
+fn read_optional_json_object(body: &Bytes) -> Result<Map<String, Value>, Response> {
+    let text = match std::str::from_utf8(body) {
+        Ok(text) => text,
+        Err(_) => {
+            return Err(json_response(
+                StatusCode::BAD_REQUEST,
+                json!({ "error": "Request body must be valid JSON.", "code": "VALIDATION_ERROR" }),
+            ))
+        }
+    };
+    if text.trim().is_empty() {
+        return Ok(Map::new());
+    }
+    let value: Value = match serde_json::from_str(text) {
+        Ok(value) => value,
+        Err(_) => {
+            return Err(json_response(
+                StatusCode::BAD_REQUEST,
+                json!({ "error": "Request body must be valid JSON.", "code": "VALIDATION_ERROR" }),
+            ))
+        }
+    };
+    match value {
+        Value::Object(map) => Ok(map),
+        _ => Err(json_response(
+            StatusCode::BAD_REQUEST,
+            json!({ "error": "Request body must be a JSON object.", "code": "VALIDATION_ERROR" }),
+        )),
+    }
+}
+
+/// Formats the rename result text the same way the milestone handlers do.
+fn rename_milestone_message(outcome: &milestones::RenameOutcome) -> String {
+    if let Some(message) = &outcome.unchanged_message {
+        return message.clone();
+    }
+    let mut lines: Vec<String> = Vec::new();
+    if outcome.title_changed {
+        lines.push(format!(
+            "Renamed milestone \"{}\" ({}) → \"{}\" ({}).",
+            outcome.previous_title, outcome.id, outcome.title, outcome.id
+        ));
+    }
+    if outcome.due_date_changed {
+        match &outcome.due_date {
+            Some(due) => lines.push(format!("Due: {due}")),
+            None => lines.push("Cleared milestone due date.".to_string()),
+        }
+    }
+    if outcome.updated_tasks {
+        let count = outcome.updated_task_ids.len();
+        let plural = if count == 1 { "" } else { "s" };
+        lines.push(format!(
+            "Updated {count} local task{plural}: {}",
+            milestones::format_task_id_summary(&outcome.updated_task_ids)
+        ));
+    } else if outcome.title_changed {
+        lines.push("Skipped updating tasks (updateTasks=false).".to_string());
+    }
+    if outcome.source_path != outcome.target_path {
+        lines.push(format!(
+            "Renamed milestone file: {} -> {}",
+            outcome.source_path.display(),
+            outcome.target_path.display()
+        ));
+    }
+    lines.join("\n")
+}
+
+/// Formats the remove result text the same way the milestone handlers do.
+fn remove_milestone_message(outcome: &milestones::RemoveOutcome) -> String {
+    let mut lines = vec![format!(
+        "Removed milestone \"{}\" ({}).",
+        outcome.title, outcome.id
+    )];
+    let count = outcome.updated_task_ids.len();
+    let plural = if count == 1 { "" } else { "s" };
+    match outcome.handling {
+        TaskHandling::Keep => {
+            lines.push("Kept task milestone values unchanged (taskHandling=keep).".to_string());
+        }
+        TaskHandling::Reassign => {
+            lines.push(format!(
+                "Reassigned {count} local task{plural} to \"{}\" ({}): {}",
+                outcome.reassign_title.clone().unwrap_or_default(),
+                outcome.reassign_id.clone().unwrap_or_default(),
+                milestones::format_task_id_summary(&outcome.updated_task_ids)
+            ));
+        }
+        TaskHandling::Clear => {
+            lines.push(format!(
+                "Cleared milestone for {count} local task{plural}: {}",
+                milestones::format_task_id_summary(&outcome.updated_task_ids)
+            ));
+        }
+    }
+    lines.join("\n")
+}
+
 /// Renames one milestone.
 async fn put_milestone(
     State(state): State<LocalApiState>,
     AxPath(id): AxPath<String>,
     body: Bytes,
 ) -> Response {
-    let payload = match parse_body(&body) {
-        Ok(value) => value,
+    let payload = match read_optional_json_object(&body) {
+        Ok(map) => map,
         Err(response) => return response,
+    };
+    let due_date = match payload.get("dueDate") {
+        Some(Value::String(value)) => DueDateChange::Set(value.clone()),
+        Some(Value::Null) => DueDateChange::Clear,
+        Some(_) => {
+            return error_response(StatusCode::BAD_REQUEST, "Due date must be a string or null.")
+        }
+        None => DueDateChange::Keep,
     };
     let title = payload
         .get("title")
@@ -1731,11 +2330,6 @@ async fn put_milestone(
         .get("updateTasks")
         .and_then(Value::as_bool)
         .unwrap_or(true);
-    let due_date = match payload.get("dueDate") {
-        Some(Value::String(value)) => DueDateChange::Set(value.clone()),
-        Some(Value::Null) => DueDateChange::Clear,
-        _ => DueDateChange::Keep,
-    };
     let options = RenameMilestoneOptions {
         update_tasks,
         due_date,
@@ -1744,19 +2338,22 @@ async fn put_milestone(
     match milestones::rename_milestone(&project, &id, &title, &options) {
         Ok(outcome) => {
             state.request_watch();
+            let milestone = milestones::list_active_milestones(&project)
+                .into_iter()
+                .find(|milestone| milestone.id == outcome.id)
+                .map(|milestone| milestone_json(&milestone))
+                .unwrap_or(Value::Null);
+            let message = rename_milestone_message(&outcome);
             json_response(
                 StatusCode::OK,
                 json!({
                     "success": true,
-                    "milestone": {
-                        "id": outcome.id,
-                        "title": outcome.title,
-                        "dueDate": outcome.due_date,
-                    },
+                    "milestone": milestone,
+                    "message": message,
                 }),
             )
         }
-        Err(error) => error.http_response(),
+        Err(error) => milestone_error_response(&error),
     }
 }
 
@@ -1766,13 +2363,16 @@ async fn delete_milestone(
     AxPath(id): AxPath<String>,
     body: Bytes,
 ) -> Response {
-    let payload = parse_body(&body).unwrap_or(Value::Null);
-    let raw = payload.get("taskHandling").and_then(Value::as_str);
-    let handling = match raw {
-        Some("clear") => TaskHandling::Clear,
-        Some("keep") => TaskHandling::Keep,
-        Some("reassign") => TaskHandling::Reassign,
-        _ => {
+    let payload = match read_optional_json_object(&body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let handling = match payload.get("taskHandling") {
+        None => TaskHandling::Clear,
+        Some(Value::String(value)) if value == "clear" => TaskHandling::Clear,
+        Some(Value::String(value)) if value == "keep" => TaskHandling::Keep,
+        Some(Value::String(value)) if value == "reassign" => TaskHandling::Reassign,
+        Some(_) => {
             return error_response(
                 StatusCode::BAD_REQUEST,
                 "taskHandling must be clear, keep, or reassign",
@@ -1785,11 +2385,17 @@ async fn delete_milestone(
         .map(str::to_string);
     let project = state.project.read().expect("project lock");
     match milestones::remove_milestone(&project, &id, handling, reassign_to.as_deref()) {
-        Ok(_) => {
+        Ok(outcome) => {
             state.request_watch();
-            json_response(StatusCode::OK, json!({ "success": true }))
+            json_response(
+                StatusCode::OK,
+                json!({
+                    "success": true,
+                    "message": remove_milestone_message(&outcome),
+                }),
+            )
         }
-        Err(error) => error.http_response(),
+        Err(error) => milestone_error_response(&error),
     }
 }
 
@@ -1990,34 +2596,38 @@ async fn archive_document(
     let project = state.project.read().expect("project lock");
     let store = DocumentStore::from_project(&project);
     match store.archive_document(&id) {
-        Ok(Some(change)) => {
+        Ok(Some(_)) => {
             state.request_watch();
-            json_response(StatusCode::OK, json!({ "success": true, "id": change.id }))
+            json_response(StatusCode::OK, json!({ "success": true }))
         }
-        Ok(None) => error_response(StatusCode::NOT_FOUND, "Document not found"),
+        Ok(None) => error_response(
+            StatusCode::NOT_FOUND,
+            &format!("Document not found: {id}"),
+        ),
         Err(error) => error.http_response(),
     }
 }
 
-/// Opens one document in the configured editor.
+/// Opens one managed document in the configured editor.
 async fn open_document_in_editor(
     State(state): State<LocalApiState>,
     AxPath(id): AxPath<String>,
 ) -> Response {
     let project = state.project.read().expect("project lock");
     let store = DocumentStore::from_project(&project);
-    match store.get_document(&id, None) {
-        Ok(Some(document)) => json_response(
-            StatusCode::OK,
-            json!({
-                "success": true,
-                "path": document.path,
-                "editor": project.config.default_editor,
-                "opened": false,
-                "message": "No editor command is configured for this project.",
-            }),
+    match store.get_document(
+        &id,
+        Some(hodei_boards_backlog::documents::DocumentSelectorKind::Managed),
+    ) {
+        Ok(Some(document)) => {
+            let file_path = store.file_path(&document);
+            let project_path = store.content_record_project_path(&document);
+            open_in_editor_response(&project, &file_path, &project_path)
+        }
+        Ok(None) => error_response(
+            StatusCode::NOT_FOUND,
+            &format!("Document not found: {id}"),
         ),
-        Ok(None) => error_response(StatusCode::NOT_FOUND, &format!("Document {id} not found")),
         Err(error) => error.http_response(),
     }
 }
@@ -2079,18 +2689,35 @@ async fn put_document_files(
     }
 }
 
-/// Opens the ordinary Markdown files of the project in the editor.
-async fn open_document_files_in_editor(State(state): State<LocalApiState>) -> Response {
+/// Opens the ordinary Markdown file named by `path` in the editor.
+async fn open_document_files_in_editor(
+    State(state): State<LocalApiState>,
+    Query(query): Query<std::collections::HashMap<String, String>>,
+) -> Response {
+    let path = query.get("path").cloned().unwrap_or_default();
+    if !is_document_file_selector(&path) {
+        return error_response(
+            StatusCode::BAD_REQUEST,
+            "Provide an exact Markdown path relative to the Docs folder.",
+        );
+    }
     let project = state.project.read().expect("project lock");
-    json_response(
-        StatusCode::OK,
-        json!({
-            "success": true,
-            "editor": project.config.default_editor,
-            "opened": false,
-            "message": "No editor command is configured for this project.",
-        }),
-    )
+    let store = DocumentStore::from_project(&project);
+    match store.get_document(
+        &path,
+        Some(hodei_boards_backlog::documents::DocumentSelectorKind::File),
+    ) {
+        Ok(Some(document)) => {
+            let file_path = store.file_path(&document);
+            let project_path = store.content_record_project_path(&document);
+            open_in_editor_response(&project, &file_path, &project_path)
+        }
+        Ok(None) => error_response(
+            StatusCode::NOT_FOUND,
+            &format!("Document not found: {path}"),
+        ),
+        Err(error) => error.http_response(),
+    }
 }
 
 /// Lists the decisions of the project.
@@ -2117,52 +2744,92 @@ async fn get_decision(State(state): State<LocalApiState>, AxPath(id): AxPath<Str
     }
 }
 
+const DECISION_CREATE_FIELDS: &str = "title, status, context, decision, consequences, alternatives";
+const DECISION_UPDATE_FIELDS: &str =
+    "title, status, context, decision, consequences, alternatives, supersededBy";
+
+/// Validates the decision payload keys and value types like the core does.
+fn validate_decision_payload(
+    payload: &Value,
+    operation: &str,
+    allowed: &[&str],
+    expected: &str,
+) -> Result<Map<String, Value>, Response> {
+    let Value::Object(map) = payload else {
+        return Err(error_response(
+            StatusCode::BAD_REQUEST,
+            &format!("Decision {operation} must be a JSON object."),
+        ));
+    };
+    for (key, value) in map {
+        if !allowed.contains(&key.as_str()) || !value.is_string() {
+            return Err(error_response(
+                StatusCode::BAD_REQUEST,
+                &format!("Invalid decision field: {key}. Expected text for {expected}."),
+            ));
+        }
+    }
+    Ok(map.clone())
+}
+
+fn decision_text(map: &Map<String, Value>, key: &str) -> Option<String> {
+    map.get(key)
+        .and_then(Value::as_str)
+        .map(str::to_string)
+}
+
 /// Creates one decision.
 async fn create_decision(State(state): State<LocalApiState>, body: Bytes) -> Response {
-    let payload = match parse_body(&body) {
+    let payload: Value = match serde_json::from_slice(&body) {
         Ok(value) => value,
+        Err(_) => {
+            return error_response(StatusCode::BAD_REQUEST, "Invalid JSON decision create")
+        }
+    };
+    let fields = match validate_decision_payload(
+        &payload,
+        "create",
+        &[
+            "title",
+            "status",
+            "context",
+            "decision",
+            "consequences",
+            "alternatives",
+        ],
+        DECISION_CREATE_FIELDS,
+    ) {
+        Ok(map) => map,
         Err(response) => return response,
     };
-    let title = payload
+    let title = fields
         .get("title")
         .and_then(Value::as_str)
         .unwrap_or_default()
         .trim()
         .to_string();
     if title.is_empty() {
-        return error_response(StatusCode::BAD_REQUEST, "Decision title is required");
+        return error_response(StatusCode::BAD_REQUEST, "Decision title cannot be empty.");
     }
     let input = DecisionCreateInput {
         title,
-        status: payload
-            .get("status")
-            .and_then(Value::as_str)
-            .map(str::to_string),
-        context: payload
-            .get("context")
-            .and_then(Value::as_str)
-            .map(str::to_string),
-        decision: payload
-            .get("decision")
-            .and_then(Value::as_str)
-            .map(str::to_string),
-        consequences: payload
-            .get("consequences")
-            .and_then(Value::as_str)
-            .map(str::to_string),
-        alternatives: payload
-            .get("alternatives")
-            .and_then(Value::as_str)
-            .map(str::to_string),
+        status: decision_text(&fields, "status"),
+        context: decision_text(&fields, "context"),
+        decision: decision_text(&fields, "decision"),
+        consequences: decision_text(&fields, "consequences"),
+        alternatives: decision_text(&fields, "alternatives"),
     };
     let project = state.project.read().expect("project lock");
     let store = DecisionStore::from_project(&project);
     match store.create_decision(input) {
         Ok(decision) => {
             state.request_watch();
-            json_response(StatusCode::CREATED, decision_json(&decision))
+            json_response(StatusCode::CREATED, decision_create_json(&decision))
         }
-        Err(error) => error.http_response(),
+        Err(DecisionError::Validation(message)) => {
+            error_response(StatusCode::BAD_REQUEST, &message)
+        }
+        Err(_) => error_response(StatusCode::INTERNAL_SERVER_ERROR, "Failed to create decision"),
     }
 }
 
@@ -2172,40 +2839,38 @@ async fn put_decision(
     AxPath(id): AxPath<String>,
     body: Bytes,
 ) -> Response {
-    let payload = match parse_body(&body) {
+    let payload: Value = match serde_json::from_slice(&body) {
         Ok(value) => value,
+        Err(_) => {
+            return error_response(StatusCode::BAD_REQUEST, "Invalid JSON decision update")
+        }
+    };
+    let fields = match validate_decision_payload(
+        &payload,
+        "update",
+        &[
+            "title",
+            "status",
+            "context",
+            "decision",
+            "consequences",
+            "alternatives",
+            "supersededBy",
+        ],
+        DECISION_UPDATE_FIELDS,
+    ) {
+        Ok(map) => map,
         Err(response) => return response,
     };
     let input = DecisionUpdateInput {
         id: id.clone(),
-        title: payload
-            .get("title")
-            .and_then(Value::as_str)
-            .map(str::to_string),
-        status: payload
-            .get("status")
-            .and_then(Value::as_str)
-            .map(str::to_string),
-        superseded_by: payload
-            .get("supersededBy")
-            .and_then(Value::as_str)
-            .map(str::to_string),
-        context: payload
-            .get("context")
-            .and_then(Value::as_str)
-            .map(str::to_string),
-        decision: payload
-            .get("decision")
-            .and_then(Value::as_str)
-            .map(str::to_string),
-        consequences: payload
-            .get("consequences")
-            .and_then(Value::as_str)
-            .map(str::to_string),
-        alternatives: payload
-            .get("alternatives")
-            .and_then(Value::as_str)
-            .map(str::to_string),
+        title: decision_text(&fields, "title"),
+        status: decision_text(&fields, "status"),
+        superseded_by: decision_text(&fields, "supersededBy"),
+        context: decision_text(&fields, "context"),
+        decision: decision_text(&fields, "decision"),
+        consequences: decision_text(&fields, "consequences"),
+        alternatives: decision_text(&fields, "alternatives"),
     };
     let project = state.project.read().expect("project lock");
     let store = DecisionStore::from_project(&project);
@@ -2214,7 +2879,19 @@ async fn put_decision(
             state.request_watch();
             json_response(StatusCode::OK, json!({ "success": true }))
         }
-        Err(error) => error.http_response(),
+        Err(DecisionError::NotFound { .. }) => {
+            error_response(StatusCode::NOT_FOUND, "Decision not found")
+        }
+        Err(error @ (DecisionError::Ambiguous { .. } | DecisionError::Lock(_))) => {
+            error_response(StatusCode::CONFLICT, &error.to_string())
+        }
+        Err(error @ (DecisionError::Validation(_)
+        | DecisionError::Archived { .. }
+        | DecisionError::NotArchived { .. }
+        | DecisionError::FileExists { .. })) => {
+            error_response(StatusCode::BAD_REQUEST, &error.to_string())
+        }
+        Err(_) => error_response(StatusCode::INTERNAL_SERVER_ERROR, "Failed to update decision"),
     }
 }
 
@@ -2226,11 +2903,14 @@ async fn archive_decision(
     let project = state.project.read().expect("project lock");
     let store = DecisionStore::from_project(&project);
     match store.archive_decision(&id) {
-        Ok(Some(change)) => {
+        Ok(Some(_)) => {
             state.request_watch();
-            json_response(StatusCode::OK, json!({ "success": true, "id": change.id }))
+            json_response(StatusCode::OK, json!({ "success": true }))
         }
-        Ok(None) => error_response(StatusCode::NOT_FOUND, "Decision not found"),
+        Ok(None) => error_response(
+            StatusCode::NOT_FOUND,
+            &format!("Decision not found: {id}"),
+        ),
         Err(error) => error.http_response(),
     }
 }
@@ -2243,18 +2923,75 @@ async fn open_decision_in_editor(
     let project = state.project.read().expect("project lock");
     let store = DecisionStore::from_project(&project);
     match store.get_decision(&id) {
-        Ok(Some(decision)) => json_response(
-            StatusCode::OK,
-            json!({
-                "success": true,
-                "path": decision.path,
-                "editor": project.config.default_editor,
-                "opened": false,
-                "message": "No editor command is configured for this project.",
-            }),
+        Ok(Some(decision)) => {
+            let file_path = store.file_path(&decision);
+            let project_path = store.content_record_project_path(&decision);
+            open_in_editor_response(&project, &file_path, &project_path)
+        }
+        Ok(None) => error_response(
+            StatusCode::NOT_FOUND,
+            &format!("Decision not found: {id}"),
         ),
-        Ok(None) => error_response(StatusCode::NOT_FOUND, &format!("Decision {id} not found")),
         Err(error) => error.http_response(),
+    }
+}
+
+/// Captures the last-modified instant of every task file before a mutation.
+fn capture_task_mtimes(project: &hodei_boards_backlog::ProjectContext) -> HashMap<String, String> {
+    let mut mtimes = HashMap::new();
+    if let Ok(tasks) = task::load_tasks(project) {
+        for task in tasks {
+            if let Some(path) = &task.file_path {
+                if let Some(modified) = file_modified_iso(path) {
+                    mtimes.insert(path.display().to_string(), modified);
+                }
+            }
+        }
+    }
+    mtimes
+}
+
+/// Renders one task returned by a board mutation with its previous instant.
+fn mutation_task_json(task: &Task, mtimes: &HashMap<String, String>) -> Value {
+    let mut body = task_json_with(task, TaskJsonOptions::updated());
+    if let Some(path) = &task.file_path {
+        if let Some(modified) = mtimes.get(&path.display().to_string()) {
+            if let Value::Object(map) = &mut body {
+                map.insert("lastModified".to_string(), json!(modified));
+            }
+        }
+    }
+    body
+}
+
+/// Reads an optional milestone lane from a board mutation payload.
+fn target_milestone_field(payload: &Value) -> Option<Option<String>> {
+    match payload.get("targetMilestone") {
+        Some(Value::String(value)) => Some(Some(value.clone())),
+        Some(Value::Null) => Some(None),
+        _ => None,
+    }
+}
+
+/// Maps one board ordering failure to the oracle response.
+fn board_order_error_response(error: hodei_boards_backlog::board_order::BoardOrderError, anything_not_found: bool) -> Response {
+    use hodei_boards_backlog::board_order::BoardOrderError;
+    match error {
+        BoardOrderError::Ambiguous { id, candidates } => error_response(
+            StatusCode::CONFLICT,
+            &MutationError::Ambiguous { id, candidates }.to_string(),
+        ),
+        BoardOrderError::Mutation(error) => mutation_response(&error),
+        BoardOrderError::Validation(message) => {
+            let client_error = message.contains("not found") || message.contains("Missing required");
+            if client_error {
+                error_response(StatusCode::BAD_REQUEST, &message)
+            } else if anything_not_found {
+                error_response(StatusCode::BAD_REQUEST, &message)
+            } else {
+                error_response(StatusCode::INTERNAL_SERVER_ERROR, &message)
+            }
+        }
     }
 }
 
@@ -2284,24 +3021,43 @@ async fn reorder_tasks(State(state): State<LocalApiState>, body: Bytes) -> Respo
             "Missing required fields: taskId, targetStatus, and orderedTaskIds",
         );
     }
+    let target_milestone = target_milestone_field(&payload);
     let project = state.project.read().expect("project lock");
-    let mut updated = Vec::new();
-    for (index, id) in ordered.iter().enumerate() {
-        let input = EditTaskInput {
-            status: Some(target_status.clone()),
-            ordinal: Some(index as i64),
-            ..EditTaskInput::default()
-        };
-        match hodei_boards_backlog::mutate::edit_task(&project, id, input) {
-            Ok(mutated) => updated.push(task_json(&mutated.task)),
-            Err(error) => return mutation_response(&error),
+    let mtimes = capture_task_mtimes(&project);
+    match hodei_boards_backlog::board_order::reorder_task(
+        &project,
+        &task_id,
+        &target_status,
+        &ordered,
+        target_milestone,
+    ) {
+        Ok(outcome) => {
+            state.request_watch();
+            json_response(
+                StatusCode::OK,
+                json!({
+                    "success": true,
+                    "task": mutation_task_json(&outcome.updated_task, &mtimes),
+                    "changedTasks": outcome
+                        .changed_tasks
+                        .iter()
+                        .map(|task| mutation_task_json(task, &mtimes))
+                        .collect::<Vec<_>>(),
+                }),
+            )
+        }
+        Err(error) => {
+            use hodei_boards_backlog::board_order::BoardOrderError;
+            match error {
+                BoardOrderError::Validation(message)
+                    if !(message.contains("not found") || message.contains("Missing required")) =>
+                {
+                    error_response(StatusCode::INTERNAL_SERVER_ERROR, &message)
+                }
+                other => board_order_error_response(other, false),
+            }
         }
     }
-    state.request_watch();
-    json_response(
-        StatusCode::OK,
-        json!({ "success": true, "task": updated.first(), "changedTasks": updated }),
-    )
 }
 
 /// Moves tasks to one board lane.
@@ -2325,23 +3081,52 @@ async fn move_tasks(State(state): State<LocalApiState>, body: Bytes) -> Response
             "Missing required fields: taskIds and targetStatus",
         );
     }
+    let target_milestone = target_milestone_field(&payload);
     let project = state.project.read().expect("project lock");
-    let mut moved = Vec::new();
-    for id in &ids {
-        let input = EditTaskInput {
-            status: Some(target_status.clone()),
-            ..EditTaskInput::default()
-        };
-        match hodei_boards_backlog::mutate::edit_task(&project, id, input) {
-            Ok(mutated) => moved.push(task_json(&mutated.task)),
-            Err(error) => return mutation_response(&error),
+    let mtimes = capture_task_mtimes(&project);
+    match hodei_boards_backlog::board_order::move_tasks_to_status(
+        &project,
+        &ids,
+        &target_status,
+        target_milestone,
+    ) {
+        Ok(outcome) => {
+            state.request_watch();
+            json_response(
+                StatusCode::OK,
+                json!({
+                    "success": outcome.failures.is_empty(),
+                    "tasks": outcome
+                        .moved_tasks
+                        .iter()
+                        .map(|task| mutation_task_json(task, &mtimes))
+                        .collect::<Vec<_>>(),
+                    "changedTasks": outcome
+                        .changed_tasks
+                        .iter()
+                        .map(|task| mutation_task_json(task, &mtimes))
+                        .collect::<Vec<_>>(),
+                    "failures": outcome
+                        .failures
+                        .iter()
+                        .map(|failure| json!({ "taskId": failure.task_id, "reason": failure.reason }))
+                        .collect::<Vec<_>>(),
+                }),
+            )
+        }
+        Err(error) => {
+            use hodei_boards_backlog::board_order::BoardOrderError;
+            match error {
+                BoardOrderError::Validation(message) if message.contains("required") => {
+                    error_response(StatusCode::BAD_REQUEST, &message)
+                }
+                BoardOrderError::Validation(message) => {
+                    error_response(StatusCode::INTERNAL_SERVER_ERROR, &message)
+                }
+                other => board_order_error_response(other, false),
+            }
         }
     }
-    state.request_watch();
-    json_response(
-        StatusCode::OK,
-        json!({ "success": true, "tasks": moved, "changedTasks": moved, "failures": [] }),
-    )
 }
 
 /// Promotes one answered question to a project decision.
@@ -2386,7 +3171,7 @@ async fn promote_answer(
     match hodei_boards_backlog::promotion::promote_answer(&project, &id, index, edits) {
         Ok(decision) => {
             state.request_watch();
-            json_response(StatusCode::OK, decision_json(&decision))
+            json_response(StatusCode::OK, decision_create_json(&decision))
         }
         Err(error) => error.http_response(),
     }
@@ -2613,20 +3398,31 @@ fn error_response(status: StatusCode, message: &str) -> Response {
     json_response(status, json!({ "error": message }))
 }
 
+/// Rewrites the CLI lookup hint into the browser wording the oracle uses.
+fn format_error_for_web(message: &str) -> String {
+    const WEB_TASK_LOOKUP_HINT: &str =
+        "Task lookups read only the local working copy; a task that exists only on another branch cannot be referenced yet.";
+    message.replace(LOCAL_TASK_LOOKUP_HINT, WEB_TASK_LOOKUP_HINT)
+}
+
 /// Maps a core mutation failure onto the status of the oracle.
 fn mutation_response(error: &MutationError) -> Response {
+    let message = format_error_for_web(&error.to_string());
     match error {
         MutationError::NotFound { .. } | MutationError::InvalidId { .. } => {
-            error_response(StatusCode::NOT_FOUND, &error.to_string())
+            error_response(StatusCode::NOT_FOUND, &message)
         }
-        MutationError::Ambiguous { .. }
-        | MutationError::TaskChanged { .. }
-        | MutationError::Lock(_) => error_response(StatusCode::CONFLICT, &error.to_string()),
+        MutationError::TaskChanged { .. } => {
+            json_response(StatusCode::CONFLICT, json!({ "error": message, "code": "TASK_CHANGED" }))
+        }
+        MutationError::Ambiguous { .. } | MutationError::Lock(_) => {
+            error_response(StatusCode::CONFLICT, &message)
+        }
         MutationError::Validation(_) | MutationError::FrontmatterReference { .. } => {
-            error_response(StatusCode::BAD_REQUEST, &error.to_string())
+            error_response(StatusCode::BAD_REQUEST, &message)
         }
         MutationError::Parse(_) | MutationError::Io { .. } => {
-            error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string())
+            error_response(StatusCode::INTERNAL_SERVER_ERROR, &message)
         }
     }
 }
@@ -2738,7 +3534,7 @@ impl TaskJsonOptions {
         }
     }
 
-    fn filtered_list() -> Self {
+    fn list_without_last_modified() -> Self {
         Self {
             last_modified: false,
             source: Some("local"),
@@ -2869,8 +3665,11 @@ fn task_detail_json(
     corpus: &[Task],
     config: &hodei_boards_backlog::BacklogConfig,
     source: Option<&'static str>,
+    include_last_modified: bool,
 ) -> Value {
-    let mut body = task_json_with(task, TaskJsonOptions::detail(source));
+    let mut options = TaskJsonOptions::detail(source);
+    options.last_modified = include_last_modified;
+    let mut body = task_json_with(task, options);
     if let Value::Object(map) = &mut body {
         map.insert(
             "dependencyGraph".to_string(),
@@ -3119,6 +3918,41 @@ fn decision_full_json(decision: &hodei_boards_backlog::decisions::Decision) -> V
     }
     map.insert("rawContent".to_string(), json!(decision.raw_content));
     map.insert("path".to_string(), json!(decision.path));
+    Value::Object(map)
+}
+
+/// Renders the decision envelope returned by creation and answer promotion.
+///
+/// Unlike the stored read, the oracle envelope omits the file path and keeps
+/// the optional origin fields only when the decision carries them.
+fn decision_create_json(decision: &hodei_boards_backlog::decisions::Decision) -> Value {
+    let mut map = Map::new();
+    map.insert("id".to_string(), json!(decision.id));
+    map.insert("title".to_string(), json!(decision.title));
+    map.insert("date".to_string(), json!(decision.date));
+    if let Some(updated) = &decision.updated_date {
+        map.insert("updatedDate".to_string(), json!(updated));
+    }
+    if let Some(superseded) = &decision.superseded_by {
+        map.insert("supersededBy".to_string(), json!(superseded));
+    }
+    if let Some(source) = &decision.source_question {
+        map.insert(
+            "sourceQuestion".to_string(),
+            json!({ "taskId": source.task_id, "index": source.index }),
+        );
+    }
+    if let Some(promotion) = &decision.promotion_id {
+        map.insert("promotionId".to_string(), json!(promotion));
+    }
+    map.insert("status".to_string(), json!(decision.status));
+    map.insert("context".to_string(), json!(decision.context));
+    map.insert("decision".to_string(), json!(decision.decision));
+    map.insert("consequences".to_string(), json!(decision.consequences));
+    if let Some(alternatives) = &decision.alternatives {
+        map.insert("alternatives".to_string(), json!(alternatives));
+    }
+    map.insert("rawContent".to_string(), json!(decision.raw_content));
     Value::Object(map)
 }
 

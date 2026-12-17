@@ -6,6 +6,7 @@
 //! context; headers, assignees, claims, payload account hints and client
 //! references never change belonging.
 
+pub mod editor;
 pub mod http;
 pub mod jobs;
 pub mod local_api;
