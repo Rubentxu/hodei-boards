@@ -1,0 +1,397 @@
+{
+ "candidate": {
+  "sha256": "635eb4c1050fbc165fd3623ad2cfb351ab53453b37ffd7090c431210441eeb0c",
+  "version": "hodei-boards 0.1.0 (revision 0e686efd3faf, profile release)"
+ },
+ "cases": [
+  {
+   "case": "tools/list announces the same project tools",
+   "detail": {
+    "candidate": [
+     "decision_create",
+     "decision_list",
+     "decision_update",
+     "decision_view",
+     "definition_of_done_defaults_get",
+     "definition_of_done_defaults_upsert",
+     "document_archive",
+     "document_create",
+     "document_delete",
+     "document_list",
+     "document_restore",
+     "document_search",
+     "document_update",
+     "document_view",
+     "get_backlog_instructions",
+     "milestone_add",
+     "milestone_archive",
+     "milestone_list",
+     "milestone_remove",
+     "milestone_rename",
+     "task_answer",
+     "task_archive",
+     "task_ask",
+     "task_create",
+     "task_delete",
+     "task_edit",
+     "task_list",
+     "task_promote_answer",
+     "task_restore",
+     "task_search",
+     "task_view"
+    ],
+    "oracle": [
+     "decision_create",
+     "decision_list",
+     "decision_update",
+     "decision_view",
+     "definition_of_done_defaults_get",
+     "definition_of_done_defaults_upsert",
+     "document_archive",
+     "document_create",
+     "document_delete",
+     "document_list",
+     "document_restore",
+     "document_search",
+     "document_update",
+     "document_view",
+     "get_backlog_instructions",
+     "milestone_add",
+     "milestone_archive",
+     "milestone_list",
+     "milestone_remove",
+     "milestone_rename",
+     "task_answer",
+     "task_archive",
+     "task_ask",
+     "task_create",
+     "task_delete",
+     "task_edit",
+     "task_list",
+     "task_promote_answer",
+     "task_restore",
+     "task_search",
+     "task_view"
+    ]
+   },
+   "status": "PASS"
+  },
+  {
+   "case": "tools/list keeps name, description, annotations and schema",
+   "detail": {
+    "mismatched": []
+   },
+   "status": "PASS"
+  },
+  {
+   "case": "workspace tools are not announced before PAR-17",
+   "detail": {
+    "workspace_tools": []
+   },
+   "status": "PASS"
+  },
+  {
+   "case": "resources/list announces the same workflow resources",
+   "detail": {
+    "candidate": {
+     "resources": [
+      {
+       "description": "When to create tasks and the basic workflow",
+       "mimeType": "text/markdown",
+       "name": "Backlog Workflow Overview",
+       "uri": "backlog://workflow/overview"
+      },
+      {
+       "description": "How to search, scope, and create tasks",
+       "mimeType": "text/markdown",
+       "name": "Task Creation Guide",
+       "uri": "backlog://workflow/task-creation"
+      },
+      {
+       "description": "How to plan, update, and work through tasks",
+       "mimeType": "text/markdown",
+       "name": "Task Execution Guide",
+       "uri": "backlog://workflow/task-execution"
+      },
+      {
+       "description": "How to verify, summarize, and finish work",
+       "mimeType": "text/markdown",
+       "name": "Task Finalization Guide",
+       "uri": "backlog://workflow/task-finalization"
+      }
+     ]
+    },
+    "oracle": {
+     "resources": [
+      {
+       "description": "When to create tasks and the basic workflow",
+       "mimeType": "text/markdown",
+       "name": "Backlog Workflow Overview",
+       "uri": "backlog://workflow/overview"
+      },
+      {
+       "description": "How to search, scope, and create tasks",
+       "mimeType": "text/markdown",
+       "name": "Task Creation Guide",
+       "uri": "backlog://workflow/task-creation"
+      },
+      {
+       "description": "How to plan, update, and work through tasks",
+       "mimeType": "text/markdown",
+       "name": "Task Execution Guide",
+       "uri": "backlog://workflow/task-execution"
+      },
+      {
+       "description": "How to verify, summarize, and finish work",
+       "mimeType": "text/markdown",
+       "name": "Task Finalization Guide",
+       "uri": "backlog://workflow/task-finalization"
+      }
+     ]
+    }
+   },
+   "status": "PASS"
+  },
+  {
+   "case": "resources/read returns the same workflow guides",
+   "detail": {
+    "backlog://workflow/overview": true,
+    "backlog://workflow/task-creation": true,
+    "backlog://workflow/task-execution": true,
+    "backlog://workflow/task-finalization": true
+   },
+   "status": "PASS"
+  },
+  {
+   "case": "prompts/list and resources/templates/list stay empty",
+   "detail": {
+    "prompts": {
+     "prompts": []
+    },
+    "templates": {
+     "resourceTemplates": []
+    }
+   },
+   "status": "PASS"
+  },
+  {
+   "case": "unknown tool fails with the same protocol error",
+   "detail": {
+    "candidate": {
+     "code": -32602,
+     "message": "MCP error -32602: Tool not found: nope_tool"
+    },
+    "oracle": {
+     "code": -32602,
+     "message": "MCP error -32602: Tool not found: nope_tool"
+    }
+   },
+   "status": "PASS"
+  },
+  {
+   "case": "invalid arguments fail with the same validation error",
+   "detail": {
+    "candidate": {
+     "id": 11,
+     "jsonrpc": "2.0",
+     "result": {
+      "content": [
+       {
+        "text": "Validation failed: Required field 'id' is missing or null",
+        "type": "text"
+       }
+      ],
+      "isError": true,
+      "structuredContent": {
+       "code": "VALIDATION_ERROR",
+       "details": [
+        "Required field 'id' is missing or null"
+       ]
+      }
+     }
+    },
+    "oracle": {
+     "id": 9,
+     "jsonrpc": "2.0",
+     "result": {
+      "content": [
+       {
+        "text": "Validation failed: Required field 'id' is missing or null",
+        "type": "text"
+       }
+      ],
+      "isError": true,
+      "structuredContent": {
+       "code": "VALIDATION_ERROR",
+       "details": [
+        "Required field 'id' is missing or null"
+       ]
+      }
+     }
+    }
+   },
+   "status": "PASS"
+  },
+  {
+   "case": "missing task fails with the same tool error",
+   "detail": {
+    "candidate": "Task task-99 not found.",
+    "oracle": "Task task-99 not found."
+   },
+   "status": "PASS"
+  },
+  {
+   "case": "instructions are consumable by current clients",
+   "detail": {
+    "length_candidate": 5696,
+    "length_oracle": 5696
+   },
+   "status": "PASS"
+  },
+  {
+   "case": "closing stdin ends the server with exit code 0",
+   "detail": {
+    "candidate": 0,
+    "oracle": 0
+   },
+   "status": "PASS"
+  },
+  {
+   "case": "stdout carries protocol messages only",
+   "detail": {
+    "noise": []
+   },
+   "status": "PASS"
+  },
+  {
+   "case": "a project that is not initialized exposes init-required",
+   "detail": {
+    "resources": {
+     "resources": [
+      {
+       "description": "Instructions for initializing Backlog.md in this project",
+       "mimeType": "text/markdown",
+       "name": "Backlog.md Not Initialized [.]",
+       "uri": "backlog://init-required"
+      }
+     ]
+    },
+    "tools": []
+   },
+   "status": "PASS"
+  },
+  {
+   "case": "an explicit pin selects the project of the pin",
+   "detail": {
+    "tools": [
+     "decision_create",
+     "decision_list",
+     "decision_update",
+     "decision_view",
+     "definition_of_done_defaults_get",
+     "definition_of_done_defaults_upsert",
+     "document_archive",
+     "document_create",
+     "document_delete",
+     "document_list",
+     "document_restore",
+     "document_search",
+     "document_update",
+     "document_view",
+     "get_backlog_instructions",
+     "milestone_add",
+     "milestone_archive",
+     "milestone_list",
+     "milestone_remove",
+     "milestone_rename",
+     "task_answer",
+     "task_archive",
+     "task_ask",
+     "task_create",
+     "task_delete",
+     "task_edit",
+     "task_list",
+     "task_promote_answer",
+     "task_restore",
+     "task_search",
+     "task_view"
+    ]
+   },
+   "status": "PASS"
+  },
+  {
+   "case": "client roots select the same project source",
+   "detail": {
+    "tools": [
+     "decision_create",
+     "decision_list",
+     "decision_update",
+     "decision_view",
+     "definition_of_done_defaults_get",
+     "definition_of_done_defaults_upsert",
+     "document_archive",
+     "document_create",
+     "document_delete",
+     "document_list",
+     "document_restore",
+     "document_search",
+     "document_update",
+     "document_view",
+     "get_backlog_instructions",
+     "milestone_add",
+     "milestone_archive",
+     "milestone_list",
+     "milestone_remove",
+     "milestone_rename",
+     "task_answer",
+     "task_archive",
+     "task_ask",
+     "task_create",
+     "task_delete",
+     "task_edit",
+     "task_list",
+     "task_promote_answer",
+     "task_restore",
+     "task_search",
+     "task_view"
+    ]
+   },
+   "status": "PASS"
+  },
+  {
+   "case": "schemas follow the configuration of the selected project",
+   "detail": {
+    "enum": [
+     "Draft",
+     "Pendiente",
+     "Hecho"
+    ]
+   },
+   "status": "PASS"
+  },
+  {
+   "case": "a cancelled request leaves the session usable",
+   "detail": {
+    "exit": 0
+   },
+   "status": "PASS"
+  }
+ ],
+ "counts": {
+  "failed": 0,
+  "passed": 17,
+  "total": 17
+ },
+ "duration_seconds": 1.553,
+ "oracle": {
+  "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
+  "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
+ },
+ "slice": "PAR-12",
+ "task": "HDB-17",
+ "transport": "mcp-stdio",
+ "workspace": {
+  "dirty": false,
+  "head": "0e686efd3fafc3ad9b2a27bd8f2598de0e9afd1e"
+ }
+}

@@ -1,0 +1,824 @@
+{
+ "tools": [
+  {
+   "name": "get_backlog_instructions",
+   "description": "Retrieve Backlog.md workflow guidance in markdown format. Defaults to the overview when no instruction is selected.",
+   "annotations": {
+    "title": "Backlog Instructions",
+    "readOnlyHint": true,
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "instruction": {
+      "type": "string",
+      "enum": [
+       "overview",
+       "task-creation",
+       "task-execution",
+       "task-finalization"
+      ]
+     }
+    },
+    "required": [],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "task_create",
+   "description": "Create a new task using Backlog.md",
+   "annotations": {
+    "title": "Create Task",
+    "destructiveHint": false
+   }
+  },
+  {
+   "name": "task_list",
+   "description": "List Backlog.md tasks with optional filtering by status, type, project, assignee (or unassigned: true for tasks with no assignee), milestone, labels, search, or unanswered questions (needsFeedback)",
+   "annotations": {
+    "title": "List Tasks",
+    "readOnlyHint": true,
+    "destructiveHint": false
+   }
+  },
+  {
+   "name": "task_search",
+   "description": "Search Backlog.md tasks by title, description, task type, project, and modified file path filters",
+   "annotations": {
+    "title": "Search Tasks",
+    "readOnlyHint": true,
+    "destructiveHint": false
+   }
+  },
+  {
+   "name": "task_edit",
+   "description": "Edit a Backlog.md task, including metadata (status, priority, type, project), implementation plan/notes, dependencies, acceptance criteria, and task-specific Definition of Done items",
+   "annotations": {
+    "title": "Edit Task",
+    "destructiveHint": false
+   }
+  },
+  {
+   "name": "task_view",
+   "description": "View a Backlog.md task details",
+   "annotations": {
+    "title": "View Task",
+    "readOnlyHint": true,
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 50
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "task_ask",
+   "description": "Add a numbered question to the task body. Find tasks with open questions using task_list with needsFeedback.",
+   "annotations": {
+    "title": "Ask a Task Question",
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 50
+     },
+     "body": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Markdown text of the entry."
+     },
+     "author": {
+      "type": "string",
+      "description": "Optional name to record with the entry."
+     }
+    },
+    "required": [
+     "id",
+     "body"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "task_answer",
+   "description": "Answer an open task question by its number. The question and answer stay on the task.",
+   "annotations": {
+    "title": "Answer a Task Question",
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 50
+     },
+     "body": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Markdown text of the entry."
+     },
+     "author": {
+      "type": "string",
+      "description": "Optional name to record with the entry."
+     },
+     "number": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Stable question number shown by task_view."
+     }
+    },
+    "required": [
+     "id",
+     "number",
+     "body"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "task_promote_answer",
+   "description": "Create a project decision from an answered question or return its existing decision. Keep the answer on the task.",
+   "annotations": {
+    "title": "Promote Answer to Project Decision",
+    "destructiveHint": false,
+    "idempotentHint": true
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "ID of the task containing the answered question."
+     },
+     "number": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Question number from task_view."
+     },
+     "title": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Optional decision title, defaulting to the first line of the question."
+     },
+     "decision": {
+      "type": "string",
+      "minLength": 1,
+      "preserveWhitespace": true,
+      "description": "Optional decision text, defaulting to the answer."
+     }
+    },
+    "required": [
+     "id",
+     "number"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "task_archive",
+   "description": "Move a task in any status off the board into the archive; keeps its ID, record, dependencies, and references",
+   "annotations": {
+    "title": "Archive Task",
+    "destructiveHint": true
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 50
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "task_delete",
+   "description": "Permanently delete an archived task and release its ID once no other branch or worktree still holds the task; removes the dependencies and references other tasks and drafts hold to it. The task must be archived first (task_archive) and must have no subtasks, as tasks or as drafts",
+   "annotations": {
+    "title": "Delete Task",
+    "destructiveHint": true
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 50
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "task_restore",
+   "description": "Move an archived task back to the board with the same ID and the status it had; archived tasks are read-only until restored",
+   "annotations": {
+    "title": "Restore Task",
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 50
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "milestone_list",
+   "description": "List milestones from milestone files and task-only milestone values found on local tasks",
+   "annotations": {
+    "title": "List Milestones",
+    "readOnlyHint": true,
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "milestone_add",
+   "description": "Add a milestone by creating a milestone file",
+   "annotations": {
+    "title": "Add Milestone",
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "Milestone name/title (trimmed; case-insensitive uniqueness)"
+     },
+     "description": {
+      "type": "string",
+      "maxLength": 2000,
+      "description": "Optional description for the milestone"
+     },
+     "dueDate": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "Optional milestone due date such as 2026-08-10; a due date names a day and carries no time"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "milestone_rename",
+   "description": "Rename a milestone file and optionally update local tasks",
+   "annotations": {
+    "title": "Rename Milestone",
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "from": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "Existing milestone name (case-insensitive match)"
+     },
+     "to": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "New milestone name (trimmed; case-insensitive uniqueness)"
+     },
+     "updateTasks": {
+      "type": "boolean",
+      "description": "Whether to update local tasks that reference the milestone (default: true)",
+      "default": true
+     },
+     "dueDate": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 64,
+      "description": "Set the milestone due date such as 2026-08-10, or pass null to clear it"
+     }
+    },
+    "required": [
+     "from",
+     "to"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "milestone_remove",
+   "description": "Remove an active milestone file and optionally clear/reassign tasks",
+   "annotations": {
+    "title": "Remove Milestone",
+    "destructiveHint": true
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "Milestone name to remove (case-insensitive match)"
+     },
+     "taskHandling": {
+      "type": "string",
+      "enum": [
+       "clear",
+       "keep",
+       "reassign"
+      ],
+      "description": "What to do with local tasks currently set to this milestone: clear (default), keep, or reassign",
+      "default": "clear"
+     },
+     "reassignTo": {
+      "type": "string",
+      "maxLength": 100,
+      "description": "Target milestone name when taskHandling is reassign (must exist as an active milestone file)"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "milestone_archive",
+   "description": "Archive a milestone by moving it to backlog/archive/milestones",
+   "annotations": {
+    "title": "Archive Milestone",
+    "destructiveHint": true
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "Milestone name or ID to archive (case-insensitive match)"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "definition_of_done_defaults_get",
+   "description": "Get project Definition of Done default checklist items from config",
+   "annotations": {
+    "title": "Get DoD Defaults",
+    "readOnlyHint": true,
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "definition_of_done_defaults_upsert",
+   "description": "Replace project Definition of Done default checklist items in config",
+   "annotations": {
+    "title": "Set DoD Defaults",
+    "idempotentHint": true,
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "maxLength": 500
+      },
+      "maxItems": 100,
+      "description": "Project-level Definition of Done defaults (replaces existing defaults). New tasks inherit these unless disabled. Items must not contain commas."
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "document_list",
+   "description": "List documents by managed ID or ordinary Markdown path, with optional substring filtering",
+   "annotations": {
+    "title": "List Documents",
+    "readOnlyHint": true,
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "search": {
+      "type": "string",
+      "maxLength": 200
+     }
+    },
+    "required": [],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "document_view",
+   "description": "View a document by managed ID or by a file selector such as ./guides/README.md",
+   "annotations": {
+    "title": "View Document",
+    "readOnlyHint": true,
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "preserveWhitespace": true,
+      "description": "A managed document ID or a file selector such as ./guides/README.md, relative to the docs directory. A bare value resolves to a managed ID first."
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "document_create",
+   "description": "Create a Backlog.md document using the shared core document pipeline, with optional docs subdirectory path",
+   "annotations": {
+    "title": "Create Document",
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "content": {
+      "type": "string"
+     },
+     "type": {
+      "type": "string",
+      "maxLength": 50,
+      "enum": [
+       "readme",
+       "guide",
+       "specification",
+       "other"
+      ]
+     },
+     "path": {
+      "type": "string",
+      "maxLength": 300
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "maxLength": 100
+      },
+      "maxItems": 50
+     }
+    },
+    "required": [
+     "title",
+     "content"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "document_update",
+   "description": "Use a file selector such as ./guides/README.md to update its title or content. Managed documents require content and also support title, type, tags, and subdirectory changes.",
+   "annotations": {
+    "title": "Update Document",
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "preserveWhitespace": true,
+      "description": "A managed document ID or a file selector such as ./guides/README.md, relative to the docs directory. A bare value resolves to a managed ID first."
+     },
+     "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "content": {
+      "type": "string",
+      "preserveWhitespace": true
+     },
+     "type": {
+      "type": "string",
+      "maxLength": 50,
+      "enum": [
+       "readme",
+       "guide",
+       "specification",
+       "other"
+      ]
+     },
+     "path": {
+      "type": "string",
+      "maxLength": 300
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "maxLength": 100
+      },
+      "maxItems": 50
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "document_archive",
+   "description": "Move a Backlog.md document into the archive; keeps its ID reserved and its file unchanged. The document stays viewable, becomes read-only, and leaves lists and search. Tasks and drafts that list the file as documentation are named, not changed",
+   "annotations": {
+    "title": "Archive Document",
+    "destructiveHint": true
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "preserveWhitespace": true,
+      "description": "A managed document ID or a file selector such as ./guides/README.md, relative to the docs directory. A bare value resolves to a managed ID first."
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "document_restore",
+   "description": "Move an archived Backlog.md document back to the docs folder, to the same relative path; its file and ID are unchanged. A file already at that path is never replaced",
+   "annotations": {
+    "title": "Restore Document",
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "preserveWhitespace": true,
+      "description": "A managed document ID or a file selector such as ./guides/README.md, relative to the docs directory. A bare value resolves to a managed ID first."
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "document_delete",
+   "description": "Permanently delete an archived Backlog.md document; works only on archived documents and asks no question. Its ID is released once no other file and no committed file on any branch uses the number. Tasks and drafts that list the file as documentation are named, not changed",
+   "annotations": {
+    "title": "Delete Document",
+    "destructiveHint": true
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "preserveWhitespace": true,
+      "description": "A managed document ID or a file selector such as ./guides/README.md, relative to the docs directory. A bare value resolves to a managed ID first."
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "document_search",
+   "description": "Search Backlog.md documents using the shared fuzzy index",
+   "annotations": {
+    "title": "Search Documents",
+    "readOnlyHint": true,
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "limit": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 100
+     }
+    },
+    "required": [
+     "query"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "decision_list",
+   "description": "List active project decisions.",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "decision_view",
+   "description": "Read a project decision, including archived decisions.",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "decision_create",
+   "description": "Create a project decision. Status defaults to proposed when configured, otherwise the first status.",
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string",
+      "minLength": 1
+     },
+     "status": {
+      "type": "string",
+      "description": "A configured decision status."
+     },
+     "context": {
+      "type": "string",
+      "preserveWhitespace": true
+     },
+     "decision": {
+      "type": "string",
+      "preserveWhitespace": true
+     },
+     "consequences": {
+      "type": "string",
+      "preserveWhitespace": true
+     },
+     "alternatives": {
+      "type": "string",
+      "preserveWhitespace": true
+     }
+    },
+    "required": [
+     "title"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "decision_update",
+   "description": "Edit named fields of a project decision. Empty section text clears it.",
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1
+     },
+     "title": {
+      "type": "string",
+      "minLength": 1
+     },
+     "status": {
+      "type": "string",
+      "description": "A configured decision status."
+     },
+     "context": {
+      "type": "string",
+      "preserveWhitespace": true
+     },
+     "decision": {
+      "type": "string",
+      "preserveWhitespace": true
+     },
+     "consequences": {
+      "type": "string",
+      "preserveWhitespace": true
+     },
+     "alternatives": {
+      "type": "string",
+      "preserveWhitespace": true
+     },
+     "supersededBy": {
+      "type": "string",
+      "description": "ID of the replacement decision, or empty to clear. This does not change status."
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "additionalProperties": false
+   }
+  }
+ ]
+}
