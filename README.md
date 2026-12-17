@@ -13,7 +13,7 @@ continuar desde el último hecho confirmado.
 
 ## Estado
 
-**Bootstrap + HST-01 + cortes locales PAR-02, PAR-03, PAR-04, PAR-10, EXT-01, PAR-05, PAR-11 y PAR-06 (2026-12-17).** El
+**Bootstrap + HST-01 + cortes locales PAR-02, PAR-03, PAR-04, PAR-10, EXT-01, PAR-05, PAR-11, PAR-06 y PAR-07 (2026-12-17).** El
 workspace Cargo compila y el binario responde `--help`/`--version` con su
 identidad de build. Se añaden la frontera alojada de identidad verificada y
 registro de tenants, proyectos y fuentes (HST-01), la superficie local no
@@ -566,7 +566,7 @@ Ciclo de vida completo de borradores y tareas con enlaces consistentes
   `git worktree list --porcelain` (worktrees locales hermanos) y los nombres
   de fichero de `tasks`, `archive/tasks` y `completed`; con
   `filesystem_only: true` no consulta Git. La ausencia global de conflictos
-  entre ramas/remotos no se promete antes de PAR-07/PAR-08.
+  entre ramas/remotos no se promete antes de PAR-08.
 - **Contención y fallo intermedio.** Los borradores usan locks
   `draft-draft-<n>` y las tareas `task-task-<n>`; la contención falla sin
   cambiar ficheros. Si la limpieza de referencias falla a mitad (p. ej.
@@ -585,8 +585,9 @@ Ciclo de vida completo de borradores y tareas con enlaces consistentes
   `compat/runner/hdb9_receipt.py` (10 escenarios + worktree GitPort, fallo
   parcial de delete y demote, e inventario PAR-05).
 
-Límites explícitos: el auto-commit Git y la lectura/escritura entre ramas o
-remotos pertenecen a PAR-07/PAR-08; los locks de Rust son fail-closed y no
+Límites explícitos: el auto-commit Git ya está entregado en el corte local
+PAR-07; la lectura/escritura entre ramas o remotos pertenece a PAR-08; los
+locks de Rust son fail-closed y no
 reclaman locks obsoletos (HDB-5); `--help` mantiene el estilo conciso y no
 replica la ayuda de commander; `draft view` de ID inexistente sale con 0 y
 aviso en stderr como el oráculo; el fallo parcial con `chmod 555` en el
@@ -682,6 +683,76 @@ Superficie de planificación con paridad contra el oráculo fijado (HDB-11):
   `task list` ante IDs duplicados en el corpus pertenece a PAR-19/HDB-14;
   `--help` no se compara; el auto-commit Git (PAR-07/HDB-12) queda fuera y las
   superficies HTTP/MCP/UI/TUI de hitos pertenecen a PAR-12/PAR-13/PAR-14/PAR-16.
+
+## Corte local PAR-07 (2026-12-17)
+
+Escritura con Git, worktrees y callbacks sin mezclar efectos (HDB-12), con
+paridad contra el oráculo fijado:
+
+- **Gate de auto-commit.** El commit automático solo ocurre con
+  `auto_commit: true`, `filesystem_only: false` y un repositorio Git bajo la
+  raíz del proyecto. Con cualquiera de las tres condiciones sin cumplir no se
+  crea ningún commit y el cambio queda solo en disco.
+- **Commits acotados por operación.** Cada operación (tarea, borrador,
+  documento, decisión, movimiento, archivo o restauración) commitea solo las
+  rutas que tocó. El commit se construye sobre un índice temporal que parte de
+  HEAD y añade únicamente las entradas de índice de esas rutas, de modo que el
+  estado ajeno (ficheros staged, ficheros untracked y entradas de índice de
+  terceros) queda intacto antes y después. El commit se crea con
+  `commit-tree` y HEAD se mueve con un `update-ref` con comparación
+  atómica, que reintenta cuando otro escritor movió HEAD entre medias.
+- **Reintentos de staging y guardas de propiedad.** El staging de un fichero
+  de tarea se intenta hasta tres veces, con espera de 100 ms y 200 ms entre
+  intentos, como el oráculo. Antes de cada intento se comprueba que el hash
+  del fichero de trabajo sigue siendo el del inicio de la operación y que las
+  entradas de índice son las que la operación dejó: si el fichero cambió
+  mientras tanto, la operación se aborta con `Task file changed before it
+  could be committed: <ruta>` en lugar de commitear contenido ajeno, y si el
+  índice dejó de pertenecer a la operación no se reintenta. El mensaje
+  `Git operation 'commit task file <ruta>' failed after 3 attempts: <razón>`
+  solo se emite tras tres intentos reales.
+- **Recibo y rollback de commit fallido.** Un commit fallido después de
+  persistir el cambio se informa como `<cambio>, but committing the change
+  failed: <razón>` con salida 1 y deja el efecto en disco; la creación de una
+  tarea revierte el fichero creado y su entrada de índice. El cliente
+  distingue así un cambio ya aplicado de uno que nunca ocurrió.
+- **Hooks.** `pre-commit`, `prepare-commit-msg`, `commit-msg` y
+  `post-commit` se ejecutan contra el índice temporal; con
+  `bypass_git_hooks: true` se omiten solo `pre-commit` y `commit-msg`,
+  como en el oráculo.
+- **Callbacks `onStatusChange`.** Se ejecutan después del commit y solo si
+  cambió el estado, con el entorno `TASK_ID`, `OLD_STATUS`, `NEW_STATUS` y
+  `TASK_TITLE`; el override por tarea (`onStatusChange` en el frontmatter)
+  prevalece sobre `on_status_change` de la configuración. Un fallo del callback
+  se registra en stderr (`Status change callback failed for <id>: ...`) y no
+  bloquea el cambio. La capacidad solo se expone en el perfil local
+  confiable: el perfil interno `CallbackProfile::Hosted` falla cerrado sin
+  lanzar `sh -c`.
+- **IDs compartidos entre worktrees.** La reserva de IDs de tarea escanea los
+  ficheros de `tasks`, `archive/tasks` y `completed` de los worktrees
+  locales del mismo repositorio, incluidos los anidados bajo el checkout
+  principal, y mantiene reservados los IDs archivados. El create lock vive en
+  el directorio común de Git, de modo que dos worktrees no asignan el mismo
+  ID ni lo reservan dos veces.
+- **Carreras y divergencias.** Dos procesos concurrentes sobre el mismo
+  repositorio no mezclan efectos: cada uno commitea solo sus rutas, el árbol
+  termina limpio y el que pierde la carrera se ve rechazado con un error
+  explícito en vez de commitear contenido ajeno.
+- **Evidencia.** Escenarios `compat/scenarios/hdb12-*.json` frente al
+  oráculo, tests `crates/hodei-boards/tests/git_write_integration.rs` y
+  recibo versionado en `compat/evidence/hdb-12/receipt.json` generado por
+  `compat/runner/hdb12_receipt.py` (6 escenarios y 5 casos auditados, entre
+  ellos la carrera entre dos procesos concurrentes contrastada contra el
+  oráculo en el mismo fixture efímero).
+
+Límites explícitos: la grabación/replay de `rust-anything` no se ejecuta, de
+modo que RA2-01 y RA2-02 se acreditan como casos auditados ejecutados sobre
+repositorios Git efímeros y no como capturas de la herramienta de porting; la
+ausencia global de conflictos entre ramas o remotos y la lectura entre ramas
+pertenecen a PAR-08/HDB-13; las superficies HTTP/MCP/UI/TUI quedan fuera de
+este corte; `--help` mantiene el estilo conciso y no replica la ayuda de
+commander; la ejecución de hooks usa `git hook run` cuando la versión de Git
+lo soporta y recurre al hook heredado cuando no.
 
 ## Herramienta de porting (rust-anything)
 

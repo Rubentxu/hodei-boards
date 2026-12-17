@@ -148,14 +148,6 @@ fn auto_commit_move(
         .map_err(|error| report_commit_failure(change, error))
 }
 
-/// Wraps a failed task-file commit the way the oracle's retrying pipeline does.
-fn task_file_commit_error(path: &Path, error: &git_write::GitWriteError) -> String {
-    format!(
-        "Git operation 'commit task file {}' failed after 3 attempts: {error}",
-        path.display()
-    )
-}
-
 /// Commits a created record, rolling it back when its commit fails, like the oracle.
 fn auto_commit_created(
     project: &ProjectContext,
@@ -166,17 +158,17 @@ fn auto_commit_created(
     if !git_write::auto_commit_enabled(project) {
         return Ok(());
     }
-    match git_write::add_and_commit(project, message, &[path.to_path_buf()]) {
+    let committed = if task_file {
+        git_write::add_and_commit_task_file(project, message, path)
+    } else {
+        git_write::add_and_commit(project, message, &[path.to_path_buf()])
+    };
+    match committed {
         Ok(()) => Ok(()),
         Err(error) => {
             let _ = git_write::untrack_path(project, path);
             let _ = fs::remove_file(path);
-            let message = if task_file {
-                task_file_commit_error(path, &error)
-            } else {
-                error.to_string()
-            };
-            Err(fail(&message))
+            Err(fail(&error.to_string()))
         }
     }
 }
@@ -272,8 +264,8 @@ fn commit_task_edit_result(
         return Ok(());
     }
     let message = format!("Update task {}", result.task.id);
-    git_write::add_and_commit(project, &message, &[result.file_path.clone()])
-        .map_err(|error| fail(&task_file_commit_error(&result.file_path, &error)))
+    git_write::add_and_commit_task_file(project, &message, &result.file_path)
+        .map_err(|error| fail(&error.to_string()))
 }
 
 /// Runs the configured status-change callback for a real status transition.
