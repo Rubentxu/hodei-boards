@@ -1,8 +1,8 @@
 {
   "schema": "hodei-boards/hdb16-app@1",
-  "generated_at": "2026-12-17T13:52:54Z",
+  "generated_at": "2026-12-17T13:54:55Z",
   "workspace": {
-    "head": "141402ca556d76b10ee17658f21e36a99d920fb2",
+    "head": "8fcaf35c95d7b9380da770d8eeee3ff772d2fb6f",
     "dirty": false
   },
   "tool": {
@@ -14,9 +14,9 @@
     "checkout": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/rust-anything"
   },
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-16repro/release/hodei-boards",
-    "sha256": "3141ac65f3b7511ce5bd67085f5a44ac76f64b795b35361604399dd5a90c4393",
-    "version": "hodei-boards 0.1.0 (revision 141402ca556d, profile release)"
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards",
+    "sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca",
+    "version": "hodei-boards 0.1.0 (revision 8fcaf35c95d7, profile release)"
   },
   "oracle": {
     "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
@@ -157,7 +157,7 @@
       "normalizers": {
         "version": "[0-9]+\\.[0-9]+\\.[0-9]+"
       },
-      "candidate_build": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-16repro/release/hodei-boards browser --port {port} --host 127.0.0.1"
+      "candidate_build": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards browser --port {port} --host 127.0.0.1"
     },
     "corpus_cases": 56
   },
@@ -199,7 +199,7 @@
       "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb16",
       "--json",
       "--build",
-      "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-16repro/release/hodei-boards browser --port {port} --host 127.0.0.1"
+      "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards browser --port {port} --host 127.0.0.1"
     ],
     "exit_code": 0,
     "passed": 56,
