@@ -305,8 +305,18 @@ impl LocalApiState {
 
     /// Reports the cached metadata of one task and refreshes the local corpus
     /// after the detail read, the way the oracle's detail loader does.
+    ///
+    /// The oracle detail loader captures whether its content store was
+    /// already initialized before the read: only that first load returns
+    /// tasks carrying `lastModified`, and every later read refreshes the
+    /// corpus from plain task records. A mutation load initializes the
+    /// store without initializing the services, so the inclusion condition
+    /// is the store state captured before this read, not the services flag:
+    /// a failed update from cold leaves the former ready and the latter
+    /// clear, and the next detail read must still drop the cached metadata.
     fn detail_read_metadata(&self, tasks: &[Task], task_id: &str) -> Option<String> {
         let mut metadata = self.task_metadata.lock().expect("task metadata lock");
+        let store_was_ready = metadata.store_ready;
         if !metadata.store_ready {
             metadata.store_ready = true;
             metadata.last_modified.clear();
@@ -322,12 +332,12 @@ impl LocalApiState {
                 }
             }
         }
-        let was_ready = metadata.services_ready;
         metadata.services_ready = true;
-        if was_ready {
-            metadata.last_modified.clear();
-        }
-        let included = metadata.last_modified.get(task_id).cloned();
+        let included = if store_was_ready {
+            None
+        } else {
+            metadata.last_modified.get(task_id).cloned()
+        };
         metadata.last_modified.clear();
         included
     }
@@ -1990,9 +2000,23 @@ async fn put_task(
         .and_then(|path| std::fs::read(path).ok())
         .map(|bytes| sha256_hex(&bytes));
     let canonical_id = previous_task.map(|task| task.id.clone());
-    let had_metadata = canonical_id
-        .as_deref()
-        .and_then(|canonical| state.mutation_metadata(&loaded, canonical));
+    let had_metadata = match &canonical_id {
+        Some(canonical) => state.mutation_metadata(&loaded, canonical),
+        None => {
+            // The oracle mutation loader initializes its content store
+            // before resolving the target, so a missing or archived task
+            // still leaves the store ready for the next detail read. A
+            // draft target resolves against the working copy instead and
+            // leaves the store untouched.
+            let is_draft = lifecycle::list_drafts(&project)
+                .iter()
+                .any(|draft| task::task_ids_equal(&draft.id, &id, "draft"));
+            if !is_draft {
+                state.ensure_store_metadata(&loaded);
+            }
+            None
+        }
+    };
     match hodei_boards_backlog::mutate::edit_task(&project, &id, input) {
         Ok(updated) => {
             let current_digest = std::fs::read(&updated.file_path)
