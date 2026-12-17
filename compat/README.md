@@ -31,6 +31,12 @@ del home repo y cada superficie tiene un propietario `PAR-*`.
   `config set defaultPort`), tareas Markdown malformadas (sin frontmatter,
   frontmatter sin cierre, apertura no YAML y `dependencies` con mapeos o
   listas anidadas) y ausencia de Git.
+- `compat/fixtures/ext01-extension-task/` y
+  `compat/scenarios/ext01-extension-task-preserve.json`: tarea con bloque de
+  extensión `hodei:` (identidad, enlace de evidencia y planificación), campos
+  desconocidos anidados, anclas/aliases y sección extra; el escenario ejecuta
+  lectura y edición sobre oráculo y candidato para demostrar que el formato de
+  baseline sigue siendo interoperable con el bloque presente.
 - `compat/fixtures/par03-*` y `compat/scenarios/par03-*.json`: casos de
   PAR-03 para creación/edición preservadora (`unknown-metadata`), rechazo de
   anclas/merges YAML (`anchor-merge`), resolución de IDs con prefijo/ceros y
@@ -45,6 +51,7 @@ del home repo y cada superficie tiene un propietario `PAR-*`.
 ```bash
 python3 compat/runner/run_compat.py oracle-selfcheck
 python3 compat/runner/run_compat.py self-test
+python3 compat/runner/hdb8_receipt.py --candidate-bin <ruta-al-binario>
 ```
 
 El runner prepara dos copias independientes del fixture, ejecuta el oráculo,
@@ -242,6 +249,34 @@ El inventario versionado está en `compat/parity/`:
   detecta la diferencia de bytes CRLF que `files` (universal newlines) no
   observa; `compat/evidence/hdb-5/raw-observer-divergence.json` conserva el
   recibo con el `FAIL` esperado y las localizaciones exactas.
+
+## EXT-01: extensiones portables
+
+- **Transporte preservador.** El bloque `hodei:` (`schemaVersion: 1`) viaja
+  como frontmatter desconocido para el baseline; el oráculo lo conserva y el
+  candidato lo lee/escribe con la misma mutación preservadora (locks, revisión
+  y rechazo fail-closed de YAML ambiguo). El escenario
+  `ext01-extension-task-preserve` y el caso de round-trip
+  original→Rust→original de `compat/runner/hdb8_receipt.py` verifican que
+  campos ajenos, anclas/aliases y secciones conservan sus bytes y que ambos
+  programas leen el mismo documento.
+- **Identidad y encarnación.** `compat/runner/hdb8_receipt.py` demuestra
+  claves de ámbito distintas para dos fuentes homónimas, para dos encarnaciones
+  de un ID reutilizado y para un proyecto movido (identidad y revisión
+  estables), el conflicto de fuente fail-closed y la declaración explícita de
+  ambigüedad cuando no hay encarnación persistida.
+- **Versión desconocida y política.** Un bloque con `schemaVersion: 2` se
+  preserva en crudo sin interpretarse, se redactan por política las claves de
+  autoridad del bloque exportado y el informe lista preservados, omitidos por
+  política y no representables; los valores secretos no aparecen en la salida.
+- **Recibo.** `python3 compat/runner/hdb8_receipt.py --candidate-bin <bin>`
+  deja `compat/evidence/hdb-8/receipt.json` con el escenario y los cuatro
+  casos (round-trip, identidad, versión desconocida, política/import) atribuidos
+  a la revisión, oráculo y binario candidato. Sale 0 solo si todo es `PASS`.
+  Limitaciones registradas en el recibo: la omisión por política aplica a los
+  documentos portables y no borra campos ajenos existentes de la tarea; la
+  asignación de encarnación nueva queda fuera de esta superficie; los comandos
+  `extension` son extensión Hodei y no se comparan con el oráculo.
 
 ## Piloto rust-anything
 

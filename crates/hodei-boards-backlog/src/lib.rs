@@ -12,6 +12,7 @@
 
 mod browser_host;
 pub mod config;
+pub mod extension;
 pub mod locks;
 pub mod mutate;
 pub mod project;
@@ -22,6 +23,11 @@ pub use config::{
     decision_status_values, parse_config, priority_options, project_values, serialize_config,
     task_type_values, BacklogConfig, ConfigDocument, ConfigError, ConfigNumber,
     DEFAULT_DECISION_STATUSES, DEFAULT_PRIORITIES, DEFAULT_STATUSES, DEFAULT_TASK_TYPES,
+};
+pub use extension::{
+    build_export_document, parse_extension, prepare_import, render_extension_block,
+    BaselinePayload, ExportDocument, ExtensionPayload, ExtensionStatus, IdentityResolution,
+    ImportOutcome, NamespaceInfo, ParsedExtension, RawField, RawSection, EXPORT_SCHEMA,
 };
 pub use project::{
     find_project_root, has_git_repository, initialize_project, normalize_project_backlog_directory,

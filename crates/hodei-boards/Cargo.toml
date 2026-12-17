@@ -17,6 +17,7 @@ hodei-boards-backlog = { path = "../hodei-boards-backlog" }
 hodei-boards-core = { path = "../hodei-boards-core" }
 hodei-boards-store = { path = "../hodei-boards-store" }
 hodei-hrn = "=0.2.1"
+serde_json = "1"
 
 [dev-dependencies]
 async-trait = "0.1"

@@ -6,6 +6,7 @@
 //! plain and versioned JSON modes. Task writing, HTTP/MCP servers, tenants and
 //! authorization decisions are deliberately out of this surface.
 
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -28,7 +29,7 @@ use hodei_boards_backlog::render::{
 use hodei_boards_backlog::task::{
     canonical_task_id, load_all_tasks, resolve_task_for_view, task_readiness, Task, TaskError,
 };
-use hodei_boards_backlog::write_agent_instruction_file;
+use hodei_boards_backlog::{build_export_document, prepare_import, write_agent_instruction_file};
 
 macro_rules! println {
     ($($arg:tt)*) => {{
@@ -55,7 +56,7 @@ use crate::build_info::version_line;
 
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n\nInteractive TUI and server interfaces are not part of this build. Task writes are local,\nfilesystem-only and preserving; Git commits and batch edits are out of this surface.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  extension export|import        Export or import the portable Hodei extension document\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n\nInteractive TUI and server interfaces are not part of this build. Task writes are local,\nfilesystem-only and preserving; Git commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -126,6 +127,7 @@ pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
         "init" => return run_init(&args[1..]),
         "config" => return run_config(&args[1..]),
         "task" | "tasks" => return run_task(&args[1..]),
+        "extension" => return run_extension(&args[1..]),
         other if other.starts_with('-') => {
             return fail_exit2(&format!(
                 "error: unexpected argument '{other}'\n\n{}",
@@ -2067,6 +2069,7 @@ fn task_edit(args: &[String]) -> ExitCode {
         final_summary,
         append_final_summary,
         clear_final_summary,
+        extension: None,
         expected_revision,
     };
     let result = match edit_task(&project, &task_id, input) {
@@ -2087,6 +2090,318 @@ fn task_edit(args: &[String]) -> ExitCode {
         println!("Updated task {}", result.task.id);
     }
     ExitCode::SUCCESS
+}
+
+const EXTENSION_HELP: &str = "Usage: hodei-boards extension <command> [options]\n\nExport or import the portable Hodei extension document of one task without\nchanging the baseline Backlog.md format.\n\nCommands:\n  export <id> --account <account> --source-id <sourceId> [--json]\n      Print the deterministic portable export document as JSON.\n  import <id> --input <file> [--account <account>] [--source-id <sourceId>] [--json]\n      Validate a portable document and write its extension block preserving\n      foreign frontmatter and body sections.\n\nExit 1 on validation errors, identity conflicts, unknown versions or lookup\nfailures; failed commands leave the task unchanged.\n";
+
+fn run_extension(args: &[String]) -> ExitCode {
+    if args.is_empty() {
+        return print_help(EXTENSION_HELP);
+    }
+    match args[0].as_str() {
+        "-h" | "--help" => print_help(EXTENSION_HELP),
+        "export" => extension_export(&args[1..]),
+        "import" => extension_import(&args[1..]),
+        other => fail(&format!(
+            "error: unknown command '{other}'\nRun 'hodei-boards extension --help' to see available commands."
+        )),
+    }
+}
+
+fn resolve_task_local(project: &ProjectContext, id: &str) -> Result<Task, String> {
+    let all = load_all_tasks(project).map_err(|error| error.to_string())?;
+    let prefix = project
+        .config
+        .task_prefix
+        .clone()
+        .unwrap_or_else(|| "task".to_string());
+    match resolve_task_strict(&all, id, &prefix) {
+        TaskResolution::Found(task) => Ok(task.clone()),
+        TaskResolution::Ambiguous(candidates) => Err(MutationError::Ambiguous {
+            id: canonical_task_id(id, &prefix),
+            candidates: candidates
+                .iter()
+                .filter_map(|task| task.file_path.as_ref())
+                .map(|path| path.display().to_string())
+                .collect(),
+        }
+        .to_string()),
+        TaskResolution::Invalid | TaskResolution::NotFound => {
+            match resolve_task_for_view(project, &all, id) {
+                Err(error) => Err(error.to_string()),
+                Ok(Some(task)) => Ok(task),
+                Ok(None) => Err(format!(
+                    "Task {id} not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches."
+                )),
+            }
+        }
+    }
+}
+
+fn extension_export(args: &[String]) -> ExitCode {
+    let mut account: Option<String> = None;
+    let mut source_id: Option<String> = None;
+    let mut positionals: Vec<String> = Vec::new();
+    let mut index = 0usize;
+    while index < args.len() {
+        let arg = &args[index];
+        let (name, inline_value) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
+            _ => (arg.as_str(), None),
+        };
+        let take_value = |label: &str, index: &mut usize| -> Result<String, String> {
+            if let Some(value) = inline_value.clone() {
+                return Ok(value);
+            }
+            *index += 1;
+            match args.get(*index) {
+                Some(value) if !value.starts_with("--") => Ok(value.clone()),
+                _ => Err(format!("error: option '{label}' argument missing")),
+            }
+        };
+        match name {
+            "-h" | "--help" => return print_help(EXTENSION_HELP),
+            "--json" => {}
+            "--account" => match take_value("--account", &mut index) {
+                Ok(value) => account = Some(value),
+                Err(message) => return fail(&message),
+            },
+            "--source-id" => match take_value("--source-id", &mut index) {
+                Ok(value) => source_id = Some(value),
+                Err(message) => return fail(&message),
+            },
+            other if other.starts_with('-') => {
+                return fail(&format!("error: unknown option '{other}'"));
+            }
+            positional => positionals.push(positional.to_string()),
+        }
+        index += 1;
+    }
+    if positionals.is_empty() {
+        return fail("error: missing required argument 'taskId'");
+    }
+    if positionals.len() > 1 {
+        return fail(&format!(
+            "error: too many arguments for 'export'. Expected 1 argument but got {}: {}.",
+            positionals.len(),
+            positionals.join(", ")
+        ));
+    }
+    let Some(account) = account else {
+        return fail("error: missing required option '--account <account>'");
+    };
+    let Some(source_id) = source_id else {
+        return fail("error: missing required option '--source-id <sourceId>'");
+    };
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let task = match resolve_task_local(&project, &positionals[0]) {
+        Ok(task) => task,
+        Err(message) => return fail(&message),
+    };
+    let Some(file_path) = task.file_path.clone() else {
+        return fail("Task has no file path");
+    };
+    let content = match fs::read_to_string(&file_path) {
+        Ok(content) => content,
+        Err(error) => return fail(&format!("Cannot read {}: {error}", file_path.display())),
+    };
+    let document = match build_export_document(&task, &content, &account, &source_id) {
+        Ok(document) => document,
+        Err(error) => return fail(&error.to_string()),
+    };
+    match serde_json::to_string_pretty(&document) {
+        Ok(json) => {
+            println!("{json}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => fail(&format!("Cannot serialize export document: {error}")),
+    }
+}
+
+fn extension_import(args: &[String]) -> ExitCode {
+    let mut account: Option<String> = None;
+    let mut source_id: Option<String> = None;
+    let mut input_path: Option<String> = None;
+    let mut positionals: Vec<String> = Vec::new();
+    let mut index = 0usize;
+    while index < args.len() {
+        let arg = &args[index];
+        let (name, inline_value) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
+            _ => (arg.as_str(), None),
+        };
+        let take_value = |label: &str, index: &mut usize| -> Result<String, String> {
+            if let Some(value) = inline_value.clone() {
+                return Ok(value);
+            }
+            *index += 1;
+            match args.get(*index) {
+                Some(value) if !value.starts_with("--") => Ok(value.clone()),
+                _ => Err(format!("error: option '{label}' argument missing")),
+            }
+        };
+        match name {
+            "-h" | "--help" => return print_help(EXTENSION_HELP),
+            "--json" => {}
+            "--account" => match take_value("--account", &mut index) {
+                Ok(value) => account = Some(value),
+                Err(message) => return fail(&message),
+            },
+            "--source-id" => match take_value("--source-id", &mut index) {
+                Ok(value) => source_id = Some(value),
+                Err(message) => return fail(&message),
+            },
+            "--input" => match take_value("--input", &mut index) {
+                Ok(value) => input_path = Some(value),
+                Err(message) => return fail(&message),
+            },
+            other if other.starts_with('-') => {
+                return fail(&format!("error: unknown option '{other}'"));
+            }
+            positional => positionals.push(positional.to_string()),
+        }
+        index += 1;
+    }
+    if positionals.is_empty() {
+        return fail("error: missing required argument 'taskId'");
+    }
+    if positionals.len() > 1 {
+        return fail(&format!(
+            "error: too many arguments for 'import'. Expected 1 argument but got {}: {}.",
+            positionals.len(),
+            positionals.join(", ")
+        ));
+    }
+    let Some(input_path) = input_path else {
+        return fail("error: missing required option '--input <file>'");
+    };
+    let raw = match fs::read_to_string(&input_path) {
+        Ok(raw) => raw,
+        Err(error) => return fail(&format!("Cannot read {input_path}: {error}")),
+    };
+    let value: serde_json::Value = match serde_json::from_str(&raw) {
+        Ok(value) => value,
+        Err(error) => return fail(&format!("Invalid import document: {error}")),
+    };
+    let outcome = match prepare_import(&value) {
+        Ok(outcome) => outcome,
+        Err(error) => return fail(&error.to_string()),
+    };
+    if let Some(identity) = &outcome.document.identity {
+        if let Some(expected_account) = account.as_deref() {
+            if identity.account != expected_account {
+                return fail(&format!(
+                    "extension identity {}/{} does not match --account {}",
+                    identity.account, identity.source_id, expected_account
+                ));
+            }
+        }
+        if let Some(expected_source) = source_id.as_deref() {
+            if identity.source_id != expected_source {
+                return fail(&format!(
+                    "extension identity sourceId {} does not match --source-id {}",
+                    identity.source_id, expected_source
+                ));
+            }
+        }
+    }
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let task_before = match resolve_task_local(&project, &positionals[0]) {
+        Ok(task) => task,
+        Err(message) => return fail(&message),
+    };
+    let Some(file_path) = task_before.file_path.clone() else {
+        return fail("Task has no file path");
+    };
+    let before = match fs::read_to_string(&file_path) {
+        Ok(content) => content,
+        Err(error) => return fail(&format!("Cannot read {}: {error}", file_path.display())),
+    };
+    let mut input = empty_edit_input();
+    input.extension = Some(outcome.document.clone());
+    let result = match edit_task(&project, &positionals[0], input) {
+        Ok(result) => result,
+        Err(error) => return fail(&error.to_string()),
+    };
+    let after = match fs::read_to_string(&result.file_path) {
+        Ok(content) => content,
+        Err(error) => {
+            return fail(&format!(
+                "Cannot read {}: {error}",
+                result.file_path.display()
+            ))
+        }
+    };
+    let status = if before == after {
+        "unchanged"
+    } else {
+        "imported"
+    };
+    let output = serde_json::json!({
+        "schema": "hodei-boards/extension-import@1",
+        "taskId": result.task.id,
+        "status": status,
+        "report": outcome.report,
+    });
+    match serde_json::to_string_pretty(&output) {
+        Ok(json) => {
+            println!("{json}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => fail(&format!("Cannot serialize import report: {error}")),
+    }
+}
+
+fn empty_edit_input() -> EditTaskInput {
+    EditTaskInput {
+        title: None,
+        description: None,
+        status: None,
+        assignee: None,
+        labels: None,
+        add_labels: Vec::new(),
+        remove_labels: Vec::new(),
+        priority: None,
+        task_type: None,
+        project: None,
+        due_date: None,
+        milestone: None,
+        ordinal: None,
+        dependencies: None,
+        add_dependencies: Vec::new(),
+        remove_dependencies: Vec::new(),
+        references: None,
+        add_references: Vec::new(),
+        remove_references: Vec::new(),
+        documentation: None,
+        add_documentation: Vec::new(),
+        remove_documentation: Vec::new(),
+        modified_files: None,
+        acceptance_criteria_set: None,
+        add_acceptance_criteria: Vec::new(),
+        remove_acceptance_criteria: Vec::new(),
+        check_acceptance_criteria: Vec::new(),
+        uncheck_acceptance_criteria: Vec::new(),
+        add_definition_of_done: Vec::new(),
+        remove_definition_of_done: Vec::new(),
+        check_definition_of_done: Vec::new(),
+        uncheck_definition_of_done: Vec::new(),
+        implementation_plan: None,
+        append_implementation_plan: Vec::new(),
+        implementation_notes: None,
+        append_implementation_notes: Vec::new(),
+        final_summary: None,
+        append_final_summary: Vec::new(),
+        clear_final_summary: false,
+        extension: None,
+        expected_revision: None,
+    }
 }
 
 #[allow(dead_code)]

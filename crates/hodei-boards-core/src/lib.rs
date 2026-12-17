@@ -7,9 +7,15 @@
 #![forbid(unsafe_code)]
 
 pub mod compat;
+pub mod extension;
 pub mod registry;
 pub mod work_item;
 
+pub use extension::{
+    ExtensionDocument, ExtensionError, ImportExportReport, LinkRelation, PlanningFields,
+    TaskIdentity, TypedLink, BASELINE_FORMAT, EXTENSION_KEY, EXTENSION_NAMESPACE,
+    EXTENSION_VERSION,
+};
 pub use registry::{
     AuthorityMode, BacklogSource, BoardView, CanonicalLocation, Project, RegistryError,
     RepositoryBinding, SourceCapabilities, SourceId, HRN_BACKLOG_SOURCE_TYPE, HRN_BOARD_VIEW_TYPE,
