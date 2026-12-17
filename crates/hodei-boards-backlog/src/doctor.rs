@@ -15,7 +15,7 @@ use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::lifecycle::{move_record, LifecycleError};
+use crate::lifecycle::{archive_task, find_task, move_record, LifecycleError};
 use crate::locks::{acquire_create_lock, acquire_task_lock, sha256_hex, LockError};
 use crate::mutate::{write_document_atomically, AtomicWrite, MutationError};
 use crate::project::ProjectContext;
@@ -372,6 +372,24 @@ impl DoctorHandlers {
     /// Returns the typed error when the corpus cannot be locked or read.
     pub fn cleanup(&self, request: CleanupRequest) -> Result<CleanupOutcome, DoctorError> {
         cleanup(&self.project, request)
+    }
+
+    /// Archives the given terminal records that are still on the board.
+    ///
+    /// Only the listed identities are considered, so a record that became
+    /// eligible after the caller built the list stays on the board. A listed
+    /// record that left the board or the terminal status since the list was
+    /// built is skipped; one that cannot be archived is a failure. Neither
+    /// stops the others.
+    ///
+    /// # Errors
+    ///
+    /// Returns the typed error when the corpus cannot be read.
+    pub fn archive_terminal_tasks(
+        &self,
+        task_ids: &[String],
+    ) -> Result<CleanupOutcome, DoctorError> {
+        archive_terminal_tasks(&self.project, task_ids)
     }
 }
 /// One task file found in the corpus.
@@ -1381,6 +1399,55 @@ pub fn cleanup(
                     outcome.failed.push((task.id.clone(), reason));
                 }
             }
+        }
+    }
+    Ok(outcome)
+}
+
+/// Archives the given terminal records that are still on the board.
+///
+/// # Errors
+///
+/// Returns the typed error when the corpus cannot be read.
+pub fn archive_terminal_tasks(
+    project: &ProjectContext,
+    task_ids: &[String],
+) -> Result<CleanupOutcome, DoctorError> {
+    const LEFT_THE_BOARD: &str = "it is no longer on the board";
+    let mut outcome = CleanupOutcome {
+        candidates: task_ids.to_vec(),
+        ..CleanupOutcome::default()
+    };
+    for requested in task_ids {
+        match find_task(project, requested) {
+            Ok(task) if task.archived => {
+                outcome
+                    .skipped
+                    .push((requested.clone(), LEFT_THE_BOARD.to_string()));
+            }
+            Ok(task) if !crate::task::is_terminal_status(&task.status, &project.config) => {
+                outcome.skipped.push((
+                    requested.clone(),
+                    format!("its status is now {}", task.status),
+                ));
+            }
+            Ok(_) => match archive_task(project, requested) {
+                Ok(_) => outcome.archived.push(requested.clone()),
+                Err(
+                    LifecycleError::TaskNotFound { .. } | LifecycleError::ArchivedReadOnly { .. },
+                ) => {
+                    outcome
+                        .skipped
+                        .push((requested.clone(), LEFT_THE_BOARD.to_string()));
+                }
+                Err(error) => outcome.failed.push((requested.clone(), error.to_string())),
+            },
+            Err(LifecycleError::TaskNotFound { .. }) => {
+                outcome
+                    .skipped
+                    .push((requested.clone(), LEFT_THE_BOARD.to_string()));
+            }
+            Err(error) => outcome.failed.push((requested.clone(), error.to_string())),
         }
     }
     Ok(outcome)

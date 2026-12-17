@@ -452,3 +452,52 @@ fn cleanup_handler_selects_without_archiving_when_the_call_does_not_confirm() {
     assert!(outcome.archived.is_empty());
     assert!(project.exists("backlog/tasks/task-1 - Done.md"));
 }
+
+#[test]
+fn archive_terminal_tasks_archives_only_the_listed_tasks_still_on_the_board() {
+    let project = TempProject::new("doctor-archive-listed");
+    project.write(
+        "backlog/tasks/task-1 - Done.md",
+        &task_markdown("TASK-1", "Done", "Done", "[]", "2020-01-01T00:00:00Z"),
+    );
+    project.write(
+        "backlog/tasks/task-2 - Reopened.md",
+        &task_markdown("TASK-2", "Reopened", "To Do", "[]", "2020-01-01T00:00:00Z"),
+    );
+    project.write(
+        "backlog/tasks/task-3 - Blocked.md",
+        &task_markdown("TASK-3", "Blocked", "Done", "[]", "2020-01-01T00:00:00Z"),
+    );
+    project.write(
+        "backlog/archive/tasks/task-3 - Blocked.md",
+        &task_markdown("TASK-99", "Taken", "Done", "[]", "2020-01-01T00:00:00Z"),
+    );
+    let context = ProjectContext::open(project.path()).expect("open project");
+    let handlers = DoctorHandlers::new(context);
+
+    let outcome = handlers
+        .archive_terminal_tasks(&[
+            "TASK-1".to_string(),
+            "TASK-2".to_string(),
+            "TASK-3".to_string(),
+            "TASK-9".to_string(),
+        ])
+        .expect("archive listed");
+
+    assert_eq!(outcome.archived, vec!["TASK-1".to_string()]);
+    assert_eq!(
+        outcome.skipped,
+        vec![
+            ("TASK-2".to_string(), "its status is now To Do".to_string()),
+            (
+                "TASK-9".to_string(),
+                "it is no longer on the board".to_string()
+            ),
+        ]
+    );
+    assert_eq!(outcome.failed.len(), 1);
+    assert_eq!(outcome.failed[0].0, "TASK-3");
+    assert!(project.exists("backlog/archive/tasks/task-1 - Done.md"));
+    assert!(project.exists("backlog/tasks/task-2 - Reopened.md"));
+    assert!(project.exists("backlog/tasks/task-3 - Blocked.md"));
+}

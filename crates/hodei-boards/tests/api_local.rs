@@ -1,8 +1,8 @@
 //! Contract tests of the local API served for the original client.
 //!
 //! The tests run the router over an ephemeral port with a local project and
-//! check the observable surface: the Host and Origin guard, the refusal of
-//! the maintenance routes owned by the repair surface, the conflict status
+//! check the observable surface: the Host and Origin guard, the maintenance
+//! routes of the repair surface, the conflict status
 //! of a stale revision, the project-file boundary (including symbolic links
 //! and absolute paths), the single-page fallback, the WebSocket events of an
 //! external edit, a reconnection and a configuration change, the single-event
@@ -106,16 +106,207 @@ async fn rejects_requests_from_an_untrusted_authority() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn refuses_the_maintenance_routes_with_an_honest_error() {
+async fn serves_the_maintenance_routes_on_an_empty_project() {
     let root = fixture_root();
     let state = state_for(&root);
     let address = start_server(state).await;
-    for path in ["/api/tasks/cleanup", "/api/tasks/duplicates"] {
-        let (status, content_type, body) = request(address, "GET", path, None, None);
-        assert_eq!(status, 501, "{path}: {body}");
-        assert!(content_type.starts_with("application/json"), "{path}");
-        assert!(body.contains("error"), "{path}: {body}");
+    let (status, _, body) = request(address, "GET", "/api/tasks/duplicates", None, None);
+    assert_eq!(status, 200, "{body}");
+    let plan = serde_json::from_str::<serde_json::Value>(&body).expect("plan json");
+    assert_eq!(plan["groups"], serde_json::json!([]), "{body}");
+    assert_eq!(plan["repairable"], serde_json::json!(false), "{body}");
+    let (status, _, body) = request(address, "POST", "/api/tasks/duplicates", Some("{}"), None);
+    assert_eq!(status, 400, "{body}");
+    assert!(
+        body.contains("A repair preview fingerprint is required."),
+        "{body}"
+    );
+    let (status, _, body) = request(address, "GET", "/api/tasks/cleanup", None, None);
+    assert_eq!(status, 400, "{body}");
+    assert!(body.contains("Missing age parameter"), "{body}");
+    let (status, _, body) = request(address, "GET", "/api/tasks/cleanup?age=abc", None, None);
+    assert_eq!(status, 400, "{body}");
+    assert!(body.contains("Invalid age parameter"), "{body}");
+    let (status, _, body) = request(address, "GET", "/api/tasks/cleanup?age=0", None, None);
+    assert_eq!(status, 200, "{body}");
+    assert!(body.contains("\"count\":0"), "{body}");
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn maintenance_routes_repair_duplicates_and_clean_up_only_the_previewed_tasks() {
+    let root = fixture_root();
+    let backlog = root.join("backlog");
+    std::fs::create_dir_all(backlog.join("archive").join("tasks")).expect("archive dir");
+    let task = |id: &str, title: &str, status: &str, updated: &str| {
+        format!(
+            "---\nid: {id}\ntitle: {title}\nstatus: {status}\ncreated_date: '{updated}'\nupdated_date: '{updated}'\n---\n\n## Description\n\n{title} refers to TASK-1.\n"
+        )
+    };
+    let alpha = backlog.join("tasks").join("task-1 - Alpha.md");
+    let beta = backlog.join("tasks").join("task-01 - Beta.md");
+    let beta_text = task("TASK-01", "Beta", "To Do", "2026-01-01T00:00:00Z");
+    std::fs::write(
+        &alpha,
+        task("TASK-1", "Alpha", "To Do", "2026-01-01T00:00:00Z"),
+    )
+    .expect("alpha");
+    std::fs::write(&beta, &beta_text).expect("beta");
+    std::fs::write(
+        backlog
+            .join("archive")
+            .join("tasks")
+            .join("task-001 - Gamma.md"),
+        task("TASK-001", "Gamma", "To Do", "2026-01-01T00:00:00Z"),
+    )
+    .expect("gamma");
+    let done_path = backlog.join("tasks").join("task-2 - Old Done.md");
+    let done_text = task("TASK-2", "Old Done", "Done", "2020-01-01T00:00:00Z");
+    std::fs::write(&done_path, &done_text).expect("done");
+    let state = state_for(&root);
+    let address = start_server(state).await;
+
+    let (status, _, body) = request(address, "GET", "/api/tasks/duplicates", None, None);
+    assert_eq!(status, 200, "{body}");
+    let plan = serde_json::from_str::<serde_json::Value>(&body).expect("plan json");
+    assert_eq!(
+        plan["groups"].as_array().expect("groups").len(),
+        1,
+        "{body}"
+    );
+    assert_eq!(
+        plan["groups"][0]["tasks"].as_array().expect("tasks").len(),
+        3,
+        "{body}"
+    );
+    assert_eq!(
+        plan["changes"].as_array().expect("changes").len(),
+        2,
+        "{body}"
+    );
+    assert_eq!(plan["repairable"], serde_json::json!(true), "{body}");
+    let fingerprint = plan["fingerprint"]
+        .as_str()
+        .expect("fingerprint")
+        .to_string();
+    let changed_source = root.join(plan["changes"][0]["sourcePath"].as_str().expect("source"));
+    let changed_text = std::fs::read_to_string(&changed_source).expect("changed source");
+
+    std::fs::write(
+        &changed_source,
+        format!("{changed_text}\nConcurrent edit\n"),
+    )
+    .expect("mutate changed source");
+    let (status, _, body) = request(
+        address,
+        "POST",
+        "/api/tasks/duplicates",
+        Some(&format!(r#"{{"fingerprint":"{fingerprint}"}}"#)),
+        None,
+    );
+    assert_eq!(status, 409, "{body}");
+    assert!(body.contains("changed after the preview"), "{body}");
+    assert!(
+        changed_source.exists(),
+        "a stale fingerprint renames nothing"
+    );
+    assert!(beta.exists(), "a stale fingerprint renames nothing");
+
+    std::fs::write(&changed_source, &changed_text).expect("restore changed source");
+    let (status, _, body) = request(
+        address,
+        "POST",
+        "/api/tasks/duplicates",
+        Some(&format!(r#"{{"fingerprint":"{fingerprint}"}}"#)),
+        None,
+    );
+    assert_eq!(status, 200, "{body}");
+    let result = serde_json::from_str::<serde_json::Value>(&body).expect("repair json");
+    assert_eq!(result["repairedFiles"], serde_json::json!(2), "{body}");
+    assert_eq!(result["remainingGroups"], serde_json::json!([]), "{body}");
+
+    let (status, _, body) = request(address, "GET", "/api/tasks/cleanup?age=30", None, None);
+    assert_eq!(status, 200, "{body}");
+    let preview = serde_json::from_str::<serde_json::Value>(&body).expect("preview json");
+    assert_eq!(preview["count"], serde_json::json!(1), "{body}");
+    assert_eq!(
+        preview["tasks"][0]["id"],
+        serde_json::json!("TASK-2"),
+        "{body}"
+    );
+
+    for payload in [r#"{"taskIds":[]}"#, r#"{"taskIds":["TASK-2",1]}"#] {
+        let (status, _, body) = request(
+            address,
+            "POST",
+            "/api/tasks/cleanup/execute",
+            Some(payload),
+            None,
+        );
+        assert_eq!(status, 400, "{body}");
+        assert!(
+            body.contains("taskIds must be a non-empty list of task IDs"),
+            "{body}"
+        );
     }
+
+    std::fs::write(
+        &done_path,
+        done_text.replacen("status: Done", "status: To Do", 1),
+    )
+    .expect("reopen done");
+    std::fs::write(
+        backlog.join("tasks").join("task-4 - Late Done.md"),
+        task("TASK-4", "Late Done", "Done", "2020-01-01T00:00:00Z"),
+    )
+    .expect("late done");
+    let (status, _, body) = request(
+        address,
+        "POST",
+        "/api/tasks/cleanup/execute",
+        Some(r#"{"taskIds":["TASK-2"]}"#),
+        None,
+    );
+    assert_eq!(status, 200, "{body}");
+    let skipped = serde_json::from_str::<serde_json::Value>(&body).expect("skipped json");
+    assert_eq!(skipped["movedCount"], serde_json::json!(0), "{body}");
+    assert_eq!(skipped["totalCount"], serde_json::json!(1), "{body}");
+    assert_eq!(
+        skipped["message"],
+        serde_json::json!(
+            "Skipped task TASK-2: its status is now To Do\nSuccessfully archived 0 of 1 tasks."
+        ),
+        "{body}"
+    );
+    assert!(done_path.exists(), "a reopened task stays on the board");
+    assert!(
+        backlog.join("tasks").join("task-4 - Late Done.md").exists(),
+        "a task that became eligible after the preview is not archived"
+    );
+
+    std::fs::write(&done_path, &done_text).expect("restore done");
+    let (status, _, body) = request(
+        address,
+        "POST",
+        "/api/tasks/cleanup/execute",
+        Some(r#"{"taskIds":["TASK-2"]}"#),
+        None,
+    );
+    assert_eq!(status, 200, "{body}");
+    let cleaned = serde_json::from_str::<serde_json::Value>(&body).expect("cleaned json");
+    assert_eq!(cleaned["success"], serde_json::json!(true), "{body}");
+    assert_eq!(cleaned["movedCount"], serde_json::json!(1), "{body}");
+    assert_eq!(cleaned["totalCount"], serde_json::json!(1), "{body}");
+    assert!(cleaned.get("failedTasks").is_none(), "{body}");
+    assert!(!done_path.exists(), "the archived task left the board");
+    assert!(
+        backlog
+            .join("archive")
+            .join("tasks")
+            .join("task-2 - Old Done.md")
+            .exists(),
+        "the archived task landed in the archive folder"
+    );
     std::fs::remove_dir_all(&root).ok();
 }
 
