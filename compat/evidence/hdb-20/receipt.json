@@ -2,10 +2,10 @@
   "schema": "hodei-boards/hdb20-receipt@1",
   "task": "HDB-20",
   "surface": "PAR-14",
-  "generated_at": "2026-12-17T20:51:40Z",
+  "generated_at": "2026-12-17T21:01:05Z",
   "workspace": {
-    "head": "b1f62cb0816d0be9107aba202b5bc7dbd8816438",
-    "dirty": true
+    "head": "1348ba3eb773c60c273bb491387900526d6de669",
+    "dirty": false
   },
   "candidate": {
     "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/main-final/release/hodei-boards",
