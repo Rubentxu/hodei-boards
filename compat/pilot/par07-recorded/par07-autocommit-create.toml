@@ -1,0 +1,4 @@
+bin.name = "backlog"
+args = ["task", "create", "Scoped Work"]
+status.code = 0
+fs.sandbox = true

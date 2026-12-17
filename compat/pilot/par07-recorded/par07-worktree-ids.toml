@@ -1,0 +1,6 @@
+bin.name = "backlog"
+args = ["task", "create", "Worktree Task"]
+env.add.BACKLOG_CWD = "../wt"
+status.code = 0
+fs.sandbox = true
+fs.base = "par07-worktree-ids.in"

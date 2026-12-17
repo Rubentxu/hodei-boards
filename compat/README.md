@@ -706,8 +706,11 @@ El inventario versionado está en `compat/parity/`:
   procesos concurrentes sobre el mismo repositorio efímero: dos creaciones
   commiteadas con árbol limpio, carrera sobre el mismo registro con divergencia
   explícita y modificación concurrente rechazada sin commitear contenido ajeno,
-  contrastados contra el oráculo en el mismo fixture), inventario de
-  COMP-011/034/036/046 y matriz AC1–AC8. Sale 0 solo si todo es `PASS`.
+  contrastados contra el oráculo en el mismo fixture), `ra2_04` (recibo de la
+  grabación/replay de `rust-anything` con la identidad de la herramienta fijada,
+  la clasificación por caso y la nota de que el replay original-contra-original
+  no acredita avance Rust), inventario de COMP-011/034/036/046 y matriz
+  AC1–AC8. Sale 0 solo si todo es `PASS`.
 - **Pruebas propias.** `crates/hodei-boards/tests/git_write_integration.rs`
   cubre auto-commit deshabilitado por config/filesystem_only, alcance de
   índice con estado ajeno, fallo de commit con recibo y rollback, hooks y
@@ -717,20 +720,41 @@ El inventario versionado está en `compat/parity/`:
   simultáneos que commitean ambos cambios con árbol limpio, y una modificación
   concurrente del fichero que el candidato rechaza con salida distinta de cero
   en vez de commitear el contenido ajeno.
-- **Límites declarados.** RA2-01/RA2-02 son casos auditados reproducibles
-  ejecutados directamente contra el binario candidato en repos efímeros, no
-  grabaciones de `rust-anything`; la grabación/replay de la herramienta de
-  porting no se ejecuta y su captura de archivos regulares no se presenta como
-  prueba de esos efectos; el perfil Hosted se verifica en tests Rust. Las
-  carreras entre procesos reales se cubren en el caso `ra2_03` (candidato y
-  oráculo en el mismo fixture efímero), no en los escenarios diferenciales; los
-  hooks que abortan el commit se ejecutan solo en ese caso auditado. La
-  lectura entre ramas/remotos sigue sin cubrir (PAR-08); los hashes de commit
-  se normalizan por subject/name-status y no se comparan blob SHAs crudos. La
-  carrera sobre el mismo registro se rechaza en capas distintas (el candidato
-  al stagear, con el índice de Git ocupado; el oráculo al tomar el lock de
-  tarea): coincide la clase de resultado (un escritor con éxito, un rechazo
-  explícito, un commit y árbol limpio), no el mensaje del rechazo.
+- **Grabación/replay de `rust-anything` (RA2-01).** La herramienta fijada en
+  `compat/locks/rust-anything.lock` (`rust-anything` 5.2.0, commit
+  `c77173a8…`, checkout de laboratorio `lab/rust-anything`) graba y reproduce
+  los casos PAR-07 desde `compat/pilot/par07-app-inputs.jsonl` con
+  `bun src/cli.ts`; cada caso corre en su propio repositorio Git efímero,
+  creado por `seed.sh` antes de la ejecución y con el directorio de Git fuera
+  del árbol comparado, de modo que la captura de archivos regulares no depende
+  de objetos, refs ni índice de Git. El recibo versionado
+  `compat/evidence/hdb-12/app-record-replay.json`
+  (`compat/runner/hdb12_record_replay.py`) reproduce el mismo esquema que el
+  recibo de HDB-6 y agrega por caso HEAD, refs, index, working tree, hooks y
+  worktrees (`git_effects`), el digest del binario candidato y la
+  clasificación por caso (`PASS`/`FAIL`/`BLOCKED`/`NOT_RUN`/`STALE`).
+  El corpus grabado se versiona en `compat/pilot/par07-recorded/` y el informe
+  de la herramienta en `compat/pilot/par07-record.json`.
+- **Límites declarados.** RA2-02 sigue siendo un caso auditado reproducible
+  (carrera real entre procesos) y no una serie grabada y reproducida. El
+  replay original-contra-original solo caracteriza al original grabado y no
+  acredita avance Rust: el avance lo aporta el replay contra el candidato Rust
+  exacto, con su digest registrado. La captura de archivos regulares de
+  `rust-anything` no se presenta como prueba de HEAD, refs, index, working
+  tree, hooks ni worktrees: esos efectos se agregan por el canal
+  `git_effects` del recibo. El canal `git_effects` se observa en una tercera
+  ejecución del caso, con el mismo `seed.sh` y el mismo entorno que la
+  grabación, y no en la sesión efímera del propio replay. El perfil Hosted se
+  verifica en tests Rust. Las carreras entre procesos reales se cubren en el
+  caso `ra2_03` (candidato y oráculo en el mismo fixture efímero), no en los
+  escenarios diferenciales; los hooks que abortan el commit se ejecutan en ese
+  caso auditado y en el caso grabado `par07-commit-failure`. La lectura entre
+  ramas/remotos sigue sin cubrir (PAR-08); los hashes de commit se normalizan
+  por subject/name-status y no se comparan blob SHAs crudos. La carrera sobre
+  el mismo registro se rechaza en capas distintas (el candidato al stagear,
+  con el índice de Git ocupado; el oráculo al tomar el lock de tarea): coincide
+  la clase de resultado (un escritor con éxito, un rechazo explícito, un commit
+  y árbol limpio), no el mensaje del rechazo.
 
 ## PAR-08 / HDB-13: ramas en vivo y watch JSON
 
@@ -899,6 +923,23 @@ candidato-contra-oráculo (`--build <bin>`), que compara stdout, stderr, exit
 code, checks, índices y éxito parcial. El recibo
 `compat/evidence/hdb-6/app-record-replay.json` registra 19/19 en ambos modos;
 no se declara paridad fuera de los casos cubiertos.
+
+Para PAR-07 (HDB-12, RA2-01) el registro se repitió en `lab/ra-hdb12` con las
+6 entradas de `compat/pilot/par07-app-inputs.jsonl` (auto-commit acotado,
+auto-commit desactivado, fallo de commit con el cambio ya persistido, IDs
+compartidos entre worktrees, callback `on_status_change` y bypass de hooks),
+con `--fresh backlog` y `--db-reset seed.sh`: cada caso corre en su propio
+repositorio Git efímero, con el directorio de Git separado y fuera del árbol
+comparado, y con un hook `pre-commit` que aborta solo cuando el caso lo pide.
+`compat/runner/hdb12_record_replay.py` reproduce los 6 casos en los dos modos
+(original-contra-original y candidato-contra-oráculo) y agrega por caso HEAD,
+refs, index, working tree, hooks y worktrees en el canal `git_effects`. El
+recibo `compat/evidence/hdb-12/app-record-replay.json` conserva el esquema del
+recibo de HDB-6 y añade la identidad de la herramienta fijada, el digest del
+candidato, la clasificación por caso y la nota de que el replay
+original-contra-original no acredita avance Rust. El corpus grabado se
+versiona en `compat/pilot/par07-recorded/` y el informe de la herramienta en
+`compat/pilot/par07-record.json`.
 
 ## Límites honestos
 

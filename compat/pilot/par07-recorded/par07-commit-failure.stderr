@@ -1,0 +1,3 @@
+Git operation 'commit task file [CWD]/backlog/tasks/task-2 - Never-Committed.md' failed after 3 attempts: Git command failed (exit code 1): git hook run --ignore-missing pre-commit
+pre-commit hook refuses the commit
+

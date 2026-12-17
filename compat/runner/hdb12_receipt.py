@@ -16,6 +16,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -32,6 +33,8 @@ import run_compat  # noqa: E402
 SCENARIO_DIR = REPO_ROOT / "compat" / "scenarios"
 BEHAVIORS = REPO_ROOT / "compat" / "parity" / "behaviors.json"
 DEFAULT_OUTPUT = REPO_ROOT / "compat" / "evidence" / "hdb-12" / "receipt.json"
+RECORD_REPLAY_RECEIPT = REPO_ROOT / "compat" / "evidence" / "hdb-12" / "app-record-replay.json"
+TOOL_LOCK = REPO_ROOT / "compat" / "locks" / "rust-anything.lock"
 AUDIT_DIR = Path(os.environ.get("HDB12_AUDIT_DIR", tempfile.gettempdir())) / "hodei-hdb12-audit"
 
 BEHAVIOR_SCENARIOS = {
@@ -95,7 +98,10 @@ AC_CONTRACTS = {
         "cases": [
             "ra2_01_autocommit_scope_and_failure_effects",
             "ra2_02_worktree_ids_and_callbacks",
+            "ra2_04_record_replay_receipt",
         ],
+        "receipts": ["compat/evidence/hdb-12/app-record-replay.json"],
+        "instrument": "rust-anything app record + app replay sobre casos PAR-07 en repositorios Git efimeros",
     },
     "AC8": {
         "description": "RA2-02: una carrera entre procesos y el fallo de commit despues de persistir un archivo conservan sus resultados y divergencias detectables",
@@ -106,7 +112,7 @@ AC_CONTRACTS = {
 
 LIMITATIONS = [
     "El perfil Hosted de callbacks se verifica en tests Rust (fail-closed sin spawn de sh -c); la CLI diferencial usa el perfil local compatible, igual que el oraculo en ejecucion local.",
-    "AC7 (RA2-01) queda cubierta en sus efectos observables: los escenarios diferenciales se ejecutan sobre copias efimeras del fixture y el canal git_observation agrega HEAD, refs, index, working tree, hooks y worktrees en el mismo caso, y los casos auditados ra2_01/ra2_02 se ejecutan en repos Git efimeros. Lo que NO se ejecuta es la grabacion/replay de rust-anything: no hay captura de la herramienta de porting y la captura de archivos regulares de rust-anything no se presenta como prueba de esos efectos.",
+    "AC7 (RA2-01) queda cubierta por dos instrumentos distintos y separables: el comparador diferencial del producto (escenarios hdb12-* y casos auditados ra2_01/ra2_02/ra2_03) y la grabacion/replay de rust-anything sobre los casos PAR-07 en repositorios Git efimeros, versionada en compat/evidence/hdb-12/app-record-replay.json. El replay original-contra-original solo caracteriza al original grabado y no acredita avance Rust: el avance Rust lo aporta el replay contra el candidato Rust exacto. La captura de archivos regulares de rust-anything no se presenta como prueba de HEAD, refs, index, working tree, hooks ni worktrees: esos efectos se agregan por caso en el canal git_effects de ese recibo.",
     "AC8 (RA2-02) queda cubierta con una carrera real entre dos procesos concurrentes sobre un repositorio efimero (caso ra2_03), contrastada contra el oraculo en el mismo fixture, mas el fallo de commit con el fichero ya persistido (hdb12-commit-failure y ra2_01). Esa carrera se reproduce caso a caso, no como una serie grabada y replayed.",
     "Worktrees: se prueba asignacion compartida en worktrees locales anidados y reserva de IDs archivados; la lectura entre ramas/remotos y la ausencia global de conflictos pertenecen a PAR-08/HDB-13.",
     "Los hashes de commit y objetos Git difieren por fechas; la observacion Git normaliza commits por subject/name-status y el indice por digest de contenido normalizado, no por blob SHA crudo.",
@@ -676,6 +682,93 @@ def ra2_03_case(candidate_bin: str, oracle_bin: str | None) -> dict[str, Any]:
     }
 
 
+def pinned_tool_commit() -> str:
+    """The tool identity fixed by the lock.
+
+    The lock is not valid TOML (its values are unquoted), so the commit is
+    read with the pattern the lock itself uses.
+    """
+    text = TOOL_LOCK.read_text(encoding="utf-8")
+    match = re.search(r"^commit\s*=\s*\"?([0-9a-f]{40})\"?\s*$", text, re.MULTILINE)
+    return match.group(1) if match else ""
+
+
+def ra2_04_record_replay_receipt(candidate_bin: str) -> dict[str, Any]:
+    """AC7 (RA2-01): the record/replay instrument named by the criterion.
+
+    The versioned receipt carries the pinned tool identity, the recorded and
+    replayed PAR-07 cases, the candidate digest, the per-case classification
+    and the note that the original-against-original replay characterizes the
+    recorded original and does not credit Rust progress.
+    """
+    checks: list[dict[str, Any]] = []
+    observations: dict[str, Any] = {}
+    receipt: dict[str, Any] = {}
+    exists = RECORD_REPLAY_RECEIPT.is_file()
+    if exists:
+        receipt = json.loads(RECORD_REPLAY_RECEIPT.read_text(encoding="utf-8"))
+    checks.append({"id": "record-replay-receipt-versioned", "ok": exists})
+    pinned = pinned_tool_commit()
+    checks.append(
+        {
+            "id": "record-replay-uses-the-pinned-tool",
+            "ok": receipt.get("tool", {}).get("pinned_commit") == pinned,
+        }
+    )
+    classifications = receipt.get("classification", {}).get("cases", {})
+    inputs = receipt.get("inputs", {}).get("cases", [])
+    checks.append(
+        {
+            "id": "record-replay-classifies-every-par07-case",
+            "ok": bool(inputs)
+            and sorted(classifications) == sorted(inputs)
+            and all(
+                value in {"PASS", "FAIL", "BLOCKED", "NOT_RUN", "STALE"}
+                for value in classifications.values()
+            ),
+        }
+    )
+    note = " ".join(receipt.get("original_vs_original", {}).get("note", "").split())
+    checks.append(
+        {
+            "id": "record-replay-declares-that-the-original-replay-does-not-credit-rust",
+            "ok": "no acredita avance Rust" in note,
+        }
+    )
+    git_cases = receipt.get("git_effects", {}).get("cases", [])
+    checks.append(
+        {
+            "id": "record-replay-aggregates-git-effects-per-case",
+            "ok": bool(git_cases)
+            and all(
+                "git" in entry.get("original", {}) and "git" in entry.get("candidate", {})
+                for entry in git_cases
+            ),
+        }
+    )
+    checks.append(
+        {
+            "id": "record-replay-reports-the-candidate-digest",
+            "ok": bool(receipt.get("candidate", {}).get("sha256"))
+            and bool(receipt.get("candidate", {}).get("version")),
+        }
+    )
+    observations["receipt_path"] = RECORD_REPLAY_RECEIPT.relative_to(REPO_ROOT).as_posix()
+    observations["record_outcome"] = receipt.get("outcome")
+    observations["classifications"] = classifications
+    observations["candidate_digest_matches_current_binary"] = (
+        receipt.get("candidate", {}).get("sha256") == sha256_file(Path(candidate_bin))
+    )
+    failed = [check["id"] for check in checks if not check["ok"]]
+    return {
+        "id": "ra2_04_record_replay_receipt",
+        "outcome": "PASS" if not failed else "FAIL",
+        "checks": checks,
+        "failed": failed,
+        "observations": observations,
+    }
+
+
 def inventory_case(outcomes: dict[str, str]) -> dict[str, Any]:
     behaviors_doc = json.loads(BEHAVIORS.read_text(encoding="utf-8"))
     rows = {row["behavior_id"]: row for row in behaviors_doc.get("behaviors", [])}
@@ -729,6 +822,10 @@ def contract_matrix_case(outcomes: dict[str, str], case_outcomes: dict[str, str]
                 "scenario_outcomes": {sid: outcomes.get(sid) for sid in contract["scenarios"]},
                 "cases": contract["cases"],
                 "case_outcomes": {cid: case_outcomes.get(cid) for cid in contract["cases"]},
+                "receipts": contract.get("receipts", ["compat/evidence/hdb-12/receipt.json"]),
+                "instrument": contract.get(
+                    "instrument", "comparador diferencial del producto (compat/runner/run_compat.py)"
+                ),
             }
         )
     scenarios = {scenario["id"]: scenario for scenario in load_scenarios()}
@@ -785,6 +882,7 @@ def main() -> int:
         ra2_01_case(candidate_bin),
         ra2_02_case(candidate_bin),
         ra2_03_case(candidate_bin, oracle["path"] if oracle else None),
+        ra2_04_record_replay_receipt(candidate_bin),
     ]
     case_outcomes = {case["id"]: case["outcome"] for case in raw_cases}
     raw_cases.extend(
