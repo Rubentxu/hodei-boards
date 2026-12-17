@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "kind": "task-view",
+  "task": {
+    "id": "TASK-2",
+    "title": "Legacy",
+    "status": "To Do",
+    "archived": false,
+    "type": null,
+    "priority": null,
+    "project": null,
+    "assignees": [],
+    "reporter": null,
+    "labels": [],
+    "milestone": null,
+    "parentTaskId": null,
+    "acceptanceCriteriaCompleted": 1,
+    "acceptanceCriteriaCount": 3,
+    "dependencies": [],
+    "references": [],
+    "modifiedFiles": [],
+    "ordinal": 2000,
+    "createdAt": "[..]",
+    "updatedAt": null,
+    "dueDate": null,
+    "isReady": true,
+    "needsFeedback": false,
+    "path": "backlog/tasks/task-2 - Legacy.md",
+    "description": null,
+    "dependencyGraph": {
+      "root": "TASK-2",
+      "nodes": [
+        {
+          "id": "TASK-2",
+          "title": "Legacy",
+          "status": "To Do",
+          "state": "resolved",
+          "completed": false,
+          "dependencyDepth": 0,
+          "dependentDepth": 0
+        }
+      ],
+      "edges": []
+    },
+    "readiness": {
+      "isReady": true,
+      "isBlocked": false,
+      "blockingDependencies": [],
+      "missingDependencies": []
+    },
+    "documentation": [],
+    "subtasks": [],
+    "acceptanceCriteria": [
+      {
+        "index": 1,
+        "text": "alpha",
+        "checked": false
+      },
+      {
+        "index": 2,
+        "text": "beta",
+        "checked": true
+      },
+      {
+        "index": 3,
+        "text": "gamma",
+        "checked": false
+      }
+    ],
+    "definitionOfDone": [],
+    "implementationPlan": "Legacy plan text",
+    "implementationNotes": "Legacy notes text",
+    "comments": [],
+    "questions": [],
+    "finalSummary": null
+  }
+}

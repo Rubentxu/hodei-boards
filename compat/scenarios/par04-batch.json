@@ -1,0 +1,237 @@
+{
+  "schema": "hodei-boards/compat-scenario@1",
+  "reference": {
+    "commit": "236629be15381f6c3694026854d6e53441b2280c",
+    "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+    "package_version": "1.57.4"
+  },
+  "git": {
+    "init": false,
+    "commit_fixture": false
+  },
+  "timeout_seconds": 30,
+  "environment": {
+    "NO_COLOR": "1",
+    "TZ": "UTC",
+    "LC_ALL": "C.UTF-8",
+    "remove": [
+      "BACKLOG_CWD"
+    ]
+  },
+  "channels": [
+    "exit_code",
+    "stdout",
+    "stderr",
+    "files",
+    "raw_files",
+    "symlinks",
+    "modes",
+    "locks",
+    "residue",
+    "directories",
+    "git_status"
+  ],
+  "normalizations": [
+    {
+      "name": "workdir",
+      "kind": "literal-prefix",
+      "replacement": "<WORKDIR>",
+      "contract": "Sustituye solo la ruta absoluta raiz de la copia de trabajo por <WORKDIR>; no toca nombres de fichero ni contenido relativo."
+    },
+    {
+      "name": "timestamps",
+      "kind": "regex",
+      "pattern": "\\b\\d{4}-\\d{2}-\\d{2}(?:[T ]\\d{2}:\\d{2}(?::\\d{2}(?:[.,]\\d+)?)?(?:Z|[+-]\\d{2}:?\\d{2})?)?\\b",
+      "replacement": "<TIMESTAMP>",
+      "contract": "Sustituye solo valores fecha/hora (frontmatter created_date/updated_date y lineas Created/Updated) conservando el nombre del campo, el orden de lineas y el resto del texto."
+    }
+  ],
+  "id": "par04-batch",
+  "fixture": "compat/fixtures/par04-batch",
+  "steps": [
+    {
+      "name": "batch-status-labels",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "3",
+        "--status",
+        "In Progress",
+        "--add-label",
+        "batch"
+      ]
+    },
+    {
+      "name": "batch-partial-update-failure",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "2",
+        "--status",
+        "Done"
+      ]
+    },
+    {
+      "name": "batch-partial-resolution-failure",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "99",
+        "--add-label",
+        "second"
+      ]
+    },
+    {
+      "name": "batch-all-not-found",
+      "args": [
+        "task",
+        "edit",
+        "98",
+        "99",
+        "--status",
+        "Done"
+      ]
+    },
+    {
+      "name": "batch-per-task-title",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "3",
+        "--title",
+        "X"
+      ]
+    },
+    {
+      "name": "batch-no-field",
+      "args": [
+        "task",
+        "edit",
+        "2",
+        "3"
+      ]
+    },
+    {
+      "name": "batch-per-task-ac-replace",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "3",
+        "--acceptance-criteria",
+        "x",
+        "--status",
+        "Done"
+      ]
+    },
+    {
+      "name": "batch-per-task-check-ac",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "3",
+        "--check-ac",
+        "1",
+        "--status",
+        "Done"
+      ]
+    },
+    {
+      "name": "batch-per-task-clear-ac",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "3",
+        "--clear-ac",
+        "--status",
+        "Done"
+      ]
+    },
+    {
+      "name": "batch-per-task-comment-author",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "3",
+        "--comment-author",
+        "bob",
+        "--status",
+        "Done"
+      ]
+    },
+    {
+      "name": "batch-dedup-padded",
+      "args": [
+        "task",
+        "edit",
+        "3",
+        "03",
+        "--status",
+        "Done"
+      ]
+    },
+    {
+      "name": "batch-dedup-prefixed",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "01",
+        "--status",
+        "Done"
+      ]
+    },
+    {
+      "name": "batch-plain",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "3",
+        "--status",
+        "To Do",
+        "--plain"
+      ]
+    },
+    {
+      "name": "batch-valid-final",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "3",
+        "--status",
+        "In Progress",
+        "--add-label",
+        "final",
+        "--remove-label",
+        "batch"
+      ]
+    },
+    {
+      "name": "view-task-1",
+      "args": [
+        "task",
+        "view",
+        "1",
+        "--plain"
+      ]
+    },
+    {
+      "name": "view-task-3",
+      "args": [
+        "task",
+        "view",
+        "3",
+        "--plain"
+      ]
+    }
+  ]
+}

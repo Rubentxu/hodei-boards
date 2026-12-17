@@ -1,0 +1,4 @@
+bin.name = "backlog"
+args = ["task", "edit", "1", "--remove-ac", "9"]
+status.code = 1
+fs.sandbox = true

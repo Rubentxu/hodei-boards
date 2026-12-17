@@ -13,17 +13,19 @@ continuar desde el último hecho confirmado.
 
 ## Estado
 
-**Bootstrap + HST-01 + cortes locales PAR-02 y PAR-03 (2026-12-16).** El
+**Bootstrap + HST-01 + cortes locales PAR-02, PAR-03 y PAR-04 (2026-12-16).** El
 workspace Cargo compila y el binario responde `--help`/`--version` con su
 identidad de build. Se añaden la frontera alojada de identidad verificada y
 registro de tenants, proyectos y fuentes (HST-01), la superficie local no
 interactiva de `init`, `config` y lectura de tareas `task list`/`task view`
-en texto y JSON (PAR-02), y la escritura preservadora `task create`/`task edit`
+en texto y JSON (PAR-02), la escritura preservadora `task create`/`task edit`
 con locks interproceso, resolución fail-closed de IDs y revisión SHA-256
-opcional (PAR-03). No hay todavía protocolos completos de API/MCP/TUI ni el
-resto de superficies de edición (pertenecen a PAR-04, PAR-12, PAR-13 y
-siguientes): el programa de trabajo es el backlog `HDB-*`. No afirmes
-compatibilidad por la sola presencia de los crates.
+opcional (PAR-03), y la edición PAR-04 de criterios indexados, secciones de
+ejecución, comentarios y lotes mixtos con paridad de oráculo. No hay todavía
+protocolos completos de API/MCP/TUI ni el resto de superficies de edición
+(pertenecen a PAR-05, PAR-12, PAR-13 y siguientes): el programa de trabajo es
+el backlog `HDB-*`. No afirmes compatibilidad por la sola presencia de los
+crates.
 
 ## Identidad de build
 
@@ -279,6 +281,88 @@ superficies API/MCP pertenecen a tareas posteriores. Tests:
 `crates/hodei-boards/tests/lock_interop.rs` (activado por variables de
 entorno para el laboratorio). Escenarios: `compat/scenarios/par03-*.json`.
 
+## Corte local PAR-04 (2026-12-16)
+
+El binario completa la edición de contenido de tareas sobre el oráculo fijado
+(HDB-6), manteniendo la escritura preservadora de PAR-03:
+
+- **Criterios AC/DoD indexados.** `--ac`, `--remove-ac`, `--check-ac`,
+  `--uncheck-ac`, `--acceptance-criteria`, `--clear-ac` y sus equivalentes
+  `--dod`/`--remove-dod`/`--check-dod`/`--uncheck-dod` conservan índices
+  `#n` y estado `[ ]`/`[x]`. La sustitución con `--acceptance-criteria`
+  reutiliza por texto normalizado el check previo del ítem equivalente; añadir
+  asigna el siguiente índice máximo+1; quitar y reindexar deduplica índices en
+  el orden de petición. Los errores de índice usan el mensaje del oráculo con
+  `Available indexes: #a-#b.` o `No acceptance criteria are defined.` /
+  `No Definition of Done items are defined.` y guían a `task view --plain` o
+  `task edit --help`. En `task create`, `definition_of_done` de
+  `backlog/config.yml` aporta ítems por defecto y `--no-dod-defaults` los
+  omite; `--ac`/`--dod` por defecto no inventan criterios.
+- **Marcadores, fences y ejemplos.** El port de `structured-sections.ts`
+  interpreta CommonMark (fences de backtick/tilde, fences en listas, bloques
+  HTML) para no romper líneas en blanco ni usar ejemplos de marcadores dentro
+  de fences como frontera de sección editable. Las líneas de marcador propio
+  completas en el valor de una sección se rechazan antes de escribir con
+  `<Título> content cannot contain the reserved marker line "...". Indent it
+  with a space to include it as literal text.`; las menciones inline, las
+  líneas indentadas y los marcadores de otras secciones dentro de fences se
+  aceptan como texto literal y se conservan al añadir contenido después.
+  Las secciones legacy sin marcadores (`## Acceptance Criteria`,
+  `## Implementation Plan`, `## Implementation Notes`) se migran al formato
+  con sentinelas cuando se editan, preservando bloques ajenos.
+- **Plan, notas, comentarios y resumen final.** `--plan`/`--append-plan`,
+  `--notes`/`--append-notes`, `--final-summary`/`--append-final-summary`
+  y `--clear-final-summary` conservan la diferencia entre sustituir, añadir y
+  limpiar; las secciones ausentes se insertan en el orden de
+  `serializeTask` (descripción, AC, DoD, plan, notas, comentarios, resumen
+  final). `--comment` añade comentarios delimitados con índice, autor
+  opcional (`--comment-author`) y fecha UTC del contrato; el cuerpo y el
+  autor rechazan marcadores de comentario y líneas delimitadoras `---`.
+- **Lotes mixtos.** `task edit <id> [id...]` acepta varios IDs: deduplica
+  equivalentes como upstream (`1`, `01`, `TASK-1`), aplica los cambios a
+  cada tarea válida y reporta los fallos sin deshacer los éxitos (no es
+  all-or-nothing). Imprime `Updated task <id>` por éxito y
+  `Failed to update <id>: <mensaje>` por fallo, con exit 1 si alguno falla
+  (`No changes were applied.` solo cuando no se aplicó ninguno). Se rechaza
+  un lote con flags por tarea (`--title`, `--description`/`--desc`,
+  `--plan`, `--notes`, `--final-summary`, `--comment`, `--ordinal`,
+  `--modified-file`, operaciones de AC/DoD y equivalentes) o sin ningún flag
+  de campo, con los mensajes del oráculo. `--plain` en lote muestra la vista
+  de cada tarea actualizada.
+- **Interoperabilidad original ↔ Rust (AC6).** El oráculo fijado puede seguir
+  editando criterios y contenido producidos por Rust y viceversa sin migración
+  ni pérdida de campos: metadata desconocida (`custom_field: keep-me`),
+  índices/checks, plan, notas, resumen final y autor/fecha de comentarios se
+  conservan, y ambos programas leen el fichero final con vistas `--plain` y
+  `--json` idénticas.
+- **Evidencia versionada.** Fixtures `compat/fixtures/par04-editorial`
+  (secciones completas, fence con ejemplos de marcadores, tarea legacy y
+  `custom_field`), `par04-batch` (tarea normal, tarea anclada para forzar
+  fallo parcial de actualización y tercera tarea) y `par04-app` (copia para
+  `app record`). Escenarios `compat/scenarios/par04-content-edit.json`
+  (41 pasos) y `par04-batch.json` (16 pasos). Recibos:
+  `compat/evidence/hdb-6/scenarios.json` (suite completa contra el oráculo),
+  `roundtrip.json` (AC6 en ambos sentidos),
+  `app-record-replay.json` (RA2-01: 19 casos de `app record` replicados
+  19/19 contra original y candidato), `workspace-tests.json` y su log.
+  Scripts: `compat/runner/check_hdb6_scenarios.py`,
+  `check_hdb6_roundtrip.py`, `check_hdb6_app.py` y
+  `check_workspace_tests.py --output compat/evidence/hdb-6/workspace-tests.json`.
+- **Límites de este corte.** El oráculo interpreta un encabezado
+  `## Acceptance Criteria` completo dentro de un fence como sección de
+  checklist editable (comportamiento upstream reproducido; los fixtures de
+  marcadores usan ejemplos sin encabezado para no presentar esa rareza como
+  contrato de AC2). Una sección `## Comments` sin sentinelas
+  `<!-- COMMENTS:BEGIN -->` no se parsea en `task view` y al añadir el
+  primer comentario se normaliza al formato delimitado con sentinelas, igual
+  que upstream. El lote actualiza cada tarea bajo su propio lock: no es una
+  transacción atómica entre tareas (el éxito parcial es el contrato). Se
+  mantiene la divergencia CRLF de bytes de PAR-03 y la vista de una tarea con
+  ancla YAML en `title` muestra el ancla en el candidato (fuera del alcance
+  de PAR-04). Tests nuevos: `crates/hodei-boards-backlog/src/structured.rs`
+  (unitarios) y `crates/hodei-boards/tests/task_content_edit.rs`
+  (integración CLI).
+
 ## Herramienta de porting (rust-anything)
 
 `compat/locks/rust-anything.lock` fija la identidad observada de
@@ -306,7 +390,10 @@ cargo test --offline -p hodei-boards-core compat
 cargo test --offline -p hodei-boards --test task_mutations
 python3 compat/runner/check_lock_interop.py
 python3 compat/runner/check_par03_roundtrip.py --candidate-bin <bin>
-python3 compat/runner/check_workspace_tests.py
+python3 compat/runner/check_hdb6_scenarios.py --candidate-bin <bin>
+python3 compat/runner/check_hdb6_roundtrip.py --candidate-bin <bin>
+python3 compat/runner/check_hdb6_app.py --candidate-bin <bin>
+python3 compat/runner/check_workspace_tests.py --output compat/evidence/hdb-6/workspace-tests.json
 ```
 
 Los escenarios PAR-03 se ejecutan con el mismo runner; el escenario

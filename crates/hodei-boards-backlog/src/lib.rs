@@ -16,6 +16,7 @@ pub mod locks;
 pub mod mutate;
 pub mod project;
 pub mod render;
+pub mod structured;
 pub mod task;
 
 pub use config::{

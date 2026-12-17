@@ -1,0 +1,7 @@
+bin.name = "backlog"
+args = ["task", "edit", "1", "--comment", """
+first
+---
+second"""]
+status.code = 1
+fs.sandbox = true

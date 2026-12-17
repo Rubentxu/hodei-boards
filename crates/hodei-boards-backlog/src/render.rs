@@ -885,7 +885,19 @@ fn details_of(
         definition_of_done: checklist_json(&task.definition_of_done_items),
         implementation_plan: task.implementation_plan.clone(),
         implementation_notes: task.implementation_notes.clone(),
-        comments: Vec::new(),
+        comments: {
+            let mut comments: Vec<&crate::structured::TaskComment> = task.comments.iter().collect();
+            comments.sort_by_key(|comment| comment.index);
+            comments
+                .into_iter()
+                .map(|comment| CommentJson {
+                    index: comment.index,
+                    body: comment.body.clone(),
+                    created_at: normalize_public_date(Some(comment.created_date.as_str())),
+                    author: comment.author.clone(),
+                })
+                .collect()
+        },
         questions: Vec::new(),
         final_summary: task.final_summary.clone(),
     }
@@ -1373,6 +1385,32 @@ pub fn render_task_view_plain(
             task.modified_files.join(", ")
         ));
         lines.push(String::new());
+    }
+    let comments: Vec<&crate::structured::TaskComment> = task
+        .comments
+        .iter()
+        .filter(|comment| !comment.body.trim().is_empty())
+        .collect();
+    if !comments.is_empty() {
+        lines.push("Comments:".to_string());
+        lines.push("-".repeat(50));
+        for comment in comments {
+            let mut parts = vec![format!("#{}", comment.index)];
+            if let Some(author) = comment.author.as_deref() {
+                if !author.is_empty() {
+                    parts.push(author.to_string());
+                }
+            }
+            if !comment.created_date.is_empty() {
+                parts.push(format_display_date(
+                    Some(comment.created_date.as_str()),
+                    true,
+                ));
+            }
+            lines.push(parts.join(" - "));
+            lines.push(comment.body.trim().to_string());
+            lines.push(String::new());
+        }
     }
     if let Some(summary) = task
         .final_summary

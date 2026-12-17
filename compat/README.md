@@ -39,6 +39,23 @@ del home repo y cada superficie tiene un propietario `PAR-*`.
   (`crlf`), tarea enlazada por symlink con edición y renombrado
   (`symlink-task`), validación de argumentos/estados y observadores de
   integridad.
+- `compat/fixtures/par04-*` y `compat/scenarios/par04-*.json`: casos de
+  PAR-04 para edición de criterios y contenido. `par04-editorial` contiene
+  una tarea rica con AC/DoD marcados, plan/notas/resumen, fence con ejemplos
+  de marcadores (sin encabezado dentro del fence), menciones inline e
+  indentadas, `custom_field: keep-me` y una tarea legacy con secciones sin
+  sentinelas; la configuración define `definition_of_done` por defecto.
+  `par04-content-edit` (41 pasos) cubre defaults/opt-out, add/check/uncheck/
+  remove/replace de AC y DoD preservando checks e índices, plan/notas/resumen
+  replace/append/clear, comentarios con y sin autor, errores de índice/índice
+  inválido, conflictos de flags, rechazo de líneas de marcador y delimitador
+  `---`, migración legacy y notas con marcadores literales/fences que se
+  conservan al añadir. `par04-batch` (16 pasos) usa
+  `compat/fixtures/par04-batch` (tarea normal, tarea con ancla YAML en
+  `title` que provoca fallo parcial de actualización y tercera tarea) para
+  lotes con éxito parcial, fallo de resolución, todos inexistentes, rechazo de
+  flags por tarea o sin campo, deduplicación `03`/`3` y `01`/`1` y salida
+  `--plain`. `par04-app` es la copia usada por `app record` para RA2-01.
 
 ## Runner local
 
@@ -243,6 +260,71 @@ El inventario versionado está en `compat/parity/`:
   observa; `compat/evidence/hdb-5/raw-observer-divergence.json` conserva el
   recibo con el `FAIL` esperado y las localizaciones exactas.
 
+## PAR-04: criterios, contenido de ejecución y lotes
+
+- **Criterios indexados y defaults.** `AcceptanceCriteriaManager` y
+  `DefinitionOfDoneManager` se portan desde `structured-sections.ts`:
+  `parseAllChecklistItems` prefiere la sección marcada, reindexa
+  secuencialmente y conserva `[ ]`/`[x]`; `updateChecklistContent`
+  reescribe la sección mutable preservando contenido ajeno y fences de otros
+  marcadores, y `assertValidChecklistMarks` rechaza marcas distintas de
+  espacio o `x` solo dentro de secciones gestionadas. En `task edit`, las
+  operaciones de AC se aplican en orden replacement → add → remove → check →
+  uncheck y las de DoD replacement → add → check → uncheck → remove, como
+  upstream. En `task create`, `definition_of_done` del config añade ítems
+  por defecto y `--no-dod-defaults` los omite.
+- **Marcadores, fences y ejemplos (AC2).** Los sentinelas solo cuentan como
+  líneas completas; las menciones inline y las líneas indentadas son texto
+  literal. `assertSectionInputHasNoMarkerLines` rechaza las líneas de marcador
+  de la propia sección en el valor de entrada (notas, plan, resumen o
+  descripción) antes de escribir y deja el fichero intacto; los marcadores de
+  otras secciones dentro de fences se aceptan y `updateStructuredSections`
+  conserva las líneas en blanco y ejemplos sin convertirlos en frontera. La
+  evidencia negativa y de aceptación está en `par04-content-edit` y en los
+  unitarios de `crates/hodei-boards-backlog/src/structured.rs`.
+- **Comentarios y secciones.** `--comment`/`--comment-author` crean
+  comentarios delimitados con `created` UTC e índice consecutivo; el cuerpo y
+  el autor rechazan marcadores de comentario y líneas `---`; la vista
+  `--plain` y el JSON muestran `Comments` con índice, autor y fecha. Las
+  fechas y autores del contrato se conservan al reescribir. Una sección
+  `## Comments` sin sentinelas no se parsea (upstream tampoco) y al añadir el
+  primer comentario se normaliza al formato con `<!-- COMMENTS:BEGIN -->`.
+- **Lotes mixtos (AC4/AC5).** La CLI deduplica IDs equivalentes
+  (`canonical_task_id`), rechaza lotes sin flag de campo o con flags por
+  tarea con los mensajes del oráculo, resuelve cada ID fail-closed y aplica la
+  edición tarea a tarea bajo su lock. Los éxitos se imprimen como
+  `Updated task <id>`; los fallos se acumulan y se imprimen al final como
+  `Failed to update <id>: <mensaje>`, con exit 1 y sin deshacer los éxitos.
+  `No changes were applied.` solo aparece si no se aplicó ninguna tarea.
+- **Interoperabilidad (AC6).** `compat/runner/check_hdb6_roundtrip.py`
+  ejecuta las direcciones candidato → oráculo → candidato y oráculo →
+  candidato → oráculo sobre `par04-editorial`, comprueba índices/checks,
+  plan/notas/resumen, autor y fecha de comentarios, `custom_field: keep-me`,
+  fence y menciones inline, que el segundo programa no migra marcadores y que
+  las vistas `--plain`/`--json` finales coinciden. Recibo:
+  `compat/evidence/hdb-6/roundtrip.json`.
+- **Escenarios y tests.** `check_hdb6_scenarios.py --candidate-bin <bin>`
+  ejecuta toda la suite de `compat/scenarios/*.json` y agrega
+  `compat/evidence/hdb-6/scenarios.json` (el `FAIL` intencional de
+  `par03-raw-observer-divergence` queda declarado). Los tests nuevos viven en
+  `crates/hodei-boards-backlog/src/structured.rs` y
+  `crates/hodei-boards/tests/task_content_edit.rs`;
+  `check_workspace_tests.py --output compat/evidence/hdb-6/workspace-tests.json`
+  ejecuta `cargo test --offline --workspace` y guarda recibo y log
+  atribuidos a la revisión limpia.
+- **Límites declarados.** El oráculo trata un encabezado `## Acceptance
+  Criteria` completo dentro de un fence como sección editable; el candidato lo
+  reproduce por paridad, y el fixture de marcadores evita esa forma para que la
+  evidencia de AC2 muestre ejemplos de marcadores que no se interpretan como
+  sección. `par04-batch` no ejecuta `view` sobre la tarea con ancla YAML en
+  `title` porque la vista del candidato muestra el ancla (divergencia de
+  parseo de anclas, fuera de PAR-04); el caso solo fuerza un fallo parcial de
+  actualización. La divergencia CRLF de bytes de PAR-03 sigue vigente y ambos
+  programas leen el resultado del otro con vistas iguales
+  (`par03-crlf-semantic` `PASS`). El lote no es una transacción atómica
+  entre tareas: cada tarea se actualiza bajo su lock y el éxito parcial es el
+  contrato.
+
 ## Piloto rust-anything
 
 `compat/pilot/` conserva el piloto de `RA2-01` a `RA2-03`: entradas del
@@ -258,6 +340,25 @@ produce `FAIL` esperado y no se presenta como paridad. Los mutantes de ID y
 stderr producen `FAIL` localizado. El corpus completo grabado vive en
 `lab/ra-pilot/rust/app-cases` y en `compat/pilot/recorded/` se copian los
 casos de entrada y la configuración registrada.
+
+Para PAR-04 (HDB-6, RA2-01) el registro se repitió en `lab/ra-hdb6` con las
+19 entradas de `compat/pilot/par04-app-inputs.jsonl` (operaciones de checklist
+e índices, replace preservando check, errores reales de índice/marcador/
+delimitador, secciones replace/append/clear, comentarios con autor, migración
+legacy, lote con éxito parcial, fallo de actualización, todos inexistentes,
+rechazo por flag de tarea o sin campo, dedup, salida `--plain` y vistas
+`--plain`/`--json`), normalizando solo timestamps
+(`--normalize timestamps`). El recibo del registro y las 19 entradas
+grabadas están versionados en `compat/pilot/par04-record.json` y
+`compat/pilot/par04-recorded/` (incluidos los árboles `.out` de las tareas
+modificadas). `compat/runner/check_hdb6_app.py --candidate-bin <bin>`
+verifica que las copias versionadas coinciden con el corpus del laboratorio y
+ejecuta `rust-anything app replay` de los 19 casos en dos modos:
+original-contra-original (sin `--build`, no acredita Rust) y
+candidato-contra-oráculo (`--build <bin>`), que compara stdout, stderr, exit
+code, checks, índices y éxito parcial. El recibo
+`compat/evidence/hdb-6/app-record-replay.json` registra 19/19 en ambos modos;
+no se declara paridad fuera de los casos cubiertos.
 
 ## Límites honestos
 

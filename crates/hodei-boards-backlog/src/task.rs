@@ -112,6 +112,8 @@ pub struct Task {
     pub implementation_notes: Option<String>,
     /// Final summary body.
     pub final_summary: Option<String>,
+    /// Parsed task comments from the managed Comments section.
+    pub comments: Vec<crate::structured::TaskComment>,
     /// Acceptance criteria checklist.
     pub acceptance_criteria_items: Vec<ChecklistItem>,
     /// Definition of Done checklist.
@@ -878,33 +880,25 @@ pub fn parse_task(content: &str, path: Option<&Path>) -> Result<Task, TaskError>
     };
     let id = normalize_task_id(&raw_id);
     let body = parsed.body;
-    let description =
-        extract_section_any(&body, &["Description"], "DESCRIPTION").unwrap_or_default();
-    let implementation_plan = extract_section_any(
-        &body,
-        &["Implementation Plan", "Implementation Plan (Optional)"],
-        "PLAN",
-    )
-    .filter(|text| !text.trim().is_empty());
-    let implementation_notes = extract_section_any(
-        &body,
-        &[
-            "Implementation Notes",
-            "Implementation Notes (Optional)",
-            "Notes",
-            "Notes & Comments (Optional)",
-        ],
-        "NOTES",
-    )
-    .filter(|text| !text.trim().is_empty());
-    let final_summary = extract_section_any(&body, &["Final Summary"], "FINAL_SUMMARY")
+    use crate::structured::{
+        get_structured_sections, parse_all_checklist_items, parse_comments, ChecklistKind,
+    };
+    let sections = get_structured_sections(&body);
+    let description = sections.description.unwrap_or_default();
+    let implementation_plan = sections
+        .implementation_plan
         .filter(|text| !text.trim().is_empty());
-    let acceptance_criteria_items = parse_checklist(
-        &body,
-        &["Acceptance Criteria", "Acceptance Criteria (Optional)"],
-        "AC",
-    );
-    let definition_of_done_items = parse_checklist(&body, &["Definition of Done"], "DOD");
+    let implementation_notes = sections
+        .implementation_notes
+        .filter(|text| !text.trim().is_empty());
+    let final_summary = sections
+        .final_summary
+        .filter(|text| !text.trim().is_empty());
+    let acceptance_criteria_items =
+        parse_all_checklist_items(&body, ChecklistKind::AcceptanceCriteria);
+    let definition_of_done_items =
+        parse_all_checklist_items(&body, ChecklistKind::DefinitionOfDone);
+    let comments = parse_comments(&body);
     let assignee = match values.get("assignee") {
         Some(FrontValue::List(items)) => list_scalars(items),
         Some(FrontValue::Scalar(value)) if !value.is_empty() => vec![value.clone()],
@@ -986,6 +980,7 @@ pub fn parse_task(content: &str, path: Option<&Path>) -> Result<Task, TaskError>
         implementation_plan,
         implementation_notes,
         final_summary,
+        comments,
         acceptance_criteria_items,
         definition_of_done_items,
         parent_task_id,

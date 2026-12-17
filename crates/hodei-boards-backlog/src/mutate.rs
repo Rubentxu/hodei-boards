@@ -20,6 +20,12 @@ use crate::locks::{
     acquire_create_lock, acquire_task_lock, sha256_hex, utc_now_timestamp, LockError,
 };
 use crate::project::ProjectContext;
+use crate::structured::{
+    assert_section_input_has_no_marker_lines, assert_valid_checklist_marks,
+    get_structured_sections, parse_all_checklist_items, parse_comments, update_checklist_content,
+    update_comments_content, update_structured_sections, validate_comment_input, ChecklistKind,
+    StructuredKey, StructuredSections, TaskComment,
+};
 use crate::task::{canonical_task_id, parse_task, task_ids_equal, ChecklistItem, Task, TaskError};
 
 /// Hint appended to local task lookup failures.
@@ -359,6 +365,10 @@ pub struct EditTaskInput {
     pub append_final_summary: Vec<String>,
     /// Clears the final summary.
     pub clear_final_summary: bool,
+    /// Comment bodies to append.
+    pub comments_append: Vec<String>,
+    /// Author recorded for appended comments.
+    pub comment_author: Option<String>,
     /// Expected SHA-256 of the full file, checked after rereading under lock.
     pub expected_revision: Option<String>,
 }
@@ -533,7 +543,7 @@ fn validate_due_date(value: &str) -> Result<String, MutationError> {
 fn normalize_criteria(value: &str) -> Result<String, MutationError> {
     if value.contains('\n') || value.contains('\r') {
         return Err(MutationError::Validation(
-            "Acceptance criteria must be single-line values; line breaks are not allowed."
+            "Acceptance criteria must be a single line. Add separate criteria for separate items."
                 .to_string(),
         ));
     }
@@ -2028,6 +2038,18 @@ fn preserved_merge_conflict(unknown: &str, requested_keys: &[String]) -> Option<
 }
 
 fn build_document(task: &Task, original_body: &str, unknown: &str, eol: &str, bom: &str) -> String {
+    let mut body = original_body.to_string();
+    if !body.is_empty() {
+        // Match upstream serializer: one blank line between frontmatter and body
+        // (its regex fails to match when preserved frontmatter lines contain CR),
+        // and a trailing newline for non-empty content.
+        if !unknown.contains('\r') && !body.starts_with(eol) && !body.starts_with('\n') {
+            body.insert_str(0, eol);
+        }
+        if !body.ends_with('\n') {
+            body.push_str(eol);
+        }
+    }
     let mut out = String::new();
     out.push_str(bom);
     out.push_str("---");
@@ -2036,7 +2058,7 @@ fn build_document(task: &Task, original_body: &str, unknown: &str, eol: &str, bo
     out.push_str(unknown);
     out.push_str("---");
     out.push_str(eol);
-    out.push_str(original_body);
+    out.push_str(&body);
     out
 }
 
@@ -2509,6 +2531,26 @@ pub fn create_task(
             ));
         }
     }
+    assert_section_input_has_no_marker_lines(
+        input.description.as_deref(),
+        StructuredKey::Description,
+    )
+    .map_err(MutationError::Validation)?;
+    assert_section_input_has_no_marker_lines(
+        input.implementation_plan.as_deref(),
+        StructuredKey::ImplementationPlan,
+    )
+    .map_err(MutationError::Validation)?;
+    assert_section_input_has_no_marker_lines(
+        input.implementation_notes.as_deref(),
+        StructuredKey::ImplementationNotes,
+    )
+    .map_err(MutationError::Validation)?;
+    assert_section_input_has_no_marker_lines(
+        input.final_summary.as_deref(),
+        StructuredKey::FinalSummary,
+    )
+    .map_err(MutationError::Validation)?;
     let assignee = match input.assignee.as_ref() {
         Some(values) => normalize_list(values),
         None => config
@@ -2630,6 +2672,7 @@ pub fn create_task(
         implementation_plan: plan.clone(),
         implementation_notes: notes.clone(),
         final_summary: final_summary.clone(),
+        comments: Vec::new(),
         acceptance_criteria_items: parse_checklist_items(&criteria),
         definition_of_done_items: parse_checklist_items(&dod_items),
         parent_task_id: parent_id,
@@ -2979,70 +3022,257 @@ fn apply_list_changes(
     result
 }
 
+fn format_available_index_hint(items: &[ChecklistItem], empty_message: &str) -> String {
+    if items.is_empty() {
+        return empty_message.to_string();
+    }
+    let mut indexes: Vec<u32> = items.iter().map(|item| item.index).collect();
+    indexes.sort_unstable();
+    let first = indexes.first().copied().unwrap_or(1);
+    let last = indexes.last().copied().unwrap_or(first);
+    let range = if first == last {
+        format!("#{first}")
+    } else {
+        format!("#{first}-#{last}")
+    };
+    format!("Available indexes: {range}.")
+}
+
+fn checklist_error_label(kind: ChecklistKind) -> &'static str {
+    match kind {
+        ChecklistKind::AcceptanceCriteria => "Acceptance criterion",
+        ChecklistKind::DefinitionOfDone => "Definition of Done item",
+    }
+}
+
+fn checklist_empty_hint(kind: ChecklistKind) -> &'static str {
+    match kind {
+        ChecklistKind::AcceptanceCriteria => "No acceptance criteria are defined.",
+        ChecklistKind::DefinitionOfDone => "No Definition of Done items are defined.",
+    }
+}
+
+fn normalize_checklist_text(value: &str, kind: ChecklistKind) -> Result<String, MutationError> {
+    match kind {
+        ChecklistKind::AcceptanceCriteria => normalize_criteria(value),
+        ChecklistKind::DefinitionOfDone => Ok(value.trim().to_string()),
+    }
+}
+
+fn apply_checklist_replacement(
+    items: &mut Vec<ChecklistItem>,
+    values: &[String],
+    kind: ChecklistKind,
+) -> Result<bool, MutationError> {
+    let mut unmatched = items.clone();
+    let mut result = Vec::new();
+    for value in values {
+        let normalized = normalize_checklist_text(value, kind)?;
+        if normalized.is_empty() {
+            continue;
+        }
+        let mut checked = false;
+        if let Some(position) = unmatched
+            .iter()
+            .position(|previous| previous.text.trim() == normalized)
+        {
+            checked = unmatched.remove(position).checked;
+        }
+        result.push(ChecklistItem {
+            index: result.len() as u32 + 1,
+            text: normalized,
+            checked,
+        });
+    }
+    let changed = *items != result;
+    *items = result;
+    Ok(changed)
+}
+
+fn apply_checklist_add(
+    items: &mut Vec<ChecklistItem>,
+    values: &[String],
+    kind: ChecklistKind,
+) -> Result<bool, MutationError> {
+    let mut changed = false;
+    let mut next_index = items.iter().map(|item| item.index).max().unwrap_or(0) + 1;
+    for value in values {
+        let normalized = normalize_checklist_text(value, kind)?;
+        if normalized.is_empty() {
+            continue;
+        }
+        items.push(ChecklistItem {
+            index: next_index,
+            text: normalized,
+            checked: false,
+        });
+        next_index += 1;
+        changed = true;
+    }
+    Ok(changed)
+}
+
+fn apply_checklist_remove(
+    items: &mut Vec<ChecklistItem>,
+    indexes: &[usize],
+    kind: ChecklistKind,
+) -> Result<bool, MutationError> {
+    if indexes.is_empty() {
+        return Ok(false);
+    }
+    let mut removals: Vec<u32> = Vec::new();
+    for &index in indexes {
+        if let Ok(value) = u32::try_from(index) {
+            if !removals.contains(&value) {
+                removals.push(value);
+            }
+        }
+    }
+    let before_len = items.len();
+    items.retain(|item| !removals.contains(&item.index));
+    if items.len() == before_len {
+        let label = removals
+            .iter()
+            .map(|index| format!("#{index}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        return Err(MutationError::Validation(format!(
+            "{} {} not found. {}",
+            checklist_error_label(kind),
+            label,
+            format_available_index_hint(items, checklist_empty_hint(kind))
+        )));
+    }
+    for (position, item) in items.iter_mut().enumerate() {
+        item.index = position as u32 + 1;
+    }
+    Ok(true)
+}
+
+fn apply_checklist_toggle(
+    items: &mut [ChecklistItem],
+    indexes: &[usize],
+    checked: bool,
+    kind: ChecklistKind,
+) -> Result<bool, MutationError> {
+    if indexes.is_empty() {
+        return Ok(false);
+    }
+    let mut changed = false;
+    let mut missing: Vec<usize> = Vec::new();
+    for &index in indexes {
+        match items.iter_mut().find(|item| item.index as usize == index) {
+            Some(item) => {
+                if item.checked != checked {
+                    item.checked = checked;
+                    changed = true;
+                }
+            }
+            None => missing.push(index),
+        }
+    }
+    if !missing.is_empty() {
+        let label = missing
+            .iter()
+            .map(|index| format!("#{index}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        return Err(MutationError::Validation(format!(
+            "{} {} not found. {}",
+            checklist_error_label(kind),
+            label,
+            format_available_index_hint(items, checklist_empty_hint(kind))
+        )));
+    }
+    Ok(changed)
+}
+
 fn apply_checklist_ops(
     items: &mut Vec<ChecklistItem>,
+    kind: ChecklistKind,
     replacement: Option<&Vec<String>>,
     add: &[String],
     remove: &[usize],
     check: &[usize],
     uncheck: &[usize],
 ) -> Result<bool, MutationError> {
-    let before: Vec<(String, bool)> = items
-        .iter()
-        .map(|item| (item.text.clone(), item.checked))
-        .collect();
-    let mut next = match replacement {
-        Some(values) => {
-            let mut result = Vec::new();
-            for value in values {
-                let normalized = normalize_criteria(value)?;
-                if normalized.is_empty() {
-                    continue;
-                }
-                let existing_checked = items
-                    .iter()
-                    .find(|item| item.text.trim() == normalized)
-                    .map(|item| item.checked);
-                let checked = existing_checked.unwrap_or(false);
-                result.push(ChecklistItem {
-                    index: result.len() as u32 + 1,
-                    text: normalized,
-                    checked,
-                });
+    let mut changed = false;
+    if let Some(values) = replacement {
+        if apply_checklist_replacement(items, values, kind)? {
+            changed = true;
+        }
+    }
+    if apply_checklist_add(items, add, kind)? {
+        changed = true;
+    }
+    match kind {
+        ChecklistKind::AcceptanceCriteria => {
+            if apply_checklist_remove(items, remove, kind)? {
+                changed = true;
             }
-            result
+            if apply_checklist_toggle(items, check, true, kind)? {
+                changed = true;
+            }
+            if apply_checklist_toggle(items, uncheck, false, kind)? {
+                changed = true;
+            }
         }
-        None => items.clone(),
-    };
-    for value in add {
-        let normalized = normalize_criteria(value)?;
-        if !normalized.is_empty() {
-            next.push(ChecklistItem {
-                index: next.len() as u32 + 1,
-                text: normalized,
-                checked: false,
-            });
+        ChecklistKind::DefinitionOfDone => {
+            if apply_checklist_toggle(items, check, true, kind)? {
+                changed = true;
+            }
+            if apply_checklist_toggle(items, uncheck, false, kind)? {
+                changed = true;
+            }
+            if apply_checklist_remove(items, remove, kind)? {
+                changed = true;
+            }
         }
     }
-    for &index in remove {
-        validate_index(index, next.len(), "Index")?;
-        next.remove(index - 1);
+    Ok(changed)
+}
+
+fn assert_edit_section_inputs(input: &EditTaskInput) -> Result<(), MutationError> {
+    let reject = |message: String| MutationError::Validation(message);
+    assert_section_input_has_no_marker_lines(
+        input.description.as_deref(),
+        StructuredKey::Description,
+    )
+    .map_err(reject)?;
+    assert_section_input_has_no_marker_lines(
+        input.implementation_plan.as_deref(),
+        StructuredKey::ImplementationPlan,
+    )
+    .map_err(reject)?;
+    assert_section_input_has_no_marker_lines(
+        input.implementation_notes.as_deref(),
+        StructuredKey::ImplementationNotes,
+    )
+    .map_err(reject)?;
+    assert_section_input_has_no_marker_lines(
+        input.final_summary.as_deref(),
+        StructuredKey::FinalSummary,
+    )
+    .map_err(reject)?;
+    for value in &input.append_implementation_plan {
+        assert_section_input_has_no_marker_lines(
+            Some(value.as_str()),
+            StructuredKey::ImplementationPlan,
+        )
+        .map_err(reject)?;
     }
-    for &index in check {
-        validate_index(index, next.len(), "Index")?;
-        next[index - 1].checked = true;
+    for value in &input.append_implementation_notes {
+        assert_section_input_has_no_marker_lines(
+            Some(value.as_str()),
+            StructuredKey::ImplementationNotes,
+        )
+        .map_err(reject)?;
     }
-    for &index in uncheck {
-        validate_index(index, next.len(), "Index")?;
-        next[index - 1].checked = false;
+    for value in &input.append_final_summary {
+        assert_section_input_has_no_marker_lines(Some(value.as_str()), StructuredKey::FinalSummary)
+            .map_err(reject)?;
     }
-    reindex(&mut next);
-    *items = next;
-    let after: Vec<(String, bool)> = items
-        .iter()
-        .map(|item| (item.text.clone(), item.checked))
-        .collect();
-    Ok(before != after)
+    Ok(())
 }
 
 fn append_chunks(current: Option<&str>, chunks: &[String]) -> Option<String> {
@@ -3285,6 +3515,25 @@ pub fn edit_task(
     let mut task = original_task.clone();
     let mut body_changed = false;
     let mut changed_keys: Vec<String> = Vec::new();
+    assert_edit_section_inputs(&input)?;
+    if input.acceptance_criteria_set.is_some()
+        || !input.remove_acceptance_criteria.is_empty()
+        || !input.check_acceptance_criteria.is_empty()
+        || !input.uncheck_acceptance_criteria.is_empty()
+    {
+        assert_valid_checklist_marks(
+            &original_task.raw_content,
+            ChecklistKind::AcceptanceCriteria,
+        )
+        .map_err(MutationError::Validation)?;
+    }
+    if !input.remove_definition_of_done.is_empty()
+        || !input.check_definition_of_done.is_empty()
+        || !input.uncheck_definition_of_done.is_empty()
+    {
+        assert_valid_checklist_marks(&original_task.raw_content, ChecklistKind::DefinitionOfDone)
+            .map_err(MutationError::Validation)?;
+    }
 
     if let Some(new_title) = input.title.as_deref() {
         let trimmed = new_title.trim();
@@ -3455,6 +3704,7 @@ pub fn edit_task(
 
     let ac_changed = apply_checklist_ops(
         &mut task.acceptance_criteria_items,
+        ChecklistKind::AcceptanceCriteria,
         input.acceptance_criteria_set.as_ref(),
         &input.add_acceptance_criteria,
         &input.remove_acceptance_criteria,
@@ -3466,6 +3716,7 @@ pub fn edit_task(
     }
     let dod_changed = apply_checklist_ops(
         &mut task.definition_of_done_items,
+        ChecklistKind::DefinitionOfDone,
         None,
         &input.add_definition_of_done,
         &input.remove_definition_of_done,
@@ -3474,6 +3725,36 @@ pub fn edit_task(
     )?;
     if dod_changed {
         body_changed = true;
+    }
+    if !input.comments_append.is_empty() {
+        let created_date = utc_now_timestamp();
+        let mut next_index = task
+            .comments
+            .iter()
+            .map(|comment| comment.index)
+            .max()
+            .unwrap_or(0)
+            + 1;
+        let mut changed_comments = false;
+        for raw in &input.comments_append {
+            let (comment_body, author, created) =
+                validate_comment_input(raw, input.comment_author.as_deref(), Some(&created_date))
+                    .map_err(MutationError::Validation)?;
+            if comment_body.is_empty() {
+                continue;
+            }
+            task.comments.push(TaskComment {
+                index: next_index,
+                body: comment_body,
+                created_date: created.unwrap_or_else(|| created_date.clone()),
+                author,
+            });
+            next_index += 1;
+            changed_comments = true;
+        }
+        if changed_comments {
+            body_changed = true;
+        }
     }
     if let Some(plan) = input.implementation_plan.as_deref() {
         if task.implementation_plan.as_deref().unwrap_or("") != plan {
@@ -3571,108 +3852,92 @@ pub fn edit_task(
     validate_preserved_yaml(&task.id, &unknown, &changed_keys)?;
     validate_owned_yaml_fields(&task.id, split.header)?;
     validate_merged_owned_fields(&task.id, split.header, &unknown)?;
-    let mut body = split.body.to_string();
+    let original_body = split.body.to_string();
+    let mut body = original_body.clone();
     let original_body_task = parse_task(&original_content, Some(&loaded_path))?;
-    if task.description != original_body_task.description {
-        let content = if task.description.trim().is_empty() {
-            Vec::new()
-        } else {
-            section_lines(&task.description, eol)
+    let normalize_optional = |value: Option<&str>| -> String {
+        value
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
+            .unwrap_or("")
+            .to_string()
+    };
+    if normalize_optional(Some(&original_body_task.description))
+        != normalize_optional(Some(&task.description))
+    {
+        let current = get_structured_sections(&body);
+        let sections = StructuredSections {
+            description: Some(task.description.clone()),
+            implementation_plan: current.implementation_plan,
+            implementation_notes: current.implementation_notes,
+            final_summary: current.final_summary,
         };
-        write_section(
-            &mut body,
-            &["Description"],
-            "Description",
-            "SECTION:DESCRIPTION",
-            Some(content),
-            true,
-            eol,
-        );
+        body = update_structured_sections(&body, &sections).map_err(MutationError::Validation)?;
     }
-    if task.acceptance_criteria_items != original_body_task.acceptance_criteria_items {
-        let content = if task.acceptance_criteria_items.is_empty() {
-            Vec::new()
-        } else {
-            checklist_lines(&task.acceptance_criteria_items, eol)
+    let original_criteria =
+        parse_all_checklist_items(&original_body, ChecklistKind::AcceptanceCriteria);
+    if task.acceptance_criteria_items.is_empty()
+        || original_criteria != task.acceptance_criteria_items
+    {
+        body = update_checklist_content(
+            &body,
+            &task.acceptance_criteria_items,
+            ChecklistKind::AcceptanceCriteria,
+        )
+        .map_err(MutationError::Validation)?;
+    }
+    let original_definition_of_done =
+        parse_all_checklist_items(&original_body, ChecklistKind::DefinitionOfDone);
+    if task.definition_of_done_items.is_empty()
+        || original_definition_of_done != task.definition_of_done_items
+    {
+        body = update_checklist_content(
+            &body,
+            &task.definition_of_done_items,
+            ChecklistKind::DefinitionOfDone,
+        )
+        .map_err(MutationError::Validation)?;
+    }
+    if normalize_optional(original_body_task.implementation_plan.as_deref())
+        != normalize_optional(task.implementation_plan.as_deref())
+    {
+        let current = get_structured_sections(&body);
+        let sections = StructuredSections {
+            description: current.description,
+            implementation_plan: task.implementation_plan.clone(),
+            implementation_notes: current.implementation_notes,
+            final_summary: current.final_summary,
         };
-        write_section(
-            &mut body,
-            &["Acceptance Criteria", "Acceptance Criteria (Optional)"],
-            "Acceptance Criteria",
-            "AC",
-            Some(content),
-            false,
-            eol,
-        );
+        body = update_structured_sections(&body, &sections).map_err(MutationError::Validation)?;
     }
-    if task.definition_of_done_items != original_body_task.definition_of_done_items {
-        let content = if task.definition_of_done_items.is_empty() {
-            Vec::new()
-        } else {
-            checklist_lines(&task.definition_of_done_items, eol)
+    if normalize_optional(original_body_task.implementation_notes.as_deref())
+        != normalize_optional(task.implementation_notes.as_deref())
+    {
+        let current = get_structured_sections(&body);
+        let sections = StructuredSections {
+            description: current.description,
+            implementation_plan: current.implementation_plan,
+            implementation_notes: task.implementation_notes.clone(),
+            final_summary: current.final_summary,
         };
-        write_section(
-            &mut body,
-            &["Definition of Done"],
-            "Definition of Done",
-            "DOD",
-            Some(content),
-            false,
-            eol,
-        );
+        body = update_structured_sections(&body, &sections).map_err(MutationError::Validation)?;
     }
-    if task.implementation_plan != original_body_task.implementation_plan {
-        let content = task
-            .implementation_plan
-            .as_deref()
-            .filter(|value| !value.trim().is_empty())
-            .map(|text| section_lines(text, eol));
-        write_section(
-            &mut body,
-            &["Implementation Plan", "Implementation Plan (Optional)"],
-            "Implementation Plan",
-            "SECTION:PLAN",
-            content,
-            true,
-            eol,
-        );
+    let original_comments = parse_comments(&original_body);
+    let has_existing_comments = !original_comments.is_empty();
+    if (!task.comments.is_empty() || has_existing_comments) && original_comments != task.comments {
+        body = update_comments_content(&body, &task.comments).map_err(MutationError::Validation)?;
     }
-    if task.implementation_notes != original_body_task.implementation_notes {
-        let content = task
-            .implementation_notes
-            .as_deref()
-            .filter(|value| !value.trim().is_empty())
-            .map(|text| section_lines(text, eol));
-        write_section(
-            &mut body,
-            &[
-                "Implementation Notes",
-                "Implementation Notes (Optional)",
-                "Notes",
-                "Notes & Comments (Optional)",
-            ],
-            "Implementation Notes",
-            "SECTION:NOTES",
-            content,
-            true,
-            eol,
-        );
-    }
-    if task.final_summary != original_body_task.final_summary {
-        let content = task
-            .final_summary
-            .as_deref()
-            .filter(|value| !value.trim().is_empty())
-            .map(|text| section_lines(text, eol));
-        write_section(
-            &mut body,
-            &["Final Summary"],
-            "Final Summary",
-            "SECTION:FINAL_SUMMARY",
-            content,
-            true,
-            eol,
-        );
+    if normalize_optional(original_body_task.final_summary.as_deref())
+        != normalize_optional(task.final_summary.as_deref())
+    {
+        let current = get_structured_sections(&body);
+        let sections = StructuredSections {
+            description: current.description,
+            implementation_plan: current.implementation_plan,
+            implementation_notes: current.implementation_notes,
+            final_summary: task.final_summary.clone(),
+        };
+        body = update_structured_sections(&body, &sections).map_err(MutationError::Validation)?;
     }
     let document = build_document(&task, &body, &unknown, eol, split.bom);
     let target_path =

@@ -1,0 +1,483 @@
+{
+  "schema": "hodei-boards/compat-scenario@1",
+  "reference": {
+    "commit": "236629be15381f6c3694026854d6e53441b2280c",
+    "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+    "package_version": "1.57.4"
+  },
+  "git": {
+    "init": false,
+    "commit_fixture": false
+  },
+  "timeout_seconds": 30,
+  "environment": {
+    "NO_COLOR": "1",
+    "TZ": "UTC",
+    "LC_ALL": "C.UTF-8",
+    "remove": [
+      "BACKLOG_CWD"
+    ]
+  },
+  "channels": [
+    "exit_code",
+    "stdout",
+    "stderr",
+    "files",
+    "raw_files",
+    "symlinks",
+    "modes",
+    "locks",
+    "residue",
+    "directories",
+    "git_status"
+  ],
+  "normalizations": [
+    {
+      "name": "workdir",
+      "kind": "literal-prefix",
+      "replacement": "<WORKDIR>",
+      "contract": "Sustituye solo la ruta absoluta raiz de la copia de trabajo por <WORKDIR>; no toca nombres de fichero ni contenido relativo."
+    },
+    {
+      "name": "timestamps",
+      "kind": "regex",
+      "pattern": "\\b\\d{4}-\\d{2}-\\d{2}(?:[T ]\\d{2}:\\d{2}(?::\\d{2}(?:[.,]\\d+)?)?(?:Z|[+-]\\d{2}:?\\d{2})?)?\\b",
+      "replacement": "<TIMESTAMP>",
+      "contract": "Sustituye solo valores fecha/hora (frontmatter created_date/updated_date y lineas Created/Updated) conservando el nombre del campo, el orden de lineas y el resto del texto."
+    }
+  ],
+  "id": "par04-content-edit",
+  "fixture": "compat/fixtures/par04-editorial",
+  "steps": [
+    {
+      "name": "create-with-defaults",
+      "args": [
+        "task",
+        "create",
+        "With Defaults"
+      ]
+    },
+    {
+      "name": "create-no-defaults",
+      "args": [
+        "task",
+        "create",
+        "No Defaults",
+        "--no-dod-defaults"
+      ]
+    },
+    {
+      "name": "view-created-defaults",
+      "args": [
+        "task",
+        "view",
+        "3",
+        "--plain"
+      ]
+    },
+    {
+      "name": "view-created-no-defaults",
+      "args": [
+        "task",
+        "view",
+        "4",
+        "--plain"
+      ]
+    },
+    {
+      "name": "edit-ac-dod-add",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "--ac",
+        "Third criterion",
+        "--dod",
+        "Another done"
+      ]
+    },
+    {
+      "name": "edit-checks-indices",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "--check-ac",
+        "3",
+        "--uncheck-ac",
+        "2",
+        "--check-dod",
+        "2",
+        "--uncheck-dod",
+        "1"
+      ]
+    },
+    {
+      "name": "edit-ac-replace-preserve-check",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "--acceptance-criteria",
+        "Third criterion",
+        "--acceptance-criteria",
+        "New two"
+      ]
+    },
+    {
+      "name": "edit-ac-remove-toggle-dod",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "--remove-ac",
+        "1",
+        "--check-dod",
+        "1",
+        "--uncheck-dod",
+        "2"
+      ]
+    },
+    {
+      "name": "edit-plan-replace-append",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "--plan",
+        "Plan v2",
+        "--append-plan",
+        "Appended plan step"
+      ]
+    },
+    {
+      "name": "edit-notes-replace-append",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "--notes",
+        "Notes v2",
+        "--append-notes",
+        "Appended note"
+      ]
+    },
+    {
+      "name": "edit-comment-author",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "--comment",
+        "Review note",
+        "--comment-author",
+        "alice"
+      ]
+    },
+    {
+      "name": "edit-comment-no-author",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "--comment",
+        "Second comment"
+      ]
+    },
+    {
+      "name": "edit-final-summary-append",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "--final-summary",
+        "Summary v2",
+        "--append-final-summary",
+        "Tail summary"
+      ]
+    },
+    {
+      "name": "view-rich-plain",
+      "args": [
+        "task",
+        "view",
+        "1",
+        "--plain"
+      ]
+    },
+    {
+      "name": "view-rich-json",
+      "args": [
+        "task",
+        "view",
+        "1",
+        "--json"
+      ]
+    },
+    {
+      "name": "edit-clear-final-summary",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "--clear-final-summary"
+      ]
+    },
+    {
+      "name": "edit-remove-ac-missing",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "--remove-ac",
+        "9"
+      ]
+    },
+    {
+      "name": "edit-check-ac-out-of-range",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "--check-ac",
+        "2"
+      ]
+    },
+    {
+      "name": "edit-invalid-index",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "--check-ac",
+        "zero"
+      ]
+    },
+    {
+      "name": "edit-marker-notes",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "--notes",
+        "<!-- SECTION:NOTES:BEGIN -->"
+      ]
+    },
+    {
+      "name": "edit-marker-append-notes",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "--append-notes",
+        "leading\n<!-- SECTION:NOTES:END -->"
+      ]
+    },
+    {
+      "name": "edit-comment-delimiter",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "--comment",
+        "first\n---\nsecond"
+      ]
+    },
+    {
+      "name": "edit-comment-marker",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "--comment",
+        "<!-- COMMENTS:BEGIN -->"
+      ]
+    },
+    {
+      "name": "edit-conflict-clear-ac",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "--clear-ac",
+        "--check-ac",
+        "1"
+      ]
+    },
+    {
+      "name": "edit-conflict-ac-replace",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "--acceptance-criteria",
+        "x",
+        "--remove-ac",
+        "1"
+      ]
+    },
+    {
+      "name": "edit-after-errors-notes",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "--append-notes",
+        "Still here"
+      ]
+    },
+    {
+      "name": "edit-legacy-check-remove-append",
+      "args": [
+        "task",
+        "edit",
+        "2",
+        "--check-ac",
+        "2",
+        "--remove-ac",
+        "1",
+        "--append-notes",
+        "Legacy append",
+        "--comment",
+        "Legacy comment",
+        "--comment-author",
+        "bob"
+      ]
+    },
+    {
+      "name": "edit-legacy-dod-missing",
+      "args": [
+        "task",
+        "edit",
+        "2",
+        "--check-dod",
+        "1"
+      ]
+    },
+    {
+      "name": "edit-legacy-invalid-dod-index",
+      "args": [
+        "task",
+        "edit",
+        "2",
+        "--remove-dod",
+        "0"
+      ]
+    },
+    {
+      "name": "edit-legacy-plan-append",
+      "args": [
+        "task",
+        "edit",
+        "2",
+        "--append-plan",
+        "Legacy plan append"
+      ]
+    },
+    {
+      "name": "edit-legacy-final-summary",
+      "args": [
+        "task",
+        "edit",
+        "2",
+        "--final-summary",
+        "Legacy final"
+      ]
+    },
+    {
+      "name": "view-legacy-plain",
+      "args": [
+        "task",
+        "view",
+        "2",
+        "--plain"
+      ]
+    },
+    {
+      "name": "view-legacy-json",
+      "args": [
+        "task",
+        "view",
+        "2",
+        "--json"
+      ]
+    },
+    {
+      "name": "edit-clear-ac",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "--clear-ac"
+      ]
+    },
+    {
+      "name": "edit-ac-regrow-check",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "--ac",
+        "Regrown criterion",
+        "--check-ac",
+        "1"
+      ]
+    },
+    {
+      "name": "view-rich-final-plain",
+      "args": [
+        "task",
+        "view",
+        "1",
+        "--plain"
+      ]
+    },
+    {
+      "name": "view-rich-final-json",
+      "args": [
+        "task",
+        "view",
+        "1",
+        "--json"
+      ]
+    },
+    {
+      "name": "edit-notes-literal-markers",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "--notes",
+        "The section ends at <!-- SECTION:NOTES:END --> on disk.\n\n <!-- SECTION:NOTES:END -->\n\n```\n<!-- SECTION:DESCRIPTION:BEGIN -->\nstill fenced\n```"
+      ]
+    },
+    {
+      "name": "view-notes-literal-markers-json",
+      "args": [
+        "task",
+        "view",
+        "1",
+        "--json"
+      ]
+    },
+    {
+      "name": "edit-append-notes-after-literal",
+      "args": [
+        "task",
+        "edit",
+        "1",
+        "--append-notes",
+        "APPENDED AFTER LITERAL"
+      ]
+    },
+    {
+      "name": "view-notes-final-plain",
+      "args": [
+        "task",
+        "view",
+        "1",
+        "--plain"
+      ]
+    }
+  ]
+}
