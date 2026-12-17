@@ -1,27 +1,26 @@
 {
-  "schema": "hodei-boards/hdb16-receipt@1",
+  "schema": "hodei-boards/hdb16-receipt@2",
   "task": "HDB-16",
   "surface": "PAR-13",
   "workspace": {
-    "head": "a02bd4c81075b97f564e490b20b8f1c55c4a5979",
+    "head": "0a74974009b27d77d9b3cdb36d9018be1d8e0719",
     "dirty": false
   },
+  "fixture": "compat/fixtures/hdb16-populated",
   "candidate": {
-    "version": "hodei-boards 0.1.0 (revision a02bd4c81075, profile release)",
-    "sha256": "265afa2e39a235def21016a74a76ef318153f509f05ab4c5a5cc41329743b1e5"
+    "binary": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-16fix/release/hodei-boards",
+    "version": "hodei-boards 0.1.0 (revision 5edf069dc8dd-dirty, profile release)",
+    "sha256": "3e5a5654d923f9d14915dc3eeeab0b89f089c9d6e2ddd4f4d7016457cb002709"
   },
   "oracle": {
     "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
     "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
   },
   "normalizations": [
-    "content type compared by media type; the charset parameter is not compared",
-    "body projection of a JSON object compares the keys both sides share; keys exclusive to one side are reported as a field set difference",
-    "body projection of a JSON list compares the (id, title, status) tuples",
-    "the text of an error message is not compared: the port reports the contract wording of the core and the oracle reports its own wording",
-    "ports, identifiers and dates are not compared; they are assigned per run",
-    "the version reported by the product identifies its own build and is not compared",
-    "absolute paths are replaced by a placeholder before the bodies are compared"
+    "the absolute fixture root path is replaced by the placeholder <ROOT> before comparing JSON bodies: both servers run on their own copy",
+    "the version field of /api/version is replaced by <VERSION>: each build reports its own version string",
+    "the receipt compares the full canonical JSON body (all keys and list order), the HTTP status and the exact Content-Type; no field, message or list element is excluded",
+    "non-JSON bodies (HTML shell, hashed client assets, unknown-route text) are compared byte-for-byte and recorded by SHA-256 digest"
   ],
   "cases": [
     {
@@ -30,19 +29,34 @@
       "status": "PASS",
       "candidate": {
         "status": 200,
-        "content_type": "application/json"
+        "content_type": "application/json;charset=utf-8"
       },
       "oracle": {
         "status": 200,
         "content_type": "application/json;charset=utf-8"
       },
       "detail": {
-        "shared_keys": [
-          "version"
-        ],
-        "candidate_only_keys": [],
-        "oracle_only_keys": [],
-        "differences": {}
+        "body_equal": true,
+        "body_sha256_candidate": "01cbce3deac7f3b0dbafdc79e22793d9a2d1b7ed6ee8e318b244ad483bb127a6",
+        "body_sha256_oracle": "01cbce3deac7f3b0dbafdc79e22793d9a2d1b7ed6ee8e318b244ad483bb127a6"
+      }
+    },
+    {
+      "id": "http:GET /api/workspace",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "8e22e0f0b3fb2182ef7a65fdb22ff782e71f7ed1960b1c4b8f1e5a427a20236b",
+        "body_sha256_oracle": "8e22e0f0b3fb2182ef7a65fdb22ff782e71f7ed1960b1c4b8f1e5a427a20236b"
       }
     },
     {
@@ -51,23 +65,16 @@
       "status": "PASS",
       "candidate": {
         "status": 200,
-        "content_type": "application/json"
+        "content_type": "application/json;charset=utf-8"
       },
       "oracle": {
         "status": 200,
         "content_type": "application/json;charset=utf-8"
       },
       "detail": {
-        "candidate_items": [
-          "To Do",
-          "In Progress",
-          "Done"
-        ],
-        "oracle_items": [
-          "To Do",
-          "In Progress",
-          "Done"
-        ]
+        "body_equal": true,
+        "body_sha256_candidate": "8b7c7517020bbfd9b97e9a34df81e64ceb678c26139b70c8391d3834188b5a9b",
+        "body_sha256_oracle": "8b7c7517020bbfd9b97e9a34df81e64ceb678c26139b70c8391d3834188b5a9b"
       }
     },
     {
@@ -76,217 +83,16 @@
       "status": "PASS",
       "candidate": {
         "status": 200,
-        "content_type": "application/json"
+        "content_type": "application/json;charset=utf-8"
       },
       "oracle": {
         "status": 200,
         "content_type": "application/json;charset=utf-8"
       },
       "detail": {
-        "shared_keys": [
-          "backlogDirectory",
-          "backlogDirectorySource",
-          "configLocation",
-          "initialized",
-          "projectPath",
-          "rootConfigPath"
-        ],
-        "candidate_only_keys": [],
-        "oracle_only_keys": [],
-        "differences": {}
-      }
-    },
-    {
-      "id": "http:GET /api/tasks",
-      "channel": "http",
-      "status": "PASS",
-      "candidate": {
-        "status": 200,
-        "content_type": "application/json"
-      },
-      "oracle": {
-        "status": 200,
-        "content_type": "application/json;charset=utf-8"
-      },
-      "detail": {
-        "candidate_items": [],
-        "oracle_items": []
-      }
-    },
-    {
-      "id": "http:GET /api/tasks?status=To%20Do",
-      "channel": "http",
-      "status": "PASS",
-      "candidate": {
-        "status": 200,
-        "content_type": "application/json"
-      },
-      "oracle": {
-        "status": 200,
-        "content_type": "application/json;charset=utf-8"
-      },
-      "detail": {
-        "candidate_items": [],
-        "oracle_items": []
-      }
-    },
-    {
-      "id": "http:GET /api/drafts",
-      "channel": "http",
-      "status": "PASS",
-      "candidate": {
-        "status": 200,
-        "content_type": "application/json"
-      },
-      "oracle": {
-        "status": 200,
-        "content_type": "application/json;charset=utf-8"
-      },
-      "detail": {
-        "candidate_items": [],
-        "oracle_items": []
-      }
-    },
-    {
-      "id": "http:GET /api/milestones",
-      "channel": "http",
-      "status": "PASS",
-      "candidate": {
-        "status": 200,
-        "content_type": "application/json"
-      },
-      "oracle": {
-        "status": 200,
-        "content_type": "application/json;charset=utf-8"
-      },
-      "detail": {
-        "candidate_items": [],
-        "oracle_items": []
-      }
-    },
-    {
-      "id": "http:GET /api/milestones/archived",
-      "channel": "http",
-      "status": "PASS",
-      "candidate": {
-        "status": 200,
-        "content_type": "application/json"
-      },
-      "oracle": {
-        "status": 200,
-        "content_type": "application/json;charset=utf-8"
-      },
-      "detail": {
-        "candidate_items": [],
-        "oracle_items": []
-      }
-    },
-    {
-      "id": "http:GET /api/docs",
-      "channel": "http",
-      "status": "PASS",
-      "candidate": {
-        "status": 200,
-        "content_type": "application/json"
-      },
-      "oracle": {
-        "status": 200,
-        "content_type": "application/json;charset=utf-8"
-      },
-      "detail": {
-        "candidate_items": [],
-        "oracle_items": []
-      }
-    },
-    {
-      "id": "http:GET /api/decisions",
-      "channel": "http",
-      "status": "PASS",
-      "candidate": {
-        "status": 200,
-        "content_type": "application/json"
-      },
-      "oracle": {
-        "status": 200,
-        "content_type": "application/json;charset=utf-8"
-      },
-      "detail": {
-        "candidate_items": [],
-        "oracle_items": []
-      }
-    },
-    {
-      "id": "http:GET /api/decision-statuses",
-      "channel": "http",
-      "status": "PASS",
-      "candidate": {
-        "status": 200,
-        "content_type": "application/json"
-      },
-      "oracle": {
-        "status": 200,
-        "content_type": "application/json;charset=utf-8"
-      },
-      "detail": {
-        "candidate_items": [
-          "proposed",
-          "accepted",
-          "rejected",
-          "superseded"
-        ],
-        "oracle_items": [
-          "proposed",
-          "accepted",
-          "rejected",
-          "superseded"
-        ]
-      }
-    },
-    {
-      "id": "http:GET /api/statistics",
-      "channel": "http",
-      "status": "PASS",
-      "candidate": {
-        "status": 200,
-        "content_type": "application/json"
-      },
-      "oracle": {
-        "status": 200,
-        "content_type": "application/json;charset=utf-8"
-      },
-      "detail": {
-        "shared_keys": [
-          "completedTasks",
-          "completionPercentage",
-          "draftCount",
-          "noPriorityCount",
-          "priorityCounts",
-          "statusCounts",
-          "totalTasks"
-        ],
-        "candidate_only_keys": [],
-        "oracle_only_keys": [
-          "projectHealth",
-          "recentActivity"
-        ],
-        "differences": {}
-      }
-    },
-    {
-      "id": "http:GET /api/search?query=task",
-      "channel": "http",
-      "status": "PASS",
-      "candidate": {
-        "status": 200,
-        "content_type": "application/json"
-      },
-      "oracle": {
-        "status": 200,
-        "content_type": "application/json;charset=utf-8"
-      },
-      "detail": {
-        "candidate_items": [],
-        "oracle_items": []
+        "body_equal": true,
+        "body_sha256_candidate": "ea770911e350559b2fd2e84ec40717f5d47468820303794939436922095f45b5",
+        "body_sha256_oracle": "ea770911e350559b2fd2e84ec40717f5d47468820303794939436922095f45b5"
       }
     },
     {
@@ -295,49 +101,214 @@
       "status": "PASS",
       "candidate": {
         "status": 200,
-        "content_type": "application/json"
+        "content_type": "application/json;charset=utf-8"
       },
       "oracle": {
         "status": 200,
         "content_type": "application/json;charset=utf-8"
       },
       "detail": {
-        "shared_keys": [
-          "activeBranchDays",
-          "autoCommit",
-          "autoOpenBrowser",
-          "browserHostname",
-          "bypassGitHooks",
-          "checkActiveBranches",
-          "dateFormat",
-          "defaultEditor",
-          "defaultPort",
-          "defaultStatus",
-          "filesystemOnly",
-          "labels",
-          "maxColumnWidth",
-          "projectName",
-          "remoteOperations",
-          "statuses"
-        ],
-        "candidate_only_keys": [
-          "backlogDirectory",
-          "decisionStatuses",
-          "defaultAssignee",
-          "defaultReporter",
-          "definitionOfDone",
-          "hideEmptyColumns",
-          "onStatusChange",
-          "priorities",
-          "projects",
-          "taskPrefix",
-          "taskTypes",
-          "zeroPaddedIds"
-        ],
-        "oracle_only_keys": [
-          "prefixes"
-        ],
-        "differences": {}
+        "body_equal": true,
+        "body_sha256_candidate": "ddc0c952e66489a3b8b97d67a9ddf9e3c49bf44010b17bec42a5eac87bced39a",
+        "body_sha256_oracle": "ddc0c952e66489a3b8b97d67a9ddf9e3c49bf44010b17bec42a5eac87bced39a"
+      }
+    },
+    {
+      "id": "http:GET /api/tasks",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "8a443bcad4fe84b5e156191ec4b95fda8bee0d4d67e4377880405319c4fa348e",
+        "body_sha256_oracle": "8a443bcad4fe84b5e156191ec4b95fda8bee0d4d67e4377880405319c4fa348e"
+      }
+    },
+    {
+      "id": "http:GET /api/tasks?status=To%20Do",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "802b5f870b8ddd0f5406a19b729abb289b23c0c9f6e14852809fe1e34a690fc2",
+        "body_sha256_oracle": "802b5f870b8ddd0f5406a19b729abb289b23c0c9f6e14852809fe1e34a690fc2"
+      }
+    },
+    {
+      "id": "http:GET /api/tasks?priority=High",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "802b5f870b8ddd0f5406a19b729abb289b23c0c9f6e14852809fe1e34a690fc2",
+        "body_sha256_oracle": "802b5f870b8ddd0f5406a19b729abb289b23c0c9f6e14852809fe1e34a690fc2"
+      }
+    },
+    {
+      "id": "http:GET /api/tasks?label=backend",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "802b5f870b8ddd0f5406a19b729abb289b23c0c9f6e14852809fe1e34a690fc2",
+        "body_sha256_oracle": "802b5f870b8ddd0f5406a19b729abb289b23c0c9f6e14852809fe1e34a690fc2"
+      }
+    },
+    {
+      "id": "http:GET /api/tasks?excludeStatus=Done",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "0bbedba607e2281408975caa92309189e111832fd486f00e8f75847adadb8239",
+        "body_sha256_oracle": "0bbedba607e2281408975caa92309189e111832fd486f00e8f75847adadb8239"
+      }
+    },
+    {
+      "id": "http:GET /api/tasks?assignee=ana",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "a153e8976ca33d68bf3779a9068294f1c2fd20a5f522cf79c25f2ecca990ea5d",
+        "body_sha256_oracle": "a153e8976ca33d68bf3779a9068294f1c2fd20a5f522cf79c25f2ecca990ea5d"
+      }
+    },
+    {
+      "id": "http:GET /api/tasks/task-1",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "5af8211313e06c55299651275cfadab2779c2085dd29207241d366eba15ed0d5",
+        "body_sha256_oracle": "5af8211313e06c55299651275cfadab2779c2085dd29207241d366eba15ed0d5"
+      }
+    },
+    {
+      "id": "http:GET /api/tasks/task-2",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "0f705c302c7a7068d717b3648616c7ea8d004ef890b7639dcc928b69b25c19d5",
+        "body_sha256_oracle": "0f705c302c7a7068d717b3648616c7ea8d004ef890b7639dcc928b69b25c19d5"
+      }
+    },
+    {
+      "id": "http:GET /api/tasks/task-10",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "42e22f2b57f107f332e9fd4a011856019561f9eb52fac81fab07af46f565203a",
+        "body_sha256_oracle": "42e22f2b57f107f332e9fd4a011856019561f9eb52fac81fab07af46f565203a"
+      }
+    },
+    {
+      "id": "http:GET /api/tasks/task-12",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "a20f4e471e1e3f91ba2d29cbfcb9f9d7c2e8e0d54d61278fefa837100356bf9e",
+        "body_sha256_oracle": "a20f4e471e1e3f91ba2d29cbfcb9f9d7c2e8e0d54d61278fefa837100356bf9e"
+      }
+    },
+    {
+      "id": "http:GET /api/tasks/task-3",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "fa35d51dbf631acd753ee3b24567dd29dd787030ebd2837652471c79a84b6d7d",
+        "body_sha256_oracle": "fa35d51dbf631acd753ee3b24567dd29dd787030ebd2837652471c79a84b6d7d"
       }
     },
     {
@@ -346,14 +317,107 @@
       "status": "PASS",
       "candidate": {
         "status": 404,
-        "content_type": "application/json"
+        "content_type": "application/json;charset=utf-8"
       },
       "oracle": {
         "status": 404,
         "content_type": "application/json;charset=utf-8"
       },
       "detail": {
-        "error": true
+        "body_equal": true,
+        "body_sha256_candidate": "f5d853b11d576349523a0233370483572a7369d1f8b96b2227459d4c8bde0edc",
+        "body_sha256_oracle": "f5d853b11d576349523a0233370483572a7369d1f8b96b2227459d4c8bde0edc"
+      }
+    },
+    {
+      "id": "http:GET /api/task/task-1",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "5af8211313e06c55299651275cfadab2779c2085dd29207241d366eba15ed0d5",
+        "body_sha256_oracle": "5af8211313e06c55299651275cfadab2779c2085dd29207241d366eba15ed0d5"
+      }
+    },
+    {
+      "id": "http:GET /api/drafts",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "94c9947e2934d9f161e9bae1f7cf8d55bbf4fe4e5cd3dccb44cbdbfa8ef5d1d7",
+        "body_sha256_oracle": "94c9947e2934d9f161e9bae1f7cf8d55bbf4fe4e5cd3dccb44cbdbfa8ef5d1d7"
+      }
+    },
+    {
+      "id": "http:GET /api/drafts/draft-1",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 404,
+        "content_type": "text/plain;charset=utf-8"
+      },
+      "oracle": {
+        "status": 404,
+        "content_type": "text/plain;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "0019dfc4b32d63c1392aa264aed2253c1e0c2fb09216f8e2cc269bbfb8bb49b5",
+        "body_sha256_oracle": "0019dfc4b32d63c1392aa264aed2253c1e0c2fb09216f8e2cc269bbfb8bb49b5",
+        "body_bytes": 9
+      }
+    },
+    {
+      "id": "http:GET /api/docs",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "4d34c93af67dc3e11e3a24cc9ad85e9e6b876dbba5b19af396c5a35feaf2fcdf",
+        "body_sha256_oracle": "4d34c93af67dc3e11e3a24cc9ad85e9e6b876dbba5b19af396c5a35feaf2fcdf"
+      }
+    },
+    {
+      "id": "http:GET /api/doc/doc-1",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "62a327a4bfbc61208ed6963726ef950163d5335487a8f84a914d736f70b663d2",
+        "body_sha256_oracle": "62a327a4bfbc61208ed6963726ef950163d5335487a8f84a914d736f70b663d2"
       }
     },
     {
@@ -362,14 +426,160 @@
       "status": "PASS",
       "candidate": {
         "status": 404,
-        "content_type": "application/json"
+        "content_type": "application/json;charset=utf-8"
       },
       "oracle": {
         "status": 404,
         "content_type": "application/json;charset=utf-8"
       },
       "detail": {
-        "error": true
+        "body_equal": true,
+        "body_sha256_candidate": "cc3b296c0b9fd560c26656d181083f82bdb3d65b5f9a55d5a4572369b7b2eb75",
+        "body_sha256_oracle": "cc3b296c0b9fd560c26656d181083f82bdb3d65b5f9a55d5a4572369b7b2eb75"
+      }
+    },
+    {
+      "id": "http:GET /api/document-files?path=Plain%20Note.md",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "f3dc02ca9de9dc8313e95fd2ade50af4877649d259cfffab77cad815afa7f94c",
+        "body_sha256_oracle": "f3dc02ca9de9dc8313e95fd2ade50af4877649d259cfffab77cad815afa7f94c"
+      }
+    },
+    {
+      "id": "http:GET /api/document-files?path=../config.yml",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "1cf35e8b12954931ecbc5c4e0804fa4873c56bcc4430e2c979a0c078c644eb11",
+        "body_sha256_oracle": "1cf35e8b12954931ecbc5c4e0804fa4873c56bcc4430e2c979a0c078c644eb11"
+      }
+    },
+    {
+      "id": "http:GET /api/document-files?path=",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "1cf35e8b12954931ecbc5c4e0804fa4873c56bcc4430e2c979a0c078c644eb11",
+        "body_sha256_oracle": "1cf35e8b12954931ecbc5c4e0804fa4873c56bcc4430e2c979a0c078c644eb11"
+      }
+    },
+    {
+      "id": "http:GET /api/document-files?path=missing.md",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "cc3b296c0b9fd560c26656d181083f82bdb3d65b5f9a55d5a4572369b7b2eb75",
+        "body_sha256_oracle": "cc3b296c0b9fd560c26656d181083f82bdb3d65b5f9a55d5a4572369b7b2eb75"
+      }
+    },
+    {
+      "id": "http:GET /api/document-files?path=doc-1%20-%20Architecture.md",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "cc3b296c0b9fd560c26656d181083f82bdb3d65b5f9a55d5a4572369b7b2eb75",
+        "body_sha256_oracle": "cc3b296c0b9fd560c26656d181083f82bdb3d65b5f9a55d5a4572369b7b2eb75"
+      }
+    },
+    {
+      "id": "http:GET /api/decisions",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "fab4820f7a272ddb7369267077cfb7d4c42a5c5367716c73d885af587ecf749b",
+        "body_sha256_oracle": "fab4820f7a272ddb7369267077cfb7d4c42a5c5367716c73d885af587ecf749b"
+      }
+    },
+    {
+      "id": "http:GET /api/decision/decision-1",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "40a1016d339f54d631cf731d8fd96cc06c24655e8df2393f520fb844b199b595",
+        "body_sha256_oracle": "40a1016d339f54d631cf731d8fd96cc06c24655e8df2393f520fb844b199b595"
+      }
+    },
+    {
+      "id": "http:GET /api/decision/decision-2",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "3e888155851aa416f89faece4484c8e341106a2f48b269dae7f5591c6e66496e",
+        "body_sha256_oracle": "3e888155851aa416f89faece4484c8e341106a2f48b269dae7f5591c6e66496e"
       }
     },
     {
@@ -378,14 +588,340 @@
       "status": "PASS",
       "candidate": {
         "status": 404,
-        "content_type": "application/json"
+        "content_type": "application/json;charset=utf-8"
       },
       "oracle": {
         "status": 404,
         "content_type": "application/json;charset=utf-8"
       },
       "detail": {
-        "error": true
+        "body_equal": true,
+        "body_sha256_candidate": "5f15439d283d769baf60c14c1e95d4e8071404f0bd3ae631ea1211cb8f9a99fe",
+        "body_sha256_oracle": "5f15439d283d769baf60c14c1e95d4e8071404f0bd3ae631ea1211cb8f9a99fe"
+      }
+    },
+    {
+      "id": "http:GET /api/decision-statuses",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "946b96ab375bbb2a7da095ffbffe41992df6514dfade3d960618d5fd2591e6fe",
+        "body_sha256_oracle": "946b96ab375bbb2a7da095ffbffe41992df6514dfade3d960618d5fd2591e6fe"
+      }
+    },
+    {
+      "id": "http:GET /api/milestones",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "d0341b8f2d6ee738bea12e4debb70e18715212ff0e2d2468f05777c9b00c1e4b",
+        "body_sha256_oracle": "d0341b8f2d6ee738bea12e4debb70e18715212ff0e2d2468f05777c9b00c1e4b"
+      }
+    },
+    {
+      "id": "http:GET /api/milestones/archived",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "body_sha256_oracle": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      }
+    },
+    {
+      "id": "http:GET /api/milestones/m-0",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "7130d1cb1477e97be1e49e56a1a69c40cd9bf6c2a9e72d639f8e4cbddad11da7",
+        "body_sha256_oracle": "7130d1cb1477e97be1e49e56a1a69c40cd9bf6c2a9e72d639f8e4cbddad11da7"
+      }
+    },
+    {
+      "id": "http:GET /api/milestones/m-1",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "0360d3ef18c31bddfd922b9ff75221add77faf9b28938d2072498eb9231e152c",
+        "body_sha256_oracle": "0360d3ef18c31bddfd922b9ff75221add77faf9b28938d2072498eb9231e152c"
+      }
+    },
+    {
+      "id": "http:GET /api/milestones/missing",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "72d1ef5863080055f5d86df0a8bcc77ebb071c1b9e6fe101eebbf505938370f9",
+        "body_sha256_oracle": "72d1ef5863080055f5d86df0a8bcc77ebb071c1b9e6fe101eebbf505938370f9"
+      }
+    },
+    {
+      "id": "http:GET /api/statistics",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "c6f1bed5e71adabac7273da16bc1c59320d3ad8df5de69f322395d68de0e0e3d",
+        "body_sha256_oracle": "c6f1bed5e71adabac7273da16bc1c59320d3ad8df5de69f322395d68de0e0e3d"
+      }
+    },
+    {
+      "id": "http:GET /api/search?query=alpha",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "07139d37c2a18662c2a5ef21f5476502b96d802a3701612713156f98cd5250ec",
+        "body_sha256_oracle": "07139d37c2a18662c2a5ef21f5476502b96d802a3701612713156f98cd5250ec"
+      }
+    },
+    {
+      "id": "http:GET /api/search?query=store",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "42e317077b3a7c57c665d76f427fadc7a8a562b541eeff67dc12d851ffeb6194",
+        "body_sha256_oracle": "42e317077b3a7c57c665d76f427fadc7a8a562b541eeff67dc12d851ffeb6194"
+      }
+    },
+    {
+      "id": "http:GET /api/search?query=beta",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "bba76cecd77846a93afb72236296d41ab08e4d3dfacaaf3222ccd8d37f24267d",
+        "body_sha256_oracle": "bba76cecd77846a93afb72236296d41ab08e4d3dfacaaf3222ccd8d37f24267d"
+      }
+    },
+    {
+      "id": "http:GET /api/search",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "1a8ab30a88d2844fc0c43c9bb28ce8b6354b13a1622d18f15f32803e2395e544",
+        "body_sha256_oracle": "1a8ab30a88d2844fc0c43c9bb28ce8b6354b13a1622d18f15f32803e2395e544"
+      }
+    },
+    {
+      "id": "http:GET /api/search?limit=2",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "39ae0351249f30718a69ae5e84c677ccb8e4361b153f5006b6a2845111badd3c",
+        "body_sha256_oracle": "39ae0351249f30718a69ae5e84c677ccb8e4361b153f5006b6a2845111badd3c"
+      }
+    },
+    {
+      "id": "http:GET /api/search?type=task&query=alpha",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "bed0a4cc81c77ce1935f55564667d757c1e0f65acf483296111a075ec2041314",
+        "body_sha256_oracle": "bed0a4cc81c77ce1935f55564667d757c1e0f65acf483296111a075ec2041314"
+      }
+    },
+    {
+      "id": "http:GET /api/search?type=document&query=search",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "ea1c3b395c14a297338c89332acf40a9fae338b204f9c4a36960c54873c965f5",
+        "body_sha256_oracle": "ea1c3b395c14a297338c89332acf40a9fae338b204f9c4a36960c54873c965f5"
+      }
+    },
+    {
+      "id": "http:GET /api/search?type=decision&query=fuse",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "7f92b187122d9f0249cca4a1d0b8b49421c038f5057d69416e6ac68294062ae6",
+        "body_sha256_oracle": "7f92b187122d9f0249cca4a1d0b8b49421c038f5057d69416e6ac68294062ae6"
+      }
+    },
+    {
+      "id": "http:GET /api/search?query=zzzmissing",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "body_sha256_oracle": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      }
+    },
+    {
+      "id": "http:GET /api/search?limit=0",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "3f4af54d1490f09852d10316ac0bc1dcb3bdfba03b9f7fd3fad14393e246176a",
+        "body_sha256_oracle": "3f4af54d1490f09852d10316ac0bc1dcb3bdfba03b9f7fd3fad14393e246176a"
+      }
+    },
+    {
+      "id": "http:GET /api/search?type=bad",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "0373e29f22d2e4e563f4fac080de02be8373ed0de03e7b549c5885a6456725b1",
+        "body_sha256_oracle": "0373e29f22d2e4e563f4fac080de02be8373ed0de03e7b549c5885a6456725b1"
       }
     },
     {
@@ -394,20 +930,16 @@
       "status": "PASS",
       "candidate": {
         "status": 200,
-        "content_type": "application/json"
+        "content_type": "application/json;charset=utf-8"
       },
       "oracle": {
         "status": 200,
         "content_type": "application/json;charset=utf-8"
       },
       "detail": {
-        "shared_keys": [
-          "content",
-          "path"
-        ],
-        "candidate_only_keys": [],
-        "oracle_only_keys": [],
-        "differences": {}
+        "body_equal": true,
+        "body_sha256_candidate": "00271e178eff714d3057bcc7d764064864bf9480cd22e4a9e74bfd85983c5813",
+        "body_sha256_oracle": "00271e178eff714d3057bcc7d764064864bf9480cd22e4a9e74bfd85983c5813"
       }
     },
     {
@@ -416,14 +948,107 @@
       "status": "PASS",
       "candidate": {
         "status": 404,
-        "content_type": "application/json"
+        "content_type": "application/json;charset=utf-8"
       },
       "oracle": {
         "status": 404,
         "content_type": "application/json;charset=utf-8"
       },
       "detail": {
-        "error": true
+        "body_equal": true,
+        "body_sha256_candidate": "e55f8627f405599e7226c31b13b494e910384dd719e9fc7f3c4e57ff02b77aef",
+        "body_sha256_oracle": "e55f8627f405599e7226c31b13b494e910384dd719e9fc7f3c4e57ff02b77aef"
+      }
+    },
+    {
+      "id": "http:GET /api/project-file?path=/etc/passwd",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 403,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 403,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "c72d1b1f752f9ae6d982162c42e57bca0f892cafa6a6e04d1ce0a8ef5f10541e",
+        "body_sha256_oracle": "c72d1b1f752f9ae6d982162c42e57bca0f892cafa6a6e04d1ce0a8ef5f10541e"
+      }
+    },
+    {
+      "id": "http:GET /api/project-file?path=backlog/../backlog/config.yml",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "69430008008de5deb92f4f5b0d1da3e96c9448a0a7a7d6a9c0bbe77471fc5a49",
+        "body_sha256_oracle": "69430008008de5deb92f4f5b0d1da3e96c9448a0a7a7d6a9c0bbe77471fc5a49"
+      }
+    },
+    {
+      "id": "http:GET /api/project-file?path=backlog/tasks",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 422,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 422,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "677983134d6acd34a2b7d788fde2adae8eaa1beffc6f72e4e7fcfd409a51a54d",
+        "body_sha256_oracle": "677983134d6acd34a2b7d788fde2adae8eaa1beffc6f72e4e7fcfd409a51a54d"
+      }
+    },
+    {
+      "id": "http:GET /api/project-file?path=",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "1f2e68ae3a657585ec2e7ae67ee2b20385ae36021ba3a1603aeec20d06d83d6a",
+        "body_sha256_oracle": "1f2e68ae3a657585ec2e7ae67ee2b20385ae36021ba3a1603aeec20d06d83d6a"
+      }
+    },
+    {
+      "id": "http:GET /nope",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 404,
+        "content_type": "text/plain;charset=utf-8"
+      },
+      "oracle": {
+        "status": 404,
+        "content_type": "text/plain;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "0019dfc4b32d63c1392aa264aed2253c1e0c2fb09216f8e2cc269bbfb8bb49b5",
+        "body_sha256_oracle": "0019dfc4b32d63c1392aa264aed2253c1e0c2fb09216f8e2cc269bbfb8bb49b5",
+        "body_bytes": 9
       }
     },
     {
@@ -432,14 +1057,17 @@
       "status": "PASS",
       "candidate": {
         "status": 200,
-        "content_type": "text/html; charset=utf-8"
+        "content_type": "text/html;charset=utf-8"
       },
       "oracle": {
         "status": 200,
         "content_type": "text/html;charset=utf-8"
       },
       "detail": {
-        "text_compared": false
+        "body_equal": true,
+        "body_sha256_candidate": "3fd2a35eadf9e825f1674b816223c68cf95c5443e7657640e4391a14dfc65834",
+        "body_sha256_oracle": "3fd2a35eadf9e825f1674b816223c68cf95c5443e7657640e4391a14dfc65834",
+        "body_bytes": 4351
       }
     },
     {
@@ -448,79 +1076,219 @@
       "status": "PASS",
       "candidate": {
         "status": 200,
-        "content_type": "text/html; charset=utf-8"
+        "content_type": "text/html;charset=utf-8"
       },
       "oracle": {
         "status": 200,
         "content_type": "text/html;charset=utf-8"
       },
       "detail": {
-        "text_compared": false
+        "body_equal": true,
+        "body_sha256_candidate": "3fd2a35eadf9e825f1674b816223c68cf95c5443e7657640e4391a14dfc65834",
+        "body_sha256_oracle": "3fd2a35eadf9e825f1674b816223c68cf95c5443e7657640e4391a14dfc65834",
+        "body_bytes": 4351
+      }
+    },
+    {
+      "id": "http:GET /chunk-x36h4g4n.js",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "text/javascript;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "text/javascript;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
+        "body_sha256_oracle": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
+        "body_bytes": 7376255
+      }
+    },
+    {
+      "id": "http:GET /chunk-t03whq8k.css",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "text/css;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "text/css;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "05d1eb054f9f4a864b93129fb71d5b51f74f080af2aff667cbeabf65e86376f1",
+        "body_sha256_oracle": "05d1eb054f9f4a864b93129fb71d5b51f74f080af2aff667cbeabf65e86376f1",
+        "body_bytes": 346720
+      }
+    },
+    {
+      "id": "http:GET /favicon-nj6r3f8v.png",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "image/png"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "image/png"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70",
+        "body_sha256_oracle": "3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70",
+        "body_bytes": 30987
       }
     },
     {
       "id": "http:GET /api/tasks/cleanup",
-      "channel": "http",
+      "channel": "audited",
       "status": "PASS",
       "scope": "PAR-21 out of the certified scope of this cut",
       "candidate": {
         "status": 501,
-        "content_type": "application/json"
+        "content_type": "application/json;charset=utf-8"
       }
     },
     {
       "id": "http:GET /api/tasks/duplicates",
-      "channel": "http",
+      "channel": "audited",
       "status": "PASS",
       "scope": "PAR-21 out of the certified scope of this cut",
       "candidate": {
         "status": 501,
-        "content_type": "application/json"
+        "content_type": "application/json;charset=utf-8"
       }
     },
     {
       "id": "http:POST /api/tasks/cleanup/execute",
-      "channel": "http",
+      "channel": "audited",
       "status": "PASS",
       "scope": "PAR-21 out of the certified scope of this cut",
       "candidate": {
         "status": 501,
-        "content_type": "application/json"
+        "content_type": "application/json;charset=utf-8"
       }
     },
     {
       "id": "http:POST /api/tasks/duplicates",
-      "channel": "http",
+      "channel": "audited",
       "status": "PASS",
       "scope": "PAR-21 out of the certified scope of this cut",
       "candidate": {
         "status": 501,
-        "content_type": "application/json"
+        "content_type": "application/json;charset=utf-8"
       }
     },
     {
       "id": "audited:host-guard",
       "channel": "audited",
       "status": "PASS",
+      "request": "Host: evil.example.com",
       "expected_status": 403,
       "observed_status": 403,
-      "content_type": "application/json"
+      "content_type": "text/plain;charset=utf-8",
+      "body": "Forbidden",
+      "oracle_status": 403
     },
     {
-      "id": "audited:project-file-boundary",
+      "id": "audited:origin-guard",
       "channel": "audited",
       "status": "PASS",
+      "request": "Origin: http://evil.example.com",
+      "expected_status": 403,
+      "observed_status": 403,
+      "body": "Forbidden"
+    },
+    {
+      "id": "audited:project-file-symlink-outside",
+      "channel": "audited",
+      "status": "PASS",
+      "request": "/api/project-file?path=backlog/docs/escape-link.md",
+      "expected_status": 403,
+      "observed_status": 403,
+      "content_type": "application/json;charset=utf-8",
+      "observed_body": "{\"error\":\"backlog/docs/escape-link.md is outside the project folder.\"}",
+      "leak_checked": "root:"
+    },
+    {
+      "id": "audited:project-file-broken-symlink",
+      "channel": "audited",
+      "status": "PASS",
+      "request": "/api/project-file?path=backlog/docs/broken-link.md",
       "expected_status": 404,
       "observed_status": 404,
-      "content_type": "application/json"
+      "content_type": "application/json;charset=utf-8",
+      "observed_body": "{\"error\":\"backlog/docs/broken-link.md is not in this checkout.\"}",
+      "leak_checked": null
     },
     {
-      "id": "audited:spa-fallback",
+      "id": "audited:project-file-absolute-path",
       "channel": "audited",
       "status": "PASS",
+      "request": "/api/project-file?path=/etc/passwd",
+      "expected_status": 403,
+      "observed_status": 403,
+      "content_type": "application/json;charset=utf-8",
+      "observed_body": "{\"error\":\"/etc/passwd is outside the project folder.\"}",
+      "leak_checked": "root:"
+    },
+    {
+      "id": "audited:project-file-relative-sibling",
+      "channel": "audited",
+      "status": "PASS",
+      "request": "/api/project-file?path=backlog/../backlog/config.yml",
       "expected_status": 200,
       "observed_status": 200,
-      "content_type": "text/html; charset=utf-8"
+      "content_type": "application/json;charset=utf-8",
+      "observed_body_excerpt": "{\"path\":\"backlog/../backlog/config.yml\",\"content\":\"project_name: \\\"HDB-16 Populated\\\"\\ndefault_status: \\\"To Do\\\"\\nstatuses: [\\\"To Do\\\", \\\"In Progress\\\", \\\"Done\\\"]\\nlabels: [\\\"backend\\\", \\\"auth\\\", \\\"ui"
+    },
+    {
+      "id": "audited:project-file-folder",
+      "channel": "audited",
+      "status": "PASS",
+      "request": "/api/project-file?path=backlog/tasks",
+      "expected_status": 422,
+      "observed_status": 422,
+      "content_type": "application/json;charset=utf-8",
+      "observed_body": "{\"error\":\"backlog/tasks is a folder, not a file.\"}",
+      "leak_checked": null
+    },
+    {
+      "id": "audited:project-file-empty-path",
+      "channel": "audited",
+      "status": "PASS",
+      "request": "/api/project-file?path=",
+      "expected_status": 400,
+      "observed_status": 400,
+      "content_type": "application/json;charset=utf-8",
+      "observed_body": "{\"error\":\"The file path is empty or not valid.\"}",
+      "leak_checked": null
+    },
+    {
+      "id": "audited:create-lock-does-not-block-reads",
+      "channel": "audited",
+      "status": "PASS",
+      "get_status": 200,
+      "get_elapsed_ms": 2.0,
+      "create_was_pending_before_release": true,
+      "create_status_after_release": 201,
+      "create_body_excerpt": "{\"revision\":\"8873507451a99f550039eb05ae77646e1e52244d5fa2c6870771577995b66850\",\"id\":\"TASK-13\",\"title\":\"Blocked by create lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T13:35:38Z\",",
+      "get_body_excerpt": "[{\"revision\":\"316a96b5672272c8a79a3d0de0df8cadc4510fa3be5e683e8fa58b446e0369da\",\"id\":\"TASK-1\",\"title\":\"Alpha\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"reporter\":\"pm\",\"createdDate\":\"2026-01-01T00:00:00Z\",\""
+    },
+    {
+      "id": "audited:create-lock-stale-recovery",
+      "channel": "audited",
+      "status": "PASS",
+      "status_code": 201,
+      "elapsed_ms": 2.6,
+      "body_excerpt": "{\"revision\":\"b118bf601fe5cb87fcd5c91585adea0f26f8d9a4b777afd85bd7bb2ebeb130e5\",\"id\":\"TASK-14\",\"title\":\"Reclaims the stale lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T13:35:38Z\""
     },
     {
       "id": "audited:conflict-on-stale-revision",
@@ -528,7 +1296,8 @@
       "status": "PASS",
       "expected_status": 409,
       "observed_status": 409,
-      "create_status": 201
+      "create_status": 201,
+      "body_excerpt": "{\"error\":\"Task TASK-15 has changed. Refresh and discard your edits before saving.\"}"
     },
     {
       "id": "audited:websocket-contract-driver",
@@ -536,43 +1305,125 @@
       "status": "PASS",
       "driver": {
         "instrument": "cargo test --offline -p hodei-boards --test api_local",
+        "label": "api_local",
         "exit_code": 0,
-        "passed": 6,
+        "passed": 10,
         "failed": 0,
         "cases": [
           {
-            "name": "the_single_page_fallback_serves_html ..",
+            "name": "rejects_requests_from_an_untrusted_authority",
             "status": "PASS"
           },
           {
-            "name": "rejects_requests_from_an_untrusted_authority ..",
+            "name": "the_project_file_stays_inside_the_project",
             "status": "PASS"
           },
           {
-            "name": "refuses_the_maintenance_routes_with_an_honest_error ..",
+            "name": "refuses_the_maintenance_routes_with_an_honest_error",
             "status": "PASS"
           },
           {
-            "name": "the_project_file_stays_inside_the_project ..",
+            "name": "a_stale_create_lock_is_reclaimed_after_the_stale_interval",
             "status": "PASS"
           },
           {
-            "name": "a_stale_revision_answers_with_a_conflict ..",
+            "name": "the_project_file_boundary_rejects_escapes_and_reports_missing",
             "status": "PASS"
           },
           {
-            "name": "the_websocket_reports_external_edits_and_survives_a_reconnection ..",
+            "name": "a_stale_revision_answers_with_a_conflict",
+            "status": "PASS"
+          },
+          {
+            "name": "the_single_page_fallback_serves_html",
+            "status": "PASS"
+          },
+          {
+            "name": "reads_are_not_blocked_by_a_held_create_lock",
+            "status": "PASS"
+          },
+          {
+            "name": "the_websocket_reports_external_edits_and_survives_a_reconnection",
+            "status": "PASS"
+          },
+          {
+            "name": "a_local_mutation_emits_one_tasks_updated_event",
             "status": "PASS"
           }
         ],
         "stderr_tail": ""
       },
-      "scope": "WebSocket upgrade, external edit, reconnection, configuration change and connection count are covered by the Rust driver"
+      "scope": "WebSocket upgrade, external edit, reconnection, configuration change, single-event local writes, project-file boundary, create-lock containment and stale recovery are covered by the Rust driver"
+    },
+    {
+      "id": "audited:websocket-single-event",
+      "channel": "audited",
+      "status": "PASS",
+      "tests": {
+        "a_local_mutation_emits_one_tasks_updated_event": "PASS"
+      }
+    },
+    {
+      "id": "audited:create-lock-containment-driver",
+      "channel": "audited",
+      "status": "PASS",
+      "tests": {
+        "reads_are_not_blocked_by_a_held_create_lock": "PASS",
+        "a_stale_create_lock_is_reclaimed_after_the_stale_interval": "PASS"
+      }
+    },
+    {
+      "id": "audited:project-file-boundary-driver",
+      "channel": "audited",
+      "status": "PASS",
+      "tests": {
+        "the_project_file_boundary_rejects_escapes_and_reports_missing": "PASS"
+      }
+    },
+    {
+      "id": "audited:websocket-external-edit-and-reconnection-driver",
+      "channel": "audited",
+      "status": "PASS",
+      "tests": {
+        "the_websocket_reports_external_edits_and_survives_a_reconnection": "PASS"
+      }
+    },
+    {
+      "id": "audited:host-resolution-driver",
+      "channel": "audited",
+      "status": "PASS",
+      "tests": {
+        "browser::tests::numeric_hosts_bind_as_given": "PASS",
+        "browser::tests::hostnames_resolve_through_the_system_resolver": "PASS",
+        "browser::tests::an_unresolvable_host_is_reported": "PASS"
+      },
+      "driver": {
+        "instrument": "cargo test --offline -p hodei-boards --lib browser::tests",
+        "label": "browser_unit",
+        "exit_code": 0,
+        "passed": 3,
+        "failed": 0,
+        "cases": [
+          {
+            "name": "browser::tests::numeric_hosts_bind_as_given",
+            "status": "PASS"
+          },
+          {
+            "name": "browser::tests::hostnames_resolve_through_the_system_resolver",
+            "status": "PASS"
+          },
+          {
+            "name": "browser::tests::an_unresolvable_host_is_reported",
+            "status": "PASS"
+          }
+        ],
+        "stderr_tail": ""
+      }
     }
   ],
   "summary": {
-    "total": 30,
-    "passed": 30,
+    "total": 83,
+    "passed": 83,
     "failed": 0,
     "blocked": 0
   }
