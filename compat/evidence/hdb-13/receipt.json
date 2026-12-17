@@ -1,9 +1,9 @@
 {
   "schema": "hodei-boards/hdb13-receipt@1",
   "program": "PAR-08/HDB-13",
-  "generated_at": "2026-12-17T12:03:00Z",
+  "generated_at": "2026-12-17T12:04:37Z",
   "workspace": {
-    "head": "6277d63606b56ad4190e4ac666bca14611dbdff6",
+    "head": "b2659790694cbd9ed6adb51eac67f3019e65ce5f",
     "dirty": false
   },
   "lock": {
@@ -26,8 +26,8 @@
   },
   "candidate": {
     "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-13-fix/release/hodei-boards",
-    "sha256": "53c4f1d87a1584860e002c3518224bd94d224e27a627061fef5c5909f67a4d88",
-    "version": "hodei-boards 0.1.0 (revision b4490428aa15, profile release)",
+    "sha256": "cea2c621069d40f952c3ea641364994c5750265c2d279410f7eecb3fade476b8",
+    "version": "hodei-boards 0.1.0 (revision 2c7422743164, profile release)",
     "runtime": "candidate built executable"
   },
   "summary": {
@@ -72,7 +72,7 @@
         "view-task-of-another-branch"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "53c4f1d87a1584860e002c3518224bd94d224e27a627061fef5c5909f67a4d88"
+      "candidate_sha256": "cea2c621069d40f952c3ea641364994c5750265c2d279410f7eecb3fade476b8"
     },
     {
       "id": "hdb13-watch-document",
@@ -97,7 +97,7 @@
         "task-list-json"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "53c4f1d87a1584860e002c3518224bd94d224e27a627061fef5c5909f67a4d88"
+      "candidate_sha256": "cea2c621069d40f952c3ea641364994c5750265c2d279410f7eecb3fade476b8"
     },
     {
       "id": "hdb13-watch-stream",
@@ -123,7 +123,7 @@
         "watch-stream-sigint"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "53c4f1d87a1584860e002c3518224bd94d224e27a627061fef5c5909f67a4d88"
+      "candidate_sha256": "cea2c621069d40f952c3ea641364994c5750265c2d279410f7eecb3fade476b8"
     }
   ],
   "cases": [
@@ -221,15 +221,15 @@
           {
             "kind": "local-branch",
             "name": "feature",
-            "commit": "869428cac6d5f6fe4124a7692104d99c2b059836",
-            "committedAt": 1797508979,
+            "commit": "57d4fd0230d86823a641a836c53f8fa5f9f20de8",
+            "committedAt": 1797509076,
             "readonly": true
           },
           {
             "kind": "local-branch",
             "name": "main",
-            "commit": "f50f00a2b96aca991a342e67138d258d12dd79d6",
-            "committedAt": 1797508979,
+            "commit": "2bcb9905304409cf3d70086a0cfd6049f7e8c052",
+            "committedAt": 1797509075,
             "readonly": true
           }
         ],
@@ -237,8 +237,8 @@
           "TASK-1",
           "TASK-2"
         ],
-        "revision_before": "days=30;remote=false;filesystem=false;check=true;feature@869428cac6d5f6fe4124a7692104d99c2b059836;main@f50f00a2b96aca991a342e67138d258d12dd79d6;",
-        "revision_after": "days=30;remote=false;filesystem=false;check=true;other@6506a24826e083bacd1f4507aa45bb1a7f076528;feature@869428cac6d5f6fe4124a7692104d99c2b059836;main@f50f00a2b96aca991a342e67138d258d12dd79d6;",
+        "revision_before": "days=30;remote=false;filesystem=false;check=true;feature@57d4fd0230d86823a641a836c53f8fa5f9f20de8;main@2bcb9905304409cf3d70086a0cfd6049f7e8c052;",
+        "revision_after": "days=30;remote=false;filesystem=false;check=true;feature@57d4fd0230d86823a641a836c53f8fa5f9f20de8;other@d0987a66db6b0c0ca709652301a9194847959dde;main@2bcb9905304409cf3d70086a0cfd6049f7e8c052;",
         "lookup_stderr": [
           "Task 2 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches."
         ]
@@ -484,7 +484,7 @@
         "classifications": {
           "PASS": 2
         },
-        "candidate_sha256": "53c4f1d87a1584860e002c3518224bd94d224e27a627061fef5c5909f67a4d88",
+        "candidate_sha256": "cea2c621069d40f952c3ea641364994c5750265c2d279410f7eecb3fade476b8",
         "what_the_instrument_proves": {
           "proves": [
             "La salida de la CLI finita de PAR-08 (el documento de 'task list --json' y el error de 'task view' de una tarea que solo existe en otra rama) coincide con la del original grabado.",
