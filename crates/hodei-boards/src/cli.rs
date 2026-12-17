@@ -13,6 +13,9 @@ use hodei_boards_backlog::config::{
     decision_status_values, priority_options, project_values, task_type_values, BacklogConfig,
     ConfigNumber,
 };
+use hodei_boards_backlog::documents::{
+    document_selector, DocumentCreateInput, DocumentStore, DocumentUpdateInput,
+};
 use hodei_boards_backlog::mutate::{
     create_task, edit_task, resolve_task_strict, CreateTaskInput, EditTaskInput, MutationError,
     TaskResolution,
@@ -55,7 +58,7 @@ use crate::build_info::version_line;
 
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n\nInteractive TUI and server interfaces are not part of this build. Task writes are local,\nfilesystem-only and preserving; Git commits and batch edits are out of this surface.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc archive|restore|delete     Archive, restore or delete managed documents\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n\nInteractive TUI and server interfaces are not part of this build. Task writes are local,\nfilesystem-only and preserving; Git commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -126,6 +129,7 @@ pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
         "init" => return run_init(&args[1..]),
         "config" => return run_config(&args[1..]),
         "task" | "tasks" => return run_task(&args[1..]),
+        "doc" | "docs" => return run_doc(&args[1..]),
         other if other.starts_with('-') => {
             return fail_exit2(&format!(
                 "error: unexpected argument '{other}'\n\n{}",
@@ -2090,6 +2094,450 @@ fn task_edit(args: &[String]) -> ExitCode {
 }
 
 #[allow(dead_code)]
+const DOC_HELP: &str = "Usage: hodei-boards doc <command> [options]\n\nManage local Markdown documents by ID or docs-relative path.\n\nCommands:\n  create <title> [options]   Create a managed document\n  update <docId> [options]   Update or move a managed document or Markdown file\n  view <docId> [options]     View a document as stored\n  list [options]             List documents ordered by title\n  archive <docId>            Move a document into archive/docs\n  restore <docId>            Move an archived document back to docs\n  delete <docId>             Delete an archived document, releasing its ID\n\nUse --plain for text output.\n";
+
+fn doc_usage_error(message: &str) -> ExitCode {
+    fail(&format!(
+        "{message}\nRun with --help to see accepted fields and examples."
+    ))
+}
+
+fn run_doc(args: &[String]) -> ExitCode {
+    if args.is_empty() {
+        return fail(DOC_HELP.trim_end());
+    }
+    match args[0].as_str() {
+        "-h" | "--help" => print_help(DOC_HELP),
+        "create" => doc_create(&args[1..]),
+        "update" => doc_update(&args[1..]),
+        "view" => doc_view(&args[1..]),
+        "list" => doc_list(&args[1..]),
+        "archive" => doc_change(&args[1..], "archive"),
+        "restore" => doc_change(&args[1..], "restore"),
+        "delete" => doc_change(&args[1..], "delete"),
+        other if other.starts_with('-') => {
+            doc_usage_error(&format!("error: unknown option '{other}'"))
+        }
+        other => doc_usage_error(&format!("error: unknown command '{other}'")),
+    }
+}
+
+fn doc_store() -> Result<DocumentStore, ExitCode> {
+    project_context().map(|project| DocumentStore::from_project(&project))
+}
+
+fn doc_create(args: &[String]) -> ExitCode {
+    let mut path: Option<String> = None;
+    let mut doc_type: Option<String> = None;
+    let mut positionals: Vec<String> = Vec::new();
+    let mut index = 0usize;
+    while index < args.len() {
+        let arg = &args[index];
+        if arg == "--" {
+            positionals.extend(args[index + 1..].iter().cloned());
+            break;
+        }
+        let (name, inline_value) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
+            _ => (arg.as_str(), None),
+        };
+        let inline = inline_value.as_deref();
+        macro_rules! value {
+            ($label:expr) => {
+                match take_option_value(args, &mut index, inline, $label) {
+                    Ok(value) => value,
+                    Err(message) => return doc_usage_error(&message),
+                }
+            };
+        }
+        match name {
+            "-h" | "--help" => return print_help(DOC_HELP),
+            "--plain" => {}
+            "-p" | "--path" => path = Some(value!("--path <path>")),
+            "-t" | "--type" => doc_type = Some(value!("--type <type>")),
+            other if other.starts_with('-') => {
+                return doc_usage_error(&format!("error: unknown option '{other}'"));
+            }
+            positional => positionals.push(positional.to_string()),
+        }
+        index += 1;
+    }
+    if positionals.len() > 1 {
+        return doc_usage_error(&format!(
+            "error: too many arguments for 'create'. Expected 1 argument but got {}: {}.",
+            positionals.len(),
+            positionals.join(", ")
+        ));
+    }
+    let Some(title) = positionals.first() else {
+        return doc_usage_error("error: missing required argument 'title'");
+    };
+    let store = match doc_store() {
+        Ok(store) => store,
+        Err(code) => return code,
+    };
+    let input = DocumentCreateInput {
+        title: title.clone(),
+        content: Some(String::new()),
+        doc_type,
+        path,
+        tags: None,
+    };
+    let document = match store.create_document(input) {
+        Ok(document) => document,
+        Err(error) => return fail(&error.to_string()),
+    };
+    println!("Created document {}", document.id);
+    if !document.path.is_empty() {
+        println!("Path: {}", store.display_path(&document));
+    }
+    ExitCode::SUCCESS
+}
+
+fn doc_update(args: &[String]) -> ExitCode {
+    let mut title: Option<String> = None;
+    let mut content: Option<String> = None;
+    let mut path: Option<String> = None;
+    let mut doc_type: Option<String> = None;
+    let mut tags_values: Vec<String> = Vec::new();
+    let mut tags_seen = false;
+    let mut positionals: Vec<String> = Vec::new();
+    let mut index = 0usize;
+    while index < args.len() {
+        let arg = &args[index];
+        if arg == "--" {
+            positionals.extend(args[index + 1..].iter().cloned());
+            break;
+        }
+        let (name, inline_value) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
+            _ => (arg.as_str(), None),
+        };
+        let inline = inline_value.as_deref();
+        macro_rules! value {
+            ($label:expr) => {
+                match take_option_value(args, &mut index, inline, $label) {
+                    Ok(value) => value,
+                    Err(message) => return doc_usage_error(&message),
+                }
+            };
+        }
+        match name {
+            "-h" | "--help" => return print_help(DOC_HELP),
+            "--plain" => {}
+            "--title" => title = Some(value!("--title <title>")),
+            "--content" => content = Some(value!("--content <content>")),
+            "-p" | "--path" => path = Some(value!("-p, --path <path>")),
+            "-t" | "--type" => doc_type = Some(value!("-t, --type <type>")),
+            "--tags" => {
+                tags_seen = true;
+                tags_values.push(value!("--tags <tags>"));
+            }
+            other if other.starts_with('-') => {
+                return doc_usage_error(&format!("error: unknown option '{other}'"));
+            }
+            positional => positionals.push(positional.to_string()),
+        }
+        index += 1;
+    }
+    if positionals.len() > 1 {
+        return doc_usage_error(&format!(
+            "error: too many arguments for 'update'. Expected 1 argument but got {}: {}.",
+            positionals.len(),
+            positionals.join(", ")
+        ));
+    }
+    let Some(id) = positionals.first() else {
+        return doc_usage_error("error: missing required argument 'docId'");
+    };
+    let tags = if tags_seen {
+        Some(split_cli_list(&tags_values))
+    } else {
+        None
+    };
+    let store = match doc_store() {
+        Ok(store) => store,
+        Err(code) => return code,
+    };
+    let input = DocumentUpdateInput {
+        id: id.clone(),
+        selector_kind: None,
+        title,
+        content,
+        doc_type,
+        path,
+        tags,
+    };
+    let document = match store.update_document(input) {
+        Ok(document) => document,
+        Err(error) => return fail(&error.to_string()),
+    };
+    println!("Updated document {}", document_selector(&document));
+    if !document.path.is_empty() {
+        println!("Path: {}", store.display_path(&document));
+    }
+    ExitCode::SUCCESS
+}
+
+fn doc_view(args: &[String]) -> ExitCode {
+    let mut positionals: Vec<String> = Vec::new();
+    let mut index = 0usize;
+    while index < args.len() {
+        let arg = &args[index];
+        if arg == "--" {
+            positionals.extend(args[index + 1..].iter().cloned());
+            break;
+        }
+        match arg.as_str() {
+            "-h" | "--help" => return print_help(DOC_HELP),
+            "--plain" => {}
+            other if other.starts_with('-') => {
+                return doc_usage_error(&format!("error: unknown option '{other}'"));
+            }
+            positional => positionals.push(positional.to_string()),
+        }
+        index += 1;
+    }
+    if positionals.len() > 1 {
+        return doc_usage_error(&format!(
+            "error: too many arguments for 'view'. Expected 1 argument but got {}: {}.",
+            positionals.len(),
+            positionals.join(", ")
+        ));
+    }
+    let Some(doc_id) = positionals.first() else {
+        return doc_usage_error("error: missing required argument 'docId'");
+    };
+    let store = match doc_store() {
+        Ok(store) => store,
+        Err(code) => return code,
+    };
+    let document = match store.get_document(doc_id, None) {
+        Ok(Some(document)) => document,
+        Ok(None) => return fail(&format!("Document {doc_id} not found.")),
+        Err(error) => return fail(&error.to_string()),
+    };
+    match store.view_text(&document) {
+        Some(content) => {
+            println!("{content}");
+            ExitCode::SUCCESS
+        }
+        None => fail(&format!("Document {doc_id} not found.")),
+    }
+}
+
+fn parse_doc_list_positive(value: &str) -> Result<usize, String> {
+    match value.trim().parse::<usize>() {
+        Ok(number) if number >= 1 => Ok(number),
+        _ => Err(
+            "--max-count must be a positive integer (1 or greater). Try 'backlog doc list --help' for options."
+                .to_string(),
+        ),
+    }
+}
+
+fn parse_doc_list_skip(value: &str) -> Result<usize, String> {
+    match value.trim().parse::<usize>() {
+        Ok(number) => Ok(number),
+        _ => Err(
+            "--skip must be a non-negative integer (0 or greater). Try 'backlog doc list --help' for options."
+                .to_string(),
+        ),
+    }
+}
+
+fn quote_shell_argument(argument: &str) -> String {
+    let simple = !argument.is_empty()
+        && argument.chars().all(|ch| {
+            ch.is_ascii_alphanumeric()
+                || matches!(ch, '_' | '@' | '+' | ':' | ',' | '.' | '/' | '-')
+        });
+    if simple {
+        argument.to_string()
+    } else {
+        format!("'{}'", argument.replace('\'', "'\\''"))
+    }
+}
+
+fn doc_list(args: &[String]) -> ExitCode {
+    let mut plain = false;
+    let mut max_count: Option<usize> = None;
+    let mut skip: Option<usize> = None;
+    let mut count = false;
+    let mut index = 0usize;
+    while index < args.len() {
+        let arg = &args[index];
+        let (name, inline_value) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
+            _ => (arg.as_str(), None),
+        };
+        let inline = inline_value.as_deref();
+        macro_rules! value {
+            ($label:expr) => {
+                match take_option_value(args, &mut index, inline, $label) {
+                    Ok(value) => value,
+                    Err(message) => return doc_usage_error(&message),
+                }
+            };
+        }
+        match name {
+            "-h" | "--help" => return print_help(DOC_HELP),
+            "--plain" => plain = true,
+            "--count" => count = true,
+            "--max-count" => match parse_doc_list_positive(&value!("--max-count <n>")) {
+                Ok(parsed) => max_count = Some(parsed),
+                Err(message) => return fail(&message),
+            },
+            "--skip" => match parse_doc_list_skip(&value!("--skip <n>")) {
+                Ok(parsed) => skip = Some(parsed),
+                Err(message) => return fail(&message),
+            },
+            other if other.starts_with('-') => {
+                return doc_usage_error(&format!("error: unknown option '{other}'"));
+            }
+            other => {
+                return doc_usage_error(&format!(
+                    "error: too many arguments for 'list'. Expected 0 arguments but got 1: {other}."
+                ));
+            }
+        }
+        index += 1;
+    }
+    let _ = plain;
+    let store = match doc_store() {
+        Ok(store) => store,
+        Err(code) => return code,
+    };
+    let documents = match store.list_documents() {
+        Ok(documents) => documents,
+        Err(error) => return fail(&error.to_string()),
+    };
+    let total = documents.len();
+    let skip_count = skip.unwrap_or(0);
+    let end = match max_count {
+        Some(limit) => total.min(skip_count.saturating_add(limit)),
+        None => total,
+    };
+    let selected: Vec<_> = documents
+        .iter()
+        .enumerate()
+        .filter(|(position, _)| *position >= skip_count && *position < end)
+        .map(|(_, document)| document)
+        .collect();
+    if count {
+        println!("{}", selected.len());
+        return ExitCode::SUCCESS;
+    }
+    if !selected.is_empty() || total == 0 {
+        if selected.is_empty() {
+            println!("No docs found.");
+        } else {
+            for document in &selected {
+                println!("{} - {}", document_selector(document), document.title);
+            }
+        }
+    }
+    let cut = selected.len() < total;
+    if cut {
+        let shown = selected.len();
+        let range = if shown > 0 {
+            format!("{}-{}", skip_count + 1, skip_count + shown)
+        } else {
+            "0".to_string()
+        };
+        let mut footer = format!("Showing {range} of {total} items.");
+        let next_skip = if end < total { Some(end) } else { None };
+        if let Some(next) = next_skip {
+            let mut kept: Vec<String> = vec!["doc".to_string(), "list".to_string()];
+            let mut cursor = 0usize;
+            while cursor < args.len() {
+                let current = &args[cursor];
+                if current == "--skip" {
+                    cursor += 2;
+                    continue;
+                }
+                if current.starts_with("--skip=") {
+                    cursor += 1;
+                    continue;
+                }
+                kept.push(current.clone());
+                if matches!(current.as_str(), "--max-count" | "--file") && cursor + 1 < args.len() {
+                    cursor += 1;
+                    kept.push(args[cursor].clone());
+                }
+                cursor += 1;
+            }
+            kept.push("--skip".to_string());
+            kept.push(next.to_string());
+            let command = kept
+                .iter()
+                .map(|arg| quote_shell_argument(arg))
+                .collect::<Vec<_>>()
+                .join(" ");
+            footer.push_str(&format!(" Next: backlog {command}"));
+        }
+        println!("{footer}");
+    }
+    ExitCode::SUCCESS
+}
+
+fn doc_change(args: &[String], operation: &'static str) -> ExitCode {
+    let mut positionals: Vec<String> = Vec::new();
+    let mut index = 0usize;
+    while index < args.len() {
+        let arg = &args[index];
+        if arg == "--" {
+            positionals.extend(args[index + 1..].iter().cloned());
+            break;
+        }
+        match arg.as_str() {
+            "-h" | "--help" => return print_help(DOC_HELP),
+            other if other.starts_with('-') => {
+                return doc_usage_error(&format!("error: unknown option '{other}'"));
+            }
+            positional => positionals.push(positional.to_string()),
+        }
+        index += 1;
+    }
+    if positionals.len() > 1 {
+        return doc_usage_error(&format!(
+            "error: too many arguments for '{operation}'. Expected 1 argument but got {}: {}.",
+            positionals.len(),
+            positionals.join(", ")
+        ));
+    }
+    let Some(doc_id) = positionals.first() else {
+        return doc_usage_error("error: missing required argument 'docId'");
+    };
+    let store = match doc_store() {
+        Ok(store) => store,
+        Err(code) => return code,
+    };
+    let result = match operation {
+        "archive" => store.archive_document(doc_id),
+        "restore" => store.restore_document(doc_id),
+        _ => store.delete_document(doc_id),
+    };
+    let change = match result {
+        Ok(Some(change)) => change,
+        Ok(None) => return fail(&format!("Document not found: {doc_id}")),
+        Err(error) => return fail(&error.to_string()),
+    };
+    let verb = match operation {
+        "archive" => "Archived",
+        "restore" => "Restored",
+        _ => "Deleted",
+    };
+    println!("{verb} document {}", change.id);
+    if !change.listed_as_documenting_by.is_empty() {
+        println!(
+            "Still listed as documentation by: {}",
+            change.listed_as_documenting_by.join(", ")
+        );
+    }
+    ExitCode::SUCCESS
+}
+
 fn _keep_task_error() -> Option<TaskError> {
     None
 }

@@ -13,17 +13,20 @@ continuar desde el último hecho confirmado.
 
 ## Estado
 
-**Bootstrap + HST-01 + cortes locales PAR-02 y PAR-03 (2026-12-16).** El
+**Bootstrap + HST-01 + cortes locales PAR-02, PAR-03 y PAR-10 (2026-12-16).** El
 workspace Cargo compila y el binario responde `--help`/`--version` con su
 identidad de build. Se añaden la frontera alojada de identidad verificada y
 registro de tenants, proyectos y fuentes (HST-01), la superficie local no
 interactiva de `init`, `config` y lectura de tareas `task list`/`task view`
-en texto y JSON (PAR-02), y la escritura preservadora `task create`/`task edit`
+en texto y JSON (PAR-02), la escritura preservadora `task create`/`task edit`
 con locks interproceso, resolución fail-closed de IDs y revisión SHA-256
-opcional (PAR-03). No hay todavía protocolos completos de API/MCP/TUI ni el
-resto de superficies de edición (pertenecen a PAR-04, PAR-12, PAR-13 y
-siguientes): el programa de trabajo es el backlog `HDB-*`. No afirmes
-compatibilidad por la sola presencia de los crates.
+opcional (PAR-03), y la gestión documental Markdown `doc
+create|update|view|list|archive|restore|delete` con selectores managed/file,
+rutas relativas validadas, locks por identidad estable y puerto de records
+con raíz explícita (PAR-10). No hay todavía protocolos completos de API/MCP/TUI
+ni el resto de superficies de edición (pertenecen a PAR-04, PAR-09, PAR-12,
+PAR-13 y siguientes): el programa de trabajo es el backlog `HDB-*`. No
+afirmes compatibilidad por la sola presencia de los crates.
 
 ## Identidad de build
 
@@ -279,6 +282,62 @@ superficies API/MCP pertenecen a tareas posteriores. Tests:
 `crates/hodei-boards/tests/lock_interop.rs` (activado por variables de
 entorno para el laboratorio). Escenarios: `compat/scenarios/par03-*.json`.
 
+## Corte local PAR-10 (2026-12-16)
+
+El binario incorpora la gestión de documentación Markdown del oráculo por ID
+(`doc-N`) y por ruta relativa a `backlog/docs` (selector `./ruta.md` para
+ficheros ordinarios):
+
+- **Superficie documental.** `doc create`, `doc update`, `doc view`,
+  `doc list`, `doc archive`, `doc restore` y `doc delete`; `doc search`
+  queda para PAR-09/HDB-15. Los documentos managed residen en `backlog/docs`
+  (y `backlog/archive/docs` archivados) con frontmatter `id`, `title`,
+  `type`, `created_date`, `updated_date` y `tags`; los Markdown sin ID se
+  descubren como ficheros y solo admiten edición de título y cuerpo, igual
+  que el oráculo.
+- **Rutas y selectores.** `create`/`update -p` aceptan subcarpetas relativas
+  (se crean directorios) y rechazan rutas absolutas o con traversal antes de
+  escribir. El selector `./ruta.md` obliga a fichero; una ruta sin `./` o un
+  ID resuelven la identidad canónica (`doc-1`, `1`, `DOC-0001`), fallan
+  cerrado si hay ambigüedad y `doc list` ordena por título y luego ruta con
+  la paginación y el footer del contrato.
+- **Preservación y ciclo de archivo.** `update` conserva la metadata ajena del
+  frontmatter como fuente cruda, los cortes CRLF/BOM del fichero y el cuerpo
+  no modificado; los campos propios se serializan con el formato del oráculo.
+  Un documento archivado es de solo lectura: `doc view` lo marca, `update`
+  se rechaza y solo `restore`/mover/eliminar operan; el ID archivado reserva
+  la numeración y `delete` lo libera. `archive`/`restore` fallan si la ruta
+  destino ya está ocupada.
+- **Locks por identidad estable.** Las ediciones adquieren
+  `backlog/.locks/document-<id>` (o el nombre hasheado
+  `document-<sha256(file:<ruta>)>` para ficheros) antes de resolver el fichero
+  que puede renombrarse; una edición concurrente falla cerrada con el mensaje
+  del contrato, sin escribir otro registro ni recrear rutas antiguas. La
+  interoperabilidad con `proper-lockfile` del oráculo está acreditada en ambas
+  direcciones para IDs y ficheros. Limitaciones heredadas: Rust no reclama
+  locks obsoletos (fail-closed), no se declara coexistencia simultánea y el
+  lock de creación con timeout de 30s no se cruza entre implementaciones.
+- **Puerto de records con raíz explícita (AC6).** `DocumentStore::from_roots`
+  en `crates/hodei-boards-backlog/src/documents.rs` liga las reglas de
+  documentos a un `project_root`, nombre de directorio y `backlog_path`
+  explícitos sin exigir `ProjectContext` ni inicializar el proyecto local,
+  reutilizable por futuros workspaces. `content_record_lock_path`/`_name`
+  exponen la convención de lock compartida.
+- **Evidencia.** Escenarios `compat/scenarios/hdb7-doc-*.json` contra el
+  oráculo fijado, recibo `compat/evidence/hdb-7/receipt.json`, roundtrip
+  cruzado `compat/evidence/hdb-7/roundtrip.json`, interoperabilidad de locks
+  `compat/evidence/hdb-7/document-lock-interop.json` y tests del workspace en
+  `compat/evidence/hdb-7/workspace-tests.json`. Tests:
+  `crates/hodei-boards/tests/doc_mutations.rs` y
+  `crates/hodei-boards/tests/document_lock_interop.rs` (activado por variables
+  de entorno del laboratorio). Guion reproducible:
+  `compat/runner/hdb7_receipt.py`.
+
+Límites de este corte: `doc search` (PAR-09), el asistente interactivo, la TUI
+y las superficies API/MCP quedan en tareas posteriores; el parser YAML propio
+cubre los casos observados y las construcciones exóticas no ejercitadas pueden
+divergir; la ayuda `--help` mantiene el estilo conciso del producto.
+
 ## Herramienta de porting (rust-anything)
 
 `compat/locks/rust-anything.lock` fija la identidad observada de
@@ -304,8 +363,12 @@ python3 compat/runner/run_compat.py oracle-selfcheck
 python3 compat/runner/run_compat.py self-test
 cargo test --offline -p hodei-boards-core compat
 cargo test --offline -p hodei-boards --test task_mutations
+cargo test --offline -p hodei-boards --test doc_mutations
 python3 compat/runner/check_lock_interop.py
 python3 compat/runner/check_par03_roundtrip.py --candidate-bin <bin>
+python3 compat/runner/hdb7_receipt.py --candidate-bin <bin>
+python3 compat/runner/check_hdb7_roundtrip.py --candidate-bin <bin>
+python3 compat/runner/check_document_lock_interop.py
 python3 compat/runner/check_workspace_tests.py
 ```
 

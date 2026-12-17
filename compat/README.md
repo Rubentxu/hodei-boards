@@ -31,6 +31,13 @@ del home repo y cada superficie tiene un propietario `PAR-*`.
   `config set defaultPort`), tareas Markdown malformadas (sin frontmatter,
   frontmatter sin cierre, apertura no YAML y `dependencies` con mapeos o
   listas anidadas) y ausencia de Git.
+- `compat/fixtures/hdb7-docs/`, `compat/fixtures/hdb7-held-doc-lock/` y
+  `compat/scenarios/hdb7-doc-*.json`: casos de PAR-10 para documentos
+  managed y Markdown sin ID (ciclo create/update/view/list/archive/restore/
+  delete con subcarpetas, CRLF y metadata ajena), validación de rutas y
+  colisiones de archivo/restauración, IDs ambiguos, contención de locks de
+  documento por ID y por ruta de fichero, y resolución de un documento
+  renombrado externamente bajo lock.
 - `compat/fixtures/par03-*` y `compat/scenarios/par03-*.json`: casos de
   PAR-03 para creación/edición preservadora (`unknown-metadata`), rechazo de
   anclas/merges YAML (`anchor-merge`), resolución de IDs con prefijo/ceros y
@@ -242,6 +249,47 @@ El inventario versionado está en `compat/parity/`:
   detecta la diferencia de bytes CRLF que `files` (universal newlines) no
   observa; `compat/evidence/hdb-5/raw-observer-divergence.json` conserva el
   recibo con el `FAIL` esperado y las localizaciones exactas.
+
+## PAR-10: gestión de documentos Markdown (HDB-7)
+
+- **Casos compatibles con el oráculo.** `hdb7-doc-lifecycle` cubre
+  `doc create` (título posicional, tipo, subcarpeta), `doc view` managed y
+  file, `doc update` (título, cuerpo, tipo, tags y move), edición de ficheros
+  Markdown con y sin header (incluido CRLF), paginación de `doc list`,
+  `doc archive`/`restore`/`delete` con aviso de solo lectura y reserva de
+  ID; `hdb7-doc-validation` cubre errores de creación/edición, traversal y
+  ruta absoluta, selectores de fichero inválidos, colisiones archive/restore
+  e IDs ambiguos; `hdb7-doc-locks` verifica la contención de
+  `backlog/.locks/document-doc-<n>` y del lock hasheado
+  `document-<sha256(file:<ruta>)>` con locks frescos preparados por
+  `fixture_prepare`, y la resolución por ID de un fichero renombrado fuera
+  de la CLI.
+- **Evidencia reproducible.** `compat/runner/hdb7_receipt.py
+  --candidate-bin <bin>` agrega los escenarios en
+  `compat/evidence/hdb-7/receipt.json`. El roundtrip cruzado (Rust crea y
+  edita, el oráculo lee y edita, y viceversa; frontera de archivado; fichero
+  Markdown; árbol intacto en rechazos) se ejecuta con
+  `compat/runner/check_hdb7_roundtrip.py --candidate-bin <bin>` y guarda
+  `compat/evidence/hdb-7/roundtrip.json`. La interoperabilidad de locks de
+  documento en ambas direcciones (ID estable y clave hasheada de fichero) se
+  ejecuta con `compat/runner/check_document_lock_interop.py` y guarda
+  `compat/evidence/hdb-7/document-lock-interop.json` y su log. Los tests del
+  workspace sobre la revisión revisada quedan atribuidos en
+  `compat/evidence/hdb-7/workspace-tests.json` (generado con
+  `check_workspace_tests.py --output ...`).
+- **Puerto de records y AC6.** `DocumentStore::from_roots` liga las reglas
+  documentales a raíces explícitas; los tests de
+  `crates/hodei-boards/tests/doc_mutations.rs` cubren el puerto sin
+  `ProjectContext` ni inicialización de proyecto, además del lock antes de la
+  resolución de ruta y la preservación CRLF/metadata ajena.
+- **Límites declarados.** `doc search` pertenece a PAR-09/HDB-15; los textos
+  de `--help` mantienen el estilo conciso del producto y no replican la ayuda
+  de commander del oráculo; el parser YAML propio cubre los casos observados
+  y las construcciones exóticas no ejercitadas pueden divergir; Rust no
+  reclama locks obsoletos (fail-closed) mientras el oráculo reclaima
+  directorios con más de 10s; no se declara coexistencia simultánea de dos
+  escritores y el lock de creación (timeout de 30s) no se cruza entre
+  implementaciones por coste.
 
 ## Piloto rust-anything
 

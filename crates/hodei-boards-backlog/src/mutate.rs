@@ -765,7 +765,7 @@ fn normalize_id_case(id: &str, prefix: &str) -> String {
     format!("{upper_prefix}-{}", body.to_uppercase())
 }
 
-fn sanitize_filename(title: &str) -> String {
+pub(crate) fn sanitize_filename(title: &str) -> String {
     let mut sanitized = String::new();
     for ch in title.chars() {
         if matches!(ch, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') {
@@ -888,7 +888,7 @@ fn yaml_needs_quote(value: &str) -> bool {
     false
 }
 
-fn yaml_scalar(value: &str) -> String {
+pub(crate) fn yaml_scalar(value: &str) -> String {
     if yaml_needs_quote(value) {
         format!("'{}'", value.replace('\'', "''"))
     } else {
@@ -896,7 +896,7 @@ fn yaml_scalar(value: &str) -> String {
     }
 }
 
-fn yaml_list(key: &str, items: &[String], eol: &str) -> String {
+pub(crate) fn yaml_list(key: &str, items: &[String], eol: &str) -> String {
     if items.is_empty() {
         return format!("{key}: []{eol}");
     }
@@ -1203,10 +1203,6 @@ fn merge_key_value(line: &str) -> Option<String> {
     }
 }
 
-fn is_owned_key(key: &str) -> bool {
-    OWNED_KEYS.contains(&key)
-}
-
 fn split_raw_lines(text: &str) -> Vec<&str> {
     text.split_inclusive('\n').collect()
 }
@@ -1236,6 +1232,14 @@ fn top_level_key_of(line: &str) -> Option<String> {
 }
 
 fn collect_unknown_frontmatter(header: &str, eol: &str) -> String {
+    collect_unknown_frontmatter_with(header, eol, &OWNED_KEYS)
+}
+
+pub(crate) fn collect_unknown_frontmatter_with(
+    header: &str,
+    eol: &str,
+    owned_keys: &[&str],
+) -> String {
     let lines = split_raw_lines(header);
     let mut key_lines: Vec<(usize, String)> = Vec::new();
     for (index, line) in lines.iter().enumerate() {
@@ -1289,7 +1293,7 @@ fn collect_unknown_frontmatter(header: &str, eol: &str) -> String {
         }
     }
     for (position, (index, key)) in key_lines.iter().enumerate() {
-        if is_owned_key(key) {
+        if owned_keys.contains(&key.as_str()) {
             continue;
         }
         let start = starts[position];
@@ -1882,12 +1886,12 @@ fn collect_yaml_refs(text: &str) -> YamlRefs {
     refs
 }
 
-fn owned_frontmatter_subset(header: &str) -> String {
+fn owned_frontmatter_subset_with(header: &str, owned_keys: &[&str]) -> String {
     let mut out = String::new();
     let mut owned = false;
     for raw_line in header.split_inclusive('\n') {
         if let Some(key) = top_level_key_of(raw_line) {
-            owned = is_owned_key(&key);
+            owned = owned_keys.contains(&key.as_str());
         }
         if owned {
             out.push_str(line_without_eol(raw_line));
@@ -1911,6 +1915,14 @@ fn has_explicit_yaml_key(text: &str) -> bool {
 }
 
 fn validate_owned_yaml_fields(task_id: &str, header: &str) -> Result<(), MutationError> {
+    validate_owned_yaml_fields_with(task_id, header, &OWNED_KEYS)
+}
+
+pub(crate) fn validate_owned_yaml_fields_with(
+    task_id: &str,
+    header: &str,
+    owned_keys: &[&str],
+) -> Result<(), MutationError> {
     if has_explicit_yaml_key(header) {
         return Err(MutationError::FrontmatterReference {
             id: task_id.to_string(),
@@ -1919,7 +1931,7 @@ fn validate_owned_yaml_fields(task_id: &str, header: &str) -> Result<(), Mutatio
             ),
         });
     }
-    let owned_text = owned_frontmatter_subset(header);
+    let owned_text = owned_frontmatter_subset_with(header, owned_keys);
     let refs = collect_yaml_refs(&owned_text);
     let has_merge = owned_text
         .lines()
@@ -1949,6 +1961,22 @@ fn validate_merged_owned_fields(
     header: &str,
     unknown: &str,
 ) -> Result<(), MutationError> {
+    validate_merged_owned_fields_with(
+        task_id,
+        header,
+        unknown,
+        &OWNED_KEYS,
+        &ALWAYS_SERIALIZED_OWNED_KEYS,
+    )
+}
+
+pub(crate) fn validate_merged_owned_fields_with(
+    task_id: &str,
+    header: &str,
+    unknown: &str,
+    owned_keys: &[&str],
+    always_serialized: &[&str],
+) -> Result<(), MutationError> {
     let preserved = collect_yaml_refs(unknown);
     if preserved.ambiguous_keys {
         return Err(ambiguous_yaml_key_error(task_id));
@@ -1959,10 +1987,10 @@ fn validate_merged_owned_fields(
         .collect();
     for alias in &preserved.top_level_merge_aliases {
         for key in resolved_merge_keys(&preserved, alias) {
-            if !is_owned_key(&key) || explicit.contains(&key) {
+            if !owned_keys.contains(&key.as_str()) || explicit.contains(&key) {
                 continue;
             }
-            if ALWAYS_SERIALIZED_OWNED_KEYS.contains(&key.as_str()) {
+            if always_serialized.contains(&key.as_str()) {
                 return Err(MutationError::FrontmatterReference {
                     id: task_id.to_string(),
                     message: format!(
@@ -1980,6 +2008,15 @@ fn validate_preserved_yaml(
     unknown: &str,
     changed_keys: &[String],
 ) -> Result<(), MutationError> {
+    validate_preserved_yaml_with(task_id, unknown, changed_keys, &OWNED_KEYS)
+}
+
+pub(crate) fn validate_preserved_yaml_with(
+    task_id: &str,
+    unknown: &str,
+    changed_keys: &[String],
+    owned_keys: &[&str],
+) -> Result<(), MutationError> {
     let preserved = collect_yaml_refs(unknown);
     if preserved.ambiguous_keys {
         return Err(ambiguous_yaml_key_error(task_id));
@@ -1996,7 +2033,9 @@ fn validate_preserved_yaml(
     }
     for alias in &preserved.top_level_merge_aliases {
         for key in resolved_merge_keys(&preserved, alias) {
-            if is_owned_key(&key) && changed_keys.iter().any(|changed| changed == &key) {
+            if owned_keys.contains(&key.as_str())
+                && changed_keys.iter().any(|changed| changed == &key)
+            {
                 return Err(MutationError::FrontmatterReference {
                     id: task_id.to_string(),
                     message: format!(
@@ -2016,10 +2055,20 @@ fn push_unique(values: &mut Vec<String>, value: &str) {
 }
 
 fn preserved_merge_conflict(unknown: &str, requested_keys: &[String]) -> Option<String> {
+    preserved_merge_conflict_with(unknown, requested_keys, &OWNED_KEYS)
+}
+
+pub(crate) fn preserved_merge_conflict_with(
+    unknown: &str,
+    requested_keys: &[String],
+    owned_keys: &[&str],
+) -> Option<String> {
     let preserved = collect_yaml_refs(unknown);
     for alias in &preserved.top_level_merge_aliases {
         for key in resolved_merge_keys(&preserved, alias) {
-            if is_owned_key(&key) && requested_keys.iter().any(|requested| requested == &key) {
+            if owned_keys.contains(&key.as_str())
+                && requested_keys.iter().any(|requested| requested == &key)
+            {
                 return Some(key);
             }
         }
@@ -2764,7 +2813,7 @@ fn build_create_body(
     }
 }
 
-fn write_new_file(path: &Path, content: &str) -> Result<(), MutationError> {
+pub(crate) fn write_new_file(path: &Path, content: &str) -> Result<(), MutationError> {
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
     match options.open(path) {
@@ -2847,7 +2896,7 @@ fn path_identity(path: &Path) -> PathIdentity {
     }
 }
 
-fn move_to_new_path(from: &Path, to: &Path) -> Result<(), MutationError> {
+pub(crate) fn move_to_new_path(from: &Path, to: &Path) -> Result<(), MutationError> {
     match fs::hard_link(from, to) {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
@@ -2888,7 +2937,7 @@ fn rollback_renamed_path(
     move_to_new_path(from, to).is_ok()
 }
 
-fn write_document_atomically(
+pub(crate) fn write_document_atomically(
     old_path: &Path,
     target_path: &Path,
     content: &str,
