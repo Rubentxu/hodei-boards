@@ -1,9 +1,9 @@
 {
   "schema": "hodei-boards/hdb9-receipt@1",
   "program": "PAR-05/HDB-9",
-  "generated_at": "2026-12-17T08:32:25Z",
+  "generated_at": "2026-12-17T08:56:51Z",
   "workspace": {
-    "head": "dbb54f81f39f4bdd971b839e38f3f5bcd452f2fb",
+    "head": "2e765f6cebd57235b2d9635786e6ab8f30616b7d",
     "dirty": false
   },
   "lock": {
@@ -25,9 +25,9 @@
     "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
   },
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-9-fix/release/hodei-boards",
-    "sha256": "c0598bebfcd061f01f52283471b21f30680ff8412497b7c4c55df96fee7720d0",
-    "version": "hodei-boards 0.1.0 (revision dbb54f81f39f, profile release)",
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards",
+    "sha256": "6fb279adbe4bd49e9b0561ad6fc9a7e9ebf8ac82d2c9d299987f0add9c8b479b",
+    "version": "hodei-boards 0.1.0 (revision 2e765f6cebd5, profile release)",
     "runtime": "candidate built executable"
   },
   "summary": {
@@ -85,7 +85,7 @@
         "alias-view-restored"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "c0598bebfcd061f01f52283471b21f30680ff8412497b7c4c55df96fee7720d0"
+      "candidate_sha256": "6fb279adbe4bd49e9b0561ad6fc9a7e9ebf8ac82d2c9d299987f0add9c8b479b"
     },
     {
       "id": "hdb9-archive-lifecycle",
@@ -130,7 +130,7 @@
         "view-dependent"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "c0598bebfcd061f01f52283471b21f30680ff8412497b7c4c55df96fee7720d0"
+      "candidate_sha256": "6fb279adbe4bd49e9b0561ad6fc9a7e9ebf8ac82d2c9d299987f0add9c8b479b"
     },
     {
       "id": "hdb9-cli-errors",
@@ -187,7 +187,7 @@
         "draft-view-final"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "c0598bebfcd061f01f52283471b21f30680ff8412497b7c4c55df96fee7720d0"
+      "candidate_sha256": "6fb279adbe4bd49e9b0561ad6fc9a7e9ebf8ac82d2c9d299987f0add9c8b479b"
     },
     {
       "id": "hdb9-contention-draft",
@@ -223,7 +223,7 @@
         "view-dependent"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "c0598bebfcd061f01f52283471b21f30680ff8412497b7c4c55df96fee7720d0"
+      "candidate_sha256": "6fb279adbe4bd49e9b0561ad6fc9a7e9ebf8ac82d2c9d299987f0add9c8b479b"
     },
     {
       "id": "hdb9-contention-task",
@@ -257,7 +257,7 @@
         "view-dependent"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "c0598bebfcd061f01f52283471b21f30680ff8412497b7c4c55df96fee7720d0"
+      "candidate_sha256": "6fb279adbe4bd49e9b0561ad6fc9a7e9ebf8ac82d2c9d299987f0add9c8b479b"
     },
     {
       "id": "hdb9-delete-cleanup",
@@ -295,7 +295,7 @@
         "delete-again"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "c0598bebfcd061f01f52283471b21f30680ff8412497b7c4c55df96fee7720d0"
+      "candidate_sha256": "6fb279adbe4bd49e9b0561ad6fc9a7e9ebf8ac82d2c9d299987f0add9c8b479b"
     },
     {
       "id": "hdb9-delete-subtasks",
@@ -335,7 +335,7 @@
         "delete-parent"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "c0598bebfcd061f01f52283471b21f30680ff8412497b7c4c55df96fee7720d0"
+      "candidate_sha256": "6fb279adbe4bd49e9b0561ad6fc9a7e9ebf8ac82d2c9d299987f0add9c8b479b"
     },
     {
       "id": "hdb9-draft-lifecycle",
@@ -383,7 +383,7 @@
         "list-final"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "c0598bebfcd061f01f52283471b21f30680ff8412497b7c4c55df96fee7720d0"
+      "candidate_sha256": "6fb279adbe4bd49e9b0561ad6fc9a7e9ebf8ac82d2c9d299987f0add9c8b479b"
     },
     {
       "id": "hdb9-id-reuse",
@@ -420,7 +420,7 @@
         "list-final"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "c0598bebfcd061f01f52283471b21f30680ff8412497b7c4c55df96fee7720d0"
+      "candidate_sha256": "6fb279adbe4bd49e9b0561ad6fc9a7e9ebf8ac82d2c9d299987f0add9c8b479b"
     },
     {
       "id": "hdb9-plain-flags",
@@ -456,7 +456,7 @@
         "draft-list-json"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "c0598bebfcd061f01f52283471b21f30680ff8412497b7c4c55df96fee7720d0"
+      "candidate_sha256": "6fb279adbe4bd49e9b0561ad6fc9a7e9ebf8ac82d2c9d299987f0add9c8b479b"
     }
   ],
   "cases": [
@@ -692,7 +692,7 @@
       "failed": [],
       "observed": {
         "failed_exit_code": 1,
-        "stderr": "Task TASK-1 was demoted to DRAFT-1, but cleaning references failed: Cleaning references to TASK-1 failed at TASK-3: Cannot access <PROJECT>/backlog/archive/tasks/.task-3 - Archived Dependent.md.3357044.1797496345579205565.tmp: Permission denied (os error 13); no earlier reference was changed.\n",
+        "stderr": "Task TASK-1 was demoted to DRAFT-1, but cleaning references failed: Cleaning references to TASK-1 failed at TASK-3: Cannot access <PROJECT>/backlog/archive/tasks/.task-3 - Archived Dependent.md.3899304.1797497811444437825.tmp: Permission denied (os error 13); no earlier reference was changed.\n",
         "draft_exists": true,
         "task_exists": false
       }
