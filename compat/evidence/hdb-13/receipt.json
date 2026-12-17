@@ -1,9 +1,9 @@
 {
   "schema": "hodei-boards/hdb13-receipt@1",
   "program": "PAR-08/HDB-13",
-  "generated_at": "2026-12-17T09:56:29Z",
+  "generated_at": "2026-12-17T10:40:21Z",
   "workspace": {
-    "head": "89f987c60aba8af12f023e70d1012deae78bdae3",
+    "head": "f114198939531236b911536199df610744331b52",
     "dirty": false
   },
   "lock": {
@@ -26,8 +26,8 @@
   },
   "candidate": {
     "path": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards",
-    "sha256": "bb73673b7ecf94be939c3f2f4df4879101ac6ed8c06e2b57b1a2382ae84b98ee",
-    "version": "hodei-boards 0.1.0 (revision 89f987c60aba, profile release)",
+    "sha256": "744c8163b1b0381e22d75c198a4ec52a25b95e2ac837e4620cb88dedb23ca539",
+    "version": "hodei-boards 0.1.0 (revision f11419893953, profile release)",
     "runtime": "candidate built executable"
   },
   "summary": {
@@ -72,7 +72,7 @@
         "view-task-of-another-branch"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "bb73673b7ecf94be939c3f2f4df4879101ac6ed8c06e2b57b1a2382ae84b98ee"
+      "candidate_sha256": "744c8163b1b0381e22d75c198a4ec52a25b95e2ac837e4620cb88dedb23ca539"
     },
     {
       "id": "hdb13-watch-document",
@@ -97,7 +97,7 @@
         "task-list-json"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "bb73673b7ecf94be939c3f2f4df4879101ac6ed8c06e2b57b1a2382ae84b98ee"
+      "candidate_sha256": "744c8163b1b0381e22d75c198a4ec52a25b95e2ac837e4620cb88dedb23ca539"
     }
   ],
   "cases": [
@@ -195,15 +195,15 @@
           {
             "kind": "local-branch",
             "name": "feature",
-            "commit": "0d2769c5834e6dbbbaa270f79f26eec8a4334ffe",
-            "committedAt": 1797501387,
+            "commit": "6bc14d981bed27f35d3c9c9dbfd2817bf78717ff",
+            "committedAt": 1797504018,
             "readonly": true
           },
           {
             "kind": "local-branch",
             "name": "main",
-            "commit": "b02707d6c9fddf86f9f0155cc22d54518729e7ae",
-            "committedAt": 1797501387,
+            "commit": "19b896fb8c28dff318a88e866862d8fd23493e3a",
+            "committedAt": 1797504017,
             "readonly": true
           }
         ],
@@ -211,8 +211,8 @@
           "TASK-1",
           "TASK-2"
         ],
-        "revision_before": "days=30;remote=false;filesystem=false;feature@0d2769c5834e6dbbbaa270f79f26eec8a4334ffe;main@b02707d6c9fddf86f9f0155cc22d54518729e7ae;",
-        "revision_after": "days=30;remote=false;filesystem=false;other@1e50c46101d17112e3d2a66a711f14629025eebf;feature@0d2769c5834e6dbbbaa270f79f26eec8a4334ffe;main@b02707d6c9fddf86f9f0155cc22d54518729e7ae;",
+        "revision_before": "days=30;remote=false;filesystem=false;feature@6bc14d981bed27f35d3c9c9dbfd2817bf78717ff;main@19b896fb8c28dff318a88e866862d8fd23493e3a;",
+        "revision_after": "days=30;remote=false;filesystem=false;other@6daada96d0c977c3146554efb3828e3b33c19fed;feature@6bc14d981bed27f35d3c9c9dbfd2817bf78717ff;main@19b896fb8c28dff318a88e866862d8fd23493e3a;",
         "lookup_stderr": [
           "Task 2 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches."
         ]
