@@ -845,9 +845,10 @@ El inventario versionado está en `compat/parity/`:
   informa de los mismos problemas que el oráculo y no escribe ningún fichero.
   Con `--fix --yes` renombra los ficheros de tarea duplicados que nombra la
   vista previa, reescribe su identidad en el frontmatter y mueve a la carpeta
-  de archivo los ficheros de tarea archivados que están fuera de ella. Un
-  registro que no nombra la vista previa nunca se reescribe, y un registro que
-  cambió después de la vista previa se deja intacto y se reporta.
+  de archivo (creándola si el corpus no la tiene) los ficheros de tarea
+  archivados que están fuera de ella. Un registro que no nombra la vista previa
+  nunca se reescribe, y si el corpus cambia después de la vista previa la
+  reparación no se aplica y se informa.
 - **Qué detecta.** IDs de tarea duplicados (con el criterio de prioridad del
   original: en el tablero manda la tarea y, entre las archivadas, la que está
   fuera de la carpeta de archivo), tareas que dependen de sí mismas, ciclos de

@@ -19,6 +19,16 @@ struct TempProject {
 
 impl TempProject {
     fn new(label: &str) -> Self {
+        Self::build(label, true)
+    }
+
+    /// A project without the archive folder, as a corpus that never archived
+    /// a task has it: empty folders are not versioned.
+    fn without_archive_folder(label: &str) -> Self {
+        Self::build(label, false)
+    }
+
+    fn build(label: &str, archive_folder: bool) -> Self {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|duration| duration.as_nanos())
@@ -28,13 +38,16 @@ impl TempProject {
         fs::create_dir_all(&path).expect("create temp dir");
         let project = Self { path };
         project.write("backlog/config.yml", CONFIG);
-        for directory in [
+        let mut directories = vec![
             "backlog/tasks",
             "backlog/docs",
             "backlog/decisions",
             "backlog/drafts",
-            "backlog/archive/tasks",
-        ] {
+        ];
+        if archive_folder {
+            directories.push("backlog/archive/tasks");
+        }
+        for directory in directories {
             fs::create_dir_all(project.path.join(directory)).expect("create project directory");
         }
         project
@@ -229,6 +242,42 @@ fn doctor_moves_the_legacy_archived_folder_into_the_archive() {
         project.read("backlog/archive/tasks/task-2 - Archived.md"),
         archived,
         "the moved record keeps its bytes and its identity"
+    );
+}
+
+#[test]
+fn doctor_creates_the_archive_folder_before_moving_a_legacy_record() {
+    let project = TempProject::without_archive_folder("doctor-legacy-no-archive");
+    project.write(
+        "backlog/tasks/task-1 - Active.md",
+        &task_markdown("task-1", "Active", "To Do", "[]", "2026-01-01T00:00:00Z"),
+    );
+    let archived = task_markdown("task-2", "Archived", "To Do", "[]", "2026-01-02T00:00:00Z");
+    project.write("backlog/completed/task-2 - Archived.md", &archived);
+
+    let output = run_in(project.path(), &["doctor", "--fix", "--yes"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stdout(&output).contains("Moved 1 archived task file into backlog/archive/tasks."),
+        "{}",
+        stdout(&output)
+    );
+    assert!(!project.exists("backlog/completed/task-2 - Archived.md"));
+    assert_eq!(
+        project.read("backlog/archive/tasks/task-2 - Archived.md"),
+        archived,
+        "the moved record keeps its bytes and its identity"
+    );
+
+    let files: Vec<String> = project.tree().into_iter().map(|(path, _)| path).collect();
+    assert_eq!(
+        files,
+        vec![
+            "backlog/archive/tasks/task-2 - Archived.md".to_string(),
+            "backlog/config.yml".to_string(),
+            "backlog/tasks/task-1 - Active.md".to_string(),
+        ],
+        "the repair leaves no unexpected file behind"
     );
 }
 

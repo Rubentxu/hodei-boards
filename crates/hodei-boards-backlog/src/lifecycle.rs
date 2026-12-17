@@ -637,7 +637,12 @@ fn demote_task_with(
     })
 }
 
-fn move_record(
+/// Moves a record to another folder of the corpus.
+///
+/// The destination folder is created when the corpus does not have it, the
+/// target is never replaced, and the held locks must still own the move when
+/// it completes.
+pub(crate) fn move_record(
     from: &Path,
     to: &Path,
     conflict: impl FnOnce() -> LifecycleError,
