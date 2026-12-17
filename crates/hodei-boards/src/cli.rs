@@ -96,7 +96,7 @@ use crate::build_info::version_line;
 
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  draft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n\nInteractive TUI and server interfaces are not part of this build. Task writes are local,\nfilesystem-only and preserving; Git commits and batch edits are out of this surface.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  draft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n\nInteractive TUI and server interfaces are not part of this build. Task writes are local,\nfilesystem-only and preserving; Git commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -1271,32 +1271,36 @@ fn split_values(value: &str) -> Vec<String> {
         .collect()
 }
 
-fn parse_list_positive(value: &str, option: &str) -> Result<usize, String> {
+fn parse_list_positive(value: &str, option: &str, command: &str) -> Result<usize, String> {
     match value.trim().parse::<usize>() {
         Ok(number) if number >= 1 => Ok(number),
         _ => Err(format!(
-            "{option} must be a positive integer (1 or greater). Try 'backlog task list --help' for options."
+            "{option} must be a positive integer (1 or greater). Try '{command} --help' for options."
         )),
     }
 }
 
-fn parse_list_skip(value: &str) -> Result<usize, String> {
+fn parse_list_skip(value: &str, command: &str) -> Result<usize, String> {
     match value.trim().parse::<usize>() {
         Ok(number) => Ok(number),
-        _ => Err(
-            "--skip must be a non-negative integer (0 or greater). Try 'backlog task list --help' for options."
-                .to_string(),
-        ),
+        _ => Err(format!(
+            "--skip must be a non-negative integer (0 or greater). Try '{command} --help' for options."
+        )),
     }
 }
 
-fn task_usage_error(message: &str) -> ExitCode {
+/// Reports a usage error the way the snapshot does, with the help hint.
+fn usage_error(message: &str) -> ExitCode {
     fail(&format!(
         "{message}\nRun with --help to see accepted fields and examples."
     ))
 }
 
-const SEARCH_HELP: &str = "Usage: hodei-boards search [options] [query]\n\nSearch tasks, documents and decisions with the shared fuzzy index.\n\nOptions:\n  --type <type>              Limit results to task, document or decision\n  --task-type <type>         Filter task results by configured task type\n  --status <status>          Filter task results by status\n  --exclude-status <status>  Exclude task results by status\n  --priority <priority>      Filter task results by configured priority\n  --project <project>        Filter task results by configured project\n  --modified-file <path>     Filter task results by modified file path substring\n  --limit <number>           Limit the total number of results returned\n  --max-count <n>            Print at most n items after filtering and sorting\n  --skip <n>                 Leave out the first n items after filtering and sorting\n  --count                    Print only the number of items\n  --plain                    Plain text output\n  --json                     Versioned JSON output (schemaVersion 1)\n  -h, --help                 Display this help\n\nRead-only: this command never writes task files. Exit 1 when a filter value is not configured.\n";
+fn task_usage_error(message: &str) -> ExitCode {
+    usage_error(message)
+}
+
+const SEARCH_HELP: &str = "Usage: hodei-boards search [options] [query]\n\nSearch tasks, documents and decisions with the shared fuzzy index.\n\nOptions:\n  --type <type>              Limit results to task, document or decision\n  --task-type <type>         Filter task results by configured task type\n  --status <status>          Filter task results by status (not validated)\n  --exclude-status <status>  Exclude task results by status\n  --priority <priority>      Filter task results by configured priority\n  --project <project>        Filter task results by configured project\n  --modified-file <path>     Filter task results by modified file path substring\n  --limit <number>           Limit the total number of results returned\n  --max-count <n>            Print at most n items after filtering and sorting\n  --skip <n>                 Leave out the first n items after filtering and sorting\n  --count                    Print only the number of items\n  --plain                    Plain text output\n  --json                     Versioned JSON output (schemaVersion 1)\n  -h, --help                 Display this help\n\nRead-only: this command never writes task files. Exit 1 when a filter value is not configured, or\nwhen --task-type or --project is used without --type task.\n";
 
 /// Runs the shared search surface over tasks, documents and decisions.
 fn run_search(args: &[String]) -> ExitCode {
@@ -1313,7 +1317,7 @@ fn run_search(args: &[String]) -> ExitCode {
     let mut limit: Option<usize> = None;
     let mut max_count: Option<usize> = None;
     let mut skip: Option<usize> = None;
-    let mut query = String::new();
+    let mut positionals: Vec<String> = Vec::new();
     let mut index = 0usize;
 
     while index < args.len() {
@@ -1371,34 +1375,27 @@ fn run_search(args: &[String]) -> ExitCode {
                 Err(message) => return fail(&message),
             },
             "--limit" => match take_value("--limit <number>", &mut index)
-                .and_then(|value| parse_list_positive(&value, "--limit"))
+                .and_then(|value| parse_list_positive(&value, "--limit", "backlog search"))
             {
                 Ok(value) => limit = Some(value),
                 Err(message) => return fail(&message),
             },
             "--max-count" => match take_value("--max-count <n>", &mut index)
-                .and_then(|value| parse_list_positive(&value, "--max-count"))
+                .and_then(|value| parse_list_positive(&value, "--max-count", "backlog search"))
             {
                 Ok(value) => max_count = Some(value),
                 Err(message) => return fail(&message),
             },
             "--skip" => match take_value("--skip <n>", &mut index)
-                .and_then(|value| parse_list_skip(&value))
+                .and_then(|value| parse_list_skip(&value, "backlog search"))
             {
                 Ok(value) => skip = Some(value),
                 Err(message) => return fail(&message),
             },
             other if other.starts_with('-') => {
-                return fail(&format!("error: unknown option '{other}'"));
+                return usage_error(&format!("error: unknown option '{other}'"));
             }
-            other => {
-                if !query.is_empty() {
-                    return fail(
-                        "error: too many arguments for 'search'. Expected 1 argument but got 2.",
-                    );
-                }
-                query = other.to_string();
-            }
+            other => positionals.push(other.to_string()),
         }
         index += 1;
     }
@@ -1406,6 +1403,14 @@ fn run_search(args: &[String]) -> ExitCode {
     if plain && json {
         return fail("--json cannot be combined with --plain.");
     }
+    if positionals.len() > 1 {
+        return usage_error(&format!(
+            "error: too many arguments for 'search'. Expected 1 argument but got {}: {}.",
+            positionals.len(),
+            positionals.join(", ")
+        ));
+    }
+    let query = positionals.first().cloned().unwrap_or_default();
 
     let project = match project_context() {
         Ok(project) => project,
@@ -1413,27 +1418,10 @@ fn run_search(args: &[String]) -> ExitCode {
     };
     let config = project.config.clone();
 
-    let canonical_statuses = match canonical_status_values(&config, &statuses) {
-        Ok(values) => values,
-        Err(message) => return fail(&message),
-    };
-    let canonical_excluded = match canonical_status_values(&config, &excluded_statuses) {
-        Ok(values) => values,
-        Err(message) => return fail(&message),
-    };
-    let canonical_task_types = match canonical_task_type_values(&config, &task_types) {
-        Ok(values) => values,
-        Err(message) => return fail(&message),
-    };
-    let canonical_projects = match canonical_project_values(&config, &projects) {
-        Ok(values) => values,
-        Err(message) => return fail(&message),
-    };
-    let canonical_priority = match canonical_priority_value(&config, priority.as_deref()) {
-        Ok(value) => value,
-        Err(message) => return fail(&message),
-    };
-
+    // The snapshot resolves the result types before the filters and names the
+    // unsupported ones, so the warning reaches the caller before any filter
+    // error. A selection without a supported type keeps every kind, like the
+    // shared index of the snapshot.
     let types = match &result_types {
         Some(values) => {
             let mut selected = SearchTypes {
@@ -1456,10 +1444,7 @@ fn run_search(args: &[String]) -> ExitCode {
             selected
         }
         None => {
-            if !canonical_task_types.is_empty()
-                || !canonical_projects.is_empty()
-                || !modified_files.is_empty()
-            {
+            if !task_types.is_empty() || !projects.is_empty() || !modified_files.is_empty() {
                 SearchTypes {
                     task: true,
                     document: false,
@@ -1471,8 +1456,50 @@ fn run_search(args: &[String]) -> ExitCode {
         }
     };
 
+    // The snapshot refuses the task-only filters when the named types leave the
+    // tasks out, and it names the option that cannot filter.
+    if result_types.is_some() && !types.task {
+        if !task_types.is_empty() {
+            return fail("--task-type filters task results. Include --type task or omit --type.");
+        }
+        if !projects.is_empty() {
+            return fail("--project filters task results. Include --type task or omit --type.");
+        }
+    }
+
+    let canonical_excluded = if excluded_statuses.is_empty() {
+        Vec::new()
+    } else {
+        match canonical_status_values(&config, &excluded_statuses, "exclude-status") {
+            Ok(values) => values,
+            Err(message) => return fail(&message),
+        }
+    };
+    let canonical_task_types = if task_types.is_empty() {
+        Vec::new()
+    } else {
+        match canonical_task_type_values(&config, &task_types, "task-type") {
+            Ok(values) => values,
+            Err(message) => return fail(&message),
+        }
+    };
+    let canonical_projects = if projects.is_empty() {
+        Vec::new()
+    } else {
+        match canonical_project_values(&config, &projects, &project.config_path) {
+            Ok(values) => values,
+            Err(message) => return fail(&message),
+        }
+    };
+    let canonical_priority = match canonical_priority_value(&config, priority.as_deref()) {
+        Ok(value) => value,
+        Err(message) => return fail(&message),
+    };
+
+    // The snapshot does not validate the status of a search filter: the value
+    // filters the tasks and the documents and the decisions are kept.
     let filters = TaskFilterOptions {
-        status: canonical_statuses,
+        status: statuses.clone(),
         exclude_status: canonical_excluded,
         task_type: canonical_task_types,
         project: canonical_projects,
@@ -1867,6 +1894,7 @@ fn project_relative_path(project: &ProjectContext, relative: &str) -> Option<Str
 fn canonical_status_values(
     config: &BacklogConfig,
     values: &[String],
+    label: &str,
 ) -> Result<Vec<String>, String> {
     let mut canonical = Vec::new();
     let mut invalid = Vec::new();
@@ -1886,7 +1914,7 @@ fn canonical_status_values(
     }
     if !invalid.is_empty() {
         return Err(format!(
-            "Invalid status: {}. Valid statuses are: {}",
+            "Invalid {label}: {}. Valid statuses are: {}",
             invalid.join(", "),
             config.statuses.join(", ")
         ));
@@ -1898,6 +1926,7 @@ fn canonical_status_values(
 fn canonical_task_type_values(
     config: &BacklogConfig,
     values: &[String],
+    label: &str,
 ) -> Result<Vec<String>, String> {
     let configured = task_type_values(config);
     let mut canonical = Vec::new();
@@ -1917,7 +1946,7 @@ fn canonical_task_type_values(
     }
     if !invalid.is_empty() {
         return Err(format!(
-            "Invalid task type: {}. Valid types are: {}",
+            "Invalid {label}: {}. Valid types are: {}",
             invalid.join(", "),
             configured.join(", ")
         ));
@@ -1929,8 +1958,15 @@ fn canonical_task_type_values(
 fn canonical_project_values(
     config: &BacklogConfig,
     values: &[String],
+    config_path: &Path,
 ) -> Result<Vec<String>, String> {
     let configured = project_values(config);
+    if configured.is_empty() {
+        return Err(format!(
+            "No projects are configured. Add a 'projects:' list to {}.",
+            config_path.display()
+        ));
+    }
     let mut canonical = Vec::new();
     let mut invalid = Vec::new();
     for value in values {
@@ -2232,7 +2268,7 @@ fn task_list(args: &[String], command_args: &[String]) -> ExitCode {
                 Err(message) => return fail(&message),
             },
             "--limit" => match take_value("--limit <number>", &mut index)
-                .and_then(|value| parse_list_positive(&value, "--limit"))
+                .and_then(|value| parse_list_positive(&value, "--limit", "backlog task list"))
             {
                 Ok(value) => options.limit = Some(value),
                 Err(message) => return fail(&message),
@@ -2250,13 +2286,13 @@ fn task_list(args: &[String], command_args: &[String]) -> ExitCode {
                 Err(message) => return fail(&message),
             },
             "--max-count" => match take_value("--max-count <n>", &mut index)
-                .and_then(|value| parse_list_positive(&value, "--max-count"))
+                .and_then(|value| parse_list_positive(&value, "--max-count", "backlog task list"))
             {
                 Ok(value) => options.max_count = Some(value),
                 Err(message) => return fail(&message),
             },
             "--skip" => match take_value("--skip <n>", &mut index)
-                .and_then(|value| parse_list_skip(&value))
+                .and_then(|value| parse_list_skip(&value, "backlog task list"))
             {
                 Ok(value) => options.skip = Some(value),
                 Err(message) => return fail(&message),
@@ -5064,12 +5100,22 @@ fn draft_promote(args: &[String]) -> ExitCode {
 }
 
 #[allow(dead_code)]
-const DOC_HELP: &str = "Usage: hodei-boards doc <command> [options]\n\nManage local Markdown documents by ID or docs-relative path.\n\nCommands:\n  create <title> [options]   Create a managed document\n  update <docId> [options]   Update or move a managed document or Markdown file\n  view <docId> [options]     View a document as stored\n  list [options]             List documents ordered by title\n  archive <docId>            Move a document into archive/docs\n  restore <docId>            Move an archived document back to docs\n  delete <docId>             Delete an archived document, releasing its ID\n\nUse --plain for text output.\n";
+const DOC_HELP: &str = "Usage: hodei-boards doc <command> [options]\n\nManage local Markdown documents by ID or docs-relative path.\n\nCommands:\n  create <title> [options]   Create a managed document\n  update <docId> [options]   Update or move a managed document or Markdown file\n  view <docId> [options]     View a document as stored\n  list [options]             List documents ordered by title\n  search <query> [options]   Search documents with the shared fuzzy index\n  archive <docId>            Move a document into archive/docs\n  restore <docId>            Move an archived document back to docs\n  delete <docId>             Delete an archived document, releasing its ID\n\nUse --plain for text output.\n";
+
+/// The largest number of documents a document search can return.
+const DOCUMENT_SEARCH_LIMIT_MAX: usize = 100;
+
+/// The longest query a document search accepts.
+const DOCUMENT_SEARCH_QUERY_MAX_LENGTH: usize = 200;
+
+/// The message the snapshot shows when a document search has no query.
+const DOCUMENT_SEARCH_QUERY_REQUIRED: &str =
+    "Query is required. Provide non-empty text, for example: backlog doc search \"architecture\"";
+
+const DOC_SEARCH_HELP: &str = "Usage: hodei-boards doc search [options] <query>\n\nSearch documents using the shared fuzzy index.\n\nOptions:\n  -l, --limit <number>   Limit results returned (1-100)\n  --max-count <n>        Print at most n items after filtering and sorting\n  --skip <n>             Leave out the first n items after filtering and sorting\n  --count                Print only the number of items\n  -h, --help             Display this help\n\nRead-only: this command never writes document files. Exit 1 when the query is empty, too long or the limit is out of range.\n";
 
 fn doc_usage_error(message: &str) -> ExitCode {
-    fail(&format!(
-        "{message}\nRun with --help to see accepted fields and examples."
-    ))
+    usage_error(message)
 }
 
 fn run_doc(args: &[String]) -> ExitCode {
@@ -5082,6 +5128,7 @@ fn run_doc(args: &[String]) -> ExitCode {
         "update" => doc_update(&args[1..]),
         "view" => doc_view(&args[1..]),
         "list" => doc_list(&args[1..]),
+        "search" => doc_search(&args[1..]),
         "archive" => doc_change(&args[1..], "archive"),
         "restore" => doc_change(&args[1..], "restore"),
         "delete" => doc_change(&args[1..], "delete"),
@@ -5333,23 +5380,41 @@ fn doc_view(args: &[String]) -> ExitCode {
     }
 }
 
-fn parse_doc_list_positive(value: &str) -> Result<usize, String> {
+fn parse_doc_list_positive(value: &str, command: &str) -> Result<usize, String> {
     match value.trim().parse::<usize>() {
         Ok(number) if number >= 1 => Ok(number),
-        _ => Err(
-            "--max-count must be a positive integer (1 or greater). Try 'backlog doc list --help' for options."
-                .to_string(),
-        ),
+        _ => Err(format!(
+            "--max-count must be a positive integer (1 or greater). Try '{command} --help' for options."
+        )),
     }
 }
 
-fn parse_doc_list_skip(value: &str) -> Result<usize, String> {
+fn parse_doc_list_skip(value: &str, command: &str) -> Result<usize, String> {
     match value.trim().parse::<usize>() {
         Ok(number) => Ok(number),
-        _ => Err(
-            "--skip must be a non-negative integer (0 or greater). Try 'backlog doc list --help' for options."
-                .to_string(),
-        ),
+        _ => Err(format!(
+            "--skip must be a non-negative integer (0 or greater). Try '{command} --help' for options."
+        )),
+    }
+}
+
+/// Reads the limit of a document search, the way the snapshot reads it.
+fn parse_document_search_limit(value: &str) -> Result<usize, String> {
+    let raw = value.trim();
+    let parsed = raw.parse::<f64>().ok();
+    match parsed {
+        Some(number)
+            if number.fract() == 0.0
+                && number >= 1.0
+                && number <= DOCUMENT_SEARCH_LIMIT_MAX as f64 =>
+        {
+            Ok(number as usize)
+        }
+        _ => Err(format!(
+            "Invalid limit: {}. Limit must be an integer between 1 and {}.",
+            if raw.is_empty() { "(empty)" } else { raw },
+            DOCUMENT_SEARCH_LIMIT_MAX
+        )),
     }
 }
 
@@ -5391,11 +5456,13 @@ fn doc_list(args: &[String]) -> ExitCode {
             "-h" | "--help" => return print_help(DOC_HELP),
             "--plain" => plain = true,
             "--count" => count = true,
-            "--max-count" => match parse_doc_list_positive(&value!("--max-count <n>")) {
-                Ok(parsed) => max_count = Some(parsed),
-                Err(message) => return fail(&message),
-            },
-            "--skip" => match parse_doc_list_skip(&value!("--skip <n>")) {
+            "--max-count" => {
+                match parse_doc_list_positive(&value!("--max-count <n>"), "backlog doc list") {
+                    Ok(parsed) => max_count = Some(parsed),
+                    Err(message) => return fail(&message),
+                }
+            }
+            "--skip" => match parse_doc_list_skip(&value!("--skip <n>"), "backlog doc list") {
                 Ok(parsed) => skip = Some(parsed),
                 Err(message) => return fail(&message),
             },
@@ -5486,6 +5553,202 @@ fn doc_list(args: &[String]) -> ExitCode {
         println!("{footer}");
     }
     ExitCode::SUCCESS
+}
+
+/// Runs the shared index over the documents of the project.
+///
+/// The document search shares the index of the task search, so a document
+/// matches the same way a task does and the ranking stays comparable.
+fn doc_search(args: &[String]) -> ExitCode {
+    let mut limit: Option<usize> = None;
+    let mut max_count: Option<usize> = None;
+    let mut skip: Option<usize> = None;
+    let mut count = false;
+    let mut positionals: Vec<String> = Vec::new();
+    let mut index = 0usize;
+    while index < args.len() {
+        let arg = &args[index];
+        let (name, inline_value) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
+            _ => (arg.as_str(), None),
+        };
+        let inline = inline_value.as_deref();
+        macro_rules! value {
+            ($label:expr) => {
+                match take_option_value(args, &mut index, inline, $label) {
+                    Ok(value) => value,
+                    Err(message) => return doc_usage_error(&message),
+                }
+            };
+        }
+        match name {
+            "-h" | "--help" => return print_help(DOC_SEARCH_HELP),
+            "--count" => count = true,
+            "-l" | "--limit" => {
+                match parse_document_search_limit(&value!("-l, --limit <number>")) {
+                    Ok(parsed) => limit = Some(parsed),
+                    Err(message) => return fail(&message),
+                }
+            }
+            "--max-count" => {
+                match parse_doc_list_positive(&value!("--max-count <n>"), "backlog doc search") {
+                    Ok(parsed) => max_count = Some(parsed),
+                    Err(message) => return fail(&message),
+                }
+            }
+            "--skip" => match parse_doc_list_skip(&value!("--skip <n>"), "backlog doc search") {
+                Ok(parsed) => skip = Some(parsed),
+                Err(message) => return fail(&message),
+            },
+            other if other.starts_with('-') => {
+                return doc_usage_error(&format!("error: unknown option '{other}'"));
+            }
+            other => positionals.push(other.to_string()),
+        }
+        index += 1;
+    }
+    if positionals.len() > 1 {
+        return doc_usage_error(&format!(
+            "error: too many arguments for 'search'. Expected 1 argument but got {}: {}.",
+            positionals.len(),
+            positionals.join(", ")
+        ));
+    }
+    let Some(query) = positionals.first() else {
+        return fail(DOCUMENT_SEARCH_QUERY_REQUIRED);
+    };
+    let normalized_query = query.trim();
+    if normalized_query.is_empty() {
+        return fail(DOCUMENT_SEARCH_QUERY_REQUIRED);
+    }
+    if normalized_query.encode_utf16().count() > DOCUMENT_SEARCH_QUERY_MAX_LENGTH {
+        return fail(&format!(
+            "Query must be {DOCUMENT_SEARCH_QUERY_MAX_LENGTH} characters or fewer."
+        ));
+    }
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let documents = match DocumentStore::from_project(&project).list_documents() {
+        Ok(documents) => documents,
+        Err(error) => return fail(&error.to_string()),
+    };
+    let corpus = SearchCorpus {
+        tasks: &[],
+        documents: &documents,
+        decisions: &[],
+    };
+    let types = SearchTypes {
+        task: false,
+        document: true,
+        decision: false,
+    };
+    let results = search(
+        &corpus,
+        normalized_query,
+        types,
+        &TaskFilterOptions::default(),
+        limit,
+    );
+    let total = results.len();
+    let skip_count = skip.unwrap_or(0);
+    let end = match max_count {
+        Some(window) => total.min(skip_count.saturating_add(window)),
+        None => total,
+    };
+    let selected = &results[skip_count.min(total)..end];
+    if count {
+        println!("{}", selected.len());
+        return ExitCode::SUCCESS;
+    }
+    if !selected.is_empty() || total == 0 {
+        print_document_search_results(selected, normalized_query);
+    }
+    if selected.len() < total {
+        let shown = selected.len();
+        let range = if shown > 0 {
+            format!("{}-{}", skip_count + 1, skip_count + shown)
+        } else {
+            "0".to_string()
+        };
+        let mut footer = format!("Showing {range} of {total} items.");
+        if end < total {
+            footer.push_str(&format!(
+                " Next: {}",
+                document_search_next_command(args, end)
+            ));
+        }
+        println!("{footer}");
+    }
+    ExitCode::SUCCESS
+}
+
+/// Prints the documents of a search the way the plain output of the snapshot does.
+fn print_document_search_results(results: &[SearchResult], query: &str) {
+    if results.is_empty() {
+        println!("No documents found for \"{query}\".");
+        return;
+    }
+    println!("Documents:");
+    for result in results {
+        let SearchEntity::Document(document) = result.entity else {
+            continue;
+        };
+        let score = format_search_score(result.score);
+        let selector = document_selector(document);
+        let metadata = match document.kind {
+            DocumentKind::File => String::new(),
+            DocumentKind::Managed => format!(
+                " (path: {}, type: {}, tags: {})",
+                document.path,
+                document.doc_type,
+                if document.tags.is_empty() {
+                    "(none)".to_string()
+                } else {
+                    document.tags.join(", ")
+                }
+            ),
+        };
+        println!("  {selector} - {}{metadata}{score}", document.title);
+        let end_of_options = if selector.starts_with('-') { "-- " } else { "" };
+        println!(
+            "    View: backlog doc view {end_of_options}{}",
+            quote_shell_argument(&selector)
+        );
+    }
+}
+
+/// Builds the command that prints the following window of documents.
+fn document_search_next_command(args: &[String], next_skip: usize) -> String {
+    let mut kept: Vec<String> = vec!["doc".to_string(), "search".to_string()];
+    let mut cursor = 0usize;
+    while cursor < args.len() {
+        let current = args[cursor].clone();
+        if current == "--skip" {
+            cursor += 2;
+            continue;
+        }
+        if current.starts_with("--skip=") {
+            cursor += 1;
+            continue;
+        }
+        kept.push(current.clone());
+        if matches!(current.as_str(), "--max-count" | "--limit" | "-l") && cursor + 1 < args.len() {
+            cursor += 1;
+            kept.push(args[cursor].clone());
+        }
+        cursor += 1;
+    }
+    kept.push("--skip".to_string());
+    kept.push(next_skip.to_string());
+    format!(
+        "backlog {}",
+        kept.iter()
+            .map(|argument| quote_shell_argument(argument))
+            .collect::<Vec<_>>()
+            .join(" ")
+    )
 }
 
 fn doc_change(args: &[String], operation: &'static str) -> ExitCode {

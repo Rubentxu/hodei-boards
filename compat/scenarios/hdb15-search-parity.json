@@ -1,0 +1,178 @@
+{
+  "schema": "hodei-boards/compat-scenario@1",
+  "reference": {
+    "commit": "236629be15381f6c3694026854d6e53441b2280c",
+    "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+    "package_version": "1.57.4"
+  },
+  "fixture": "compat/fixtures/hdb15-search",
+  "git": {
+    "init": true,
+    "commit_fixture": true,
+    "branch": "main"
+  },
+  "timeout_seconds": 30,
+  "environment": {
+    "NO_COLOR": "1",
+    "TZ": "UTC",
+    "LC_ALL": "C.UTF-8",
+    "remove": [
+      "BACKLOG_CWD"
+    ]
+  },
+  "channels": [
+    "exit_code",
+    "stdout",
+    "stderr",
+    "files",
+    "git_status"
+  ],
+  "normalizations": [
+    {
+      "name": "workdir",
+      "kind": "literal-prefix",
+      "replacement": "<WORKDIR>",
+      "contract": "Sustituye solo la ruta absoluta raiz de la copia de trabajo por <WORKDIR>; no toca nombres de fichero ni contenido relativo."
+    },
+    {
+      "name": "timestamps",
+      "kind": "regex",
+      "pattern": "\\b\\d{4}-\\d{2}-\\d{2}(?:[T ]\\d{2}:\\d{2}(?::\\d{2}(?:[.,]\\d+)?)?(?:Z|[+-]\\d{2}:?\\d{2})?)?\\b",
+      "replacement": "<TIMESTAMP>",
+      "contract": "Sustituye solo valores fecha/hora (frontmatter created_date/updated_date y lineas Created/Updated) conservando el nombre del campo, el orden de lineas y el resto del texto."
+    }
+  ],
+  "id": "hdb15-search-parity",
+  "steps": [
+    {
+      "name": "doc-search-managed",
+      "args": [
+        "doc",
+        "search",
+        "arquitectura"
+      ]
+    },
+    {
+      "name": "doc-search-file",
+      "args": [
+        "doc",
+        "search",
+        "notas"
+      ]
+    },
+    {
+      "name": "doc-search-without-match",
+      "args": [
+        "doc",
+        "search",
+        "zzznotfound"
+      ]
+    },
+    {
+      "name": "doc-search-limited",
+      "args": [
+        "doc",
+        "search",
+        "notas",
+        "--limit",
+        "1"
+      ]
+    },
+    {
+      "name": "doc-search-count",
+      "args": [
+        "doc",
+        "search",
+        "notas",
+        "--count"
+      ]
+    },
+    {
+      "name": "doc-search-invalid-limit",
+      "args": [
+        "doc",
+        "search",
+        "notas",
+        "--limit",
+        "0"
+      ]
+    },
+    {
+      "name": "task-type-without-task-type",
+      "args": [
+        "search",
+        "auth",
+        "--task-type",
+        "bug",
+        "--type",
+        "document",
+        "--plain"
+      ]
+    },
+    {
+      "name": "project-without-task-type",
+      "args": [
+        "search",
+        "auth",
+        "--project",
+        "portal",
+        "--type",
+        "document",
+        "--plain"
+      ]
+    },
+    {
+      "name": "unsupported-type",
+      "args": [
+        "search",
+        "auth",
+        "--type",
+        "bogus",
+        "--plain"
+      ]
+    },
+    {
+      "name": "unvalidated-status",
+      "args": [
+        "search",
+        "auth",
+        "--status",
+        "Not A Status",
+        "--plain"
+      ]
+    },
+    {
+      "name": "status-filter",
+      "args": [
+        "search",
+        "auth",
+        "--status",
+        "To Do",
+        "--plain"
+      ]
+    },
+    {
+      "name": "extra-arguments",
+      "args": [
+        "search",
+        "one",
+        "two"
+      ]
+    },
+    {
+      "name": "unknown-option",
+      "args": [
+        "search",
+        "--bogusflag"
+      ]
+    },
+    {
+      "name": "limit-not-positive",
+      "args": [
+        "search",
+        "--limit",
+        "0"
+      ]
+    }
+  ]
+}

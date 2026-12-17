@@ -3099,7 +3099,7 @@
             "description": "display help for command"
           }
         ],
-        "owner": "PAR-10",
+        "owner": "PAR-09",
         "related_owners": [
           "PAR-14",
           "PAR-17"

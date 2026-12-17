@@ -413,8 +413,8 @@ El binario incorpora la gestión de documentación Markdown del oráculo por ID
 ficheros ordinarios):
 
 - **Superficie documental.** `doc create`, `doc update`, `doc view`,
-  `doc list`, `doc archive`, `doc restore` y `doc delete`; `doc search`
-  queda para PAR-09/HDB-15. Los documentos managed residen en `backlog/docs`
+  `doc list`, `doc archive`, `doc restore` y `doc delete`. Los documentos
+  managed residen en `backlog/docs`
   (y `backlog/archive/docs` archivados) con frontmatter `id`, `title`,
   `type`, `created_date`, `updated_date` y `tags`; los Markdown sin ID se
   descubren como ficheros y solo admiten edición de título y cuerpo, igual
@@ -457,8 +457,8 @@ ficheros ordinarios):
   de entorno del laboratorio). Guion reproducible:
   `compat/runner/hdb7_receipt.py`.
 
-Límites de este corte: `doc search` (PAR-09), el asistente interactivo, la TUI
-y las superficies API/MCP quedan en tareas posteriores; el parser YAML propio
+Límites de este corte: el asistente interactivo, la TUI y las superficies
+API/MCP quedan en tareas posteriores; el parser YAML propio
 cubre los casos observados y las construcciones exóticas no ejercitadas pueden
 divergir; la ayuda `--help` mantiene el estilo conciso del producto.
 
@@ -755,6 +755,12 @@ que el snapshot fijado, sin diferencias ocultas de relevancia.
   solo cuando la lista queda cortada. Admite `--type`, `--task-type`,
   `--status`, `--exclude-status`, `--priority`, `--project`,
   `--modified-file`, `--limit`, `--max-count`, `--skip` y `--count`.
+- **Superficie `doc search`.** `hodei-boards doc search <query>`
+  [--limit N] [--max-count N] [--skip N] [--count] busca documentos con el
+  mismo índice compartido y devuelve la fila del documento con su score, su
+  ruta y la consulta que lo abre (`View: backlog doc view <selector>`); los
+  documentos gestionados añaden además su tipo y sus etiquetas. Es de solo
+  lectura y su ranking es el de `search`.
 - **Un solo dueño de la búsqueda.** El texto buscable de una tarea, las keys
   y sus pesos, los filtros y el índice viven en
   `hodei-boards-backlog`; `task list --search` usa ese mismo índice, así que
@@ -767,9 +773,15 @@ que el snapshot fijado, sin diferencias ocultas de relevancia.
   adaptador `withRust` no se usa porque delega objetos, keys ponderadas e
   `includeMatches` al Fuse original.
 - **Filtros.** Los labels de `task list --labels` exigen todas las etiquetas
-  y el matcher compartido usa `any` por defecto, como en el snapshot; el
-  resto de filtros (estado, tipo, proyecto, prioridad, asignado, ficheros
-  modificados y padre) conserva su semántica.
+  y el matcher compartido usa `any` por defecto, como en el snapshot; los
+  filtros de tipo, proyecto, prioridad, asignado, ficheros modificados y
+  padre conservan su semántica, y el estado conserva la del snapshot: en
+  `search` no se valida, acota solo las tareas y deja intactos los
+  documentos y las decisiones.
+- **Paridad de los argumentos.** `--task-type` y `--project` solo filtran
+  tareas: sin `--type task` (o sin `--type`) el comando falla con exit 1 y
+  el mensaje del original; un `--type` con valores no soportados avisa y cae
+  al conjunto completo de tipos.
 
 Evidencia: `compat/scenarios/hdb15-*.json` y
 `python3 -B compat/runner/hdb15_receipt.py` (recibo en

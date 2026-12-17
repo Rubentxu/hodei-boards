@@ -38,32 +38,32 @@ DEFAULT_OUTPUT = REPO_ROOT / "compat" / "evidence" / "hdb-15" / "receipt.json"
 AC_CONTRACTS = {
     "AC1": {
         "description": "La busqueda reproduce resultados, orden, scores y matches de Fuse del snapshot sobre el corpus caracterizado, incluidos empates y Unicode",
-        "scenarios": ["hdb15-search", "hdb15-search-filters"],
+        "scenarios": ["hdb15-search", "hdb15-search-filters", "hdb15-search-parity"],
         "cases": ["ra2_01_fuse_core_without_javascript"],
     },
     "AC2": {
         "description": "Los filtros de labels any/all conservan su semantica por superficie y no se duplican entre CLI y servicios",
-        "scenarios": ["hdb15-search-filters"],
-        "cases": ["ra2_02_label_modes_per_surface"],
+        "scenarios": ["hdb15-search-filters", "hdb15-search-parity"],
+        "cases": ["ra2_02_label_modes_per_surface", "search_boundary_parity"],
     },
     "AC3": {
         "description": "schemaVersion, kind, nombres, nulls, paths, arrays y los campos condicionales total y nextSkip coinciden para las ordenes de lectura inventariadas",
-        "scenarios": ["hdb15-search", "hdb15-search-filters"],
+        "scenarios": ["hdb15-search", "hdb15-search-filters", "hdb15-search-parity"],
         "cases": ["ra2_03_result_kinds_and_json_contract"],
     },
     "AC4": {
         "description": "Los resultados de docs, decisiones y tareas mantienen tipo y procedencia, y el alcance es el de la copia de trabajo",
-        "scenarios": ["hdb15-search", "hdb15-search-filters"],
+        "scenarios": ["hdb15-search", "hdb15-search-filters", "hdb15-search-parity"],
         "cases": ["ra2_03_result_kinds_and_json_contract"],
     },
     "AC5": {
         "description": "La comparacion con consulta vacia, typo, ID abreviado, filtro combinado y resultado paginado no deja discrepancias sin explicar",
-        "scenarios": ["hdb15-search", "hdb15-search-filters"],
-        "cases": ["ra2_01_fuse_core_without_javascript"],
+        "scenarios": ["hdb15-search", "hdb15-search-filters", "hdb15-search-parity"],
+        "cases": ["ra2_01_fuse_core_without_javascript", "search_boundary_parity"],
     },
     "AC6": {
         "description": "No hay una implementacion alternativa de busqueda: el ranking es el de Fuse y el candidato no ofrece un perfil incompatible",
-        "scenarios": ["hdb15-search"],
+        "scenarios": ["hdb15-search", "hdb15-search-parity"],
         "cases": ["ra2_01_fuse_core_without_javascript"],
     },
     "AC7": {
@@ -73,8 +73,8 @@ AC_CONTRACTS = {
     },
     "AC8": {
         "description": "La busqueda se contrasta sobre Task y SearchEntity reales con keys y pesos, threshold 0.35, includeMatches, Unicode, empates, rangos y ranking del baseline, sin fallback JS",
-        "scenarios": ["hdb15-search", "hdb15-search-filters"],
-        "cases": ["ra2_01_fuse_core_without_javascript", "ra2_02_label_modes_per_surface"],
+        "scenarios": ["hdb15-search", "hdb15-search-filters", "hdb15-search-parity"],
+        "cases": ["ra2_01_fuse_core_without_javascript", "ra2_02_label_modes_per_surface", "search_boundary_parity"],
     },
     "AC9": {
         "description": "El nucleo reutilizado del ejemplo de Fuse esta separado de napi y del wrapper generado, y se publica que logica se ha reutilizado, completado y verificado",
@@ -90,6 +90,9 @@ LIMITATIONS = [
     "La plegatura de diacriticos del port cubre el rango latino; el original pliega todas las marcas combinantes. La opcion ignoreDiacritics esta desactivada en la configuracion que usa Backlog.md, asi que la diferencia no es observable en el snapshot.",
     "El comparador de empates reproduce el orden por indice de documento de Fuse.js; un empate de puntuacion exacto se resuelve por la posicion en el corpus, no por el identificador.",
     "rust-anything no se ejecuto en esta sesion: el nucleo se portó desde el codigo de Fuse.js 7.5.0 fijado en el lock, y el adaptador withRust del ejemplo no se uso porque delega objetos, keys ponderadas e includeMatches al Fuse original.",
+    "La ayuda --help del port mantiene el estilo conciso del producto y no reproduce el texto del original; la comparacion diferencial de esta superficie no cubre la ayuda, solo el comportamiento y los mensajes de error.",
+    "El upstream expone tambien 'workspace doc search'; el port no tiene superficie de workspace en este corte, asi que ese nodo del inventario sigue sin entrega.",
+    "El filtro '--exclude-status' de 'task list' no valida el estado como lo hace el original: es una divergencia de la superficie de tareas (PAR-05), fuera del corte de esta correccion, que solo cubre la superficie 'search'.",
 ]
 
 
@@ -532,6 +535,128 @@ def ra2_03_result_kinds_case(candidate_bin: str, oracle_bin: str) -> dict[str, A
     }
 
 
+def search_boundary_parity_case(candidate_bin: str, oracle_bin: str) -> dict[str, Any]:
+    """Contrasts the boundary of the search surface with the oracle.
+
+    The four conditions of the closure of this cut live here: the document
+    search, the task-only filters without the task type, the named types that
+    are not supported and the status that is not validated.
+    """
+    checks: list[dict[str, Any]] = []
+    observations: dict[str, Any] = {}
+    with tempfile.TemporaryDirectory(prefix="hodei-hdb15-boundary-") as temporary:
+        root = Path(temporary) / "work"
+        root.mkdir()
+        build_core_project(root)
+        (root / "backlog" / "docs" / "notas de despliegue.md").write_text(
+            "# Notas de despliegue\n\nEl despliegue usa el indice compartido de busqueda.\n",
+            encoding="utf-8",
+        )
+        probes = [
+            ["doc", "search", "arquitectura"],
+            ["doc", "search", "notas"],
+            ["doc", "search", "zzznotfound"],
+            ["doc", "search", "notas", "--limit", "1"],
+            ["doc", "search", "notas", "--limit", "0"],
+            ["search", "auth", "--task-type", "bug", "--type", "document", "--plain"],
+            ["search", "auth", "--project", "portal", "--type", "document", "--plain"],
+            ["search", "auth", "--type", "bogus", "--plain"],
+            ["search", "--type", "bogus", "--plain"],
+            ["search", "--status", "Not A Status", "--plain"],
+            ["search", "one", "two"],
+        ]
+        runs: dict[str, dict[str, Any]] = {}
+        for args in probes:
+            candidate = run_binary(candidate_bin, args, root)
+            oracle = run_binary(oracle_bin, args, root)
+            differences = compare_runs(candidate, oracle)
+            checks.append(
+                {
+                    "id": f"boundary-matches-oracle:{' '.join(args)}",
+                    "ok": not differences,
+                    "differences": differences,
+                }
+            )
+            runs[" ".join(args)] = candidate
+        observations["document_search"] = runs["doc search arquitectura"]["stdout"]
+        observations["status_filter"] = runs["search --status Not A Status --plain"]["stdout"]
+        observations["unsupported_type"] = runs["search --type bogus --plain"]["stdout"]
+        guard = runs["search auth --task-type bug --type document --plain"]
+        checks.append(
+            {
+                "id": "task-type-guard-fails-with-the-message-of-the-snapshot",
+                "ok": guard["exit_code"] == 1
+                and guard["stderr"]
+                == "--task-type filters task results. Include --type task or omit --type.\n",
+            }
+        )
+        guard = runs["search auth --project portal --type document --plain"]
+        checks.append(
+            {
+                "id": "project-guard-fails-with-the-message-of-the-snapshot",
+                "ok": guard["exit_code"] == 1
+                and guard["stderr"]
+                == "--project filters task results. Include --type task or omit --type.\n",
+            }
+        )
+        unsupported = runs["search --type bogus --plain"]
+        checks.append(
+            {
+                "id": "unsupported-type-keeps-every-kind",
+                "ok": unsupported["exit_code"] == 0
+                and "Tasks:" in unsupported["stdout"]
+                and "Documents:" in unsupported["stdout"]
+                and "Decisions:" in unsupported["stdout"]
+                and "Ignoring unsupported type 'bogus'." in unsupported["stderr"],
+            }
+        )
+        status = runs["search --status Not A Status --plain"]
+        checks.append(
+            {
+                "id": "status-is-not-validated-and-keeps-docs-and-decisions",
+                "ok": status["exit_code"] == 0
+                and "Tasks:" not in status["stdout"]
+                and "Documents:" in status["stdout"]
+                and "Decisions:" in status["stdout"],
+            }
+        )
+        document = runs["doc search arquitectura"]
+        checks.append(
+            {
+                "id": "document-search-prints-the-row-and-the-follow-up-command",
+                "ok": "doc-1 - Arquitectura del Portal" in document["stdout"]
+                and "View: backlog doc view doc-1" in document["stdout"],
+            }
+        )
+        empty = runs["doc search zzznotfound"]
+        checks.append(
+            {
+                "id": "document-search-reports-a-query-without-match",
+                "ok": empty["stdout"] == 'No documents found for "zzznotfound".\n',
+            }
+        )
+        limit = runs["doc search notas --limit 0"]
+        checks.append(
+            {
+                "id": "document-search-rejects-a-limit-out-of-range",
+                "ok": limit["exit_code"] == 1
+                and limit["stderr"]
+                == "Invalid limit: 0. Limit must be an integer between 1 and 100.\n",
+            }
+        )
+    return {
+        "id": "search_boundary_parity",
+        "checks": checks,
+        "observations": observations,
+        "conditions": [
+            "doc search con la salida de texto del original",
+            "guardas de --task-type y --project sin --type task",
+            "caida al conjunto completo de tipos con valores no soportados",
+            "--status sin validacion, que conserva docs y decisiones",
+        ],
+    }
+
+
 def contract_matrix_case(outcomes: dict[str, str], case_outcomes: dict[str, str]) -> dict[str, Any]:
     contracts = []
     for ac, contract in AC_CONTRACTS.items():
@@ -606,6 +731,7 @@ def main() -> int:
         ra2_01_fuse_core_case(candidate_bin, oracle_bin),
         ra2_02_label_modes_case(candidate_bin, oracle_bin),
         ra2_03_result_kinds_case(candidate_bin, oracle_bin),
+        search_boundary_parity_case(candidate_bin, oracle_bin),
     ]
     cases: list[dict[str, Any]] = []
     for case in raw_cases:

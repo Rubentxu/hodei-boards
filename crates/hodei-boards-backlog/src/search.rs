@@ -487,6 +487,15 @@ impl Default for SearchTypes {
 }
 
 impl SearchTypes {
+    /// Reports whether the selection excludes every kind.
+    ///
+    /// An empty selection means the caller named no supported type, so the
+    /// search falls back to the complete set, like the snapshot index does.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        !self.task && !self.document && !self.decision
+    }
+
     /// Reports whether the kind is part of the selection.
     #[must_use]
     pub fn allows(&self, kind: SearchResultKind) -> bool {
@@ -583,6 +592,11 @@ pub fn search<'a>(
 ) -> Vec<SearchResult<'a>> {
     let entities = corpus.entities();
     let mut results: Vec<SearchResult<'a>> = Vec::new();
+    let types = if types.is_empty() {
+        SearchTypes::default()
+    } else {
+        types
+    };
 
     let trimmed = query.trim();
     if trimmed.is_empty() {

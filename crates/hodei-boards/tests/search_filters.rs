@@ -427,11 +427,163 @@ fn the_search_surface_reports_the_window_of_a_cut_list() {
 }
 
 #[test]
-fn the_search_surface_rejects_a_status_that_is_not_configured() {
-    let project = fixture_project("invalid");
+fn the_search_surface_keeps_an_unconfigured_status_without_failing() {
+    let project = fixture_project("status");
     let output = run(&project, &["search", "--status", "Nope", "--plain"]);
+    let text = stdout(&output);
+
+    // The status of a search filter is not validated: it filters the tasks and
+    // the documents and the decisions are kept.
+    assert!(output.status.success(), "{text}");
+    assert!(!text.contains("Tasks:"));
+    assert!(text.contains("Documents:"));
+    assert!(text.contains("Decisions:"));
+}
+
+#[test]
+fn the_search_surface_refuses_the_task_type_filter_without_the_task_type() {
+    let project = fixture_project("guard-task-type");
+    let output = run(
+        &project,
+        &[
+            "search",
+            "--task-type",
+            "feature",
+            "--type",
+            "document",
+            "--plain",
+        ],
+    );
 
     assert_eq!(output.status.code(), Some(1));
     let error = String::from_utf8_lossy(&output.stderr).into_owned();
-    assert!(error.contains("Invalid status: Nope"), "{error}");
+    assert_eq!(
+        error,
+        "--task-type filters task results. Include --type task or omit --type.\n"
+    );
+}
+
+#[test]
+fn the_search_surface_refuses_the_project_filter_without_the_task_type() {
+    let project = fixture_project("guard-project");
+    let output = run(
+        &project,
+        &[
+            "search",
+            "--project",
+            "portal",
+            "--type",
+            "document",
+            "--plain",
+        ],
+    );
+
+    assert_eq!(output.status.code(), Some(1));
+    let error = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert_eq!(
+        error,
+        "--project filters task results. Include --type task or omit --type.\n"
+    );
+}
+
+#[test]
+fn the_search_surface_keeps_every_kind_when_the_named_type_is_not_supported() {
+    let project = fixture_project("type-fallback");
+    let output = run(&project, &["search", "--type", "bogus", "--plain"]);
+    let text = stdout(&output);
+
+    assert!(output.status.success(), "{text}");
+    assert!(text.contains("Tasks:"));
+    assert!(text.contains("Documents:"));
+    assert!(text.contains("Decisions:"));
+    let error = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(
+        error.contains("Ignoring unsupported type 'bogus'. Supported: task, document, decision"),
+        "{error}"
+    );
+}
+
+#[test]
+fn the_search_surface_names_the_extra_arguments_it_receives() {
+    let project = fixture_project("extra-arguments");
+    let output = run(&project, &["search", "one", "two"]);
+
+    assert_eq!(output.status.code(), Some(1));
+    let error = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert_eq!(
+        error,
+        "error: too many arguments for 'search'. Expected 1 argument but got 2: one, two.\nRun with --help to see accepted fields and examples.\n"
+    );
+}
+
+#[test]
+fn the_search_surface_names_its_own_help_in_the_option_errors() {
+    let project = fixture_project("help-hint");
+    let output = run(&project, &["search", "--limit", "0"]);
+
+    assert_eq!(output.status.code(), Some(1));
+    let error = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert_eq!(
+        error,
+        "--limit must be a positive integer (1 or greater). Try 'backlog search --help' for options.\n"
+    );
+}
+
+#[test]
+fn the_search_surface_names_the_option_of_an_invalid_filter_value() {
+    let project = fixture_project("filter-labels");
+    let task_type = run(&project, &["search", "--task-type", "chore", "--plain"]);
+
+    assert_eq!(task_type.status.code(), Some(1));
+    let error = String::from_utf8_lossy(&task_type.stderr).into_owned();
+    assert_eq!(
+        error,
+        "Invalid task-type: chore. Valid types are: bug, feature\n"
+    );
+
+    let project_filter = run(&project, &["search", "--project", "portal", "--plain"]);
+
+    assert_eq!(project_filter.status.code(), Some(1));
+    let error = String::from_utf8_lossy(&project_filter.stderr).into_owned();
+    assert!(error.starts_with("No projects are configured."), "{error}");
+}
+
+#[test]
+fn the_document_search_surface_lists_the_documents_of_the_shared_index() {
+    let project = fixture_project("doc-search");
+    let output = run(&project, &["doc", "search", "Arquitectura"]);
+    let text = stdout(&output);
+
+    assert!(output.status.success(), "{text}");
+    assert!(text.contains("Documents:"));
+    assert!(text.contains("doc-1 - Arquitectura del Portal"));
+    assert!(text
+        .contains("(path: doc-1 - Arquitectura del Portal.md, type: architecture, tags: portal)"));
+    assert!(text.contains("View: backlog doc view doc-1"));
+}
+
+#[test]
+fn the_document_search_surface_reports_an_empty_query() {
+    let project = fixture_project("doc-search-empty");
+    let output = run(&project, &["doc", "search", "   "]);
+
+    assert_eq!(output.status.code(), Some(1));
+    let error = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert_eq!(
+        error,
+        "Query is required. Provide non-empty text, for example: backlog doc search \"architecture\"\n"
+    );
+}
+
+#[test]
+fn the_document_search_surface_reports_a_limit_out_of_range() {
+    let project = fixture_project("doc-search-limit");
+    let output = run(&project, &["doc", "search", "Arquitectura", "--limit", "0"]);
+
+    assert_eq!(output.status.code(), Some(1));
+    let error = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert_eq!(
+        error,
+        "Invalid limit: 0. Limit must be an integer between 1 and 100.\n"
+    );
 }
