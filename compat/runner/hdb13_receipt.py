@@ -287,6 +287,41 @@ def ra2_01_case(candidate_bin: str) -> dict[str, Any]:
         checks.append({"id": "closed-pipe-ends-the-watch-without-failure", "ok": code == 0})
         observations["closed_pipe_exit_code"] = code
 
+        # The watch ends with the process that started it.
+        starter = subprocess.Popen(
+            [
+                sys.executable,
+                "-c",
+                "import subprocess,sys;subprocess.Popen(sys.argv[1:])",
+                candidate_bin,
+                "task",
+                "list",
+                "--json",
+                "--watch",
+            ],
+            cwd=root,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        starter.wait(timeout=20)
+        deadline = time.time() + 20
+        supervisor_code = None
+        while time.time() < deadline:
+            finished = subprocess.run(
+                ["pgrep", "-f", "hodei-boards task list --json --watch"],
+                capture_output=True,
+                text=True,
+            )
+            if not finished.stdout.strip():
+                supervisor_code = 0
+                break
+            time.sleep(0.2)
+        checks.append({
+            "id": "watch-ends-when-the-process-that-started-it-ends",
+            "ok": supervisor_code == 0,
+        })
+        observations["supervisor_exit"] = supervisor_code
+
         # A slow consumer must not build an unbounded queue of snapshots.
         process = start_watch(candidate_bin, root)
         read_document(process)
