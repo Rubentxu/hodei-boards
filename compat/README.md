@@ -26,7 +26,8 @@ del home repo y cada superficie tiene un propietario `PAR-*`.
   migraciones, lectura legacy (CRLF, fechas antiguas, escalares de bloque
   plegados `>-` y referencias en bloque), descubrimiento de proyecto,
   validación de configuración inválida (valores de `browser_hostname` con
-  etiquetas DNS, IPv4/IPv6 y corchetes; listas flow sin cerrar; numéricos
+  etiquetas DNS, IPv4/IPv6 y corchetes, y últimas etiquetas solo numéricas que
+  no forman un IPv4 válido —octales o fuera de rango—; listas flow sin cerrar; numéricos
   `max_column_width`/`default_port` inválidos o negativos; errores de
   `config set defaultPort`), tareas Markdown malformadas (sin frontmatter,
   frontmatter sin cierre, apertura no YAML y `dependencies` con mapeos o
@@ -133,8 +134,12 @@ digests de referencia y de fixtures:
 python3 compat/runner/par02_receipt.py --candidate-bin <ruta-al-binario-release>
 ```
 
-El script no deja evidencia temporal en el repositorio y devuelve exit 0 solo
-si todos los escenarios terminan en `PASS`.
+El script no deja evidencia temporal en el repositorio (tampoco escribe
+`__pycache__`) y devuelve exit 0 solo si todos los escenarios terminan en
+`PASS`. El recibo atribuye el candidato a su `sha256`, a la salida de
+`--version` (revisión embebida en el build) y al estado de Git del workspace
+(`head` y `dirty`), de modo que un binario construido desde un árbol sucio no
+se confunde con uno de una revisión limpia.
 
 La autoprueba demuestra: original-contra-original `PASS`, mutantes de ID de
 salida, orden, campo significativo en fichero, stderr y código de salida

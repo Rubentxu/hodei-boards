@@ -3,9 +3,9 @@
 
 Runs every compat/scenarios/par02-*.json scenario against the pinned oracle
 executable and a candidate binary, then writes one consolidated receipt with
-the per-scenario outcome, differences and pinned fixture/reference digests.
-It never downloads or installs anything and leaves no temporary evidence in
-the repository.
+the per-scenario outcome, differences, pinned fixture/reference digests and
+the Git/version attribution of the candidate build. It never downloads or
+installs anything and leaves no temporary evidence in the repository.
 """
 
 from __future__ import annotations
@@ -13,10 +13,14 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
 from typing import Any
+
+sys.dont_write_bytecode = True
 
 RUNNER_DIR = Path(__file__).resolve().parent
 REPO_ROOT = RUNNER_DIR.parents[1]
@@ -31,6 +35,47 @@ def sha256_file(path: Path) -> str:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def git_state() -> dict[str, Any]:
+    try:
+        head = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        status = subprocess.run(
+            ["git", "status", "--porcelain", "--untracked-files=normal"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        return {"head": head, "dirty": bool(status)}
+    except Exception as exc:  # pragma: no cover - attribution only
+        return {"error": str(exc)}
+
+
+def candidate_version(candidate_bin: str) -> str:
+    env = dict(os.environ)
+    env.update({"NO_COLOR": "1", "TZ": "UTC", "LC_ALL": "C.UTF-8"})
+    env.pop("BACKLOG_CWD", None)
+    try:
+        completed = subprocess.run(
+            [candidate_bin, "--version"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            env=env,
+        )
+    except Exception as exc:  # pragma: no cover - attribution only
+        return f"unavailable: {exc}"
+    if completed.returncode != 0:
+        return f"unavailable: exit {completed.returncode}"
+    return completed.stdout.strip() or "unavailable: empty output"
 
 
 def build_receipt(
@@ -82,6 +127,7 @@ def build_receipt(
     return {
         "schema": "hodei-boards/par02-receipt@1",
         "program": "PAR-02/HDB-3",
+        "workspace": git_state(),
         "lock": {
             "path": lock_path.relative_to(REPO_ROOT).as_posix(),
             "sha256": sha256_file(lock_path),
@@ -93,7 +139,9 @@ def build_receipt(
             "host": lock["host"],
         },
         "candidate": {
+            "path": str(Path(candidate_bin).resolve()),
             "sha256": sha256_file(Path(candidate_bin)),
+            "version": candidate_version(candidate_bin),
             "runtime": "candidate built executable",
         },
         "summary": {
