@@ -109,3 +109,119 @@ fn instructions_and_agents_commands_match_the_contract() {
     let agents = String::from_utf8(agents.stdout).expect("utf8");
     assert!(agents.contains("--update-instructions"));
 }
+
+fn scratch_project(tag: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "hodei-boards-cli-test-{}-{tag}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("scratch dir");
+    let init = binary()
+        .current_dir(&dir)
+        .args([
+            "init",
+            "Probe",
+            "--defaults",
+            "--agent-instructions",
+            "none",
+            "--no-git",
+        ])
+        .output()
+        .expect("init probe project");
+    assert!(init.status.success(), "init failed: {init:?}");
+    dir
+}
+
+fn run_agents_with_keys(dir: &std::path::Path, keys: &[u8]) -> std::process::Output {
+    use std::io::Write as _;
+    let mut child = binary()
+        .current_dir(dir)
+        .args(["agents", "--update-instructions"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("spawn agents");
+    child
+        .stdin
+        .as_mut()
+        .expect("piped stdin")
+        .write_all(keys)
+        .expect("write keys");
+    child.wait_with_output().expect("agents output")
+}
+
+#[test]
+fn agents_update_writes_selected_files_through_the_selector() {
+    let dir = scratch_project("select");
+    // Space selects CLAUDE.md, Down + Space selects AGENTS.md, Enter confirms.
+    let output = run_agents_with_keys(&dir, b" \x1b[B \r");
+    assert!(output.status.success(), "agents failed: {output:?}");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("Select agent instruction files to update"),
+        "prompt missing: {stdout}"
+    );
+    assert!(
+        stdout.contains("Updated 2 agent instruction file(s): CLAUDE.md, AGENTS.md"),
+        "summary missing: {stdout}"
+    );
+    for name in ["CLAUDE.md", "AGENTS.md"] {
+        let content = std::fs::read_to_string(dir.join(name)).expect("written file");
+        assert!(
+            content.contains("<!-- BACKLOG.MD GUIDELINES START -->"),
+            "{name}"
+        );
+        assert!(
+            content.contains("backlog.md-instructions-version:"),
+            "{name}"
+        );
+    }
+    assert!(!dir.join("GEMINI.md").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn agents_update_without_selection_and_on_eof_writes_nothing() {
+    let dir = scratch_project("none");
+    let output = run_agents_with_keys(&dir, b"\r");
+    assert!(output.status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("No files selected for update."), "{stdout}");
+    assert!(!dir.join("CLAUDE.md").exists());
+
+    let eof = run_agents_with_keys(&dir, b"");
+    assert!(eof.status.success());
+    let stdout = String::from_utf8_lossy(&eof.stdout);
+    assert!(
+        stdout.contains("Select agent instruction files to update"),
+        "prompt missing on EOF: {stdout}"
+    );
+    assert!(
+        !stdout.contains("Updated"),
+        "EOF must not summarize: {stdout}"
+    );
+    assert!(!dir.join("CLAUDE.md").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn agents_update_outside_a_project_fails() {
+    let dir =
+        std::env::temp_dir().join(format!("hodei-boards-cli-test-{}-bare", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("bare dir");
+    let output = run_agents_with_keys(&dir, b"");
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("Failed to update agent instructions"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("No Backlog project or workspace found."),
+        "{stderr}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

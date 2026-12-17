@@ -67,7 +67,8 @@ use hodei_boards_backlog::task::{
 };
 use hodei_boards_backlog::{
     build_export_document, existing_extension_fields, extension_import_blocker, parse_extension,
-    prepare_import_for_task, write_agent_instruction_file,
+    prepare_import_for_task, update_agent_instruction_file, write_agent_instruction_file,
+    AgentInstructionOutcome,
 };
 
 macro_rules! println {
@@ -652,12 +653,336 @@ fn run_agents(args: &[String]) -> ExitCode {
             return ExitCode::from(1);
         }
     };
-    if ProjectContext::open(&cwd).is_err() {
-        eprintln!("Failed to update agent instructions");
-        eprintln!("No Backlog project or workspace found.");
-        return ExitCode::from(1);
+    let project = match ProjectContext::open(&cwd) {
+        Ok(project) => project,
+        Err(_) => {
+            eprintln!("Failed to update agent instructions");
+            eprintln!("No Backlog project or workspace found.");
+            return ExitCode::from(1);
+        }
+    };
+    match select_agent_instruction_files() {
+        AgentFileSelection::Aborted | AgentFileSelection::Cancelled => ExitCode::SUCCESS,
+        AgentFileSelection::Confirmed(selected) => {
+            let files: Vec<&str> = AGENT_FILE_OPTIONS
+                .iter()
+                .zip(selected.iter())
+                .filter(|(_, chosen)| **chosen)
+                .map(|((_, file), _)| *file)
+                .collect();
+            if files.is_empty() {
+                println!("No files selected for update.");
+                return ExitCode::SUCCESS;
+            }
+            let mut written: Vec<PathBuf> = Vec::new();
+            for file in &files {
+                match update_agent_instruction_file(&project.root, file) {
+                    Ok(AgentInstructionOutcome::Unchanged) => {}
+                    Ok(_) => written.push(project.root.join(file)),
+                    Err(error) => {
+                        eprintln!("Failed to update agent instructions");
+                        eprintln!("{error}");
+                        return ExitCode::from(1);
+                    }
+                }
+            }
+            if git_write::auto_commit_enabled(&project) && !written.is_empty() {
+                if let Err(error) =
+                    git_write::add_and_commit(&project, "Add AI agent instructions", &written)
+                {
+                    eprintln!("Failed to update agent instructions");
+                    eprintln!("{error}");
+                    return ExitCode::from(1);
+                }
+            }
+            println!(
+                "Updated {} agent instruction file(s): {}",
+                files.len(),
+                files.join(", ")
+            );
+            ExitCode::SUCCESS
+        }
     }
-    ExitCode::SUCCESS
+}
+
+/// Message of the agent instruction file selector.
+const AGENT_SELECT_MESSAGE: &str =
+    "Select agent instruction files to update (space toggles selections; enter confirms)";
+
+/// Selectable agent instruction files as (label, project-relative path) pairs.
+const AGENT_FILE_OPTIONS: [(&str, &str); 4] = [
+    ("CLAUDE.md (Claude Code)", "CLAUDE.md"),
+    (
+        "AGENTS.md (Codex, Antigravity, Jules, Amp, Cursor, Zed, Warp, Aider, GitHub, RooCode)",
+        "AGENTS.md",
+    ),
+    ("GEMINI.md (Google CLI)", "GEMINI.md"),
+    (
+        "Copilot (GitHub Copilot)",
+        ".github/copilot-instructions.md",
+    ),
+];
+
+/// Outcome of the interactive agent file selector.
+enum AgentFileSelection {
+    /// Enter confirmed the current selection flags, in option order.
+    Confirmed([bool; 4]),
+    /// Escape cancelled the selector; nothing is written.
+    Cancelled,
+    /// Input ended (EOF, or Ctrl-C/Ctrl-D on a terminal); nothing is written
+    /// and no summary follows, matching the oracle prompt on end of input.
+    Aborted,
+}
+
+/// Restores the terminal modes that were active before the selector ran.
+struct RawTerminal {
+    saved: Option<nix::sys::termios::Termios>,
+}
+
+impl RawTerminal {
+    fn enter(stdin_is_terminal: bool) -> Self {
+        if !stdin_is_terminal {
+            return Self { saved: None };
+        }
+        use std::os::unix::io::AsFd;
+        let stdin = std::io::stdin();
+        let Ok(mut raw) = nix::sys::termios::tcgetattr(stdin.as_fd()) else {
+            return Self { saved: None };
+        };
+        let saved = raw.clone();
+        nix::sys::termios::cfmakeraw(&mut raw);
+        raw.output_flags
+            .insert(nix::sys::termios::OutputFlags::OPOST);
+        let _ =
+            nix::sys::termios::tcsetattr(stdin.as_fd(), nix::sys::termios::SetArg::TCSANOW, &raw);
+        Self { saved: Some(saved) }
+    }
+}
+
+impl Drop for RawTerminal {
+    fn drop(&mut self) {
+        if let Some(saved) = &self.saved {
+            use std::os::unix::io::AsFd;
+            let stdin = std::io::stdin();
+            let _ = nix::sys::termios::tcsetattr(
+                stdin.as_fd(),
+                nix::sys::termios::SetArg::TCSANOW,
+                saved,
+            );
+        }
+    }
+}
+
+/// Unbuffered key reader over standard input.
+///
+/// The selector polls descriptor 0 to delimit escape sequences, so keys must
+/// be read straight from the descriptor: the buffered standard-input handle
+/// would hide already-read key bytes from the poll and misread sequences.
+struct AgentKeyReader;
+
+impl std::io::Read for AgentKeyReader {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        use std::os::unix::io::AsFd;
+        let stdin = std::io::stdin();
+        nix::unistd::read(stdin.as_fd(), buffer).map_err(std::io::Error::from)
+    }
+}
+
+fn read_agent_key_byte(input: &mut impl std::io::Read) -> Option<u8> {
+    let mut buffer = [0u8; 1];
+    match input.read(&mut buffer) {
+        Ok(1) => Some(buffer[0]),
+        _ => None,
+    }
+}
+
+fn poll_agent_key_byte(input: &mut impl std::io::Read) -> Option<u8> {
+    use std::os::unix::io::AsFd;
+    let stdin = std::io::stdin();
+    let mut descriptors = [nix::poll::PollFd::new(
+        stdin.as_fd(),
+        nix::poll::PollFlags::POLLIN,
+    )];
+    if nix::poll::poll(&mut descriptors, 50u16).unwrap_or(0) <= 0 {
+        return None;
+    }
+    read_agent_key_byte(input)
+}
+
+enum AgentEscapeKey {
+    Up,
+    Down,
+    Cancel,
+    Ignore,
+}
+
+fn read_agent_escape_key(input: &mut impl std::io::Read) -> AgentEscapeKey {
+    let Some(second) = poll_agent_key_byte(input) else {
+        return AgentEscapeKey::Cancel;
+    };
+    match second {
+        b'[' | b'O' => match poll_agent_key_byte(input) {
+            Some(b'A') => AgentEscapeKey::Up,
+            Some(b'B') => AgentEscapeKey::Down,
+            _ => AgentEscapeKey::Ignore,
+        },
+        _ => AgentEscapeKey::Cancel,
+    }
+}
+
+fn agent_prompt_lines(selected: &[bool; 4]) -> Vec<String> {
+    let mut lines = vec!["│".to_string(), format!("◆  {AGENT_SELECT_MESSAGE}")];
+    for (index, (label, _)) in AGENT_FILE_OPTIONS.iter().enumerate() {
+        let mark = if selected[index] { "◼" } else { "◻" };
+        lines.push(format!("│  {mark} {label}"));
+    }
+    lines.push("│  ↑/↓ to navigate • Space: select • Enter: confirm".to_string());
+    lines.push("└".to_string());
+    lines
+}
+
+fn write_agent_prompt_lines(
+    output: &mut impl std::io::Write,
+    lines: &[String],
+    move_up: usize,
+    clear_lines: bool,
+) {
+    if move_up > 0 {
+        let _ = write!(output, "\x1b[{move_up}A");
+    }
+    for line in lines {
+        if clear_lines {
+            let _ = write!(output, "\r\x1b[2K{line}\n");
+        } else {
+            let _ = write!(output, "{line}\n");
+        }
+    }
+    let _ = output.flush();
+}
+
+fn finish_agent_prompt(output: &mut impl std::io::Write, rendered: usize, lines: &[String]) {
+    write_agent_prompt_lines(output, lines, rendered, true);
+    let blanks = rendered.saturating_sub(lines.len());
+    for _ in 0..blanks {
+        let _ = write!(output, "\r\x1b[2K\n");
+    }
+    if blanks > 0 {
+        let _ = write!(output, "\x1b[{blanks}A");
+    }
+    let _ = write!(output, "\x1b[?25h");
+    let _ = output.flush();
+}
+
+/// Presents the multiselect prompt for agent instruction files on stdout and
+/// reads the selection keys from stdin.
+///
+/// Space toggles the pointed file, arrows and `j`/`k` move the point, Enter
+/// confirms, and Escape cancels. On a terminal the input is read without line
+/// buffering; piped input is consumed with the same keys. End of input closes
+/// the prompt silently, like the oracle prompt over a closed stdin.
+fn select_agent_instruction_files() -> AgentFileSelection {
+    use std::io::{IsTerminal, Write as _};
+    let stdin_is_terminal = std::io::stdin().is_terminal();
+    let _terminal = RawTerminal::enter(stdin_is_terminal);
+    let mut input = AgentKeyReader;
+    let mut output = std::io::stdout().lock();
+    let mut selected = [false; 4];
+    let mut cursor = 0usize;
+    let _ = write!(output, "\x1b[?25l");
+    write_agent_prompt_lines(&mut output, &agent_prompt_lines(&selected), 0, false);
+    let rendered = agent_prompt_lines(&selected).len();
+    loop {
+        let Some(byte) = read_agent_key_byte(&mut input) else {
+            return AgentFileSelection::Aborted;
+        };
+        match byte {
+            3 | 4 if stdin_is_terminal => return AgentFileSelection::Aborted,
+            b' ' => {
+                selected[cursor] = !selected[cursor];
+                write_agent_prompt_lines(
+                    &mut output,
+                    &agent_prompt_lines(&selected),
+                    rendered,
+                    true,
+                );
+            }
+            b'j' => {
+                cursor = (cursor + 1) % AGENT_FILE_OPTIONS.len();
+                write_agent_prompt_lines(
+                    &mut output,
+                    &agent_prompt_lines(&selected),
+                    rendered,
+                    true,
+                );
+            }
+            b'k' => {
+                cursor = (cursor + AGENT_FILE_OPTIONS.len() - 1) % AGENT_FILE_OPTIONS.len();
+                write_agent_prompt_lines(
+                    &mut output,
+                    &agent_prompt_lines(&selected),
+                    rendered,
+                    true,
+                );
+            }
+            b'\r' | b'\n' => {
+                let chosen: Vec<&str> = AGENT_FILE_OPTIONS
+                    .iter()
+                    .zip(selected.iter())
+                    .filter(|(_, flag)| **flag)
+                    .map(|((label, _), _)| *label)
+                    .collect();
+                let summary = if chosen.is_empty() {
+                    "none".to_string()
+                } else {
+                    chosen.join(", ")
+                };
+                finish_agent_prompt(
+                    &mut output,
+                    rendered,
+                    &[
+                        format!("◇  {AGENT_SELECT_MESSAGE}"),
+                        format!("│  {summary}"),
+                    ],
+                );
+                return AgentFileSelection::Confirmed(selected);
+            }
+            0x1b => match read_agent_escape_key(&mut input) {
+                AgentEscapeKey::Up => {
+                    cursor = (cursor + AGENT_FILE_OPTIONS.len() - 1) % AGENT_FILE_OPTIONS.len();
+                    write_agent_prompt_lines(
+                        &mut output,
+                        &agent_prompt_lines(&selected),
+                        rendered,
+                        true,
+                    );
+                }
+                AgentEscapeKey::Down => {
+                    cursor = (cursor + 1) % AGENT_FILE_OPTIONS.len();
+                    write_agent_prompt_lines(
+                        &mut output,
+                        &agent_prompt_lines(&selected),
+                        rendered,
+                        true,
+                    );
+                }
+                AgentEscapeKey::Cancel => {
+                    finish_agent_prompt(
+                        &mut output,
+                        rendered,
+                        &[
+                            format!("■  {AGENT_SELECT_MESSAGE}"),
+                            "│".to_string(),
+                            "│".to_string(),
+                            "●  Agent instruction update cancelled.".to_string(),
+                        ],
+                    );
+                    return AgentFileSelection::Cancelled;
+                }
+                AgentEscapeKey::Ignore => {}
+            },
+            _ => {}
+        }
+    }
 }
 
 pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
