@@ -38,11 +38,16 @@ los mismos contratos, con estas diferencias deliberadas o pendientes:
   referencias y AC/DoD no existen en el alta del oráculo (sonda PTY y
   fuente), así que no son campos a replicar. El candidato cubre los siete
   con el mismo efecto al crear: el escenario `composer-extra-fields`
-  ejecuta el alta en ambos con la misma secuencia y los ficheros coinciden
-  salvo la marca de creación. La navegación también coincide: Enter avanza
-  de campo como Tab (desde el título no crea) y solo crea desde el botón
-  «Create task» (Tab×4 desde la fecha); el pie y el panel del composer
-  («Enter on Create creates») lo reflejan.
+  ejecuta el alta en ambos con la misma secuencia y los ficheros creados
+  por el recorrido canónico coinciden, salvo la marca de creación
+  (`created_date`). En ese recorrido canónico la navegación coincide:
+  Enter avanza de campo como Tab (desde el título no crea) y solo crea
+  desde el botón «Create task» (Tab×4 desde la fecha); el pie y el panel
+  del composer («Enter on Create creates») lo reflejan. Limitación P3
+  (borde de Tab): más allá del botón «Create task», Tab/Down en el
+  candidato se sujeta en el botón (clamp), mientras el oráculo sigue
+  ciclando por los campos; esta diferencia de sobrepaso no afecta al
+  recorrido canónico ni a los ficheros creados por él.
 - Mouse: clic para seleccionar y rueda para desplazar, con evidencia PTY
   (`mouse-pty`). El arrastre entre columnas no mueve tareas en ninguno de
   los dos programas: la sonda PTY sobre el tablero del oráculo con
