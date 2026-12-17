@@ -1,9 +1,9 @@
 {
   "schema": "hodei-boards/hdb12-receipt@1",
   "program": "PAR-07/HDB-12",
-  "generated_at": "2026-12-17T10:08:57Z",
+  "generated_at": "2026-12-17T10:40:09Z",
   "workspace": {
-    "head": "ef44b4340376b89b6323e6fcbd6a5a7541a58d8e",
+    "head": "f114198939531236b911536199df610744331b52",
     "dirty": false
   },
   "lock": {
@@ -25,9 +25,9 @@
     "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
   },
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-12-fix/release/hodei-boards",
-    "sha256": "da14c868043ee08d5b2627fdf73258eae0b5ff8e7a14a3158f12229239d1e179",
-    "version": "hodei-boards 0.1.0 (revision ef44b4340376, profile release)",
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards",
+    "sha256": "744c8163b1b0381e22d75c198a4ec52a25b95e2ac837e4620cb88dedb23ca539",
+    "version": "hodei-boards 0.1.0 (revision f11419893953, profile release)",
     "runtime": "candidate built executable"
   },
   "summary": {
@@ -90,7 +90,7 @@
         "draft-create"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "da14c868043ee08d5b2627fdf73258eae0b5ff8e7a14a3158f12229239d1e179"
+      "candidate_sha256": "744c8163b1b0381e22d75c198a4ec52a25b95e2ac837e4620cb88dedb23ca539"
     },
     {
       "id": "hdb12-callbacks",
@@ -119,7 +119,7 @@
         "failing-callback"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "da14c868043ee08d5b2627fdf73258eae0b5ff8e7a14a3158f12229239d1e179"
+      "candidate_sha256": "744c8163b1b0381e22d75c198a4ec52a25b95e2ac837e4620cb88dedb23ca539"
     },
     {
       "id": "hdb12-commit-failure",
@@ -148,7 +148,7 @@
         "delete-fails"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "da14c868043ee08d5b2627fdf73258eae0b5ff8e7a14a3158f12229239d1e179"
+      "candidate_sha256": "744c8163b1b0381e22d75c198a4ec52a25b95e2ac837e4620cb88dedb23ca539"
     },
     {
       "id": "hdb12-hooks-bypass",
@@ -174,7 +174,7 @@
         "create-bypass"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "da14c868043ee08d5b2627fdf73258eae0b5ff8e7a14a3158f12229239d1e179"
+      "candidate_sha256": "744c8163b1b0381e22d75c198a4ec52a25b95e2ac837e4620cb88dedb23ca539"
     },
     {
       "id": "hdb12-hooks",
@@ -201,7 +201,7 @@
         "edit-with-hooks"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "da14c868043ee08d5b2627fdf73258eae0b5ff8e7a14a3158f12229239d1e179"
+      "candidate_sha256": "744c8163b1b0381e22d75c198a4ec52a25b95e2ac837e4620cb88dedb23ca539"
     },
     {
       "id": "hdb12-worktree-ids",
@@ -230,7 +230,7 @@
         "list-worktree"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "da14c868043ee08d5b2627fdf73258eae0b5ff8e7a14a3158f12229239d1e179"
+      "candidate_sha256": "744c8163b1b0381e22d75c198a4ec52a25b95e2ac837e4620cb88dedb23ca539"
     }
   ],
   "cases": [
@@ -279,10 +279,10 @@
         ],
         "archive_stderr": [
           "Task TASK-1 was archived, but committing the change failed: Git command failed (exit code 128): git add --all -- backlog/tasks/task-1 - Scoped-Work.md",
-          "fatal: Unable to create '/tmp/hodei-hdb12-ra201-tw9ffdd5/work/.git/index.lock': File exists."
+          "fatal: Unable to create '/tmp/hodei-hdb12-ra201-jn171jux/work/.git/index.lock': File exists."
         ],
         "create_stderr": [
-          "Git operation 'commit task file /tmp/hodei-hdb12-ra201-tw9ffdd5/work/backlog/tasks/task-2 - Never-Created.md' failed after 3 attempts: Git command failed (exit code 128): git add backlog/tasks/task-2 - Never-Created.md"
+          "Git operation 'commit task file /tmp/hodei-hdb12-ra201-jn171jux/work/backlog/tasks/task-2 - Never-Created.md' failed after 3 attempts: Git command failed (exit code 128): git add backlog/tasks/task-2 - Never-Created.md"
         ]
       }
     },
@@ -376,7 +376,7 @@
                   "First Writer"
                 ],
                 "exit_code": 0,
-                "stdout": "Created task TASK-1\nFile: /tmp/hodei-hdb12-ra203-y1zkrze9/work/backlog/tasks/task-1 - First-Writer.md",
+                "stdout": "Created task TASK-1\nFile: /tmp/hodei-hdb12-ra203-_qb6uisx/work/backlog/tasks/task-1 - First-Writer.md",
                 "stderr": ""
               },
               {
@@ -386,7 +386,7 @@
                   "Second Writer"
                 ],
                 "exit_code": 0,
-                "stdout": "Created task TASK-2\nFile: /tmp/hodei-hdb12-ra203-y1zkrze9/work/backlog/tasks/task-2 - Second-Writer.md",
+                "stdout": "Created task TASK-2\nFile: /tmp/hodei-hdb12-ra203-_qb6uisx/work/backlog/tasks/task-2 - Second-Writer.md",
                 "stderr": ""
               }
             ],
@@ -407,7 +407,7 @@
                   "First Writer"
                 ],
                 "exit_code": 0,
-                "stdout": "Created task TASK-2\nFile: /tmp/hodei-hdb12-ra203-4z9wrgsg/work/backlog/tasks/task-2 - First-Writer.md",
+                "stdout": "Created task TASK-2\nFile: /tmp/hodei-hdb12-ra203-1qvjzt3u/work/backlog/tasks/task-2 - First-Writer.md",
                 "stderr": ""
               },
               {
@@ -417,7 +417,7 @@
                   "Second Writer"
                 ],
                 "exit_code": 0,
-                "stdout": "Created task TASK-1\nFile: /tmp/hodei-hdb12-ra203-4z9wrgsg/work/backlog/tasks/task-1 - Second-Writer.md",
+                "stdout": "Created task TASK-1\nFile: /tmp/hodei-hdb12-ra203-1qvjzt3u/work/backlog/tasks/task-1 - Second-Writer.md",
                 "stderr": ""
               }
             ],
@@ -463,7 +463,7 @@
               "Update task TASK-1",
               "chore: baseline"
             ],
-            "content": "---\nid: TASK-1\ntitle: Raced\nstatus: In Progress\nassignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nupdated_date: '2026-12-17T10:08:53Z'\nlabels: []\ndependencies: []\n---\n\n## Description\n\nRaced.\n"
+            "content": "---\nid: TASK-1\ntitle: Raced\nstatus: In Progress\nassignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nupdated_date: '2026-12-17T10:40:04Z'\nlabels: []\ndependencies: []\n---\n\n## Description\n\nRaced.\n"
           },
           "oracle": {
             "results": [
@@ -475,9 +475,9 @@
                   "--status",
                   "In Progress"
                 ],
-                "exit_code": 0,
-                "stdout": "Updated task TASK-1",
-                "stderr": ""
+                "exit_code": 1,
+                "stdout": "",
+                "stderr": "Edit failed: TASK-1 is being modified by another process; retry if appropriate.\nNo changes were applied."
               },
               {
                 "args": [
@@ -487,9 +487,9 @@
                   "--status",
                   "Done"
                 ],
-                "exit_code": 1,
-                "stdout": "",
-                "stderr": "Edit failed: TASK-1 is being modified by another process; retry if appropriate.\nNo changes were applied."
+                "exit_code": 0,
+                "stdout": "Updated task TASK-1",
+                "stderr": ""
               }
             ],
             "status": "",
@@ -497,7 +497,7 @@
               "Update task TASK-1",
               "chore: baseline"
             ],
-            "content": "---\nid: TASK-1\ntitle: Raced\nstatus: In Progress\nassignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nupdated_date: '2026-12-17T10:08:54Z'\nlabels: []\ndependencies: []\n---\n\n## Description\n\nRaced.\n"
+            "content": "---\nid: TASK-1\ntitle: Raced\nstatus: Done\nassignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nupdated_date: '2026-12-17T10:40:06Z'\nlabels: []\ndependencies: []\n---\n\n## Description\n\nRaced.\n"
           }
         },
         "modification_race": {
