@@ -1,9 +1,9 @@
 {
   "schema": "hodei-boards/hdb12-receipt@1",
   "program": "PAR-07/HDB-12",
-  "generated_at": "2026-12-17T09:17:39Z",
+  "generated_at": "2026-12-17T09:49:15Z",
   "workspace": {
-    "head": "f7b7b4aead71945d1a1d05bdc8fb10edede4f735",
+    "head": "40ee930ee111f7153d2f2b1ab2ed4756750e7024",
     "dirty": false
   },
   "lock": {
@@ -26,8 +26,8 @@
   },
   "candidate": {
     "path": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards",
-    "sha256": "66c6872098f4d0a322e95dced74a8c11fca0e0544b2deb8cdf8c64c25e992573",
-    "version": "hodei-boards 0.1.0 (revision f7b7b4aead71, profile release)",
+    "sha256": "11fd70fc81a7053fb2e66295ff437236f0cbaa6a805950874253874339f7badb",
+    "version": "hodei-boards 0.1.0 (revision 40ee930ee111, profile release)",
     "runtime": "candidate built executable"
   },
   "summary": {
@@ -88,7 +88,7 @@
         "draft-create"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "66c6872098f4d0a322e95dced74a8c11fca0e0544b2deb8cdf8c64c25e992573"
+      "candidate_sha256": "11fd70fc81a7053fb2e66295ff437236f0cbaa6a805950874253874339f7badb"
     },
     {
       "id": "hdb12-callbacks",
@@ -117,7 +117,7 @@
         "failing-callback"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "66c6872098f4d0a322e95dced74a8c11fca0e0544b2deb8cdf8c64c25e992573"
+      "candidate_sha256": "11fd70fc81a7053fb2e66295ff437236f0cbaa6a805950874253874339f7badb"
     },
     {
       "id": "hdb12-commit-failure",
@@ -146,7 +146,7 @@
         "delete-fails"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "66c6872098f4d0a322e95dced74a8c11fca0e0544b2deb8cdf8c64c25e992573"
+      "candidate_sha256": "11fd70fc81a7053fb2e66295ff437236f0cbaa6a805950874253874339f7badb"
     },
     {
       "id": "hdb12-hooks-bypass",
@@ -172,7 +172,7 @@
         "create-bypass"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "66c6872098f4d0a322e95dced74a8c11fca0e0544b2deb8cdf8c64c25e992573"
+      "candidate_sha256": "11fd70fc81a7053fb2e66295ff437236f0cbaa6a805950874253874339f7badb"
     },
     {
       "id": "hdb12-hooks",
@@ -199,7 +199,7 @@
         "edit-with-hooks"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "66c6872098f4d0a322e95dced74a8c11fca0e0544b2deb8cdf8c64c25e992573"
+      "candidate_sha256": "11fd70fc81a7053fb2e66295ff437236f0cbaa6a805950874253874339f7badb"
     },
     {
       "id": "hdb12-worktree-ids",
@@ -228,7 +228,7 @@
         "list-worktree"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "66c6872098f4d0a322e95dced74a8c11fca0e0544b2deb8cdf8c64c25e992573"
+      "candidate_sha256": "11fd70fc81a7053fb2e66295ff437236f0cbaa6a805950874253874339f7badb"
     }
   ],
   "cases": [
@@ -277,10 +277,10 @@
         ],
         "archive_stderr": [
           "Task TASK-1 was archived, but committing the change failed: Git command failed (exit code 128): git add --all -- backlog/tasks/task-1 - Scoped-Work.md",
-          "fatal: Unable to create '/tmp/hodei-hdb12-ra201-g6s9jms4/work/.git/index.lock': File exists."
+          "fatal: Unable to create '/tmp/hodei-hdb12-ra201-_wq4ledh/work/.git/index.lock': File exists."
         ],
         "create_stderr": [
-          "Git operation 'commit task file /tmp/hodei-hdb12-ra201-g6s9jms4/work/backlog/tasks/task-2 - Never-Created.md' failed after 3 attempts: Git command failed (exit code 128): git add backlog/tasks/task-2 - Never-Created.md"
+          "Git operation 'commit task file /tmp/hodei-hdb12-ra201-_wq4ledh/work/backlog/tasks/task-2 - Never-Created.md' failed after 3 attempts: Git command failed (exit code 128): git add backlog/tasks/task-2 - Never-Created.md"
         ]
       }
     },
