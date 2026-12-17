@@ -1923,10 +1923,30 @@ pub fn render_decision_list_json(
             json_nullable(&decision.date)
         ));
         out.push_str(&format!(
-            "      \"supersededBy\": {}\n",
+            "      \"supersededBy\": {}",
             json_nullable_option(decision.superseded_by.as_deref())
         ));
-        out.push_str("    }");
+        if let Some(project) = decision
+            .source_project
+            .as_deref()
+            .filter(|value| !value.is_empty())
+        {
+            out.push_str(&format!(
+                ",\n      \"sourceProject\": {}",
+                json_string(project)
+            ));
+        }
+        if let Some(source) = decision
+            .source_decision_id
+            .as_deref()
+            .filter(|value| !value.is_empty())
+        {
+            out.push_str(&format!(
+                ",\n      \"sourceDecisionId\": {}",
+                json_string(source)
+            ));
+        }
+        out.push_str("\n    }");
     }
     if !decisions.is_empty() {
         out.push_str("\n  ]");
