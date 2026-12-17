@@ -306,34 +306,53 @@ def wait_for_file(project: Path, needle: str, timeout=6.0):
 
 def scenario_composer_extra_fields(candidate, base, out_dir):
     # The snapshot composer exposes title/description/due-date text fields
-    # plus status/type/priority(/project) selectors (FIELD_ORDER in
-    # task-composer.ts); assignee/labels/dependencies/AC/DoD are NOT in
-    # the create form. Drive one create with description + due date on
-    # each program (each with its own navigation keys) and compare the
-    # resulting task file modulo the creation timestamp.
+    # plus status/type/priority(/project) selectors and a Create button
+    # (FIELD_ORDER in task-composer.ts); assignee/labels/dependencies/
+    # AC/DoD are NOT in the create form. Both programs receive the SAME
+    # key sequence: Enter from the title advances to description without
+    # creating, Tab x4 from the due date reaches the Create button, and
+    # Enter there creates. Afterwards Shift+H on the board must persist
+    # hide_empty_columns to config.yml (true, then false on the second
+    # toggle) leaving the rest of the file intact. Compare the resulting
+    # task file modulo the creation timestamp.
     outcomes = {}
     for label, binary in (("oracle", str(ORACLE)), ("candidate", candidate)):
         project = make_project(base / label, binary)
+
+        def created_yet():
+            return any("ComposerMade" in p.read_text(encoding="utf-8")
+                       for p in (project / "backlog" / "tasks").glob("*.md"))
+
         session = PtySession([binary, "board"], project)
         wait_for_board(session)
         session.send(b"n")
         session.send(b"ComposerMade")
-        session.send(b"\t")
+        session.send(b"\r")  # Enter advances from the title; must not create.
+        time.sleep(0.5)
+        session.drain(0.4)
+        outcomes[label + "_enter_not_created"] = not created_yet()
         session.send(b"DescText")
         session.send(b"\t")
         session.send(b"2030-01-15")
-        if label == "oracle":
-            # Tab through status/type/priority to the Create button.
-            for _ in range(4):
-                session.send(b"\t")
-            session.send(b"\r")
-        else:
-            session.send(b"\r")
+        # Tab through status/type/priority to the Create button.
+        for _ in range(4):
+            session.send(b"\t")
+        session.send(b"\r")
         created = wait_for_file(project, "ComposerMade")
+        hide_cfgs = []
+        if created:
+            for _ in range(2):
+                session.send(b"H")  # Shift+H toggles hide-empty-columns.
+                time.sleep(0.4)
+                session.drain(0.4)
+                hide_cfgs.append(
+                    (project / "backlog" / "config.yml").read_text(encoding="utf-8"))
         session.send(b"\x1b")
         session.finish()
         outcomes[label] = created.read_text(encoding="utf-8") if created else ""
         outcomes[label + "_name"] = created.name if created else ""
+        outcomes[label + "_hide1"] = hide_cfgs[0] if len(hide_cfgs) > 0 else ""
+        outcomes[label + "_hide2"] = hide_cfgs[1] if len(hide_cfgs) > 1 else ""
     def masked(text):
         return re.sub(r"created_date: '[^']*'", "created_date: '<ts>'", text)
     checks = {
@@ -343,6 +362,15 @@ def scenario_composer_extra_fields(candidate, base, out_dir):
         "files_equal_modulo_created_date": masked(outcomes["oracle"]) == masked(outcomes["candidate"]) != "",
         "due_date_present": "due_date: '2030-01-15'" in outcomes["candidate"],
         "description_present": "DescText" in outcomes["candidate"],
+        "oracle_enter_advances_without_creating": outcomes["oracle_enter_not_created"],
+        "candidate_enter_advances_without_creating": outcomes["candidate_enter_not_created"],
+        "oracle_hide_empty_persisted_true": "hide_empty_columns: true" in outcomes["oracle_hide1"],
+        "candidate_hide_empty_persisted_true": "hide_empty_columns: true" in outcomes["candidate_hide1"],
+        "oracle_hide_empty_persisted_false": "hide_empty_columns: false" in outcomes["oracle_hide2"],
+        "candidate_hide_empty_persisted_false": "hide_empty_columns: false" in outcomes["candidate_hide2"],
+        "config_rest_preserved": (
+            'project_name: "Compat Fixture"' in outcomes["oracle_hide2"]
+            and 'project_name: "Compat Fixture"' in outcomes["candidate_hide2"]),
     }
     (out_dir / "composer-extra-fields.txt").write_text(
         "oracle+candidate composer create with description/due-date; files compared modulo created_date\n"
@@ -546,7 +574,6 @@ def main():
         "scenarios": scenarios,
         "limitations": [
             "Mouse drag between columns: neither program moves a task on drag. PTY probe of the oracle board with SGR click/wheel/drag sequences (press+move+release sweeps at several rows) produced no output and no status change, and src/ui/board.ts registers no mouse/drag handlers (screen mouse:true only); the candidate implements the same no-drag level and the mouse-pty scenario asserts statuses stay unchanged. Keyboard move mode is the shared mechanism.",
-            "Hide-empty-columns (Shift+H) is a session toggle; persisting it to config is not claimed.",
             "Board export --readme/--export-version: implemented over the shared Markdown export (markers/License/append rules); the default section version is each CLI's own version (oracle 1.57.4, candidate package version), so the differential pins --export-version 9.9.",
             "Visual layout is functional, not a snapshot replica: colors/borders come from ratatui defaults, not blessed's themes (recorded per AC6).",
         "Snapshot Markdown export order with equal second-precision stamps is unstable across runs/directories (async load race observed: TASK-1/TASK-2 swapped between runs); the candidate applies the comparator stated in src/board.ts (date desc, ID desc) deterministically, and the differential compares the separated-stamps path on a shared project.",

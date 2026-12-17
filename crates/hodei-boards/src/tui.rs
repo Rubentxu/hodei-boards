@@ -739,6 +739,16 @@ impl Composer {
     }
 }
 
+/// Focus index of the composer Create-task button: one past the last
+/// selector field (6 without configured projects, 7 with project).
+fn composer_button_field(config: &BacklogConfig) -> usize {
+    if composer_has_project(config) {
+        7
+    } else {
+        6
+    }
+}
+
 /// Whether the composer exposes the project selector for this config.
 fn composer_has_project(config: &BacklogConfig) -> bool {
     config
@@ -926,6 +936,8 @@ pub enum Effect {
     ConfirmMove(MoveOp),
     /// Create a task from the composer form.
     CreateTask(Composer),
+    /// Persist the hide-empty-columns toggle value to config.yml.
+    PersistHideEmpty(bool),
     /// Archive one task by id.
     Archive(String),
 }
@@ -1273,13 +1285,13 @@ impl App {
                 self.view = self.return_view;
                 return Effect::None;
             }
-            KeyCode::Enter => {
+            KeyCode::Enter if composer.field >= composer_button_field(config) => {
                 let draft = self.composer.clone().unwrap_or_default();
                 return Effect::CreateTask(draft);
             }
-            KeyCode::Tab | KeyCode::Down => {
-                let last = if composer_has_project(config) { 6 } else { 5 };
-                composer.field = (composer.field + 1).min(last);
+            KeyCode::Enter | KeyCode::Tab | KeyCode::Down => {
+                let button = composer_button_field(config);
+                composer.field = (composer.field + 1).min(button);
             }
             KeyCode::BackTab | KeyCode::Up => {
                 composer.field = composer.field.saturating_sub(1);
@@ -1314,7 +1326,9 @@ impl App {
                     3 => composer.status = cycle(&composer.status.clone(), &statuses),
                     4 => composer.task_type = cycle(&composer.task_type.clone(), &types),
                     5 => composer.priority = cycle(&composer.priority.clone(), &priorities),
-                    6 => composer.project = cycle(&composer.project.clone(), &projects),
+                    6 if composer_has_project(config) => {
+                        composer.project = cycle(&composer.project.clone(), &projects)
+                    }
                     _ => {}
                 }
             }
@@ -1576,6 +1590,7 @@ impl App {
                     }
                     .into(),
                 );
+                return Effect::PersistHideEmpty(self.hide_empty);
             }
             KeyCode::Char('?') => {
                 self.return_view = View::Board;
@@ -1676,7 +1691,7 @@ fn footer_line(app: &App) -> String {
         View::List => "j/k move · Enter detail · n new · e editor · / search · s/p/t/u filters · Tab board · ? help · q quit".into(),
         View::Board => "j/k/h/l move · Enter detail · m move · M recruit · n new · e editor · v layout · Tab list · ? help · q quit".into(),
         View::Detail => "j/k scroll · e editor · Esc back · ? help".into(),
-        View::Composer => "Tab/Up/Down field · Left/Right value · Enter create · Esc cancel".into(),
+        View::Composer => "Tab/Up/Down/Enter field · Left/Right value · Enter on Create creates · Esc cancel".into(),
         View::Help => "Esc/q back".into(),
     }
 }
@@ -1919,8 +1934,13 @@ fn draw_composer(frame: &mut Frame, area: Rect, app: &App, config: &BacklogConfi
         ));
     }
     lines.push(String::new());
-    lines.push("Tab/Up/Down choose a field, Left/Right changes the selectors,".into());
-    lines.push("type title/description/due date, Enter creates the task, Esc cancels.".into());
+    lines.push(format!(
+        "{} [Create task]",
+        marker(composer_button_field(config))
+    ));
+    lines.push(String::new());
+    lines.push("Tab/Enter/Up/Down choose a field, Left/Right changes the selectors,".into());
+    lines.push("type title/description/due date, Enter on Create creates, Esc cancels.".into());
     let block = Block::default().borders(Borders::ALL).title(" New task ");
     let paragraph = Paragraph::new(lines.join("\n"))
         .block(block)
@@ -2167,7 +2187,7 @@ fn move_message(outcome: &MoveOutcome, target: &str) -> String {
 }
 
 /// Runs the interactive loop until quit, signal, or a fatal terminal error.
-pub fn run_app(project: ProjectContext, entry: Entry) -> Result<(), String> {
+pub fn run_app(mut project: ProjectContext, entry: Entry) -> Result<(), String> {
     let tasks = load_tasks(&project).map_err(|e| e.to_string())?;
     let mut app = App::new(tasks, &project.config, &entry);
     let signalled = Arc::new(AtomicBool::new(false));
@@ -2178,7 +2198,7 @@ pub fn run_app(project: ProjectContext, entry: Entry) -> Result<(), String> {
         guard.restore();
         e.to_string()
     })?;
-    let result = run_loop(&mut terminal, &mut app, &project, &signalled);
+    let result = run_loop(&mut terminal, &mut app, &mut project, &signalled);
     let _ = terminal.show_cursor();
     guard.restore();
     result
@@ -2187,7 +2207,7 @@ pub fn run_app(project: ProjectContext, entry: Entry) -> Result<(), String> {
 fn run_loop(
     terminal: &mut Terminal<CrosstermBackend<std::io::Stdout>>,
     app: &mut App,
-    project: &ProjectContext,
+    project: &mut ProjectContext,
     signalled: &Arc<AtomicBool>,
 ) -> Result<(), String> {
     loop {
@@ -2270,7 +2290,7 @@ fn handle_mouse(app: &mut App, mouse: event::MouseEvent, config: &BacklogConfig)
 fn apply_effect(
     terminal: &mut Terminal<CrosstermBackend<std::io::Stdout>>,
     app: &mut App,
-    project: &ProjectContext,
+    project: &mut ProjectContext,
     effect: Effect,
 ) -> Result<bool, String> {
     match effect {
@@ -2392,6 +2412,13 @@ fn apply_effect(
                 Err(error) => {
                     app.message = Some(format!("Move failed: {error}"));
                 }
+            }
+            Ok(true)
+        }
+        Effect::PersistHideEmpty(value) => {
+            project.config.hide_empty_columns = Some(value);
+            if let Err(error) = project.save_config() {
+                app.message = Some(format!("Failed to persist hide-empty-columns: {error}"));
             }
             Ok(true)
         }
@@ -2585,11 +2612,19 @@ mod tests {
         }
         app.handle_key(key(KeyCode::Enter), &config);
         assert_eq!(app.display_tasks(&config).len(), 1);
-        // Composer submits through the effect seam.
+        // Composer submits through the effect seam: Enter advances like
+        // Tab and only creates from the Create-task button (field 6
+        // without configured projects).
         app.handle_key(key(KeyCode::Char('n')), &config);
         for c in "New thing".chars() {
             app.handle_key(key(KeyCode::Char(c)), &config);
         }
+        assert_eq!(app.handle_key(key(KeyCode::Enter), &config), Effect::None);
+        assert_eq!(app.composer.as_ref().map(|c| c.field), Some(1));
+        for _ in 0..5 {
+            app.handle_key(key(KeyCode::Tab), &config);
+        }
+        assert_eq!(app.composer.as_ref().map(|c| c.field), Some(6));
         match app.handle_key(key(KeyCode::Enter), &config) {
             Effect::CreateTask(draft) => assert_eq!(draft.title, "New thing"),
             other => panic!("expected CreateTask, got {other:?}"),
@@ -2668,6 +2703,11 @@ mod tests {
         for c in "2030-01-15".chars() {
             app.handle_key(key(KeyCode::Char(c)), &config);
         }
+        // From the due-date field, Tab x4 reaches the Create button
+        // (status, type, priority, button); Enter submits only there.
+        for _ in 0..4 {
+            app.handle_key(key(KeyCode::Tab), &config);
+        }
         match app.handle_key(key(KeyCode::Enter), &config) {
             Effect::CreateTask(draft) => {
                 assert_eq!(draft.title, "New thing");
@@ -2696,6 +2736,31 @@ mod tests {
             update_readme_with_board(licensed, section),
             "# T\n\n<!-- BOARD_START -->\n\n## Board\n\n<!-- BOARD_END -->\n\n## License\nMIT\n"
         );
+    }
+
+    #[test]
+    fn shift_h_requests_hide_empty_persistence() {
+        let config = config();
+        let mut app = App::new(
+            fixture(),
+            &config,
+            &Entry::Board {
+                layout_vertical: false,
+                milestones: false,
+            },
+        );
+        assert!(!app.hide_empty);
+        let shift_h = KeyEvent::new(KeyCode::Char('H'), KeyModifiers::SHIFT);
+        assert_eq!(
+            app.handle_key(shift_h, &config),
+            Effect::PersistHideEmpty(true)
+        );
+        assert!(app.hide_empty);
+        assert_eq!(
+            app.handle_key(shift_h, &config),
+            Effect::PersistHideEmpty(false)
+        );
+        assert!(!app.hide_empty);
     }
 
     #[test]
