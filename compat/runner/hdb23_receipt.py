@@ -288,11 +288,13 @@ class SseConsumer:
         self.sock.sendall(request.encode())
         self.buffer = b""
         self.headers = ""
+        self.headers_done = False
         self.events: list[str] = []
         self.eof = False
         self._read_until(b"\r\n\r\n", timeout=10)
         header_bytes, self.buffer = self.buffer.split(b"\r\n\r\n", 1)
         self.headers = header_bytes.decode("utf-8", "replace")
+        self.headers_done = True
 
     def _read_until(self, marker: bytes, timeout: float) -> None:
         deadline = time.time() + timeout
@@ -311,6 +313,8 @@ class SseConsumer:
             self.eof = True
             return
         self.buffer += chunk
+        if not self.headers_done:
+            return
         while b"\n\n" in self.buffer:
             frame, self.buffer = self.buffer.split(b"\n\n", 1)
             self.events.append(frame.decode("utf-8", "replace"))
