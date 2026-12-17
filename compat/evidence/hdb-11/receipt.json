@@ -1,9 +1,9 @@
 {
   "schema": "hodei-boards/hdb11-receipt@1",
   "program": "PAR-06/HDB-11",
-  "generated_at": "2026-12-17T08:57:27Z",
+  "generated_at": "2026-12-17T09:28:41Z",
   "workspace": {
-    "head": "2e765f6cebd57235b2d9635786e6ab8f30616b7d",
+    "head": "429139a4ddc18fd8b3b6b6422302843a02eb6ad9",
     "dirty": false
   },
   "lock": {
@@ -25,9 +25,9 @@
     "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
   },
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards",
-    "sha256": "6fb279adbe4bd49e9b0561ad6fc9a7e9ebf8ac82d2c9d299987f0add9c8b479b",
-    "version": "hodei-boards 0.1.0 (revision 2e765f6cebd5, profile release)",
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-11-fix/release/hodei-boards",
+    "sha256": "b5dfef2bac745fbe8cc79f75333d691f035c6c5ba7b1628d5d11ae0644317537",
+    "version": "hodei-boards 0.1.0 (revision 429139a4ddc1, profile release)",
     "runtime": "candidate built executable"
   },
   "summary": {
@@ -82,7 +82,7 @@
         "view-pending-json"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "6fb279adbe4bd49e9b0561ad6fc9a7e9ebf8ac82d2c9d299987f0add9c8b479b"
+      "candidate_sha256": "b5dfef2bac745fbe8cc79f75333d691f035c6c5ba7b1628d5d11ae0644317537"
     },
     {
       "id": "hdb11-dependencies-ready",
@@ -152,7 +152,7 @@
         "error-window-max-count"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "6fb279adbe4bd49e9b0561ad6fc9a7e9ebf8ac82d2c9d299987f0add9c8b479b"
+      "candidate_sha256": "b5dfef2bac745fbe8cc79f75333d691f035c6c5ba7b1628d5d11ae0644317537"
     },
     {
       "id": "hdb11-milestones",
@@ -232,7 +232,7 @@
         "error-config-set-milestones"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "6fb279adbe4bd49e9b0561ad6fc9a7e9ebf8ac82d2c9d299987f0add9c8b479b"
+      "candidate_sha256": "b5dfef2bac745fbe8cc79f75333d691f035c6c5ba7b1628d5d11ae0644317537"
     },
     {
       "id": "hdb11-ordering-i18n",
@@ -287,7 +287,7 @@
         "error-parent-empty"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "6fb279adbe4bd49e9b0561ad6fc9a7e9ebf8ac82d2c9d299987f0add9c8b479b"
+      "candidate_sha256": "b5dfef2bac745fbe8cc79f75333d691f035c6c5ba7b1628d5d11ae0644317537"
     }
   ],
   "cases": [
