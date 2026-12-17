@@ -12,7 +12,7 @@ Las transcripciones de pantalla limpia quedan en `transcripts/`.
 
 | AC | Resultado | Evidencia |
 | --- | --- | --- |
-| AC1 recorridos con retorno de foco/selección | PASS | `list-detail-search`, `board-multi-move`, `editor-handoff`, `composer-extra-fields` (alta con descripción y fecha comparable al oráculo); tests `tui::tests` |
+| AC1 recorridos con retorno de foco/selección | PASS | `list-detail-search`, `board-multi-move`, `editor-handoff`, `composer-extra-fields` (alta con descripción y fecha con la misma secuencia en ambos; Enter avanza sin crear y `Shift+H` persiste en `config.yml`); tests `tui::tests` |
 | AC2 orden/filtros/AC-DoD y mover varias | PASS | `board-multi-move` (2 tareas, resultados del core), `list-detail-search` (progreso AC 1/2) |
 | AC3 teclado/vim/mouse, scroll/resize, anchos | PASS | `vertical-resize`, `emoji`, navegación en `list-detail-search`, `mouse-pty` (clic y rueda SGR con foco observable; arrastre sin efecto en ambos, ver diferencias) |
 | AC4 editor externo | PASS | `editor-handoff` (cambio persistido y mensaje de recarga) |
@@ -38,10 +38,11 @@ los mismos contratos, con estas diferencias deliberadas o pendientes:
   referencias y AC/DoD no existen en el alta del oráculo (sonda PTY y
   fuente), así que no son campos a replicar. El candidato cubre los siete
   con el mismo efecto al crear: el escenario `composer-extra-fields`
-  ejecuta el alta en ambos y los ficheros coinciden salvo la marca de
-  creación. Diferencia de navegación residual: en el candidato Enter crea
-  desde cualquier campo; en el oráculo Enter avanza de campo y crea desde
-  el botón «Create task» (Tab×4 desde la fecha).
+  ejecuta el alta en ambos con la misma secuencia y los ficheros coinciden
+  salvo la marca de creación. La navegación también coincide: Enter avanza
+  de campo como Tab (desde el título no crea) y solo crea desde el botón
+  «Create task» (Tab×4 desde la fecha); el pie y el panel del composer
+  («Enter on Create creates») lo reflejan.
 - Mouse: clic para seleccionar y rueda para desplazar, con evidencia PTY
   (`mouse-pty`). El arrastre entre columnas no mueve tareas en ninguno de
   los dos programas: la sonda PTY sobre el tablero del oráculo con
@@ -50,8 +51,11 @@ los mismos contratos, con estas diferencias deliberadas o pendientes:
   `src/ui/board.ts` no registra handlers de ratón (solo `mouse: true` de
   pantalla); el mecanismo compartido de movimiento es el modo teclado.
   El candidato se mantiene en ese mismo nivel sin arrastre.
-- `Shift+H` (ocultar columnas vacías) es un toggle de sesión; persistirlo
-  en `config.yml` queda `NOT_RUN`.
+- `Shift+H` (ocultar columnas vacías) persiste `hide_empty_columns` en
+  `config.yml` al instante mediante `save_config` (serializador que
+  conserva el resto del fichero), igual que el oráculo; el escenario
+  `composer-extra-fields` lo verifica en ambos (true y false al alternar,
+  con el resto de la configuración intacto).
 - `board export --readme/--export-version` están implementados sobre el
   export Markdown compartido (reglas de marcadores/`## License`/append de
   `src/readme.ts`, con su caso diferencial en `board-pipe-differential`).
@@ -70,10 +74,13 @@ compara la ruta de marcas separadas (>1 s) sobre el mismo proyecto.
 
 ## Técnica
 
-- `ratatui 0.29` + `crossterm 0.28` desde la caché offline; parche
-  vendorizado de `unicode-width` (0.2.3 publicado como 0.2.0 por el pin
-  exacto de ratatui) y de `signal-hook 0.3.18` (ausente de la caché) en
-  `vendor/`, para que `cargo build --offline` sea reproducible en limpio.
+- `ratatui 0.29` + `crossterm 0.28` desde la caché offline; único parche
+  vendorizado: `unicode-width` (0.2.3 publicado como 0.2.0 por el pin
+  exacto `=0.2.0` de ratatui 0.29.0, ausente de la caché) en
+  `vendor/unicode-width`, para que `cargo build --offline` sea
+  reproducible en limpio. `signal-hook 0.3.18` se resuelve del
+  registro/caché offline sin parche (copia vendor retirada al comprobar
+  un build offline limpio sin ella).
 - Seam de terminal único (`TerminalGuard` + restauración compartida);
   señales SIGINT/SIGTERM vía `tokio::signal` en un hilo que marca un flag
   que el bucle sondea (Ctrl-C llega además como tecla en modo raw).

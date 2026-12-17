@@ -1,10 +1,10 @@
 {
   "task": "HDB-18",
   "candidate": {
-    "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/main-final/release/hodei-boards",
-    "sha256": "df7b15fa4f29e37f85c3a576ee88a60c7677a36547e8aa268b352afc47fab431",
-    "version": "hodei-boards 0.1.0 (revision b1f62cb0816d, profile release)",
-    "head": "b1f62cb0816d0be9107aba202b5bc7dbd8816438",
+    "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-18-work/debug/hodei-boards",
+    "sha256": "aaf815da595e24a1eefe8c571380850041993484873aadeb31ee579f33c08ba3",
+    "version": "hodei-boards 0.1.0 (revision ff22219edffd, profile debug)",
+    "head": "ff22219edffd1be6359074d1b0a72ef53ffe1bd8",
     "dirty_when_built_or_run": false
   },
   "oracle": {
@@ -122,7 +122,14 @@
         "same_filename": true,
         "files_equal_modulo_created_date": true,
         "due_date_present": true,
-        "description_present": true
+        "description_present": true,
+        "oracle_enter_advances_without_creating": true,
+        "candidate_enter_advances_without_creating": true,
+        "oracle_hide_empty_persisted_true": true,
+        "candidate_hide_empty_persisted_true": true,
+        "oracle_hide_empty_persisted_false": true,
+        "candidate_hide_empty_persisted_false": true,
+        "config_rest_preserved": true
       }
     },
     {
@@ -166,7 +173,6 @@
   ],
   "limitations": [
     "Mouse drag between columns: neither program moves a task on drag. PTY probe of the oracle board with SGR click/wheel/drag sequences (press+move+release sweeps at several rows) produced no output and no status change, and src/ui/board.ts registers no mouse/drag handlers (screen mouse:true only); the candidate implements the same no-drag level and the mouse-pty scenario asserts statuses stay unchanged. Keyboard move mode is the shared mechanism.",
-    "Hide-empty-columns (Shift+H) is a session toggle; persisting it to config is not claimed.",
     "Board export --readme/--export-version: implemented over the shared Markdown export (markers/License/append rules); the default section version is each CLI's own version (oracle 1.57.4, candidate package version), so the differential pins --export-version 9.9.",
     "Visual layout is functional, not a snapshot replica: colors/borders come from ratatui defaults, not blessed's themes (recorded per AC6).",
     "Snapshot Markdown export order with equal second-precision stamps is unstable across runs/directories (async load race observed: TASK-1/TASK-2 swapped between runs); the candidate applies the comparator stated in src/board.ts (date desc, ID desc) deterministically, and the differential compares the separated-stamps path on a shared project."
