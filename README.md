@@ -13,7 +13,7 @@ continuar desde el último hecho confirmado.
 
 ## Estado
 
-**Bootstrap + HST-01 + cortes locales PAR-02, PAR-03, PAR-04, PAR-10, EXT-01, PAR-05, PAR-11, PAR-06, PAR-08, PAR-09, PAR-07, PAR-13 y PAR-14 (2026-12-17).** El
+**Bootstrap + HST-01 + cortes locales PAR-02, PAR-03, PAR-04, PAR-10, EXT-01, PAR-05, PAR-11, PAR-06, PAR-08, PAR-09, PAR-07, PAR-12 y PAR-13 (2026-12-17).** El
 workspace Cargo compila y el binario responde `--help`/`--version` con su
 identidad de build. Se añaden la frontera alojada de identidad verificada y
 registro de tenants, proyectos y fuentes (HST-01), la superficie local no
@@ -41,9 +41,11 @@ lectura de ramas y las vistas en vivo con cancelación correcta y señales
 operación, comparte IDs entre worktrees y ejecuta callbacks solo en el perfil
 local confiable (PAR-07). La API local REST con su WebSocket de eventos y el
 bundle del cliente original fijado se sirven por `hodei-boards browser`
-(PAR-13), y el servidor MCP stdio de proyecto por `hodei-boards mcp start`
-(PAR-14). No hay todavía TUI ni el resto de superficies de edición (pertenecen
-a PAR-12, PAR-16 y siguientes): el programa de trabajo es el backlog `HDB-*`.
+(PAR-13), y el servidor MCP stdio de proyecto y las instrucciones de agentes
+por `hodei-boards mcp start`, `hodei-boards instructions` y
+`hodei-boards agents` (PAR-12). No hay todavía TUI ni el resto de superficies
+de edición (pertenecen a PAR-14, PAR-15, PAR-16 y siguientes): el programa de
+trabajo es el backlog `HDB-*`.
 No afirmes compatibilidad por la sola presencia de los crates.
 
 ## Identidad de build
@@ -119,7 +121,7 @@ ni `hodei-graph-client` de Artifacts.
   y `/sources/{account}/{*path}` con middleware Axum; entrada de llamada MCP;
   entrada de CLI remota; entrada de trabajo de fondo. Los protocolos completos
   de API/MCP/CLI alojados pertenecen a PAR-12 y siguientes; la API local
-  REST (PAR-13) y el servidor MCP stdio de proyecto (PAR-14) tienen sus cortes
+  REST (PAR-13) y el servidor MCP stdio de proyecto (PAR-12) tienen sus cortes
   propios.
 - **Referencias IAM.** Las referencias IAM del registro son HRN; no forman un
   directorio nuevo de credenciales ni roles globales. No se importan
@@ -664,7 +666,7 @@ fijado (HDB-10):
 Límites explícitos: el fallo inyectado entre publicación y vínculo se cubre
 con el test unitario `promotion::tests::interrupted_link_recovers_without_duplicates`;
 la resolución entre proyectos remotos de un scope workspace futuro y las
-superficies MCP/HTTP/TUI quedan para PAR-12/PAR-13/PAR-14; `--help` mantiene
+superficies MCP/HTTP/UI/TUI quedan para PAR-12/PAR-13/PAR-14/PAR-15/PAR-16; `--help` mantiene
 el estilo conciso y no replica commander; el parser YAML propio cubre los
 casos observados y la decisión sin frontmatter, pero todavía no rechaza todo
 lo que `js-yaml` rechaza (frontmatter YAML inválido): es el gap N1 declarado
@@ -714,7 +716,7 @@ Superficie de planificación con paridad contra el oráculo fijado (HDB-11):
   `crates/hodei-boards/tests/planning.rs` cubren los AC. El rechazo global de
   `task list` ante IDs duplicados en el corpus pertenece a PAR-19/HDB-14;
   `--help` no se compara; el auto-commit Git (PAR-07/HDB-12) queda fuera y las
-  superficies HTTP/MCP/UI/TUI de hitos pertenecen a PAR-12/PAR-13/PAR-14/PAR-16.
+  superficies HTTP/MCP/UI/TUI de hitos pertenecen a PAR-12/PAR-13/PAR-14/PAR-15/PAR-16.
 
 ## Corte local PAR-08 (2026-12-17)
 
@@ -973,27 +975,46 @@ frontend upstream fijado y sus eventos para el cliente original de Backlog.md:
   crear/editar tarea y observar un cambio externo en vivo). El workspace
   multiproyecto pertenece a PAR-17.
 
-## Corte local PAR-14 (2026-12-17)
+## Corte local PAR-12 (2026-12-17)
 
 `hodei-boards mcp start` sirve el contrato MCP por `stdin`/`stdout`: JSON-RPC
 2.0 con un mensaje por línea, `stdout` reservado al protocolo y cierre por
-`stdin` o por `SIGINT`/`SIGTERM`/`SIGHUP` con código `0`. Expone los 31 tools de **proyecto** del snapshot
-fijado (tareas, hitos, Definition of Done, documentos y decisiones) y las
-cuatro guías de workflow como recursos; `prompts/list` y
-`resources/templates/list` están vacíos.
+`stdin`, por `stdout` o por `SIGINT`/`SIGTERM`/`SIGHUP`/`SIGPIPE` con
+código `0`. Expone los 31 tools de **proyecto** del snapshot fijado (tareas,
+hitos, Definition of Done, documentos y decisiones) y las cuatro guías de
+workflow como recursos; `prompts/list` y `resources/templates/list` están
+vacíos. La CLI añade `instructions [guide] [--list]` y `agents
+--update-instructions`, con las mismas guías y ayuda que el oráculo, y
+`--help` lista `mcp`, `instructions` y `agents`.
 
 - Una raíz explícita (`--cwd` o `BACKLOG_CWD`) fija el proyecto; sin ella el
-  servidor sigue las raíces que declara el cliente. Sin proyecto inicializado
-  se expone `backlog://init-required`.
+  servidor sigue las raíces que declara el cliente, rechaza raíces múltiples
+  con el mensaje del oráculo de forma persistente y se recupera cuando el
+  cliente vuelve a declarar una única raíz. Si el cliente no anuncia la
+  capacidad `roots`, el servidor permanece en el proyecto de arranque o en
+  modo fallback. Sin proyecto inicializado se expone `backlog://init-required`
+  con la ruta de arranque entre corchetes (nombre `[launch]`, un único bloque
+  `## Debug` y una línea `Resolved directory`), no se anuncian tools y
+  `tools/call` responde `Tool not found`.
 - Los tools `workspace_*` no se anuncian: pertenecen a PAR-17.
 - Los esquemas de `task_create`, `task_edit`, `task_list` y `task_search` se
   generan desde la configuración del proyecto seleccionado y cambian con la
-  raíz.
+  raíz y con una configuración rota.
 - Las mutaciones reutilizan los casos de uso comunes del núcleo, con los
-  bloqueos y la escritura atómica de HDB-5.
+  bloqueos, la escritura atómica de HDB-5 y la validación de dependencias
+  (auto-referencia, dependencia inexistente y ciclos) compartida con la CLI.
+- Errores de protocolo con el contrato del oráculo (`-32601` método
+  desconocido, `-32602` con prefijo `MCP error` para tool, recurso o prompt
+  inexistente, `-32603` con el detalle de validación de parámetros), resultados
+  de tool con `isError` y `structuredContent.code`, y descarte silencioso de
+  mensajes cuyo `params` no es un objeto.
+- `notifications/cancelled` suprime la respuesta de la petición cancelada sin
+  inutilizar la sesión.
 - No hay transporte MCP HTTP: la API local de PAR-13 es REST y no MCP.
 
-Detalle y evidencia: [`compat/README.md`](compat/README.md).
+Detalle y evidencia: [`compat/README.md`](compat/README.md) y
+`compat/evidence/hdb-17/receipt.json` (149 casos diferenciales contra el
+oráculo fijado).
 
 ## Herramienta de porting (rust-anything)
 

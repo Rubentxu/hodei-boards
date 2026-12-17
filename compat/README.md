@@ -594,7 +594,7 @@ El inventario versionado está en `compat/parity/`:
   tiene punto de inyección equivalente en el oráculo: se demuestra con el test
   unitario Rust y con el estado persistido equivalente comparable; la
   resolución entre proyectos remotos de un scope workspace futuro y
-  MCP/HTTP/TUI quedan fuera de este corte (PAR-12/PAR-13/PAR-14); `--help`
+  MCP/HTTP/UI/TUI quedan fuera de este corte (PAR-12/PAR-13/PAR-14/PAR-15/PAR-16); `--help`
   mantiene el estilo conciso y no se compara; los locks de decisiones y
   preguntas son fail-closed y no reclaman obsoletos (HDB-5); el parser YAML
   propio cubre los casos observados y la decisión sin frontmatter, pero
@@ -657,7 +657,7 @@ El inventario versionado está en `compat/parity/`:
   compara. `task edit --milestone` resuelve alias, ID y título exactos y
   conserva el valor recortado si no existe, igual que el oráculo; no aplica
   coincidencia difusa, que se usa en `task list --milestone`. Las superficies
-  HTTP/MCP/UI/TUI de milestones quedan para PAR-12/PAR-13/PAR-14/PAR-16. El
+  HTTP/MCP/UI/TUI de milestones quedan para PAR-12/PAR-13/PAR-14/PAR-15/PAR-16. El
   movimiento de un hito al archivo usa enlace duro sin reemplazo: si el
   destino ya existiera no se sobrescribe, mientras que el oráculo lo
   sobrescribe; la identidad única del ID de hito hace que ese caso no se
@@ -1193,11 +1193,14 @@ driver persistente del caso auditado. El corpus grabado se versiona en
     `compat/evidence/hdb-16/browser-smoke.json`. Acredita conexión y esos
     flujos, no toda la UX; el workspace multiproyecto (PAR-17) queda fuera.
 
-## PAR-14 / HDB-17: servidor MCP stdio (2026-12-17)
+## PAR-12 / HDB-17: servidor MCP stdio e instrucciones de agentes (2026-12-17)
 
 El comando `hodei-boards mcp start` habla JSON-RPC 2.0 sobre `stdin` y
 `stdout`, con un mensaje por línea, y expone la superficie de **proyecto** del
-contrato MCP del snapshot fijado (`236629be`).
+contrato MCP del snapshot fijado (`236629be`). La CLI añade
+`instructions [guide] [--list]` y `agents --update-instructions`, con las
+mismas guías y ayuda que el oráculo, y `--help` lista `mcp`, `instructions`
+y `agents`.
 
 - **Tools de proyecto (31).** `get_backlog_instructions`, la familia `task_*`,
   `milestone_*`, `definition_of_done_defaults_*`, `document_*` y `decision_*`.
@@ -1205,31 +1208,57 @@ contrato MCP del snapshot fijado (`236629be`).
   oráculo, y delega en los casos de uso comunes del núcleo: los mismos
   bloqueos por identidad, el mismo bloqueo de creación y el mismo protocolo de
   escritura atómica con preimagen SHA-256 y `renameat2(RENAME_EXCHANGE)` que
-  usa la CLI.
+  usa la CLI. La validación de dependencias (auto-referencia, dependencia
+  inexistente y ciclos, con el mismo mensaje y recorrido por IDs ordenados)
+  vive en el núcleo compartido, no solo en MCP.
+- **Resultados y errores.** Los handlers devuelven el mismo texto y el mismo
+  `structuredContent.code` que el oráculo en las familias de tareas (incluido
+  `task_search` con ranking Fuse, `task_list` con readiness y filtros y la
+  limpieza de referencias al degradar una tarea), documentos, hitos,
+  decisiones y Definition of Done; los errores de tool usan `isError: true`
+  con el código `VALIDATION_ERROR`. Los errores de protocolo usan `-32601`
+  para métodos desconocidos, `-32602` con prefijo `MCP error` para tool,
+  recurso o prompt inexistente, y `-32603` con el detalle de validación
+  equivalente al oráculo (objeto `params` ausente, campos con tipo incorrecto
+  o `arguments` que no es un registro). Un mensaje cuyo `params` no es un
+  objeto se descarta en silencio, igual que el transporte del oráculo.
 - **Recursos (4).** `backlog://workflow/overview`,
   `backlog://workflow/task-creation`, `backlog://workflow/task-execution` y
   `backlog://workflow/task-finalization`. `prompts/list` y
-  `resources/templates/list` devuelven listas vacías, igual que el oráculo.
+  `resources/templates/list` devuelven listas vacías, igual que el oráculo, y
+  `prompts/get` responde `Prompt not found` para cualquier nombre.
 - **Alcance de workspace (PAR-17).** Los tools `workspace_*` del oráculo
   **no se anuncian**: no se implementan antes que su dueño. El manifiesto
   workspace se completa en PAR-17.
 - **Raíz y pin.** Un `--cwd` explícito o `BACKLOG_CWD` fija la raíz y el
   servidor nunca consulta las raíces del cliente. Sin pin, el servidor pide
   `roots/list` al cliente y sigue el proyecto que este declara; con varias
-  raíces candidatas responde `InvalidParams` con el mensaje del oráculo. Sin
-  proyecto inicializado se expone `backlog://init-required` y no se anuncia
-  ningún tool.
+  raíces candidatas responde `InvalidParams` con el mensaje del oráculo, el
+  error persiste entre peticiones y se recupera cuando el cliente vuelve a
+  declarar una única raíz. Si el cliente no anuncia la capacidad `roots`, el
+  servidor permanece en el proyecto de arranque o en modo fallback. Sin
+  proyecto inicializado se expone `backlog://init-required` con la ruta de
+  arranque entre corchetes (nombre `[launch]`, un único bloque `## Debug` y
+  una línea `Resolved directory`), no se anuncia ningún tool y `tools/call`
+  responde `Tool not found`.
 - **stdout y cierre.** `stdout` transporta exclusivamente mensajes de
-  protocolo (los diagnósticos van a `stderr`), el cierre de `stdin` termina
-  el proceso con código `0` y `SIGINT`, `SIGTERM` y `SIGHUP` también terminan
-  con código `0`, como el upstream.
+  protocolo (los diagnósticos van a `stderr` cuando se pide depuración), el
+  cierre de `stdin` o de `stdout` termina el proceso con código `0`, y
+  `SIGINT`, `SIGTERM`, `SIGHUP` y `SIGPIPE` también terminan con código `0`,
+  como el upstream. Las notificaciones de logging del servidor se emiten en el
+  mismo orden que el oráculo respecto a las notificaciones de cambio de raíz.
 - **Esquemas vivos.** Los cuatro esquemas que dependen de la configuración
   (`task_create`, `task_edit`, `task_list`, `task_search`) se generan en
   ejecución desde los estados, tipos, prioridades y proyectos configurados, y
-  se recalculan al cambiar de raíz.
+  se recalculan al cambiar de raíz y cuando la configuración del proyecto está
+  rota.
+- **Cancelación.** `notifications/cancelled` suprime la respuesta de una
+  petición canalizada antes de que se escriba y la sesión sigue atendiendo la
+  siguiente petición; sin cancelación, la misma secuencia responde todas.
 - **Instrucciones.** Las guías de workflow se publican como recursos y a
-  través de `get_backlog_instructions`; son las mismas del oráculo y no
-  insertan permisos nuevos en los datos de las tareas.
+  través de `get_backlog_instructions`; `instructions` y `agents` reproducen
+  la salida y la ayuda del oráculo, y no insertan permisos nuevos en los datos
+  de las tareas.
 - **Sin API MCP HTTP.** La matriz distingue el canal **MCP stdio** de la API
   local HTTP de PAR-13: la API local no es una API MCP y no se simula desde
   campos residuales de configuración. No existe transporte MCP HTTP en este
@@ -1238,30 +1267,58 @@ contrato MCP del snapshot fijado (`236629be`).
 ### Evidencia
 
 - `compat/runner/hdb17_receipt.py` habla el protocolo contra el oráculo fijado
-  y contra el candidato: compara `tools/list` (nombres, descripciones,
-  anotaciones y esquemas), `resources/list`, `resources/read`, `prompts/list`,
-  `resources/templates/list`, tool inexistente, argumentos inválidos, tarea
-  inexistente, selección de raíz y pin, `init-required`, stdout solo de
-  protocolo, cierre de `stdin`, esquemas que siguen la configuración y
-  cancelación.
+  y contra el candidato y compara la respuesta normalizada (rutas, UUID, marcas
+  de tiempo y fechas) y el árbol de efectos en disco por llamada:
+  - sesión principal: `initialize`, `tools/list` completo y con el workspace
+    ausente, `resources/list`, `resources/read` de cada guía, `prompts/list`,
+    `resources/templates/list`, errores de método, validación, URI y tool,
+    petición con `params` no objeto ignorada y cierre de `stdin`/`stdout` con
+    solo protocolo en `stdout`;
+  - secuencias reales `TASK_CALLS` (54 llamadas: tareas, búsqueda, edición,
+    dependencias y ciclos, borradores y errores) y `RECORD_CALLS` (43
+    llamadas: documentos, decisiones, preguntas, hitos y Definition of Done),
+    cada una con su respuesta y su árbol de ficheros;
+  - escenarios de raíces: cliente sin capacidad, raíces vacías iniciales,
+    cambio de proyecto, raíces múltiples con error persistente y recuperación,
+    pin por `--cwd` y por `BACKLOG_CWD`, proyecto roto antes y después de
+    cambiar de raíz, y arranque sin proyecto; `init-required` con el nombre en
+    corchetes, un solo bloque `## Debug` y una única línea `Resolved
+    directory`;
+  - esquemas de los cuatro tools dependientes de configuración a lo largo de
+    los cambios de raíz y con configuración rota;
+  - cancelación no vacua: las tres sondas (`tools/list`,
+    `resources/read` y `tools/call document_list`) suprimen la respuesta
+    cancelada y responden la siguiente, y su control sin cancelación responde
+    ambas;
+  - ciclo de vida: cierre de `stdin`, cierre de `stdout` y señales `SIGINT`,
+    `SIGTERM`, `SIGHUP` y `SIGPIPE`, todos con código `0`;
+  - comandos CLI `instructions` y `agents` comparados contra el oráculo.
+  El recibo tiene 149 casos y sale 0 solo si todos son `PASS`.
 - `crates/hodei-boards/tests/mcp_stdio.rs` abre sesiones stdio reales contra
-  un proyecto temporal.
+  un proyecto temporal (20 tests: protocolo, familias de tools, roots, pin,
+  `init-required`, esquemas, cancelación y cierres), y
+  `crates/hodei-boards/tests/cli.rs` cubre `--help`, `instructions` y
+  `agents`.
 - Recibo: `compat/evidence/hdb-17/receipt.json`.
 
-### Límites honestos (PAR-14)
+### Límites honestos (PAR-12)
 
-- Los metadatos de las tools y el texto de las guías de workflow se versionan
-  como assets capturados del oráculo fijado
+- Los metadatos de las tools, el texto de las guías de workflow y la plantilla
+  de `init-required` se versionan como assets capturados del oráculo fijado
   (`crates/hodei-boards/assets/mcp/`); los cuatro esquemas dependientes de la
   configuración se generan en código y se comparan contra el oráculo en cada
   recibo.
 - La paridad de MCP se certifica **solo** por el canal stdio con un cliente de
   protocolo. Los casos de CLI o HTTP de rust-anything se reutilizan únicamente
   para reglas compartidas y no se presentan como certificación MCP.
-- El texto de salida de las tools de escritura se compara con el oráculo en
-  el recibo para el flujo cubierto (crear, editar, archivar, restaurar,
-  preguntas y decisiones); el resto de salidas comparten el renderizador del
-  núcleo, pero no están certificadas una a una en este corte.
+- Las secuencias del recibo comparan respuesta y efectos de todas las familias
+  de tools y de los comandos de instrucciones; las entradas fuera de esas
+  secuencias comparten los mismos handlers y renderizadores del núcleo, pero
+  no se certifican una a una.
+- Los tools `workspace_*` y la interpretación de un manifiesto workspace en
+  las raíces declaradas pertenecen a PAR-17 y no se anuncian ni se simulan en
+  este corte. Tampoco existe transporte MCP HTTP: la API local de PAR-13 es
+  REST.
 
 ## Límites honestos
 

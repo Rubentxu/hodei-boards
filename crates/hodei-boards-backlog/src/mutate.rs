@@ -6,7 +6,7 @@
 //! edit target keep their original bytes and line endings, and YAML anchors or
 //! aliases that would break preserved fields are rejected before writing.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt;
 use std::fs::{self, OpenOptions};
 use std::io::Write as _;
@@ -28,7 +28,9 @@ use crate::structured::{
     update_comments_content, update_structured_sections, validate_comment_input, ChecklistKind,
     StructuredKey, StructuredSections, TaskComment,
 };
-use crate::task::{canonical_task_id, parse_task, task_ids_equal, ChecklistItem, Task, TaskError};
+use crate::task::{
+    canonical_task_id, compare_task_ids, parse_task, task_ids_equal, ChecklistItem, Task, TaskError,
+};
 use hodei_boards_core::extension::{ExtensionDocument, EXTENSION_KEY};
 use hodei_boards_fs::exchange_paths;
 
@@ -392,10 +394,14 @@ pub struct EditTaskInput {
     pub implementation_plan: Option<String>,
     /// Plan chunks to append.
     pub append_implementation_plan: Vec<String>,
+    /// Clears the implementation plan.
+    pub clear_implementation_plan: bool,
     /// Replacement implementation notes.
     pub implementation_notes: Option<String>,
     /// Notes chunks to append.
     pub append_implementation_notes: Vec<String>,
+    /// Clears the implementation notes.
+    pub clear_implementation_notes: bool,
     /// Replacement final summary.
     pub final_summary: Option<String>,
     /// Final summary chunks to append.
@@ -2445,6 +2451,102 @@ fn format_missing_dependency_message(dependencies: &[String]) -> MutationError {
     ))
 }
 
+/// Resolves one dependency reference to the canonical ID of the record it names.
+fn dependency_target_id(dependency: &str, tasks: &[Task], prefix: &str) -> Option<String> {
+    match resolve_task_strict(tasks, dependency, prefix) {
+        TaskResolution::Found(task) => Some(task.id.clone()),
+        _ => None,
+    }
+}
+
+/// Rejects self-dependencies and dependency cycles like the oracle core does.
+fn validate_dependency_target(
+    target_id: &str,
+    proposed: &[String],
+    raw_inputs: &[String],
+    tasks: &[Task],
+    prefix: &str,
+) -> Result<(), MutationError> {
+    for raw in raw_inputs {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let names_target = match resolve_task_strict(tasks, trimmed, prefix) {
+            TaskResolution::Found(task) => task_ids_equal(&task.id, target_id, prefix),
+            _ => task_ids_equal(trimmed, target_id, prefix),
+        };
+        if names_target {
+            return Err(MutationError::Validation(format!(
+                "Task {target_id} cannot depend on itself (\"{trimmed}\" names this task)."
+            )));
+        }
+    }
+    if proposed.is_empty() {
+        return Ok(());
+    }
+    let mut adjacency: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for task in tasks {
+        if task_ids_equal(&task.id, target_id, prefix) {
+            continue;
+        }
+        let mut edges: Vec<String> = task
+            .dependencies
+            .iter()
+            .filter_map(|dependency| dependency_target_id(dependency, tasks, prefix))
+            .collect();
+        edges.sort_by(|left, right| compare_task_ids(left, right));
+        adjacency.insert(task.id.clone(), edges);
+    }
+    let mut proposed_edges: Vec<String> = proposed.to_vec();
+    proposed_edges.sort_by(|left, right| compare_task_ids(left, right));
+    let mut parents: BTreeMap<String, String> = BTreeMap::new();
+    let mut visited: BTreeSet<String> = BTreeSet::new();
+    let mut queue: VecDeque<String> = VecDeque::new();
+    queue.push_back(target_id.to_string());
+    while let Some(current) = queue.pop_front() {
+        let edges: Vec<String> = if task_ids_equal(&current, target_id, prefix) {
+            proposed_edges.clone()
+        } else {
+            adjacency.get(&current).cloned().unwrap_or_default()
+        };
+        for next in edges {
+            if task_ids_equal(&next, target_id, prefix) {
+                if task_ids_equal(&current, target_id, prefix) {
+                    continue;
+                }
+                let mut path = vec![current.clone()];
+                let mut cursor = current.clone();
+                while !task_ids_equal(&cursor, target_id, prefix) {
+                    let Some(parent) = parents.get(&cursor) else {
+                        break;
+                    };
+                    cursor = parent.clone();
+                    path.push(cursor.clone());
+                }
+                path.reverse();
+                if !path
+                    .last()
+                    .is_some_and(|last| task_ids_equal(last, target_id, prefix))
+                {
+                    path.push(target_id.to_string());
+                }
+                return Err(MutationError::Validation(format!(
+                    "These dependencies would create a cycle: {}",
+                    path.join(" -> ")
+                )));
+            }
+            if visited.contains(&next) {
+                continue;
+            }
+            visited.insert(next.clone());
+            parents.insert(next.clone(), current.clone());
+            queue.push_back(next);
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn resolve_dependencies(
     requested: &[String],
     tasks: &[Task],
@@ -2806,7 +2908,9 @@ pub fn create_task(
         if is_draft { None } else { parent_id.as_deref() },
     );
     let all_tasks = occupied_task_records(project)?;
+    validate_dependency_target(&id, &[], &input.dependencies, &all_tasks, &prefix)?;
     let dependencies = resolve_dependencies(&input.dependencies, &all_tasks, &prefix)?;
+    validate_dependency_target(&id, &dependencies, &[], &all_tasks, &prefix)?;
     let active_ordinals: Vec<i64> = all_tasks
         .iter()
         .filter(|task| !task.archived)
@@ -4118,15 +4222,20 @@ pub(crate) fn edit_record(
         || !input.add_dependencies.is_empty()
         || !input.remove_dependencies.is_empty()
     {
+        let requested = input
+            .dependencies
+            .as_ref()
+            .map(|values| split_csv_or_repeat(values))
+            .unwrap_or_default();
+        let extra = split_csv_or_repeat(&input.add_dependencies);
+        let mut raw_inputs = requested.clone();
+        raw_inputs.extend(extra.iter().cloned());
+        validate_dependency_target(&task.id, &[], &raw_inputs, &tasks, &prefix)?;
         let mut next = match input.dependencies.as_ref() {
-            Some(values) => {
-                let requested = split_csv_or_repeat(values);
-                resolve_dependencies(&requested, &tasks, &prefix)?
-            }
+            Some(_) => resolve_dependencies(&requested, &tasks, &prefix)?,
             None => task.dependencies.clone(),
         };
         if !input.add_dependencies.is_empty() {
-            let extra = split_csv_or_repeat(&input.add_dependencies);
             let valid = resolve_dependencies(&extra, &tasks, &prefix)?;
             for dependency in valid {
                 if !next
@@ -4140,6 +4249,7 @@ pub(crate) fn edit_record(
         for removal in split_csv_or_repeat(&input.remove_dependencies) {
             next.retain(|dep| !task_ids_equal(&removal, dep, &prefix));
         }
+        validate_dependency_target(&task.id, &next, &[], &tasks, &prefix)?;
         if next != task.dependencies {
             task.dependencies = next;
             changed_keys.push("dependencies".to_string());
@@ -4259,6 +4369,10 @@ pub(crate) fn edit_record(
             body_changed = true;
         }
     }
+    if input.clear_implementation_plan && task.implementation_plan.is_some() {
+        task.implementation_plan = None;
+        body_changed = true;
+    }
     if let Some(notes) = input.implementation_notes.as_deref() {
         if task.implementation_notes.as_deref().unwrap_or("") != notes {
             task.implementation_notes = if notes.trim().is_empty() {
@@ -4278,6 +4392,10 @@ pub(crate) fn edit_record(
             task.implementation_notes = next;
             body_changed = true;
         }
+    }
+    if input.clear_implementation_notes && task.implementation_notes.is_some() {
+        task.implementation_notes = None;
+        body_changed = true;
     }
     if let Some(summary) = input.final_summary.as_deref() {
         if task.final_summary.as_deref().unwrap_or("") != summary {

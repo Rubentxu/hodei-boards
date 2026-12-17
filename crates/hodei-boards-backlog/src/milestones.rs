@@ -435,7 +435,9 @@ pub fn resolve_milestone_storage_value(
     resolve_by_alias(&archived_refs).unwrap_or(normalized)
 }
 
-fn build_milestone_match_keys(name: &str, milestones: &[Milestone]) -> BTreeSet<String> {
+/// Builds the lookup keys that match a milestone name or ID.
+#[must_use]
+pub fn build_milestone_match_keys(name: &str, milestones: &[Milestone]) -> BTreeSet<String> {
     let normalized = normalize_milestone_name(name);
     let mut keys: BTreeSet<String> = milestone_lookup_keys(&normalized).into_iter().collect();
     let input_key = normalized.to_lowercase();

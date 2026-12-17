@@ -76,7 +76,10 @@ pub(crate) fn guide_by_key(key: &str) -> Option<&'static Guide> {
 }
 
 /// Lists the resources of the current mode.
-pub(crate) fn list_resources(project: Option<&ProjectContext>, launch_root: &std::path::Path) -> Value {
+pub(crate) fn list_resources(
+    project: Option<&ProjectContext>,
+    launch_root: &std::path::Path,
+) -> Value {
     if project.is_some() {
         let resources: Vec<Value> = GUIDES
             .iter()

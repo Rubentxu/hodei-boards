@@ -1311,6 +1311,15 @@ fn split_timezone(time: &str) -> (&str, Option<i64>) {
     (trimmed, None)
 }
 
+/// Formats a stored date for display, normalizing an explicit timezone to UTC.
+///
+/// Date-only values stay as they are; a value with a time renders as
+/// `YYYY-MM-DD HH:MM`, with an optional trailing ` (UTC)` label.
+#[must_use]
+pub fn format_utc_date_for_display(date: &str, append_utc: bool) -> String {
+    format_display_date(Some(date), append_utc)
+}
+
 fn format_acceptance_suffix(task: &Task) -> String {
     if task.acceptance_criteria_items.is_empty() {
         return String::new();
@@ -1347,6 +1356,52 @@ fn format_plain_row(task: &Task, include_status: bool) -> String {
         .unwrap_or_default();
     format!(
         "  {priority}{task_type}{} - {}{status}{acceptance}{due}",
+        task.id, task.title
+    )
+}
+
+/// Formats one task summary line the way the MCP surface prints lists and searches.
+#[must_use]
+pub fn format_task_summary_line(task: &Task, include_status: bool) -> String {
+    let priority = task
+        .priority
+        .as_ref()
+        .map(|value| format!("[{}] ", value.to_uppercase()))
+        .unwrap_or_default();
+    let task_type = task
+        .task_type
+        .as_ref()
+        .map(|value| format!("[{value}] "))
+        .unwrap_or_default();
+    let project = task
+        .project
+        .as_ref()
+        .map(|value| format!("[{value}] "))
+        .unwrap_or_default();
+    let status = if include_status {
+        let mut parts: Vec<&str> = Vec::new();
+        if !task.status.trim().is_empty() {
+            parts.push(task.status.as_str());
+        }
+        if task.archived {
+            parts.push("archived");
+        }
+        if parts.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", parts.join(", "))
+        }
+    } else {
+        String::new()
+    };
+    let acceptance = format_acceptance_suffix(task);
+    let due = task
+        .due_date
+        .as_ref()
+        .map(|date| format!(" (due {})", format_display_date(Some(date.as_str()), false)))
+        .unwrap_or_default();
+    format!(
+        "  {priority}{task_type}{project}{} - {}{status}{acceptance}{due}",
         task.id, task.title
     )
 }

@@ -405,12 +405,14 @@ fn format_instruction_guide_index() -> String {
         "Start here:".to_string(),
         format!(
             "  {} {}",
-            "'backlog instructions overview'".to_string() + &" ".repeat(42usize - "'backlog instructions overview'".len()),
+            "'backlog instructions overview'".to_string()
+                + &" ".repeat(42usize - "'backlog instructions overview'".len()),
             "Required first read before answering any user request"
         ),
         format!(
             "  {} {}",
-            "'backlog <command> --help'".to_string() + &" ".repeat(42usize - "'backlog <command> --help'".len()),
+            "'backlog <command> --help'".to_string()
+                + &" ".repeat(42usize - "'backlog <command> --help'".len()),
             "Show options, fields, and examples"
         ),
         String::new(),
@@ -465,12 +467,7 @@ fn render_configured_task_ids(text: &str) -> String {
         }
         if text[index..].starts_with("{{TASK_ID:") {
             if let Some(rest) = text[index + "{{TASK_ID:".len()..].split_once("}}") {
-                if !rest.0.is_empty()
-                    && rest
-                        .0
-                        .chars()
-                        .all(|ch| ch.is_ascii_digit() || ch == '.')
-                {
+                if !rest.0.is_empty() && rest.0.chars().all(|ch| ch.is_ascii_digit() || ch == '.') {
                     out.push_str(&format!("{prefix}-{}", rest.0));
                     index += "{{TASK_ID:".len() + rest.0.len() + 2;
                     continue;
@@ -478,7 +475,9 @@ fn render_configured_task_ids(text: &str) -> String {
             }
         }
         let boundary_before = index == 0 || !is_word_byte(bytes[index - 1]);
-        if boundary_before && (text[index..].starts_with("BACK-") || text[index..].starts_with("TASK-")) {
+        if boundary_before
+            && (text[index..].starts_with("BACK-") || text[index..].starts_with("TASK-"))
+        {
             let start = index + 5;
             let mut end = start;
             let mut last_was_dot = false;
@@ -541,7 +540,14 @@ fn run_instructions(args: &[String]) -> ExitCode {
         return ExitCode::from(1);
     };
     let rendered = render_configured_task_ids(text);
-    print!("{}", if rendered.ends_with('\n') { rendered } else { format!("{rendered}\n") });
+    print!(
+        "{}",
+        if rendered.ends_with('\n') {
+            rendered
+        } else {
+            format!("{rendered}\n")
+        }
+    );
     ExitCode::SUCCESS
 }
 
@@ -4162,8 +4168,10 @@ fn task_edit_with_mode(args: &[String], draft_mode: bool) -> ExitCode {
         uncheck_definition_of_done: uncheck_dod,
         implementation_plan: plan,
         append_implementation_plan: append_plan,
+        clear_implementation_plan: false,
         implementation_notes: notes,
         append_implementation_notes: append_notes,
+        clear_implementation_notes: false,
         comments_append: comment_values,
         comment_author,
         ask_question: None,
@@ -7172,8 +7180,10 @@ fn empty_edit_input() -> EditTaskInput {
         uncheck_definition_of_done: Vec::new(),
         implementation_plan: None,
         append_implementation_plan: Vec::new(),
+        clear_implementation_plan: false,
         implementation_notes: None,
         append_implementation_notes: Vec::new(),
+        clear_implementation_notes: false,
         final_summary: None,
         append_final_summary: Vec::new(),
         clear_final_summary: false,
