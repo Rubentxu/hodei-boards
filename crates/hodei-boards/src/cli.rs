@@ -50,14 +50,13 @@ use hodei_boards_backlog::project::{
     resolve_runtime_cwd, ConfigLocation, InitOptions, ProjectContext, ProjectError,
 };
 use hodei_boards_backlog::promotion::{decision_for_view, promote_answer, PromoteAnswerEdits};
-use hodei_boards_backlog::questions::needs_feedback;
 use hodei_boards_backlog::render::{
     normalize_public_date, render_draft_list_json, render_task_list_json, render_task_list_plain,
     render_task_view_json, render_task_view_plain, sort_for_list, summary_of,
 };
 use hodei_boards_backlog::search::{
-    search, search_tasks, SearchCorpus, SearchEntity, SearchResult, SearchResultKind, SearchTypes,
-    TaskFilterOptions,
+    matches_task_filters, search, search_tasks, LabelMatchMode, SearchCorpus, SearchEntity,
+    SearchResult, SearchResultKind, SearchTypes, TaskFilterOptions,
 };
 use hodei_boards_backlog::status_callback::{
     execute_status_callback, CallbackProfile, StatusCallbackOptions,
@@ -1276,6 +1275,20 @@ fn split_values(value: &str) -> Vec<String> {
         .collect()
 }
 
+/// Parses a status filter the way the snapshot does.
+///
+/// The comma-separated trimmed values win when any survives; when none does,
+/// the raw values are kept so a blank-like value (for example `",,"`) still
+/// narrows the tasks instead of disabling the filter.
+fn parse_status_filter(raw_values: &[String]) -> Vec<String> {
+    let parsed = split_values(&raw_values.join(","));
+    if parsed.is_empty() {
+        raw_values.to_vec()
+    } else {
+        parsed
+    }
+}
+
 fn parse_list_positive(value: &str, option: &str, command: &str) -> Result<usize, String> {
     match value.trim().parse::<usize>() {
         Ok(number) if number >= 1 => Ok(number),
@@ -1314,19 +1327,23 @@ fn run_search(args: &[String]) -> ExitCode {
     let mut count = false;
     let mut result_types: Option<Vec<String>> = None;
     let mut task_types: Vec<String> = Vec::new();
-    let mut statuses: Vec<String> = Vec::new();
+    let mut statuses_raw: Vec<String> = Vec::new();
     let mut excluded_statuses: Vec<String> = Vec::new();
     let mut priority: Option<String> = None;
     let mut projects: Vec<String> = Vec::new();
     let mut modified_files: Vec<String> = Vec::new();
-    let mut limit: Option<usize> = None;
-    let mut max_count: Option<usize> = None;
-    let mut skip: Option<usize> = None;
+    let mut limit_raw: Option<String> = None;
+    let mut max_count_raw: Option<String> = None;
+    let mut skip_raw: Option<String> = None;
     let mut positionals: Vec<String> = Vec::new();
     let mut index = 0usize;
 
     while index < args.len() {
         let arg = &args[index];
+        if arg == "--" {
+            positionals.extend(args[index + 1..].iter().cloned());
+            break;
+        }
         let (name, inline_value) = match arg.split_once('=') {
             Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
             _ => (arg.as_str(), None),
@@ -1350,8 +1367,10 @@ fn run_search(args: &[String]) -> ExitCode {
             "--count" => count = true,
             "--type" => match take_value("--type <type>", &mut index) {
                 Ok(value) => {
+                    // The snapshot treats every --type occurrence as one exact
+                    // value: no comma split, no trim and no empty drop.
                     let entries = result_types.get_or_insert_with(Vec::new);
-                    entries.extend(split_values(&value));
+                    entries.push(value);
                 }
                 Err(message) => return fail(&message),
             },
@@ -1360,7 +1379,7 @@ fn run_search(args: &[String]) -> ExitCode {
                 Err(message) => return fail(&message),
             },
             "--status" => match take_value("--status <status>", &mut index) {
-                Ok(value) => statuses.extend(split_values(&value)),
+                Ok(value) => statuses_raw.push(value),
                 Err(message) => return fail(&message),
             },
             "--exclude-status" => match take_value("--exclude-status <status>", &mut index) {
@@ -1379,22 +1398,16 @@ fn run_search(args: &[String]) -> ExitCode {
                 Ok(value) => modified_files.extend(split_values(&value)),
                 Err(message) => return fail(&message),
             },
-            "--limit" => match take_value("--limit <number>", &mut index)
-                .and_then(|value| parse_list_positive(&value, "--limit", "backlog search"))
-            {
-                Ok(value) => limit = Some(value),
+            "--limit" => match take_value("--limit <number>", &mut index) {
+                Ok(value) => limit_raw = Some(value),
                 Err(message) => return fail(&message),
             },
-            "--max-count" => match take_value("--max-count <n>", &mut index)
-                .and_then(|value| parse_list_positive(&value, "--max-count", "backlog search"))
-            {
-                Ok(value) => max_count = Some(value),
+            "--max-count" => match take_value("--max-count <n>", &mut index) {
+                Ok(value) => max_count_raw = Some(value),
                 Err(message) => return fail(&message),
             },
-            "--skip" => match take_value("--skip <n>", &mut index)
-                .and_then(|value| parse_list_skip(&value, "backlog search"))
-            {
-                Ok(value) => skip = Some(value),
+            "--skip" => match take_value("--skip <n>", &mut index) {
+                Ok(value) => skip_raw = Some(value),
                 Err(message) => return fail(&message),
             },
             other if other.starts_with('-') => {
@@ -1405,9 +1418,6 @@ fn run_search(args: &[String]) -> ExitCode {
         index += 1;
     }
 
-    if plain && json {
-        return fail("--json cannot be combined with --plain.");
-    }
     if positionals.len() > 1 {
         return usage_error(&format!(
             "error: too many arguments for 'search'. Expected 1 argument but got {}: {}.",
@@ -1415,6 +1425,28 @@ fn run_search(args: &[String]) -> ExitCode {
             positionals.join(", ")
         ));
     }
+    if plain && json {
+        return fail("--json cannot be combined with --plain.");
+    }
+    if count && json {
+        return fail(
+            "--count cannot be combined with --json. Try 'backlog search --help' for options.",
+        );
+    }
+    let max_count = match max_count_raw {
+        Some(raw) => match parse_list_positive(&raw, "--max-count", "backlog search") {
+            Ok(value) => Some(value),
+            Err(message) => return fail(&message),
+        },
+        None => None,
+    };
+    let skip = match skip_raw {
+        Some(raw) => match parse_list_skip(&raw, "backlog search") {
+            Ok(value) => Some(value),
+            Err(message) => return fail(&message),
+        },
+        None => None,
+    };
     let query = positionals.first().cloned().unwrap_or_default();
 
     let project = match project_context() {
@@ -1500,6 +1532,14 @@ fn run_search(args: &[String]) -> ExitCode {
         Ok(value) => value,
         Err(message) => return fail(&message),
     };
+    let limit = match limit_raw {
+        Some(raw) => match parse_list_positive(&raw, "--limit", "backlog search") {
+            Ok(value) => Some(value),
+            Err(message) => return fail(&message),
+        },
+        None => None,
+    };
+    let statuses = parse_status_filter(&statuses_raw);
 
     // The snapshot does not validate the status of a search filter: the value
     // filters the tasks and the documents and the decisions are kept.
@@ -1895,25 +1935,39 @@ fn project_relative_path(project: &ProjectContext, relative: &str) -> Option<Str
         .map(|path| path.to_string_lossy().replace('\\', "/"))
 }
 
+/// Normalizes a status name the way the snapshot compares configured statuses.
+fn normalized_status_name(value: &str) -> String {
+    value
+        .to_lowercase()
+        .chars()
+        .filter(|character| !character.is_whitespace())
+        .collect()
+}
+
 /// Resolves the configured statuses of a filter value.
 fn canonical_status_values(
     config: &BacklogConfig,
     values: &[String],
     label: &str,
 ) -> Result<Vec<String>, String> {
-    let mut canonical = Vec::new();
+    let mut canonical: Vec<String> = Vec::new();
     let mut invalid = Vec::new();
     for value in values {
         let trimmed = value.trim();
         if trimmed.is_empty() {
             continue;
         }
+        let wanted = normalized_status_name(trimmed);
         match config
             .statuses
             .iter()
-            .find(|status| status.to_lowercase() == trimmed.to_lowercase())
+            .find(|status| normalized_status_name(status) == wanted)
         {
-            Some(status) => canonical.push(status.clone()),
+            Some(status) => {
+                if !canonical.contains(status) {
+                    canonical.push(status.clone());
+                }
+            }
             None => invalid.push(trimmed.to_string()),
         }
     }
@@ -2233,7 +2287,7 @@ fn task_list(args: &[String], command_args: &[String]) -> ExitCode {
             "--ready" => options.ready = true,
             "--count" => options.count = true,
             "-s" | "--status" => match take_value("-s, --status <status>", &mut index) {
-                Ok(value) => options.status.extend(split_values(&value)),
+                Ok(value) => options.status.push(value),
                 Err(message) => return fail(&message),
             },
             "--exclude-status" => match take_value("--exclude-status <status>", &mut index) {
@@ -2464,34 +2518,55 @@ fn task_list_select(options: &ListOptions) -> Result<TaskListSelection, ExitCode
             }
         }
     }
-    let mut filtered = active_tasks;
-    if !options.status.is_empty() {
-        filtered.retain(|task| {
-            options
-                .status
-                .iter()
-                .any(|status| task.status.trim().eq_ignore_ascii_case(status.trim()))
-        });
-    }
-    if !options.exclude_status.is_empty() {
-        filtered.retain(|task| {
-            !options
-                .exclude_status
-                .iter()
-                .any(|status| task.status.trim().eq_ignore_ascii_case(status.trim()))
-        });
-    }
-    if options.unassigned {
-        filtered.retain(|task| task.assignee.is_empty());
-    }
-    if let Some(assignee) = &options.assignee {
-        let needle = assignee.trim().trim_start_matches('@').to_lowercase();
-        filtered.retain(|task| {
-            task.assignee
-                .iter()
-                .any(|existing| existing.trim().trim_start_matches('@').to_lowercase() == needle)
-        });
-    }
+    let resolved_statuses = parse_status_filter(&options.status);
+    let parsed_excluded_statuses = split_values(&options.exclude_status.join(","));
+    let canonical_excluded = if parsed_excluded_statuses.is_empty() {
+        Vec::new()
+    } else {
+        match canonical_status_values(config, &parsed_excluded_statuses, "exclude-status") {
+            Ok(values) => values,
+            Err(message) => return Err(fail(&message)),
+        }
+    };
+    let canonical_priority = match canonical_priority_value(config, options.priority.as_deref()) {
+        Ok(value) => value,
+        Err(message) => return Err(fail(&message)),
+    };
+    let canonical_task_types = if options.task_type.is_empty() {
+        Vec::new()
+    } else {
+        match canonical_task_type_values(config, &options.task_type, "type") {
+            Ok(values) => values,
+            Err(message) => return Err(fail(&message)),
+        }
+    };
+    let canonical_projects = if options.project.is_empty() {
+        Vec::new()
+    } else {
+        match canonical_project_values(config, &options.project, &project.config_path) {
+            Ok(values) => values,
+            Err(message) => return Err(fail(&message)),
+        }
+    };
+    // The shared filters run through the domain matcher of the backlog crate,
+    // so task list and search apply the same predicates.
+    let filters = TaskFilterOptions {
+        status: resolved_statuses,
+        exclude_status: canonical_excluded,
+        task_type: canonical_task_types,
+        project: canonical_projects,
+        priority: canonical_priority.into_iter().collect(),
+        assignee: options.assignee.iter().cloned().collect(),
+        unassigned: options.unassigned,
+        labels: options.labels.clone(),
+        label_match: LabelMatchMode::All,
+        needs_feedback: options.needs_feedback,
+        ..TaskFilterOptions::default()
+    };
+    let mut filtered: Vec<Task> = active_tasks
+        .into_iter()
+        .filter(|task| matches_task_filters(task, &filters))
+        .collect();
     if let Some(milestone) = &options.milestone {
         let active_milestones = list_active_milestones(&project);
         let archived_milestones = list_archived_milestones(&project);
@@ -2512,85 +2587,6 @@ fn task_list_select(options: &ListOptions) -> Result<TaskListSelection, ExitCode
             })
         });
     }
-    if let Some(priority) = &options.priority {
-        let options_list = priority_options(config);
-        let normalized = priority.trim().to_lowercase();
-        let Some((_, canonical)) = options_list
-            .iter()
-            .find(|(label, value)| label.to_lowercase() == normalized || *value == normalized)
-        else {
-            let labels = options_list
-                .iter()
-                .map(|(label, _)| label.clone())
-                .collect::<Vec<_>>()
-                .join(", ");
-            return Err(fail(&format!(
-                "Invalid priority: {priority}. Valid values are: {labels}"
-            )));
-        };
-        filtered.retain(|task| task.priority.as_deref() == Some(canonical.as_str()));
-    }
-    if !options.task_type.is_empty() {
-        let configured = task_type_values(config);
-        let mut canonical_types = Vec::new();
-        for requested in &options.task_type {
-            match configured
-                .iter()
-                .find(|candidate| candidate.to_lowercase() == requested.trim().to_lowercase())
-            {
-                Some(found) => canonical_types.push(found.to_lowercase()),
-                None => {
-                    return Err(fail(&format!(
-                        "Invalid type: {requested}. Valid types are: {}",
-                        configured.join(", ")
-                    )));
-                }
-            }
-        }
-        filtered.retain(|task| {
-            task.task_type
-                .as_ref()
-                .is_some_and(|task_type| canonical_types.contains(&task_type.to_lowercase()))
-        });
-    }
-    if !options.project.is_empty() {
-        let configured = project_values(config);
-        let mut canonical_projects = Vec::new();
-        for requested in &options.project {
-            match configured
-                .iter()
-                .find(|candidate| candidate.to_lowercase() == requested.trim().to_lowercase())
-            {
-                Some(found) => canonical_projects.push(found.to_lowercase()),
-                None => {
-                    if configured.is_empty() {
-                        return Err(fail(&format!(
-                            "No projects are configured. Add a 'projects:' list to {}.",
-                            project.config_path.display()
-                        )));
-                    }
-                    return Err(fail(&format!(
-                        "Invalid project: {requested}. Valid projects are: {}",
-                        configured.join(", ")
-                    )));
-                }
-            }
-        }
-        filtered.retain(|task| {
-            task.project.as_ref().is_some_and(|project_value| {
-                canonical_projects.contains(&project_value.to_lowercase())
-            })
-        });
-    }
-    if !options.labels.is_empty() {
-        filtered.retain(|task| {
-            options.labels.iter().all(|required| {
-                task.labels
-                    .iter()
-                    .any(|label| label.to_lowercase() == required.to_lowercase())
-            })
-        });
-    }
     if let Some(search) = &options.search {
         let query = search.trim();
         if !query.is_empty() {
@@ -2601,9 +2597,6 @@ fn task_list_select(options: &ListOptions) -> Result<TaskListSelection, ExitCode
                     .collect();
             filtered.retain(|task| matched.contains(&task.id));
         }
-    }
-    if options.needs_feedback {
-        filtered.retain(needs_feedback);
     }
     if options.ready {
         filtered.retain(|task| task_readiness(task, &all_tasks, config).is_ready);
@@ -5566,17 +5559,28 @@ fn doc_list(args: &[String]) -> ExitCode {
 /// The document search shares the index of the task search, so a document
 /// matches the same way a task does and the ranking stays comparable.
 fn doc_search(args: &[String]) -> ExitCode {
-    let mut limit: Option<usize> = None;
-    let mut max_count: Option<usize> = None;
-    let mut skip: Option<usize> = None;
+    let mut limit_raw: Option<String> = None;
+    let mut max_count_raw: Option<String> = None;
+    let mut skip_raw: Option<String> = None;
     let mut count = false;
     let mut positionals: Vec<String> = Vec::new();
     let mut index = 0usize;
     while index < args.len() {
         let arg = &args[index];
-        let (name, inline_value) = match arg.split_once('=') {
-            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
-            _ => (arg.as_str(), None),
+        if arg == "--" {
+            positionals.extend(args[index + 1..].iter().cloned());
+            break;
+        }
+        let (name, inline_value) = if arg == "-l" {
+            ("-l", None)
+        } else if let Some(rest) = arg.strip_prefix("-l") {
+            // A short option takes an attached value: -l1 is -l with 1.
+            ("-l", Some(rest.to_string()))
+        } else {
+            match arg.split_once('=') {
+                Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
+                _ => (arg.as_str(), None),
+            }
         };
         let inline = inline_value.as_deref();
         macro_rules! value {
@@ -5590,22 +5594,9 @@ fn doc_search(args: &[String]) -> ExitCode {
         match name {
             "-h" | "--help" => return print_help(DOC_SEARCH_HELP),
             "--count" => count = true,
-            "-l" | "--limit" => {
-                match parse_document_search_limit(&value!("-l, --limit <number>")) {
-                    Ok(parsed) => limit = Some(parsed),
-                    Err(message) => return fail(&message),
-                }
-            }
-            "--max-count" => {
-                match parse_doc_list_positive(&value!("--max-count <n>"), "backlog doc search") {
-                    Ok(parsed) => max_count = Some(parsed),
-                    Err(message) => return fail(&message),
-                }
-            }
-            "--skip" => match parse_doc_list_skip(&value!("--skip <n>"), "backlog doc search") {
-                Ok(parsed) => skip = Some(parsed),
-                Err(message) => return fail(&message),
-            },
+            "-l" | "--limit" => limit_raw = Some(value!("-l, --limit <number>")),
+            "--max-count" => max_count_raw = Some(value!("--max-count <n>")),
+            "--skip" => skip_raw = Some(value!("--skip <n>")),
             other if other.starts_with('-') => {
                 return doc_usage_error(&format!("error: unknown option '{other}'"));
             }
@@ -5621,7 +5612,7 @@ fn doc_search(args: &[String]) -> ExitCode {
         ));
     }
     let Some(query) = positionals.first() else {
-        return fail(DOCUMENT_SEARCH_QUERY_REQUIRED);
+        return doc_usage_error("error: missing required argument 'query'");
     };
     let normalized_query = query.trim();
     if normalized_query.is_empty() {
@@ -5632,6 +5623,27 @@ fn doc_search(args: &[String]) -> ExitCode {
             "Query must be {DOCUMENT_SEARCH_QUERY_MAX_LENGTH} characters or fewer."
         ));
     }
+    let limit = match limit_raw {
+        Some(raw) => match parse_document_search_limit(&raw) {
+            Ok(parsed) => Some(parsed),
+            Err(message) => return fail(&message),
+        },
+        None => None,
+    };
+    let max_count = match max_count_raw {
+        Some(raw) => match parse_doc_list_positive(&raw, "backlog doc search") {
+            Ok(parsed) => Some(parsed),
+            Err(message) => return fail(&message),
+        },
+        None => None,
+    };
+    let skip = match skip_raw {
+        Some(raw) => match parse_doc_list_skip(&raw, "backlog doc search") {
+            Ok(parsed) => Some(parsed),
+            Err(message) => return fail(&message),
+        },
+        None => None,
+    };
     let project = match project_context() {
         Ok(project) => project,
         Err(code) => return code,

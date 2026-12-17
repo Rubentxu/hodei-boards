@@ -771,10 +771,15 @@ que el snapshot fijado, sin diferencias ocultas de relevancia.
   ruta y la consulta que lo abre (`View: backlog doc view <selector>`); los
   documentos gestionados añaden además su tipo y sus etiquetas. Es de solo
   lectura y su ranking es el de `search`.
-- **Un solo dueño de la búsqueda.** El texto buscable de una tarea, las keys
-  y sus pesos, los filtros y el índice viven en
-  `hodei-boards-backlog`; `task list --search` usa ese mismo índice, así que
-  la consulta y los filtros significan lo mismo en toda superficie.
+- **Un solo dueño de la búsqueda y de los filtros.** El texto buscable de
+  una tarea, las keys y sus pesos, el índice y el matcher compartido de
+  filtros (`matches_task_filters` en `hodei-boards-backlog::search`) viven en
+  `hodei-boards-backlog`. `task list` valida los valores configurados y
+  aplica ese mismo matcher para estado, exclusión de estado, asignado,
+  prioridad, tipo, proyecto, etiquetas y `--needs-feedback`; el matcher de
+  hitos, la preparación y la igualdad de IDs también viven en ese crate.
+  `task list --search` usa el mismo índice, así que la consulta y los
+  filtros significan lo mismo en toda superficie.
 - **Ranking de Fuse.** El núcleo es un port Rust de Fuse.js v7.5.0
   (Apache-2.0) con las claves, los pesos, `threshold` 0.35, `ignoreLocation`
   e `includeMatches` del snapshot; el texto se indexa en unidades UTF-16
@@ -787,11 +792,19 @@ que el snapshot fijado, sin diferencias ocultas de relevancia.
   filtros de tipo, proyecto, prioridad, asignado, ficheros modificados y
   padre conservan su semántica, y el estado conserva la del snapshot: en
   `search` no se valida, acota solo las tareas y deja intactos los
-  documentos y las decisiones.
+  documentos y las decisiones. `task list --exclude-status` valida los
+  estados configurados como el original y compara el asignado por su valor
+  exacto; un `--status` formado solo por comas deja las tareas fuera sin
+  tocar documentos ni decisiones.
 - **Paridad de los argumentos.** `--task-type` y `--project` solo filtran
   tareas: sin `--type task` (o sin `--type`) el comando falla con exit 1 y
-  el mensaje del original; un `--type` con valores no soportados avisa y cae
-  al conjunto completo de tipos.
+  el mensaje del original. Cada `--type` es un valor exacto, repetible y sin
+  comas ni recorte; un valor no soportado avisa con el texto literal y, si no
+  queda ningún tipo soportado, cae al conjunto completo. `search` y
+  `doc search` aceptan `--` para cerrar las opciones y `doc search` toma
+  valores cortos pegados (`-l1`) y exige el argumento de consulta con el
+  error de uso del original. `--count` no se combina con `--json`: falla con
+  exit 1 y el mensaje exacto del snapshot.
 
 Evidencia: `compat/scenarios/hdb15-*.json` y
 `python3 -B compat/runner/hdb15_receipt.py` (recibo en
