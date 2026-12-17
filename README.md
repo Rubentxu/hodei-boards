@@ -13,9 +13,7 @@ continuar desde el último hecho confirmado.
 
 ## Estado
 
-**Bootstrap + HST-01 + cortes locales PAR-02, PAR-03, PAR-04, PAR-10, EXT-01, PAR-05, PAR-11, PAR-06 y PAR-09 (2026-12-17).** El
-
-**Bootstrap + HST-01 + cortes locales PAR-02, PAR-03, PAR-04, PAR-10, EXT-01, PAR-05, PAR-11, PAR-06 y PAR-07 (2026-12-17).** El
+**Bootstrap + HST-01 + cortes locales PAR-02, PAR-03, PAR-04, PAR-10, EXT-01, PAR-05, PAR-11, PAR-06, PAR-08, PAR-09 y PAR-07 (2026-12-17).** El
 workspace Cargo compila y el binario responde `--help`/`--version` con su
 identidad de build. Se añaden la frontera alojada de identidad verificada y
 registro de tenants, proyectos y fuentes (HST-01), la superficie local no
@@ -34,12 +32,16 @@ Git (PAR-05), las decisiones de proyecto y preguntas de tareas
 `task ask|answer|promote-answer` con `needsFeedback` y promoción idempotente
 (PAR-11), la búsqueda compartida de tareas, documentos y decisiones
 `search [query]` con ranking de Fuse, score visible y filtros por estado,
-tipo, proyecto, prioridad y fichero modificado (PAR-09), y la planificación PAR-06 con readiness de dependencias sobre el
+tipo, proyecto, prioridad y fichero modificado (PAR-09), la planificación PAR-06 con readiness de dependencias sobre el
 corpus completo, grafo en texto y JSON, subtareas, orden ordinal/prioridad/ID,
 ventanas de lista, configuración no inglesa y ciclo de vida de hitos en
-ficheros con due-date y tratamiento clear/keep/reassign de tareas (PAR-06). No
+ficheros con due-date y tratamiento clear/keep/reassign de tareas (PAR-06), la
+lectura de ramas y las vistas en vivo con cancelación correcta y señales
+130/143 (PAR-08), y la escritura con Git que acota el commit a las rutas de la
+operación, comparte IDs entre worktrees y ejecuta callbacks solo en el perfil
+local confiable (PAR-07). No
 hay todavía protocolos completos de API/MCP/TUI ni el resto
-de superficies de edición (pertenecen a PAR-09, PAR-12, PAR-13 y siguientes):
+de superficies de edición (pertenecen a PAR-12, PAR-13, PAR-14 y siguientes):
 el programa de trabajo es el backlog `HDB-*`. No afirmes compatibilidad por
 la sola presencia de los crates.
 
