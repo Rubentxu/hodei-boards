@@ -158,25 +158,97 @@ fn auto_commit_move(
 }
 
 /// Commits a created record, rolling it back when its commit fails, like the oracle.
+///
+/// Rollback restores the index only while it still holds the entries this
+/// operation staged, and removes the file only while its content is still the
+/// one the creation wrote. A file changed by a hook or a peer is preserved and
+/// reported instead of being deleted.
 fn auto_commit_created(
     project: &ProjectContext,
     message: &str,
     path: &Path,
     task_file: bool,
+    task_id: &str,
 ) -> Result<(), ExitCode> {
     if !git_write::auto_commit_enabled(project) {
         return Ok(());
     }
+    let created_content = fs::read(path).ok();
+    let previous_index = match git_write::read_index_snapshot(project, path) {
+        Ok(snapshot) => snapshot,
+        Err(error) => return Err(fail(&error.to_string())),
+    };
+    let mut generated_index: Option<git_write::IndexSnapshot> = None;
     let committed = if task_file {
-        git_write::add_and_commit_task_file(project, message, path)
+        git_write::add_and_commit_task_file_with_staged(project, message, path, |snapshot| {
+            generated_index = Some(snapshot);
+        })
     } else {
-        git_write::add_and_commit(project, message, &[path.to_path_buf()])
+        git_write::stage_add_file(project, path).and_then(|()| {
+            let snapshot = git_write::read_index_snapshot(project, path)?;
+            generated_index = Some(snapshot);
+            git_write::commit_files(project, message, &[path.to_path_buf()])
+        })
     };
     match committed {
         Ok(()) => Ok(()),
         Err(error) => {
-            let _ = git_write::untrack_path(project, path);
-            let _ = fs::remove_file(path);
+            let mut index_restored = true;
+            if let Some(expected) = &generated_index {
+                match git_write::restore_index_snapshot_if_matches(
+                    project,
+                    path,
+                    expected,
+                    &previous_index,
+                ) {
+                    Ok(value) => index_restored = value,
+                    Err(rollback_error) => {
+                        return Err(fail(&format!(
+                            "Task creation failed and cleanup also failed: {rollback_error}"
+                        )));
+                    }
+                }
+            }
+            let current_content = match fs::read(path) {
+                Ok(content) => Some(content),
+                Err(io_error) if io_error.kind() == std::io::ErrorKind::NotFound => None,
+                Err(io_error) => {
+                    return Err(fail(&format!(
+                        "Task creation failed and cleanup also failed: {io_error}"
+                    )));
+                }
+            };
+            let working_restored = if current_content.is_none() {
+                true
+            } else if index_restored
+                && created_content.is_some()
+                && current_content == created_content
+            {
+                match fs::remove_file(path) {
+                    Ok(()) => true,
+                    Err(io_error) => {
+                        return Err(fail(&format!(
+                            "Task creation failed and cleanup also failed: {io_error}"
+                        )));
+                    }
+                }
+            } else {
+                false
+            };
+            if !working_restored || !index_restored {
+                if !index_restored {
+                    return Err(fail(&format!(
+                        "Task creation failed, and Backlog no longer owned the staged entry for {}. The task file and staged Git state were preserved, {} remains in use, and manual Git review is required before retrying.",
+                        path.display(),
+                        task_id
+                    )));
+                }
+                return Err(fail(&format!(
+                    "Task creation failed, and cleanup could not safely remove the changed file at {}. Your changes were preserved. Review or remove the preserved file before retrying because {} remains in use.",
+                    path.display(),
+                    task_id
+                )));
+            }
             Err(fail(&error.to_string()))
         }
     }
@@ -228,12 +300,22 @@ fn markdown_files(directory: &Path) -> Vec<PathBuf> {
     paths
 }
 
+fn task_edit_commit_message(change: Option<&str>, error: impl std::fmt::Display) -> String {
+    match change {
+        Some(change) => CommitFailure::new(change, error).to_string(),
+        None => error.to_string(),
+    }
+}
+
+/// Commits one edited record and returns the failure message the oracle would
+/// report for it, so callers can either fail the command or record the task
+/// failure in a batch without stopping the remaining tasks.
 fn commit_task_edit_result(
     project: &ProjectContext,
     previous_path: Option<&Path>,
     result: &MutatedTask,
     draft_mode: bool,
-) -> Result<(), ExitCode> {
+) -> Result<(), String> {
     if !git_write::auto_commit_enabled(project) {
         return Ok(());
     }
@@ -241,40 +323,37 @@ fn commit_task_edit_result(
     if draft_mode {
         if renamed {
             let previous = previous_path.expect("renamed draft has a previous path");
-            return auto_commit_move(
+            return git_write::commit_written_file(
                 project,
-                None,
                 &format!("Update draft {}", result.task.id),
-                previous,
+                Some(previous),
                 &result.file_path,
                 &[],
-            );
+            )
+            .map_err(|error| error.to_string());
         }
-        return auto_commit_paths(
+        return git_write::add_and_commit(
             project,
-            None,
             &format!("{} - Update draft {}", result.task.id, result.task.id),
             &[result.file_path.clone()],
-        );
+        )
+        .map_err(|error| error.to_string());
     }
     if renamed {
         let previous = previous_path.expect("renamed task has a previous path");
         let change = format!("Task {} was renamed", result.task.id);
-        return auto_commit_move(
+        return git_write::commit_written_file(
             project,
-            Some(&change),
             &format!("Update task {}", result.task.id),
-            previous,
+            Some(previous),
             &result.file_path,
             &[],
-        );
-    }
-    if !git_write::auto_commit_enabled(project) {
-        return Ok(());
+        )
+        .map_err(|error| task_edit_commit_message(Some(&change), error));
     }
     let message = format!("Update task {}", result.task.id);
     git_write::add_and_commit_task_file(project, &message, &result.file_path)
-        .map_err(|error| fail(&error.to_string()))
+        .map_err(|error| error.to_string())
 }
 
 /// Runs the configured status-change callback for a real status transition.
@@ -3227,7 +3306,13 @@ fn task_create(args: &[String]) -> ExitCode {
     } else {
         format!("Create task {}", result.task.id)
     };
-    if let Err(code) = auto_commit_created(&project, &create_message, &result.file_path, !draft) {
+    if let Err(code) = auto_commit_created(
+        &project,
+        &create_message,
+        &result.file_path,
+        !draft,
+        &result.task.id,
+    ) {
         return code;
     }
     if plain {
@@ -3986,10 +4071,10 @@ fn task_edit_with_mode(args: &[String], draft_mode: bool) -> ExitCode {
                 }
             }
         };
-        if let Err(code) =
+        if let Err(message) =
             commit_task_edit_result(&project, previous_path.as_deref(), &result, draft_mode)
         {
-            return code;
+            return fail(&message);
         }
         if !draft_mode {
             run_status_change_callback(
@@ -4018,49 +4103,38 @@ fn task_edit_with_mode(args: &[String], draft_mode: bool) -> ExitCode {
     }
 
     let mut applied = false;
-    let mut applied_results: Vec<(MutatedTask, String, Option<PathBuf>)> = Vec::new();
     for task in &resolved_tasks {
-        match edit_task(&project, &task.id, input.clone()) {
-            Ok(result) => {
-                applied = true;
-                applied_results.push((result, task.status.clone(), task.file_path.clone()));
-            }
+        let before = task
+            .file_path
+            .as_deref()
+            .and_then(|path| fs::read(path).ok());
+        let previous_path = task.file_path.clone();
+        let result = match edit_task(&project, &task.id, input.clone()) {
+            Ok(result) => result,
             Err(error) => {
+                if let Some(path) = task.file_path.as_deref() {
+                    let after = fs::read(path).ok();
+                    if before.is_none() || after.is_none() || before != after {
+                        applied = true;
+                    }
+                } else {
+                    applied = true;
+                }
                 edit_failures.push((
                     task.id.clone(),
                     format_task_edit_error(&error.to_string(), &task.id),
                 ));
+                continue;
             }
+        };
+        applied = true;
+        if let Err(message) =
+            commit_task_edit_result(&project, previous_path.as_deref(), &result, false)
+        {
+            edit_failures.push((task.id.clone(), format_task_edit_error(&message, &task.id)));
+            continue;
         }
-    }
-    if !applied_results.is_empty() && git_write::auto_commit_enabled(&project) {
-        let mut paths: Vec<PathBuf> = Vec::new();
-        let mut staging: Result<(), hodei_boards_backlog::GitWriteError> = Ok(());
-        for (result, _, previous) in &applied_results {
-            let renamed = previous
-                .as_deref()
-                .is_some_and(|previous| previous != result.file_path.as_path());
-            if renamed {
-                let previous = previous.as_deref().expect("renamed task has a path");
-                staging = git_write::stage_file_move(&project, previous, &result.file_path);
-                paths.push(previous.to_path_buf());
-                paths.push(result.file_path.clone());
-            } else {
-                staging = git_write::stage_add_file(&project, &result.file_path);
-                paths.push(result.file_path.clone());
-            }
-            if staging.is_err() {
-                break;
-            }
-        }
-        let message = format!("Update {} tasks", resolved_tasks.len());
-        let committed = staging.and_then(|()| git_write::commit_files(&project, &message, &paths));
-        if let Err(error) = committed {
-            return report_commit_failure(None, error);
-        }
-    }
-    for (result, old_status, _) in &applied_results {
-        run_status_change_callback(&project, &result.task, old_status, &result.task.status);
+        run_status_change_callback(&project, &result.task, &task.status, &result.task.status);
         println!("Updated task {}", result.task.id);
     }
     for (failed_id, message) in &edit_failures {
@@ -4943,7 +5017,13 @@ fn draft_create(args: &[String]) -> ExitCode {
         Err(error) => return fail(&error.to_string()),
     };
     let message = format!("{} - Create draft {}", result.task.id, result.task.id);
-    if let Err(code) = auto_commit_created(&project, &message, &result.file_path, false) {
+    if let Err(code) = auto_commit_created(
+        &project,
+        &message,
+        &result.file_path,
+        false,
+        &result.task.id,
+    ) {
         return code;
     }
     println!("Created draft {}", result.task.id);
@@ -6117,10 +6197,10 @@ fn extension_import(args: &[String]) -> ExitCode {
         Ok(result) => result,
         Err(error) => return fail(&error.to_string()),
     };
-    if let Err(code) =
+    if let Err(message) =
         commit_task_edit_result(&project, task_before.file_path.as_deref(), &result, false)
     {
-        return code;
+        return fail(&message);
     }
     let after = match fs::read_to_string(&result.file_path) {
         Ok(content) => content,
@@ -6240,8 +6320,8 @@ fn task_ask(args: &[String]) -> ExitCode {
     };
     match edit_task(&project, &positionals[0], input) {
         Ok(result) => {
-            if let Err(code) = commit_task_edit_result(&project, None, &result, false) {
-                return code;
+            if let Err(message) = commit_task_edit_result(&project, None, &result, false) {
+                return fail(&message);
             }
             let number = result
                 .task
@@ -6326,8 +6406,8 @@ fn task_answer(args: &[String]) -> ExitCode {
     };
     match edit_task(&project, &positionals[0], input) {
         Ok(result) => {
-            if let Err(code) = commit_task_edit_result(&project, None, &result, false) {
-                return code;
+            if let Err(message) = commit_task_edit_result(&project, None, &result, false) {
+                return fail(&message);
             }
             println!("Answered Q{number} on {}.", result.task.id);
             ExitCode::SUCCESS

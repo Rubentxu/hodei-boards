@@ -839,9 +839,21 @@ paridad contra el oráculo fijado:
   solo se emite tras tres intentos reales.
 - **Recibo y rollback de commit fallido.** Un commit fallido después de
   persistir el cambio se informa como `<cambio>, but committing the change
-  failed: <razón>` con salida 1 y deja el efecto en disco; la creación de una
-  tarea revierte el fichero creado y su entrada de índice. El cliente
-  distingue así un cambio ya aplicado de uno que nunca ocurrió.
+  failed: <razón>` con salida 1 y deja el efecto en disco. La creación de una
+  tarea restaura la entrada de índice solo mientras sigue siendo la que la
+  creación stageó y borra el fichero solo si su contenido sigue siendo el
+  creado. Si un hook o un proceso ajeno cambió el fichero, lo conserva y falla
+  con `Task creation failed, and cleanup could not safely remove the changed
+  file at <ruta>...`; si el índice dejó de pertenecer a la operación,
+  conserva también el estado staged y lo informa con `Task creation failed,
+  and Backlog no longer owned the staged entry...`. El cliente distingue así
+  un cambio ya aplicado de uno que nunca ocurrió.
+- **Edición de varias tareas.** `task edit <id>...` recorre las tareas una a
+  una: cada una se guarda y commitea con su propio mensaje `Update task
+  <id>`, los mismos reintentos y hooks, ejecuta su callback de estado y
+  reporta `Updated task <id>`. Un fallo por tarea se emite como `Failed to
+  update <id>: ...` sin detener las demás y la salida es 1 si hubo algún
+  fallo, igual que el oráculo.
 - **Hooks.** `pre-commit`, `prepare-commit-msg`, `commit-msg` y
   `post-commit` se ejecutan contra el índice temporal; con
   `bypass_git_hooks: true` se omiten solo `pre-commit` y `commit-msg`,
@@ -883,12 +895,15 @@ paridad contra el oráculo fijado:
   binario candidato bajo prueba sea limpio de la misma fuente; los SHA-256
   registrado y actual quedan como datos observados.
 - **Evidencia.** Escenarios `compat/scenarios/hdb12-*.json` frente al
-  oráculo, tests `crates/hodei-boards/tests/git_write_integration.rs`,
-  recibo versionado en `compat/evidence/hdb-12/receipt.json` generado por
-  `compat/runner/hdb12_receipt.py` (6 escenarios y 6 casos auditados, entre
-  ellos la carrera entre dos procesos concurrentes contrastada contra el
-  oráculo en el mismo fixture efímero) y recibo versionado de
-  grabación/replay en `compat/evidence/hdb-12/app-record-replay.json`.
+  oráculo (incluidos `hdb12-commit-failure-changed`, `hdb12-multi-edit` y
+  `hdb12-multi-edit-failure`), tests
+  `crates/hodei-boards/tests/git_write_integration.rs`, recibo versionado en
+  `compat/evidence/hdb-12/receipt.json` generado por
+  `compat/runner/hdb12_receipt.py` (9 escenarios y 7 casos auditados, entre
+  ellos la carrera entre dos procesos concurrentes, el rollback de creación
+  con fichero cambiado y la edición multi-ID contrastados contra el oráculo)
+  y recibo versionado de grabación/replay en
+  `compat/evidence/hdb-12/app-record-replay.json`.
 
 Límites explícitos: el replay original-contra-original solo caracteriza al
 original grabado y no acredita avance Rust; el avance lo aporta el replay

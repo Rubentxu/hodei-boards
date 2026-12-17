@@ -235,6 +235,14 @@ struct IndexEntry {
     stage: String,
 }
 
+/// Snapshot of the Git index entries that belong to one path.
+///
+/// Creation rollback compares the stored snapshot with the current index
+/// before restoring the entries the path had before the operation, so a
+/// staged entry owned by someone else is never discarded.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct IndexSnapshot(Vec<IndexEntry>);
+
 fn parse_index_entries(output: &str) -> Vec<IndexEntry> {
     let mut entries = Vec::new();
     for record in output.split('\0').filter(|value| !value.is_empty()) {
@@ -822,9 +830,11 @@ fn stage_once_and_commit(
     path: &Path,
     relative: &str,
     expected_index_entries: &mut Vec<IndexEntry>,
+    on_staged: &mut dyn FnMut(&[IndexEntry]),
 ) -> Result<(), GitWriteError> {
     run_git(repo_root, &["add", relative], None, None, &[])?;
     *expected_index_entries = read_index_entries(repo_root, relative, None)?;
+    on_staged(expected_index_entries);
     commit_files_in_repo(
         repo_root,
         message,
@@ -858,6 +868,21 @@ pub fn add_and_commit_task_file(
     message: &str,
     path: &Path,
 ) -> Result<(), GitWriteError> {
+    add_and_commit_task_file_with_staged(project, message, path, |_| {})
+}
+
+/// Stages a task file and commits it, reporting the index entries each
+/// successful git add produced.
+///
+/// The callback mirrors the oracle's onStaged hook in addAndCommitTaskFile:
+/// creation rollback records those entries so it can restore the index only
+/// while it still owns them.
+pub fn add_and_commit_task_file_with_staged(
+    project: &ProjectContext,
+    message: &str,
+    path: &Path,
+    mut on_staged: impl FnMut(IndexSnapshot),
+) -> Result<(), GitWriteError> {
     let Some(repo_root) = repository_root(&project.root) else {
         return Ok(());
     };
@@ -876,6 +901,9 @@ pub fn add_and_commit_task_file(
         if hash_working_file(&repo_root, &relative)? != expected_working_hash {
             return Err(changed_working_file_error(last_error, path));
         }
+        let mut report_staged = |entries: &[IndexEntry]| {
+            on_staged(IndexSnapshot(entries.to_vec()));
+        };
         match stage_once_and_commit(
             project,
             &repo_root,
@@ -883,6 +911,7 @@ pub fn add_and_commit_task_file(
             path,
             &relative,
             &mut expected_index_entries,
+            &mut report_staged,
         ) {
             Ok(()) => return Ok(()),
             Err(error) => {
@@ -909,6 +938,49 @@ pub fn add_and_commit_task_file(
             .map(|error| error.to_string())
             .unwrap_or_default()
     )))
+}
+
+/// Reads the current index entries for one path.
+///
+/// Mirrors the oracle's getIndexEntries: an empty snapshot when the path has
+/// no index entries (or the project is not a Git repository).
+pub fn read_index_snapshot(
+    project: &ProjectContext,
+    path: &Path,
+) -> Result<IndexSnapshot, GitWriteError> {
+    let Some(repo_root) = repository_root(&project.root) else {
+        return Ok(IndexSnapshot::default());
+    };
+    let Some(relative) = relative_in_repo(&repo_root, path) else {
+        return Err(GitWriteError::Message(format!(
+            "Cannot read the Git index for {}: the path cannot be addressed in repository {}.",
+            path.display(),
+            repo_root.display()
+        )));
+    };
+    Ok(IndexSnapshot(read_index_entries(
+        &repo_root, &relative, None,
+    )?))
+}
+
+/// Restores a path's index entries only while the index still matches the
+/// snapshot the operation itself staged.
+///
+/// Returns false when the current entries differ from expected: the index is
+/// no longer owned by the operation and is left untouched.
+pub fn restore_index_snapshot_if_matches(
+    project: &ProjectContext,
+    path: &Path,
+    expected: &IndexSnapshot,
+    restore: &IndexSnapshot,
+) -> Result<bool, GitWriteError> {
+    let Some(repo_root) = repository_root(&project.root) else {
+        return Ok(false);
+    };
+    let Some(relative) = relative_in_repo(&repo_root, path) else {
+        return Ok(false);
+    };
+    restore_index_entries_if_matches(&repo_root, &relative, &expected.0, &restore.0)
 }
 
 /// Stages a new or modified record and commits only that path.
