@@ -1,9 +1,9 @@
 {
   "schema": "hodei-boards/hdb13-receipt@1",
   "program": "PAR-08/HDB-13",
-  "generated_at": "2026-12-17T09:46:06Z",
+  "generated_at": "2026-12-17T09:47:30Z",
   "workspace": {
-    "head": "c74cc2e8eafefa10ddf8e852b449311fde92abc3",
+    "head": "296010acaa609297bbe9b8518a64b1dc312cbfe4",
     "dirty": false
   },
   "lock": {
@@ -130,6 +130,10 @@
           "ok": true
         },
         {
+          "id": "watch-ends-when-the-process-that-started-it-ends",
+          "ok": true
+        },
+        {
           "id": "slow-consumer-does-not-build-an-unbounded-queue",
           "ok": true
         },
@@ -144,6 +148,7 @@
         "sigterm_exit_code": 143,
         "sigint_exit_code": 130,
         "closed_pipe_exit_code": 0,
+        "supervisor_exit": 0,
         "burst_documents": 0,
         "burst_exit_code": 143
       }
@@ -190,15 +195,15 @@
           {
             "kind": "local-branch",
             "name": "feature",
-            "commit": "829e33385aa2230f61ed9c89a9fef0b2ab4fa0aa",
-            "committedAt": 1797500764,
+            "commit": "32c46bbd9ad8205c675bc7f06e89dd824614d596",
+            "committedAt": 1797500849,
             "readonly": true
           },
           {
             "kind": "local-branch",
             "name": "main",
-            "commit": "9aeb90d4fc7769614618992476eb41db244353cc",
-            "committedAt": 1797500764,
+            "commit": "0e49d0333e918ed5066a3f320d78ca39a5afb6ed",
+            "committedAt": 1797500849,
             "readonly": true
           }
         ],
@@ -206,8 +211,8 @@
           "TASK-1",
           "TASK-2"
         ],
-        "revision_before": "days=30;remote=false;filesystem=false;feature@829e33385aa2230f61ed9c89a9fef0b2ab4fa0aa;main@9aeb90d4fc7769614618992476eb41db244353cc;",
-        "revision_after": "days=30;remote=false;filesystem=false;other@f30b6aee53f2ea27ab7bf7f8a3dcdc17248b9672;feature@829e33385aa2230f61ed9c89a9fef0b2ab4fa0aa;main@9aeb90d4fc7769614618992476eb41db244353cc;",
+        "revision_before": "days=30;remote=false;filesystem=false;feature@32c46bbd9ad8205c675bc7f06e89dd824614d596;main@0e49d0333e918ed5066a3f320d78ca39a5afb6ed;",
+        "revision_after": "days=30;remote=false;filesystem=false;feature@32c46bbd9ad8205c675bc7f06e89dd824614d596;main@0e49d0333e918ed5066a3f320d78ca39a5afb6ed;other@4aa0c160ac36c605b557bf05bb9fde0f5528435b;",
         "lookup_stderr": [
           "Task 2 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches."
         ]
