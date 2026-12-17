@@ -81,11 +81,7 @@ pub struct MoveOutcome {
 }
 
 /// Ordinal placement between two neighbours, matching upstream.
-fn calculate_new_ordinal(
-    previous: Option<i64>,
-    next: Option<i64>,
-    step: i64,
-) -> (f64, bool) {
+fn calculate_new_ordinal(previous: Option<i64>, next: Option<i64>, step: i64) -> (f64, bool) {
     match (previous, next) {
         (None, None) => (step as f64, false),
         (None, Some(next_ordinal)) => {
@@ -264,9 +260,7 @@ fn changes_from(
     changed
         .iter()
         .filter(|task| {
-            let before = original
-                .iter()
-                .find(|candidate| candidate.id == task.id);
+            let before = original.iter().find(|candidate| candidate.id == task.id);
             let Some(before) = before else {
                 return true;
             };
@@ -291,9 +285,7 @@ fn edit_input_for(
     if original.is_none_or(|before| before.ordinal != task.ordinal) {
         input.ordinal = task.ordinal;
     }
-    if has_target_milestone
-        && original.is_none_or(|before| before.milestone != *target_milestone)
-    {
+    if has_target_milestone && original.is_none_or(|before| before.milestone != *target_milestone) {
         input.milestone = Some(target_milestone.clone());
     }
     input
@@ -310,10 +302,7 @@ fn apply_changes(
     for task in changed {
         let before = original.iter().find(|candidate| candidate.id == task.id);
         let input = edit_input_for(before, task, has_target_milestone, target_milestone);
-        if input.status.is_none()
-            && input.ordinal.is_none()
-            && input.milestone.is_none()
-        {
+        if input.status.is_none() && input.ordinal.is_none() && input.milestone.is_none() {
             written.push(task.clone());
             continue;
         }
@@ -339,7 +328,9 @@ pub fn reorder_task(
         .filter(|id| !id.is_empty())
         .collect();
     if task_id.is_empty() {
-        return Err(BoardOrderError::Validation("taskId is required".to_string()));
+        return Err(BoardOrderError::Validation(
+            "taskId is required".to_string(),
+        ));
     }
     if target_status.is_empty() {
         return Err(BoardOrderError::Validation(
@@ -371,7 +362,8 @@ pub fn reorder_task(
         }
         seen.push(id.clone());
     }
-    let tasks = task::load_tasks(project).map_err(|error| BoardOrderError::Validation(error.to_string()))?;
+    let tasks = task::load_tasks(project)
+        .map_err(|error| BoardOrderError::Validation(error.to_string()))?;
     let resolutions = resolve_requested(&tasks, &ordered, &prefix)?;
     let valid_tasks: Vec<&Task> = resolutions.into_iter().flatten().collect();
     let moved_index = valid_tasks
@@ -447,7 +439,8 @@ pub fn move_tasks_to_status(
             "taskIds must include at least one task".to_string(),
         ));
     }
-    let tasks = task::load_tasks(project).map_err(|error| BoardOrderError::Validation(error.to_string()))?;
+    let tasks = task::load_tasks(project)
+        .map_err(|error| BoardOrderError::Validation(error.to_string()))?;
     let mut failures: Vec<MoveFailure> = Vec::new();
     let mut tasks_to_move: Vec<Task> = Vec::new();
     for raw in &requested {
@@ -525,11 +518,7 @@ pub fn move_tasks_to_status(
             if !has_target {
                 return true;
             }
-            let lane = task
-                .milestone
-                .as_deref()
-                .map(str::trim)
-                .unwrap_or("");
+            let lane = task.milestone.as_deref().map(str::trim).unwrap_or("");
             lane == normalized_target.as_deref().unwrap_or("")
         };
         let column_tasks: Vec<Task> = {
@@ -546,7 +535,14 @@ pub fn move_tasks_to_status(
                 })
                 .cloned()
                 .collect();
-            column.sort_by(|left, right| crate::task::compare_task_ids(&left.id, &right.id));
+            column.sort_by(|left, right| match (left.ordinal, right.ordinal) {
+                (Some(_), None) => std::cmp::Ordering::Less,
+                (None, Some(_)) => std::cmp::Ordering::Greater,
+                (Some(left_ordinal), Some(right_ordinal)) => left_ordinal
+                    .cmp(&right_ordinal)
+                    .then_with(|| crate::task::compare_task_ids(&left.id, &right.id)),
+                (None, None) => crate::task::compare_task_ids(&left.id, &right.id),
+            });
             column
         };
         let mut column_applied: Vec<Task> = column_tasks

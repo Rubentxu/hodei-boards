@@ -36,11 +36,11 @@ struct ResolvedEditor {
     origin: &'static str,
 }
 
-fn resolve_editor(config: &BacklogConfig) -> ResolvedEditor {
-    if let Ok(value) = env::var("EDITOR") {
+fn resolve_editor(config: &BacklogConfig, editor_env: Option<&str>) -> ResolvedEditor {
+    if let Some(value) = editor_env {
         if !value.is_empty() {
             return ResolvedEditor {
-                command: value,
+                command: value.to_string(),
                 origin: "It is set by the EDITOR environment variable.",
             };
         }
@@ -77,7 +77,17 @@ fn needs_terminal(program: &str, args: &[String]) -> bool {
     let name = program_name(program);
     if matches!(
         name.as_str(),
-        "vi" | "vim" | "nvim" | "nano" | "pico" | "micro" | "hx" | "kak" | "joe" | "ne" | "mg" | "ed"
+        "vi" | "vim"
+            | "nvim"
+            | "nano"
+            | "pico"
+            | "micro"
+            | "hx"
+            | "kak"
+            | "joe"
+            | "ne"
+            | "mg"
+            | "ed"
     ) {
         return true;
     }
@@ -151,13 +161,29 @@ pub fn start_editor_without_terminal(
     config: &BacklogConfig,
     working_directory: &Path,
 ) -> Result<(), String> {
+    start_editor_without_terminal_with_env(
+        file_path,
+        config,
+        working_directory,
+        env::var("EDITOR").ok().as_deref(),
+    )
+}
+
+/// Starts the editor with an explicit `EDITOR` value, keeping the process
+/// environment out of the decision when a caller supplies its own value.
+fn start_editor_without_terminal_with_env(
+    file_path: &Path,
+    config: &BacklogConfig,
+    working_directory: &Path,
+    editor_env: Option<&str>,
+) -> Result<(), String> {
     if !file_path.is_absolute() {
         return Err(format!(
             "The editor opens absolute paths only: {}",
             file_path.display()
         ));
     }
-    let editor = resolve_editor(config);
+    let editor = resolve_editor(config, editor_env);
     let parts: Vec<&str> = editor.command.split(' ').collect();
     let program = parts.first().copied().unwrap_or("");
     let args: Vec<String> = parts
@@ -191,12 +217,9 @@ pub fn start_editor_without_terminal(
         use std::os::unix::process::CommandExt;
         command.process_group(0);
     }
-    let mut child = command.spawn().map_err(|error| {
-        format!(
-            "{program} could not be started: {error}. {}",
-            editor.origin
-        )
-    })?;
+    let mut child = command
+        .spawn()
+        .map_err(|error| format!("{program} could not be started: {error}. {}", editor.origin))?;
     let deadline = Instant::now() + FAILED_START_WAIT;
     loop {
         match child.try_wait() {
@@ -244,11 +267,35 @@ mod tests {
             default_editor: Some("nano".to_string()),
             ..BacklogConfig::default()
         };
-        let error = start_editor_without_terminal(Path::new("/tmp/example.md"), &config, Path::new("/tmp"))
-            .expect_err("nano is refused");
+        let error = start_editor_without_terminal_with_env(
+            Path::new("/tmp/example.md"),
+            &config,
+            Path::new("/tmp"),
+            None,
+        )
+        .expect_err("nano is refused");
         assert_eq!(
             error,
             "nano runs in a terminal, so the browser cannot open it. It is set by defaultEditor in the Backlog.md configuration."
+        );
+    }
+
+    #[test]
+    fn editor_environment_overrides_the_configuration() {
+        let config = BacklogConfig {
+            default_editor: Some("nano".to_string()),
+            ..BacklogConfig::default()
+        };
+        let error = start_editor_without_terminal_with_env(
+            Path::new("/tmp/example.md"),
+            &config,
+            Path::new("/tmp"),
+            Some("vim"),
+        )
+        .expect_err("vim is refused");
+        assert_eq!(
+            error,
+            "vim runs in a terminal, so the browser cannot open it. It is set by the EDITOR environment variable."
         );
     }
 }

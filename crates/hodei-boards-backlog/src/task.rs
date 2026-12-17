@@ -683,6 +683,21 @@ fn is_date_only(value: &str, pattern: &[usize]) -> Option<Vec<String>> {
     Some(parts.into_iter().map(str::to_string).collect())
 }
 
+/// Validates and normalizes a user-supplied due date for HTTP and CLI input.
+///
+/// Returns the calendar day (`YYYY-MM-DD`) or the contract error message when
+/// the value is not a string-shaped date with a real calendar day.
+///
+/// # Errors
+///
+/// Returns the validation message used by the browser server and CLI when the
+/// value cannot be normalized.
+pub fn normalize_due_date(value: &str) -> Result<String, String> {
+    normalize_due_date_value(value).ok_or_else(|| {
+        "Due date must be a date in YYYY-MM-DD format (for example, 2026-08-10).".to_string()
+    })
+}
+
 /// Normalizes a due date source value to its day (YYYY-MM-DD).
 ///
 /// The pinned implementation accepts an optional trailing time and offset in

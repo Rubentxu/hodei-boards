@@ -17,9 +17,11 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use crate::interfaces::editor;
 use axum::body::Bytes;
 use axum::extract::{
-    FromRequestParts, OriginalUri, Path as AxPath, Query, Request, State, WebSocketUpgrade,
+    FromRequestParts, OriginalUri, Path as AxPath, Query, RawQuery, Request, State,
+    WebSocketUpgrade,
 };
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::middleware::{self, Next};
@@ -32,14 +34,16 @@ use hodei_boards_backlog::decisions::{
 };
 use hodei_boards_backlog::documents::{
     is_document_file_selector, Document, DocumentCreateInput, DocumentError, DocumentKind,
-    DocumentStore, DocumentUpdateInput,
+    DocumentStore, DocumentUpdateInput, DOCUMENT_TYPE_VALUES,
 };
 use hodei_boards_backlog::lifecycle::{self, LifecycleError};
 use hodei_boards_backlog::locks::sha256_hex;
 use hodei_boards_backlog::milestones::{
     self, DueDateChange, MilestoneError, RenameMilestoneOptions, TaskHandling,
 };
-use hodei_boards_backlog::mutate::{CreateTaskInput, EditTaskInput, MutationError, LOCAL_TASK_LOOKUP_HINT};
+use hodei_boards_backlog::mutate::{
+    CreateTaskInput, EditTaskInput, MutationError, LOCAL_TASK_LOOKUP_HINT,
+};
 use hodei_boards_backlog::project::{ConfigLocation, InitOptions, ProjectContext};
 use hodei_boards_backlog::search::{
     self, SearchCorpus, SearchEntity, SearchTypes, TaskFilterOptions,
@@ -47,7 +51,6 @@ use hodei_boards_backlog::search::{
 use hodei_boards_backlog::task::{
     self, is_terminal_status, load_archived_tasks, task_readiness, Task,
 };
-use crate::interfaces::editor;
 use serde_json::{json, Map, Value};
 use tokio::sync::broadcast;
 
@@ -556,11 +559,17 @@ fn percent_decode(input: &str) -> Result<String, ()> {
 
 /// Reports the server error shape used for malformed init payloads.
 fn server_error(message: &str) -> Response {
-    json_response(StatusCode::INTERNAL_SERVER_ERROR, json!({ "error": message }))
+    json_response(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        json!({ "error": message }),
+    )
 }
 
 /// Initializes a project, or refuses when the served project already is.
 async fn init_project(State(state): State<LocalApiState>, body: Bytes) -> Response {
+    if body.is_empty() {
+        return server_error("Unexpected end of JSON input");
+    }
     let payload: Value = match serde_json::from_slice(&body) {
         Ok(value) => value,
         Err(_) => return server_error("Failed to parse JSON"),
@@ -638,7 +647,9 @@ async fn init_project(State(state): State<LocalApiState>, body: Bytes) -> Respon
     };
     if let (Some(provided), Some(inferred)) = (backlog_directory_source, inferred_source) {
         if provided != inferred {
-            return server_error("Backlog directory source and backlog directory value must agree.");
+            return server_error(
+                "Backlog directory source and backlog directory value must agree.",
+            );
         }
     }
     let effective_source = backlog_directory_source.or(inferred_source);
@@ -670,12 +681,8 @@ async fn init_project(State(state): State<LocalApiState>, body: Bytes) -> Respon
             Some(task_prefix.to_string())
         },
         no_git: filesystem_only,
-        include_remote: advanced
-            .get("remoteOperations")
-            .and_then(Value::as_bool),
-        check_branches: advanced
-            .get("checkActiveBranches")
-            .and_then(Value::as_bool),
+        include_remote: advanced.get("remoteOperations").and_then(Value::as_bool),
+        check_branches: advanced.get("checkActiveBranches").and_then(Value::as_bool),
         branch_days: advanced
             .get("activeBranchDays")
             .and_then(Value::as_u64)
@@ -764,9 +771,36 @@ fn asset_content_type(file_path: &Path) -> &'static str {
     }
 }
 
+/// Resolves the dot segments of a URL path like the oracle's URL parser.
+///
+/// A literal "." or ".." segment (also in its percent-encoded dot forms) is
+/// folded into the pathname before percent-decoding, so "/assets/sub/../x"
+/// names "/assets/x" exactly as the upstream URL parser sees it. Encoded
+/// slashes stay inside their segment and keep their traversal meaning.
+fn normalize_url_dot_segments(path: &str) -> String {
+    let trailing_slash = path.ends_with('/');
+    let mut segments: Vec<&str> = Vec::new();
+    for segment in path.split('/') {
+        let lowered = segment.to_ascii_lowercase();
+        match lowered.as_str() {
+            "" | "." | "%2e" => {}
+            ".." | ".%2e" | "%2e." | "%2e%2e" => {
+                segments.pop();
+            }
+            _ => segments.push(segment),
+        }
+    }
+    let mut normalized = format!("/{}", segments.join("/"));
+    if trailing_slash && normalized != "/" {
+        normalized.push('/');
+    }
+    normalized
+}
+
 /// Serves one file from the project's `assets` folder under `/assets/*`.
 async fn get_asset(State(state): State<LocalApiState>, OriginalUri(uri): OriginalUri) -> Response {
-    let decoded = match percent_decode(uri.path()) {
+    let normalized_path = normalize_url_dot_segments(uri.path());
+    let decoded = match percent_decode(&normalized_path) {
         Ok(value) => value,
         Err(()) => {
             return (
@@ -1374,24 +1408,15 @@ async fn put_task(
         tasks
             .into_iter()
             .find(|task| task::task_ids_equal(&task.id, &id, "task"))
-            .map(|task| {
-                let modified = task
-                    .file_path
-                    .as_ref()
-                    .and_then(|path| file_modified_iso(path));
-                (task.raw_content, modified)
-            })
+            .map(|task| task.raw_content)
     });
     match hodei_boards_backlog::mutate::edit_task(&project, &id, input) {
         Ok(updated) => {
             state.request_watch();
             let mut body = task_json_with(&updated.task, TaskJsonOptions::updated());
             if let Value::Object(map) = &mut body {
-                if let Some((raw_content, modified)) = &previous {
+                if let Some(raw_content) = &previous {
                     map.insert("rawContent".to_string(), json!(raw_content));
-                    if let Some(modified) = modified {
-                        map.insert("lastModified".to_string(), json!(modified));
-                    }
                     map.insert("source".to_string(), json!("local"));
                 }
             }
@@ -1419,18 +1444,23 @@ async fn archive_task(State(state): State<LocalApiState>, AxPath(id): AxPath<Str
             error_response(StatusCode::CONFLICT, &error.to_string())
         }
         Err(
-            error @ LifecycleError::Mutation(MutationError::Lock(_) | MutationError::Ambiguous { .. }),
+            error @ LifecycleError::Mutation(
+                MutationError::Lock(_) | MutationError::Ambiguous { .. },
+            ),
         ) => error_response(StatusCode::CONFLICT, &error.to_string()),
-        Err(error @ (LifecycleError::ArchivedReadOnly { .. }
-        | LifecycleError::NotArchived { .. }
-        | LifecycleError::HasSubtasks { .. }
-        | LifecycleError::FileExists { .. }
-        | LifecycleError::Validation(_)
-        | LifecycleError::DraftUnreadable { .. }
-        | LifecycleError::DraftIdentity { .. }
-        | LifecycleError::Mutation(_))) => {
-            error_response(StatusCode::BAD_REQUEST, &format_error_for_web(&error.to_string()))
-        }
+        Err(
+            error @ (LifecycleError::ArchivedReadOnly { .. }
+            | LifecycleError::NotArchived { .. }
+            | LifecycleError::HasSubtasks { .. }
+            | LifecycleError::FileExists { .. }
+            | LifecycleError::Validation(_)
+            | LifecycleError::DraftUnreadable { .. }
+            | LifecycleError::DraftIdentity { .. }
+            | LifecycleError::Mutation(_)),
+        ) => error_response(
+            StatusCode::BAD_REQUEST,
+            &format_error_for_web(&error.to_string()),
+        ),
         Err(error) => error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
     }
 }
@@ -1486,7 +1516,9 @@ async fn promote_draft(State(state): State<LocalApiState>, AxPath(id): AxPath<St
             error_response(StatusCode::CONFLICT, &error.to_string())
         }
         Err(
-            error @ LifecycleError::Mutation(MutationError::Lock(_) | MutationError::Ambiguous { .. }),
+            error @ LifecycleError::Mutation(
+                MutationError::Lock(_) | MutationError::Ambiguous { .. },
+            ),
         ) => error_response(StatusCode::CONFLICT, &error.to_string()),
         Err(_) => error_response(StatusCode::INTERNAL_SERVER_ERROR, "Failed to promote draft"),
     }
@@ -1873,13 +1905,32 @@ fn json_number(value: f64) -> String {
     }
 }
 
+/// Decodes one query component the way `URLSearchParams` does.
+fn decode_query_component(input: &str) -> Option<String> {
+    percent_decode(&input.replace('+', " ")).ok()
+}
+
+/// Returns the first value of a query parameter, like `URLSearchParams.get`.
+fn first_query_param(raw: Option<&str>, key: &str) -> Option<String> {
+    for pair in raw.unwrap_or_default().split('&') {
+        if pair.is_empty() {
+            continue;
+        }
+        let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+        if decode_query_component(name).as_deref() == Some(key) {
+            return Some(decode_query_component(value).unwrap_or_default());
+        }
+    }
+    None
+}
+
 /// Reads one file of the project, inside the project boundary.
 async fn read_project_file(
     State(state): State<LocalApiState>,
-    Query(query): Query<std::collections::HashMap<String, String>>,
+    RawQuery(raw_query): RawQuery,
 ) -> Response {
     let project = state.project.read().expect("project lock");
-    let path = query.get("path").cloned().unwrap_or_default();
+    let path = first_query_param(raw_query.as_deref(), "path").unwrap_or_default();
     match read_project_text(&project, &path) {
         Ok(content) => json_response(StatusCode::OK, json!({ "path": path, "content": content })),
         Err(error) => error_response(error.status, &error.message),
@@ -1968,7 +2019,7 @@ fn resolve_project_file_path(
         Ok(root) => root,
         Err(_) => project.root.clone(),
     };
-    if !resolved.starts_with(&root) {
+    if resolved == root || !resolved.starts_with(&root) {
         return Err(ProjectFileError {
             status: StatusCode::FORBIDDEN,
             message: format!("{path} is outside the project folder."),
@@ -2145,6 +2196,43 @@ async fn get_milestone(State(state): State<LocalApiState>, AxPath(id): AxPath<St
     }
 }
 
+/// Builds the alias keys the oracle uses to reject duplicate milestones.
+fn milestone_alias_keys(value: &str) -> Vec<String> {
+    let normalized = value.trim().to_ascii_lowercase();
+    if normalized.is_empty() {
+        return Vec::new();
+    }
+    let mut keys = vec![normalized.clone()];
+    let numeric = if normalized.chars().all(|ch| ch.is_ascii_digit()) {
+        Some(normalized.as_str())
+    } else {
+        normalized
+            .strip_prefix("m-")
+            .filter(|rest| !rest.is_empty() && rest.chars().all(|ch| ch.is_ascii_digit()))
+    };
+    if let Some(digits) = numeric {
+        if let Ok(value) = digits.parse::<u64>() {
+            let canonical = value.to_string();
+            keys.push(canonical.clone());
+            keys.push(format!("m-{canonical}"));
+        }
+    }
+    keys
+}
+
+/// Reports whether one active milestone claims any alias of a requested title.
+fn milestone_title_taken(milestones: &[milestones::Milestone], title: &str) -> bool {
+    let requested = milestone_alias_keys(title);
+    if requested.is_empty() {
+        return false;
+    }
+    milestones.iter().any(|milestone| {
+        let mut keys = milestone_alias_keys(&milestone.id);
+        keys.extend(milestone_alias_keys(&milestone.title));
+        requested.iter().any(|key| keys.contains(key))
+    })
+}
+
 /// Creates one milestone.
 async fn create_milestone(State(state): State<LocalApiState>, body: Bytes) -> Response {
     let payload = match parse_body(&body) {
@@ -2164,11 +2252,22 @@ async fn create_milestone(State(state): State<LocalApiState>, body: Bytes) -> Re
         .get("description")
         .and_then(Value::as_str)
         .map(str::to_string);
-    let due_date = payload
-        .get("dueDate")
-        .and_then(Value::as_str)
-        .map(str::to_string);
+    let due_date = match payload.get("dueDate") {
+        None => None,
+        Some(Value::String(value)) => match task::normalize_due_date(value) {
+            Ok(normalized) => Some(normalized),
+            Err(message) => return error_response(StatusCode::BAD_REQUEST, &message),
+        },
+        Some(_) => return error_response(StatusCode::BAD_REQUEST, "Due date must be a string."),
+    };
     let project = state.project.read().expect("project lock");
+    let existing = milestones::list_active_milestones(&project);
+    if milestone_title_taken(&existing, &title) {
+        return error_response(
+            StatusCode::BAD_REQUEST,
+            "A milestone with this title or ID already exists",
+        );
+    }
     match milestones::add_milestone(
         &project,
         &title,
@@ -2190,10 +2289,7 @@ fn milestone_error_response(error: &MilestoneError) -> Response {
         MilestoneError::Validation(_) => (StatusCode::BAD_REQUEST, "VALIDATION_ERROR"),
         MilestoneError::Io { .. } => (StatusCode::INTERNAL_SERVER_ERROR, "INTERNAL_ERROR"),
     };
-    json_response(
-        status,
-        json!({ "error": error.to_string(), "code": code }),
-    )
+    json_response(status, json!({ "error": error.to_string(), "code": code }))
 }
 
 /// Reads the optional JSON object body of a milestone mutation.
@@ -2310,10 +2406,16 @@ async fn put_milestone(
         Err(response) => return response,
     };
     let due_date = match payload.get("dueDate") {
-        Some(Value::String(value)) => DueDateChange::Set(value.clone()),
+        Some(Value::String(value)) => match task::normalize_due_date(value) {
+            Ok(normalized) => DueDateChange::Set(normalized),
+            Err(message) => return error_response(StatusCode::BAD_REQUEST, &message),
+        },
         Some(Value::Null) => DueDateChange::Clear,
         Some(_) => {
-            return error_response(StatusCode::BAD_REQUEST, "Due date must be a string or null.")
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                "Due date must be a string or null.",
+            )
         }
         None => DueDateChange::Keep,
     };
@@ -2412,11 +2514,14 @@ async fn archive_milestone(
                 StatusCode::OK,
                 json!({
                     "success": true,
-                    "milestone": { "id": outcome.id, "title": outcome.title },
+                    "milestone": milestone_json(&outcome.milestone),
                 }),
             )
         }
-        Err(error) => error.http_response(),
+        Err(MilestoneError::NotFound(_)) => {
+            error_response(StatusCode::NOT_FOUND, "Milestone not found")
+        }
+        Err(error) => error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
     }
 }
 
@@ -2436,9 +2541,9 @@ async fn list_documents(State(state): State<LocalApiState>) -> Response {
 /// Reads one ordinary Markdown file by its exact docs-relative path.
 async fn get_document_file(
     State(state): State<LocalApiState>,
-    Query(query): Query<std::collections::HashMap<String, String>>,
+    RawQuery(raw_query): RawQuery,
 ) -> Response {
-    let path = query.get("path").cloned().unwrap_or_default();
+    let path = first_query_param(raw_query.as_deref(), "path").unwrap_or_default();
     if !is_document_file_selector(&path) {
         return error_response(
             StatusCode::BAD_REQUEST,
@@ -2471,15 +2576,66 @@ async fn get_document(State(state): State<LocalApiState>, AxPath(id): AxPath<Str
     }
 }
 
+/// Parses the optional document type of a create or update payload.
+fn parse_document_type_field(value: Option<&Value>) -> Result<Option<String>, Response> {
+    match value {
+        None => Ok(None),
+        Some(Value::String(text)) => {
+            if DOCUMENT_TYPE_VALUES.contains(&text.as_str()) {
+                Ok(Some(text.clone()))
+            } else {
+                Err(error_response(
+                    StatusCode::BAD_REQUEST,
+                    &format!(
+                        "Document type must be one of: {}.",
+                        DOCUMENT_TYPE_VALUES.join(", ")
+                    ),
+                ))
+            }
+        }
+        Some(_) => Err(error_response(
+            StatusCode::BAD_REQUEST,
+            "Document type must be a string.",
+        )),
+    }
+}
+
+/// Parses the optional document tags of a create or update payload.
+fn parse_document_tags_field(value: Option<&Value>) -> Result<Option<Vec<String>>, Response> {
+    match value {
+        None => Ok(None),
+        Some(Value::Array(items)) => {
+            let mut tags: Vec<String> = Vec::new();
+            for item in items {
+                let Some(text) = item.as_str() else {
+                    return Err(error_response(
+                        StatusCode::BAD_REQUEST,
+                        "Document tags must be an array of strings.",
+                    ));
+                };
+                let trimmed = text.trim();
+                if !trimmed.is_empty() && !tags.iter().any(|existing| existing == trimmed) {
+                    tags.push(trimmed.to_string());
+                }
+            }
+            Ok(Some(tags))
+        }
+        Some(_) => Err(error_response(
+            StatusCode::BAD_REQUEST,
+            "Document tags must be an array of strings.",
+        )),
+    }
+}
+
 /// Creates one managed document.
 async fn create_document(State(state): State<LocalApiState>, body: Bytes) -> Response {
-    let payload = match parse_body(&body) {
+    let payload: Value = match serde_json::from_slice(&body) {
         Ok(value) => value,
-        Err(response) => return response,
+        Err(_) => return error_response(StatusCode::BAD_REQUEST, "Invalid request payload"),
     };
     let title = match payload.get("title").and_then(Value::as_str) {
-        Some(value) if !value.trim().is_empty() => value.trim().to_string(),
-        _ => match payload.get("filename").and_then(Value::as_str) {
+        Some(value) => value.to_string(),
+        None => match payload.get("filename").and_then(Value::as_str) {
             Some(filename) => filename
                 .trim_end_matches(".md")
                 .trim_end_matches(".MD")
@@ -2490,22 +2646,30 @@ async fn create_document(State(state): State<LocalApiState>, body: Bytes) -> Res
     if title.trim().is_empty() {
         return error_response(StatusCode::BAD_REQUEST, "Document title is required");
     }
+    let doc_type = match parse_document_type_field(payload.get("type")) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let path = match payload.get("path") {
+        None => None,
+        Some(Value::String(value)) => Some(value.clone()),
+        Some(_) => {
+            return error_response(StatusCode::BAD_REQUEST, "Document path must be a string.")
+        }
+    };
+    let tags = match parse_document_tags_field(payload.get("tags")) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
     let input = DocumentCreateInput {
         title,
         content: payload
             .get("content")
             .and_then(Value::as_str)
             .map(str::to_string),
-        doc_type: payload
-            .get("type")
-            .or_else(|| payload.get("docType"))
-            .and_then(Value::as_str)
-            .map(str::to_string),
-        path: payload
-            .get("path")
-            .and_then(Value::as_str)
-            .map(str::to_string),
-        tags: payload.get("tags").and_then(string_list),
+        doc_type,
+        path,
+        tags,
     };
     let project = state.project.read().expect("project lock");
     let store = DocumentStore::from_project(&project);
@@ -2525,50 +2689,91 @@ async fn create_document(State(state): State<LocalApiState>, body: Bytes) -> Res
     }
 }
 
+/// Fields of one document update request after validation.
+struct DocumentUpdatePayload {
+    content: Option<String>,
+    title: Option<String>,
+    doc_type: Option<String>,
+    path: Option<String>,
+    tags: Option<Vec<String>>,
+}
+
+/// Validates a document update payload like the oracle's document handler.
+fn parse_document_update_payload(payload: &Value) -> Result<DocumentUpdatePayload, Response> {
+    let content_value = payload.get("content");
+    if let Some(content) = content_value {
+        if !content.is_string() {
+            return Err(error_response(
+                StatusCode::BAD_REQUEST,
+                "Document content must be a string.",
+            ));
+        }
+    }
+    let title = payload
+        .get("title")
+        .and_then(Value::as_str)
+        .map(|value| value.trim().to_string());
+    if title.as_deref() == Some("") {
+        return Err(error_response(
+            StatusCode::BAD_REQUEST,
+            "Document title cannot be empty",
+        ));
+    }
+    let path_present = payload.get("path").is_some();
+    let path = match payload.get("path") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(value)) => Some(value.clone()),
+        Some(_) => {
+            return Err(error_response(
+                StatusCode::BAD_REQUEST,
+                "Document path must be a string or null.",
+            ))
+        }
+    };
+    let doc_type = parse_document_type_field(payload.get("type"))?;
+    let tags = parse_document_tags_field(payload.get("tags"))?;
+    let has_changes = content_value.is_some()
+        || title.is_some()
+        || path_present
+        || payload.get("type").is_some()
+        || payload.get("tags").is_some();
+    if !has_changes {
+        return Err(error_response(
+            StatusCode::BAD_REQUEST,
+            "Provide at least one document field to update.",
+        ));
+    }
+    Ok(DocumentUpdatePayload {
+        content: content_value.and_then(Value::as_str).map(str::to_string),
+        title,
+        doc_type,
+        path,
+        tags,
+    })
+}
+
 /// Updates one managed document.
 async fn put_document(
     State(state): State<LocalApiState>,
     AxPath(id): AxPath<String>,
     body: Bytes,
 ) -> Response {
-    let payload = match parse_body(&body) {
+    let payload: Value = match serde_json::from_slice(&body) {
         Ok(value) => value,
+        Err(_) => return error_response(StatusCode::BAD_REQUEST, "Invalid request payload"),
+    };
+    let fields = match parse_document_update_payload(&payload) {
+        Ok(fields) => fields,
         Err(response) => return response,
     };
-    if let Some(content) = payload.get("content") {
-        if !content.is_null() && !content.is_string() {
-            return error_response(
-                StatusCode::BAD_REQUEST,
-                "Document content must be a string.",
-            );
-        }
-    }
-    if let Some(title) = payload.get("title") {
-        if title.as_str().is_some_and(|value| value.trim().is_empty()) {
-            return error_response(StatusCode::BAD_REQUEST, "Document title cannot be empty");
-        }
-    }
     let input = DocumentUpdateInput {
         id: id.clone(),
         selector_kind: Some(hodei_boards_backlog::documents::DocumentSelectorKind::Managed),
-        title: payload
-            .get("title")
-            .and_then(Value::as_str)
-            .map(str::to_string),
-        content: payload
-            .get("content")
-            .and_then(Value::as_str)
-            .map(str::to_string),
-        doc_type: payload
-            .get("type")
-            .or_else(|| payload.get("docType"))
-            .and_then(Value::as_str)
-            .map(str::to_string),
-        path: payload
-            .get("path")
-            .and_then(Value::as_str)
-            .map(str::to_string),
-        tags: payload.get("tags").and_then(string_list),
+        title: fields.title,
+        content: fields.content,
+        doc_type: fields.doc_type,
+        path: fields.path,
+        tags: fields.tags,
     };
     let project = state.project.read().expect("project lock");
     let store = DocumentStore::from_project(&project);
@@ -2600,10 +2805,7 @@ async fn archive_document(
             state.request_watch();
             json_response(StatusCode::OK, json!({ "success": true }))
         }
-        Ok(None) => error_response(
-            StatusCode::NOT_FOUND,
-            &format!("Document not found: {id}"),
-        ),
+        Ok(None) => error_response(StatusCode::NOT_FOUND, &format!("Document not found: {id}")),
         Err(error) => error.http_response(),
     }
 }
@@ -2624,10 +2826,7 @@ async fn open_document_in_editor(
             let project_path = store.content_record_project_path(&document);
             open_in_editor_response(&project, &file_path, &project_path)
         }
-        Ok(None) => error_response(
-            StatusCode::NOT_FOUND,
-            &format!("Document not found: {id}"),
-        ),
+        Ok(None) => error_response(StatusCode::NOT_FOUND, &format!("Document not found: {id}")),
         Err(error) => error.http_response(),
     }
 }
@@ -2635,41 +2834,32 @@ async fn open_document_in_editor(
 /// Updates one ordinary Markdown file by its exact docs-relative path.
 async fn put_document_files(
     State(state): State<LocalApiState>,
-    Query(query): Query<std::collections::HashMap<String, String>>,
+    RawQuery(raw_query): RawQuery,
     body: Bytes,
 ) -> Response {
-    let path = query.get("path").cloned().unwrap_or_default();
+    let path = first_query_param(raw_query.as_deref(), "path").unwrap_or_default();
     if !is_document_file_selector(&path) {
         return error_response(
             StatusCode::BAD_REQUEST,
             "Provide an exact Markdown path relative to the Docs folder.",
         );
     }
-    let payload = match parse_body(&body) {
+    let payload: Value = match serde_json::from_slice(&body) {
         Ok(value) => value,
+        Err(_) => return error_response(StatusCode::BAD_REQUEST, "Invalid request payload"),
+    };
+    let fields = match parse_document_update_payload(&payload) {
+        Ok(fields) => fields,
         Err(response) => return response,
     };
-    let Some(object) = payload.as_object() else {
-        return error_response(StatusCode::BAD_REQUEST, "Invalid request payload");
-    };
-    let content = object.get("content").and_then(Value::as_str);
-    let title = object.get("title").and_then(Value::as_str);
-    if content.is_none() && title.is_none() && object.get("path").is_none() {
-        return error_response(
-            StatusCode::BAD_REQUEST,
-            "Provide at least one document field to update.",
-        );
-    }
     let input = DocumentUpdateInput {
         id: path.clone(),
         selector_kind: Some(hodei_boards_backlog::documents::DocumentSelectorKind::File),
-        title: title.map(str::to_string),
-        content: content.map(str::to_string),
-        path: object
-            .get("path")
-            .and_then(Value::as_str)
-            .map(str::to_string),
-        ..DocumentUpdateInput::default()
+        title: fields.title,
+        content: fields.content,
+        doc_type: fields.doc_type,
+        path: fields.path,
+        tags: fields.tags,
     };
     let project = state.project.read().expect("project lock");
     let store = DocumentStore::from_project(&project);
@@ -2692,9 +2882,9 @@ async fn put_document_files(
 /// Opens the ordinary Markdown file named by `path` in the editor.
 async fn open_document_files_in_editor(
     State(state): State<LocalApiState>,
-    Query(query): Query<std::collections::HashMap<String, String>>,
+    RawQuery(raw_query): RawQuery,
 ) -> Response {
-    let path = query.get("path").cloned().unwrap_or_default();
+    let path = first_query_param(raw_query.as_deref(), "path").unwrap_or_default();
     if !is_document_file_selector(&path) {
         return error_response(
             StatusCode::BAD_REQUEST,
@@ -2773,18 +2963,14 @@ fn validate_decision_payload(
 }
 
 fn decision_text(map: &Map<String, Value>, key: &str) -> Option<String> {
-    map.get(key)
-        .and_then(Value::as_str)
-        .map(str::to_string)
+    map.get(key).and_then(Value::as_str).map(str::to_string)
 }
 
 /// Creates one decision.
 async fn create_decision(State(state): State<LocalApiState>, body: Bytes) -> Response {
     let payload: Value = match serde_json::from_slice(&body) {
         Ok(value) => value,
-        Err(_) => {
-            return error_response(StatusCode::BAD_REQUEST, "Invalid JSON decision create")
-        }
+        Err(_) => return error_response(StatusCode::BAD_REQUEST, "Invalid JSON decision create"),
     };
     let fields = match validate_decision_payload(
         &payload,
@@ -2829,7 +3015,10 @@ async fn create_decision(State(state): State<LocalApiState>, body: Bytes) -> Res
         Err(DecisionError::Validation(message)) => {
             error_response(StatusCode::BAD_REQUEST, &message)
         }
-        Err(_) => error_response(StatusCode::INTERNAL_SERVER_ERROR, "Failed to create decision"),
+        Err(_) => error_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to create decision",
+        ),
     }
 }
 
@@ -2841,9 +3030,7 @@ async fn put_decision(
 ) -> Response {
     let payload: Value = match serde_json::from_slice(&body) {
         Ok(value) => value,
-        Err(_) => {
-            return error_response(StatusCode::BAD_REQUEST, "Invalid JSON decision update")
-        }
+        Err(_) => return error_response(StatusCode::BAD_REQUEST, "Invalid JSON decision update"),
     };
     let fields = match validate_decision_payload(
         &payload,
@@ -2885,13 +3072,16 @@ async fn put_decision(
         Err(error @ (DecisionError::Ambiguous { .. } | DecisionError::Lock(_))) => {
             error_response(StatusCode::CONFLICT, &error.to_string())
         }
-        Err(error @ (DecisionError::Validation(_)
-        | DecisionError::Archived { .. }
-        | DecisionError::NotArchived { .. }
-        | DecisionError::FileExists { .. })) => {
-            error_response(StatusCode::BAD_REQUEST, &error.to_string())
-        }
-        Err(_) => error_response(StatusCode::INTERNAL_SERVER_ERROR, "Failed to update decision"),
+        Err(
+            error @ (DecisionError::Validation(_)
+            | DecisionError::Archived { .. }
+            | DecisionError::NotArchived { .. }
+            | DecisionError::FileExists { .. }),
+        ) => error_response(StatusCode::BAD_REQUEST, &error.to_string()),
+        Err(_) => error_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to update decision",
+        ),
     }
 }
 
@@ -2907,10 +3097,7 @@ async fn archive_decision(
             state.request_watch();
             json_response(StatusCode::OK, json!({ "success": true }))
         }
-        Ok(None) => error_response(
-            StatusCode::NOT_FOUND,
-            &format!("Decision not found: {id}"),
-        ),
+        Ok(None) => error_response(StatusCode::NOT_FOUND, &format!("Decision not found: {id}")),
         Err(error) => error.http_response(),
     }
 }
@@ -2928,40 +3115,15 @@ async fn open_decision_in_editor(
             let project_path = store.content_record_project_path(&decision);
             open_in_editor_response(&project, &file_path, &project_path)
         }
-        Ok(None) => error_response(
-            StatusCode::NOT_FOUND,
-            &format!("Decision not found: {id}"),
-        ),
+        Ok(None) => error_response(StatusCode::NOT_FOUND, &format!("Decision not found: {id}")),
         Err(error) => error.http_response(),
     }
 }
 
 /// Captures the last-modified instant of every task file before a mutation.
-fn capture_task_mtimes(project: &hodei_boards_backlog::ProjectContext) -> HashMap<String, String> {
-    let mut mtimes = HashMap::new();
-    if let Ok(tasks) = task::load_tasks(project) {
-        for task in tasks {
-            if let Some(path) = &task.file_path {
-                if let Some(modified) = file_modified_iso(path) {
-                    mtimes.insert(path.display().to_string(), modified);
-                }
-            }
-        }
-    }
-    mtimes
-}
-
-/// Renders one task returned by a board mutation with its previous instant.
-fn mutation_task_json(task: &Task, mtimes: &HashMap<String, String>) -> Value {
-    let mut body = task_json_with(task, TaskJsonOptions::updated());
-    if let Some(path) = &task.file_path {
-        if let Some(modified) = mtimes.get(&path.display().to_string()) {
-            if let Value::Object(map) = &mut body {
-                map.insert("lastModified".to_string(), json!(modified));
-            }
-        }
-    }
-    body
+/// Renders one task returned by a board mutation.
+fn mutation_task_json(task: &Task) -> Value {
+    task_json_with(task, TaskJsonOptions::updated())
 }
 
 /// Reads an optional milestone lane from a board mutation payload.
@@ -2974,7 +3136,10 @@ fn target_milestone_field(payload: &Value) -> Option<Option<String>> {
 }
 
 /// Maps one board ordering failure to the oracle response.
-fn board_order_error_response(error: hodei_boards_backlog::board_order::BoardOrderError, anything_not_found: bool) -> Response {
+fn board_order_error_response(
+    error: hodei_boards_backlog::board_order::BoardOrderError,
+    anything_not_found: bool,
+) -> Response {
     use hodei_boards_backlog::board_order::BoardOrderError;
     match error {
         BoardOrderError::Ambiguous { id, candidates } => error_response(
@@ -2983,7 +3148,8 @@ fn board_order_error_response(error: hodei_boards_backlog::board_order::BoardOrd
         ),
         BoardOrderError::Mutation(error) => mutation_response(&error),
         BoardOrderError::Validation(message) => {
-            let client_error = message.contains("not found") || message.contains("Missing required");
+            let client_error =
+                message.contains("not found") || message.contains("Missing required");
             if client_error {
                 error_response(StatusCode::BAD_REQUEST, &message)
             } else if anything_not_found {
@@ -3023,7 +3189,6 @@ async fn reorder_tasks(State(state): State<LocalApiState>, body: Bytes) -> Respo
     }
     let target_milestone = target_milestone_field(&payload);
     let project = state.project.read().expect("project lock");
-    let mtimes = capture_task_mtimes(&project);
     match hodei_boards_backlog::board_order::reorder_task(
         &project,
         &task_id,
@@ -3037,11 +3202,11 @@ async fn reorder_tasks(State(state): State<LocalApiState>, body: Bytes) -> Respo
                 StatusCode::OK,
                 json!({
                     "success": true,
-                    "task": mutation_task_json(&outcome.updated_task, &mtimes),
+                    "task": mutation_task_json(&outcome.updated_task),
                     "changedTasks": outcome
                         .changed_tasks
                         .iter()
-                        .map(|task| mutation_task_json(task, &mtimes))
+                        .map(mutation_task_json)
                         .collect::<Vec<_>>(),
                 }),
             )
@@ -3083,7 +3248,6 @@ async fn move_tasks(State(state): State<LocalApiState>, body: Bytes) -> Response
     }
     let target_milestone = target_milestone_field(&payload);
     let project = state.project.read().expect("project lock");
-    let mtimes = capture_task_mtimes(&project);
     match hodei_boards_backlog::board_order::move_tasks_to_status(
         &project,
         &ids,
@@ -3099,12 +3263,12 @@ async fn move_tasks(State(state): State<LocalApiState>, body: Bytes) -> Response
                     "tasks": outcome
                         .moved_tasks
                         .iter()
-                        .map(|task| mutation_task_json(task, &mtimes))
+                        .map(mutation_task_json)
                         .collect::<Vec<_>>(),
                     "changedTasks": outcome
                         .changed_tasks
                         .iter()
-                        .map(|task| mutation_task_json(task, &mtimes))
+                        .map(mutation_task_json)
                         .collect::<Vec<_>>(),
                     "failures": outcome
                         .failures
@@ -3171,7 +3335,19 @@ async fn promote_answer(
     match hodei_boards_backlog::promotion::promote_answer(&project, &id, index, edits) {
         Ok(decision) => {
             state.request_watch();
-            json_response(StatusCode::OK, decision_create_json(&decision))
+            let mut body = decision_full_json(&decision);
+            if let Value::Object(map) = &mut body {
+                if let Some(source) = &decision.source_question {
+                    map.insert(
+                        "sourceQuestion".to_string(),
+                        json!({ "taskId": source.task_id, "index": source.index }),
+                    );
+                }
+                if let Some(promotion) = &decision.promotion_id {
+                    map.insert("promotionId".to_string(), json!(promotion));
+                }
+            }
+            json_response(StatusCode::OK, body)
         }
         Err(error) => error.http_response(),
     }
@@ -3412,9 +3588,10 @@ fn mutation_response(error: &MutationError) -> Response {
         MutationError::NotFound { .. } | MutationError::InvalidId { .. } => {
             error_response(StatusCode::NOT_FOUND, &message)
         }
-        MutationError::TaskChanged { .. } => {
-            json_response(StatusCode::CONFLICT, json!({ "error": message, "code": "TASK_CHANGED" }))
-        }
+        MutationError::TaskChanged { .. } => json_response(
+            StatusCode::CONFLICT,
+            json!({ "error": message, "code": "TASK_CHANGED" }),
+        ),
         MutationError::Ambiguous { .. } | MutationError::Lock(_) => {
             error_response(StatusCode::CONFLICT, &message)
         }

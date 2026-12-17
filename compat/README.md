@@ -1057,6 +1057,10 @@ driver persistente del caso auditado. El corpus grabado se versiona en
   exactas: `/` y rutas SPA con `text/html;charset=utf-8` y sin caché; cada
   asset con su tipo. El recibo diferencial compara esos bytes por SHA-256.
 - **Rutas certificadas en este corte.**
+  - Inicialización y assets: `POST /api/init` (validación de nombre, prefijo,
+    cuerpo vacío o JSON inválido y proyecto ya inicializado) y `GET /assets/*`
+    sobre `backlog/assets` con normalización de segmentos `.`/`..` (también
+    codificados) y `Content-Type` por extensión.
   - Tareas: `GET /api/tasks`, `POST /api/tasks`, `GET /api/tasks/{id}`,
     `GET /api/task/{id}`, `PUT /api/tasks/{id}`, `POST /api/tasks/{id}/archive`,
     `POST /api/tasks/{id}/demote`, `POST /api/tasks/{id}/promote-answer`,
@@ -1113,6 +1117,19 @@ driver persistente del caso auditado. El corpus grabado se versiona en
     `JSON.stringify` (decimal en `[1e-6, 1e21)`, exponente fuera) y el orden de
     claves de `dependencyGraph.nodes` sigue al oráculo (los nodos resueltos
     listan `completed` antes de las profundidades; los no resueltos después).
+  - Contrato de mutaciones: las respuestas de mutación omiten `lastModified`;
+    `promote-answer` devuelve la decisión completa más `sourceQuestion` y
+    `promotionId` (con `path`); archivar un hito devuelve el hito completo y
+    `404 {"error":"Milestone not found"}` si no existe; `DELETE` sin cuerpo se
+    acepta, un `taskHandling` inválido se rechaza y `clear` limpia las tareas;
+    `create/put/archive` de hitos validan `dueDate` con los mensajes del oráculo
+    y los duplicados por alias de título/ID con
+    `"A milestone with this title or ID already exists"`; una revisión obsoleta
+    responde `409` con `"code":"TASK_CHANGED"`; las decisiones rechazan campos
+    desconocidos; `move` ordena la columna destino por `ordinal` (empate por ID)
+    y no por ID lexicográfico; `PUT` de tareas rechaza título vacío y las
+    actualizaciones de documentos exigen al menos un campo
+    (`"Provide at least one document field to update."`).
 - **Alcance de `project-file` y `open-in-editor`.** `GET /api/project-file`
   canonicaliza la ruta y la mantiene dentro de la raíz del proyecto: un enlace
   simbólico cuyo destino sale del proyecto o una ruta absoluta ajena responde
@@ -1121,8 +1138,14 @@ driver persistente del caso auditado. El corpus grabado se versiona en
   `{"error":"<ruta pedida> is not in this checkout."}`; una carpeta responde
   `422`; una ruta vacía o inválida `400`. Una ruta relativa que normaliza
   dentro del proyecto (`backlog/../backlog/config.yml`) se sirve `200`.
-  `open-in-editor` valida la misma frontera y, sin comando de editor configurado,
-  responde con la información del editor y `opened:false` sin lanzar proceso.
+  Una ruta que canonicaliza a la raíz del proyecto (`.`) responde `403`. Los
+  query se leen con el primer valor de `URLSearchParams.get`. `open-in-editor`
+  valida la misma frontera y la ruta del proyecto, y además elige el editor por
+  `EDITOR` del entorno y luego por la configuración del proyecto: un editor de
+  terminal (`nano`), un editor no instalado o un proceso que falla al salir
+  responden `422` con el mensaje del oráculo y la ruta del proyecto; un editor
+  que se lanza correctamente responde `{"success":true}` lanzando el proceso
+  separado, sin la forma `opened:false`.
 - **Límites (RA2-01 y RA2-02).**
   - RA2-01: el REST finito se caracteriza con `rust-anything app record --http` y
     replay dirigido al candidato (`compat/runner/hdb16_record_replay.py`, 56
@@ -1131,8 +1154,22 @@ driver persistente del caso auditado. El corpus grabado se versiona en
     `GET /api/status` (ruta real; no se inventa `health`) y única normalización
     declarada `version=[0-9]+\.[0-9]+\.[0-9]+` sobre `/api/version`; estado,
     errores y resto del cuerpo se comparan byte a byte. El recibo diferencial
-    `compat/runner/hdb16_receipt.py` compara cuerpo JSON canónico completo,
-    estado y `Content-Type` de 62 rutas y ejecuta los casos auditados. Evidencia:
+    El corpus grabado es reubicable: `compat/pilot/par13-recorded/` guarda las
+    rutas del laboratorio como `<LAB>`, `<ORACLE>` y `<WORKSPACE>` y el runner
+    las materializa antes de reproducir; una segunda reproducción en un
+    laboratorio temporal distinto acredita que no depende de la ruta original.
+    El recibo diferencial `compat/runner/hdb16_receipt.py` (esquema
+    `hodei-boards/hdb16-receipt@3`) compara cuerpo JSON canónico completo,
+    estado y `Content-Type` de 62 rutas GET, de 112 peticiones diferenciales de
+    inicialización, assets y mutaciones (tareas, borradores, hitos, decisiones,
+    documentos y ficheros) y de 8 casos de `open-in-editor` (éxito con
+    `EDITOR=true`, editor de terminal `nano` y fallo con `EDITOR=false`/editor
+    ausente), con el árbol de ficheros del proyecto comparado tras cada paso y
+    autocomprobación de que cada `revision` del candidato coincide con el
+    SHA-256 del fichero referido por `filePath`; suma 203 casos con los 21
+    auditados. En el canal mutante solo se normalizan valores generados en la
+    petición: timestamps dentro de diez minutos (`<TIMESTAMP>`), UUID generados
+    (`<UUID>`) y el campo derivado `revision` (`<REVISION>`). Evidencia:
     `compat/evidence/hdb-16/app-record-replay.json` y
     `compat/evidence/hdb-16/receipt.json`.
   - **Mtimes deterministas del fixture.** Git no versiona los mtimes de los

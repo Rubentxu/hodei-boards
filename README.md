@@ -13,7 +13,7 @@ continuar desde el último hecho confirmado.
 
 ## Estado
 
-**Bootstrap + HST-01 + cortes locales PAR-02, PAR-03, PAR-04, PAR-10, EXT-01, PAR-05, PAR-11, PAR-06, PAR-08, PAR-09 y PAR-07 (2026-12-17).** El
+**Bootstrap + HST-01 + cortes locales PAR-02, PAR-03, PAR-04, PAR-10, EXT-01, PAR-05, PAR-11, PAR-06, PAR-08, PAR-09, PAR-07, PAR-13 y PAR-14 (2026-12-17).** El
 workspace Cargo compila y el binario responde `--help`/`--version` con su
 identidad de build. Se añaden la frontera alojada de identidad verificada y
 registro de tenants, proyectos y fuentes (HST-01), la superficie local no
@@ -39,11 +39,12 @@ ficheros con due-date y tratamiento clear/keep/reassign de tareas (PAR-06), la
 lectura de ramas y las vistas en vivo con cancelación correcta y señales
 130/143 (PAR-08), y la escritura con Git que acota el commit a las rutas de la
 operación, comparte IDs entre worktrees y ejecuta callbacks solo en el perfil
-local confiable (PAR-07). No
-hay todavía protocolos completos de API/MCP/TUI ni el resto
-de superficies de edición (pertenecen a PAR-12, PAR-13, PAR-14 y siguientes):
-el programa de trabajo es el backlog `HDB-*`. No afirmes compatibilidad por
-la sola presencia de los crates.
+local confiable (PAR-07). La API local REST con su WebSocket de eventos y el
+bundle del cliente original fijado se sirven por `hodei-boards browser`
+(PAR-13), y el servidor MCP stdio de proyecto por `hodei-boards mcp start`
+(PAR-14). No hay todavía TUI ni el resto de superficies de edición (pertenecen
+a PAR-12, PAR-16 y siguientes): el programa de trabajo es el backlog `HDB-*`.
+No afirmes compatibilidad por la sola presencia de los crates.
 
 ## Identidad de build
 
@@ -117,7 +118,9 @@ ni `hodei-graph-client` de Artifacts.
   rutas HTTP `/work-items/{account}/{*path}`, `/projects/{account}/{*path}`
   y `/sources/{account}/{*path}` con middleware Axum; entrada de llamada MCP;
   entrada de CLI remota; entrada de trabajo de fondo. Los protocolos completos
-  de API/MCP/CLI pertenecen a PAR-12/PAR-13.
+  de API/MCP/CLI alojados pertenecen a PAR-12 y siguientes; la API local
+  REST (PAR-13) y el servidor MCP stdio de proyecto (PAR-14) tienen sus cortes
+  propios.
 - **Referencias IAM.** Las referencias IAM del registro son HRN; no forman un
   directorio nuevo de credenciales ni roles globales. No se importan
   `hodei-iam`, el kernel ni `hodei-graph-client`.
@@ -940,8 +943,9 @@ versión de Git lo soporta y recurre al hook heredado cuando no.
 frontend upstream fijado y sus eventos para el cliente original de Backlog.md:
 
 - **Rutas.** Expone las rutas de operación normal de proyecto (tareas,
-  borradores, configuración y estado, workspace en modo single, documentos,
-  decisiones, hitos, búsqueda y `project-file`), el bundle React embebido byte a
+  borradores, configuración y estado, workspace en modo single, inicialización
+  `POST /api/init`, documentos, decisiones, hitos, búsqueda, `project-file` y
+  `GET /assets/*` sobre `backlog/assets`), el bundle React embebido byte a
   byte y el WebSocket de eventos en `GET /ws` y en `/` (el cliente abre la raíz
   en modo single). Las rutas de mantenimiento (`/api/tasks/cleanup`,
   `/api/tasks/duplicates` y `/api/tasks/cleanup/execute`) pertenecen a la
@@ -957,13 +961,17 @@ frontend upstream fijado y sus eventos para el cliente original de Backlog.md:
   escritura atómica con preimagen SHA-256), así que una revisión obsoleta o una
   contención de bloqueo responden `409`; las lecturas no se bloquean por un
   create lock retenido y cada mutación emite un único evento.
-- **Límites.** El REST finito se caracteriza con `rust-anything app record --http`
-  y replay al candidato (56 rutas, readiness `GET /api/status`, sin ruta health
-  inventada y con única normalización de dígitos de versión); el recibo
-  diferencial compara cuerpo, estado y tipo de contenido; el WebSocket tiene
-  driver Rust propio y el frontend upstream se acredita con un smoke Playwright
-  (cargar proyecto, crear/editar tarea y observar un cambio externo en vivo). El
-  workspace multiproyecto pertenece a PAR-17.
+- **Límites.** El REST finito de lectura se caracteriza con `rust-anything app
+  record --http` y replay al candidato (56 casos GET, readiness `GET /api/status`,
+  sin ruta health inventada, única normalización de dígitos de versión y corpus
+  reubicable mediante marcadores de ruta del laboratorio); el recibo diferencial
+  compara cuerpo, estado y tipo de contenido de 62 rutas GET, de 112 peticiones
+  de inicialización/assets/mutaciones y de 8 casos de `open-in-editor` contra el
+  oráculo, con comparación del árbol de ficheros tras cada mutación (203 casos
+  en total, incluidos los auditados); el WebSocket tiene driver Rust propio y el
+  frontend upstream se acredita con un smoke Playwright (cargar proyecto,
+  crear/editar tarea y observar un cambio externo en vivo). El workspace
+  multiproyecto pertenece a PAR-17.
 
 ## Corte local PAR-14 (2026-12-17)
 

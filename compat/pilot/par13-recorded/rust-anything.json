@@ -2,7 +2,7 @@
   "schema": "rust-anything/app-cases@1",
   "name": "backlog",
   "run": [
-    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
+    "<ORACLE>",
     "browser",
     "--port",
     "{port}",

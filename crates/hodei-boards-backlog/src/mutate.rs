@@ -4015,7 +4015,12 @@ pub(crate) fn edit_record(
 
     if let Some(new_title) = input.title.as_deref() {
         let trimmed = new_title.trim();
-        if !trimmed.is_empty() && trimmed != task.title {
+        if trimmed.is_empty() {
+            return Err(MutationError::Validation(
+                "Title cannot be empty.".to_string(),
+            ));
+        }
+        if trimmed != task.title {
             task.title = trimmed.to_string();
             changed_keys.push("title".to_string());
         }

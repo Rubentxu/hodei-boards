@@ -245,6 +245,8 @@ pub struct ArchiveOutcome {
     pub title: String,
     /// Archived milestone ID.
     pub id: String,
+    /// Milestone snapshot as it was archived.
+    pub milestone: Milestone,
 }
 
 /// One milestone bucket for \`milestone list\`.
@@ -1316,8 +1318,9 @@ pub fn archive_milestone(
     move_to_new_path(&source.file_path, &target_path)
         .map_err(|_| MilestoneError::Validation(format!("Milestone not found: \"{name}\"")))?;
     Ok(ArchiveOutcome {
-        title: source.title,
-        id: source.id,
+        title: source.title.clone(),
+        id: source.id.clone(),
+        milestone: source,
     })
 }
 

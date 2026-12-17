@@ -153,6 +153,7 @@ async fn a_stale_revision_answers_with_a_conflict() {
     );
     assert_eq!(status, 409, "{body}");
     assert!(body.contains("error"), "{body}");
+    assert!(body.contains("\"code\":\"TASK_CHANGED\""), "{body}");
     std::fs::remove_dir_all(&root).ok();
 }
 
@@ -477,5 +478,329 @@ async fn a_stale_create_lock_is_reclaimed_after_the_stale_interval() {
         "stale create lock recovery took {:?}",
         started.elapsed()
     );
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn init_validates_the_name_and_reports_an_initialized_project() {
+    let root = fixture_root();
+    let state = state_for(&root);
+    let address = start_server(state).await;
+    let (status, _, body) = request(address, "POST", "/api/init", Some("{}"), None);
+    assert_eq!(status, 400, "{body}");
+    assert!(body.contains("Project name is required"), "{body}");
+    let (status, _, body) = request(
+        address,
+        "POST",
+        "/api/init",
+        Some(r#"{"projectName":"Again"}"#),
+        None,
+    );
+    assert_eq!(status, 400, "{body}");
+    assert!(body.contains("Project is already initialized"), "{body}");
+    std::fs::remove_dir_all(&root).ok();
+
+    let fresh = std::env::temp_dir().join(format!(
+        "hodei-boards-api-init-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|delta| delta.as_nanos())
+            .unwrap_or_default()
+    ));
+    std::fs::create_dir_all(&fresh).expect("fresh root");
+    let state = LocalApiState::uninitialized(
+        fresh.clone(),
+        DEFAULT_HOSTNAME,
+        IpAddr::V4(Ipv4Addr::LOCALHOST),
+    );
+    let address = start_server(state).await;
+    let (status, _, body) = request(address, "GET", "/api/status", None, None);
+    assert_eq!(status, 200, "{body}");
+    assert!(body.contains("\"initialized\":false"), "{body}");
+    let (status, _, body) = request(
+        address,
+        "POST",
+        "/api/init",
+        Some(r#"{"projectName":"Fresh","filesystemOnly":true}"#),
+        None,
+    );
+    assert_eq!(status, 200, "{body}");
+    assert!(body.contains("\"success\":true"), "{body}");
+    let (status, _, body) = request(address, "GET", "/api/config", None, None);
+    assert_eq!(status, 200, "{body}");
+    assert!(body.contains("\"projectName\":\"Fresh\""), "{body}");
+    std::fs::remove_dir_all(&fresh).ok();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn assets_are_served_from_the_project_assets_folder() {
+    let root = fixture_root();
+    let assets = root.join("backlog").join("assets");
+    std::fs::create_dir_all(assets.join("sub")).expect("assets dir");
+    std::fs::write(assets.join("logo.txt"), "asset-body").expect("logo");
+    std::fs::write(assets.join("sub").join("x.svg"), "<svg/>").expect("svg");
+    let state = state_for(&root);
+    let address = start_server(state).await;
+    let (status, content_type, body) = request(address, "GET", "/assets/logo.txt", None, None);
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(content_type, "text/plain");
+    assert_eq!(body, "asset-body");
+    let (status, content_type, _) = request(address, "GET", "/assets/sub/x.svg", None, None);
+    assert_eq!(status, 200);
+    assert_eq!(content_type, "image/svg+xml");
+    let (status, content_type, body) =
+        request(address, "GET", "/assets/sub/../logo.txt", None, None);
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(content_type, "text/plain");
+    assert_eq!(body, "asset-body");
+    let (status, _, body) = request(address, "GET", "/assets/missing.txt", None, None);
+    assert_eq!(status, 404, "{body}");
+    assert_eq!(body, "Not Found");
+    let (status, content_type, _) = request(address, "GET", "/assets/..%2Fconfig.yml", None, None);
+    assert_eq!(status, 404);
+    assert_eq!(content_type, "text/plain;charset=utf-8");
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn milestone_mutations_follow_the_oracle_envelopes() {
+    let root = fixture_root();
+    let state = state_for(&root);
+    let address = start_server(state).await;
+    let (status, _, body) = request(
+        address,
+        "POST",
+        "/api/milestones",
+        Some(r#"{"title":"Release","description":"d","dueDate":"2026-06-30"}"#),
+        None,
+    );
+    assert_eq!(status, 201, "{body}");
+    let milestone = serde_json::from_str::<serde_json::Value>(&body).expect("milestone json");
+    let id = milestone["id"].as_str().expect("milestone id").to_string();
+    let (status, _, body) = request(
+        address,
+        "POST",
+        "/api/milestones",
+        Some(r#"{"title":"Release"}"#),
+        None,
+    );
+    assert_eq!(status, 400, "{body}");
+    assert!(
+        body.contains("A milestone with this title or ID already exists"),
+        "{body}"
+    );
+    let (status, _, body) = request(
+        address,
+        "POST",
+        &format!("/api/milestones/{id}/archive"),
+        None,
+        None,
+    );
+    assert_eq!(status, 200, "{body}");
+    let archived = serde_json::from_str::<serde_json::Value>(&body).expect("archive json");
+    assert_eq!(archived["success"], true);
+    assert_eq!(archived["milestone"]["title"], "Release");
+    assert_eq!(archived["milestone"]["dueDate"], "2026-06-30");
+    assert_eq!(archived["milestone"]["description"], "d");
+    let (status, _, body) = request(
+        address,
+        "POST",
+        "/api/milestones/missing/archive",
+        None,
+        None,
+    );
+    assert_eq!(status, 404, "{body}");
+    assert!(body.contains("Milestone not found"), "{body}");
+    let (status, _, body) = request(
+        address,
+        "POST",
+        "/api/milestones",
+        Some(r#"{"title":"Later"}"#),
+        None,
+    );
+    assert_eq!(status, 201, "{body}");
+    let later = serde_json::from_str::<serde_json::Value>(&body).expect("later json");
+    let later_id = later["id"].as_str().expect("later id").to_string();
+    let (status, _, body) = request(
+        address,
+        "DELETE",
+        &format!("/api/milestones/{later_id}"),
+        None,
+        None,
+    );
+    assert_eq!(status, 200, "{body}");
+    assert!(body.contains("\"success\":true"), "{body}");
+    assert!(body.contains("Cleared milestone"), "{body}");
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn document_updates_validate_fields_and_first_query_value() {
+    let root = fixture_root();
+    std::fs::write(
+        root.join("backlog").join("docs").join("Plain Note.md"),
+        "note",
+    )
+    .expect("file doc");
+    let state = state_for(&root);
+    let address = start_server(state).await;
+    let (status, _, body) = request(
+        address,
+        "POST",
+        "/api/docs",
+        Some(r#"{"title":"Guide"}"#),
+        None,
+    );
+    assert_eq!(status, 201, "{body}");
+    let document = serde_json::from_str::<serde_json::Value>(&body).expect("doc json");
+    let id = document["id"].as_str().expect("doc id").to_string();
+    let (status, _, body) = request(
+        address,
+        "PUT",
+        &format!("/api/docs/{id}"),
+        Some(r#"{"bogus":1}"#),
+        None,
+    );
+    assert_eq!(status, 400, "{body}");
+    assert!(
+        body.contains("Provide at least one document field to update."),
+        "{body}"
+    );
+    let (status, _, body) = request(
+        address,
+        "PUT",
+        &format!("/api/docs/{id}"),
+        Some(r#"{"content":5}"#),
+        None,
+    );
+    assert_eq!(status, 400, "{body}");
+    assert!(
+        body.contains("Document content must be a string."),
+        "{body}"
+    );
+    let (status, _, body) = request(
+        address,
+        "GET",
+        "/api/document-files?path=Plain%20Note.md&path=missing.md",
+        None,
+        None,
+    );
+    assert_eq!(status, 200, "{body}");
+    assert!(body.contains("Plain Note.md"), "{body}");
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn open_in_editor_validates_the_project_file_boundary() {
+    let root = fixture_root();
+    let state = state_for(&root);
+    let address = start_server(state).await;
+    let (status, _, body) = request(
+        address,
+        "POST",
+        "/api/project-file/open-in-editor",
+        Some(r#"{"path":"."}"#),
+        None,
+    );
+    assert_eq!(status, 403, "{body}");
+    assert!(body.contains(". is outside the project folder."), "{body}");
+    let (status, _, body) = request(
+        address,
+        "POST",
+        "/api/project-file/open-in-editor",
+        Some(r#"{"path":"missing.txt"}"#),
+        None,
+    );
+    assert_eq!(status, 404, "{body}");
+    assert!(
+        body.contains("missing.txt is not in this checkout."),
+        "{body}"
+    );
+    let (status, _, body) = request(
+        address,
+        "POST",
+        "/api/document-files/open-in-editor?path=..%2Fconfig.yml",
+        None,
+        None,
+    );
+    assert_eq!(status, 400, "{body}");
+    assert!(
+        body.contains("Provide an exact Markdown path relative to the Docs folder."),
+        "{body}"
+    );
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn put_task_rejects_empty_title_and_omits_last_modified() {
+    let root = fixture_root();
+    let state = state_for(&root);
+    let address = start_server(state).await;
+    let (status, _, body) = request(
+        address,
+        "POST",
+        "/api/tasks",
+        Some(r#"{"title":"Original"}"#),
+        None,
+    );
+    assert_eq!(status, 201, "{body}");
+    let task = serde_json::from_str::<serde_json::Value>(&body).expect("task json");
+    let id = task["id"].as_str().expect("task id").to_string();
+    let (status, _, body) = request(
+        address,
+        "PUT",
+        &format!("/api/tasks/{id}"),
+        Some(r#"{"title":"   "}"#),
+        None,
+    );
+    assert_eq!(status, 400, "{body}");
+    assert!(body.contains("Title cannot be empty."), "{body}");
+    let (status, _, body) = request(
+        address,
+        "PUT",
+        &format!("/api/tasks/{id}"),
+        Some(r#"{"title":"Renamed"}"#),
+        None,
+    );
+    assert_eq!(status, 200, "{body}");
+    let updated = serde_json::from_str::<serde_json::Value>(&body).expect("updated json");
+    assert_eq!(updated["title"], "Renamed");
+    assert!(updated.get("lastModified").is_none(), "{body}");
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn move_orders_the_target_column_by_ordinal() {
+    let root = fixture_root();
+    let tasks = root.join("backlog").join("tasks");
+    for (file, id, title, status, ordinal) in [
+        ("task-1 - First.md", "TASK-1", "First", "Done", 5000),
+        ("task-2 - Second.md", "TASK-2", "Second", "Done", 1000),
+        ("task-3 - Third.md", "TASK-3", "Third", "To Do", 3000),
+    ] {
+        std::fs::write(
+            tasks.join(file),
+            format!(
+                "---\nid: {id}\ntitle: {title}\nstatus: {status}\ncreated_date: '2026-01-01T00:00:00Z'\nordinal: {ordinal}\n---\n\nBody\n"
+            ),
+        )
+        .expect("task file");
+    }
+    let state = state_for(&root);
+    let address = start_server(state).await;
+    let (status, _, body) = request(
+        address,
+        "POST",
+        "/api/tasks/move",
+        Some(r#"{"taskIds":["task-3"],"targetStatus":"Done"}"#),
+        None,
+    );
+    assert_eq!(status, 200, "{body}");
+    let result = serde_json::from_str::<serde_json::Value>(&body).expect("move json");
+    let changed = result["changedTasks"].as_array().expect("changed tasks");
+    assert_eq!(changed.len(), 1, "{body}");
+    assert_eq!(changed[0]["id"], "TASK-3");
+    assert_eq!(result["tasks"][0]["ordinal"], 6000, "{body}");
     std::fs::remove_dir_all(&root).ok();
 }
