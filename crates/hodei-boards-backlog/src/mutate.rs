@@ -18,7 +18,8 @@ use crate::config::{
 };
 use crate::extension::render_extension_block;
 use crate::locks::{
-    acquire_create_lock, acquire_task_lock, sha256_hex, utc_now_timestamp, LockError,
+    acquire_content_record_lock, acquire_create_lock, acquire_task_lock, sha256_hex,
+    utc_now_timestamp, LockError,
 };
 use crate::project::ProjectContext;
 use crate::structured::{
@@ -393,7 +394,7 @@ fn io_error(path: &Path, error: std::io::Error) -> MutationError {
     }
 }
 
-fn task_prefix(config: &BacklogConfig) -> String {
+pub(crate) fn task_prefix(config: &BacklogConfig) -> String {
     config
         .task_prefix
         .clone()
@@ -401,7 +402,7 @@ fn task_prefix(config: &BacklogConfig) -> String {
         .unwrap_or_else(|| "task".to_string())
 }
 
-fn normalize_list(values: &[String]) -> Vec<String> {
+pub(crate) fn normalize_list(values: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for value in values {
         for part in value.split(',') {
@@ -431,7 +432,10 @@ fn split_csv_or_repeat(values: &[String]) -> Vec<String> {
     out
 }
 
-fn validate_status(value: &str, config: &BacklogConfig) -> Result<String, MutationError> {
+pub(crate) fn validate_status(
+    value: &str,
+    config: &BacklogConfig,
+) -> Result<String, MutationError> {
     let trimmed = value.trim();
     if let Some(found) = config
         .statuses
@@ -446,7 +450,10 @@ fn validate_status(value: &str, config: &BacklogConfig) -> Result<String, Mutati
     )))
 }
 
-fn validate_priority(value: &str, config: &BacklogConfig) -> Result<String, MutationError> {
+pub(crate) fn validate_priority(
+    value: &str,
+    config: &BacklogConfig,
+) -> Result<String, MutationError> {
     let options = priority_options(config);
     let normalized = value.trim().to_lowercase();
     if let Some((_, canonical)) = options.iter().find(|(label, value)| {
@@ -464,7 +471,7 @@ fn validate_priority(value: &str, config: &BacklogConfig) -> Result<String, Muta
     )))
 }
 
-fn validate_task_type(
+pub(crate) fn validate_task_type(
     value: &str,
     config: &BacklogConfig,
 ) -> Result<Option<String>, MutationError> {
@@ -485,7 +492,7 @@ fn validate_task_type(
     )))
 }
 
-fn validate_project(
+pub(crate) fn validate_project(
     value: &str,
     config: &BacklogConfig,
     config_path: &Path,
@@ -513,7 +520,7 @@ fn validate_project(
     )))
 }
 
-fn validate_due_date(value: &str) -> Result<String, MutationError> {
+pub(crate) fn validate_due_date(value: &str) -> Result<String, MutationError> {
     let trimmed = value.trim();
     let invalid = || {
         MutationError::Validation(
@@ -554,7 +561,7 @@ fn normalize_criteria(value: &str) -> Result<String, MutationError> {
     Ok(value.trim().to_string())
 }
 
-fn canonical_default_status(config: &BacklogConfig) -> String {
+pub(crate) fn canonical_default_status(config: &BacklogConfig) -> String {
     config
         .default_status
         .clone()
@@ -571,7 +578,7 @@ fn collect_task_dirs(project: &ProjectContext) -> Vec<(PathBuf, bool)> {
     ]
 }
 
-fn generate_next_decimal(body: &str) -> String {
+pub(crate) fn generate_next_decimal(body: &str) -> String {
     let bytes = body.as_bytes();
     if bytes.is_empty() {
         return "1".to_string();
@@ -595,7 +602,7 @@ fn generate_next_decimal(body: &str) -> String {
     String::from_utf8(digits).unwrap_or_else(|_| "1".to_string())
 }
 
-fn compare_decimal_strings(left: &str, right: &str) -> std::cmp::Ordering {
+pub(crate) fn compare_decimal_strings(left: &str, right: &str) -> std::cmp::Ordering {
     let left = left.trim_start_matches('0');
     let right = right.trim_start_matches('0');
     let left = if left.is_empty() { "0" } else { left };
@@ -603,7 +610,7 @@ fn compare_decimal_strings(left: &str, right: &str) -> std::cmp::Ordering {
     left.len().cmp(&right.len()).then_with(|| left.cmp(right))
 }
 
-fn pad_number(value: &str, width: Option<u32>) -> String {
+pub(crate) fn pad_number(value: &str, width: Option<u32>) -> String {
     match width {
         Some(width) if width > 0 => {
             let target = width as usize;
@@ -629,7 +636,67 @@ fn strip_prefix_case_insensitive<'a>(value: &'a str, prefix: &str) -> Option<&'a
     }
 }
 
-fn occupied_ids(project: &ProjectContext) -> Result<Vec<String>, MutationError> {
+fn canonical_status_for_mode(
+    config: &BacklogConfig,
+    draft: bool,
+    value: &str,
+) -> Result<String, MutationError> {
+    if draft {
+        if value.trim().eq_ignore_ascii_case("draft") {
+            Ok("Draft".to_string())
+        } else {
+            Err(MutationError::Validation(format!(
+                "Invalid status: {value}. Valid statuses are: Draft"
+            )))
+        }
+    } else {
+        validate_status(value, config)
+    }
+}
+
+fn occupied_draft_ids(project: &ProjectContext) -> Result<Vec<String>, MutationError> {
+    let mut ids: BTreeSet<String> = BTreeSet::new();
+    let directory = project.drafts_dir();
+    let Ok(entries) = fs::read_dir(&directory) else {
+        return Ok(Vec::new());
+    };
+    let mut paths: Vec<PathBuf> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "md"))
+        .collect();
+    paths.sort();
+    for path in paths {
+        let raw_name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default();
+        if let Some(id) = extract_task_id_from_filename(raw_name) {
+            if id
+                .get(..6)
+                .is_some_and(|prefix| prefix.eq_ignore_ascii_case("draft-"))
+            {
+                ids.insert(id);
+            }
+        }
+        let content = fs::read_to_string(&path).map_err(|error| io_error(&path, error))?;
+        if let Ok(task) = parse_task(&content, Some(&path)) {
+            if !task.id.trim().is_empty() {
+                ids.insert(task.id.trim().to_string());
+            }
+        }
+    }
+    Ok(ids.into_iter().collect())
+}
+
+pub(crate) fn occupied_ids(project: &ProjectContext) -> Result<Vec<String>, MutationError> {
+    occupied_ids_with_port(project, &crate::git_port::LocalGitPort)
+}
+
+pub(crate) fn occupied_ids_with_port(
+    project: &ProjectContext,
+    port: &dyn crate::git_port::GitPort,
+) -> Result<Vec<String>, MutationError> {
     let mut ids: BTreeSet<String> = BTreeSet::new();
     let mut all_tasks: Vec<Task> = Vec::new();
     for (dir, archived) in collect_task_dirs(project) {
@@ -660,10 +727,15 @@ fn occupied_ids(project: &ProjectContext) -> Result<Vec<String>, MutationError> 
             }
         }
     }
+    for backlog_dir in crate::git_port::sibling_worktree_backlog_dirs(port, project) {
+        for id in crate::git_port::worktree_task_file_ids(&backlog_dir) {
+            ids.insert(id);
+        }
+    }
     Ok(ids.into_iter().collect())
 }
 
-fn extract_task_id_from_filename(filename: &str) -> Option<String> {
+pub(crate) fn extract_task_id_from_filename(filename: &str) -> Option<String> {
     let dash = filename.find('-')?;
     if dash == 0 {
         return None;
@@ -687,7 +759,7 @@ fn extract_task_id_from_filename(filename: &str) -> Option<String> {
     Some(format!("{}-{}", prefix, body))
 }
 
-fn generate_next_task_id(
+pub(crate) fn generate_next_task_id(
     ids: &[String],
     prefix: &str,
     padding: Option<u32>,
@@ -1249,7 +1321,7 @@ pub(crate) fn top_level_key_of(line: &str) -> Option<String> {
     }
 }
 
-fn collect_unknown_frontmatter(header: &str, eol: &str) -> String {
+pub(crate) fn collect_unknown_frontmatter(header: &str, eol: &str) -> String {
     collect_unknown_frontmatter_with(header, eol, &OWNED_KEYS)
 }
 
@@ -1979,7 +2051,7 @@ fn has_explicit_yaml_key(text: &str) -> bool {
     })
 }
 
-fn validate_owned_yaml_fields(task_id: &str, header: &str) -> Result<(), MutationError> {
+pub(crate) fn validate_owned_yaml_fields(task_id: &str, header: &str) -> Result<(), MutationError> {
     validate_owned_yaml_fields_with(task_id, header, &OWNED_KEYS)
 }
 
@@ -2021,7 +2093,7 @@ fn ambiguous_yaml_key_error(task_id: &str) -> MutationError {
     }
 }
 
-fn validate_merged_owned_fields(
+pub(crate) fn validate_merged_owned_fields(
     task_id: &str,
     header: &str,
     unknown: &str,
@@ -2068,7 +2140,7 @@ pub(crate) fn validate_merged_owned_fields_with(
     Ok(())
 }
 
-fn validate_preserved_yaml(
+pub(crate) fn validate_preserved_yaml(
     task_id: &str,
     unknown: &str,
     changed_keys: &[String],
@@ -2141,7 +2213,13 @@ pub(crate) fn preserved_merge_conflict_with(
     None
 }
 
-fn build_document(task: &Task, original_body: &str, unknown: &str, eol: &str, bom: &str) -> String {
+pub(crate) fn build_document(
+    task: &Task,
+    original_body: &str,
+    unknown: &str,
+    eol: &str,
+    bom: &str,
+) -> String {
     let mut body = original_body.to_string();
     if !body.is_empty() {
         // Match upstream serializer: one blank line between frontmatter and body
@@ -2166,7 +2244,7 @@ fn build_document(task: &Task, original_body: &str, unknown: &str, eol: &str, bo
     out
 }
 
-fn section_lines(text: &str, eol: &str) -> Vec<String> {
+pub(crate) fn section_lines(text: &str, eol: &str) -> Vec<String> {
     let trimmed = text.trim_end_matches(['\n', '\r']);
     if trimmed.is_empty() {
         return Vec::new();
@@ -2284,7 +2362,7 @@ fn write_section(
     *body = rebuilt;
 }
 
-fn checklist_lines(items: &[ChecklistItem], eol: &str) -> Vec<String> {
+pub(crate) fn checklist_lines(items: &[ChecklistItem], eol: &str) -> Vec<String> {
     items
         .iter()
         .enumerate()
@@ -2326,7 +2404,7 @@ fn validate_index(index: usize, len: usize, label: &str) -> Result<(), MutationE
     Ok(())
 }
 
-fn parse_checklist_items(items: &[String]) -> Vec<ChecklistItem> {
+pub(crate) fn parse_checklist_items(items: &[String]) -> Vec<ChecklistItem> {
     items
         .iter()
         .enumerate()
@@ -2345,7 +2423,7 @@ fn format_missing_dependency_message(dependencies: &[String]) -> MutationError {
     ))
 }
 
-fn resolve_dependencies(
+pub(crate) fn resolve_dependencies(
     requested: &[String],
     tasks: &[Task],
     prefix: &str,
@@ -2513,7 +2591,7 @@ fn find_milestone_unique_title(input: &str, milestones: &[(String, String)]) -> 
     }
 }
 
-fn resolve_milestone_input(project: &ProjectContext, milestone: &str) -> String {
+pub(crate) fn resolve_milestone_input(project: &ProjectContext, milestone: &str) -> String {
     let normalized = milestone.trim();
     if normalized.is_empty() {
         return normalized.to_string();
@@ -2603,9 +2681,17 @@ pub fn create_task(
     }
     let config = &project.config;
     let prefix = task_prefix(config);
-    let status = match input.status.as_deref() {
-        Some(value) => validate_status(value, config)?,
-        None => canonical_default_status(config),
+    let is_draft = input
+        .status
+        .as_deref()
+        .is_some_and(|value| value.trim().eq_ignore_ascii_case("draft"));
+    let status = if is_draft {
+        "Draft".to_string()
+    } else {
+        match input.status.as_deref() {
+            Some(value) => validate_status(value, config)?,
+            None => canonical_default_status(config),
+        }
     };
     let priority = match input.priority.as_deref() {
         Some(value) if !value.trim().is_empty() => Some(validate_priority(value, config)?),
@@ -2703,12 +2789,16 @@ pub fn create_task(
         .filter(|value| !value.trim().is_empty());
 
     let guard = acquire_create_lock(project)?;
-    let occupied = occupied_ids(project)?;
-    let prefix_for_ids = prefix.as_str();
+    let occupied = if is_draft {
+        occupied_draft_ids(project)?
+    } else {
+        occupied_ids(project)?
+    };
+    let prefix_for_ids = if is_draft { "draft" } else { prefix.as_str() };
     let parent_id = match input.parent.as_deref() {
         Some(parent) => {
             let all_tasks = occupied_task_records(project)?;
-            match resolve_task_strict(&all_tasks, parent, prefix_for_ids) {
+            match resolve_task_strict(&all_tasks, parent, &prefix) {
                 TaskResolution::Found(task) => Some(task.id.clone()),
                 TaskResolution::Ambiguous(items) => {
                     return Err(MutationError::Ambiguous {
@@ -2734,9 +2824,14 @@ pub fn create_task(
         ConfigNumber::Int(digits) if digits > 0 => u32::try_from(digits).ok(),
         _ => None,
     });
-    let id = generate_next_task_id(&occupied, prefix_for_ids, padding, parent_id.as_deref());
+    let id = generate_next_task_id(
+        &occupied,
+        prefix_for_ids,
+        padding,
+        if is_draft { None } else { parent_id.as_deref() },
+    );
     let all_tasks = occupied_task_records(project)?;
-    let dependencies = resolve_dependencies(&input.dependencies, &all_tasks, prefix_for_ids)?;
+    let dependencies = resolve_dependencies(&input.dependencies, &all_tasks, &prefix)?;
     let active_ordinals: Vec<i64> = all_tasks
         .iter()
         .filter(|task| !task.archived)
@@ -2744,6 +2839,7 @@ pub fn create_task(
         .collect();
     let ordinal = match input.ordinal {
         Some(value) => Some(value),
+        None if is_draft => None,
         None => {
             if active_ordinals.is_empty() {
                 if all_tasks.iter().all(|task| task.archived) {
@@ -2801,9 +2897,13 @@ pub fn create_task(
     let eol = "\n";
     let document = build_document(&task, &body, "", eol, "");
     let file_name = format!("{} - {}.md", id.to_lowercase(), sanitize_filename(&title));
-    let tasks_dir = project.tasks_dir();
-    fs::create_dir_all(&tasks_dir).map_err(|error| io_error(&tasks_dir, error))?;
-    let path = tasks_dir.join(file_name);
+    let target_dir = if is_draft {
+        project.drafts_dir()
+    } else {
+        project.tasks_dir()
+    };
+    fs::create_dir_all(&target_dir).map_err(|error| io_error(&target_dir, error))?;
+    let path = target_dir.join(file_name);
     guard.ensure_owned()?;
     write_new_file(&path, &document)?;
     let mut saved = parse_task(&document, Some(&path))?;
@@ -2814,7 +2914,7 @@ pub fn create_task(
     })
 }
 
-fn occupied_task_records(project: &ProjectContext) -> Result<Vec<Task>, MutationError> {
+pub(crate) fn occupied_task_records(project: &ProjectContext) -> Result<Vec<Task>, MutationError> {
     let mut tasks = Vec::new();
     for (dir, archived) in collect_task_dirs(project) {
         let entries = match fs::read_dir(&dir) {
@@ -2841,7 +2941,7 @@ fn occupied_task_records(project: &ProjectContext) -> Result<Vec<Task>, Mutation
     Ok(tasks)
 }
 
-fn build_create_body(
+pub(crate) fn build_create_body(
     task: &Task,
     description: Option<&str>,
     plan: Option<&str>,
@@ -3490,6 +3590,12 @@ pub fn edit_task(
             });
         }
     };
+    if resolved.archived {
+        return Err(MutationError::Validation(format!(
+            "Task {} is archived. Archived tasks are read-only. Restore it to the board first: backlog task restore {}",
+            resolved.id, resolved.id
+        )));
+    }
     let loaded_path = resolved
         .file_path
         .clone()
@@ -3497,14 +3603,34 @@ pub fn edit_task(
             path: "<unknown>".to_string(),
             message: "task has no file path".to_string(),
         })?;
-    let log_id = resolved.id.clone();
+    edit_record(
+        project,
+        resolved.id.clone(),
+        loaded_path,
+        tasks,
+        input,
+        false,
+    )
+}
+
+/// Applies an edit to one already resolved record (task or draft) under its lock.
+pub(crate) fn edit_record(
+    project: &ProjectContext,
+    log_id: String,
+    loaded_path: PathBuf,
+    tasks: Vec<Task>,
+    input: EditTaskInput,
+    draft: bool,
+) -> Result<MutatedTask, MutationError> {
+    let config = &project.config;
+    let prefix = task_prefix(config);
     if let Some(extension) = &input.extension {
         extension
             .validate_for_storage()
             .map_err(|error| MutationError::Validation(error.to_string()))?;
     }
     if let Some(status) = input.status.as_deref() {
-        validate_status(status, config)?;
+        canonical_status_for_mode(config, draft, status)?;
     }
     if let Some(priority) = input
         .priority
@@ -3600,7 +3726,19 @@ pub fn edit_task(
             validate_merged_owned_fields(&log_id, pre_split.header, &pre_unknown)?;
         }
     }
-    let guard = acquire_task_lock(project, &log_id, &loaded_path)?;
+    let _task_guard;
+    let _draft_guard;
+    if draft {
+        _draft_guard = Some(acquire_content_record_lock(
+            &project.backlog_path,
+            "draft",
+            &log_id,
+        )?);
+        _task_guard = None;
+    } else {
+        _task_guard = Some(acquire_task_lock(project, &log_id, &loaded_path)?);
+        _draft_guard = None;
+    }
     let raw_bytes = fs::read(&loaded_path).map_err(|error| {
         if error.kind() == std::io::ErrorKind::NotFound {
             MutationError::Lock(LockError::TaskMoved {
@@ -3658,7 +3796,7 @@ pub fn edit_task(
         }
     }
     if let Some(status) = input.status.as_deref() {
-        let canonical = validate_status(status, config)?;
+        let canonical = canonical_status_for_mode(config, draft, status)?;
         if canonical != task.status {
             task.status = canonical;
             changed_keys.push("status".to_string());
@@ -4058,11 +4196,19 @@ pub fn edit_task(
         body = update_structured_sections(&body, &sections).map_err(MutationError::Validation)?;
     }
     let document = build_document(&task, &body, &unknown, eol, split.bom);
-    let target_path =
-        resolve_target_path(&loaded_path, &task, original_body_task.title != task.title)?;
+    let target_path = if draft {
+        resolve_draft_target_path(project, &task)
+    } else {
+        resolve_target_path(&loaded_path, &task, original_body_task.title != task.title)?
+    };
     let expected_revision = revision.clone();
     let verify = || -> Result<(), MutationError> {
-        guard.ensure_owned()?;
+        if let Some(guard) = &_task_guard {
+            guard.ensure_owned()?;
+        }
+        if let Some(guard) = &_draft_guard {
+            guard.ensure_owned()?;
+        }
         let current_path = if loaded_path.exists() {
             &loaded_path
         } else {
@@ -4082,6 +4228,16 @@ pub fn edit_task(
         task: saved,
         file_path: target_path,
     })
+}
+
+/// Draft saves always name the file after the draft's ID and title, even when the
+/// title did not change, matching the oracle's saveDraft.
+fn resolve_draft_target_path(project: &ProjectContext, task: &Task) -> PathBuf {
+    project.drafts_dir().join(format!(
+        "{} - {}.md",
+        task.id.to_lowercase(),
+        sanitize_filename(&task.title)
+    ))
 }
 
 fn resolve_target_path(

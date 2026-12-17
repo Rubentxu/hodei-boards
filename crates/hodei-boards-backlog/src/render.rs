@@ -28,6 +28,7 @@ pub(crate) fn direct_subtask_tasks<'a>(
 ) -> Vec<&'a Task> {
     let mut subtasks: Vec<&Task> = all_tasks
         .iter()
+        .filter(|candidate| !candidate.archived)
         .filter(|candidate| {
             candidate
                 .parent_task_id
@@ -903,6 +904,92 @@ fn details_of(
     }
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DraftSummaryJson {
+    id: String,
+    title: String,
+    status: String,
+    archived: bool,
+    #[serde(rename = "type")]
+    task_type: Option<String>,
+    priority: Option<String>,
+    project: Option<String>,
+    assignees: Vec<String>,
+    reporter: Option<String>,
+    labels: Vec<String>,
+    milestone: Option<String>,
+    parent_task_id: Option<String>,
+    acceptance_criteria_completed: usize,
+    acceptance_criteria_count: usize,
+    dependencies: Vec<String>,
+    references: Vec<String>,
+    modified_files: Vec<String>,
+    ordinal: Option<i64>,
+    created_at: Option<String>,
+    updated_at: Option<String>,
+    due_date: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DraftListDocumentJson {
+    schema_version: u32,
+    kind: &'static str,
+    drafts: Vec<DraftSummaryJson>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    total: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    next_skip: Option<Option<usize>>,
+}
+
+fn draft_summary_of(task: &Task) -> DraftSummaryJson {
+    let (checked, total) = checklist_counts(&task.acceptance_criteria_items);
+    DraftSummaryJson {
+        id: task.id.clone(),
+        title: task.title.clone(),
+        status: task.status.clone(),
+        archived: task.archived,
+        task_type: task.task_type.clone(),
+        priority: task.priority.clone(),
+        project: task.project.clone(),
+        assignees: task.assignee.clone(),
+        reporter: task.reporter.clone(),
+        labels: task.labels.clone(),
+        milestone: task.milestone.clone(),
+        parent_task_id: task.parent_task_id.clone(),
+        acceptance_criteria_completed: checked,
+        acceptance_criteria_count: total,
+        dependencies: task.dependencies.clone(),
+        references: task.references.clone(),
+        modified_files: task.modified_files.clone(),
+        ordinal: task.ordinal,
+        created_at: normalize_public_date(Some(task.created_date.as_str())),
+        updated_at: normalize_public_date(task.updated_date.as_deref()),
+        due_date: normalize_public_date(task.due_date.as_deref()),
+    }
+}
+
+/// Renders the versioned JSON draft list document.
+#[must_use]
+pub fn render_draft_list_json(drafts: &[Task], page: Option<(usize, Option<usize>)>) -> String {
+    let (total, next_skip) = match page {
+        Some((total, next)) => (Some(total), Some(next)),
+        None => (None, None),
+    };
+    let document = DraftListDocumentJson {
+        schema_version: 1,
+        kind: "draft-list",
+        drafts: drafts.iter().map(draft_summary_of).collect(),
+        total,
+        next_skip,
+    };
+    format!(
+        "{}\n",
+        serde_json::to_string_pretty(&document).unwrap_or_else(|_| "{}".to_string())
+    )
+}
+
 /// Renders the versioned JSON task list document.
 #[must_use]
 pub fn render_task_list_json(tasks: &[Task], all_tasks: &[Task], config: &BacklogConfig) -> String {
@@ -1282,6 +1369,7 @@ pub fn render_task_view_plain(
         let parent_title = if include_relations {
             all_tasks
                 .iter()
+                .filter(|candidate| !candidate.archived)
                 .find(|candidate| task_ids_equal(&candidate.id, parent, prefix))
                 .map(|candidate| candidate.title.as_str())
         } else {

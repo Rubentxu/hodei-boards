@@ -17,6 +17,10 @@ use hodei_boards_backlog::config::{
 use hodei_boards_backlog::documents::{
     document_selector, DocumentCreateInput, DocumentStore, DocumentUpdateInput,
 };
+use hodei_boards_backlog::lifecycle::{
+    archive_draft, archive_task, delete_task, demote_task, edit_draft, list_drafts, promote_draft,
+    resolve_draft_path, restore_task, view_draft, LifecycleError,
+};
 use hodei_boards_backlog::mutate::{
     create_task, edit_task, resolve_task_strict, CreateTaskInput, EditTaskInput, MutationError,
     TaskResolution, LOCAL_TASK_LOOKUP_HINT,
@@ -26,11 +30,12 @@ use hodei_boards_backlog::project::{
     resolve_runtime_cwd, ConfigLocation, InitOptions, ProjectContext, ProjectError,
 };
 use hodei_boards_backlog::render::{
-    render_task_list_json, render_task_list_plain, render_task_view_json, render_task_view_plain,
-    sort_for_list,
+    render_draft_list_json, render_task_list_json, render_task_list_plain, render_task_view_json,
+    render_task_view_plain, sort_for_list,
 };
 use hodei_boards_backlog::task::{
-    canonical_task_id, load_all_tasks, resolve_task_for_view, task_readiness, Task, TaskError,
+    canonical_task_id, load_all_tasks, resolve_task_for_view, sort_tasks, task_readiness, Task,
+    TaskError,
 };
 use hodei_boards_backlog::{build_export_document, prepare_import, write_agent_instruction_file};
 
@@ -59,7 +64,7 @@ use crate::build_info::version_line;
 
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  extension export|import        Export or import the portable Hodei extension document\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n\nInteractive TUI and server interfaces are not part of this build. Task writes are local,\nfilesystem-only and preserving; Git commits and batch edits are out of this surface.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  draft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  extension export|import        Export or import the portable Hodei extension document\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n\nInteractive TUI and server interfaces are not part of this build. Task writes are local,\nfilesystem-only and preserving; Git commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -130,6 +135,7 @@ pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
         "init" => return run_init(&args[1..]),
         "config" => return run_config(&args[1..]),
         "task" | "tasks" => return run_task(&args[1..]),
+        "draft" => return run_draft(&args[1..]),
         "doc" | "docs" => return run_doc(&args[1..]),
         "extension" => return run_extension(&args[1..]),
         other if other.starts_with('-') => {
@@ -949,7 +955,14 @@ fn config_set(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-const TASK_HELP: &str = "Usage: hodei-boards task <command> [options]\n\nRead, create or edit tasks in the local working copy.\n\nCommands:\n  list [options]            List tasks grouped by status\n  view <id> [options]       Show one task\n  create <title> [options]  Create one task preserving format and IDs\n  edit <id> [options]       Edit one task with preserving, locked writes\n\nUse --plain for text output or --json for versioned machine-readable output.\n";
+const TASK_HELP: &str = "Usage: hodei-boards task <command> [options]\n\nRead, create, edit or move tasks in the local working copy.\n\nCommands:\n  list [options]            List tasks grouped by status\n  view <id> [options]       Show one task\n  create <title> [options]  Create one task or draft preserving format and IDs\n  edit <id> [options]       Edit one task with preserving, locked writes\n  archive <id>              Move a task off the board into the archive, keeping its ID and links\n  delete <id>               Permanently delete an archived task and clean links to its ID\n  restore <id>              Move an archived task back to the board, keeping its ID and status\n  demote <id>               Move a task back to drafts and release its task ID\n\nUse --plain for text output or --json for versioned machine-readable output.\n";
+
+const TASK_ARCHIVE_HELP: &str = "Usage: hodei-boards task archive <taskId>\n\nMove a task off the board into the archive, keeping its ID and links.\n\nOptions:\n  -h, --help  Display this help\n";
+const TASK_DELETE_HELP: &str = "Usage: hodei-boards task delete <taskId>\n\nPermanently delete an archived task and release its ID once no other branch\nor worktree still holds the task. Dependencies and references that other\ntasks and drafts hold to it are removed. A task must be archived first, and a\ntask whose subtasks still exist, as tasks or as drafts, is not deleted.\n\nOptions:\n  -h, --help  Display this help\n";
+const TASK_RESTORE_HELP: &str = "Usage: hodei-boards task restore <taskId>\n\nMove an archived task back to the board, keeping its ID and status.\nArchived tasks are read-only, so restore a task before editing it.\n\nOptions:\n  -h, --help  Display this help\n";
+const TASK_DEMOTE_HELP: &str = "Usage: hodei-boards task demote <taskId>\n\nMove a task back to drafts, releasing its task ID and cleaning references.\n\nOptions:\n  -h, --help  Display this help\n";
+
+const DRAFT_EDIT_HELP: &str = "Usage: hodei-boards draft edit <draftId> [options]\n\nEdit an existing draft with preserving, locked writes. Drafts keep status Draft.\nThe same field, checklist, section and link options as task edit apply.\n\nOptions:\n  -t, --title <title>           New title (renames the file)\n  -d, --description <text>      Replacement description\n  -s, --status <status>         Only Draft is valid\n  --plain                       Plain text output after editing\n  -h, --help                    Display this help\n\nExit 1 on validation errors, lookup failures or lock contention; failed edits\nleave the tree unchanged.\n";
 
 const TASK_LIST_HELP: &str = "Usage: hodei-boards task list [options]\n\nList tasks grouped by status.\n\nOptions:\n  -s, --status <status>         Filter by status (repeatable or comma-separated)\n  --exclude-status <status>     Exclude status (repeatable or comma-separated)\n  -a, --assignee <assignee>     Filter by assignee\n  --unassigned                  Filter tasks without an assignee\n  -m, --milestone <milestone>   Filter by milestone\n  -p, --parent <taskId>         Filter by parent task ID\n  --priority <priority>         Filter by configured priority\n  --type <type>                 Filter by configured task type\n  --project <project>           Filter by configured project\n  -l, --labels <labels>         Require every comma-separated label\n  --search <query>              Search title, description, notes and metadata\n  --needs-feedback              Only tasks with unanswered questions\n  --ready                       Only ready tasks in the initial status\n  --limit <number>              Limit tasks displayed after sorting\n  --sort <field>                priority, id, or ordinal\n  --max-count <n>               Print at most n items\n  --skip <n>                    Skip n items\n  --count                       Print only the number of matching tasks\n  --plain                       Plain text output\n  --json                        Versioned JSON output (schemaVersion 1)\n  -h, --help                    Display this help\n\nRead-only: this command never writes task files. Exit 1 when config is invalid,\nno project is found, or a priority/type filter is not configured.\n";
 
@@ -1061,17 +1074,48 @@ fn run_task(args: &[String]) -> ExitCode {
             _ => break,
         }
     }
-    if cursor < args.len() && matches!(args[cursor].as_str(), "list" | "view" | "create" | "edit") {
+    if cursor < args.len()
+        && matches!(
+            args[cursor].as_str(),
+            "list"
+                | "view"
+                | "create"
+                | "edit"
+                | "archive"
+                | "delete"
+                | "restore"
+                | "demote"
+                | "complete"
+        )
+    {
         let subcommand = args[cursor].as_str();
+        if subcommand == "complete" {
+            if json {
+                return task_usage_error("error: unknown option '--json'");
+            }
+            let mut after_separator = false;
+            for arg in &args[cursor + 1..] {
+                if arg == "--" {
+                    after_separator = true;
+                    continue;
+                }
+                if !after_separator && arg == "--json" {
+                    return task_usage_error("error: unknown option '--json'");
+                }
+            }
+            eprintln!("backlog task complete was removed. Use backlog task archive <id>.");
+            return ExitCode::from(1);
+        }
         let mut rest: Vec<String> = Vec::new();
-        if plain {
+        if plain && matches!(subcommand, "list" | "view" | "create" | "edit") {
             rest.push("--plain".to_string());
         }
         if json {
             match subcommand {
                 "list" | "view" => rest.push("--json".to_string()),
                 "create" => return create_usage_error("error: unknown option '--json'"),
-                _ => return edit_usage_error("error: unknown option '--json'"),
+                "edit" => return edit_usage_error("error: unknown option '--json'"),
+                _ => return task_usage_error("error: unknown option '--json'"),
             }
         }
         rest.extend(args[cursor + 1..].iter().cloned());
@@ -1079,7 +1123,11 @@ fn run_task(args: &[String]) -> ExitCode {
             "list" => task_list(&rest),
             "view" => task_view(&rest),
             "create" => task_create(&rest),
-            _ => task_edit(&rest),
+            "edit" => task_edit(&rest),
+            "archive" => task_lifecycle_simple(&rest, "archive"),
+            "delete" => task_lifecycle_simple(&rest, "delete"),
+            "restore" => task_lifecycle_simple(&rest, "restore"),
+            _ => task_lifecycle_simple(&rest, "demote"),
         };
     }
     let mut positionals: Vec<String> = Vec::new();
@@ -1694,6 +1742,7 @@ fn task_create(args: &[String]) -> ExitCode {
     let mut plan: Option<String> = None;
     let mut notes: Option<String> = None;
     let mut final_summary: Option<String> = None;
+    let mut draft = false;
     let mut plain = false;
     let mut positionals: Vec<String> = Vec::new();
     let mut index = 0usize;
@@ -1719,6 +1768,7 @@ fn task_create(args: &[String]) -> ExitCode {
         match name {
             "-h" | "--help" => return print_help(CREATE_HELP),
             "--plain" => plain = true,
+            "--draft" => draft = true,
             "--no-dod-defaults" => no_dod_defaults = true,
             "-d" | "--description" | "--desc" => description = Some(value!("--description <text>")),
             "-s" | "--status" => status = Some(value!("--status <status>")),
@@ -1784,7 +1834,11 @@ fn task_create(args: &[String]) -> ExitCode {
     let input = CreateTaskInput {
         title,
         description,
-        status,
+        status: if draft {
+            Some("Draft".to_string())
+        } else {
+            status
+        },
         assignee: if assignee_seen {
             Some(split_cli_list(&assignee_values))
         } else {
@@ -1823,6 +1877,9 @@ fn task_create(args: &[String]) -> ExitCode {
             false,
         );
         println!("{rendered}");
+    } else if draft {
+        println!("Created draft {}", result.task.id);
+        println!("File: {}", result.file_path.display());
     } else {
         println!("Created task {}", result.task.id);
         println!("File: {}", result.file_path.display());
@@ -1830,7 +1887,90 @@ fn task_create(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+fn task_lifecycle_simple(args: &[String], operation: &str) -> ExitCode {
+    let help = match operation {
+        "archive" => TASK_ARCHIVE_HELP,
+        "delete" => TASK_DELETE_HELP,
+        "restore" => TASK_RESTORE_HELP,
+        _ => TASK_DEMOTE_HELP,
+    };
+    let mut positionals: Vec<String> = Vec::new();
+    for arg in args {
+        match arg.as_str() {
+            "-h" | "--help" => return print_help(help),
+            other if other.starts_with('-') => {
+                return task_usage_error(&format!("error: unknown option '{other}'"));
+            }
+            positional => positionals.push(positional.to_string()),
+        }
+    }
+    if positionals.is_empty() {
+        return task_usage_error("error: missing required argument 'taskId'");
+    }
+    if positionals.len() > 1 {
+        return task_usage_error(&format!(
+            "error: too many arguments for '{}'. Expected 1 argument but got {}: {}.",
+            operation,
+            positionals.len(),
+            positionals.join(", ")
+        ));
+    }
+    let id = positionals.remove(0);
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    match operation {
+        "archive" => match archive_task(&project, &id) {
+            Ok(task) => {
+                println!("Archived task {}", task.id);
+                ExitCode::SUCCESS
+            }
+            Err(error) => fail(&error.to_string()),
+        },
+        "restore" => match restore_task(&project, &id) {
+            Ok(task) => {
+                println!("Restored task {}", task.id);
+                ExitCode::SUCCESS
+            }
+            Err(error) => fail(&error.to_string()),
+        },
+        "delete" => match delete_task(&project, &id) {
+            Ok(outcome) => {
+                println!("Deleted task {}", outcome.task_id);
+                if !outcome.cleaned_task_ids.is_empty() {
+                    println!(
+                        "Removed references to {} from {}",
+                        outcome.task_id,
+                        outcome.cleaned_task_ids.join(", ")
+                    );
+                }
+                ExitCode::SUCCESS
+            }
+            Err(error) => fail(&error.to_string()),
+        },
+        _ => match demote_task(&project, &id) {
+            Ok(outcome) => {
+                println!("Demoted task {}", outcome.task_id);
+                if !outcome.cleaned_task_ids.is_empty() {
+                    println!(
+                        "Removed references to {} from {}",
+                        outcome.task_id,
+                        outcome.cleaned_task_ids.join(", ")
+                    );
+                }
+                ExitCode::SUCCESS
+            }
+            Err(error) => fail(&error.to_string()),
+        },
+    }
+}
+
 fn task_edit(args: &[String]) -> ExitCode {
+    task_edit_with_mode(args, false)
+}
+
+fn task_edit_with_mode(args: &[String], draft_mode: bool) -> ExitCode {
     let mut title: Option<String> = None;
     let mut description: Option<String> = None;
     let mut description_seen = false;
@@ -1909,7 +2049,13 @@ fn task_edit(args: &[String]) -> ExitCode {
             };
         }
         match name {
-            "-h" | "--help" => return print_help(EDIT_HELP),
+            "-h" | "--help" => {
+                return print_help(if draft_mode {
+                    DRAFT_EDIT_HELP
+                } else {
+                    EDIT_HELP
+                })
+            }
             "--plain" => plain = true,
             "-t" | "--title" => title = Some(value!("--title <title>")),
             "-d" | "--description" => {
@@ -1999,15 +2145,16 @@ fn task_edit(args: &[String]) -> ExitCode {
         index += 1;
     }
     let mut task_ids: Vec<String> = Vec::new();
+    let id_prefix = if draft_mode { "draft" } else { "task" };
     for value in &positionals {
         let trimmed = value.trim();
         if trimmed.is_empty() {
             continue;
         }
-        let canonical = canonical_task_id(trimmed, "task");
+        let canonical = canonical_task_id(trimmed, id_prefix);
         if task_ids
             .iter()
-            .any(|seen| canonical_task_id(seen, "task") == canonical)
+            .any(|seen| canonical_task_id(seen, id_prefix) == canonical)
         {
             continue;
         }
@@ -2198,29 +2345,45 @@ fn task_edit(args: &[String]) -> ExitCode {
         Ok(project) => project,
         Err(code) => return code,
     };
-    let all_tasks = match load_all_tasks(&project) {
-        Ok(tasks) => tasks,
-        Err(error) => return edit_fail_output(&error.to_string()),
-    };
-    let mut resolved_tasks: Vec<Task> = Vec::new();
-    let mut edit_failures: Vec<(String, String)> = Vec::new();
-    for requested in &task_ids {
-        match resolve_edit_target(&project, &all_tasks, requested) {
-            Ok(task) => {
-                if resolved_tasks.iter().any(|seen| seen.id == task.id) {
-                    continue;
-                }
-                resolved_tasks.push(task);
+    let (existing_task, resolved_tasks, mut edit_failures): (
+        Task,
+        Vec<Task>,
+        Vec<(String, String)>,
+    ) = if draft_mode {
+        match view_draft(&project, &task_ids[0]) {
+            Ok(task) => (task.clone(), vec![task], Vec::new()),
+            Err(error) => {
+                eprintln!("{error}");
+                eprintln!("No changes were applied.");
+                return ExitCode::from(1);
             }
-            Err(message) => edit_failures.push((requested.clone(), message)),
         }
-    }
-    let Some(existing_task) = resolved_tasks.first().cloned() else {
-        for (_, message) in &edit_failures {
-            eprintln!("{message}");
+    } else {
+        let all_tasks = match load_all_tasks(&project) {
+            Ok(tasks) => tasks,
+            Err(error) => return edit_fail_output(&error.to_string()),
+        };
+        let mut resolved_tasks: Vec<Task> = Vec::new();
+        let mut edit_failures: Vec<(String, String)> = Vec::new();
+        for requested in &task_ids {
+            match resolve_edit_target(&project, &all_tasks, requested) {
+                Ok(task) => {
+                    if resolved_tasks.iter().any(|seen| seen.id == task.id) {
+                        continue;
+                    }
+                    resolved_tasks.push(task);
+                }
+                Err(message) => edit_failures.push((requested.clone(), message)),
+            }
         }
-        eprintln!("No changes were applied.");
-        return ExitCode::from(1);
+        let Some(existing_task) = resolved_tasks.first().cloned() else {
+            for (_, message) in &edit_failures {
+                eprintln!("{message}");
+            }
+            eprintln!("No changes were applied.");
+            return ExitCode::from(1);
+        };
+        (existing_task, resolved_tasks, edit_failures)
     };
     let parse_index_flag = |raw: &[String]| -> Result<Vec<usize>, ExitCode> {
         parse_positive_index_list(raw).map_err(|message| {
@@ -2352,12 +2515,19 @@ fn task_edit(args: &[String]) -> ExitCode {
         expected_revision,
     };
 
-    if task_ids.len() == 1 {
-        let result = match edit_task(&project, &existing_task.id, input) {
-            Ok(result) => result,
-            Err(error) => {
-                let message = format_task_edit_error(&error.to_string(), &existing_task.id);
-                return edit_fail_output(&message);
+    if draft_mode || task_ids.len() == 1 {
+        let result = if draft_mode {
+            match edit_draft(&project, &existing_task.id, input) {
+                Ok(result) => result,
+                Err(error) => return edit_fail_output(&error.to_string()),
+            }
+        } else {
+            match edit_task(&project, &existing_task.id, input) {
+                Ok(result) => result,
+                Err(error) => {
+                    let message = format_task_edit_error(&error.to_string(), &existing_task.id);
+                    return edit_fail_output(&message);
+                }
             }
         };
         if plain {
@@ -2370,6 +2540,8 @@ fn task_edit(args: &[String]) -> ExitCode {
                 false,
             );
             println!("{rendered}");
+        } else if draft_mode {
+            println!("Updated draft {}", result.task.id);
         } else {
             println!("Updated task {}", result.task.id);
         }
@@ -2401,6 +2573,477 @@ fn task_edit(args: &[String]) -> ExitCode {
             eprintln!("No changes were applied.");
         }
         ExitCode::from(1)
+    }
+}
+
+const DRAFT_HELP: &str = "Usage: hodei-boards draft <command> [options]\n\nManage local drafts by ID.\n\nOptions:\n  --plain                   Use plain text output\n  -h, --help                Display this help\n\nCommands:\n  list [options]            List all drafts\n  create <title> [options]  Create a draft\n  edit <draftId> [options]  Edit an existing draft\n  archive <draftId>         Archive a draft\n  promote <draftId>         Promote a draft to a task\n  view <draftId>            Display draft details\n";
+const DRAFT_LIST_HELP: &str = "Usage: hodei-boards draft list [options]\n\nList all drafts.\n\nOptions:\n  --sort <field>   Sort drafts by field (priority, id, ordinal)\n  --max-count <n>  Print at most n items after filtering and sorting\n  --skip <n>       Leave out the first n items after filtering and sorting\n  --count          Print only the number of matching drafts\n  --plain          Use plain text output\n  --json           Print versioned machine-readable JSON output\n  -h, --help       Display this help\n";
+const DRAFT_CREATE_HELP: &str = "Usage: hodei-boards draft create [options] <title>\n\nCreate a draft in the drafts folder.\n\nOptions:\n  -d, --description <text>    Draft description\n  --desc <text>               Alias for --description\n  -a, --assignee <names>      Assignees (comma-separated or repeatable; \"\" clears)\n  -s, --status <status>       Accepted for parity; drafts are always Draft\n  -l, --labels <labels>       Labels (comma-separated or repeatable)\n  -h, --help                  Display this help\n";
+const DRAFT_VIEW_HELP: &str = "Usage: hodei-boards draft view <draftId>\n\nDisplay draft details.\n\nOptions:\n  --plain     Use plain text output\n  -h, --help  Display this help\n";
+const DRAFT_ARCHIVE_HELP: &str = "Usage: hodei-boards draft archive <draftId>\n\nArchive a draft, moving its file to archive/drafts.\n\nOptions:\n  -h, --help  Display this help\n";
+const DRAFT_PROMOTE_HELP: &str = "Usage: hodei-boards draft promote <draftId>\n\nPromote a draft to a task with the next task ID.\n\nOptions:\n  -h, --help  Display this help\n";
+
+fn draft_usage_error(message: &str) -> ExitCode {
+    fail(&format!(
+        "{message}\nRun with --help to see accepted fields and examples."
+    ))
+}
+
+fn parse_draft_list_positive(value: &str) -> Result<usize, String> {
+    match value.trim().parse::<usize>() {
+        Ok(number) if number >= 1 => Ok(number),
+        _ => Err(
+            "--max-count must be a positive integer (1 or greater). Try 'backlog draft list --help' for options."
+                .to_string(),
+        ),
+    }
+}
+
+fn parse_draft_list_skip(value: &str) -> Result<usize, String> {
+    match value.trim().parse::<usize>() {
+        Ok(number) => Ok(number),
+        _ => Err(
+            "--skip must be a non-negative integer (0 or greater). Try 'backlog draft list --help' for options."
+                .to_string(),
+        ),
+    }
+}
+
+fn draft_next_command(command_args: &[String], next_skip: usize) -> String {
+    let mut kept: Vec<String> = Vec::new();
+    let mut cursor = 0usize;
+    while cursor < command_args.len() {
+        let current = &command_args[cursor];
+        if current == "--skip" {
+            cursor += 2;
+            continue;
+        }
+        if current.starts_with("--skip=") {
+            cursor += 1;
+            continue;
+        }
+        kept.push(current.clone());
+        if matches!(current.as_str(), "--sort" | "--max-count") && cursor + 1 < command_args.len() {
+            cursor += 1;
+            kept.push(command_args[cursor].clone());
+        }
+        cursor += 1;
+    }
+    kept.push("--skip".to_string());
+    kept.push(next_skip.to_string());
+    let mut parts: Vec<String> = vec!["backlog".to_string()];
+    parts.extend(kept);
+    parts
+        .iter()
+        .map(|arg| quote_shell_argument(arg))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn run_draft(args: &[String]) -> ExitCode {
+    if args.is_empty() {
+        return print_help(DRAFT_HELP);
+    }
+    let mut plain = false;
+    let mut cursor = 0usize;
+    while cursor < args.len() {
+        match args[cursor].as_str() {
+            "-h" | "--help" => return print_help(DRAFT_HELP),
+            "--plain" => {
+                plain = true;
+                cursor += 1;
+            }
+            _ => break,
+        }
+    }
+    if cursor >= args.len() {
+        return print_help(DRAFT_HELP);
+    }
+    if matches!(
+        args[cursor].as_str(),
+        "list" | "create" | "edit" | "archive" | "promote" | "view"
+    ) {
+        let subcommand = args[cursor].as_str();
+        let mut rest: Vec<String> = Vec::new();
+        if plain && matches!(subcommand, "list" | "edit" | "view") {
+            rest.push("--plain".to_string());
+        }
+        rest.extend(args[cursor + 1..].iter().cloned());
+        let mut command_args: Vec<String> = vec!["draft".to_string()];
+        command_args.extend(args.iter().cloned());
+        return match subcommand {
+            "list" => draft_list(&rest, &command_args),
+            "create" => draft_create(&rest),
+            "edit" => task_edit_with_mode(&rest, true),
+            "archive" => draft_archive(&rest),
+            "promote" => draft_promote(&rest),
+            _ => draft_view(&rest),
+        };
+    }
+    let mut rest: Vec<String> = args[cursor..].to_vec();
+    if plain {
+        rest.insert(0, "--plain".to_string());
+    }
+    draft_view(&rest)
+}
+
+fn draft_list(args: &[String], command_args: &[String]) -> ExitCode {
+    let mut sort: Option<String> = None;
+    let mut max_count: Option<usize> = None;
+    let mut skip: Option<usize> = None;
+    let mut count = false;
+    let mut plain = false;
+    let mut json = false;
+    let mut index = 0usize;
+    while index < args.len() {
+        let arg = &args[index];
+        let (name, inline) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
+            _ => (arg.as_str(), None),
+        };
+        match name {
+            "-h" | "--help" => return print_help(DRAFT_LIST_HELP),
+            "--plain" => plain = true,
+            "--json" => json = true,
+            "--count" => count = true,
+            "--sort" => {
+                let value = match take_option_value(
+                    args,
+                    &mut index,
+                    inline.as_deref(),
+                    "--sort <field>",
+                ) {
+                    Ok(value) => value,
+                    Err(message) => return draft_usage_error(&message),
+                };
+                sort = Some(value);
+            }
+            "--max-count" => {
+                let value =
+                    match take_option_value(args, &mut index, inline.as_deref(), "--max-count <n>")
+                    {
+                        Ok(value) => value,
+                        Err(message) => return draft_usage_error(&message),
+                    };
+                match parse_draft_list_positive(&value) {
+                    Ok(parsed) => max_count = Some(parsed),
+                    Err(message) => return fail(&message),
+                }
+            }
+            "--skip" => {
+                let value =
+                    match take_option_value(args, &mut index, inline.as_deref(), "--skip <n>") {
+                        Ok(value) => value,
+                        Err(message) => return draft_usage_error(&message),
+                    };
+                match parse_draft_list_skip(&value) {
+                    Ok(parsed) => skip = Some(parsed),
+                    Err(message) => return fail(&message),
+                }
+            }
+            other if other.starts_with('-') => {
+                return draft_usage_error(&format!("error: unknown option '{other}'"));
+            }
+            positional => {
+                return draft_usage_error(&format!("error: unexpected argument '{positional}'"));
+            }
+        }
+        index += 1;
+    }
+    if json && plain {
+        return fail("--json cannot be combined with --plain.");
+    }
+    if json && count {
+        return fail(
+            "--count cannot be combined with --json. Try 'backlog draft list --help' for options.",
+        );
+    }
+    let sort_field = sort.unwrap_or_else(|| "priority".to_string());
+    if !matches!(
+        sort_field.to_lowercase().as_str(),
+        "priority" | "id" | "ordinal"
+    ) {
+        return fail(&format!(
+            "Invalid sort field: {sort_field}. Valid values are: priority, id, ordinal"
+        ));
+    }
+    if args.iter().any(|arg| arg == "--plain") && args.iter().any(|arg| arg == "--json") {
+        return fail("--json cannot be combined with --plain.");
+    }
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let drafts = list_drafts(&project);
+    let sorted = sort_tasks(&drafts, Some(&sort_field), &project.config);
+    let total = sorted.len();
+    let skip_count = skip.unwrap_or(0);
+    let end = match max_count {
+        Some(limit) => total.min(skip_count.saturating_add(limit)),
+        None => total,
+    };
+    let windowed: Vec<_> = sorted
+        .iter()
+        .enumerate()
+        .filter(|(position, _)| *position >= skip_count && *position < end)
+        .map(|(_, draft)| draft.clone())
+        .collect();
+    let cut = windowed.len() < total;
+    let next_skip = if end < total { Some(end) } else { None };
+    if count {
+        println!("{}", windowed.len());
+        return ExitCode::SUCCESS;
+    }
+    if json {
+        let page = if cut { Some((total, next_skip)) } else { None };
+        print!("{}", render_draft_list_json(&windowed, page));
+    } else {
+        if windowed.is_empty() {
+            if total == 0 {
+                println!("No drafts found.");
+            }
+        } else {
+            println!("Drafts:");
+            for draft in &windowed {
+                let priority = draft
+                    .priority
+                    .as_deref()
+                    .map(|value| format!("[{}] ", value.to_uppercase()))
+                    .unwrap_or_default();
+                println!("  {priority}{} - {}", draft.id, draft.title);
+            }
+        }
+        if cut {
+            let shown = windowed.len();
+            let range = if shown > 0 {
+                format!("{}-{}", skip_count + 1, skip_count + shown)
+            } else {
+                "0".to_string()
+            };
+            let mut footer = format!("Showing {range} of {total} items.");
+            if let Some(next) = next_skip {
+                footer.push_str(&format!(
+                    " Next: {}",
+                    draft_next_command(command_args, next)
+                ));
+            }
+            println!("{footer}");
+        }
+    }
+    let _ = plain;
+    ExitCode::SUCCESS
+}
+
+fn draft_create(args: &[String]) -> ExitCode {
+    let mut description: Option<String> = None;
+    let mut assignee_values: Vec<String> = Vec::new();
+    let mut assignee_seen = false;
+    let mut label_values: Vec<String> = Vec::new();
+    let mut positionals: Vec<String> = Vec::new();
+    let mut index = 0usize;
+    while index < args.len() {
+        let arg = &args[index];
+        if arg == "--" {
+            positionals.extend(args[index + 1..].iter().cloned());
+            break;
+        }
+        let (name, inline) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
+            _ => (arg.as_str(), None),
+        };
+        match name {
+            "-h" | "--help" => return print_help(DRAFT_CREATE_HELP),
+            "-d" | "--description" | "--desc" => {
+                match take_option_value(args, &mut index, inline.as_deref(), "--description <text>")
+                {
+                    Ok(value) => description = Some(value),
+                    Err(message) => return draft_usage_error(&message),
+                }
+            }
+            "-a" | "--assignee" => {
+                assignee_seen = true;
+                match take_option_value(args, &mut index, inline.as_deref(), "--assignee <names>") {
+                    Ok(value) => assignee_values.push(value),
+                    Err(message) => return draft_usage_error(&message),
+                }
+            }
+            "-s" | "--status" => {
+                if let Err(message) =
+                    take_option_value(args, &mut index, inline.as_deref(), "--status <status>")
+                {
+                    return draft_usage_error(&message);
+                }
+            }
+            "-l" | "--labels" => {
+                match take_option_value(args, &mut index, inline.as_deref(), "--labels <labels>") {
+                    Ok(value) => label_values.push(value),
+                    Err(message) => return draft_usage_error(&message),
+                }
+            }
+            other if other.starts_with('-') => {
+                return draft_usage_error(&format!("error: unknown option '{other}'"));
+            }
+            positional => positionals.push(positional.to_string()),
+        }
+        index += 1;
+    }
+    if positionals.len() > 1 {
+        return draft_usage_error(&format!(
+            "error: too many arguments for 'create'. Expected 1 argument but got {}: {}.",
+            positionals.len(),
+            positionals.join(", ")
+        ));
+    }
+    let Some(raw_title) = positionals.first() else {
+        return draft_usage_error("error: missing required argument 'title'");
+    };
+    let title = raw_title.trim().to_string();
+    if title.is_empty() {
+        return draft_usage_error("error: missing required argument 'title'");
+    }
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let input = CreateTaskInput {
+        title,
+        description,
+        status: Some("Draft".to_string()),
+        assignee: if assignee_seen {
+            Some(split_cli_list(&assignee_values))
+        } else {
+            None
+        },
+        labels: split_cli_list(&label_values),
+        ..CreateTaskInput::default()
+    };
+    match create_task(&project, input) {
+        Ok(result) => {
+            println!("Created draft {}", result.task.id);
+            println!("File: {}", result.file_path.display());
+            ExitCode::SUCCESS
+        }
+        Err(error) => fail(&error.to_string()),
+    }
+}
+
+fn draft_view(args: &[String]) -> ExitCode {
+    let mut plain = false;
+    let mut positionals: Vec<String> = Vec::new();
+    for arg in args {
+        match arg.as_str() {
+            "-h" | "--help" => return print_help(DRAFT_VIEW_HELP),
+            "--plain" => plain = true,
+            other if other.starts_with('-') => {
+                return draft_usage_error(&format!("error: unknown option '{other}'"));
+            }
+            positional => positionals.push(positional.to_string()),
+        }
+    }
+    if positionals.is_empty() {
+        return draft_usage_error("error: missing required argument 'taskId'");
+    }
+    if positionals.len() > 1 {
+        return draft_usage_error(&format!(
+            "error: too many arguments for 'view'. Expected 1 argument but got {}: {}.",
+            positionals.len(),
+            positionals.join(", ")
+        ));
+    }
+    let id = positionals.remove(0);
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    match view_draft(&project, &id) {
+        Ok(task) => {
+            let all_tasks = load_all_tasks(&project).unwrap_or_default();
+            let rendered =
+                render_task_view_plain(&task, &all_tasks, &project.config, &project.root, false);
+            println!("{rendered}");
+            let _ = plain;
+            ExitCode::SUCCESS
+        }
+        Err(error @ LifecycleError::DraftNotFound { .. }) => {
+            eprintln!("{error}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => fail(&error.to_string()),
+    }
+}
+
+fn draft_archive(args: &[String]) -> ExitCode {
+    let mut positionals: Vec<String> = Vec::new();
+    for arg in args {
+        match arg.as_str() {
+            "-h" | "--help" => return print_help(DRAFT_ARCHIVE_HELP),
+            other if other.starts_with('-') => {
+                return draft_usage_error(&format!("error: unknown option '{other}'"));
+            }
+            positional => positionals.push(positional.to_string()),
+        }
+    }
+    if positionals.is_empty() {
+        return draft_usage_error("error: missing required argument 'taskId'");
+    }
+    if positionals.len() > 1 {
+        return draft_usage_error(&format!(
+            "error: too many arguments for 'archive'. Expected 1 argument but got {}: {}.",
+            positionals.len(),
+            positionals.join(", ")
+        ));
+    }
+    let id = positionals.remove(0);
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    match archive_draft(&project, &id) {
+        Ok(canonical) => {
+            println!("Archived draft {canonical}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => fail(&error.to_string()),
+    }
+}
+
+fn draft_promote(args: &[String]) -> ExitCode {
+    let mut positionals: Vec<String> = Vec::new();
+    for arg in args {
+        match arg.as_str() {
+            "-h" | "--help" => return print_help(DRAFT_PROMOTE_HELP),
+            other if other.starts_with('-') => {
+                return draft_usage_error(&format!("error: unknown option '{other}'"));
+            }
+            positional => positionals.push(positional.to_string()),
+        }
+    }
+    if positionals.is_empty() {
+        return draft_usage_error("error: missing required argument 'taskId'");
+    }
+    if positionals.len() > 1 {
+        return draft_usage_error(&format!(
+            "error: too many arguments for 'promote'. Expected 1 argument but got {}: {}.",
+            positionals.len(),
+            positionals.join(", ")
+        ));
+    }
+    let id = positionals.remove(0);
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let canonical = match resolve_draft_path(&project, &id) {
+        Ok(Some((_, canonical))) => canonical,
+        Ok(None) => return fail(&format!("Draft {id} not found.")),
+        Err(error) => return fail(&error.to_string()),
+    };
+    match promote_draft(&project, &id) {
+        Ok(_) => {
+            println!("Promoted draft {canonical}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => fail(&error.to_string()),
     }
 }
 

@@ -14,6 +14,8 @@ mod browser_host;
 pub mod config;
 pub mod documents;
 pub mod extension;
+pub mod git_port;
+pub mod lifecycle;
 pub mod locks;
 pub mod mutate;
 pub mod project;
@@ -38,14 +40,20 @@ pub use extension::{
     BaselinePayload, ExportDocument, ExtensionPayload, ExtensionStatus, IdentityResolution,
     ImportOutcome, NamespaceInfo, ParsedExtension, RawField, RawSection, EXPORT_SCHEMA,
 };
+pub use git_port::{GitPort, LocalGitPort, NoGitPort};
+pub use lifecycle::{
+    archive_draft, archive_task, delete_task, demote_task, edit_draft, find_task, healthy_drafts,
+    list_drafts, names_task_exactly, promote_draft, resolve_draft_path, restore_task, view_draft,
+    LifecycleError, VacatedOutcome,
+};
 pub use project::{
     find_project_root, has_git_repository, initialize_project, normalize_project_backlog_directory,
     resolve_backlog_directory, resolve_runtime_cwd, BacklogDirectoryResolution, ConfigLocation,
     InitOptions, InitOutcome, ProjectContext, ProjectError,
 };
 pub use render::{
-    render_task_list_json, render_task_list_plain, render_task_view_json, render_task_view_plain,
-    sort_for_list,
+    render_draft_list_json, render_task_list_json, render_task_list_plain, render_task_view_json,
+    render_task_view_plain, sort_for_list,
 };
 pub use task::{
     initial_status, is_initial_status, is_terminal_status, load_all_tasks, load_archived_tasks,
