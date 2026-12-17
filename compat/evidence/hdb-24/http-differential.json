@@ -1,18 +1,18 @@
 {
   "schema": "hodei-boards/hdb24-http-differential@1",
-  "generated_at": "2026-12-17T22:43:46Z",
+  "generated_at": "2026-12-17T22:45:59Z",
   "oracle": {
     "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
     "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
   },
   "candidate": {
-    "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-24-work/release/hodei-boards",
-    "sha256": "e0788f4b623311f902feae02783e9cda81fbc20000716ec2eaef73865f396be7"
+    "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/main-final/release/hodei-boards",
+    "sha256": "ede740af30bdce08e66ee7ddf9b1fb0d2c058e2d0bd5ffd4ba7a1038924e19c1"
   },
   "servers": [
     {
       "kind": "oracle",
-      "project": "/tmp/hdb24-differential-mb6y253g/project-oracle",
+      "project": "/tmp/hdb24-differential-lgzjku4d/project-oracle",
       "steps": [
         {
           "name": "duplicates_preview_initial",
@@ -1611,7 +1611,7 @@
           "name": "duplicates_post_readonly_archive",
           "status": 400,
           "body": {
-            "error": "EACCES: permission denied, open '/tmp/hdb24-differential-mb6y253g/project-oracle/backlog/archive/tasks/.backlog-doctor-1379473-1797547425959-1.tmp'"
+            "error": "EACCES: permission denied, open '/tmp/hdb24-differential-lgzjku4d/project-oracle/backlog/archive/tasks/.backlog-doctor-1416018-1797547558675-1.tmp'"
           },
           "normalized": {
             "errorPresent": true,
@@ -1740,7 +1740,7 @@
     },
     {
       "kind": "candidate",
-      "project": "/tmp/hdb24-differential-mb6y253g/project-candidate",
+      "project": "/tmp/hdb24-differential-lgzjku4d/project-candidate",
       "steps": [
         {
           "name": "duplicates_preview_initial",
@@ -3339,7 +3339,7 @@
           "name": "duplicates_post_readonly_archive",
           "status": 400,
           "body": {
-            "error": "Cannot read backlog/archive/tasks/task-21 - T3.md: Cannot access /tmp/hdb24-differential-mb6y253g/project-candidate/backlog/archive/tasks/task-103 - T3.md: Permission denied (os error 13)"
+            "error": "Cannot read backlog/archive/tasks/task-21 - T3.md: Cannot access /tmp/hdb24-differential-lgzjku4d/project-candidate/backlog/archive/tasks/task-103 - T3.md: Permission denied (os error 13)"
           },
           "normalized": {
             "errorPresent": true,
