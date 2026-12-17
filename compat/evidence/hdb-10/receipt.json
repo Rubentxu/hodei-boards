@@ -1,9 +1,9 @@
 {
   "schema": "hodei-boards/hdb10-receipt@1",
   "program": "PAR-11/HDB-10",
-  "generated_at": "2026-12-17T02:36:51Z",
+  "generated_at": "2026-12-17T08:27:18Z",
   "workspace": {
-    "head": "6f35b3f067af0cb12ca73596b9e4087e0270bd52",
+    "head": "525281635f5476c1502525b13d3cf835263f07fa",
     "dirty": false
   },
   "lock": {
@@ -25,9 +25,9 @@
     "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
   },
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-10/release/hodei-boards",
-    "sha256": "082e09fe01e8149885ef93e35a08c229a1de835ed9e6c967299c20e545bf6eef",
-    "version": "hodei-boards 0.1.0 (revision 6f35b3f067af, profile release)",
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards",
+    "sha256": "b73ff51a21973ec519ee13976235fbb45ad4357f67587a8abed177a290cb3c2d",
+    "version": "hodei-boards 0.1.0 (revision 525281635f54, profile release)",
     "runtime": "candidate built executable"
   },
   "summary": {
@@ -95,7 +95,7 @@
         "edit-invalid"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "082e09fe01e8149885ef93e35a08c229a1de835ed9e6c967299c20e545bf6eef"
+      "candidate_sha256": "b73ff51a21973ec519ee13976235fbb45ad4357f67587a8abed177a290cb3c2d"
     },
     {
       "id": "hdb10-decision-lifecycle",
@@ -179,7 +179,7 @@
         "list-count-json-error"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "082e09fe01e8149885ef93e35a08c229a1de835ed9e6c967299c20e545bf6eef"
+      "candidate_sha256": "b73ff51a21973ec519ee13976235fbb45ad4357f67587a8abed177a290cb3c2d"
     },
     {
       "id": "hdb10-decision-metadata",
@@ -227,7 +227,7 @@
         "edit-archived"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "082e09fe01e8149885ef93e35a08c229a1de835ed9e6c967299c20e545bf6eef"
+      "candidate_sha256": "b73ff51a21973ec519ee13976235fbb45ad4357f67587a8abed177a290cb3c2d"
     },
     {
       "id": "hdb10-decision-status-edge",
@@ -277,7 +277,7 @@
         "edit-blank-scalar"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "082e09fe01e8149885ef93e35a08c229a1de835ed9e6c967299c20e545bf6eef"
+      "candidate_sha256": "b73ff51a21973ec519ee13976235fbb45ad4357f67587a8abed177a290cb3c2d"
     },
     {
       "id": "hdb10-promotion-recovery",
@@ -317,7 +317,7 @@
       ],
       "failed_steps": [],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "082e09fe01e8149885ef93e35a08c229a1de835ed9e6c967299c20e545bf6eef"
+      "candidate_sha256": "b73ff51a21973ec519ee13976235fbb45ad4357f67587a8abed177a290cb3c2d"
     },
     {
       "id": "hdb10-question-promotion",
@@ -496,7 +496,7 @@
       ],
       "failed_steps": [],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "082e09fe01e8149885ef93e35a08c229a1de835ed9e6c967299c20e545bf6eef"
+      "candidate_sha256": "b73ff51a21973ec519ee13976235fbb45ad4357f67587a8abed177a290cb3c2d"
     },
     {
       "id": "hdb10-questions",
@@ -559,7 +559,7 @@
         "answer-bad-number"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "082e09fe01e8149885ef93e35a08c229a1de835ed9e6c967299c20e545bf6eef"
+      "candidate_sha256": "b73ff51a21973ec519ee13976235fbb45ad4357f67587a8abed177a290cb3c2d"
     },
     {
       "id": "hdb10-reused-ids",
@@ -603,7 +603,7 @@
         "promote-reused-decision"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "082e09fe01e8149885ef93e35a08c229a1de835ed9e6c967299c20e545bf6eef"
+      "candidate_sha256": "b73ff51a21973ec519ee13976235fbb45ad4357f67587a8abed177a290cb3c2d"
     }
   ],
   "cases": [
