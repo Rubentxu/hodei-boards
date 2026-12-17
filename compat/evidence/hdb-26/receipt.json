@@ -1,0 +1,130 @@
+{
+  "task": "HDB-26",
+  "candidate": {
+    "bin": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-26-work/debug/hodei-boards",
+    "sha256": "3d96351f90b29931e62419310e38a68cb273dc0182fea444bbaa78fdfa86d45d",
+    "git_rev": "3196429a4cfc5f33489b0e562026325997b1bef0"
+  },
+  "oracle": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
+  "scenarios": {
+    "overview": {
+      "status": "PASS",
+      "checks": {
+        "pipe_candidate_ok": true,
+        "pipe_oracle_ok": true,
+        "pipe_both_Project Over": true,
+        "pipe_both_Status Overv": true,
+        "pipe_both_Total Tasks:": true,
+        "pipe_both_Priority Bre": true,
+        "pipe_both_Project Heal": true,
+        "pipe_no_project_fails": true,
+        "tty_entered": true,
+        "tty_shows_overview": true,
+        "tty_shows_status": true,
+        "tty_shows_drafts": true,
+        "tty_esc_exits": true,
+        "list_o_opens_overview": true,
+        "exit_clean": true,
+        "alt_screen_left": true
+      }
+    },
+    "records-docs": {
+      "status": "PASS",
+      "checks": {
+        "menu_lists_families": true,
+        "docs_listed": true,
+        "doc_detail": true,
+        "editor_reload_message": true,
+        "editor_persisted": true,
+        "archive_message": true,
+        "archive_moved_file": true,
+        "readonly_blocks_editor": true,
+        "readonly_no_extra_edit": true,
+        "back_to_tasks": true,
+        "exit_clean": true,
+        "alt_screen_left": true
+      }
+    },
+    "records-families": {
+      "status": "PASS",
+      "checks": {
+        "decisions_listed": true,
+        "decision_detail": true,
+        "decision_archive_file": true,
+        "decision_archive_message": true,
+        "drafts_listed": true,
+        "draft_promote_message": true,
+        "draft_promoted_file": true,
+        "milestones_listed": true,
+        "questions_listed": true,
+        "question_detail": true,
+        "exit_clean": true,
+        "alt_screen_left": true
+      }
+    },
+    "questions-milestone": {
+      "status": "PASS",
+      "checks": {
+        "detail_shows_question": true,
+        "detail_shows_milestone": true,
+        "questions_editor_reload": true,
+        "milestone_filter_applied": true,
+        "milestone_filter_narrows": true,
+        "exit_clean": true,
+        "alt_screen_left": true
+      }
+    },
+    "scope-guard": {
+      "status": "PASS",
+      "checks": {
+        "composer_open": true,
+        "scope_change_blocked": true,
+        "context_preserved": true,
+        "composer_cancel_returns": true,
+        "exit_clean": true,
+        "alt_screen_left": true
+      }
+    },
+    "workspace-browse": {
+      "status": "PASS",
+      "checks": {
+        "alt_screen_entered": true,
+        "menu_row_Workspace ": true,
+        "menu_row_Documents": true,
+        "menu_row_Decisions": true,
+        "menu_row_Create a d": true,
+        "menu_row_Move a pro": true,
+        "menu_row_Quit": true,
+        "ws_decisions_listed": true,
+        "ws_decision_detail": true,
+        "ws_create_message": true,
+        "ws_create_file": true,
+        "move_picker_projects": true,
+        "move_picker_decisions": true,
+        "move_confirm_prompt": true,
+        "move_done_message": true,
+        "move_file_in_workspace": true,
+        "exit_clean": true,
+        "alt_screen_left": true
+      }
+    },
+    "workspace-error": {
+      "status": "PASS",
+      "checks": {
+        "pipe_refused": true,
+        "menu_opens_anyway": true,
+        "error_is_recoverable": true,
+        "error_shown": true,
+        "exit_clean": true,
+        "alt_screen_left": true
+      }
+    }
+  },
+  "limitations": [
+    "Workspace create uses the external editor for the body (scratch file); the oracle uses inline clack multiline prompts. Same store effects.",
+    "Questions edit reuses the external editor hand-off on the task file; the oracle edits them in an inline blessed modal (`w`).",
+    "Project records (docs/decisions/drafts/milestones/questions) have no dedicated screen in the oracle unified view; they are reached here through the `r` records menu, an access extension registered in the README.",
+    "Overview TUI renders the plain-text statistics as scrollable lines; the oracle draws separate blessed boxes. Content compared on the pipe.",
+    "Root entry omits the oracle ASCII logo; sections and commands mirror formatRootEntry for the hodei-boards binary name."
+  ]
+}
