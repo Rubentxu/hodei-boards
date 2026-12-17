@@ -1,9 +1,9 @@
 {
   "task": "HDB-26",
   "candidate": {
-    "bin": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-26-work/debug/hodei-boards",
-    "sha256": "bf9d0867a66c8b9dea10e4448459873dfae7b2c8e1b5c97bb0feb0ee74e10a92",
-    "git_rev": "442ea2c9a5970b77dbc738818ea81bd612fbdacf"
+    "bin": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/main-final/release/hodei-boards",
+    "sha256": "90237f321bd41258df359a60360d2167b315335e4ec4dd9b4a103723d4c05f8f",
+    "git_rev": "5d1e9e5fea74f5689b9f989197776e7af08f2cd3"
   },
   "oracle": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
   "scenarios": {
