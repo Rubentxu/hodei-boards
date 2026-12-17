@@ -9,5 +9,6 @@ description = "Backlog.md-compatible format and Git/Markdown adaptation for Hode
 workspace = true
 
 [dependencies]
+hodei-boards-core = { path = "../hodei-boards-core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

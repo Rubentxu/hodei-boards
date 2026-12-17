@@ -13,7 +13,7 @@ continuar desde el último hecho confirmado.
 
 ## Estado
 
-**Bootstrap + HST-01 + cortes locales PAR-02, PAR-03, PAR-04 y PAR-10 (2026-12-16).** El
+**Bootstrap + HST-01 + cortes locales PAR-02, PAR-03, PAR-04, PAR-10 y EXT-01 (2026-12-17).** El
 workspace Cargo compila y el binario responde `--help`/`--version` con su
 identidad de build. Se añaden la frontera alojada de identidad verificada y
 registro de tenants, proyectos y fuentes (HST-01), la superficie local no
@@ -421,6 +421,54 @@ Límites de este corte: `doc search` (PAR-09), el asistente interactivo, la TUI
 y las superficies API/MCP quedan en tareas posteriores; el parser YAML propio
 cubre los casos observados y las construcciones exóticas no ejercitadas pueden
 divergir; la ayuda `--help` mantiene el estilo conciso del producto.
+
+## Extensiones portables EXT-01 (2026-12-17)
+
+El trabajo puede viajar entre el original Backlog.md, Rust local y el servicio
+Hodei conservando identidad y procedencia sin alterar el formato de baseline:
+
+- **Namespace versionado mínimo.** Un único bloque de frontmatter `hodei:`
+  (`schemaVersion: 1`, namespace `hodei-boards/extension`) que el baseline no
+  conoce y preserva como frontmatter desconocido. Solo versiona lo que Boards
+  consume: `identity` (`account`, `sourceId`, `taskId`, `incarnation`),
+  enlaces tipados `work-item`/`evidence` con `provenance` y `revision`
+  (obligatoria en evidencia) y campos de planificación opcionales (`team`,
+  `workType`, `iteration`). No es un modelo genérico de propiedades.
+- **Identidad e iteración.** La encarnación es un token persistente guardado en
+  el bloque, nunca un identificador de worker, proceso, sesión, réplica o
+  reinicio. Dos fuentes homónimas o dos encarnaciones de un ID reutilizado
+  producen claves de ámbito distintas (`evidenceScopeKey`) y un conflicto de
+  fuente falla cerrado. Mover el proyecto o reiniciar/reindexar conserva la
+  identidad; el proyecto es una relación reorganizable. La revisión de contenido
+  es el SHA-256 de los bytes completos del fichero, separada de la identidad.
+  Si la tarea no persiste encarnación, la exportación declara la ambigüedad en
+  lugar de inventarla.
+- **Versiones desconocidas.** Un bloque con `schemaVersion` distinta de 1 se
+  preserva en crudo y no se interpreta; nunca se deriva autorización de él.
+- **Política de portabilidad.** Secretos, tokens, leases, fencing, claims
+  activos y ACL autoritativas se omiten por política en exportación e
+  importación y se redactan en el bloque crudo exportado. La tarea en disco
+  conserva sus campos ajenos byte a byte (no es una exportación).
+- **Informe determinista.** `extension export <id> --account <account>
+  --source-id <sourceId> --json` produce un documento estable con
+  `report.preserved`, `report.omittedByPolicy` y
+  `report.notRepresentable`, y `extension import <id> --input <file> --json`
+  valida el documento, escribe el bloque con la misma mutación preservadora y
+  falla cerrado ante versión desconocida o identidad incompleta. Un import
+  repetido no reescribe el fichero.
+- **Evidencia.** `compat/scenarios/ext01-extension-task-preserve.json` compara
+  oráculo y candidato sobre una tarea con bloque `hodei:`, campos desconocidos
+  y sección extra; `compat/runner/hdb8_receipt.py` reúne el escenario y los
+  casos de round-trip, identidad, versión desconocida y política en
+  `compat/evidence/hdb-8/receipt.json`. Tests:
+  `crates/hodei-boards/tests/extension.rs` y las pruebas de
+  `hodei-boards-core`/`hodei-boards-backlog`.
+
+Límites explícitos: la asignación de una encarnación nueva a una tarea que no
+la tiene no forma parte de esta superficie (se declara la ambigüedad); la
+omisión por política no borra campos ajenos existentes del fichero de tarea; la
+lectura del bloque crudo por el original depende de que el baseline preserve
+frontmatter desconocido, comportamiento verificado por el escenario.
 
 ## Herramienta de porting (rust-anything)
 

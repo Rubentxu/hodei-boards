@@ -16,6 +16,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use crate::config::{
     priority_options, project_values, task_type_values, BacklogConfig, ConfigNumber,
 };
+use crate::extension::render_extension_block;
 use crate::locks::{
     acquire_create_lock, acquire_task_lock, sha256_hex, utc_now_timestamp, LockError,
 };
@@ -27,6 +28,7 @@ use crate::structured::{
     StructuredKey, StructuredSections, TaskComment,
 };
 use crate::task::{canonical_task_id, parse_task, task_ids_equal, ChecklistItem, Task, TaskError};
+use hodei_boards_core::extension::{ExtensionDocument, EXTENSION_KEY};
 
 /// Hint appended to local task lookup failures.
 pub const LOCAL_TASK_LOOKUP_HINT: &str =
@@ -285,7 +287,7 @@ pub struct CreateTaskInput {
 }
 
 /// Input accepted by task editing; absent fields leave the current value.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct EditTaskInput {
     /// Replacement title.
     pub title: Option<String>,
@@ -369,6 +371,8 @@ pub struct EditTaskInput {
     pub comments_append: Vec<String>,
     /// Author recorded for appended comments.
     pub comment_author: Option<String>,
+    /// Replacement portable extension document written under the `hodei` key.
+    pub extension: Option<ExtensionDocument>,
     /// Expected SHA-256 of the full file, checked after rereading under lock.
     pub expected_revision: Option<String>,
 }
@@ -984,11 +988,11 @@ fn serialize_owned_frontmatter(task: &Task, eol: &str) -> String {
     out
 }
 
-struct DocumentSplit<'a> {
-    bom: &'a str,
-    header: &'a str,
-    body: &'a str,
-    eol: &'static str,
+pub(crate) struct DocumentSplit<'a> {
+    pub(crate) bom: &'a str,
+    pub(crate) header: &'a str,
+    pub(crate) body: &'a str,
+    pub(crate) eol: &'static str,
 }
 
 fn is_frontmatter_delimiter(line: &str) -> bool {
@@ -996,7 +1000,7 @@ fn is_frontmatter_delimiter(line: &str) -> bool {
     !line.starts_with(' ') && !line.starts_with('\t') && trimmed == "---"
 }
 
-fn split_document(content: &str) -> Option<DocumentSplit<'_>> {
+pub(crate) fn split_document(content: &str) -> Option<DocumentSplit<'_>> {
     let bom = if content.starts_with('\u{feff}') {
         "\u{feff}"
     } else {
@@ -1068,7 +1072,7 @@ fn strip_yaml_key_properties(mut raw: &str) -> &str {
     raw.trim()
 }
 
-fn decode_yaml_key(raw: &str) -> String {
+pub(crate) fn decode_yaml_key(raw: &str) -> String {
     let trimmed = strip_yaml_key_properties(raw.trim());
     if trimmed.len() >= 2 {
         let bytes = trimmed.as_bytes();
@@ -1213,6 +1217,10 @@ fn merge_key_value(line: &str) -> Option<String> {
     }
 }
 
+pub(crate) fn is_owned_key(key: &str) -> bool {
+    OWNED_KEYS.contains(&key)
+}
+
 fn split_raw_lines(text: &str) -> Vec<&str> {
     text.split_inclusive('\n').collect()
 }
@@ -1223,7 +1231,7 @@ fn line_without_eol(line: &str) -> &str {
         .unwrap_or(line)
 }
 
-fn top_level_key_of(line: &str) -> Option<String> {
+pub(crate) fn top_level_key_of(line: &str) -> Option<String> {
     let raw = line_without_eol(line);
     if raw.is_empty() || raw.starts_with(' ') || raw.starts_with('\t') {
         return None;
@@ -1318,6 +1326,53 @@ pub(crate) fn collect_unknown_frontmatter_with(
             if !line.ends_with('\n') {
                 out.push_str(eol);
             }
+        }
+    }
+    out
+}
+
+fn replace_top_level_block(unknown: &str, key: &str, block: &str, eol: &str) -> String {
+    let block_lines: Vec<String> = block.lines().map(|line| format!("{line}{eol}")).collect();
+    let replacement = block_lines.concat();
+    if unknown.is_empty() {
+        return replacement;
+    }
+    let lines = split_raw_lines(unknown);
+    let start = lines
+        .iter()
+        .position(|line| top_level_key_of(line).as_deref() == Some(key));
+    let Some(start) = start else {
+        let mut out = unknown.to_string();
+        if !out.ends_with('\n') {
+            out.push_str(eol);
+        }
+        out.push_str(&replacement);
+        return out;
+    };
+    let mut end = lines.len();
+    for (index, line) in lines.iter().enumerate().skip(start + 1) {
+        if top_level_key_of(line).is_some() {
+            end = index;
+            break;
+        }
+        let raw = line_without_eol(line);
+        if !raw.starts_with(' ') && !raw.starts_with('\t') && raw.trim_start().starts_with('#') {
+            end = index;
+            break;
+        }
+    }
+    let mut out = String::new();
+    for line in &lines[..start] {
+        out.push_str(line);
+        if !line.ends_with('\n') {
+            out.push_str(eol);
+        }
+    }
+    out.push_str(&replacement);
+    for line in &lines[end..] {
+        out.push_str(line);
+        if !line.ends_with('\n') {
+            out.push_str(eol);
         }
     }
     out
@@ -3443,6 +3498,11 @@ pub fn edit_task(
             message: "task has no file path".to_string(),
         })?;
     let log_id = resolved.id.clone();
+    if let Some(extension) = &input.extension {
+        extension
+            .validate_for_storage()
+            .map_err(|error| MutationError::Validation(error.to_string()))?;
+    }
     if let Some(status) = input.status.as_deref() {
         validate_status(status, config)?;
     }
@@ -3873,7 +3933,6 @@ pub fn edit_task(
             changed_keys.push(key.clone());
         }
     }
-    let mutated = !changed_keys.is_empty() || body_changed;
     let split = split_document(&original_content).unwrap_or(DocumentSplit {
         bom: "",
         header: "",
@@ -3881,7 +3940,17 @@ pub fn edit_task(
         eol: "\n",
     });
     let eol = split.eol;
-    let unknown = collect_unknown_frontmatter(split.header, eol);
+    let mut unknown = collect_unknown_frontmatter(split.header, eol);
+    let mut extension_changed = false;
+    if let Some(extension) = &input.extension {
+        let block = render_extension_block(extension);
+        let next = replace_top_level_block(&unknown, EXTENSION_KEY, &block, eol);
+        if next != unknown {
+            unknown = next;
+            extension_changed = true;
+        }
+    }
+    let mutated = !changed_keys.is_empty() || body_changed || extension_changed;
     if !mutated {
         if let Some(key) = preserved_merge_conflict(&unknown, &requested_keys) {
             return Err(MutationError::FrontmatterReference {

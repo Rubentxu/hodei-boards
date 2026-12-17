@@ -13,6 +13,7 @@
 mod browser_host;
 pub mod config;
 pub mod documents;
+pub mod extension;
 pub mod locks;
 pub mod mutate;
 pub mod project;
@@ -31,6 +32,11 @@ pub use documents::{
     normalize_document_relative_path, normalize_document_sub_path, Document, DocumentChange,
     DocumentCreateInput, DocumentError, DocumentKind, DocumentSelectorKind, DocumentStore,
     DocumentUpdateInput, ARCHIVED_DOCUMENT_NOTICE, DOCUMENT_TYPE_VALUES,
+};
+pub use extension::{
+    build_export_document, parse_extension, prepare_import, render_extension_block,
+    BaselinePayload, ExportDocument, ExtensionPayload, ExtensionStatus, IdentityResolution,
+    ImportOutcome, NamespaceInfo, ParsedExtension, RawField, RawSection, EXPORT_SCHEMA,
 };
 pub use project::{
     find_project_root, has_git_repository, initialize_project, normalize_project_backlog_directory,
