@@ -5,10 +5,10 @@
 //! locks use the Git common directory when available). A lock directory is
 //! created atomically with `mkdir` and the holder refreshes its mtime while
 //! held (heartbeat) so the upstream `proper-lockfile` implementation does not
-//! treat an active lock as stale. Rust locks never reclaim an existing lock
-//! directory: any existing directory is contention. Reclaiming stale locks
-//! left by a crashed process is an explicit parity limitation documented in
-//! `compat/evidence/hdb-5/lock-interop.json`.
+//! treat an active lock as stale. Task and content locks never reclaim an
+//! existing directory: any existing directory is contention. The project
+//! create lock reclaims a directory whose mtime is older than the stale
+//! interval (10 s), matching upstream recovery of a crashed holder.
 //!
 //! Ownership is tracked through the directory mtime and inode, the same
 //! signal upstream uses, so no extra entries are written inside the lock
@@ -105,8 +105,8 @@ pub struct CreateLockOptions {
     pub timeout_ms: u64,
     /// Delay between acquisition attempts.
     pub retry_delay_ms: u64,
-    /// Retained for API compatibility; Rust locks never reclaim existing
-    /// lock directories as stale in this cut.
+    /// Age after which the project create lock is reclaimed as stale; task
+    /// and content locks never reclaim existing directories.
     pub stale_ms: u64,
 }
 
@@ -496,13 +496,34 @@ fn try_create_lock_dir(
     lock_dir: &Path,
     stale_ms: u64,
 ) -> Result<Option<CreateLockGuard>, LockError> {
+    if let Some(inner) = OwnedLock::create(lock_dir, stale_ms)? {
+        return Ok(Some(CreateLockGuard { inner }));
+    }
+    // The upstream lock reclaims a lock directory whose mtime is older than
+    // the stale interval: a crashed holder leaves no heartbeat and any later
+    // writer recovers the project instead of waiting forever. An active
+    // holder refreshes the mtime every heartbeat, so a fresh lock is never
+    // reclaimed here.
+    let stale = Duration::from_millis(stale_ms.max(2_000));
+    let is_stale = fs::metadata(lock_dir)
+        .and_then(|metadata| metadata.modified())
+        .ok()
+        .and_then(|modified| SystemTime::now().duration_since(modified).ok())
+        .is_some_and(|age| age >= stale);
+    if !is_stale {
+        return Ok(None);
+    }
+    // The lock directory is empty; rmdir is atomic and a competing reclaimer
+    // that loses the race simply observes contention on the next attempt.
+    let _ = fs::remove_dir(lock_dir);
     Ok(OwnedLock::create(lock_dir, stale_ms)?.map(|inner| CreateLockGuard { inner }))
 }
 
 /// Acquires the project create lock with the default timeout policy.
 ///
 /// Returns the typed create-lock error when the lock remains held past the
-/// timeout. Existing lock directories are never reclaimed as stale.
+/// timeout. A create lock directory older than the stale interval is reclaimed,
+/// matching recovery of a crashed upstream holder.
 pub fn acquire_create_lock(project: &ProjectContext) -> Result<CreateLockGuard, LockError> {
     acquire_create_lock_with(project, CreateLockOptions::default())
 }

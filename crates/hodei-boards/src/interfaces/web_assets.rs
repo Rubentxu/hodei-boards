@@ -1,0 +1,63 @@
+//! Static client bundle served by the local API.
+//!
+//! The assets are the exact files the pinned oracle serves on `/` and under
+//! their hashed names, embedded in the binary so the local API serves the
+//! original client without a network or build step.
+
+use axum::http::{header, StatusCode};
+use axum::response::{IntoResponse, Response};
+
+const INDEX_HTML: &[u8] = include_bytes!("../../assets/web/index.html");
+const APP_JS: &[u8] = include_bytes!("../../assets/web/chunk-x36h4g4n.js");
+const APP_CSS: &[u8] = include_bytes!("../../assets/web/chunk-t03whq8k.css");
+const FAVICON_PNG: &[u8] = include_bytes!("../../assets/web/favicon-nj6r3f8v.png");
+
+/// Route of the hashed script asset referenced by the shell.
+pub const APP_JS_PATH: &str = "/chunk-x36h4g4n.js";
+/// Route of the hashed stylesheet asset referenced by the shell.
+pub const APP_CSS_PATH: &str = "/chunk-t03whq8k.css";
+/// Route of the favicon asset referenced by the shell.
+pub const FAVICON_PATH: &str = "/favicon-nj6r3f8v.png";
+
+/// Answers the single-page shell with the headers of the oracle.
+#[must_use]
+pub fn index_response() -> Response {
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "text/html;charset=utf-8".to_string()),
+            (
+                header::CACHE_CONTROL,
+                "no-store, max-age=0, must-revalidate".to_string(),
+            ),
+            (header::PRAGMA, "no-cache".to_string()),
+            (header::EXPIRES, "0".to_string()),
+        ],
+        INDEX_HTML,
+    )
+        .into_response()
+}
+
+fn asset_response(body: &'static [u8], content_type: &str) -> Response {
+    (
+        StatusCode::OK,
+        [(header::CONTENT_TYPE, content_type.to_string())],
+        body,
+    )
+        .into_response()
+}
+
+/// Serves the hashed script asset.
+pub async fn app_js() -> Response {
+    asset_response(APP_JS, "text/javascript;charset=utf-8")
+}
+
+/// Serves the hashed stylesheet asset.
+pub async fn app_css() -> Response {
+    asset_response(APP_CSS, "text/css;charset=utf-8")
+}
+
+/// Serves the favicon asset.
+pub async fn favicon() -> Response {
+    asset_response(FAVICON_PNG, "image/png")
+}
