@@ -1,9 +1,9 @@
 {
   "schema": "hodei-boards/hdb15-receipt@1",
   "program": "PAR-09/HDB-15",
-  "generated_at": "2026-12-17T10:40:59Z",
+  "generated_at": "2026-12-17T11:33:18Z",
   "workspace": {
-    "head": "f114198939531236b911536199df610744331b52",
+    "head": "fc44f9e478ea5417fc9a1a61763b7ca33816fab6",
     "dirty": false
   },
   "lock": {
@@ -25,17 +25,17 @@
     "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
   },
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards",
-    "sha256": "744c8163b1b0381e22d75c198a4ec52a25b95e2ac837e4620cb88dedb23ca539",
-    "version": "hodei-boards 0.1.0 (revision f11419893953, profile release)",
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-15-fix/release/hodei-boards",
+    "sha256": "42c5972cb95da918e049250cbb72174338cf78de3493224e80af9a4c55f0eb85",
+    "version": "hodei-boards 0.1.0 (revision fc44f9e478ea, profile release)",
     "runtime": "candidate built executable"
   },
   "summary": {
-    "scenarios_total": 2,
-    "scenarios_pass": 2,
+    "scenarios_total": 3,
+    "scenarios_pass": 3,
     "scenarios_non_pass": [],
-    "cases_total": 4,
-    "cases_pass": 4,
+    "cases_total": 5,
+    "cases_pass": 5,
     "cases_non_pass": [],
     "all_pass": true
   },
@@ -46,7 +46,10 @@
     "El port cubre las claves, el umbral, la normalizacion de pesos y el rango de coincidencias del indice de tareas. No cubre la busqueda extendida, la busqueda por token ni el indice invertido de Fuse.js, que el snapshot no usa.",
     "La plegatura de diacriticos del port cubre el rango latino; el original pliega todas las marcas combinantes. La opcion ignoreDiacritics esta desactivada en la configuracion que usa Backlog.md, asi que la diferencia no es observable en el snapshot.",
     "El comparador de empates reproduce el orden por indice de documento de Fuse.js; un empate de puntuacion exacto se resuelve por la posicion en el corpus, no por el identificador.",
-    "rust-anything no se ejecuto en esta sesion: el nucleo se portó desde el codigo de Fuse.js 7.5.0 fijado en el lock, y el adaptador withRust del ejemplo no se uso porque delega objetos, keys ponderadas e includeMatches al Fuse original."
+    "rust-anything no se ejecuto en esta sesion: el nucleo se portó desde el codigo de Fuse.js 7.5.0 fijado en el lock, y el adaptador withRust del ejemplo no se uso porque delega objetos, keys ponderadas e includeMatches al Fuse original.",
+    "La ayuda --help del port mantiene el estilo conciso del producto y no reproduce el texto del original; la comparacion diferencial de esta superficie no cubre la ayuda, solo el comportamiento y los mensajes de error.",
+    "El upstream expone tambien 'workspace doc search'; el port no tiene superficie de workspace en este corte, asi que ese nodo del inventario sigue sin entrega.",
+    "El filtro '--exclude-status' de 'task list' no valida el estado como lo hace el original: es una divergencia de la superficie de tareas (PAR-05), fuera del corte de esta correccion, que solo cubre la superficie 'search'."
   ],
   "scenarios": [
     {
@@ -81,7 +84,45 @@
         "task-list-search"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "744c8163b1b0381e22d75c198a4ec52a25b95e2ac837e4620cb88dedb23ca539"
+      "candidate_sha256": "42c5972cb95da918e049250cbb72174338cf78de3493224e80af9a4c55f0eb85"
+    },
+    {
+      "id": "hdb15-search-parity",
+      "path": "compat/scenarios/hdb15-search-parity.json",
+      "fixture": "compat/fixtures/hdb15-search",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "step_channels": {},
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "git_status"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "doc-search-managed",
+        "doc-search-file",
+        "doc-search-without-match",
+        "doc-search-limited",
+        "doc-search-count",
+        "doc-search-invalid-limit",
+        "task-type-without-task-type",
+        "project-without-task-type",
+        "unsupported-type",
+        "unvalidated-status",
+        "status-filter",
+        "extra-arguments",
+        "unknown-option",
+        "limit-not-positive"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "42c5972cb95da918e049250cbb72174338cf78de3493224e80af9a4c55f0eb85"
     },
     {
       "id": "hdb15-search",
@@ -114,7 +155,7 @@
         "no-match-plain"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "744c8163b1b0381e22d75c198a4ec52a25b95e2ac837e4620cb88dedb23ca539"
+      "candidate_sha256": "42c5972cb95da918e049250cbb72174338cf78de3493224e80af9a4c55f0eb85"
     }
   ],
   "cases": [
@@ -318,6 +359,107 @@
       }
     },
     {
+      "id": "search_boundary_parity",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "boundary-matches-oracle:doc search arquitectura",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "boundary-matches-oracle:doc search notas",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "boundary-matches-oracle:doc search zzznotfound",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "boundary-matches-oracle:doc search notas --limit 1",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "boundary-matches-oracle:doc search notas --limit 0",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "boundary-matches-oracle:search auth --task-type bug --type document --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "boundary-matches-oracle:search auth --project portal --type document --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "boundary-matches-oracle:search auth --type bogus --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "boundary-matches-oracle:search --type bogus --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "boundary-matches-oracle:search --status Not A Status --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "boundary-matches-oracle:search one two",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "task-type-guard-fails-with-the-message-of-the-snapshot",
+          "ok": true
+        },
+        {
+          "id": "project-guard-fails-with-the-message-of-the-snapshot",
+          "ok": true
+        },
+        {
+          "id": "unsupported-type-keeps-every-kind",
+          "ok": true
+        },
+        {
+          "id": "status-is-not-validated-and-keeps-docs-and-decisions",
+          "ok": true
+        },
+        {
+          "id": "document-search-prints-the-row-and-the-follow-up-command",
+          "ok": true
+        },
+        {
+          "id": "document-search-reports-a-query-without-match",
+          "ok": true
+        },
+        {
+          "id": "document-search-rejects-a-limit-out-of-range",
+          "ok": true
+        }
+      ],
+      "failed": [],
+      "observations": {
+        "document_search": "Documents:\n  doc-1 - Arquitectura del Portal (path: doc-1 - Arquitectura del Portal.md, type: architecture, tags: portal) [score 0.816]\n    View: backlog doc view doc-1\n",
+        "status_filter": "Documents:\n  doc-1 - Arquitectura del Portal\n  ./notas de despliegue.md - Notas de despliegue\n\nDecisions:\n  decision-1 - Adoptar Fuse para la Busqueda\n",
+        "unsupported_type": "Tasks:\n  TASK-1 - Authentication Service (To Do)\n  TASK-2 - Busqueda Unicode ñ (To Do)\n  TASK-3 - Authentication Service (To Do)\n\nDocuments:\n  doc-1 - Arquitectura del Portal\n  ./notas de despliegue.md - Notas de despliegue\n\nDecisions:\n  decision-1 - Adoptar Fuse para la Busqueda\n"
+      },
+      "conditions": [
+        "doc search con la salida de texto del original",
+        "guardas de --task-type y --project sin --type task",
+        "caida al conjunto completo de tipos con valores no soportados",
+        "--status sin validacion, que conserva docs y decisiones"
+      ]
+    },
+    {
       "id": "search_contract_matrix",
       "outcome": "PASS",
       "checks": [
@@ -341,11 +483,13 @@
           "description": "La busqueda reproduce resultados, orden, scores y matches de Fuse del snapshot sobre el corpus caracterizado, incluidos empates y Unicode",
           "scenarios": [
             "hdb15-search",
-            "hdb15-search-filters"
+            "hdb15-search-filters",
+            "hdb15-search-parity"
           ],
           "scenario_outcomes": {
             "hdb15-search": "PASS",
-            "hdb15-search-filters": "PASS"
+            "hdb15-search-filters": "PASS",
+            "hdb15-search-parity": "PASS"
           },
           "cases": [
             "ra2_01_fuse_core_without_javascript"
@@ -358,16 +502,20 @@
           "id": "AC2",
           "description": "Los filtros de labels any/all conservan su semantica por superficie y no se duplican entre CLI y servicios",
           "scenarios": [
-            "hdb15-search-filters"
+            "hdb15-search-filters",
+            "hdb15-search-parity"
           ],
           "scenario_outcomes": {
-            "hdb15-search-filters": "PASS"
+            "hdb15-search-filters": "PASS",
+            "hdb15-search-parity": "PASS"
           },
           "cases": [
-            "ra2_02_label_modes_per_surface"
+            "ra2_02_label_modes_per_surface",
+            "search_boundary_parity"
           ],
           "case_outcomes": {
-            "ra2_02_label_modes_per_surface": "PASS"
+            "ra2_02_label_modes_per_surface": "PASS",
+            "search_boundary_parity": "PASS"
           }
         },
         {
@@ -375,11 +523,13 @@
           "description": "schemaVersion, kind, nombres, nulls, paths, arrays y los campos condicionales total y nextSkip coinciden para las ordenes de lectura inventariadas",
           "scenarios": [
             "hdb15-search",
-            "hdb15-search-filters"
+            "hdb15-search-filters",
+            "hdb15-search-parity"
           ],
           "scenario_outcomes": {
             "hdb15-search": "PASS",
-            "hdb15-search-filters": "PASS"
+            "hdb15-search-filters": "PASS",
+            "hdb15-search-parity": "PASS"
           },
           "cases": [
             "ra2_03_result_kinds_and_json_contract"
@@ -393,11 +543,13 @@
           "description": "Los resultados de docs, decisiones y tareas mantienen tipo y procedencia, y el alcance es el de la copia de trabajo",
           "scenarios": [
             "hdb15-search",
-            "hdb15-search-filters"
+            "hdb15-search-filters",
+            "hdb15-search-parity"
           ],
           "scenario_outcomes": {
             "hdb15-search": "PASS",
-            "hdb15-search-filters": "PASS"
+            "hdb15-search-filters": "PASS",
+            "hdb15-search-parity": "PASS"
           },
           "cases": [
             "ra2_03_result_kinds_and_json_contract"
@@ -411,27 +563,33 @@
           "description": "La comparacion con consulta vacia, typo, ID abreviado, filtro combinado y resultado paginado no deja discrepancias sin explicar",
           "scenarios": [
             "hdb15-search",
-            "hdb15-search-filters"
+            "hdb15-search-filters",
+            "hdb15-search-parity"
           ],
           "scenario_outcomes": {
             "hdb15-search": "PASS",
-            "hdb15-search-filters": "PASS"
+            "hdb15-search-filters": "PASS",
+            "hdb15-search-parity": "PASS"
           },
           "cases": [
-            "ra2_01_fuse_core_without_javascript"
+            "ra2_01_fuse_core_without_javascript",
+            "search_boundary_parity"
           ],
           "case_outcomes": {
-            "ra2_01_fuse_core_without_javascript": "PASS"
+            "ra2_01_fuse_core_without_javascript": "PASS",
+            "search_boundary_parity": "PASS"
           }
         },
         {
           "id": "AC6",
           "description": "No hay una implementacion alternativa de busqueda: el ranking es el de Fuse y el candidato no ofrece un perfil incompatible",
           "scenarios": [
-            "hdb15-search"
+            "hdb15-search",
+            "hdb15-search-parity"
           ],
           "scenario_outcomes": {
-            "hdb15-search": "PASS"
+            "hdb15-search": "PASS",
+            "hdb15-search-parity": "PASS"
           },
           "cases": [
             "ra2_01_fuse_core_without_javascript"
@@ -457,19 +615,23 @@
           "description": "La busqueda se contrasta sobre Task y SearchEntity reales con keys y pesos, threshold 0.35, includeMatches, Unicode, empates, rangos y ranking del baseline, sin fallback JS",
           "scenarios": [
             "hdb15-search",
-            "hdb15-search-filters"
+            "hdb15-search-filters",
+            "hdb15-search-parity"
           ],
           "scenario_outcomes": {
             "hdb15-search": "PASS",
-            "hdb15-search-filters": "PASS"
+            "hdb15-search-filters": "PASS",
+            "hdb15-search-parity": "PASS"
           },
           "cases": [
             "ra2_01_fuse_core_without_javascript",
-            "ra2_02_label_modes_per_surface"
+            "ra2_02_label_modes_per_surface",
+            "search_boundary_parity"
           ],
           "case_outcomes": {
             "ra2_01_fuse_core_without_javascript": "PASS",
-            "ra2_02_label_modes_per_surface": "PASS"
+            "ra2_02_label_modes_per_surface": "PASS",
+            "search_boundary_parity": "PASS"
           }
         },
         {
@@ -491,7 +653,10 @@
         "El port cubre las claves, el umbral, la normalizacion de pesos y el rango de coincidencias del indice de tareas. No cubre la busqueda extendida, la busqueda por token ni el indice invertido de Fuse.js, que el snapshot no usa.",
         "La plegatura de diacriticos del port cubre el rango latino; el original pliega todas las marcas combinantes. La opcion ignoreDiacritics esta desactivada en la configuracion que usa Backlog.md, asi que la diferencia no es observable en el snapshot.",
         "El comparador de empates reproduce el orden por indice de documento de Fuse.js; un empate de puntuacion exacto se resuelve por la posicion en el corpus, no por el identificador.",
-        "rust-anything no se ejecuto en esta sesion: el nucleo se portó desde el codigo de Fuse.js 7.5.0 fijado en el lock, y el adaptador withRust del ejemplo no se uso porque delega objetos, keys ponderadas e includeMatches al Fuse original."
+        "rust-anything no se ejecuto en esta sesion: el nucleo se portó desde el codigo de Fuse.js 7.5.0 fijado en el lock, y el adaptador withRust del ejemplo no se uso porque delega objetos, keys ponderadas e includeMatches al Fuse original.",
+        "La ayuda --help del port mantiene el estilo conciso del producto y no reproduce el texto del original; la comparacion diferencial de esta superficie no cubre la ayuda, solo el comportamiento y los mensajes de error.",
+        "El upstream expone tambien 'workspace doc search'; el port no tiene superficie de workspace en este corte, asi que ese nodo del inventario sigue sin entrega.",
+        "El filtro '--exclude-status' de 'task list' no valida el estado como lo hace el original: es una divergencia de la superficie de tareas (PAR-05), fuera del corte de esta correccion, que solo cubre la superficie 'search'."
       ]
     }
   ]
