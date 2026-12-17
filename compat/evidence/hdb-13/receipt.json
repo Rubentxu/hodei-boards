@@ -1,0 +1,436 @@
+{
+  "schema": "hodei-boards/hdb13-receipt@1",
+  "program": "PAR-08/HDB-13",
+  "generated_at": "2026-12-17T09:47:30Z",
+  "workspace": {
+    "head": "296010acaa609297bbe9b8518a64b1dc312cbfe4",
+    "dirty": false
+  },
+  "lock": {
+    "path": "compat/oracle.lock",
+    "sha256": "9b51ce3b5d46abf4e8d5a6aff4a1883104181a84cb24504fbf625c12bf3ed363",
+    "snapshot": {
+      "commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+      "package_version": "1.57.4"
+    },
+    "host": {
+      "os": "Linux 7.3.6-ogc4.1.fc45.x86_64 x86_64 (Bazzite 45)",
+      "bun": "1.3.13",
+      "node": "v25.9.0"
+    }
+  },
+  "oracle": {
+    "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
+    "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
+  },
+  "candidate": {
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-13/release/hodei-boards",
+    "sha256": "55f44e214f6367b43eb727a476e14c5fe19939ccac662eb7f3617a7f1045afc9",
+    "version": "hodei-boards 0.1.0 (revision c74cc2e8eafe, profile release)",
+    "runtime": "candidate built executable"
+  },
+  "summary": {
+    "scenarios_total": 2,
+    "scenarios_pass": 2,
+    "scenarios_non_pass": [],
+    "cases_total": 4,
+    "cases_pass": 4,
+    "cases_non_pass": [],
+    "all_pass": true
+  },
+  "outcome": "PASS",
+  "limitations": [
+    "Upstream no expone una superficie CLI cross-branch: 'task list' y 'task view' leen solo la copia de trabajo y su error lo dice. La paridad diferencial de AC1 y AC6 se demuestra con ese mensaje exacto; la vista de ramas es una superficie nueva de Hodei ('branch list --json') y no tiene equivalente upstream que comparar.",
+    "La precedencia cross-branch del port (copia de trabajo, luego rama local mas reciente, luego rama remota mas reciente) es explicita y determinista; upstream resuelve con la estrategia 'most_progressed' sobre una superficie que la CLI no expone, asi que no hay oraculo observable para esa precedencia.",
+    "El watch se ejecuta como proceso real con control de senales y cierre de pipe; la captura de una CLI finita (app record de rust-anything) no se usa porque no valida secuencia, senales ni cierre por si sola.",
+    "rust-anything no se ejecuto en esta sesion: su ejecucion para Boards sigue pendiente y el driver persistente se valida con el proceso real del binario candidato.",
+    "La deteccion de cambios usa tamano y marcas de tiempo de las entradas; la marca de creacion (ctime) no es observable con la biblioteca estandar y no se compara.",
+    "El indice de ramas vive en memoria y se reconstruye en cada llamada: no hay un indice persistido en disco que borrar, pero el requisito de no perder tareas al reconstruir queda cubierto."
+  ],
+  "scenarios": [
+    {
+      "id": "hdb13-cross-branch-view",
+      "path": "compat/scenarios/hdb13-cross-branch-view.json",
+      "fixture": "compat/fixtures/hdb13-cross-branch",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "step_channels": {},
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "git_status"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "view-task-of-another-branch"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "55f44e214f6367b43eb727a476e14c5fe19939ccac662eb7f3617a7f1045afc9"
+    },
+    {
+      "id": "hdb13-watch-document",
+      "path": "compat/scenarios/hdb13-watch-document.json",
+      "fixture": "compat/fixtures/hdb13-watch",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "step_channels": {},
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "git_status"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "task-list-json"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "55f44e214f6367b43eb727a476e14c5fe19939ccac662eb7f3617a7f1045afc9"
+    }
+  ],
+  "cases": [
+    {
+      "id": "ra2_01_watch_stream_and_termination",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "initial-document-is-complete-and-pretty",
+          "ok": true
+        },
+        {
+          "id": "change-emits-a-complete-document",
+          "ok": true
+        },
+        {
+          "id": "unchanged-content-is-not-emitted-again",
+          "ok": true
+        },
+        {
+          "id": "sigterm-ends-the-watch-with-143",
+          "ok": true
+        },
+        {
+          "id": "sigint-ends-the-watch-with-130",
+          "ok": true
+        },
+        {
+          "id": "closed-pipe-ends-the-watch-without-failure",
+          "ok": true
+        },
+        {
+          "id": "watch-ends-when-the-process-that-started-it-ends",
+          "ok": true
+        },
+        {
+          "id": "slow-consumer-does-not-build-an-unbounded-queue",
+          "ok": true
+        },
+        {
+          "id": "slow-consumer-watch-still-ends-with-143",
+          "ok": true
+        }
+      ],
+      "failed": [],
+      "observations": {
+        "initial_document_bytes": 679,
+        "sigterm_exit_code": 143,
+        "sigint_exit_code": 130,
+        "closed_pipe_exit_code": 0,
+        "supervisor_exit": 0,
+        "burst_documents": 0,
+        "burst_exit_code": 143
+      }
+    },
+    {
+      "id": "ra2_02_branch_view_and_reconciliation",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "branch-view-lists-the-local-branches",
+          "ok": true
+        },
+        {
+          "id": "branch-view-marks-the-branch-sources-readonly",
+          "ok": true
+        },
+        {
+          "id": "branch-view-carries-the-provenance-of-the-task",
+          "ok": true
+        },
+        {
+          "id": "branch-index-rebuilds-without-losing-tasks",
+          "ok": true
+        },
+        {
+          "id": "external-change-is-detected-by-the-reconciliation",
+          "ok": true
+        },
+        {
+          "id": "task-lookup-keeps-reading-only-the-working-copy",
+          "ok": true
+        }
+      ],
+      "failed": [],
+      "observations": {
+        "sources": [
+          {
+            "kind": "working-copy",
+            "name": "working-copy",
+            "commit": "",
+            "committedAt": 0,
+            "readonly": false
+          },
+          {
+            "kind": "local-branch",
+            "name": "feature",
+            "commit": "32c46bbd9ad8205c675bc7f06e89dd824614d596",
+            "committedAt": 1797500849,
+            "readonly": true
+          },
+          {
+            "kind": "local-branch",
+            "name": "main",
+            "commit": "0e49d0333e918ed5066a3f320d78ca39a5afb6ed",
+            "committedAt": 1797500849,
+            "readonly": true
+          }
+        ],
+        "task_ids": [
+          "TASK-1",
+          "TASK-2"
+        ],
+        "revision_before": "days=30;remote=false;filesystem=false;feature@32c46bbd9ad8205c675bc7f06e89dd824614d596;main@0e49d0333e918ed5066a3f320d78ca39a5afb6ed;",
+        "revision_after": "days=30;remote=false;filesystem=false;feature@32c46bbd9ad8205c675bc7f06e89dd824614d596;main@0e49d0333e918ed5066a3f320d78ca39a5afb6ed;other@4aa0c160ac36c605b557bf05bb9fde0f5528435b;",
+        "lookup_stderr": [
+          "Task 2 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches."
+        ]
+      }
+    },
+    {
+      "id": "inventory_par08",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "all-declared-par08-behaviors-present",
+          "ok": true
+        },
+        {
+          "id": "linked-behaviors-owned-by-par08-hdb13",
+          "ok": true
+        },
+        {
+          "id": "all-linked-behaviors-covered-with-passing-scenarios",
+          "ok": true
+        }
+      ],
+      "failed": [],
+      "behaviors": [
+        {
+          "behavior_id": "COMP-032",
+          "family": "CLI watch",
+          "declared_owners": [
+            "PAR-08"
+          ],
+          "declared_tasks": [
+            "HDB-13"
+          ],
+          "scenarios": [
+            "hdb13-watch-document"
+          ],
+          "scenario_outcomes": {
+            "hdb13-watch-document": "PASS"
+          }
+        },
+        {
+          "behavior_id": "COMP-033",
+          "family": "CLI lifecycle",
+          "declared_owners": [
+            "PAR-08",
+            "PAR-15"
+          ],
+          "declared_tasks": [
+            "HDB-13",
+            "HDB-18"
+          ],
+          "scenarios": [
+            "hdb13-cross-branch-view"
+          ],
+          "scenario_outcomes": {
+            "hdb13-cross-branch-view": "PASS"
+          }
+        },
+        {
+          "behavior_id": "COMP-035",
+          "family": "Git",
+          "declared_owners": [
+            "PAR-08"
+          ],
+          "declared_tasks": [
+            "HDB-13"
+          ],
+          "scenarios": [
+            "hdb13-cross-branch-view"
+          ],
+          "scenario_outcomes": {
+            "hdb13-cross-branch-view": "PASS"
+          }
+        }
+      ],
+      "accepted_discrepancies": [
+        "Upstream no expone una superficie CLI cross-branch: 'task list' y 'task view' leen solo la copia de trabajo y su error lo dice. La paridad diferencial de AC1 y AC6 se demuestra con ese mensaje exacto; la vista de ramas es una superficie nueva de Hodei ('branch list --json') y no tiene equivalente upstream que comparar.",
+        "La precedencia cross-branch del port (copia de trabajo, luego rama local mas reciente, luego rama remota mas reciente) es explicita y determinista; upstream resuelve con la estrategia 'most_progressed' sobre una superficie que la CLI no expone, asi que no hay oraculo observable para esa precedencia.",
+        "El watch se ejecuta como proceso real con control de senales y cierre de pipe; la captura de una CLI finita (app record de rust-anything) no se usa porque no valida secuencia, senales ni cierre por si sola.",
+        "rust-anything no se ejecuto en esta sesion: su ejecucion para Boards sigue pendiente y el driver persistente se valida con el proceso real del binario candidato.",
+        "La deteccion de cambios usa tamano y marcas de tiempo de las entradas; la marca de creacion (ctime) no es observable con la biblioteca estandar y no se compara.",
+        "El indice de ramas vive en memoria y se reconstruye en cada llamada: no hay un indice persistido en disco que borrar, pero el requisito de no perder tareas al reconstruir queda cubierto."
+      ]
+    },
+    {
+      "id": "watch_and_branch_contract_matrix",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "every-ac-has-executable-evidence",
+          "ok": true
+        },
+        {
+          "id": "every-ac-maps-to-passing-scenarios-and-cases",
+          "ok": true
+        },
+        {
+          "id": "accepted-discrepancies-declared",
+          "ok": true
+        }
+      ],
+      "failed": [],
+      "contracts": [
+        {
+          "id": "AC1",
+          "description": "El mismo fixture Git produce las mismas tareas, procedencia, readonly y precedencia que upstream, incluidas las ramas fuera de ventana y las operaciones remotas deshabilitadas",
+          "scenarios": [
+            "hdb13-cross-branch-view",
+            "hdb13-watch-document"
+          ],
+          "scenario_outcomes": {
+            "hdb13-cross-branch-view": "PASS",
+            "hdb13-watch-document": "PASS"
+          },
+          "cases": [
+            "ra2_02_branch_view_and_reconciliation"
+          ],
+          "case_outcomes": {
+            "ra2_02_branch_view_and_reconciliation": "PASS"
+          }
+        },
+        {
+          "id": "AC2",
+          "description": "El indice se puede borrar y reconstruir sin perder tareas y un cambio externo perdido se detecta por reconciliacion",
+          "scenarios": [],
+          "scenario_outcomes": {},
+          "cases": [
+            "ra2_02_branch_view_and_reconciliation"
+          ],
+          "case_outcomes": {
+            "ra2_02_branch_view_and_reconciliation": "PASS"
+          }
+        },
+        {
+          "id": "AC3",
+          "description": "--json --watch emite documentos JSON completos pretty concatenados solo al cambiar y conserva orden y valores significativos",
+          "scenarios": [
+            "hdb13-watch-document"
+          ],
+          "scenario_outcomes": {
+            "hdb13-watch-document": "PASS"
+          },
+          "cases": [
+            "ra2_01_watch_stream_and_termination"
+          ],
+          "case_outcomes": {
+            "ra2_01_watch_stream_and_termination": "PASS"
+          }
+        },
+        {
+          "id": "AC4",
+          "description": "Consumidor lento, pipe cerrado y terminacion del supervisor no crean colas ilimitadas ni dejan el watcher vivo; SIGINT y SIGTERM devuelven 130 y 143",
+          "scenarios": [],
+          "scenario_outcomes": {},
+          "cases": [
+            "ra2_01_watch_stream_and_termination"
+          ],
+          "case_outcomes": {
+            "ra2_01_watch_stream_and_termination": "PASS"
+          }
+        },
+        {
+          "id": "AC5",
+          "description": "Las fuentes de trabajo y las ramas se distinguen en la vista y la cancelacion interrumpe trabajo prescindible sin declarar resultados incompletos como completos",
+          "scenarios": [
+            "hdb13-cross-branch-view"
+          ],
+          "scenario_outcomes": {
+            "hdb13-cross-branch-view": "PASS"
+          },
+          "cases": [
+            "ra2_01_watch_stream_and_termination",
+            "ra2_02_branch_view_and_reconciliation"
+          ],
+          "case_outcomes": {
+            "ra2_01_watch_stream_and_termination": "PASS",
+            "ra2_02_branch_view_and_reconciliation": "PASS"
+          }
+        },
+        {
+          "id": "AC6",
+          "description": "El comportamiento cross-branch distinto por superficie se conserva: la lista y la vista de una tarea leen solo la copia de trabajo y no se unifican",
+          "scenarios": [
+            "hdb13-cross-branch-view"
+          ],
+          "scenario_outcomes": {
+            "hdb13-cross-branch-view": "PASS"
+          },
+          "cases": [
+            "ra2_02_branch_view_and_reconciliation"
+          ],
+          "case_outcomes": {
+            "ra2_02_branch_view_and_reconciliation": "PASS"
+          }
+        },
+        {
+          "id": "AC7",
+          "description": "El watch JSON, la cancelacion y las vistas de ramas en vivo usan un driver persistente con eventos y control de proceso; la grabacion de una CLI finita no valida por si sola secuencia, senales o cierre",
+          "scenarios": [],
+          "scenario_outcomes": {},
+          "cases": [
+            "ra2_01_watch_stream_and_termination",
+            "ra2_02_branch_view_and_reconciliation"
+          ],
+          "case_outcomes": {
+            "ra2_01_watch_stream_and_termination": "PASS",
+            "ra2_02_branch_view_and_reconciliation": "PASS"
+          }
+        }
+      ],
+      "accepted_discrepancies": [
+        "Upstream no expone una superficie CLI cross-branch: 'task list' y 'task view' leen solo la copia de trabajo y su error lo dice. La paridad diferencial de AC1 y AC6 se demuestra con ese mensaje exacto; la vista de ramas es una superficie nueva de Hodei ('branch list --json') y no tiene equivalente upstream que comparar.",
+        "La precedencia cross-branch del port (copia de trabajo, luego rama local mas reciente, luego rama remota mas reciente) es explicita y determinista; upstream resuelve con la estrategia 'most_progressed' sobre una superficie que la CLI no expone, asi que no hay oraculo observable para esa precedencia.",
+        "El watch se ejecuta como proceso real con control de senales y cierre de pipe; la captura de una CLI finita (app record de rust-anything) no se usa porque no valida secuencia, senales ni cierre por si sola.",
+        "rust-anything no se ejecuto en esta sesion: su ejecucion para Boards sigue pendiente y el driver persistente se valida con el proceso real del binario candidato.",
+        "La deteccion de cambios usa tamano y marcas de tiempo de las entradas; la marca de creacion (ctime) no es observable con la biblioteca estandar y no se compara.",
+        "El indice de ramas vive en memoria y se reconstruye en cada llamada: no hay un indice persistido en disco que borrar, pero el requisito de no perder tareas al reconstruir queda cubierto."
+      ]
+    }
+  ]
+}

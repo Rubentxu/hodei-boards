@@ -10,6 +10,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod branch_view;
 mod browser_host;
 pub mod config;
 pub mod decisions;

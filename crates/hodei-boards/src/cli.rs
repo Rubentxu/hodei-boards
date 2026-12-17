@@ -10,6 +10,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use crate::watch::{WatchDriver, WatchError};
 use hodei_boards_backlog::config::{
     decision_status_values, priority_options, project_values, task_type_values, BacklogConfig,
     ConfigNumber,
@@ -370,6 +371,7 @@ pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
         "init" => return run_init(&args[1..]),
         "config" => return run_config(&args[1..]),
         "task" | "tasks" => return run_task(&args[1..]),
+        "branch" | "branches" => return run_branch(&args[1..]),
         "draft" => return run_draft(&args[1..]),
         "doc" | "docs" => return run_doc(&args[1..]),
         "decision" | "decisions" => return run_decision(&args[1..]),
@@ -1606,15 +1608,90 @@ fn task_list(args: &[String], command_args: &[String]) -> ExitCode {
         );
     }
     if options.watch {
-        return fail("--watch is not supported by this build; use --json for a snapshot.");
+        return run_task_list_watch(&options);
     }
+    let selection = match task_list_select(&options) {
+        Ok(selection) => selection,
+        Err(code) => return code,
+    };
+    let TaskListSelection {
+        windowed,
+        total,
+        next_skip,
+        cut,
+        skip_count,
+        all_tasks,
+        resolved_parent,
+        config,
+    } = selection;
+    let config = &config;
+    if options.count {
+        println!("{}", windowed.len());
+        return ExitCode::SUCCESS;
+    }
+    if options.json {
+        let page = if cut { Some((total, next_skip)) } else { None };
+        print!(
+            "{}",
+            render_task_list_json(&windowed, &all_tasks, config, page)
+        );
+    } else {
+        if !windowed.is_empty() || total == 0 {
+            if windowed.is_empty() {
+                if let Some((display, _)) = &resolved_parent {
+                    println!("No child tasks found for parent task {display}.");
+                } else {
+                    print!("No tasks found.\n");
+                }
+            } else {
+                print!(
+                    "{}",
+                    render_task_list_plain(&windowed, options.sort.as_deref(), config)
+                );
+            }
+        }
+        if cut {
+            let shown = windowed.len();
+            let range = if shown > 0 {
+                format!("{}-{}", skip_count + 1, skip_count + shown)
+            } else {
+                "0".to_string()
+            };
+            let mut footer = format!("Showing {range} of {total} items.");
+            if let Some(next) = next_skip {
+                footer.push_str(&format!(" Next: {}", task_next_command(command_args, next)));
+            }
+            println!("{footer}");
+        }
+    }
+    let _ = options.plain;
+    ExitCode::SUCCESS
+}
+
+/// Selection of one task list snapshot.
+struct TaskListSelection {
+    windowed: Vec<Task>,
+    total: usize,
+    next_skip: Option<usize>,
+    cut: bool,
+    skip_count: usize,
+    all_tasks: Vec<Task>,
+    resolved_parent: Option<(String, String)>,
+    config: BacklogConfig,
+}
+
+/// Reads and filters the tasks of one task list snapshot.
+///
+/// The watch reuses this selection on every pass, so the emitted documents
+/// apply the same filters, sorting and limits as the one-shot listing.
+fn task_list_select(options: &ListOptions) -> Result<TaskListSelection, ExitCode> {
     let project = match project_context() {
         Ok(project) => project,
-        Err(code) => return code,
+        Err(code) => return Err(code),
     };
     let all_tasks = match load_all_tasks(&project) {
         Ok(tasks) => tasks,
-        Err(error) => return fail(&error.to_string()),
+        Err(error) => return Err(fail(&error.to_string())),
     };
     let active_tasks: Vec<Task> = all_tasks
         .iter()
@@ -1630,9 +1707,9 @@ fn task_list(args: &[String], command_args: &[String]) -> ExitCode {
     if let Some(parent) = &options.parent {
         let raw = parent.trim();
         if raw.is_empty() {
-            return fail(
+            return Err(fail(
                 "Cannot use an empty value with --parent. Omit the flag to list every task.",
-            );
+            ));
         }
         let display = canonical_task_id(raw, &prefix);
         match resolve_task_strict(&all_tasks, raw, &prefix) {
@@ -1648,12 +1725,12 @@ fn task_list(args: &[String], command_args: &[String]) -> ExitCode {
                         .map(|path| path.display().to_string())
                         .collect(),
                 };
-                return fail(&error.to_string());
+                return Err(fail(&error.to_string()));
             }
             TaskResolution::Invalid | TaskResolution::NotFound => {
-                return fail(&format!(
+                return Err(fail(&format!(
                     "Parent task {display} not found. {LOCAL_TASK_LOOKUP_HINT}"
-                ));
+                )));
             }
         }
     }
@@ -1717,9 +1794,9 @@ fn task_list(args: &[String], command_args: &[String]) -> ExitCode {
                 .map(|(label, _)| label.clone())
                 .collect::<Vec<_>>()
                 .join(", ");
-            return fail(&format!(
+            return Err(fail(&format!(
                 "Invalid priority: {priority}. Valid values are: {labels}"
-            ));
+            )));
         };
         filtered.retain(|task| task.priority.as_deref() == Some(canonical.as_str()));
     }
@@ -1733,10 +1810,10 @@ fn task_list(args: &[String], command_args: &[String]) -> ExitCode {
             {
                 Some(found) => canonical_types.push(found.to_lowercase()),
                 None => {
-                    return fail(&format!(
+                    return Err(fail(&format!(
                         "Invalid type: {requested}. Valid types are: {}",
                         configured.join(", ")
-                    ));
+                    )));
                 }
             }
         }
@@ -1757,15 +1834,15 @@ fn task_list(args: &[String], command_args: &[String]) -> ExitCode {
                 Some(found) => canonical_projects.push(found.to_lowercase()),
                 None => {
                     if configured.is_empty() {
-                        return fail(&format!(
+                        return Err(fail(&format!(
                             "No projects are configured. Add a 'projects:' list to {}.",
                             project.config_path.display()
-                        ));
+                        )));
                     }
-                    return fail(&format!(
+                    return Err(fail(&format!(
                         "Invalid project: {requested}. Valid projects are: {}",
                         configured.join(", ")
-                    ));
+                    )));
                 }
             }
         }
@@ -1824,47 +1901,212 @@ fn task_list(args: &[String], command_args: &[String]) -> ExitCode {
         .collect();
     let cut = windowed.len() < total;
     let next_skip = if end < total { Some(end) } else { None };
-    if options.count {
-        println!("{}", windowed.len());
-        return ExitCode::SUCCESS;
+    Ok(TaskListSelection {
+        windowed,
+        total,
+        next_skip,
+        cut,
+        skip_count,
+        all_tasks,
+        resolved_parent,
+        config: project.config.clone(),
+    })
+}
+
+/// Renders the JSON document of one task list snapshot.
+fn task_list_json_snapshot(options: &ListOptions) -> Result<String, ExitCode> {
+    let selection = task_list_select(options)?;
+    let TaskListSelection {
+        windowed,
+        total,
+        next_skip,
+        cut,
+        all_tasks,
+        config,
+        ..
+    } = selection;
+    let page = if cut { Some((total, next_skip)) } else { None };
+    Ok(render_task_list_json(&windowed, &all_tasks, &config, page))
+}
+
+/// Paths whose changes require a new task list snapshot.
+fn task_list_watch_inputs(project: &ProjectContext) -> Vec<PathBuf> {
+    vec![
+        project.backlog_path.join("tasks"),
+        project.backlog_path.join("drafts"),
+        project.backlog_path.join("archive/tasks"),
+        project.backlog_path.join("archive/drafts"),
+        project.backlog_path.join("milestones"),
+        project.backlog_path.join("archive/milestones"),
+        project.config_path.clone(),
+    ]
+}
+
+/// Keeps emitting changed task list documents until the watch ends.
+fn run_task_list_watch(options: &ListOptions) -> ExitCode {
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let inputs = task_list_watch_inputs(&project);
+    let mut driver = WatchDriver::new();
+    let mut read = || -> Result<Option<String>, WatchError> {
+        match task_list_json_snapshot(options) {
+            Ok(document) => Ok(Some(document)),
+            Err(_) => Err(WatchError::Read(
+                "the task list could not be read".to_string(),
+            )),
+        }
+    };
+    match driver.run(&mut read, &inputs) {
+        Ok(outcome) => ExitCode::from(outcome.exit_code()),
+        Err(WatchError::Read(_)) => ExitCode::from(1),
+        Err(error) => fail(&error.to_string()),
     }
-    if options.json {
-        let page = if cut { Some((total, next_skip)) } else { None };
-        print!(
+}
+
+const BRANCH_HELP: &str = "Usage: hodei-boards branch list [options]\n\nList the branches that carry backlog content and the tasks each of them holds.\n\nOptions:\n  --json                       Versioned JSON output (schemaVersion 1)\n  -h, --help                   Display this help\n\nRead-only: this command never writes task files. Sources other than the working copy are readonly.\n";
+
+/// Runs the read-only branch view.
+fn run_branch(args: &[String]) -> ExitCode {
+    let mut json = false;
+    let mut listed = false;
+    for arg in args {
+        match arg.as_str() {
+            "-h" | "--help" => return print_help(BRANCH_HELP),
+            "--json" => json = true,
+            "list" => listed = true,
+            other => return fail(&format!("error: unknown argument '{other}'")),
+        }
+    }
+    if !listed {
+        return fail("error: missing required argument 'list'");
+    }
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let document = match branch_view_document(&project) {
+        Ok(document) => document,
+        Err(message) => return fail(&message),
+    };
+    if json {
+        println!(
             "{}",
-            render_task_list_json(&windowed, &all_tasks, config, page)
+            serde_json::to_string_pretty(&document).unwrap_or_else(|_| "{}".to_string())
         );
     } else {
-        if !windowed.is_empty() || total == 0 {
-            if windowed.is_empty() {
-                if let Some((display, _)) = &resolved_parent {
-                    println!("No child tasks found for parent task {display}.");
-                } else {
-                    print!("No tasks found.\n");
-                }
-            } else {
-                print!(
-                    "{}",
-                    render_task_list_plain(&windowed, options.sort.as_deref(), config)
-                );
-            }
+        for source in &document["sources"].as_array().cloned().unwrap_or_default() {
+            let name = source["name"].as_str().unwrap_or_default();
+            let kind = source["kind"].as_str().unwrap_or_default();
+            let readonly = source["readonly"].as_bool().unwrap_or_default();
+            println!(
+                "{} {}{}",
+                kind,
+                name,
+                if readonly { " (readonly)" } else { "" }
+            );
         }
-        if cut {
-            let shown = windowed.len();
-            let range = if shown > 0 {
-                format!("{}-{}", skip_count + 1, skip_count + shown)
-            } else {
-                "0".to_string()
-            };
-            let mut footer = format!("Showing {range} of {total} items.");
-            if let Some(next) = next_skip {
-                footer.push_str(&format!(" Next: {}", task_next_command(command_args, next)));
-            }
-            println!("{footer}");
+        for task in &document["tasks"].as_array().cloned().unwrap_or_default() {
+            let id = task["id"].as_str().unwrap_or_default();
+            let title = task["title"].as_str().unwrap_or_default();
+            let source = task["source"].as_str().unwrap_or_default();
+            let kind = task["type"].as_str().unwrap_or_default();
+            println!("{id} - {title} [{kind} from {source}]");
         }
     }
-    let _ = options.plain;
     ExitCode::SUCCESS
+}
+
+/// Builds the JSON view of the branches that carry backlog content.
+fn branch_view_document(project: &ProjectContext) -> Result<serde_json::Value, String> {
+    use hodei_boards_backlog::branch_view::{
+        build_branch_index, merge_working_copy, relative_backlog_dir, repository_root,
+        BranchReadOptions, BranchSource, BranchSourceKind, BranchTask, BranchTaskKind,
+    };
+    let config = &project.config;
+    let active_branch_days = match config.active_branch_days {
+        Some(hodei_boards_backlog::ConfigNumber::Int(value)) => value,
+        Some(hodei_boards_backlog::ConfigNumber::NotANumber) => 30,
+        None => 30,
+    };
+    let options = BranchReadOptions {
+        active_branch_days,
+        include_remote: config.remote_operations != Some(false),
+        filesystem_only: config.filesystem_only == Some(true),
+    };
+    let mut index = match repository_root(&project.root) {
+        Some(root) => {
+            let backlog_dir = relative_backlog_dir(&root, &project.backlog_path);
+            build_branch_index(&root, &backlog_dir, &options)
+        }
+        None => hodei_boards_backlog::branch_view::BranchIndex::default(),
+    };
+    let tasks = load_all_tasks(project).map_err(|error| error.to_string())?;
+    let working_tasks: Vec<BranchTask> = tasks
+        .iter()
+        .map(|task| {
+            let kind = if task.archived {
+                BranchTaskKind::Archived
+            } else {
+                BranchTaskKind::Task
+            };
+            BranchTask {
+                id: task.id.clone(),
+                title: task.title.clone(),
+                status: task.status.clone(),
+                kind,
+                path: task
+                    .file_path
+                    .as_ref()
+                    .map(|path| path.display().to_string())
+                    .unwrap_or_default(),
+                source: BranchSource {
+                    kind: BranchSourceKind::WorkingCopy,
+                    name: "working-copy".to_string(),
+                    commit: String::new(),
+                    committed_at: 0,
+                },
+            }
+        })
+        .collect();
+    merge_working_copy(&mut index, "", working_tasks);
+    let sources: Vec<serde_json::Value> = index
+        .sources
+        .iter()
+        .map(|source| {
+            serde_json::json!({
+                "kind": source.kind.as_str(),
+                "name": source.name,
+                "commit": source.commit,
+                "committedAt": source.committed_at,
+                "readonly": source.is_readonly(),
+            })
+        })
+        .collect();
+    let tasks: Vec<serde_json::Value> = index
+        .tasks
+        .values()
+        .map(|task| {
+            serde_json::json!({
+                "id": task.id,
+                "title": task.title,
+                "status": task.status,
+                "type": task.kind.as_str(),
+                "path": task.path,
+                "source": task.source.name,
+                "sourceKind": task.source.kind.as_str(),
+                "readonly": task.source.is_readonly(),
+            })
+        })
+        .collect();
+    Ok(serde_json::json!({
+        "schemaVersion": 1,
+        "kind": "branch-view",
+        "revision": index.revision,
+        "sources": sources,
+        "tasks": tasks,
+    }))
 }
 
 fn task_view(args: &[String]) -> ExitCode {

@@ -692,6 +692,25 @@ El inventario versionado está en `compat/parity/`:
   lectura entre ramas/remotos (PAR-08); los hashes de commit se normalizan por
   subject/name-status y no se comparan blob SHAs crudos.
 
+## PAR-08 / HDB-13: ramas en vivo y watch JSON
+
+- **Escenarios diferenciales.** `compat/scenarios/hdb13-*.json` comparan
+  contra el oráculo fijado: `hdb13-watch-document` (documento JSON de
+  `task list --json`, que es el primer documento del watch) y
+  `hdb13-cross-branch-view` (una tarea que solo existe en otra rama: la
+  superficie de lectura se limita a la copia de trabajo y lo dice, igual que
+  upstream). Canales `exit_code`, `stdout`, `stderr`, `files` y
+  `git_status`, con las normalizaciones honestas de ruta y marcas de tiempo.
+- **Casos auditados.** El recibo ejecuta además el watch como proceso real:
+  documento inicial, documento por cambio, supresión de documentos sin
+  cambio, `SIGTERM` 143, `SIGINT` 130, pipe cerrado sin fallo, consumidor
+  lento sin cola ilimitada y vista de ramas con procedencia, solo lectura,
+  precedencia, reconstrucción del índice y reconciliación.
+- **Evidencia reproducible.** `python3 -B compat/runner/hdb13_receipt.py
+  --candidate-bin <binario> --oracle-bin <oráculo>` deja el recibo en
+  `compat/evidence/hdb-13/receipt.json` (esquema
+  `hodei-boards/hdb13-receipt@1`) y sale con 0 solo si todo pasa.
+
 ## Piloto rust-anything
 
 `compat/pilot/` conserva el piloto de `RA2-01` a `RA2-03`: entradas del
