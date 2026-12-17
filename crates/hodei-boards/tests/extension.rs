@@ -812,6 +812,50 @@ fn import_fails_closed_over_existing_unknown_extension_block() {
 }
 
 #[test]
+fn export_redacts_the_extended_authority_names_and_keeps_plain_words() {
+    let project = unique_project("authority-names");
+    let content = "---\nid: TASK-1\ntitle: Names\nstatus: To Do\nassignee: []\ncreated_date: '2026-01-01'\nlabels: []\ndependencies: []\nssh_key: LEAKSSH\nencrypt_key: LEAKENC\njwt: LEAKJWT\nbearer: LEAKBEARER\nauth: LEAKAUTH\nrelease: keep-release\nreclaim: keep-reclaim\nacclaim: keep-acclaim\n---\n\n## Description\n\nBody\n";
+    write_task(&project, "task-1 - Names.md", content);
+    let output = run(
+        &project,
+        &[
+            "extension",
+            "export",
+            "1",
+            "--account",
+            "acme",
+            "--source-id",
+            "home-repo",
+            "--json",
+        ],
+    );
+    assert!(output.status.success(), "{}", stderr(&output));
+    let text = stdout(&output);
+    for secret in ["LEAKSSH", "LEAKENC", "LEAKJWT", "LEAKBEARER", "LEAKAUTH"] {
+        assert!(!text.contains(secret), "leaked {secret}: {text}");
+    }
+    for kept in ["keep-release", "keep-reclaim", "keep-acclaim"] {
+        assert!(text.contains(kept), "dropped {kept}: {text}");
+    }
+    let document: Value = serde_json::from_str(&text).expect("export json");
+    let omitted: Vec<String> =
+        serde_json::from_value(document["report"]["omittedByPolicy"].clone())
+            .expect("omitted by policy");
+    for path in [
+        "frontmatter.ssh_key",
+        "frontmatter.encrypt_key",
+        "frontmatter.jwt",
+        "frontmatter.bearer",
+        "frontmatter.auth",
+    ] {
+        assert!(
+            omitted.iter().any(|entry| entry == path),
+            "missing omitted path {path}: {omitted:?}"
+        );
+    }
+}
+
+#[test]
 fn export_never_leaks_secrets_in_valid_yaml_shapes() {
     let project = unique_project("shapes");
     let content = format!(

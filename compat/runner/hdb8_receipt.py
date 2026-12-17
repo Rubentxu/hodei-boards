@@ -678,6 +678,52 @@ def case_hardening(root: Path, candidate_bin: str) -> dict[str, Any]:
         }
     )
 
+    names_project = fresh_fixture(root, "hardening-authority-names")
+    write_task(
+        names_project,
+        base_task(
+            "ssh_key: LEAKSSH\n"
+            "encrypt_key: LEAKENC\n"
+            "jwt: LEAKJWT\n"
+            "bearer: LEAKBEARER\n"
+            "auth: LEAKAUTH\n"
+            "release: keep-release\n"
+            "reclaim: keep-reclaim\n"
+            "acclaim: keep-acclaim\n"
+        ),
+    )
+    names_export = run_prog(
+        candidate_bin,
+        names_project,
+        ["extension", "export", "1", "--account", "acme", "--source-id", "home-repo", "--json"],
+    )
+    names_doc = json.loads(names_export["stdout"]) if names_export["exit_code"] == 0 else {}
+    names_omitted = names_doc.get("report", {}).get("omittedByPolicy", [])
+    checks.append(
+        {
+            "id": "extended-authority-names-redacted-and-plain-words-kept",
+            "ok": names_export["exit_code"] == 0
+            and all(
+                path in names_omitted
+                for path in [
+                    "frontmatter.ssh_key",
+                    "frontmatter.encrypt_key",
+                    "frontmatter.jwt",
+                    "frontmatter.bearer",
+                    "frontmatter.auth",
+                ]
+            )
+            and all(
+                secret not in names_export["stdout"]
+                for secret in ("LEAKSSH", "LEAKENC", "LEAKJWT", "LEAKBEARER", "LEAKAUTH")
+            )
+            and all(
+                kept in names_export["stdout"]
+                for kept in ("keep-release", "keep-reclaim", "keep-acclaim")
+            ),
+        }
+    )
+
     flow_project = fresh_fixture(root, "hardening-flow-hodei")
     write_task(
         flow_project,
@@ -1104,6 +1150,10 @@ def main() -> int:
             "El import exige una identidad con encarnacion persistente ligada a la cuenta, fuente y taskId destino, versiones enteras exactas iguales a 1 y falla cerrado si la tarea existente lleva un bloque extension de version desconocida o no parseable; la asignacion de una encarnacion nueva a una tarea sin ella queda fuera de esta superficie (la ambiguedad se declara).",
             "El import sustituye el bloque hodei de la tarea por el del documento importado: los campos que el modelo tipado no gestiona y que ya existian se reportan en report.droppedByReplacement y los que son autoridad en report.omittedByPolicy, de modo que la perdida no queda oculta.",
             "Los escenarios compat solo comparan comandos que el oraculo conoce; los comandos extension export/import son extensiones Hodei verificadas por este recibo, no por el oraculo.",
+            "La politica de redaccion es una lista cerrada de nombres de autoridad: se redacta un campo cuyo nombre coincide con un nombre listado o termina en uno de ellos en un limite de palabra; quedan fuera los nombres que no estan en la lista (por ejemplo session_id, auth_key o signing_cert) y el texto libre (comentarios, prosa y valores de campos no nombrados).",
+            "El import contrasta account y sourceId solo con los flags del comando o con la identidad registrada en la tarea destino; no hay un registro externo de cuentas o fuentes contra el que verificar la pertenencia.",
+            "Un documento de import sin bloque namespace se acepta; la version sigue blindada por schemaVersion y por el identificador schema, que deben ser los de esta version.",
+            "La redaccion cubre las formas YAML que acepta el parser propio (escalares de bloque, colecciones flow de varias lineas y mapas flow dentro de secuencias); construcciones exoticas no ejercitadas pueden divergir.",
         ],
     }
     output = Path(args.output)
