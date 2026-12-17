@@ -79,7 +79,16 @@ pub(crate) fn guide_by_key(key: &str) -> Option<&'static Guide> {
 pub(crate) fn list_resources(
     project: Option<&ProjectContext>,
     launch_root: &std::path::Path,
+    workspace_file: Option<&std::path::Path>,
 ) -> Value {
+    if workspace_file.is_some() {
+        return json!({"resources": [{
+            "uri": "backlog://workflow/overview",
+            "name": "Backlog.md Workspace",
+            "description": "Choose a project and run its tools",
+            "mimeType": "text/markdown"
+        }]});
+    }
     if project.is_some() {
         let resources: Vec<Value> = GUIDES
             .iter()
@@ -110,6 +119,18 @@ fn init_required_resource(root: &str) -> Value {
 
 /// Reads one resource of the current mode.
 pub(crate) fn read_resource(server: &Server, uri: &str) -> Result<Value, String> {
+    if server.workspace_file().is_some() {
+        if uri == "backlog://workflow/overview" {
+            return Ok(json!({
+                "contents": [{
+                    "uri": "backlog://workflow/overview",
+                    "mimeType": "text/markdown",
+                    "text": super::tools::WORKSPACE_OVERVIEW_TEXT
+                }]
+            }));
+        }
+        return Err(format!("Resource not found: {uri}"));
+    }
     if server.project().is_some() {
         if let Some(guide) = GUIDES.iter().find(|guide| guide.uri == uri) {
             return Ok(json!({
