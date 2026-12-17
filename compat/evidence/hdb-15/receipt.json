@@ -1,9 +1,9 @@
 {
   "schema": "hodei-boards/hdb15-receipt@1",
   "program": "PAR-09/HDB-15",
-  "generated_at": "2026-12-17T17:39:46Z",
+  "generated_at": "2026-12-17T19:09:45Z",
   "workspace": {
-    "head": "1e1c5e704fc7d387a771deb685c727bdf17bdd71",
+    "head": "8e385dbc8b58d511f64e8b06729a10aefbefad83",
     "dirty": false
   },
   "lock": {
@@ -25,9 +25,9 @@
     "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
   },
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-main/release/hodei-boards",
-    "sha256": "f12c98d95ddf42565ef2821ce60923ad989992f1bbba9e2884cbd781b0b27492",
-    "version": "hodei-boards 0.1.0 (revision b76e19ac94d2, profile release)",
+    "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-15-fix5/release/hodei-boards",
+    "sha256": "5f33aa97331ee57dd1450f47f15d582eba110974c72d3cbbffe705efc5b07a94",
+    "version": "hodei-boards 0.1.0 (revision 8e385dbc8b58, profile release)",
     "runtime": "candidate built executable"
   },
   "summary": {
@@ -85,7 +85,7 @@
         "task-list-search"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "f12c98d95ddf42565ef2821ce60923ad989992f1bbba9e2884cbd781b0b27492"
+      "candidate_sha256": "5f33aa97331ee57dd1450f47f15d582eba110974c72d3cbbffe705efc5b07a94"
     },
     {
       "id": "hdb15-search-parity",
@@ -150,10 +150,30 @@
         "doc-search-attached-short-limit-equals",
         "search-status-commas",
         "search-status-single-comma",
-        "search-status-empty"
+        "search-status-empty",
+        "doc-search-limit-hex",
+        "doc-search-limit-hex-uppercase",
+        "doc-search-limit-hex-one",
+        "doc-search-limit-binary",
+        "doc-search-limit-octal",
+        "doc-search-limit-hex-max",
+        "doc-search-limit-decimal-leading-zero",
+        "doc-search-limit-decimal-trailing-dot",
+        "doc-search-limit-decimal-exponent",
+        "doc-search-limit-spaces",
+        "doc-search-limit-hex-over-max",
+        "doc-search-limit-hex-zero",
+        "doc-search-limit-negative-hex",
+        "doc-search-limit-plus-hex",
+        "doc-search-limit-underscore",
+        "doc-search-limit-invalid-hex-digit",
+        "doc-search-limit-empty",
+        "doc-search-max-count-hex-rejected",
+        "search-limit-hex-rejected",
+        "doc-list-max-count-hex-rejected"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "f12c98d95ddf42565ef2821ce60923ad989992f1bbba9e2884cbd781b0b27492"
+      "candidate_sha256": "5f33aa97331ee57dd1450f47f15d582eba110974c72d3cbbffe705efc5b07a94"
     },
     {
       "id": "hdb15-search-window",
@@ -199,7 +219,7 @@
         "doc-search-huge-max-count"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "f12c98d95ddf42565ef2821ce60923ad989992f1bbba9e2884cbd781b0b27492"
+      "candidate_sha256": "5f33aa97331ee57dd1450f47f15d582eba110974c72d3cbbffe705efc5b07a94"
     },
     {
       "id": "hdb15-search",
@@ -232,7 +252,7 @@
         "no-match-plain"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "f12c98d95ddf42565ef2821ce60923ad989992f1bbba9e2884cbd781b0b27492"
+      "candidate_sha256": "5f33aa97331ee57dd1450f47f15d582eba110974c72d3cbbffe705efc5b07a94"
     }
   ],
   "cases": [

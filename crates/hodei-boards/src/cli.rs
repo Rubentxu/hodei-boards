@@ -5741,24 +5741,68 @@ fn parse_doc_list_skip(value: &str, command: &str) -> Result<usize, String> {
     parse_list_skip(value, command)
 }
 
-/// Reads the limit of a document search, the way the snapshot reads it.
+/// Reads the limit of a document search, the way the snapshot reads it: JavaScript `Number()`
+/// over the trimmed value. Unsigned `0x`/`0b`/`0o` radix literals parse in their base (a sign
+/// before the prefix is not a numeric literal and stays invalid); every other form goes through
+/// the decimal float grammar, and the result must be an integer within the documented range.
 fn parse_document_search_limit(value: &str) -> Result<usize, String> {
     let raw = value.trim();
-    let parsed = raw.parse::<f64>().ok();
-    match parsed {
-        Some(number)
+    let invalid = || {
+        format!(
+            "Invalid limit: {}. Limit must be an integer between 1 and {}.",
+            if raw.is_empty() { "(empty)" } else { raw },
+            DOCUMENT_SEARCH_LIMIT_MAX
+        )
+    };
+    if raw.is_empty() {
+        return Err(invalid());
+    }
+    if let Some((radix, digits)) = radix_literal(raw) {
+        if digits.is_empty() {
+            return Err(invalid());
+        }
+        let mut number: u64 = 0;
+        for ch in digits.chars() {
+            let Some(digit) = ch.to_digit(radix) else {
+                return Err(invalid());
+            };
+            number = number
+                .saturating_mul(radix as u64)
+                .saturating_add(digit as u64);
+        }
+        return if (1..=DOCUMENT_SEARCH_LIMIT_MAX as u64).contains(&number) {
+            Ok(number as usize)
+        } else {
+            Err(invalid())
+        };
+    }
+    match raw.parse::<f64>() {
+        Ok(number)
             if number.fract() == 0.0
                 && number >= 1.0
                 && number <= DOCUMENT_SEARCH_LIMIT_MAX as f64 =>
         {
             Ok(number as usize)
         }
-        _ => Err(format!(
-            "Invalid limit: {}. Limit must be an integer between 1 and {}.",
-            if raw.is_empty() { "(empty)" } else { raw },
-            DOCUMENT_SEARCH_LIMIT_MAX
-        )),
+        _ => Err(invalid()),
     }
+}
+
+/// Splits an unsigned radix literal (`0x…`, `0b…`, `0o…`, either prefix case) into its base and
+/// digit text, mirroring the non-decimal forms JavaScript `Number()` accepts. A leading sign
+/// keeps the value on the decimal path, where the float grammar rejects it like `Number()` does.
+fn radix_literal(raw: &str) -> Option<(u32, &str)> {
+    let bytes = raw.as_bytes();
+    if bytes.len() < 2 || bytes[0] != b'0' {
+        return None;
+    }
+    let radix = match bytes[1] {
+        b'x' | b'X' => 16,
+        b'b' | b'B' => 2,
+        b'o' | b'O' => 8,
+        _ => return None,
+    };
+    Some((radix, &raw[2..]))
 }
 
 fn quote_shell_argument(argument: &str) -> String {

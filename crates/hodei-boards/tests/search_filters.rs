@@ -588,6 +588,30 @@ fn the_document_search_surface_reports_a_limit_out_of_range() {
     );
 }
 
+#[test]
+fn the_document_search_limit_reads_radix_forms_like_javascript_number() {
+    let project = fixture_project("doc-search-limit-radix");
+
+    for limit in ["0x1", "0X2", "0b11", "0B11", "0o10", "0O10", "0x64", "01"] {
+        let output = run(&project, &["doc", "search", "Arquitectura", "-l", limit]);
+        assert!(
+            output.status.success(),
+            "limit {limit}: {}",
+            stdout(&output)
+        );
+        assert!(stdout(&output).contains("doc-1 - Arquitectura del Portal"));
+    }
+
+    for limit in ["0x65", "0x0", "0b2", "0o8", "0xg", "0x", "-0x10", "+0x10"] {
+        let output = run(&project, &["doc", "search", "Arquitectura", "-l", limit]);
+        assert_eq!(output.status.code(), Some(1), "limit {limit}");
+        assert_eq!(
+            stderr(&output),
+            format!("Invalid limit: {limit}. Limit must be an integer between 1 and 100.\n")
+        );
+    }
+}
+
 fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
 }
