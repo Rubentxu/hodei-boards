@@ -133,14 +133,22 @@ fn parent_alive(parent: Pid) -> bool {
     }
 }
 
+/// Size and timestamps of one watched entry.
+///
+/// Timestamps are kept in nanoseconds because the modification and change
+/// times are compared at subsecond precision, like the millisecond timestamps
+/// of the original: a rewrite that keeps the size and happens inside the same
+/// second must still move the signature.
+type PathSignature = (String, u64, i128, i128, i128);
+
 /// Signature of the watched inputs.
 ///
 /// The size and the three timestamps of every entry are compared: the
 /// modification time, the creation time and the inode change time. The last
 /// one also moves when a copy keeps the modification time, so a change that
 /// only rewrites the content is still detected.
-fn input_signature(inputs: &[PathBuf]) -> Vec<(String, u64, i64, i64, i64)> {
-    let mut signature: Vec<(String, u64, i64, i64, i64)> = Vec::new();
+fn input_signature(inputs: &[PathBuf]) -> Vec<PathSignature> {
+    let mut signature: Vec<PathSignature> = Vec::new();
     for path in inputs {
         signature.push(describe_path(path));
         let Ok(entries) = std::fs::read_dir(path) else {
@@ -158,29 +166,32 @@ fn input_signature(inputs: &[PathBuf]) -> Vec<(String, u64, i64, i64, i64)> {
     signature
 }
 
+/// Nanoseconds since the Unix epoch, or zero when the timestamp is unavailable.
+fn timestamp_nanos(time: io::Result<std::time::SystemTime>) -> i128 {
+    time.ok()
+        .and_then(|moment| {
+            moment
+                .duration_since(std::time::UNIX_EPOCH)
+                .ok()
+                .map(|delta| delta.as_nanos() as i128)
+        })
+        .unwrap_or_default()
+}
+
 /// Size and timestamps of one path, used to detect content changes.
-fn describe_path(path: &PathBuf) -> (String, u64, i64, i64, i64) {
+fn describe_path(path: &PathBuf) -> PathSignature {
     let Ok(metadata) = std::fs::metadata(path) else {
         return (path.to_string_lossy().into_owned(), 0, 0, 0, 0);
     };
-    let modified = metadata
-        .modified()
-        .ok()
-        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|delta| delta.as_secs() as i64)
-        .unwrap_or_default();
-    let created = metadata
-        .created()
-        .ok()
-        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|delta| delta.as_secs() as i64)
-        .unwrap_or_default();
+    let modified = timestamp_nanos(metadata.modified());
+    let created = timestamp_nanos(metadata.created());
+    let changed = i128::from(metadata.ctime()) * 1_000_000_000 + i128::from(metadata.ctime_nsec());
     (
         path.to_string_lossy().into_owned(),
         metadata.len(),
         modified,
         created,
-        metadata.ctime(),
+        changed,
     )
 }
 

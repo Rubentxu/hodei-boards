@@ -65,7 +65,7 @@ AC_CONTRACTS = {
     "AC1": {
         "description": "El mismo fixture Git produce las mismas tareas, procedencia, readonly y precedencia que upstream, incluidas las ramas fuera de ventana y las operaciones remotas deshabilitadas",
         "scenarios": ["hdb13-cross-branch-view", "hdb13-watch-document"],
-        "cases": ["ra2_02_branch_view_and_reconciliation"],
+        "cases": ["ra2_02_branch_view_and_reconciliation", "ra2_04_most_progressed_and_active_window"],
     },
     "AC2": {
         "description": "El indice se puede borrar y reconstruir sin perder tareas y un cambio externo perdido se detecta por reconciliacion",
@@ -85,7 +85,7 @@ AC_CONTRACTS = {
     "AC5": {
         "description": "Las fuentes de trabajo y las ramas se distinguen en la vista y la cancelacion interrumpe trabajo prescindible sin declarar resultados incompletos como completos",
         "scenarios": ["hdb13-cross-branch-view"],
-        "cases": ["ra2_01_watch_stream_and_termination", "ra2_02_branch_view_and_reconciliation"],
+        "cases": ["ra2_01_watch_stream_and_termination", "ra2_02_branch_view_and_reconciliation", "ra2_04_most_progressed_and_active_window"],
     },
     "AC6": {
         "description": "El comportamiento cross-branch distinto por superficie se conserva: la lista y la vista de una tarea leen solo la copia de trabajo y no se unifican",
@@ -104,11 +104,10 @@ AC_CONTRACTS = {
 }
 
 LIMITATIONS = [
-    "Upstream no expone una superficie CLI cross-branch: 'task list' y 'task view' leen solo la copia de trabajo y su error lo dice. La paridad diferencial de AC1 y AC6 se demuestra con ese mensaje exacto; la vista de ramas es una superficie nueva de Hodei ('branch list --json') y no tiene equivalente upstream que comparar.",
-    "La precedencia cross-branch del port (copia de trabajo, luego rama local mas reciente, luego rama remota mas reciente) es explicita y determinista; upstream resuelve con la estrategia 'most_progressed' sobre una superficie que la CLI no expone, asi que no hay oraculo observable para esa precedencia.",
-    "La opcion check_active_branches se respeta en la vista de ramas: con el valor false 'branch list' lee solo la copia de trabajo, como upstream, que no consulta las otras ramas; con el valor true la lectura de ramas esta activa. El cambio es consciente y queda registrado aqui y en la documentacion del producto.",
+    "Upstream carga tareas cross-branch en 'board export' pero 'task list' y 'task view' leen solo la copia de trabajo y su error lo dice. La paridad diferencial de AC1 y AC6 se demuestra con ese mensaje exacto y con el estado resuelto de 'board export' como oraculo de precedencia; la vista de ramas es una superficie nueva de Hodei ('branch list --json') sin equivalente directo y el comando 'board export' no se implementa en el port.",
+    "La opcion check_active_branches se respeta en la vista de ramas: con el valor false 'branch list' lee solo la copia de trabajo, como upstream, que no consulta las otras ramas; con el valor true la lectura de ramas esta activa. La rama actual no se lista como fuente de rama porque sus ficheros ya se leen de la copia de trabajo; con active_branch_days <= 0 no se lee ninguna otra rama, igual que upstream, cuya lista de ramas recientes solo conserva la rama actual y despues la descarta.",
     "El instrumento app record/replay de rust-anything captura la CLI finita de PAR-08: el documento de 'task list --json' y el error de 'task view' de una tarea que solo existe en otra rama. No captura el stream de '--watch' (no termina por si solo), ni las senales 130/143, ni el cierre por pipe: esa evidencia sigue viniendo del driver persistente del caso auditado. El recibo app-record-replay.json declara que aporta cada instrumento.",
-    "La deteccion de cambios compara el tamano y las tres marcas de tiempo de cada entrada (mtime, btime y ctime). La marca de cambio de inodo si es observable con MetadataExt::ctime() y el port la usa, igual que upstream, de modo que una copia que conserva el mtime sigue detectable.",
+    "La deteccion de cambios compara el tamano y las tres marcas de tiempo de cada entrada (mtime, btime y ctime) con precision de nanosegundos, como los milisegundos de upstream: un cambio de igual tamano dentro del mismo segundo se detecta y una copia que conserva el mtime sigue detectable por ctime. El port sondea la firma cada 100 ms en lugar de recibir notificaciones del sistema de ficheros.",
     "El indice de ramas vive en memoria y se reconstruye en cada llamada: no hay un indice persistido en disco que borrar, pero el requisito de no perder tareas al reconstruir queda cubierto.",
     "La atribucion del instrumento app record/replay es por fuente, no por digest de binario: el recibo del instrumento registra la revision embebida por build.rs en '--version' y el runner exige que sea un commit limpio alcanzable desde HEAD, que el arbol fuente no haya cambiado entre esa revision y HEAD en crates, compat/runner, compat/scenarios, compat/fixtures, Cargo.toml, Cargo.lock, README.md y compat/README.md (compat/evidence excluido), y que el binario bajo prueba declare una revision limpia de la misma fuente. Los SHA-256 del candidato registrado y del actual quedan como datos observados, pero no se exige su igualdad: la revision Git y el perfil embebidos hacen que el digest cambie en cada revision aunque el comportamiento no cambie.",
 ]
@@ -312,6 +311,22 @@ def read_document(process: subprocess.Popen[str], timeout: float = 20.0) -> str:
     return document
 
 
+def align_to_second_boundary() -> None:
+    """Sleeps until just after the next wall-clock second boundary."""
+    now = time.time()
+    time.sleep(1.0 - (now % 1.0) + 0.02)
+
+
+def rewrite_same_size(path: Path, old: str, new: str) -> None:
+    """Rewrites a same-length value in a task file, keeping the byte size."""
+    if len(old) != len(new):
+        raise ValueError("the replacement must keep the file size")
+    content = path.read_text(encoding="utf-8")
+    if old not in content:
+        raise ValueError(f"{old!r} is not present in {path}")
+    path.write_text(content.replace(old, new), encoding="utf-8")
+
+
 def stream_is_ready(process: subprocess.Popen[str], timeout: float) -> bool:
     assert process.stdout is not None
     readable, _, _ = select.select([process.stdout], [], [], timeout)
@@ -341,6 +356,23 @@ def ra2_01_case(candidate_bin: str) -> dict[str, Any]:
         second = read_document(process)
         checks.append({"id": "change-emits-a-complete-document", "ok": second.startswith("{") and "TASK-2" in second and second != first})
         checks.append({"id": "unchanged-content-is-not-emitted-again", "ok": not stream_is_ready(process, 2.0)})
+
+        # Same-size rewrites inside one second must still move the signature.
+        main_task = root / "backlog/tasks/task-1 - Main.md"
+        align_to_second_boundary()
+        rewrite_same_size(main_task, "Main", "Bain")
+        same_size = read_document(process)
+        checks.append({
+            "id": "same-size-change-emits-a-document",
+            "ok": same_size != second and '"title": "Bain"' in same_size,
+        })
+        rewrite_same_size(main_task, "Bain", "Cain")
+        same_second = read_document(process)
+        checks.append({
+            "id": "same-size-change-in-the-same-second-emits-a-document",
+            "ok": same_second != same_size and '"title": "Cain"' in same_second,
+        })
+        observations["same_second_document_emitted"] = '"title": "Cain"' in same_second
         process.send_signal(signal.SIGTERM)
         code = process.wait(timeout=20)
         stderr = process.stderr.read() if process.stderr else ""
@@ -462,7 +494,10 @@ def ra2_02_case(candidate_bin: str) -> dict[str, Any]:
         tasks = document.get("tasks", [])
         source_names = [source["name"] for source in sources]
         feature_task = next((task for task in tasks if task["id"] == "TASK-2"), None)
-        checks.append({"id": "branch-view-lists-the-local-branches", "ok": "feature" in source_names and "main" in source_names})
+        checks.append({
+            "id": "branch-view-lists-other-local-branches-and-skips-current",
+            "ok": "feature" in source_names and "main" not in source_names and any(source["kind"] == "working-copy" for source in sources),
+        })
         checks.append({"id": "branch-view-marks-the-branch-sources-readonly", "ok": all(source["readonly"] for source in sources if source["kind"] != "working-copy") and any(source["kind"] == "working-copy" and not source["readonly"] for source in sources)})
         checks.append({"id": "branch-view-carries-the-provenance-of-the-task", "ok": feature_task is not None and feature_task["source"] == "feature" and feature_task["sourceKind"] == "local-branch" and feature_task["readonly"] is True})
         observations["sources"] = sources
@@ -519,6 +554,149 @@ def ra2_02_case(candidate_bin: str) -> dict[str, Any]:
     failed = [check["id"] for check in checks if not check["ok"]]
     return {
         "id": "ra2_02_branch_view_and_reconciliation",
+        "outcome": "PASS" if not failed else "FAIL",
+        "checks": checks,
+        "failed": failed,
+        "observations": observations,
+    }
+
+
+def parse_board_columns(board_text: str, task_id: str) -> dict[str, str]:
+    """Maps the status column of a board export that contains the task id."""
+    table = [line for line in board_text.splitlines() if line.strip().startswith("|")]
+    if len(table) < 3:
+        return {}
+    headers = [cell.strip() for cell in table[0].strip("|").split("|")]
+    found: dict[str, str] = {}
+    for row in table[2:]:
+        cells = [cell.strip() for cell in row.strip("|").split("|")]
+        for index, cell in enumerate(cells):
+            if task_id in cell and index < len(headers):
+                found[headers[index]] = cell
+    return found
+
+
+def ra2_04_case(candidate_bin: str, oracle_bin: str) -> dict[str, Any]:
+    """Compares the resolved status with the oracle board export.
+
+    The branch view of Hodei has no direct upstream CLI twin, but upstream
+    loads cross-branch tasks for 'board export'. The oracle output pins which
+    status survives most_progressed resolution; the candidate view must report
+    that same status, provenance and readonly flag.
+    """
+    env = audit_environment()
+    checks: list[dict[str, Any]] = []
+    observations: dict[str, Any] = {}
+    with tempfile.TemporaryDirectory(prefix="hodei-hdb13-ra204-") as temporary:
+        root = Path(temporary) / "work"
+        root.mkdir()
+        prepare_project(root)
+        task_file = "backlog/tasks/task-1 - Shared.md"
+        (root / task_file).write_text(
+            task_markdown("TASK-1", "Shared", "To Do"), encoding="utf-8"
+        )
+        git(root, ["init", "-q", "-b", "main"], env)
+        git(root, ["config", "user.name", "HDB13 Audit"], env)
+        git(root, ["config", "user.email", "audit@example.invalid"], env)
+        git(root, ["add", "-A"], env)
+        git(root, ["commit", "-q", "--no-verify", "-m", "chore: baseline"], env)
+        git(root, ["checkout", "-q", "-b", "feature"], env)
+        (root / task_file).write_text(
+            task_markdown("TASK-1", "Shared", "Done"), encoding="utf-8"
+        )
+        git(root, ["add", "-A"], env)
+        git(root, ["commit", "-q", "--no-verify", "-m", "chore: feature"], env)
+        git(root, ["checkout", "-q", "main"], env)
+
+        def branch_view() -> dict[str, Any]:
+            result = subprocess.run(
+                [candidate_bin, "branch", "list", "--json"],
+                cwd=root,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+            return json.loads(result.stdout) if result.returncode == 0 and result.stdout else {}
+
+        def oracle_board(label: str) -> dict[str, str]:
+            output = Path(temporary) / f"board-{label}.md"
+            subprocess.run(
+                [oracle_bin, "board", "export", str(output), "--force"],
+                cwd=root,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=60,
+                check=True,
+            )
+            return parse_board_columns(output.read_text(encoding="utf-8"), "TASK-1")
+
+        # The feature branch is more progressed (Done) than the working copy (To Do).
+        document = branch_view()
+        task = next((entry for entry in document.get("tasks", []) if entry["id"] == "TASK-1"), None)
+        sources = document.get("sources", [])
+        source_names = [source["name"] for source in sources]
+        columns = oracle_board("most-progressed")
+        oracle_status = next(iter(columns), None)
+        observations["oracle_status_most_progressed"] = oracle_status
+        observations["candidate_task_most_progressed"] = task
+        checks.append({
+            "id": "current-branch-is-not-a-branch-source",
+            "ok": "feature" in source_names and "main" not in source_names and any(source["kind"] == "working-copy" for source in sources),
+        })
+        checks.append({
+            "id": "oracle-and-candidate-agree-on-the-most-progressed-winner",
+            "ok": oracle_status == "Done" and len(columns) == 1 and task is not None and task["status"] == oracle_status,
+        })
+        checks.append({
+            "id": "winning-branch-task-keeps-its-provenance-and-readonly",
+            "ok": task is not None and task["source"] == "feature" and task["sourceKind"] == "local-branch" and task["readonly"] is True,
+        })
+
+        # An equal status keeps the editable working copy.
+        (root / task_file).write_text(
+            task_markdown("TASK-1", "Shared", "Done"), encoding="utf-8"
+        )
+        document = branch_view()
+        task = next((entry for entry in document.get("tasks", []) if entry["id"] == "TASK-1"), None)
+        observations["candidate_task_equal_status"] = task
+        checks.append({
+            "id": "equal-status-keeps-the-working-copy",
+            "ok": task is not None and task["status"] == "Done" and task["sourceKind"] == "working-copy" and task["readonly"] is False,
+        })
+
+        # active_branch_days = 0 excludes the other branch, like upstream.
+        (root / task_file).write_text(
+            task_markdown("TASK-1", "Shared", "To Do"), encoding="utf-8"
+        )
+        config_path = root / "backlog/config.yml"
+        config_path.write_text(
+            config_path.read_text(encoding="utf-8").replace(
+                "active_branch_days: 30", "active_branch_days: 0"
+            ),
+            encoding="utf-8",
+        )
+        document = branch_view()
+        task = next((entry for entry in document.get("tasks", []) if entry["id"] == "TASK-1"), None)
+        sources = document.get("sources", [])
+        columns = oracle_board("zero-days")
+        oracle_status = next(iter(columns), None)
+        observations["sources_zero_days"] = sources
+        observations["oracle_status_zero_days"] = oracle_status
+        observations["candidate_task_zero_days"] = task
+        checks.append({
+            "id": "zero-active-days-reads-only-the-working-copy",
+            "ok": len(sources) == 1 and sources[0]["kind"] == "working-copy" and task is not None and task["sourceKind"] == "working-copy" and task["status"] == "To Do",
+        })
+        checks.append({
+            "id": "oracle-and-candidate-agree-with-zero-active-days",
+            "ok": oracle_status == "To Do" and len(columns) == 1 and task is not None and task["status"] == oracle_status,
+        })
+
+    failed = [check["id"] for check in checks if not check["ok"]]
+    return {
+        "id": "ra2_04_most_progressed_and_active_window",
         "outcome": "PASS" if not failed else "FAIL",
         "checks": checks,
         "failed": failed,
@@ -741,6 +919,7 @@ def main() -> int:
     raw_cases = [
         ra2_01_case(candidate_bin),
         ra2_02_case(candidate_bin),
+        ra2_04_case(candidate_bin, oracle["path"]),
         app_record_replay_case(candidate_bin, Path(args.app_receipt).resolve()),
     ]
     case_outcomes = {case["id"]: case["outcome"] for case in raw_cases}

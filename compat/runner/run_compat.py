@@ -447,13 +447,16 @@ def run_watch_step(
     env: dict[str, str],
     timeout: float,
     stop: str,
+    events: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Runs a watch step: reads the first document and then stops the process.
+    """Runs a watch step: reads the stream and then stops the process.
 
     A watch never ends on its own, so the step reads the first complete
-    document of the stream, applies the declared termination and records the
-    exit code the process reports for it. The read happens in its own thread
-    so a process that stays silent never blocks the runner past the timeout.
+    document of the stream, applies any declared events (waiting for a second
+    boundary, rewriting a file and reading the next document) and then applies
+    the declared termination, recording the exit code the process reports for
+    it. The read happens in its own thread so a process that stays silent never
+    blocks the runner past the timeout.
     """
     if stop not in {"sigterm", "sigint"}:
         raise RunnerStop(STATE_BLOCKED, f"unsupported watch stop: {stop}")
@@ -478,18 +481,46 @@ def run_watch_step(
 
     reader = threading.Thread(target=read_stream, daemon=True)
     reader.start()
-    document = ""
+
+    def read_one() -> str:
+        document = ""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            try:
+                line = pending.get(timeout=max(0.05, deadline - time.monotonic()))
+            except queue.Empty:
+                break
+            if line is None:
+                break
+            document += line
+            if line.rstrip("\n") == "}":
+                break
+        return document
+
+    collected = [read_one()]
+    for event in events or []:
+        action = event.get("action")
+        if action == "align_second":
+            now = time.time()
+            time.sleep(1.0 - (now % 1.0) + 0.02)
+        elif action == "write":
+            target = cwd / event["path"]
+            if "replace" in event:
+                current = target.read_text(encoding="utf-8")
+                old = event["replace"]["old"]
+                new = event["replace"]["new"]
+                if old not in current:
+                    raise RunnerStop(STATE_BLOCKED, f"watch write cannot find {old!r} in {target}")
+                target.write_text(current.replace(old, new), encoding="utf-8")
+            else:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(event.get("content", ""), encoding="utf-8")
+        elif action == "read_document":
+            collected.append(read_one())
+        else:
+            raise RunnerStop(STATE_BLOCKED, f"unsupported watch event: {event}")
+    document = "".join(collected)
     deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        try:
-            line = pending.get(timeout=max(0.05, deadline - time.monotonic()))
-        except queue.Empty:
-            break
-        if line is None:
-            break
-        document += line
-        if line.rstrip("\n") == "}":
-            break
     process.send_signal(signal.SIGINT if stop == "sigint" else signal.SIGTERM)
     try:
         exit_code = process.wait(timeout=max(1.0, deadline - time.monotonic()))
@@ -539,7 +570,12 @@ def run_scenario(
             if watch:
                 try:
                     observed = run_watch_step(
-                        command, cwd, env_for_step, timeout, watch.get("stop", "sigterm")
+                        command,
+                        cwd,
+                        env_for_step,
+                        timeout,
+                        watch.get("stop", "sigterm"),
+                        watch.get("events"),
                     )
                 except OSError as error:
                     raise RunnerStop(STATE_BLOCKED, f"could not execute binary: {error}") from error

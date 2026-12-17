@@ -2837,7 +2837,7 @@ fn branch_view_document(project: &ProjectContext) -> Result<serde_json::Value, S
     let mut index = match repository_root(&project.root) {
         Some(root) => {
             let backlog_dir = relative_backlog_dir(&root, &project.backlog_path);
-            build_branch_index(&root, &backlog_dir, &options)
+            build_branch_index(&root, &backlog_dir, &options, &config.statuses)
         }
         None => hodei_boards_backlog::branch_view::BranchIndex::default(),
     };
@@ -2850,6 +2850,18 @@ fn branch_view_document(project: &ProjectContext) -> Result<serde_json::Value, S
             } else {
                 BranchTaskKind::Task
             };
+            let last_modified = task
+                .file_path
+                .as_ref()
+                .and_then(|path| std::fs::metadata(path).ok())
+                .and_then(|metadata| metadata.modified().ok())
+                .and_then(|moment| {
+                    moment
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .ok()
+                        .map(|delta| delta.as_millis() as i64)
+                })
+                .unwrap_or_default();
             BranchTask {
                 id: task.id.clone(),
                 title: task.title.clone(),
@@ -2866,10 +2878,11 @@ fn branch_view_document(project: &ProjectContext) -> Result<serde_json::Value, S
                     commit: String::new(),
                     committed_at: 0,
                 },
+                last_modified,
             }
         })
         .collect();
-    merge_working_copy(&mut index, "", working_tasks);
+    merge_working_copy(&mut index, "", working_tasks, &config.statuses);
     let sources: Vec<serde_json::Value> = index
         .sources
         .iter()

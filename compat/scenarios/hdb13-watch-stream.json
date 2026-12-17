@@ -67,6 +67,45 @@
       "watch": {
         "stop": "sigint"
       }
+    },
+    {
+      "name": "watch-stream-same-size-same-second",
+      "args": [
+        "task",
+        "list",
+        "--json",
+        "--watch"
+      ],
+      "watch": {
+        "stop": "sigterm",
+        "events": [
+          {
+            "action": "align_second"
+          },
+          {
+            "action": "write",
+            "path": "backlog/tasks/task-1 - Main.md",
+            "replace": {
+              "old": "Main Task",
+              "new": "Bain Task"
+            }
+          },
+          {
+            "action": "read_document"
+          },
+          {
+            "action": "write",
+            "path": "backlog/tasks/task-1 - Main.md",
+            "replace": {
+              "old": "Bain Task",
+              "new": "Cain Task"
+            }
+          },
+          {
+            "action": "read_document"
+          }
+        ]
+      }
     }
   ]
 }
