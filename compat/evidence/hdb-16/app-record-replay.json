@@ -1,8 +1,8 @@
 {
   "schema": "hodei-boards/hdb16-app@1",
-  "generated_at": "2026-12-17T13:54:55Z",
+  "generated_at": "2026-12-17T16:16:18Z",
   "workspace": {
-    "head": "8fcaf35c95d7b9380da770d8eeee3ff772d2fb6f",
+    "head": "9c9eb57956451d75ab0dbcb8e457f2d955128a83",
     "dirty": false
   },
   "tool": {
@@ -14,17 +14,17 @@
     "checkout": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/rust-anything"
   },
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards",
-    "sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca",
-    "version": "hodei-boards 0.1.0 (revision 8fcaf35c95d7, profile release)"
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-16fix2/release/hodei-boards",
+    "sha256": "f140e266fc30da0dddf43336982f98a79e9ccb63836955e7a0c49161244353b5",
+    "version": "hodei-boards 0.1.0 (revision 0aae8c20f241, profile release)"
   },
   "oracle": {
     "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
     "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
   },
   "fixture": "compat/fixtures/hdb16-populated",
-  "lab": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb16",
-  "corpus": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb16/rust/app-cases/http",
+  "lab": "/tmp/hdb16-reloc-check",
+  "corpus": "/tmp/hdb16-reloc-check/rust/app-cases/http",
   "instrument_scope": {
     "proves": [
       "Cada caso REST finito grabado (metodo, ruta, estado, cabeceras no volatiles y cuerpo) responde igual en el oraculo fijado y en el candidato Rust, byte a byte salvo los digitos de la version semantica normalizados en '/api/version'.",
@@ -157,7 +157,7 @@
       "normalizers": {
         "version": "[0-9]+\\.[0-9]+\\.[0-9]+"
       },
-      "candidate_build": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards browser --port {port} --host 127.0.0.1"
+      "candidate_build": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-16fix2/release/hodei-boards browser --port {port} --host 127.0.0.1"
     },
     "corpus_cases": 56
   },
@@ -166,11 +166,19 @@
       "version": "[0-9]+\\.[0-9]+\\.[0-9]+"
     },
     "effect": "Sustituye unicamente los digitos de la version semantica en '/api/version' por '[..]'; no cambia estados, errores ni el resto del cuerpo.",
+    "relocatable_corpus": {
+      "tokens": {
+        "lab": "<LAB>",
+        "oracle": "<ORACLE>",
+        "workspace": "<WORKSPACE>"
+      },
+      "effect": "El corpus versionado guarda rutas del laboratorio con marcadores; antes de reproducir, el runner los materializa a la ruta real del laboratorio de esta ejecucion. No normaliza respuestas: el replay compara byte a byte contra el cuerpo materializado.",
+      "absolute_workspace_paths_found": []
+    },
     "absent": [
       "timestamps",
       "uuids",
       "key-order",
-      "rutas absolutas",
       "rutas de error",
       "cualquier normalizador de cuerpo o cabeceras"
     ]
@@ -180,7 +188,7 @@
       "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
       "app",
       "replay",
-      "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb16",
+      "/tmp/hdb16-reloc-check",
       "--json"
     ],
     "exit_code": 0,
@@ -196,10 +204,10 @@
       "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
       "app",
       "replay",
-      "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb16",
+      "/tmp/hdb16-reloc-check",
       "--json",
       "--build",
-      "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards browser --port {port} --host 127.0.0.1"
+      "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-16fix2/release/hodei-boards browser --port {port} --host 127.0.0.1"
     ],
     "exit_code": 0,
     "passed": 56,
@@ -207,6 +215,16 @@
     "skipped": 0,
     "failures": [],
     "stderr": ""
+  },
+  "relocated_lab_replay": {
+    "exit_code": 0,
+    "passed": 56,
+    "total": 56,
+    "skipped": 0,
+    "failures": [],
+    "stderr": "",
+    "lab": "<RELOCATED_TEMP_DIR>",
+    "note": "Replay del candidato sobre otra copia del fixture en un laboratorio temporal distinto, con el corpus versionado materializado en esa ruta."
   },
   "checks": {
     "recorded_cases_match_inputs": true,
@@ -216,7 +234,10 @@
     "server_command_uses_real_options": true,
     "original_vs_original_all_passed": true,
     "candidate_vs_oracle_all_passed": true,
-    "project_tree_unchanged_by_replay": true
+    "project_tree_unchanged_by_replay": true,
+    "versioned_corpus_uses_relocatable_tokens": true,
+    "versioned_corpus_has_no_absolute_workspace_path": true,
+    "relocated_lab_replay_all_passed": true
   },
   "outcome": "PASS",
   "reason": null,
@@ -225,6 +246,7 @@
     "La unica normalizacion declarada sustituye los digitos de version semantica en '/api/version' por '[..]'; no toca estados, errores ni el resto del cuerpo.",
     "El replay contra el oraculo solo caracteriza la grabacion: la evidencia Rust la aporta el replay del candidato exacto.",
     "El servidor se ejecuta sobre la copia del fixture en el laboratorio sin '--fresh': los GET del corpus no escriben y las rutas absolutas y 'lastModified' del fixture permanecen estables; el runner verifica que el arbol del proyecto no cambia.",
+    "El corpus versionado es reubicable: guarda las rutas del laboratorio como <LAB>, <ORACLE> y <WORKSPACE> y el runner las materializa a la ruta real antes de reproducir; una segunda reproduccion en un laboratorio temporal distinto acredita que no depende de la ruta del laboratorio por defecto.",
     "Git no versiona los mtimes del fixture: el runner copia el fixture y estampa de forma determinista el instante constante de la grabacion (2026-12-17T13:04:26.276Z, 1797512666276000000 ns) antes de arrancar los servidores, de modo que 'lastModified' coincide con el corpus sin anadir normalizaciones."
   ]
 }

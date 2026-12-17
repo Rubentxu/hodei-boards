@@ -1,6 +1,6 @@
 {
   "cases": 56,
-  "dir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb16/rust/app-cases/http",
+  "dir": "<LAB>/rust/app-cases/http",
   "examples": 0,
   "exit_code": 0,
   "inputs": 56,
@@ -66,7 +66,7 @@
     "56-api-project-file-path"
   ],
   "run": [
-    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
+    "<ORACLE>",
     "browser",
     "--port",
     "{port}",

@@ -581,6 +581,10 @@ pub struct InitOptions {
     pub web_port: Option<u16>,
     /// Auto-open browser flag.
     pub auto_open_browser: Option<bool>,
+    /// Enable automatic Git commits after writes.
+    pub auto_commit: Option<bool>,
+    /// Definition of Done items written at initialization.
+    pub definition_of_done: Option<Vec<String>>,
 }
 
 /// Result of creating a new local project layout.
@@ -655,10 +659,13 @@ pub fn initialize_project(root: &Path, options: &InitOptions) -> Result<InitOutc
     };
     let remote_operations = if options.no_git {
         false
-    } else if !check_branches {
-        false
     } else {
         options.include_remote.unwrap_or(true)
+    };
+    let auto_commit = if options.no_git {
+        false
+    } else {
+        options.auto_commit.unwrap_or(false)
     };
     let config = BacklogConfig {
         project_name: options.project_name.clone(),
@@ -674,7 +681,7 @@ pub fn initialize_project(root: &Path, options: &InitOptions) -> Result<InitOutc
         task_types: None,
         priorities: None,
         projects: None,
-        definition_of_done: None,
+        definition_of_done: options.definition_of_done.clone(),
         date_format: "yyyy-mm-dd".to_string(),
         max_column_width: Some(ConfigNumber::Int(20)),
         default_editor,
@@ -685,7 +692,7 @@ pub fn initialize_project(root: &Path, options: &InitOptions) -> Result<InitOutc
         ))),
         browser_hostname: Some("127.0.0.1".to_string()),
         remote_operations: Some(remote_operations),
-        auto_commit: Some(false),
+        auto_commit: Some(auto_commit),
         filesystem_only: Some(options.no_git),
         zero_padded_ids: options
             .zero_padded_ids
