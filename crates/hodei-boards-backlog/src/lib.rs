@@ -40,6 +40,7 @@ pub mod search;
 pub mod status_callback;
 pub mod structured;
 pub mod task;
+pub mod workspace;
 
 pub use config::{
     decision_status_values, parse_config, priority_options, project_values, serialize_config,
@@ -82,6 +83,14 @@ pub use task::{
     initial_status, is_initial_status, is_terminal_status, load_all_tasks, load_archived_tasks,
     load_tasks, parse_task, resolve_task, resolve_task_for_view, section_tasks, sort_tasks,
     task_ids_equal, task_readiness, terminal_status, ChecklistItem, Task, TaskError, TaskReadiness,
+};
+pub use workspace::{
+    count_tasks_by_status, current_git_branch, find_backlog_context, open_project_readonly,
+    promote_workspace_decision, read_project_counts, read_workspace_file,
+    read_workspace_project_summary, read_workspace_projects, require_workspace_project,
+    resolve_workspace_file, select_workspace_project, workspace_file_at, workspace_record_location,
+    BacklogContext, PromotionError, StatusCounts, WorkspaceFile, WorkspaceProject,
+    WorkspaceProjectSummary, WorkspaceRecordLocation, DEFAULT_WORKSPACE_FILE,
 };
 
 /// Managed Backlog.md agent guidelines written by init.

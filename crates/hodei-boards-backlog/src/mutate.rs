@@ -617,7 +617,6 @@ pub(crate) fn canonical_default_status(config: &BacklogConfig) -> String {
         .default_status
         .clone()
         .filter(|value| !value.trim().is_empty())
-        .or_else(|| config.statuses.first().cloned())
         .unwrap_or_else(|| "To Do".to_string())
 }
 

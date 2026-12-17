@@ -188,7 +188,24 @@ pub(crate) fn call_tool(
         return Err(ToolFailure::Rpc(-32602, format!("Tool not found: {name}")));
     };
     let fresh = reload_project(project);
-    let project = fresh.as_ref().unwrap_or(project);
+    call_tool_inner(fresh.as_ref().unwrap_or(project), name, args)
+}
+
+/// Calls a tool on a context opened for this one call, without reloading
+/// it from disk: workspace routing opens a fresh project per call.
+pub(crate) fn call_tool_fresh(
+    project: &ProjectContext,
+    name: &str,
+    args: &Map<String, Value>,
+) -> Result<Value, ToolFailure> {
+    call_tool_inner(project, name, args)
+}
+
+fn call_tool_inner(
+    project: &ProjectContext,
+    name: &str,
+    args: &Map<String, Value>,
+) -> Result<Value, ToolFailure> {
     let Some(entry) = catalog()
         .iter()
         .find(|entry| entry.get("name").and_then(Value::as_str) == Some(name))
@@ -1874,5 +1891,340 @@ fn decision_update(project: &ProjectContext, args: &Map<String, Value>) -> Value
             json!({"id": decision.id, "status": decision.status}),
         ),
         Err(error) => decision_error_result(error, &requested),
+    }
+}
+
+/// Guide text of the workspace scope, matching the pinned runtime.
+const WORKSPACE_GUIDE: &str = "Use workspace_list_projects to find project keys and checkout paths.\nUse workspace_project_tools with the chosen projectId to read its tool names and input schemas.\nCall workspace_project_call with that same projectId, the tool name, and its arguments.\nEach project call targets one checkout. If the intended project is unclear, ask the person requesting the work.\nUse workspace_document_* and workspace_decision_* for documents and decisions owned by this workspace.\nUse workspace_decision_promote with the source project key and its decision ID to move a decision here.";
+
+/// Workspace overview resource text.
+pub(crate) const WORKSPACE_OVERVIEW_TEXT: &str = WORKSPACE_GUIDE;
+
+fn workspace_project_id_schema() -> Value {
+    json!({"type": "string", "minLength": 1, "description": "Exact project key from workspace_list_projects"})
+}
+
+fn renamed_records_entry(source_name: &str, workspace_name: &str) -> Option<Value> {
+    let entry = catalog()
+        .iter()
+        .find(|entry| entry.get("name").and_then(Value::as_str) == Some(source_name))?;
+    let mut tool = Map::new();
+    tool.insert("name".to_string(), json!(workspace_name));
+    let description = match entry.get("description") {
+        Some(Value::String(text)) if source_name.starts_with("decision_") => json!(text
+            .replace("project decisions", "workspace decisions")
+            .replace("project decision", "workspace decision")),
+        other => other.cloned().unwrap_or(Value::Null),
+    };
+    tool.insert("description".to_string(), description);
+    tool.insert(
+        "inputSchema".to_string(),
+        entry.get("schema").cloned().unwrap_or_else(|| json!({})),
+    );
+    if let Some(annotations) = entry.get("annotations") {
+        if !annotations.is_null() {
+            tool.insert("annotations".to_string(), annotations.clone());
+        }
+    }
+    Some(Value::Object(tool))
+}
+
+/// Lists the tools of the workspace scope.
+pub(crate) fn list_workspace_tools() -> Value {
+    let mut tools: Vec<Value> = Vec::new();
+    for (source, renamed) in [
+        ("document_list", "workspace_document_list"),
+        ("document_view", "workspace_document_view"),
+        ("document_create", "workspace_document_create"),
+        ("document_update", "workspace_document_update"),
+        ("decision_list", "workspace_decision_list"),
+        ("decision_view", "workspace_decision_view"),
+        ("decision_create", "workspace_decision_create"),
+        ("decision_update", "workspace_decision_update"),
+    ] {
+        if let Some(entry) = renamed_records_entry(source, renamed) {
+            tools.push(entry);
+        }
+    }
+    tools.push(json!({
+        "name": "workspace_decision_promote",
+        "description": "Move a decision from the named project to this workspace. The project copy is removed.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "projectId": {"type": "string", "minLength": 1, "description": "Project key from the workspace file"},
+                "id": {"type": "string", "minLength": 1, "description": "Decision ID in that project"}
+            },
+            "required": ["projectId", "id"],
+            "additionalProperties": false
+        },
+        "annotations": {"title": "Move Project Decision to Workspace", "destructiveHint": true}
+    }));
+    tools.push(json!({
+        "name": "get_backlog_instructions",
+        "description": "Read the workflow for this workspace",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": false},
+        "annotations": {"readOnlyHint": true}
+    }));
+    tools.push(json!({
+        "name": "workspace_list_projects",
+        "description": "List project keys and checkout paths from this workspace",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": false},
+        "annotations": {"readOnlyHint": true}
+    }));
+    tools.push(json!({
+        "name": "workspace_project_tools",
+        "description": "List tools with the selected project's configured fields and allowed values",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"projectId": workspace_project_id_schema()},
+            "required": ["projectId"],
+            "additionalProperties": false
+        },
+        "annotations": {"readOnlyHint": true}
+    }));
+    tools.push(json!({
+        "name": "workspace_project_call",
+        "description": "Run one of the selected project's tools. Inspect its schema with workspace_project_tools.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "projectId": workspace_project_id_schema(),
+                "tool": {"type": "string", "minLength": 1},
+                "arguments": {"type": "object"}
+            },
+            "required": ["projectId", "tool"],
+            "additionalProperties": false
+        }
+    }));
+    json!({"tools": tools})
+}
+
+fn validate_workspace_args(
+    args: &Map<String, Value>,
+    schema: &Value,
+) -> Result<Map<String, Value>, Value> {
+    match schemas::validate(&Value::Object(args.clone()), schema) {
+        Ok(sanitized) => Ok(sanitized),
+        Err(errors) => {
+            let details = Value::Array(errors.iter().map(|error| json!(error)).collect());
+            Err(error_result(
+                "VALIDATION_ERROR",
+                &format!("Validation failed: {}", errors.join(", ")),
+                Some(details),
+            ))
+        }
+    }
+}
+
+fn workspace_records_project(workspace_file: &std::path::Path) -> Result<ProjectContext, String> {
+    let location = hodei_boards_backlog::workspace::workspace_record_location(workspace_file)?;
+    Ok(ProjectContext {
+        root: location.root.clone(),
+        backlog_dir_name: location.records_directory.clone(),
+        backlog_path: location.root.join(&location.records_directory),
+        config_path: workspace_file.to_path_buf(),
+        config_source: hodei_boards_backlog::project::ConfigLocation::Folder,
+        config: hodei_boards_backlog::config::BacklogConfig::default(),
+        config_written: false,
+    })
+}
+
+fn workspace_project_context(
+    workspace_file: &std::path::Path,
+    project_id: &str,
+) -> Result<ProjectContext, String> {
+    let project =
+        hodei_boards_backlog::workspace::select_workspace_project(workspace_file, project_id)?;
+    ProjectContext::open(&project.path).map_err(|error| error.to_string())
+}
+
+/// Calls one tool of the workspace scope.
+///
+/// Project calls open a fresh context for the selected checkout on every
+/// call, so overlapping calls to different projects can never redirect
+/// a write to another checkout. Workspace records reopen the manifest
+/// on every call for the same reason.
+pub(crate) fn call_workspace_tool(
+    workspace_file: &std::path::Path,
+    name: &str,
+    args: &Map<String, Value>,
+) -> Result<Value, ToolFailure> {
+    let empty_schema = json!({"type": "object", "properties": {}, "additionalProperties": false});
+    match name {
+        "get_backlog_instructions" => {
+            match validate_workspace_args(args, &empty_schema) {
+                Ok(_) => {}
+                Err(result) => return Ok(result),
+            }
+            Ok(text_result(WORKSPACE_GUIDE))
+        }
+        "workspace_list_projects" => {
+            match validate_workspace_args(args, &empty_schema) {
+                Ok(_) => {}
+                Err(result) => return Ok(result),
+            }
+            let projects =
+                match hodei_boards_backlog::workspace::read_workspace_projects(workspace_file) {
+                    Ok(projects) => projects,
+                    Err(message) => return Ok(error_result("VALIDATION_ERROR", &message, None)),
+                };
+            let listed: Vec<Value> = projects
+                .iter()
+                .map(|project| {
+                    let mut entry = Map::new();
+                    entry.insert("id".to_string(), json!(project.id));
+                    entry.insert(
+                        "path".to_string(),
+                        json!(project.path.display().to_string()),
+                    );
+                    if let Some(display) = &project.name {
+                        entry.insert("name".to_string(), json!(display));
+                    }
+                    if let Some(error) = &project.error {
+                        entry.insert("error".to_string(), json!(error));
+                    }
+                    Value::Object(entry)
+                })
+                .collect();
+            Ok(structured_result(
+                Value::Array(listed.clone()).to_string(),
+                json!({"projects": listed}),
+            ))
+        }
+        "workspace_project_tools" => {
+            let schema = json!({
+                "type": "object",
+                "properties": {"projectId": workspace_project_id_schema()},
+                "required": ["projectId"],
+                "additionalProperties": false
+            });
+            let sanitized = match validate_workspace_args(args, &schema) {
+                Ok(map) => map,
+                Err(result) => return Ok(result),
+            };
+            let project_id = sanitized
+                .get("projectId")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            let context = match workspace_project_context(workspace_file, project_id) {
+                Ok(context) => context,
+                Err(message) => return Ok(error_result("VALIDATION_ERROR", &message, None)),
+            };
+            let listed = list_tools(Some(&context));
+            let tools = listed.get("tools").cloned().unwrap_or_else(|| json!([]));
+            Ok(structured_result(
+                tools.to_string(),
+                json!({"tools": tools}),
+            ))
+        }
+        "workspace_project_call" => {
+            let schema = json!({
+                "type": "object",
+                "properties": {
+                    "projectId": workspace_project_id_schema(),
+                    "tool": {"type": "string", "minLength": 1},
+                    "arguments": {"type": "object"}
+                },
+                "required": ["projectId", "tool"],
+                "additionalProperties": false
+            });
+            let sanitized = match validate_workspace_args(args, &schema) {
+                Ok(map) => map,
+                Err(result) => return Ok(result),
+            };
+            let project_id = sanitized
+                .get("projectId")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            let tool = sanitized
+                .get("tool")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            let inner_args = match sanitized.get("arguments") {
+                Some(Value::Object(map)) => map.clone(),
+                _ => Map::new(),
+            };
+            let context = match workspace_project_context(workspace_file, &project_id) {
+                Ok(context) => context,
+                Err(message) => return Ok(error_result("VALIDATION_ERROR", &message, None)),
+            };
+            call_tool_fresh(&context, &tool, &inner_args)
+        }
+        "workspace_decision_promote" => {
+            let schema = json!({
+                "type": "object",
+                "properties": {
+                    "projectId": {"type": "string", "minLength": 1, "description": "Project key from the workspace file"},
+                    "id": {"type": "string", "minLength": 1, "description": "Decision ID in that project"}
+                },
+                "required": ["projectId", "id"],
+                "additionalProperties": false
+            });
+            let sanitized = match validate_workspace_args(args, &schema) {
+                Ok(map) => map,
+                Err(result) => return Ok(result),
+            };
+            let project_id = sanitized
+                .get("projectId")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            let decision_id = sanitized
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            match hodei_boards_backlog::workspace::promote_workspace_decision(
+                workspace_file,
+                &project_id,
+                &decision_id,
+                None,
+            ) {
+                Ok(decision) => Ok(text_result(format!(
+                    "Moved {project_id}/{decision_id} to the workspace.\n\n{}",
+                    hodei_boards_backlog::decisions::format_decision_plain_text(&decision)
+                ))),
+                Err(hodei_boards_backlog::workspace::PromotionError::Refused(message)) => {
+                    Ok(error_result("VALIDATION_ERROR", &message, None))
+                }
+                Err(hodei_boards_backlog::workspace::PromotionError::Failed(message)) => {
+                    Ok(error_result("PROMOTION_FAILED", &message, None))
+                }
+            }
+        }
+        _ => {
+            let records_name = name
+                .strip_prefix("workspace_document_")
+                .map(|suffix| format!("document_{suffix}"))
+                .or_else(|| {
+                    name.strip_prefix("workspace_decision_")
+                        .map(|suffix| format!("decision_{suffix}"))
+                });
+            let Some(inner) = records_name else {
+                return Err(ToolFailure::Rpc(-32602, format!("Tool not found: {name}")));
+            };
+            let allowed = matches!(
+                inner.as_str(),
+                "document_list"
+                    | "document_view"
+                    | "document_create"
+                    | "document_update"
+                    | "decision_list"
+                    | "decision_view"
+                    | "decision_create"
+                    | "decision_update"
+            );
+            if !allowed {
+                return Err(ToolFailure::Rpc(-32602, format!("Tool not found: {name}")));
+            }
+            let context = match workspace_records_project(workspace_file) {
+                Ok(context) => context,
+                Err(message) => return Ok(error_result("VALIDATION_ERROR", &message, None)),
+            };
+            call_tool_fresh(&context, &inner, args)
+        }
     }
 }

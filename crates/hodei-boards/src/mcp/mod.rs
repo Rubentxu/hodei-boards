@@ -2,8 +2,10 @@
 //!
 //! The server speaks JSON-RPC 2.0 over stdin and stdout with one message per
 //! line and keeps stdout free of anything but protocol frames. It exposes the
-//! project tools and the workflow resources of the pinned Backlog.md snapshot;
-//! the workspace scope belongs to PAR-17 and is not announced here.
+//! project tools and the workflow resources of the pinned Backlog.md snapshot.
+//! When the launch directory belongs to a workspace, the server instead
+//! exposes the workspace scope: project routing by key and the records
+//! owned by the workspace itself.
 //!
 //! Tool metadata, schemas and workflow guides are versioned assets captured
 //! from the pinned oracle, so clients of the original product keep working
@@ -147,6 +149,8 @@ pub(crate) struct Server {
     debug: bool,
     /// Selected project, absent while no project is initialized.
     project: Option<ProjectContext>,
+    /// Workspace manifest selecting the workspace scope, when launched in one.
+    workspace_file: Option<PathBuf>,
     /// Whether the launch directory was an initialized project.
     startup_has_project: bool,
     /// Whether the server upgraded from fallback to a project.
@@ -188,6 +192,7 @@ impl Server {
             pinned,
             debug,
             project,
+            workspace_file: None,
             startup_has_project,
             upgraded: false,
             client_supports_roots: false,
@@ -237,6 +242,7 @@ impl Server {
             return false;
         }
         let root = project.root.display().to_string();
+        self.workspace_file = None;
         self.project = Some(project);
         self.upgraded = true;
         self.pending_logs
@@ -257,7 +263,7 @@ impl Server {
 
     /// Resolves the project from the client roots when discovery is enabled.
     fn ensure_roots(&mut self, transport: &mut Transport) -> Result<bool, String> {
-        if self.pinned {
+        if self.pinned || self.workspace_file.is_some() {
             return Ok(false);
         }
         if !self.roots_dirty {
@@ -327,6 +333,7 @@ impl Server {
             &format!("Received {} root(s) from client.", roots.len()),
         );
         let mut candidates: Vec<(PathBuf, ProjectContext)> = Vec::new();
+        let mut workspace_candidates: Vec<PathBuf> = Vec::new();
         let mut checked: Vec<String> = Vec::new();
         for root in &roots {
             let Some(uri) = root.get("uri").and_then(Value::as_str) else {
@@ -345,7 +352,13 @@ impl Server {
             checked.push(identity_label.clone());
             match context_project_at(&root_path) {
                 Ok(Some(project)) => candidates.push((identity, project)),
-                Ok(None) => {}
+                Ok(None) => {
+                    if let Ok(Some(file)) =
+                        hodei_boards_backlog::workspace::workspace_file_at(&root_path)
+                    {
+                        workspace_candidates.push(file);
+                    }
+                }
                 Err(error) => {
                     let message = format!("Skipping root {}: {error}", root_path.display());
                     self.log(Some(transport), &message);
@@ -353,13 +366,25 @@ impl Server {
             }
         }
         self.roots_error = None;
-        if candidates.len() > 1 {
+        if candidates.len() + workspace_candidates.len() > 1 {
             let message = "Several Backlog roots are open. Start backlog mcp start --cwd <path> in the intended project or workspace.";
             self.roots_error = Some(message.to_string());
             return Err(message.to_string());
         }
         if let Some((_, project)) = candidates.into_iter().next() {
             return Ok(self.switch_to_project(project, transport));
+        }
+        if let Some(file) = workspace_candidates.into_iter().next() {
+            if self.workspace_file.as_deref() == Some(file.as_path()) {
+                return Ok(false);
+            }
+            self.workspace_file = Some(file);
+            self.project = None;
+            self.upgraded = true;
+            return Ok(true);
+        }
+        if self.workspace_file.is_some() {
+            return Ok(false);
         }
         let mut changed = false;
         if self.startup_has_project {
@@ -392,6 +417,11 @@ impl Server {
 
     fn project(&self) -> Option<&ProjectContext> {
         self.project.as_ref()
+    }
+
+    /// Workspace manifest of the active workspace scope, when any.
+    pub(crate) fn workspace_file(&self) -> Option<&Path> {
+        self.workspace_file.as_deref()
     }
 }
 
@@ -752,7 +782,13 @@ fn handle_message(server: &mut Server, transport: &mut Transport, message: Value
                 server.log(Some(transport), &entry);
             }
             let result = match method.as_str() {
-                "tools/list" => tools::list_tools(server.project()),
+                "tools/list" => {
+                    if server.workspace_file().is_some() {
+                        tools::list_workspace_tools()
+                    } else {
+                        tools::list_tools(server.project())
+                    }
+                }
                 "tools/call" => {
                     let name = params
                         .get("name")
@@ -762,7 +798,12 @@ fn handle_message(server: &mut Server, transport: &mut Transport, message: Value
                         Some(Value::Object(map)) => map.clone(),
                         _ => Map::new(),
                     };
-                    match tools::call_tool(server.project(), name, &arguments) {
+                    let outcome = if let Some(file) = server.workspace_file() {
+                        tools::call_workspace_tool(file, name, &arguments)
+                    } else {
+                        tools::call_tool(server.project(), name, &arguments)
+                    };
+                    match outcome {
                         Ok(result) => result,
                         Err(tools::ToolFailure::Rpc(code, text)) => {
                             return Some(json!({
@@ -780,9 +821,11 @@ fn handle_message(server: &mut Server, transport: &mut Transport, message: Value
                         }
                     }
                 }
-                "resources/list" => {
-                    resources::list_resources(server.project(), &server.launch_root)
-                }
+                "resources/list" => resources::list_resources(
+                    server.project(),
+                    &server.launch_root,
+                    server.workspace_file(),
+                ),
                 "resources/read" => {
                     let uri = params
                         .get("uri")
@@ -831,6 +874,8 @@ fn handle_message(server: &mut Server, transport: &mut Transport, message: Value
 /// Starts the MCP server for the launch directory.
 pub(crate) fn run(args: &[String]) -> ExitCode {
     let mut cwd: Option<String> = None;
+    let mut workspace_file_option: Option<String> = None;
+    let mut workspace_project_option: Option<String> = None;
     let mut debug = false;
     let mut index = 0usize;
     if args.first().map(String::as_str) == Some("start") {
@@ -843,6 +888,22 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
                 return ExitCode::SUCCESS;
             }
             "--debug" => debug = true,
+            "--workspace-file" => {
+                index += 1;
+                let Some(value) = args.get(index) else {
+                    eprintln!("error: --workspace-file requires a path");
+                    return ExitCode::FAILURE;
+                };
+                workspace_file_option = Some(value.clone());
+            }
+            "--workspace-project" => {
+                index += 1;
+                let Some(value) = args.get(index) else {
+                    eprintln!("error: --workspace-project requires a key");
+                    return ExitCode::FAILURE;
+                };
+                workspace_project_option = Some(value.clone());
+            }
             "--cwd" => {
                 index += 1;
                 let Some(value) = args.get(index) else {
@@ -858,16 +919,72 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         }
         index += 1;
     }
-    let pinned = cwd.is_some() || std::env::var_os("BACKLOG_CWD").is_some();
+    if cwd.is_some() && workspace_project_option.is_some() {
+        eprintln!("Choose either --cwd or --workspace-project.");
+        return ExitCode::FAILURE;
+    }
+    let pinned = cwd.is_some()
+        || workspace_project_option.is_some()
+        || std::env::var_os("BACKLOG_CWD").is_some();
     let resolved = match hodei_boards_backlog::project::resolve_runtime_cwd(cwd.as_deref()) {
         Ok(path) => path,
         Err(error) => {
-            eprintln!("error: {error}");
+            eprintln!("{error}");
             return ExitCode::FAILURE;
         }
     };
-    let launch_root =
-        hodei_boards_backlog::project::find_project_root(&resolved).unwrap_or(resolved);
+    // An explicit project key pins the server to that one checkout; an
+    // explicit manifest or a workspace launch directory selects the
+    // workspace scope instead of any enclosing project.
+    let mut launch_dir = resolved.clone();
+    let mut workspace_file: Option<PathBuf> = None;
+    if let Some(project_key) = &workspace_project_option {
+        let manifest = match hodei_boards_backlog::workspace::resolve_workspace_file(
+            &resolved,
+            workspace_file_option.as_deref(),
+        ) {
+            Ok(path) => path,
+            Err(message) => {
+                eprintln!("{message}");
+                return ExitCode::FAILURE;
+            }
+        };
+        match hodei_boards_backlog::workspace::select_workspace_project(&manifest, project_key) {
+            Ok(project) => launch_dir = project.path,
+            Err(message) => {
+                eprintln!("{message}");
+                return ExitCode::FAILURE;
+            }
+        }
+    } else {
+        let explicit = workspace_file_option.or_else(|| {
+            std::env::var("HODEI_BOARDS_WORKSPACE_FILE")
+                .ok()
+                .filter(|value| !value.trim().is_empty())
+        });
+        let context = match hodei_boards_backlog::workspace::find_backlog_context(
+            &resolved,
+            explicit.as_deref(),
+        ) {
+            Ok(context) => context,
+            Err(message) => {
+                eprintln!("{message}");
+                return ExitCode::FAILURE;
+            }
+        };
+        if let Some(hodei_boards_backlog::workspace::BacklogContext::Workspace(file)) = context {
+            launch_dir = file
+                .parent()
+                .map(Path::to_path_buf)
+                .unwrap_or_else(|| resolved.clone());
+            workspace_file = Some(file);
+        }
+    }
+    let launch_root = if workspace_file.is_some() {
+        launch_dir
+    } else {
+        hodei_boards_backlog::project::find_project_root(&launch_dir).unwrap_or(launch_dir)
+    };
     let mut server = match Server::new(launch_root, pinned, debug) {
         Ok(server) => server,
         Err(error) => {
@@ -875,6 +992,10 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    if workspace_file.is_some() {
+        server.workspace_file = workspace_file;
+        server.project = None;
+    }
     if debug {
         eprintln!("Backlog.md MCP server started (stdio transport)");
     }

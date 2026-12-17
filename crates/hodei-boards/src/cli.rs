@@ -400,7 +400,34 @@ fn run_status_change_callback(
     }
 }
 
+/// Environment carrying the workspace manifest for this invocation only.
+///
+/// The CLI is one-shot, so the selection a command makes through
+/// `--workspace-file` (or a `workspace doc|decision` delegation) is
+/// passed to the records helpers through the process environment and
+/// never shared with another invocation.
+const WORKSPACE_FILE_ENV: &str = "HODEI_BOARDS_WORKSPACE_FILE";
+
+fn workspace_records_context(file: &Path) -> Result<ProjectContext, ExitCode> {
+    let location = hodei_boards_backlog::workspace::workspace_record_location(file)
+        .map_err(|message| fail(&message))?;
+    Ok(ProjectContext {
+        root: location.root.clone(),
+        backlog_dir_name: location.records_directory.clone(),
+        backlog_path: location.root.join(&location.records_directory),
+        config_path: file.to_path_buf(),
+        config_source: ConfigLocation::Folder,
+        config: BacklogConfig::default(),
+        config_written: false,
+    })
+}
+
 fn project_context() -> Result<ProjectContext, ExitCode> {
+    if let Ok(file) = std::env::var(WORKSPACE_FILE_ENV) {
+        if !file.trim().is_empty() {
+            return workspace_records_context(Path::new(&file));
+        }
+    }
     ProjectContext::open_runtime(None).map_err(|error| fail(&error.to_string()))
 }
 
@@ -440,7 +467,7 @@ fn is_negative_number(value: &str) -> bool {
 
 /// Runs the CLI with arguments without the program name.
 /// Help text of the MCP command.
-pub const MCP_HELP: &str = "Usage: hodei-boards mcp start [options]\n\nStart the MCP server using the stdio transport.\nThe server exposes the project tools and the workflow resources of the\nBacklog.md contract. The workspace scope belongs to a later increment.\n\nOptions:\n  --cwd <path>      Directory to resolve the Backlog root from (overrides BACKLOG_CWD)\n  --debug           Enable debug logging on stderr\n  -h, --help        Display this help\n\nEffects:\n  Serves the project of the working directory, or follows the client roots when\n  the root is not pinned. stdout carries only protocol messages.\n";
+pub const MCP_HELP: &str = "Usage: hodei-boards mcp start [options]\n\nStart the MCP server using the stdio transport.\nThe server exposes the project tools and the workflow resources of the\nBacklog.md contract. In a workspace it exposes the workspace tools instead:\nproject routing by key and the records owned by the workspace.\n\nOptions:\n  --cwd <path>      Directory to resolve the Backlog root from (overrides BACKLOG_CWD)\n  --workspace-file <path>  Workspace manifest to serve\n  --workspace-project <key>  Serve only this workspace project\n  --debug           Enable debug logging on stderr\n  -h, --help        Display this help\n\nEffects:\n  Serves the project of the working directory, or follows the client roots when\n  the root is not pinned. stdout carries only protocol messages.\n";
 
 /// Help text of the agents command, matching the pinned oracle output.
 const AGENTS_HELP: &str = "Usage: backlog agents [options]\n\nmanage the short Backlog.md CLI nudge in agent instruction files\n\nOptions:\n  --update-instructions  update the Backlog.md CLI nudge in agent instruction\n                         files while preserving existing content\n  -h, --help             display help for command\n\n\nInput schema:\nRequired fields:\n  - None\nOptional fields:\n  - --update-instructions: Boolean - Interactively select instruction files and refresh the short Backlog.md CLI nudge\nReads:\n  - Project config and existing agent instruction files when updating\nWrites:\n  - Creates or updates the managed Backlog.md CLI nudge in selected instruction files; preserves existing content outside the managed block. Workspace setup records a custom manifest filename in .backlog-workspace beside the manifest.\nOutput:\n  - Interactive file selection followed by created, updated, or unchanged file summary\nExamples:\n  backlog agents --update-instructions\n\n";
@@ -619,6 +646,12 @@ fn run_instructions(args: &[String]) -> ExitCode {
         eprintln!("Run \x60backlog instructions\x60 to see available guides.");
         return ExitCode::from(1);
     };
+    if guide == "overview"
+        && std::env::var(WORKSPACE_FILE_ENV).is_ok_and(|value| !value.trim().is_empty())
+    {
+        print!("{}\n", WORKSPACE_GUIDE.trim_end());
+        return ExitCode::SUCCESS;
+    }
     let rendered = render_configured_task_ids(text);
     print!(
         "{}",
@@ -628,6 +661,230 @@ fn run_instructions(args: &[String]) -> ExitCode {
             format!("{rendered}\n")
         }
     );
+    ExitCode::SUCCESS
+}
+
+fn json_string(value: &str) -> String {
+    serde_json::to_string(value).unwrap_or_else(|_| "\"\"".to_string())
+}
+
+/// Extracts `--file <path>` pairs from workspace record arguments; the
+/// manifest choice belongs to the workspace group, not the record parser.
+fn take_workspace_file(args: &[String]) -> (Option<String>, Vec<String>) {
+    let mut file: Option<String> = None;
+    let mut rest: Vec<String> = Vec::new();
+    let mut index = 0usize;
+    while index < args.len() {
+        let arg = &args[index];
+        if arg == "--file" {
+            if let Some(value) = args.get(index + 1) {
+                file = Some(value.clone());
+                index += 2;
+                continue;
+            }
+        }
+        if let Some(value) = arg.strip_prefix("--file=") {
+            file = Some(value.to_string());
+            index += 1;
+            continue;
+        }
+        rest.push(arg.clone());
+        index += 1;
+    }
+    (file, rest)
+}
+
+fn resolve_records_manifest(explicit: Option<&str>) -> Result<PathBuf, ExitCode> {
+    let cwd = resolve_runtime_cwd(None).map_err(|error| fail(&error.to_string()))?;
+    let from_env = std::env::var(WORKSPACE_FILE_ENV)
+        .ok()
+        .filter(|value| !value.trim().is_empty());
+    let chosen = explicit.map(str::to_string).or(from_env);
+    hodei_boards_backlog::workspace::resolve_workspace_file(&cwd, chosen.as_deref())
+        .map_err(|message| fail(&message))
+}
+
+/// Runs the workspace command group: project listing, workspace-owned
+/// records, decision promotion and the terminal records browser.
+fn run_workspace(args: &[String]) -> ExitCode {
+    let Some(command) = args.first().map(String::as_str) else {
+        print!("{WORKSPACE_HELP}");
+        return ExitCode::SUCCESS;
+    };
+    match command {
+        "-h" | "--help" => print_help(WORKSPACE_HELP),
+        "list" => run_workspace_list(&args[1..]),
+        "browse" => {
+            let (explicit, _) = take_workspace_file(&args[1..]);
+            if let Err(code) = resolve_records_manifest(explicit.as_deref()) {
+                return code;
+            }
+            fail("workspace browse is not available in this build: the terminal workspace browser belongs to the TUI surface")
+        }
+        "doc" | "docs" => {
+            let (explicit, rest) = take_workspace_file(&args[1..]);
+            let manifest = match resolve_records_manifest(explicit.as_deref()) {
+                Ok(path) => path,
+                Err(code) => return code,
+            };
+            std::env::set_var(WORKSPACE_FILE_ENV, &manifest);
+            run_doc(&rest)
+        }
+        "decision" | "decisions" => {
+            let (explicit, rest) = take_workspace_file(&args[1..]);
+            let manifest = match resolve_records_manifest(explicit.as_deref()) {
+                Ok(path) => path,
+                Err(code) => return code,
+            };
+            if rest.first().is_some_and(|arg| arg == "promote") {
+                let positionals: Vec<&String> = rest[1..]
+                    .iter()
+                    .filter(|arg| !arg.starts_with('-'))
+                    .collect();
+                if positionals.len() != 2 {
+                    return fail(
+                        "error: decision promote requires a project key and a decision ID",
+                    );
+                }
+                return match hodei_boards_backlog::workspace::promote_workspace_decision(
+                    &manifest,
+                    positionals[0],
+                    positionals[1],
+                    None,
+                ) {
+                    Ok(decision) => {
+                        println!(
+                            "Moved {}/{} to the workspace as {}.",
+                            positionals[0], positionals[1], decision.id
+                        );
+                        ExitCode::SUCCESS
+                    }
+                    Err(error) => fail(&error.to_string()),
+                };
+            }
+            std::env::set_var(WORKSPACE_FILE_ENV, &manifest);
+            run_decision(&rest)
+        }
+        other if other.starts_with('-') => fail(&format!(
+            "error: unknown option '{other}'\nRun with --help to see accepted fields and examples."
+        )),
+        other => fail(&format!("error: unknown command '{other}'")),
+    }
+}
+
+fn run_workspace_list(args: &[String]) -> ExitCode {
+    let (explicit, rest) = take_workspace_file(args);
+    let mut json = false;
+    for arg in &rest {
+        match arg.as_str() {
+            "-h" | "--help" => return print_help(WORKSPACE_HELP),
+            "--json" => json = true,
+            "--plain" => {}
+            other if other.starts_with('-') => {
+                return fail(&format!("error: unknown option '{other}'"));
+            }
+            other => return fail(&format!("error: unexpected argument '{other}'")),
+        }
+    }
+    let manifest = match resolve_records_manifest(explicit.as_deref()) {
+        Ok(path) => path,
+        Err(code) => return code,
+    };
+    let projects = match hodei_boards_backlog::workspace::read_workspace_projects(&manifest) {
+        Ok(projects) => projects,
+        Err(message) => return fail(&message),
+    };
+    let summaries: Vec<_> = projects
+        .iter()
+        .map(hodei_boards_backlog::workspace::read_workspace_project_summary)
+        .collect();
+    if json {
+        let mut out = String::from(
+            "{\n  \"schemaVersion\": 1,\n  \"kind\": \"workspace-list\",\n  \"projects\": ",
+        );
+        if summaries.is_empty() {
+            out.push_str("[]\n}\n");
+            print!("{out}");
+            return ExitCode::SUCCESS;
+        }
+        out.push_str("[\n");
+        for (index, summary) in summaries.iter().enumerate() {
+            if index > 0 {
+                out.push_str(",\n");
+            }
+            let mut fields: Vec<String> = vec![
+                format!("\"id\": {}", json_string(&summary.id)),
+                format!("\"name\": {}", json_string(&summary.name)),
+                format!(
+                    "\"path\": {}",
+                    json_string(&summary.path.display().to_string())
+                ),
+            ];
+            if let Some(prefix) = &summary.task_prefix {
+                fields.push(format!("\"taskPrefix\": {}", json_string(prefix)));
+            }
+            if let Some(counts) = &summary.status_counts {
+                if counts.is_empty() {
+                    fields.push("\"statusCounts\": {}".to_string());
+                } else {
+                    let pairs: Vec<String> = counts
+                        .iter()
+                        .map(|(status, count)| {
+                            format!(
+                                "        {status_key}: {count}",
+                                status_key = json_string(status)
+                            )
+                        })
+                        .collect();
+                    fields.push(format!(
+                        "\"statusCounts\": {{\n{}\n      }}",
+                        pairs.join(",\n")
+                    ));
+                }
+            }
+            if let Some(error) = &summary.error {
+                fields.push(format!("\"error\": {}", json_string(error)));
+            }
+            out.push_str("    {\n      ");
+            out.push_str(&fields.join(",\n      "));
+            out.push_str("\n    }");
+        }
+        out.push_str("\n  ]\n}\n");
+        print!("{out}");
+        return ExitCode::SUCCESS;
+    }
+    if summaries.is_empty() {
+        println!("No projects in this workspace.");
+        return ExitCode::SUCCESS;
+    }
+    for summary in &summaries {
+        println!(
+            "{} ({}) — {}",
+            summary.name,
+            summary.id,
+            summary.path.display()
+        );
+        if let Some(error) = &summary.error {
+            println!("  {error}");
+        } else {
+            let counts = summary
+                .status_counts
+                .as_ref()
+                .map(|counts| {
+                    counts
+                        .iter()
+                        .map(|(status, count)| format!("{status}: {count}"))
+                        .collect::<Vec<_>>()
+                        .join("  ")
+                })
+                .unwrap_or_default();
+            println!(
+                "  Prefix: {}   {}",
+                summary.task_prefix.as_deref().unwrap_or_default(),
+                counts
+            );
+        }
+    }
     ExitCode::SUCCESS
 }
 
@@ -985,8 +1242,121 @@ fn select_agent_instruction_files() -> AgentFileSelection {
     }
 }
 
+const PROJECT_SELECTION_REQUIRED: &str =
+    "Choose a project with --workspace-project <key>. Run backlog workspace list to see the project keys.";
+
+const WORKSPACE_GUIDE: &str = include_str!("../assets/cli-instructions/workspace.md");
+
+const WORKSPACE_HELP: &str = "Usage: hodei-boards workspace [options] [command]\n\nManage the projects, documents and decisions in a workspace.\n\nCommands:\n  list [--file <path>] [--plain | --json]  List the projects in a workspace and their task counts\n  browse [--file <path>]                   Open workspace documents and decisions in the terminal\n  doc ...                                  Manage documents owned by the workspace\n  decision ...                             Manage decisions owned by the workspace\n  decision promote <project> <decision>    Move a project decision to this workspace\n\nOptions:\n  --workspace-project <key>  Run this command in the project listed under this workspace key\n  --workspace-file <path>    Use this workspace manifest instead of backlog-workspace.yml\n  -h, --help                 Display this help\n";
+
+/// Parses the leading workspace selection options and applies them for
+/// this invocation: `--workspace-project` resolves the named checkout
+/// and points the ordinary project commands at it, exactly like the
+/// pinned runtime, while commands that would otherwise run against an
+/// ambiguous workspace stop and ask for an explicit project.
+fn apply_workspace_selection(args: &[String]) -> Result<Vec<String>, ExitCode> {
+    let mut workspace_project: Option<String> = None;
+    let mut workspace_file: Option<String> = None;
+    let mut index = 0usize;
+    while index < args.len() {
+        let token = &args[index];
+        let (name, inline) = match token.split_once('=') {
+            Some((name, value)) if name.starts_with("--workspace-") => {
+                (name, Some(value.to_string()))
+            }
+            _ => (token.as_str(), None),
+        };
+        let target = match name {
+            "--workspace-project" => &mut workspace_project,
+            "--workspace-file" => &mut workspace_file,
+            _ => break,
+        };
+        let value = match inline {
+            Some(value) => {
+                index += 1;
+                value
+            }
+            None => {
+                let Some(value) = args.get(index + 1) else {
+                    return Err(fail(&format!(
+                        "error: option '{name} <key>' argument missing"
+                    )));
+                };
+                index += 2;
+                value.clone()
+            }
+        };
+        *target = Some(value);
+    }
+    let rest: Vec<String> = args[index..].to_vec();
+    let Some(command) = rest.first().map(String::as_str) else {
+        return Ok(rest);
+    };
+    if workspace_project.is_none() && command.starts_with('-') {
+        return Ok(rest);
+    }
+    let cwd = resolve_runtime_cwd(None).map_err(|error| fail(&error.to_string()))?;
+    if let Some(project_key) = &workspace_project {
+        if command == "workspace" {
+            return Err(fail(
+                "Choose a workspace command or a project command with --workspace-project.",
+            ));
+        }
+        if command == "mcp" && rest.iter().any(|arg| arg == "--cwd") {
+            return Err(fail("Choose either --cwd or --workspace-project."));
+        }
+        if command == "browser" && rest.iter().any(|arg| arg == "--file") {
+            return Err(fail("Choose either browser --file or --workspace-project."));
+        }
+        let manifest = hodei_boards_backlog::workspace::resolve_workspace_file(
+            &cwd,
+            workspace_file.as_deref(),
+        )
+        .map_err(|message| fail(&message))?;
+        let project =
+            hodei_boards_backlog::workspace::select_workspace_project(&manifest, project_key)
+                .map_err(|message| fail(&message))?;
+        std::env::set_var("BACKLOG_CWD", &project.path);
+        return Ok(rest);
+    }
+    if let Some(file) = &workspace_file {
+        let manifest = hodei_boards_backlog::workspace::resolve_workspace_file(&cwd, Some(file))
+            .map_err(|message| fail(&message))?;
+        std::env::set_var(WORKSPACE_FILE_ENV, &manifest);
+    }
+    let exempt = matches!(
+        command,
+        "workspace" | "init" | "browser" | "mcp" | "instructions" | "agents"
+    );
+    if !exempt && !command.starts_with('-') {
+        if workspace_file.is_some() {
+            return Err(fail(PROJECT_SELECTION_REQUIRED));
+        }
+        match hodei_boards_backlog::workspace::find_backlog_context(&cwd, None) {
+            Ok(Some(hodei_boards_backlog::workspace::BacklogContext::Workspace(_))) => {
+                return Err(fail(PROJECT_SELECTION_REQUIRED));
+            }
+            Ok(_) => {}
+            Err(message) => return Err(fail(&message)),
+        }
+    }
+    if command == "instructions" {
+        let context =
+            hodei_boards_backlog::workspace::find_backlog_context(&cwd, workspace_file.as_deref());
+        if let Ok(Some(hodei_boards_backlog::workspace::BacklogContext::Workspace(file))) = context
+        {
+            std::env::set_var(WORKSPACE_FILE_ENV, &file);
+        }
+    }
+    Ok(rest)
+}
+
 pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
     let args: Vec<String> = args.into_iter().collect();
+    let args = match apply_workspace_selection(&args) {
+        Ok(args) => args,
+        Err(code) => return code,
+    };
     let Some(first) = args.first() else {
         print!("{}", top_usage());
         return ExitCode::SUCCESS;
@@ -1010,6 +1380,7 @@ pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
         "browser" => return crate::browser::run(&args[1..]),
         "instructions" => return run_instructions(&args[1..]),
         "agents" => return run_agents(&args[1..]),
+        "workspace" => return run_workspace(&args[1..]),
         "mcp" => return crate::mcp::run(&args[1..]),
         other if other.starts_with('-') => {
             return fail_exit2(&format!(
