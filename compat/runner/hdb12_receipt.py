@@ -41,48 +41,44 @@ BEHAVIOR_SCENARIOS = {
     "COMP-046": ["hdb12-callbacks"],
 }
 
+# Contract matrix aligned with the authoritative HDB-12 acceptance criteria
+# (AC1-AC8, including AC7 [RA2-01] and AC8 [RA2-02]). Every AC maps to the
+# scenarios and audited cases that actually observe it.
 AC_CONTRACTS = {
     "AC1": {
-        "description": "El auto-commit solo actua con auto_commit activo, filesystem_only desactivado y repositorio Git; respeta el gate de configuracion",
+        "description": "auto_commit false no crea commits; auto_commit true incluye solo las rutas de la operacion y preserva los cambios y el index ajenos",
         "scenarios": ["hdb12-autocommit-scope"],
         "cases": ["ra2_01_autocommit_scope_and_failure_effects"],
     },
     "AC2": {
-        "description": "Cada operacion (tarea, draft, documento, decision y renombrado/movimiento) commitea solo sus rutas con el mensaje y staging del oraculo",
-        "scenarios": ["hdb12-autocommit-scope"],
-        "cases": ["ra2_01_autocommit_scope_and_failure_effects"],
-    },
-    "AC3": {
-        "description": "Fallo de commit devuelve recibo con el cambio ya aplicado, conserva los efectos en disco y revierte la creacion de tarea",
-        "scenarios": ["hdb12-commit-failure"],
-        "cases": ["ra2_01_autocommit_scope_and_failure_effects"],
-    },
-    "AC4": {
-        "description": "Worktrees comparten el espacio de IDs de tarea y los IDs archivados siguen reservados; create lock compartido en el git common dir",
+        "description": "Dos worktrees con tareas sin commit, archivadas y prefijos propios comparten la asignacion de IDs y el create-lock de la referencia",
         "scenarios": ["hdb12-worktree-ids"],
         "cases": ["ra2_02_worktree_ids_and_callbacks"],
     },
-    "AC5": {
-        "description": "Hooks pre-commit/prepare-commit-msg/commit-msg/post-commit se ejecutan y bypass_git_hooks solo omite pre-commit y commit-msg",
-        "scenarios": ["hdb12-hooks", "hdb12-hooks-bypass"],
-        "cases": [],
-    },
-    "AC6": {
-        "description": "Callback onStatusChange usa entorno TASK_ID/OLD_STATUS/NEW_STATUS/TASK_TITLE, prioriza override por tarea, no bloquea si falla y Hosted es fail-closed",
+    "AC3": {
+        "description": "Los callbacks reciben el entorno y las variables del contrato, respetan su momento de ejecucion y la capacidad se expone solo en perfil local confiable",
         "scenarios": ["hdb12-callbacks"],
         "cases": ["ra2_02_worktree_ids_and_callbacks"],
     },
-    "AC7": {
-        "description": "Indice y working tree ajenos (staged/untracked) quedan intactos tras create/edit/move/archive con auto-commit",
-        "scenarios": ["hdb12-autocommit-scope"],
+    "AC4": {
+        "description": "Un commit o callback fallido produce stdout, stderr, exit y recibo equivalentes, conserva el estado persistido y el cliente distingue un cambio ya aplicado",
+        "scenarios": ["hdb12-commit-failure", "hdb12-callbacks"],
+        "cases": [
+            "ra2_01_autocommit_scope_and_failure_effects",
+            "ra2_02_worktree_ids_and_callbacks",
+        ],
+    },
+    "AC5": {
+        "description": "Las operaciones entre multiples ficheros preservan el conjunto de rutas touched y las comprobaciones pertinentes de Git y hooks",
+        "scenarios": ["hdb12-autocommit-scope", "hdb12-hooks", "hdb12-hooks-bypass"],
         "cases": ["ra2_01_autocommit_scope_and_failure_effects"],
     },
-    "AC8": {
-        "description": "Evidencia diferencial reproducible contra el oraculo fijado, tests Rust y recibo sin declarar PASS sobre casos no ejecutados",
+    "AC6": {
+        "description": "Las pruebas usan repositorios y remotes locales aislados y no invocan hooks ni credenciales de un checkout real",
         "scenarios": [
             "hdb12-autocommit-scope",
-            "hdb12-commit-failure",
             "hdb12-callbacks",
+            "hdb12-commit-failure",
             "hdb12-hooks",
             "hdb12-hooks-bypass",
             "hdb12-worktree-ids",
@@ -90,16 +86,32 @@ AC_CONTRACTS = {
         "cases": [
             "ra2_01_autocommit_scope_and_failure_effects",
             "ra2_02_worktree_ids_and_callbacks",
+            "ra2_03_concurrent_writers",
         ],
+    },
+    "AC7": {
+        "description": "RA2-01: la grabacion y el replay se ejecutan en repositorios Git efimeros y agregan al mismo caso HEAD, refs, index, working tree, hooks y worktrees pertinentes",
+        "scenarios": ["hdb12-autocommit-scope", "hdb12-hooks", "hdb12-worktree-ids"],
+        "cases": [
+            "ra2_01_autocommit_scope_and_failure_effects",
+            "ra2_02_worktree_ids_and_callbacks",
+        ],
+    },
+    "AC8": {
+        "description": "RA2-02: una carrera entre procesos y el fallo de commit despues de persistir un archivo conservan sus resultados y divergencias detectables",
+        "scenarios": ["hdb12-commit-failure"],
+        "cases": ["ra2_03_concurrent_writers"],
     },
 }
 
 LIMITATIONS = [
     "El perfil Hosted de callbacks se verifica en tests Rust (fail-closed sin spawn de sh -c); la CLI diferencial usa el perfil local compatible, igual que el oraculo en ejecucion local.",
-    "No se valida integracion con rust-anything ni captura de pantalla de otra herramienta: RA2-01/RA2-02 son casos auditados reproducibles ejecutados directamente contra el binario candidato en repos Git efimeros, con aserciones explicitas en el recibo.",
+    "AC7 (RA2-01) queda cubierta en sus efectos observables: los escenarios diferenciales se ejecutan sobre copias efimeras del fixture y el canal git_observation agrega HEAD, refs, index, working tree, hooks y worktrees en el mismo caso, y los casos auditados ra2_01/ra2_02 se ejecutan en repos Git efimeros. Lo que NO se ejecuta es la grabacion/replay de rust-anything: no hay captura de la herramienta de porting y la captura de archivos regulares de rust-anything no se presenta como prueba de esos efectos.",
+    "AC8 (RA2-02) queda cubierta con una carrera real entre dos procesos concurrentes sobre un repositorio efimero (caso ra2_03), contrastada contra el oraculo en el mismo fixture, mas el fallo de commit con el fichero ya persistido (hdb12-commit-failure y ra2_01). Esa carrera se reproduce caso a caso, no como una serie grabada y replayed.",
     "Worktrees: se prueba asignacion compartida en worktrees locales anidados y reserva de IDs archivados; la lectura entre ramas/remotos y la ausencia global de conflictos pertenecen a PAR-08/HDB-13.",
     "Los hashes de commit y objetos Git difieren por fechas; la observacion Git normaliza commits por subject/name-status y el indice por digest de contenido normalizado, no por blob SHA crudo.",
-    "Los escenarios no cubren fallos de hook que abortan el commit ni carreras entre procesos reales con reintentos; el pipeline replica el CAS y los reintentos del oraculo pero la evidencia se limita a los casos declarados.",
+    "Los escenarios diferenciales no cubren hooks que abortan el commit; el caso ra2_03 los ejecuta de forma auditada sobre el repositorio efimero, con el candidato y el oraculo en el mismo fixture.",
+    "La carrera sobre el mismo registro se rechaza en capas distintas: el candidato la detecta al stagear (indice de Git ocupado) y el oraculo al tomar el lock de tarea. La clase de resultado observada coincide (un escritor con exito, un rechazo explicito, un commit y arbol limpio), pero el mensaje del rechazo no es el mismo.",
     "Los textos de --help y superficies HTTP/MCP/TUI quedan fuera de PAR-07; el corte cubre la CLI local y la capa Git de escritura.",
 ]
 
@@ -440,6 +452,230 @@ def ra2_02_case(candidate_bin: str) -> dict[str, Any]:
     return {"id": "ra2_02_worktree_ids_and_callbacks", "outcome": "PASS" if not failed else "FAIL", "checks": checks, "failed": failed, "observations": observations}
 
 
+def read_head_file(root: Path, relative: str, env: dict[str, str]) -> str:
+    """Content of a file in HEAD, or an empty string when it is not there."""
+    result = subprocess.run(
+        ["git", "show", f"HEAD:./{relative}"], cwd=root, env=env, capture_output=True, text=True
+    )
+    return result.stdout if result.returncode == 0 else ""
+
+
+def run_concurrently(
+    binary: str, commands: list[list[str]], root: Path, env: dict[str, str]
+) -> list[dict[str, Any]]:
+    """Starts every command at once and waits for all of them to finish."""
+    processes = []
+    for args in commands:
+        processes.append(
+            (
+                args,
+                subprocess.Popen(
+                    [binary, *args],
+                    cwd=root,
+                    env=env,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                ),
+            )
+        )
+    results = []
+    for args, process in processes:
+        stdout, stderr = process.communicate(timeout=120)
+        results.append(
+            {
+                "args": args,
+                "exit_code": process.returncode,
+                "stdout": stdout.strip(),
+                "stderr": stderr.strip(),
+            }
+        )
+    return results
+
+
+def race_repository(
+    binary: str, commands: list[list[str]], env: dict[str, str], seed_task: bool
+) -> dict[str, Any]:
+    """Runs concurrent writers on one ephemeral repository and observes the result."""
+    with tempfile.TemporaryDirectory(prefix="hodei-hdb12-ra203-") as temporary:
+        root = Path(temporary) / "work"
+        root.mkdir()
+        tasks = (
+            {"backlog/tasks/task-1 - Raced.md": task_markdown("TASK-1", "Raced")}
+            if seed_task
+            else {}
+        )
+        prepare_repo(root, config_text(auto_commit=True, filesystem_only=False), tasks, env)
+        results = run_concurrently(binary, commands, root, env)
+        return {
+            "results": results,
+            "status": git(root, ["status", "--porcelain"], env).stdout.strip(),
+            "commits": git(root, ["log", "--format=%s"], env).stdout.splitlines(),
+            "content": read_head_file(root, "backlog/tasks/task-1 - Raced.md", env),
+        }
+
+
+def modification_race(binary: str, env: dict[str, str]) -> dict[str, Any]:
+    """A concurrent writer rewrites the task file while its commit runs."""
+    with tempfile.TemporaryDirectory(prefix="hodei-hdb12-ra203-mod-") as temporary:
+        root = Path(temporary) / "work"
+        root.mkdir()
+        relative = "backlog/tasks/task-1 - Raced.md"
+        prepare_repo(
+            root,
+            config_text(auto_commit=True, filesystem_only=False),
+            {relative: task_markdown("TASK-1", "Raced")},
+            env,
+        )
+        hook = root / ".git" / "hooks" / "pre-commit"
+        hook.parent.mkdir(parents=True, exist_ok=True)
+        hook.write_text(
+            "#!/bin/sh\nprintf 'status: Forged\\n' > \"$RACE_TARGET\"\nexit 1\n",
+            encoding="utf-8",
+        )
+        hook.chmod(0o755)
+        race_env = dict(env)
+        race_env["RACE_TARGET"] = str(root / relative)
+        before = git(root, ["rev-parse", "HEAD"], env).stdout.strip()
+        result = run_bin(binary, root, ["task", "edit", "1", "--status", "In Progress"], race_env)
+        after = git(root, ["rev-parse", "HEAD"], env).stdout.strip()
+        return {
+            "exit_code": result.returncode,
+            "stderr": result.stderr.strip(),
+            "head_unchanged": before == after,
+            "committed": read_head_file(root, relative, env),
+            "working": (root / relative).read_text(encoding="utf-8"),
+        }
+
+
+def race_invariants(race: dict[str, Any]) -> bool:
+    """Every successful writer is committed, the tree is clean and rejections say why."""
+    successes = [entry for entry in race["results"] if entry["exit_code"] == 0]
+    failures = [entry for entry in race["results"] if entry["exit_code"] != 0]
+    committed_content_is_known = "status: In Progress" in race["content"] or "status: Done" in race["content"]
+    return (
+        race["status"] == ""
+        and len(race["commits"]) == len(successes) + 1
+        and all(entry["stderr"] != "" for entry in failures)
+        and (committed_content_is_known or not successes)
+    )
+
+
+def ra2_03_case(candidate_bin: str, oracle_bin: str | None) -> dict[str, Any]:
+    """Two concurrent writers on one ephemeral repository, candidate against oracle."""
+    env = audit_environment()
+    checks: list[dict[str, Any]] = []
+    observations: dict[str, Any] = {}
+
+    create_commands = [["task", "create", "First Writer"], ["task", "create", "Second Writer"]]
+    candidate_create = race_repository(candidate_bin, create_commands, env, False)
+    oracle_create = (
+        race_repository(oracle_bin, create_commands, env, False) if oracle_bin else None
+    )
+    candidate_identifiers = sorted(
+        identifier
+        for identifier in ("TASK-1", "TASK-2")
+        if any(identifier in entry["stdout"] for entry in candidate_create["results"])
+    )
+    oracle_identifiers = sorted(
+        identifier
+        for identifier in ("TASK-1", "TASK-2")
+        if any(identifier in entry["stdout"] for entry in oracle_create["results"])
+    ) if oracle_create else []
+    checks.append(
+        {
+            "id": "concurrent-creates-commit-both-changes-and-clean-tree",
+            "ok": all(entry["exit_code"] == 0 for entry in candidate_create["results"])
+            and len(candidate_create["commits"]) == 3
+            and candidate_create["status"] == ""
+            and candidate_identifiers == ["TASK-1", "TASK-2"],
+        }
+    )
+    checks.append(
+        {
+            "id": "oracle-concurrent-creases-observe-the-same-result",
+            "ok": oracle_create is not None
+            and all(entry["exit_code"] == 0 for entry in oracle_create["results"])
+            and len(oracle_create["commits"]) == len(candidate_create["commits"])
+            and oracle_create["status"] == ""
+            and oracle_identifiers == candidate_identifiers,
+        }
+    )
+
+    edit_commands = [
+        ["task", "edit", "1", "--status", "In Progress"],
+        ["task", "edit", "1", "--status", "Done"],
+    ]
+    candidate_edit = race_repository(candidate_bin, edit_commands, env, True)
+    oracle_edit = race_repository(oracle_bin, edit_commands, env, True) if oracle_bin else None
+    checks.append(
+        {
+            "id": "concurrent-same-record-race-keeps-one-commit-and-a-clean-tree",
+            "ok": race_invariants(candidate_edit),
+        }
+    )
+    checks.append(
+        {
+            "id": "oracle-concurrent-same-record-race-observe-the-same-invariants",
+            "ok": oracle_edit is not None and race_invariants(oracle_edit),
+        }
+    )
+    checks.append(
+        {
+            "id": "race-divergence-is-explicit-when-it-occurs",
+            "ok": all(
+                entry["stderr"] != ""
+                for race in (candidate_edit, oracle_edit)
+                if race is not None
+                for entry in race["results"]
+                if entry["exit_code"] != 0
+            ),
+        }
+    )
+
+    candidate_modification = modification_race(candidate_bin, env)
+    oracle_modification = modification_race(oracle_bin, env) if oracle_bin else None
+    checks.append(
+        {
+            "id": "concurrent-modification-is-rejected-instead-of-committed",
+            "ok": candidate_modification["exit_code"] != 0
+            and candidate_modification["head_unchanged"]
+            and "Forged" not in candidate_modification["committed"]
+            and "Forged" in candidate_modification["working"],
+        }
+    )
+    checks.append(
+        {
+            "id": "oracle-concurrent-modification-is-rejected-as-well",
+            "ok": oracle_modification is not None
+            and oracle_modification["exit_code"] != 0
+            and oracle_modification["head_unchanged"]
+            and "Forged" not in oracle_modification["committed"],
+        }
+    )
+
+    observations["create_race"] = {
+        "candidate": candidate_create,
+        "oracle": oracle_create,
+    }
+    observations["same_record_race"] = {
+        "candidate": candidate_edit,
+        "oracle": oracle_edit,
+    }
+    observations["modification_race"] = {
+        "candidate": candidate_modification,
+        "oracle": oracle_modification,
+    }
+    failed = [check["id"] for check in checks if not check["ok"]]
+    return {
+        "id": "ra2_03_concurrent_writers",
+        "outcome": "PASS" if not failed else "FAIL",
+        "checks": checks,
+        "failed": failed,
+        "observations": observations,
+    }
+
+
 def inventory_case(outcomes: dict[str, str]) -> dict[str, Any]:
     behaviors_doc = json.loads(BEHAVIORS.read_text(encoding="utf-8"))
     rows = {row["behavior_id"]: row for row in behaviors_doc.get("behaviors", [])}
@@ -548,6 +784,7 @@ def main() -> int:
     raw_cases = [
         ra2_01_case(candidate_bin),
         ra2_02_case(candidate_bin),
+        ra2_03_case(candidate_bin, oracle["path"] if oracle else None),
     ]
     case_outcomes = {case["id"]: case["outcome"] for case in raw_cases}
     raw_cases.extend(

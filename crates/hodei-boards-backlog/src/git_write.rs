@@ -14,7 +14,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::project::ProjectContext;
 
@@ -774,6 +774,143 @@ fn commit_files_in_repo(
     result
 }
 
+/// Number of staging attempts an operation makes before it gives up.
+const STAGING_ATTEMPTS: u32 = 3;
+
+/// Backoff between staging attempts: 100 ms after the first failure and
+/// 200 ms after the second.
+fn staging_backoff(attempt: u32) -> Duration {
+    Duration::from_millis(100 * 2u64.pow(attempt.saturating_sub(1)))
+}
+
+/// Hash of a working file as Git would store it.
+///
+/// Mirrors the oracle's `hashFile`: the value is the one `git add` would
+/// stage, so a concurrent change in the file is visible before the commit.
+fn hash_working_file(
+    repo_root: &Path,
+    relative_path: &str,
+) -> Result<Option<String>, GitWriteError> {
+    let path_argument = format!("--path={relative_path}");
+    let output = Command::new("git")
+        .args(["hash-object", path_argument.as_str(), "--", relative_path])
+        .current_dir(repo_root)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .output()
+        .map_err(|error| {
+            GitWriteError::Message(format!(
+                "Git command failed: git hash-object --path={relative_path} -- {relative_path}\n{error}"
+            ))
+        })?;
+    if !output.status.success() {
+        return Ok(None);
+    }
+    let value = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    Ok(if value.is_empty() { None } else { Some(value) })
+}
+
+/// Stages one path and commits it, recording the index entries it staged.
+///
+/// The index entries are handed back so the caller can tell whether the index
+/// still belongs to this operation before it retries.
+fn stage_once_and_commit(
+    project: &ProjectContext,
+    repo_root: &Path,
+    message: &str,
+    path: &Path,
+    relative: &str,
+    expected_index_entries: &mut Vec<IndexEntry>,
+) -> Result<(), GitWriteError> {
+    run_git(repo_root, &["add", relative], None, None, &[])?;
+    *expected_index_entries = read_index_entries(repo_root, relative, None)?;
+    commit_files_in_repo(
+        repo_root,
+        message,
+        &[path.to_path_buf()],
+        project.config.bypass_git_hooks == Some(true),
+    )
+}
+
+/// Decides what a changed working file means for the current attempt.
+///
+/// The oracle keeps the previous error when the operation already failed and
+/// otherwise reports that the file changed before it could be committed.
+fn changed_working_file_error(last_error: Option<GitWriteError>, path: &Path) -> GitWriteError {
+    last_error.unwrap_or_else(|| {
+        GitWriteError::Message(format!(
+            "Task file changed before it could be committed: {}",
+            path.display()
+        ))
+    })
+}
+
+/// Stages a task file and commits it, retrying the way the oracle does.
+///
+/// The oracle's `addAndCommitTaskFile` records the hash of the working file
+/// before the first attempt and refuses to go on once that hash changes, so a
+/// concurrent writer is never committed under this operation's name. Before it
+/// retries it also checks that the index still holds the entries this
+/// operation staged, and it gives up after three attempts.
+pub fn add_and_commit_task_file(
+    project: &ProjectContext,
+    message: &str,
+    path: &Path,
+) -> Result<(), GitWriteError> {
+    let Some(repo_root) = repository_root(&project.root) else {
+        return Ok(());
+    };
+    let Some(relative) = relative_in_repo(&repo_root, path) else {
+        return Err(GitWriteError::Message(format!(
+            "Cannot commit {}: the path cannot be addressed in repository {}.",
+            path.display(),
+            repo_root.display()
+        )));
+    };
+    let expected_working_hash = hash_working_file(&repo_root, &relative)?;
+    let mut expected_index_entries = read_index_entries(&repo_root, &relative, None)?;
+    let mut last_error: Option<GitWriteError> = None;
+
+    for attempt in 1..=STAGING_ATTEMPTS {
+        if hash_working_file(&repo_root, &relative)? != expected_working_hash {
+            return Err(changed_working_file_error(last_error, path));
+        }
+        match stage_once_and_commit(
+            project,
+            &repo_root,
+            message,
+            path,
+            &relative,
+            &mut expected_index_entries,
+        ) {
+            Ok(()) => return Ok(()),
+            Err(error) => {
+                last_error = Some(error);
+                if attempt == STAGING_ATTEMPTS {
+                    break;
+                }
+                let working_owned =
+                    hash_working_file(&repo_root, &relative)? == expected_working_hash;
+                let index_owned =
+                    read_index_entries(&repo_root, &relative, None)? == expected_index_entries;
+                if !working_owned || !index_owned {
+                    return Err(last_error.unwrap());
+                }
+                std::thread::sleep(staging_backoff(attempt));
+            }
+        }
+    }
+    Err(GitWriteError::Message(format!(
+        "Git operation 'commit task file {}' failed after {} attempts: {}",
+        path.display(),
+        STAGING_ATTEMPTS,
+        last_error
+            .map(|error| error.to_string())
+            .unwrap_or_default()
+    )))
+}
+
 /// Stages a new or modified record and commits only that path.
 pub fn add_and_commit(
     project: &ProjectContext,
@@ -839,4 +976,31 @@ pub fn untrack_path(project: &ProjectContext, path: &Path) -> Result<(), GitWrit
 
 fn stage_removed_aware(project: &ProjectContext, path: &Path) -> Result<(), GitWriteError> {
     stage_changed_paths(project, &[path.to_path_buf()])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn changed_working_file_reports_the_oracle_message() {
+        let error = changed_working_file_error(None, Path::new("backlog/tasks/task-1 - A.md"));
+        assert_eq!(
+            error.to_string(),
+            "Task file changed before it could be committed: backlog/tasks/task-1 - A.md"
+        );
+    }
+
+    #[test]
+    fn changed_working_file_keeps_the_previous_error() {
+        let previous = GitWriteError::Message("Git command failed".to_string());
+        let error = changed_working_file_error(Some(previous.clone()), Path::new("task.md"));
+        assert_eq!(error, previous);
+    }
+
+    #[test]
+    fn staging_backoff_grows_like_the_oracle() {
+        assert_eq!(staging_backoff(1), Duration::from_millis(100));
+        assert_eq!(staging_backoff(2), Duration::from_millis(200));
+    }
 }

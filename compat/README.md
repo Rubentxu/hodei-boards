@@ -664,7 +664,15 @@ El inventario versionado está en `compat/parity/`:
   `<cambio>, but committing the change failed: <razón>` y mantiene el efecto
   en disco; la creación de tarea revierte el fichero y la entrada de índice.
   Los fallos de tarea en edición/creación usan el envoltorio
-  `Git operation 'commit task file <ruta>' failed after 3 attempts: ...`.
+  `Git operation 'commit task file <ruta>' failed after 3 attempts: ...`, que
+  solo se emite tras tres intentos reales.
+- **Reintentos de staging y guardas de propiedad.** El staging de un fichero
+  de tarea se intenta hasta tres veces con espera de 100 ms y 200 ms, como
+  `addAndCommitTaskFile` del oráculo. Antes de cada intento se comprueba el
+  hash del fichero de trabajo y la propiedad del índice: si el fichero cambió
+  entre intentos la operación se aborta con `Task file changed before it
+  could be committed: <ruta>` en vez de commitear contenido ajeno, y si el
+  índice dejó de pertenecer a la operación no se reintenta.
 - **Worktrees e IDs compartidos.** La reserva de IDs de tarea escanea los
   ficheros de `tasks`, `archive/tasks` y `completed` de los worktrees
   locales del mismo repositorio (incluidos worktrees anidados bajo el checkout
@@ -694,20 +702,35 @@ El inventario versionado está en `compat/parity/`:
   `hodei-boards/hdb12-receipt@1`): `ra2_01` (alcance de índice, mensajes
   `Add document`, recibo y rollback de fallo de commit en repo efímero),
   `ra2_02` (IDs compartidos en worktree, reserva de archivados, prefijo
-  configurado y callbacks global/override/fallo), inventario de
+  configurado y callbacks global/override/fallo), `ra2_03` (carrera entre dos
+  procesos concurrentes sobre el mismo repositorio efímero: dos creaciones
+  commiteadas con árbol limpio, carrera sobre el mismo registro con divergencia
+  explícita y modificación concurrente rechazada sin commitear contenido ajeno,
+  contrastados contra el oráculo en el mismo fixture), inventario de
   COMP-011/034/036/046 y matriz AC1–AC8. Sale 0 solo si todo es `PASS`.
 - **Pruebas propias.** `crates/hodei-boards/tests/git_write_integration.rs`
   cubre auto-commit deshabilitado por config/filesystem_only, alcance de
   índice con estado ajeno, fallo de commit con recibo y rollback, hooks y
   bypass, callbacks con override/fallo/perfil Hosted, asignación de IDs entre
-  worktrees con archivados reservados, y mensajes de commit de documentos,
-  decisiones, drafts y renombrado.
+  worktrees con archivados reservados, mensajes de commit de documentos,
+  decisiones, drafts y renombrado, y dos casos de concurrencia: dos procesos
+  simultáneos que commitean ambos cambios con árbol limpio, y una modificación
+  concurrente del fichero que el candidato rechaza con salida distinta de cero
+  en vez de commitear el contenido ajeno.
 - **Límites declarados.** RA2-01/RA2-02 son casos auditados reproducibles
   ejecutados directamente contra el binario candidato en repos efímeros, no
-  grabaciones de `rust-anything`; el perfil Hosted se verifica en tests Rust.
-  No se cubren hooks que abortan el commit, carreras entre procesos reales ni
-  lectura entre ramas/remotos (PAR-08); los hashes de commit se normalizan por
-  subject/name-status y no se comparan blob SHAs crudos.
+  grabaciones de `rust-anything`; la grabación/replay de la herramienta de
+  porting no se ejecuta y su captura de archivos regulares no se presenta como
+  prueba de esos efectos; el perfil Hosted se verifica en tests Rust. Las
+  carreras entre procesos reales se cubren en el caso `ra2_03` (candidato y
+  oráculo en el mismo fixture efímero), no en los escenarios diferenciales; los
+  hooks que abortan el commit se ejecutan solo en ese caso auditado. La
+  lectura entre ramas/remotos sigue sin cubrir (PAR-08); los hashes de commit
+  se normalizan por subject/name-status y no se comparan blob SHAs crudos. La
+  carrera sobre el mismo registro se rechaza en capas distintas (el candidato
+  al stagear, con el índice de Git ocupado; el oráculo al tomar el lock de
+  tarea): coincide la clase de resultado (un escritor con éxito, un rechazo
+  explícito, un commit y árbol limpio), no el mensaje del rechazo.
 
 ## PAR-08 / HDB-13: ramas en vivo y watch JSON
 

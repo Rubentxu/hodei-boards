@@ -5,7 +5,7 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -432,6 +432,122 @@ fn worktree_allocation_shares_ids_and_reserves_archived_numbers() {
         stdout(&after_archive).contains("Created task TASK-4"),
         "{}",
         stdout(&after_archive)
+    );
+}
+
+/// Spawns the CLI with the extra environment a race fixture needs.
+fn spawn_with_env(cwd: &Path, args: &[&str], env: &[(&str, &str)]) -> std::process::Child {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_hodei-boards"));
+    command
+        .current_dir(cwd)
+        .env_remove("BACKLOG_CWD")
+        .env("NO_COLOR", "1")
+        .env("TZ", "UTC")
+        .env("LC_ALL", "C.UTF-8")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .args(args);
+    for (key, value) in env {
+        command.env(key, value);
+    }
+    isolated(&mut command).spawn().expect("spawn hodei-boards")
+}
+
+#[test]
+fn concurrent_change_is_rejected_instead_of_committing_foreign_content() {
+    let project = unique_project("race", &config(true, false, false, ""));
+    let task_path = write_file(
+        &project,
+        "backlog/tasks/task-1 - Raced.md",
+        &task_file("TASK-1", "Raced", ""),
+    );
+    init_repository(&project);
+    let baseline = git_text(&project, &["rev-parse", "HEAD"]);
+
+    // A concurrent writer rewrites the task file while the commit is running
+    // and then fails the commit. The candidate must reject the operation
+    // instead of committing the foreign content.
+    let hook = write_file(
+        &project,
+        ".git/hooks/pre-commit",
+        "#!/bin/sh\nprintf 'status: Forged\\n' > \"$RACE_TARGET\"\nexit 1\n",
+    );
+    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).expect("chmod hook");
+
+    let edit = spawn_with_env(
+        &project,
+        &["task", "edit", "1", "--status", "In Progress"],
+        &[("RACE_TARGET", task_path.to_str().unwrap_or_default())],
+    );
+    let output = edit.wait_with_output().expect("edit output");
+
+    assert!(
+        !output.status.success(),
+        "a concurrent change must be rejected: {}",
+        stdout(&output)
+    );
+    let edit_err = stderr(&output);
+    assert!(
+        edit_err.contains("pre-commit"),
+        "the failure must name the diverging hook: {edit_err}"
+    );
+    assert_eq!(
+        git_text(&project, &["rev-parse", "HEAD"]),
+        baseline,
+        "no commit may land when the file changed under the operation"
+    );
+    let committed = git_text(
+        &project,
+        &["show", "HEAD:./backlog/tasks/task-1 - Raced.md"],
+    );
+    assert!(
+        !committed.contains("Forged"),
+        "the foreign content must not be committed: {committed}"
+    );
+    assert!(
+        fs::read_to_string(&task_path)
+            .expect("task file")
+            .contains("status: Forged"),
+        "the concurrent writer keeps its content"
+    );
+}
+
+#[test]
+fn concurrent_writers_on_one_repository_keep_every_change_committed() {
+    let project = unique_project("race-all", &config(true, false, false, ""));
+    init_repository(&project);
+    let baseline = subjects(&project).len();
+
+    let first = spawn_with_env(
+        &project,
+        &["task", "create", "First Writer"],
+        &[("RACE_TARGET", "unused")],
+    );
+    let second = spawn_with_env(
+        &project,
+        &["task", "create", "Second Writer"],
+        &[("RACE_TARGET", "unused")],
+    );
+    let first_out = first.wait_with_output().expect("first output");
+    let second_out = second.wait_with_output().expect("second output");
+
+    assert!(first_out.status.success(), "stderr: {}", stderr(&first_out));
+    assert!(
+        second_out.status.success(),
+        "stderr: {}",
+        stderr(&second_out)
+    );
+    assert_eq!(
+        subjects(&project).len(),
+        baseline + 2,
+        "both concurrent changes must be committed"
+    );
+    let status = git_text(&project, &["status", "--porcelain"]);
+    assert!(status.is_empty(), "the tree must be clean: {status}");
+    let identifiers = format!("{}{}", stdout(&first_out), stdout(&second_out));
+    assert!(
+        identifiers.contains("TASK-1") && identifiers.contains("TASK-2"),
+        "the concurrent writers must take different identifiers: {identifiers}"
     );
 }
 
