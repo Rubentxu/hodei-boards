@@ -147,7 +147,8 @@ def git_observation(workdir: Path, root: str, env: dict[str, str]) -> dict[str, 
 
     if run(["rev-parse", "--git-dir"]).returncode != 0:
         return {"repository": False}
-    git_dir = run(["rev-parse", "--absolute-git-dir"]).stdout.strip()
+    common = run(["rev-parse", "--git-common-dir"]).stdout.strip()
+    git_dir = Path(common) if os.path.isabs(common) else workdir / common
     head = run(["symbolic-ref", "--short", "-q", "HEAD"]).stdout.strip() or "detached"
     refs: dict[str, list[dict[str, Any]]] = {}
     for ref in [
