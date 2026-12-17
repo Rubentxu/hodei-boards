@@ -4921,6 +4921,14 @@ const TASK_ASK_HELP: &str = "Usage: hodei-boards task ask <taskId> <question> [-
 const TASK_ANSWER_HELP: &str = "Usage: hodei-boards task answer <taskId> <number> <answer> [--author <name>]\n\nRecord one answer to an open task question.\n\nOptions:\n  --author <name>  Name recorded with the answer\n  --plain          Plain text output\n  -h, --help       Display this help\n";
 const TASK_PROMOTE_ANSWER_HELP: &str = "Usage: hodei-boards task promote-answer <taskId> <number> [options]\n\nPromote an answered question to a project decision. Repeating the command returns the linked decision.\n\nOptions:\n  -t, --title <title>  Decision title, defaults to the first line of the question\n  --decision <text>    Decision text, defaults to the answer\n  --plain              Plain text output\n  -h, --help           Display this help\n";
 
+/// True when a token is a negative number: a question number, not an option.
+fn looks_like_negative_number(value: &str) -> bool {
+    let Some(rest) = value.strip_prefix('-') else {
+        return false;
+    };
+    !rest.is_empty() && rest.chars().any(|ch| ch.is_ascii_digit()) && rest.parse::<f64>().is_ok()
+}
+
 fn parse_positive_question_number(raw: &str, help_command: &str) -> Result<u32, ExitCode> {
     let trimmed = raw.trim();
     if trimmed.is_empty()
@@ -5042,7 +5050,7 @@ fn task_answer(args: &[String]) -> ExitCode {
             "-h" | "--help" => return print_help(TASK_ANSWER_HELP),
             "--plain" => {}
             "--author" => author = Some(value!("--author <name>")),
-            other if other.starts_with('-') => {
+            other if other.starts_with('-') && !looks_like_negative_number(other) => {
                 return task_usage_error(&format!("error: unknown option '{other}'"));
             }
             positional => positionals.push(positional.to_string()),
@@ -5124,7 +5132,7 @@ fn task_promote_answer(args: &[String]) -> ExitCode {
             "--plain" => {}
             "-t" | "--title" => title = Some(value!("-t, --title <title>")),
             "--decision" => decision_text = Some(value!("--decision <text>")),
-            other if other.starts_with('-') => {
+            other if other.starts_with('-') && !looks_like_negative_number(other) => {
                 return task_usage_error(&format!("error: unknown option '{other}'"));
             }
             positional => positionals.push(positional.to_string()),

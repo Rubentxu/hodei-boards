@@ -1132,8 +1132,8 @@
       "behavior": "Docs/decisions tienen archive/restore/delete y lock por ID previo a resolver fichero renombrable",
       "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
       "observation_status": "SOURCE_INSPECTED",
-      "execution_status": "NOT_RUN",
-      "rust_status": "NOT_IMPLEMENTED",
+      "execution_status": "PASS",
+      "rust_status": "PARTIAL_CLI",
       "owners": [
         "PAR-10",
         "PAR-11"
@@ -2131,8 +2131,8 @@
       "behavior": "ask/answer numerados con needsFeedback y promoción idempotente answer→decision; se mantiene vínculo de retorno",
       "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
       "observation_status": "SOURCE_INSPECTED",
-      "execution_status": "NOT_RUN",
-      "rust_status": "NOT_IMPLEMENTED",
+      "execution_status": "PASS",
+      "rust_status": "PARTIAL_CLI",
       "owners": [
         "PAR-11",
         "PAR-16"

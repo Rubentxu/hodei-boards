@@ -699,3 +699,199 @@ fn interrupted_promotion_recovers_and_reused_ids_never_relink_old_answers() {
     ));
     assert!(old_json["decision"].get("sourceQuestion").is_none());
 }
+
+#[test]
+fn decision_edit_rewrites_a_flow_style_header_as_block_entries() {
+    let project = unique_project("decision-flow", "");
+    let source = "---\n{ id: decision-6, title: Flow, status: accepted }\n---\n\n## Context\n\n";
+    write_file(&project, "backlog/decisions/decision-6 - Flow.md", source);
+    write_file(
+        &project,
+        "backlog/decisions/decision-1 - Anchor.md",
+        "---\nid: decision-1\ntitle: Anchor\nstatus: accepted\n---\n\n## Context\n\n",
+    );
+    // A status change cannot rewrite a flow mapping in place and must not mutate it.
+    let refused = run(&project, &["decision", "edit", "6", "-s", "superseded"]);
+    assert_eq!(refused.status.code(), Some(1));
+    assert_eq!(
+        stderr(&refused),
+        "Cannot save decision-6: the \"status\" entry cannot be changed without rewriting other metadata. Edit the reference or its anchor in the file, then try again.\n"
+    );
+    assert_eq!(
+        read(&project, "backlog/decisions/decision-6 - Flow.md"),
+        source
+    );
+
+    let edited = run(&project, &["decision", "edit", "6", "--title", "Renamed 6"]);
+    assert!(edited.status.success(), "{}", stderr(&edited));
+    assert_eq!(stdout(&edited), "Updated decision decision-6\n");
+    let renamed = read(&project, "backlog/decisions/decision-6 - Renamed-6.md");
+    let header: Vec<&str> = renamed.lines().take(5).collect();
+    assert_eq!(header[0], "---");
+    assert!(header[1].starts_with("updated_date: '"), "{}", header[1]);
+    assert_eq!(header[2], "title: Renamed 6");
+    assert_eq!(header[3], "id: decision-6");
+    assert_eq!(header[4], "status: accepted ");
+    assert!(!renamed.contains("{ id: decision-6"), "{}", renamed);
+    // The decision keeps its identity and stays addressable after the rewrite.
+    let view = run(&project, &["decision", "view", "6", "--plain"]);
+    assert!(view.status.success(), "{}", stderr(&view));
+    assert!(
+        stdout(&view).starts_with("decision-6 - Renamed 6\n"),
+        "{}",
+        stdout(&view)
+    );
+    assert!(!project
+        .join("backlog/decisions/decision-6 - Flow.md")
+        .exists());
+
+    // The rewritten header keeps accepting the other metadata keys.
+    let context = run(
+        &project,
+        &["decision", "edit", "6", "--context", "Fresh context"],
+    );
+    assert!(context.status.success(), "{}", stderr(&context));
+    let superseded = run(&project, &["decision", "edit", "6", "--superseded-by", "1"]);
+    assert!(superseded.status.success(), "{}", stderr(&superseded));
+    let view = run(&project, &["decision", "view", "6", "--plain"]);
+    assert!(view.status.success(), "{}", stderr(&view));
+    assert!(
+        stdout(&view).contains("Superseded by: decision-1"),
+        "{}",
+        stdout(&view)
+    );
+    assert!(stdout(&view).contains("Fresh context"), "{}", stdout(&view));
+}
+
+#[test]
+fn a_corrupt_decision_keeps_its_slot_and_reserves_its_identifier() {
+    let project = unique_project("decision-corrupt", "");
+    write_file(
+        &project,
+        "backlog/decisions/decision-1 - Corrupt.md",
+        "not yaml\n",
+    );
+    let listed = run(&project, &["decision", "list", "--plain"]);
+    assert!(listed.status.success(), "{}", stderr(&listed));
+    assert_eq!(stdout(&listed), " -  (proposed)\n");
+
+    let viewed = run(&project, &["decision", "view", "1"]);
+    assert_eq!(viewed.status.code(), Some(1));
+    assert_eq!(stderr(&viewed), "Decision 1 not found.\n");
+
+    let created = run(&project, &["decision", "create", "Fresh"]);
+    assert!(created.status.success(), "{}", stderr(&created));
+    assert_eq!(stdout(&created), "Created decision decision-2\n");
+    assert!(project
+        .join("backlog/decisions/decision-1 - Corrupt.md")
+        .exists());
+}
+
+#[test]
+fn a_decision_file_that_is_not_utf8_is_read_lossily_and_refused_on_write() {
+    let project = unique_project("decision-utf8", "");
+    write_bytes(
+        &project,
+        "backlog/decisions/decision-1 - Bad.md",
+        b"---\nid: decision-1\ntitle: Bad \xff\xfe bytes\nstatus: proposed\n---\n\n## Context\n",
+    );
+    let listed = run(&project, &["decision", "list", "--plain"]);
+    assert!(listed.status.success(), "{}", stderr(&listed));
+    assert!(
+        stdout(&listed).contains("decision-1 - Bad"),
+        "{}",
+        stdout(&listed)
+    );
+
+    let edited = run(&project, &["decision", "edit", "1", "--title", "Renamed"]);
+    assert_eq!(edited.status.code(), Some(1));
+    assert_eq!(
+        stderr(&edited),
+        "Cannot save decision-1: its file is not valid UTF-8 text.\n"
+    );
+}
+
+#[test]
+fn a_negative_question_number_is_reported_as_an_invalid_number() {
+    let project = unique_project("question-negative", "");
+    write_file(
+        &project,
+        "backlog/tasks/task-1 - Demo.md",
+        "---\nid: TASK-1\ntitle: Demo\nstatus: To Do\nassignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nlabels: []\ndependencies: []\nordinal: 1000\n---\n\n## Questions & answers\n\n<!-- SECTION:QUESTIONS:BEGIN -->\n### Q1\n\nAsked 2026-01-01T00:00:00Z\n\n> Which timezone?\n\n<!-- SECTION:QUESTIONS:END -->\n",
+    );
+    let answered = run(&project, &["task", "answer", "TASK-1", "-1", "Hi"]);
+    assert_eq!(answered.status.code(), Some(1));
+    assert_eq!(
+        stderr(&answered),
+        "Question number must be a positive integer (1 or greater). Try 'backlog task answer --help' for options.\n"
+    );
+    let promoted = run(&project, &["task", "promote-answer", "TASK-1", "-1"]);
+    assert_eq!(promoted.status.code(), Some(1));
+    assert_eq!(
+        stderr(&promoted),
+        "Question number must be a positive integer (1 or greater). Try 'backlog task promote-answer --help' for options.\n"
+    );
+}
+
+#[test]
+fn a_task_with_a_corrupt_decision_link_is_reported_as_missing() {
+    let project = unique_project("question-corrupt-link", "");
+    write_file(
+        &project,
+        "backlog/tasks/task-1 - Demo.md",
+        "---\nid: TASK-1\ntitle: Demo\nstatus: To Do\nassignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nlabels: []\ndependencies: []\nordinal: 1000\n---\n\n## Questions & answers\n\n<!-- SECTION:QUESTIONS:BEGIN -->\n### Q1\n\nAsked 2026-01-01T00:00:00Z\n\n> Which timezone?\n\nAnswered 2026-01-01T00:00:00Z\n\n> Use UTC.\n\nDecision: bogus\n<!-- SECTION:QUESTIONS:END -->\n",
+    );
+    // A file whose questions cannot be parsed never reaches the board, so every
+    // question command reports the task as missing.
+    let asked = run(&project, &["task", "ask", "TASK-1", "Another question"]);
+    assert_eq!(asked.status.code(), Some(1));
+    assert_eq!(stderr(&asked), "Task not found: TASK-1\n");
+
+    let answered = run(&project, &["task", "answer", "TASK-1", "1", "New"]);
+    assert_eq!(answered.status.code(), Some(1));
+    assert_eq!(stderr(&answered), "Task not found: TASK-1\n");
+
+    let promoted = run(&project, &["task", "promote-answer", "TASK-1", "1"]);
+    assert_eq!(promoted.status.code(), Some(1));
+    assert_eq!(stderr(&promoted), "Task not found: TASK-1\n");
+
+    // A readable task next to the broken one keeps working.
+    write_file(
+        &project,
+        "backlog/tasks/task-2 - Other.md",
+        "---\nid: TASK-2\ntitle: Other\nstatus: To Do\nassignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nlabels: []\ndependencies: []\nordinal: 1000\n---\n\n## Description\n\nBody.\n",
+    );
+    let asked_other = run(&project, &["task", "ask", "TASK-2", "Another question"]);
+    assert!(asked_other.status.success(), "{}", stderr(&asked_other));
+    assert_eq!(stdout(&asked_other), "Asked Q1 on TASK-2.\n");
+}
+
+#[test]
+fn duplicated_decision_ids_keep_the_order_the_directory_reports() {
+    let project = unique_project("decision-duplicate", "");
+    for title in ["A", "B"] {
+        write_file(
+            &project,
+            &format!("backlog/decisions/decision-1 - {title}.md"),
+            &format!(
+                "---\nid: decision-1\ntitle: {title}\nstatus: proposed\n---\n\n## Context\n\n"
+            ),
+        );
+    }
+    let expected: Vec<String> = fs::read_dir(project.join("backlog/decisions"))
+        .expect("read decisions dir")
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .map(|name| {
+            let title = name
+                .trim_end_matches(".md")
+                .rsplit(" - ")
+                .next()
+                .unwrap_or("");
+            format!("decision-1 - {title} (proposed)")
+        })
+        .collect();
+    let listed = run(&project, &["decision", "list", "--plain"]);
+    assert!(listed.status.success(), "{}", stderr(&listed));
+    assert_eq!(stdout(&listed), format!("{}\n", expected.join("\n")));
+}
