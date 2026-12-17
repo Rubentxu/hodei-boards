@@ -1,8 +1,8 @@
 {
   "schema": "hodei-boards/ext01-receipt@1",
-  "generated_at": "2026-12-17T09:52:29Z",
+  "generated_at": "2026-12-17T10:07:18Z",
   "workspace": {
-    "head": "89f987c60aba8af12f023e70d1012deae78bdae3",
+    "head": "45840465c2b378e62030b7fe2ea6d8fb58b8fb8a",
     "dirty": false
   },
   "oracle": {
@@ -13,9 +13,9 @@
     "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
   },
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards",
-    "sha256": "bb73673b7ecf94be939c3f2f4df4879101ac6ed8c06e2b57b1a2382ae84b98ee",
-    "version": "hodei-boards 0.1.0 (revision 89f987c60aba, profile release)"
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-8-close/release/hodei-boards",
+    "sha256": "8ccbcfa772c512bf79c70f6fadfe6efa750120e00fd222a81fcf972be33da0c7",
+    "version": "hodei-boards 0.1.0 (revision 45840465c2b3, profile release)"
   },
   "scenario": {
     "id": "compat_scenario_ext01_extension_task_preserve",
@@ -168,6 +168,10 @@
           "ok": true
         },
         {
+          "id": "extended-authority-names-redacted-and-plain-words-kept",
+          "ok": true
+        },
+        {
           "id": "flow-hodei-authority-redacted",
           "ok": true
         },
@@ -227,6 +231,10 @@
     "La revision de contenido es el SHA-256 de los bytes completos del fichero de tarea; no sustituye a la identidad ni a una generacion operacional.",
     "El import exige una identidad con encarnacion persistente ligada a la cuenta, fuente y taskId destino, versiones enteras exactas iguales a 1 y falla cerrado si la tarea existente lleva un bloque extension de version desconocida o no parseable; la asignacion de una encarnacion nueva a una tarea sin ella queda fuera de esta superficie (la ambiguedad se declara).",
     "El import sustituye el bloque hodei de la tarea por el del documento importado: los campos que el modelo tipado no gestiona y que ya existian se reportan en report.droppedByReplacement y los que son autoridad en report.omittedByPolicy, de modo que la perdida no queda oculta.",
-    "Los escenarios compat solo comparan comandos que el oraculo conoce; los comandos extension export/import son extensiones Hodei verificadas por este recibo, no por el oraculo."
+    "Los escenarios compat solo comparan comandos que el oraculo conoce; los comandos extension export/import son extensiones Hodei verificadas por este recibo, no por el oraculo.",
+    "La politica de redaccion es una lista cerrada de nombres de autoridad: se redacta un campo cuyo nombre coincide con un nombre listado o termina en uno de ellos en un limite de palabra; quedan fuera los nombres que no estan en la lista (por ejemplo session_id, auth_key o signing_cert) y el texto libre (comentarios, prosa y valores de campos no nombrados).",
+    "El import contrasta account y sourceId solo con los flags del comando o con la identidad registrada en la tarea destino; no hay un registro externo de cuentas o fuentes contra el que verificar la pertenencia.",
+    "Un documento de import sin bloque namespace se acepta; la version sigue blindada por schemaVersion y por el identificador schema, que deben ser los de esta version.",
+    "La redaccion cubre las formas YAML que acepta el parser propio (escalares de bloque, colecciones flow de varias lineas y mapas flow dentro de secuencias); construcciones exoticas no ejercitadas pueden divergir."
   ]
 }

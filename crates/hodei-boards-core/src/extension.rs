@@ -32,8 +32,13 @@ pub const BASELINE_FORMAT: &str = "Backlog.md@236629be15381f6c3694026854d6e53441
 const MAX_TOKEN_LEN: usize = 128;
 const MAX_REFERENCE_LEN: usize = 1024;
 
-/// Keys (compacted, lowercase alphanumeric) whose data is operational
-/// authority and must never be exported as portable frontmatter.
+/// Closed list of authority names (compacted, lowercase alphanumeric) whose
+/// data is operational authority and must never be exported as portable
+/// frontmatter.
+///
+/// The list is closed: a field name that is not listed here is not authority
+/// for this policy, and free text (comments, values of unnamed fields) is
+/// never inspected.
 const OPERATIONAL_AUTHORITY_KEYS: &[&str] = &[
     "token",
     "tokens",
@@ -92,49 +97,13 @@ const OPERATIONAL_AUTHORITY_KEYS: &[&str] = &[
     "roles",
     "principal",
     "principals",
-];
-
-/// Compact key suffixes that denote operational authority when they name a
-/// compound field (for example `auth_token` or `client_secret`).
-const OPERATIONAL_AUTHORITY_SUFFIXES: &[&str] = &[
-    "token",
-    "tokens",
-    "secret",
-    "secrets",
-    "password",
-    "passwd",
-    "passphrase",
-    "passwordhash",
-    "credential",
-    "credentials",
-    "apikey",
-    "accesskey",
-    "privatekey",
-    "secretkey",
-    "signingkey",
-    "encryptionkey",
-    "sessioncookie",
-    "cookie",
-    "lease",
-    "leases",
-    "fencing",
-    "fencingtoken",
-    "claim",
-    "claims",
-    "acl",
-    "acls",
-    "grant",
-    "grants",
-    "authz",
-    "authorization",
-    "authorizationdecision",
-    "authorizationheader",
-    "permission",
-    "permissions",
-    "role",
-    "roles",
-    "principal",
-    "principals",
+    // SSH and encryption key material, bearer and JWT credentials, and plain
+    // authentication headers.
+    "sshkey",
+    "encryptkey",
+    "jwt",
+    "bearer",
+    "auth",
 ];
 
 /// Typed failures of the portable extension contract.
@@ -176,33 +145,65 @@ impl std::error::Error for ExtensionError {}
 /// Returns true when a field name denotes operational authority that must not
 /// travel in portable frontmatter.
 ///
-/// The policy is name based and has two rules:
+/// The policy is a **closed list of authority names** and has two rules:
 ///
-/// 1. The name matches one of the known authority names (tokens and token
-///    families, secrets, credentials, keys, cookies, passphrases, leases,
-///    fencing, claims, grants, ACLs, permissions, roles and principals).
-/// 2. The name ends with an authority-bearing suffix, so compound names such
+/// 1. The compact name (lowercase, without separators) is one of the listed
+///    authority names: tokens and token families, secrets, credentials, keys,
+///    cookies, passphrases, leases, fencing, claims, grants, ACLs,
+///    permissions, roles and principals.
+/// 2. The compact name ends with a listed authority name and that name
+///    starts at a word boundary of the original name (a separator such as
+///    `_`, `-` or `.`, or a camelCase transition), so compound names such
 ///    as `auth_token`, `client_secret`, `secret_access_key` or
 ///    `session_cookie` are covered too.
 ///
-/// Matching is case-insensitive and ignores separators, so `api_key`,
-/// `apiKey` and `API-KEY` all match `apikey`. Plain words that merely
-/// contain a credential word, such as `monkey` or `tokenizer`, do not
-/// match: the policy never matches a bare `key`, `hash` or `session`.
+/// Matching ignores case and separators, so `api_key`, `apiKey` and
+/// `API-KEY` all match `apikey`. The word boundary of the second rule is
+/// what keeps plain words that merely end with an authority name out of the
+/// policy: `release`, `reclaim` and `acclaim` are ordinary fields, and a
+/// bare `key`, `hash` or `session` never matches.
+///
+/// The list is closed, so a name outside it (for example `session_id` or
+/// `auth_key`) is not redacted, and free text is never inspected.
 #[must_use]
 pub fn is_operational_authority_key(key: &str) -> bool {
-    let compact: String = key
-        .chars()
-        .filter(|ch| ch.is_ascii_alphanumeric())
-        .map(|ch| ch.to_ascii_lowercase())
-        .collect();
+    let (compact, word_starts) = compact_with_word_starts(key);
     if compact.is_empty() {
         return false;
     }
-    OPERATIONAL_AUTHORITY_KEYS.contains(&compact.as_str())
-        || OPERATIONAL_AUTHORITY_SUFFIXES
-            .iter()
-            .any(|suffix| compact.ends_with(suffix))
+    if OPERATIONAL_AUTHORITY_KEYS.contains(&compact.as_str()) {
+        return true;
+    }
+    OPERATIONAL_AUTHORITY_KEYS.iter().any(|name| {
+        let len = name.len();
+        compact.len() > len && compact.ends_with(name) && word_starts[compact.len() - len]
+    })
+}
+
+/// Compacts a field name and marks where each compacted character starts a
+/// word.
+///
+/// Separators and camelCase transitions start a new word, so `auth_token`,
+/// `authToken` and `AUTH-TOKEN` compact to the same string with the same
+/// word boundaries.
+fn compact_with_word_starts(key: &str) -> (String, Vec<bool>) {
+    let mut compact = String::new();
+    let mut word_starts = Vec::new();
+    let mut previous: Option<char> = None;
+    for character in key.chars() {
+        if !character.is_ascii_alphanumeric() {
+            previous = None;
+            continue;
+        }
+        let starts_word = match previous {
+            None => true,
+            Some(previous) => character.is_ascii_uppercase() && !previous.is_ascii_uppercase(),
+        };
+        compact.push(character.to_ascii_lowercase());
+        word_starts.push(starts_word);
+        previous = Some(character);
+    }
+    (compact, word_starts)
 }
 
 fn is_valid_token(value: &str) -> bool {
@@ -598,6 +599,33 @@ mod tests {
         assert!(!is_operational_authority_key("approval"));
         assert!(!is_operational_authority_key("team"));
         assert!(!is_operational_authority_key("state"));
+    }
+
+    #[test]
+    fn authority_policy_is_a_closed_list_without_plain_word_false_positives() {
+        // Names added by the EXT-01 close-out.
+        assert!(is_operational_authority_key("ssh_key"));
+        assert!(is_operational_authority_key("sshKey"));
+        assert!(is_operational_authority_key("encrypt_key"));
+        assert!(is_operational_authority_key("jwt"));
+        assert!(is_operational_authority_key("bearer"));
+        assert!(is_operational_authority_key("auth"));
+        assert!(is_operational_authority_key("owner_auth"));
+        // A plain word that merely ends with an authority name is not
+        // authority: the name has to start at a word boundary.
+        assert!(!is_operational_authority_key("release"));
+        assert!(!is_operational_authority_key("reclaim"));
+        assert!(!is_operational_authority_key("acclaim"));
+        assert!(!is_operational_authority_key("vagrant"));
+        assert!(!is_operational_authority_key("carole"));
+        // Names outside the closed list stay outside.
+        assert!(!is_operational_authority_key("session_id"));
+        assert!(!is_operational_authority_key("auth_key"));
+        assert!(!is_operational_authority_key("signing_cert"));
+        // The same authority name still matches when it starts a word.
+        assert!(is_operational_authority_key("owner_lease"));
+        assert!(is_operational_authority_key("release_token"));
+        assert!(is_operational_authority_key("active_leases"));
     }
 
     #[test]

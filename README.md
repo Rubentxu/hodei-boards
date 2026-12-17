@@ -494,15 +494,24 @@ Hodei conservando identidad y procedencia sin alterar el formato de baseline:
   formas YAML que también pueden llevarlos: escalares de bloque (`token: |`,
   `token: >`), colecciones flow repartidas en varias líneas
   (`approval: {state: ok,` + línea siguiente con `token: …}`) y mapas flow
-  dentro de secuencias (`- {safe: yes, token: …}`). La política de nombres
-  cubre tokens, secretos, credenciales, claves, cookies, passphrases, leases,
-  fencing, claims, permisos, roles y principales, incluidos los compuestos
-  (`secret_access_key`, `access_key`, `session_cookie`, `password_hash`,
-  `passphrase`, `api_token`, `x-api-key`), sin confundirse con palabras que
-  sólo contienen esa raíz (`monkey`). El informe lista la ruta de cada campo
-  omitido (`frontmatter.approval.token`, `extension.extra.token`, …) y los
-  valores se sustituyen por `'[REDACTED]'`. La tarea en disco conserva sus
-  campos ajenos byte a byte (no es una exportación).
+  dentro de secuencias (`- {safe: yes, token: …}`). **La política de
+  nombres es una lista cerrada de nombres de autoridad**: un campo se redacta
+  si su nombre coincide con un nombre listado (tokens, secretos,
+  credenciales, claves de acceso, cookies, passphrases, leases, fencing,
+  claims, permisos, roles, principales, claves SSH y de cifrado, `jwt`,
+  `bearer` y `auth`) o si termina en uno de ellos en un límite de palabra,
+  de modo que los compuestos (`secret_access_key`, `access_key`,
+  `session_cookie`, `password_hash`, `passphrase`, `api_token`,
+  `x-api-key`, `ssh_key`, `encrypt_key`) también se redactan. **Quedan
+  fuera los nombres que no están en la lista** (`session_id`, `auth_key`,
+  `signing_cert`…) y **todo el texto libre** (comentarios, prosa del cuerpo
+  y valores de campos no nombrados), que no se inspecciona; tampoco una
+  `key`, un `hash` o una `session` sueltos. Las palabras que sólo
+  terminan con un nombre listado no se confunden con autoridad: `release`,
+  `reclaim` y `acclaim` son campos ordinarios. El informe lista la ruta de
+  cada campo omitido (`frontmatter.approval.token`, `extension.extra.token`,
+  …) y los valores se sustituyen por `'[REDACTED]'`. La tarea en disco
+  conserva sus campos ajenos byte a byte (no es una exportación).
 - **Informe determinista.** `extension export <id> --account <account>
   --source-id <sourceId> --json` produce un documento estable con
   `report.preserved`, `report.omittedByPolicy` y
@@ -510,9 +519,14 @@ Hodei conservando identidad y procedencia sin alterar el formato de baseline:
   valida el documento, su versión estricta y la identidad ligada a la tarea
   destino, escribe el bloque con la misma mutación preservadora y falla cerrado
   ante versión desconocida, identidad incompleta o bloque previo no
-  reemplazable. El import sustituye el bloque `hodei:` de la tarea por el del
-  documento importado: los campos que el modelo tipado no gestiona y que ya
-  existían se reportan en `report.droppedByReplacement` (por ejemplo
+  reemplazable. El import contrasta `account` y `sourceId` del documento con
+  los flags del comando (`--account`, `--source-id`) o, si los hay, con la
+  identidad registrada en la tarea destino; no verifica la pertenencia contra
+  un registro externo de cuentas. Un documento sin bloque `namespace` se
+  acepta, pero su versión sigue blindada por `schemaVersion` y por el
+  identificador `schema`. El import sustituye el bloque `hodei:` de la tarea
+  por el del documento importado: los campos que el modelo tipado no gestiona
+  y que ya existían se reportan en `report.droppedByReplacement` (por ejemplo
   `existing.extension.reviewed_by`) y los que son autoridad en
   `report.omittedByPolicy`, de modo que la pérdida nunca queda oculta. Un
   import repetido no reescribe el fichero.
@@ -522,16 +536,22 @@ Hodei conservando identidad y procedencia sin alterar el formato de baseline:
   casos de round-trip, identidad, versión desconocida, política/import,
   hardening (política, identidad, versión estricta, import sobre bloque
   desconocido) y formas YAML con secretos en
-  `compat/evidence/hdb-8/receipt.json`. Tests:
+  `compat/evidence/hdb-8/receipt.json`. El recibo declara en
+  `limitations` los límites de la política (lista cerrada de nombres, texto
+  libre no inspeccionado, comparación de identidad en el import y cobertura de
+  las formas YAML). Tests:
   `crates/hodei-boards/tests/extension.rs` y las pruebas de
   `hodei-boards-core`/`hodei-boards-backlog`.
 
 Límites explícitos: la asignación de una encarnación nueva a una tarea que no
 la tiene no forma parte de esta superficie (se declara la ambigüedad); la
 omisión por política no borra campos ajenos existentes del fichero de tarea y
-solo redacta el documento portable exportado; el import sustituye el bloque
-`hodei:` de la tarea y reporta los campos que no puede representar en lugar de
-conservarlos; la lectura del bloque crudo por
+solo redacta el documento portable exportado; la política de nombres es una
+lista cerrada, así que los nombres ajenos a la lista y el texto libre no se
+redactan; el import contrasta `account` y `sourceId` solo con los flags del
+comando o con la identidad registrada en la tarea destino; el import
+sustituye el bloque `hodei:` de la tarea y reporta los campos que no puede
+representar en lugar de conservarlos; la lectura del bloque crudo por
 el original depende de que el baseline preserve frontmatter desconocido,
 comportamiento verificado por el escenario.
 

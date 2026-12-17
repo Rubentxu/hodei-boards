@@ -476,6 +476,20 @@ El inventario versionado está en `compat/parity/`:
   import rechaza versiones no enteras, truncadas o distintas de 1, rechaza
   identificadores `schema` o `namespace` desconocidos y falla cerrado sobre
   un bloque previo desconocido o no parseable sin modificar la tarea.
+- **Límites de la política de nombres.** La redacción es una **lista cerrada
+  de nombres de autoridad**: se redacta un campo cuyo nombre coincide con un
+  nombre listado o termina en uno de ellos en un límite de palabra
+  (`auth_token`, `secret_access_key`, `x-api-key`, `ssh_key`,
+  `encrypt_key`), y **quedan fuera** los nombres que no están en la lista
+  (`session_id`, `auth_key`, `signing_cert`) y **el texto libre**
+  (comentarios, prosa y valores de campos no nombrados), que no se
+  inspecciona; una `key`, un `hash` o una `session` sueltos tampoco se
+  redacan y las palabras que sólo terminan con un nombre listado (`release`,
+  `reclaim`, `acclaim`) siguen siendo campos ordinarios. El import contrasta
+  `account` y `sourceId` solo con los flags del comando o con la identidad
+  registrada en la tarea destino, sin registro externo de cuentas; un
+  documento sin bloque `namespace` se acepta, pero su versión sigue blindada
+  por `schemaVersion` y por el identificador `schema`.
 - **Recibo.** `python3 compat/runner/hdb8_receipt.py --candidate-bin <bin>`
   deja `compat/evidence/hdb-8/receipt.json` con el escenario y los seis casos
   (round-trip, identidad, versión desconocida, política/import, hardening de
@@ -485,7 +499,10 @@ El inventario versionado está en `compat/parity/`:
   `PASS`. Limitaciones registradas en el recibo: la omisión por política
   aplica a los documentos portables y no borra campos ajenos existentes de la
   tarea; la asignación de encarnación nueva queda fuera de esta superficie; los
-  comandos `extension` son extensión Hodei y no se comparan con el oráculo.
+  comandos `extension` son extensión Hodei y no se comparan con el oráculo;
+  la política de nombres es una lista cerrada y no cubre los nombres ajenos a
+  la lista ni el texto libre; el import contrasta la cuenta y la fuente solo
+  con los flags o con la identidad registrada.
 
 ## PAR-05: ciclo de vida de borradores y tareas (HDB-9)
 
