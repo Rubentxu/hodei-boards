@@ -845,12 +845,16 @@ El inventario versionado está en `compat/parity/`:
   salida agrupa por tipo (`Tasks:`, `Documents:`, `Decisions:`) y muestra
   el score invertido con tres decimales (`[score 0.945]`); el JSON publica
   `schemaVersion` 1, `kind` `search`, `results` con `type` y `data`, y
-  `total`/`nextSkip` solo cuando la lista queda cortada. `task list --search`
-  usa el mismo índice, así que la consulta significa lo mismo en las dos
-  superficies.
-- **Corpus.** `compat/fixtures/hdb15-search` tiene cuatro tareas (Unicode,
-  empate exacto de título y score, ID abreviado, dependencia ausente), un
-  documento gestionado, un documento de archivo y una decisión.
+  `total`/`nextSkip` solo cuando la lista queda cortada. En texto, la
+  agrupación por tipo ocurre antes de aplicar `--skip` y `--max-count`; el
+  JSON conserva el orden de relevancia y publica `total`/`nextSkip` cuando
+  la lista queda cortada. `task list --search` usa el mismo índice, así que
+  la consulta significa lo mismo en las dos superficies.
+- **Corpus.** `compat/fixtures/hdb15-search` tiene siete tareas (IDs de uno y
+  dos dígitos, empate exacto de título y score entre `TASK-2` y `TASK-10`,
+  dos tareas del portal, Unicode, ID abreviado y dependencia ausente), dos
+  documentos (gestionado y de archivo) y dos decisiones (una de ellas del
+  portal).
 - **Equivalencia con Fuse.** El núcleo es un port Rust de Fuse.js v7.5.0 con
   las claves y los pesos del snapshot (`title` 0.35, `bodyText` 0.3, `id`
   0.2, `idVariants` 0.1, `dependencyIds` 0.05, `modifiedFiles` 0.15,
@@ -860,7 +864,9 @@ El inventario versionado está en `compat/parity/`:
   offsets. La puntuación es el producto de potencias del original, con
   `epsilon` cuando un campo coincide exacto y con la norma de campo por
   número de tokens. Los empates se resuelven por la posición en el corpus,
-  como en el original.
+  como en el original: las tareas se ordenan por ID numérico
+  (`sortByTaskId`/`compareTaskIds`), de modo que `TASK-2` precede a
+  `TASK-10`; los documentos van por título y las decisiones por ID.
 - **Procedencia y licencia.** Fuse.js se distribuye bajo Apache-2.0
   (<https://www.apache.org/licenses/LICENSE-2.0>); el aviso se conserva en
   `crates/hodei-boards-backlog/src/fuse.rs`. Del ejemplo `demo/real-world/fuse-rs`
@@ -881,21 +887,32 @@ El inventario versionado está en `compat/parity/`:
   del original; la semántica `any` del matcher compartido no es observable
   por la CLI del upstream (solo se cubre con el test de Rust); el JSON del
   upstream no publica score ni matches; la plegatura de diacríticos cubre el
-  rango latino; y los empates se resuelven por la posición en el corpus.
+  rango latino; los empates se resuelven por la posición en el corpus, que es
+  el orden numérico de ID de las tareas; el desempate final de IDs con las
+  mismas partes numericas reproduce la colacion base con orden numerico del
+  original para ASCII y el rango latino, y otros alfabetos usan el orden de
+  puntos de codigo; y los enteros de ventana enormes se saturan al maximo
+  representable, equivalente al original para cualquier lista real pero sin
+  su redondeo de coma flotante en valores gigantes intermedios.
 - **Escenarios diferenciales.** `compat/scenarios/hdb15-*.json` comparan
   contra el oráculo fijado: `hdb15-search` (9 pasos: consulta vacía, exacta,
   con errata, Unicode, ID abreviado, ID numérico y sin coincidencia),
   `hdb15-search-filters` (10 pasos: filtro combinado, exclusión de estado,
   tipo de tarea, fichero modificado, paginación con `total`/`nextSkip`,
-  contador, labels y `task list --search`) y `hdb15-search-parity` (44 pasos:
+  contador, labels y `task list --search`), `hdb15-search-parity` (44 pasos:
   `doc search` con salida de texto, guardas de `--task-type`/`--project`,
   `--type` exacto con comas, vacío, espacios, repetidos y mayúsculas,
   rechazo de `--count` con `--json`, separador `--`, `doc search` sin
   argumento y con `-l1`/`-l=1`, `--status` con solo comas y validación de
-  `task list --exclude-status` e `--assignee`). Canales `exit_code`,
-  `stdout`, `stderr`, `files` y `git_status`, con las normalizaciones
-  honestas de ruta y marcas de tiempo.
-- **Casos auditados.** El recibo ejecuta 5 casos:
+  `task list --exclude-status` e `--assignee`) y `hdb15-search-window`
+  (22 pasos: orden de corpus con IDs multi-dígito, empate real
+  `TASK-2`/`TASK-10` en texto y JSON, ventana plain sobre resultados mixtos
+  de tareas, documentos y decisiones con paginación y contador, y parseo de
+  enteros de ventana inválidos y enormes en `search`, `task list`,
+  `doc list` y `doc search`). Canales `exit_code`, `stdout`, `stderr`,
+  `files` y `git_status`, con las normalizaciones honestas de ruta y marcas
+  de tiempo.
+- **Casos auditados.** El recibo ejecuta 6 casos:
   `ra2_01_fuse_core_without_javascript` (núcleo Bitap frente al oráculo con
   erratas, Unicode, empates reales de score y orden del corpus, ID numérico y
   orden; ejecutable nativo que funciona sin `PATH`, aviso Apache-2.0 en la
@@ -906,11 +923,15 @@ El inventario versionado está en `compat/parity/`:
   resultado, y `total`/`nextSkip` condicionales),
   `search_boundary_parity` (35 sondas de frontera y sus aserciones de
   mensaje exacto, incluidas `--type`, `--count`+`--json`, `--`, `doc search`,
-  `--status ,,` y los filtros de `task list`) y `search_contract_matrix`
-  (contratos AC1–AC9 enlazados a escenarios y casos existentes y en verde,
-  límites declarados verificados).
+  `--status ,,` y los filtros de `task list`),
+  `search_order_and_plain_window_parity` (25 sondas diferenciales y 8
+  aserciones sobre orden de corpus por ID numérico, empate real
+  `TASK-2`/`TASK-10`, agrupación por tipo antes de la ventana plain con
+  resultados mixtos, paginación por grupos y parseo de enteros de ventana) y
+  `search_contract_matrix` (contratos AC1–AC9 enlazados a escenarios y casos
+  existentes y en verde, límites declarados verificados).
 - **Evidencia reproducible.** `python3 -B compat/runner/hdb15_receipt.py
-  --candidate-bin <binario>` ejecuta 3 escenarios y 5 casos, deja el recibo
+  --candidate-bin <binario>` ejecuta 4 escenarios y 6 casos, deja el recibo
   en `compat/evidence/hdb-15/receipt.json` (esquema
   `hodei-boards/hdb15-receipt@1`) y sale con 0 solo si todo pasa.
 
