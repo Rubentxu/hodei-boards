@@ -1,0 +1,579 @@
+{
+  "schema": "hodei-boards/hdb16-receipt@1",
+  "task": "HDB-16",
+  "surface": "PAR-13",
+  "workspace": {
+    "head": "f7c1f934ae0986241005918117b94d2adc54a431",
+    "dirty": false
+  },
+  "candidate": {
+    "version": "hodei-boards 0.1.0 (revision f7c1f934ae09, profile release)",
+    "sha256": "8484103fa25bfc158ca779be50db4738a359763215cbe2f63e9de0cf3f4aca1a"
+  },
+  "oracle": {
+    "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
+    "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
+  },
+  "normalizations": [
+    "content type compared by media type; the charset parameter is not compared",
+    "body projection of a JSON object compares the keys both sides share; keys exclusive to one side are reported as a field set difference",
+    "body projection of a JSON list compares the (id, title, status) tuples",
+    "the text of an error message is not compared: the port reports the contract wording of the core and the oracle reports its own wording",
+    "ports, identifiers and dates are not compared; they are assigned per run",
+    "the version reported by the product identifies its own build and is not compared",
+    "absolute paths are replaced by a placeholder before the bodies are compared"
+  ],
+  "cases": [
+    {
+      "id": "http:GET /api/version",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "shared_keys": [
+          "version"
+        ],
+        "candidate_only_keys": [],
+        "oracle_only_keys": [],
+        "differences": {}
+      }
+    },
+    {
+      "id": "http:GET /api/statuses",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "candidate_items": [
+          "To Do",
+          "In Progress",
+          "Done"
+        ],
+        "oracle_items": [
+          "To Do",
+          "In Progress",
+          "Done"
+        ]
+      }
+    },
+    {
+      "id": "http:GET /api/status",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "shared_keys": [
+          "backlogDirectory",
+          "backlogDirectorySource",
+          "configLocation",
+          "initialized",
+          "projectPath",
+          "rootConfigPath"
+        ],
+        "candidate_only_keys": [],
+        "oracle_only_keys": [],
+        "differences": {}
+      }
+    },
+    {
+      "id": "http:GET /api/tasks",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "candidate_items": [],
+        "oracle_items": []
+      }
+    },
+    {
+      "id": "http:GET /api/tasks?status=To%20Do",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "candidate_items": [],
+        "oracle_items": []
+      }
+    },
+    {
+      "id": "http:GET /api/drafts",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "candidate_items": [],
+        "oracle_items": []
+      }
+    },
+    {
+      "id": "http:GET /api/milestones",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "candidate_items": [],
+        "oracle_items": []
+      }
+    },
+    {
+      "id": "http:GET /api/milestones/archived",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "candidate_items": [],
+        "oracle_items": []
+      }
+    },
+    {
+      "id": "http:GET /api/docs",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "candidate_items": [],
+        "oracle_items": []
+      }
+    },
+    {
+      "id": "http:GET /api/decisions",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "candidate_items": [],
+        "oracle_items": []
+      }
+    },
+    {
+      "id": "http:GET /api/decision-statuses",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "candidate_items": [
+          "proposed",
+          "accepted",
+          "rejected",
+          "superseded"
+        ],
+        "oracle_items": [
+          "proposed",
+          "accepted",
+          "rejected",
+          "superseded"
+        ]
+      }
+    },
+    {
+      "id": "http:GET /api/statistics",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "shared_keys": [
+          "completedTasks",
+          "completionPercentage",
+          "draftCount",
+          "noPriorityCount",
+          "priorityCounts",
+          "statusCounts",
+          "totalTasks"
+        ],
+        "candidate_only_keys": [],
+        "oracle_only_keys": [
+          "projectHealth",
+          "recentActivity"
+        ],
+        "differences": {}
+      }
+    },
+    {
+      "id": "http:GET /api/search?query=task",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "candidate_items": [],
+        "oracle_items": []
+      }
+    },
+    {
+      "id": "http:GET /api/config",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "shared_keys": [
+          "activeBranchDays",
+          "autoCommit",
+          "autoOpenBrowser",
+          "browserHostname",
+          "bypassGitHooks",
+          "checkActiveBranches",
+          "dateFormat",
+          "defaultEditor",
+          "defaultPort",
+          "defaultStatus",
+          "filesystemOnly",
+          "labels",
+          "maxColumnWidth",
+          "projectName",
+          "remoteOperations",
+          "statuses"
+        ],
+        "candidate_only_keys": [
+          "backlogDirectory",
+          "decisionStatuses",
+          "defaultAssignee",
+          "defaultReporter",
+          "definitionOfDone",
+          "hideEmptyColumns",
+          "onStatusChange",
+          "priorities",
+          "projects",
+          "taskPrefix",
+          "taskTypes",
+          "zeroPaddedIds"
+        ],
+        "oracle_only_keys": [
+          "prefixes"
+        ],
+        "differences": {}
+      }
+    },
+    {
+      "id": "http:GET /api/tasks/task-404",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 404,
+        "content_type": "application/json"
+      },
+      "oracle": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "error": true
+      }
+    },
+    {
+      "id": "http:GET /api/doc/missing",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 404,
+        "content_type": "application/json"
+      },
+      "oracle": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "error": true
+      }
+    },
+    {
+      "id": "http:GET /api/decision/missing",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 404,
+        "content_type": "application/json"
+      },
+      "oracle": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "error": true
+      }
+    },
+    {
+      "id": "http:GET /api/project-file?path=backlog/config.yml",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "shared_keys": [
+          "content",
+          "path"
+        ],
+        "candidate_only_keys": [],
+        "oracle_only_keys": [],
+        "differences": {}
+      }
+    },
+    {
+      "id": "http:GET /api/project-file?path=../outside.txt",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 404,
+        "content_type": "application/json"
+      },
+      "oracle": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "error": true
+      }
+    },
+    {
+      "id": "http:GET /",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "text/html; charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "text/html;charset=utf-8"
+      },
+      "detail": {
+        "text_compared": false
+      }
+    },
+    {
+      "id": "http:GET /tasks",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "text/html; charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "text/html;charset=utf-8"
+      },
+      "detail": {
+        "text_compared": false
+      }
+    },
+    {
+      "id": "http:GET /api/tasks/cleanup",
+      "channel": "http",
+      "status": "PASS",
+      "scope": "PAR-21 out of the certified scope of this cut",
+      "candidate": {
+        "status": 501,
+        "content_type": "application/json"
+      }
+    },
+    {
+      "id": "http:GET /api/tasks/duplicates",
+      "channel": "http",
+      "status": "PASS",
+      "scope": "PAR-21 out of the certified scope of this cut",
+      "candidate": {
+        "status": 501,
+        "content_type": "application/json"
+      }
+    },
+    {
+      "id": "http:POST /api/tasks/cleanup/execute",
+      "channel": "http",
+      "status": "PASS",
+      "scope": "PAR-21 out of the certified scope of this cut",
+      "candidate": {
+        "status": 501,
+        "content_type": "application/json"
+      }
+    },
+    {
+      "id": "http:POST /api/tasks/duplicates",
+      "channel": "http",
+      "status": "PASS",
+      "scope": "PAR-21 out of the certified scope of this cut",
+      "candidate": {
+        "status": 501,
+        "content_type": "application/json"
+      }
+    },
+    {
+      "id": "audited:host-guard",
+      "channel": "audited",
+      "status": "PASS",
+      "expected_status": 403,
+      "observed_status": 403,
+      "content_type": "application/json"
+    },
+    {
+      "id": "audited:project-file-boundary",
+      "channel": "audited",
+      "status": "PASS",
+      "expected_status": 404,
+      "observed_status": 404,
+      "content_type": "application/json"
+    },
+    {
+      "id": "audited:spa-fallback",
+      "channel": "audited",
+      "status": "PASS",
+      "expected_status": 200,
+      "observed_status": 200,
+      "content_type": "text/html; charset=utf-8"
+    },
+    {
+      "id": "audited:conflict-on-stale-revision",
+      "channel": "audited",
+      "status": "PASS",
+      "expected_status": 409,
+      "observed_status": 409,
+      "create_status": 201
+    },
+    {
+      "id": "audited:websocket-contract-driver",
+      "channel": "audited",
+      "status": "PASS",
+      "driver": {
+        "instrument": "cargo test --offline -p hodei-boards --test api_local",
+        "exit_code": 0,
+        "passed": 6,
+        "failed": 0,
+        "cases": [
+          {
+            "name": "the_project_file_stays_inside_the_project ..",
+            "status": "PASS"
+          },
+          {
+            "name": "refuses_the_maintenance_routes_with_an_honest_error ..",
+            "status": "PASS"
+          },
+          {
+            "name": "the_single_page_fallback_serves_html ..",
+            "status": "PASS"
+          },
+          {
+            "name": "rejects_requests_from_an_untrusted_authority ..",
+            "status": "PASS"
+          },
+          {
+            "name": "a_stale_revision_answers_with_a_conflict ..",
+            "status": "PASS"
+          },
+          {
+            "name": "the_websocket_reports_external_edits_and_survives_a_reconnection ..",
+            "status": "PASS"
+          }
+        ],
+        "stderr_tail": ""
+      },
+      "scope": "WebSocket upgrade, external edit, reconnection, configuration change and connection count are covered by the Rust driver"
+    }
+  ],
+  "summary": {
+    "total": 30,
+    "passed": 30,
+    "failed": 0,
+    "blocked": 0
+  }
+}
