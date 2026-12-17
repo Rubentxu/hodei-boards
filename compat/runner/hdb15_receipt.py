@@ -92,7 +92,6 @@ LIMITATIONS = [
     "rust-anything no se ejecuto en esta sesion: el nucleo se portó desde el codigo de Fuse.js 7.5.0 fijado en el lock, y el adaptador withRust del ejemplo no se uso porque delega objetos, keys ponderadas e includeMatches al Fuse original.",
     "La ayuda --help del port mantiene el estilo conciso del producto y no reproduce el texto del original; la comparacion diferencial de esta superficie no cubre la ayuda, solo el comportamiento y los mensajes de error.",
     "El upstream expone tambien 'workspace doc search'; el port no tiene superficie de workspace en este corte, asi que ese nodo del inventario sigue sin entrega.",
-    "El filtro '--exclude-status' de 'task list' no valida el estado como lo hace el original: es una divergencia de la superficie de tareas (PAR-05), fuera del corte de esta correccion, que solo cubre la superficie 'search'.",
 ]
 
 
@@ -225,8 +224,15 @@ def prepare_project(root: Path) -> None:
     (root / "backlog/config.yml").write_text(config_text(), encoding="utf-8")
 
 
-def run_binary(binary: str, args: list[str], root: Path) -> dict[str, Any]:
+def run_binary(
+    binary: str,
+    args: list[str],
+    root: Path,
+    env_overrides: dict[str, str] | None = None,
+) -> dict[str, Any]:
     env = audit_environment()
+    if env_overrides:
+        env.update(env_overrides)
     process = subprocess.run(
         [binary, *args],
         cwd=root,
@@ -351,24 +357,108 @@ def ra2_01_fuse_core_case(candidate_bin: str, oracle_bin: str) -> dict[str, Any]
                 and "[score " in observations["candidate_score_line"],
             }
         )
+        binary_header = Path(candidate_bin).read_bytes()[:4]
+        is_native_executable = (
+            binary_header.startswith(b"\x7fELF")
+            or binary_header[:4] in (b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xca\xfe\xba\xbe")
+            or binary_header[:2] == b"MZ"
+        )
+        empty_bin = root.parent / "empty-bin"
+        empty_bin.mkdir(exist_ok=True)
+        without_path = run_binary(
+            candidate_bin,
+            ["search", "auth", "--plain"],
+            root,
+            {"PATH": str(empty_bin)},
+        )
+        observations["without_path"] = {
+            "exit_code": without_path["exit_code"],
+            "stderr": without_path["stderr"],
+            "stdout_matches": without_path["stdout"] == candidate["stdout"],
+        }
         checks.append(
             {
                 "id": "candidate-does-not-require-javascript",
-                "ok": not candidate["stderr"].strip()
-                and "javascript" not in candidate["stderr"].lower()
-                and "node" not in candidate["stderr"].lower(),
+                "ok": is_native_executable
+                and not candidate["stderr"].strip()
+                and without_path["exit_code"] == 0
+                and without_path["stderr"] == ""
+                and without_path["stdout"] == candidate["stdout"],
             }
         )
-        candidate_tie = run_binary(candidate_bin, ["search", "TASK-1", "--plain"], root)
+        tie_args = ["search", "TASK-1", "--plain"]
+        candidate_tie = run_binary(candidate_bin, tie_args, root)
+        oracle_tie = run_binary(oracle_bin, tie_args, root)
         observations["tie_order"] = [
             line.strip() for line in candidate_tie["stdout"].splitlines() if line.startswith("  ")
         ]
+
+        def score_of_line(line: str) -> str | None:
+            marker = "[score "
+            if marker not in line:
+                return None
+            return line.split(marker, 1)[1].split("]", 1)[0]
+
+        tie_scores = [score_of_line(line) for line in observations["tie_order"]]
         checks.append(
             {
                 "id": "ties-keep-the-order-of-the-corpus",
-                "ok": len(observations["tie_order"]) >= 2
+                "observations": {"lines": len(observations["tie_order"]), "scores": tie_scores},
+                "ok": len(observations["tie_order"]) == 3
                 and observations["tie_order"][0].startswith("TASK-1")
-                and observations["tie_order"][1].startswith("TASK-2"),
+                and observations["tie_order"][1].startswith("TASK-2")
+                and observations["tie_order"][2].startswith("TASK-3")
+                and tie_scores[1] is not None
+                and tie_scores[1] == tie_scores[2]
+                and candidate_tie["stdout"] == oracle_tie["stdout"],
+            }
+        )
+        fuse_source = (REPO_ROOT / "crates" / "hodei-boards-backlog" / "src" / "fuse.rs").read_text(
+            encoding="utf-8"
+        )
+        manifests = [REPO_ROOT / "Cargo.toml", *sorted((REPO_ROOT / "crates").glob("*/Cargo.toml"))]
+        manifest_text = "\n".join(path.read_text(encoding="utf-8").lower() for path in manifests)
+        js_tokens = [
+            "napi",
+            "boa_engine",
+            "quickjs",
+            "rquickjs",
+            "deno_core",
+            "deno_runtime",
+            "javascriptcore",
+            "v8 =",
+            "neon =",
+        ]
+        found_js = [token for token in js_tokens if token in manifest_text]
+        with_rust_hits = []
+        for source_file in sorted((REPO_ROOT / "crates").rglob("*.rs")):
+            text = source_file.read_text(encoding="utf-8")
+            if "withRust" in text or "with_rust" in text:
+                with_rust_hits.append(source_file.relative_to(REPO_ROOT).as_posix())
+        checks.append(
+            {
+                "id": "provenance-notice-is-present-in-the-ported-source",
+                "observations": {"source": "crates/hodei-boards-backlog/src/fuse.rs"},
+                "ok": "Fuse.js v7.5.0" in fuse_source
+                and "Apache Software License 2.0" in fuse_source
+                and "Copyright (c) 2026 Kiro Risk" in fuse_source,
+            }
+        )
+        checks.append(
+            {
+                "id": "workspace-declares-no-javascript-runtime-dependency",
+                "observations": {
+                    "manifests": [path.relative_to(REPO_ROOT).as_posix() for path in manifests],
+                    "found": found_js,
+                },
+                "ok": not found_js,
+            }
+        )
+        checks.append(
+            {
+                "id": "ported-core-is-separated-from-the-with-rust-adapter",
+                "observations": {"matches": with_rust_hits},
+                "ok": not with_rust_hits,
             }
         )
     return {
@@ -448,11 +538,35 @@ def ra2_02_label_modes_case(candidate_bin: str, oracle_bin: str) -> dict[str, An
                 "ok": "TASK-1" in all_labels and "TASK-2" not in all_labels,
             }
         )
-        any_label = observations.get("task list --labels backend --plain", "")
+        single_label = observations.get("task list --labels backend --plain", "")
         checks.append(
             {
-                "id": "task-list-accepts-any-of-one-label",
-                "ok": "TASK-1" in any_label and "TASK-2" in any_label,
+                "id": "task-list-single-label-matches-both-tasks",
+                "ok": "TASK-1" in single_label and "TASK-2" in single_label,
+            }
+        )
+        missing_label = observations.get("task list --labels backend,ui --plain", "")
+        checks.append(
+            {
+                "id": "task-list-all-mode-rejects-a-missing-label",
+                "ok": "TASK-1" not in missing_label and "TASK-2" not in missing_label,
+            }
+        )
+        cli_source = (REPO_ROOT / "crates" / "hodei-boards" / "src" / "cli.rs").read_text(
+            encoding="utf-8"
+        )
+        start = cli_source.find("fn task_list_select")
+        end = cli_source.find("\nfn ", start + 1) if start != -1 else -1
+        task_list_body = cli_source[start:end if end != -1 else len(cli_source)] if start != -1 else ""
+        checks.append(
+            {
+                "id": "task-list-applies-the-shared-filter-matcher",
+                "observations": {"source": "crates/hodei-boards/src/cli.rs::task_list_select"},
+                "ok": start != -1
+                and "matches_task_filters" in task_list_body
+                and "TaskFilterOptions" in task_list_body
+                and ".retain(|task| task.status" not in task_list_body
+                and "task.priority.as_deref() ==" not in task_list_body,
             }
         )
     return {
@@ -552,6 +666,9 @@ def search_boundary_parity_case(candidate_bin: str, oracle_bin: str) -> dict[str
             "# Notas de despliegue\n\nEl despliegue usa el indice compartido de busqueda.\n",
             encoding="utf-8",
         )
+        def probe_key(args: list[str]) -> str:
+            return " ".join(args)
+
         probes = [
             ["doc", "search", "arquitectura"],
             ["doc", "search", "notas"],
@@ -564,6 +681,30 @@ def search_boundary_parity_case(candidate_bin: str, oracle_bin: str) -> dict[str
             ["search", "--type", "bogus", "--plain"],
             ["search", "--status", "Not A Status", "--plain"],
             ["search", "one", "two"],
+            ["search", "--type", "task,document", "--plain"],
+            ["search", "auth", "--type", "task,bogus", "--plain"],
+            ["search", "--type", "", "--plain"],
+            ["search", "--type", " task ", "--plain"],
+            ["search", "auth", "--type", "task,document", "--plain"],
+            ["search", "--type", "task", "--type", "document", "--plain"],
+            ["search", "--type", "task", "--type", "bogus", "--plain"],
+            ["search", "--type", "", "--task-type", "bug", "--plain"],
+            ["search", "--count", "--json", "--max-count", "2"],
+            ["search", "--", "auth"],
+            ["search", "--", "--auth"],
+            ["doc", "search", "--", "notas"],
+            ["doc", "search"],
+            ["doc", "search", "--count"],
+            ["doc", "search", ""],
+            ["doc", "search", "notas", "-l1"],
+            ["doc", "search", "notas", "-l=1"],
+            ["search", "--status", ",,", "--plain"],
+            ["search", "--status", "", "--plain"],
+            ["task", "list", "--exclude-status", "Nope", "--plain"],
+            ["task", "list", "--exclude-status", "todo", "--plain"],
+            ["task", "list", "--status", ",,", "--plain"],
+            ["task", "list", "--assignee", "@ana", "--plain"],
+            ["task", "list", "--assignee", "ana", "--plain"],
         ]
         runs: dict[str, dict[str, Any]] = {}
         for args in probes:
@@ -572,12 +713,12 @@ def search_boundary_parity_case(candidate_bin: str, oracle_bin: str) -> dict[str
             differences = compare_runs(candidate, oracle)
             checks.append(
                 {
-                    "id": f"boundary-matches-oracle:{' '.join(args)}",
+                    "id": f"boundary-matches-oracle:{probe_key(args)}",
                     "ok": not differences,
                     "differences": differences,
                 }
             )
-            runs[" ".join(args)] = candidate
+            runs[probe_key(args)] = candidate
         observations["document_search"] = runs["doc search arquitectura"]["stdout"]
         observations["status_filter"] = runs["search --status Not A Status --plain"]["stdout"]
         observations["unsupported_type"] = runs["search --type bogus --plain"]["stdout"]
@@ -644,6 +785,198 @@ def search_boundary_parity_case(candidate_bin: str, oracle_bin: str) -> dict[str
                 == "Invalid limit: 0. Limit must be an integer between 1 and 100.\n",
             }
         )
+        comma_type = runs[probe_key(["search", "--type", "task,document", "--plain"])]
+        checks.append(
+            {
+                "id": "type-comma-value-warns-and-falls-back-to-every-kind",
+                "ok": comma_type["exit_code"] == 0
+                and comma_type["stderr"]
+                == "Ignoring unsupported type 'task,document'. Supported: task, document, decision\n"
+                and "Tasks:" in comma_type["stdout"]
+                and "Documents:" in comma_type["stdout"]
+                and "Decisions:" in comma_type["stdout"],
+            }
+        )
+        empty_type = runs[probe_key(["search", "--type", "", "--plain"])]
+        checks.append(
+            {
+                "id": "empty-type-warns-with-the-literal-value-and-falls-back",
+                "ok": empty_type["exit_code"] == 0
+                and empty_type["stderr"]
+                == "Ignoring unsupported type ''. Supported: task, document, decision\n"
+                and "Decisions:" in empty_type["stdout"],
+            }
+        )
+        spaced_type = runs[probe_key(["search", "--type", " task ", "--plain"])]
+        checks.append(
+            {
+                "id": "spaced-type-keeps-the-spaces-in-the-warning",
+                "ok": spaced_type["exit_code"] == 0
+                and spaced_type["stderr"]
+                == "Ignoring unsupported type ' task '. Supported: task, document, decision\n"
+                and "Decisions:" in spaced_type["stdout"],
+            }
+        )
+        repeated_type = runs[
+            probe_key(["search", "--type", "task", "--type", "document", "--plain"])
+        ]
+        checks.append(
+            {
+                "id": "repeated-valid-types-accumulate",
+                "ok": repeated_type["exit_code"] == 0
+                and repeated_type["stderr"] == ""
+                and "Tasks:" in repeated_type["stdout"]
+                and "Documents:" in repeated_type["stdout"]
+                and "Decisions:" not in repeated_type["stdout"],
+            }
+        )
+        mixed_type = runs[
+            probe_key(["search", "--type", "task", "--type", "bogus", "--plain"])
+        ]
+        checks.append(
+            {
+                "id": "repeated-mixed-types-warn-only-for-the-unsupported-one",
+                "ok": mixed_type["exit_code"] == 0
+                and mixed_type["stderr"]
+                == "Ignoring unsupported type 'bogus'. Supported: task, document, decision\n"
+                and "Tasks:" in mixed_type["stdout"]
+                and "Documents:" not in mixed_type["stdout"]
+                and "Decisions:" not in mixed_type["stdout"],
+            }
+        )
+        count_json = runs[probe_key(["search", "--count", "--json", "--max-count", "2"])]
+        checks.append(
+            {
+                "id": "count-json-is-rejected-with-the-snapshot-message",
+                "ok": count_json["exit_code"] == 1
+                and count_json["stdout"] == ""
+                and count_json["stderr"]
+                == "--count cannot be combined with --json. Try 'backlog search --help' for options.\n",
+            }
+        )
+        separator = runs[probe_key(["search", "--", "auth"])]
+        checks.append(
+            {
+                "id": "search-separator-passes-the-query-through",
+                "ok": separator["exit_code"] == 0 and "Tasks:" in separator["stdout"],
+            }
+        )
+        doc_separator = runs[probe_key(["doc", "search", "--", "notas"])]
+        checks.append(
+            {
+                "id": "doc-search-separator-passes-the-query-through",
+                "ok": doc_separator["exit_code"] == 0
+                and "notas de despliegue.md" in doc_separator["stdout"],
+            }
+        )
+        missing_query = runs[probe_key(["doc", "search"])]
+        checks.append(
+            {
+                "id": "doc-search-without-argument-reports-the-missing-query",
+                "ok": missing_query["exit_code"] == 1
+                and missing_query["stderr"]
+                == "error: missing required argument 'query'\nRun with --help to see accepted fields and examples.\n",
+            }
+        )
+        count_missing_query = runs[probe_key(["doc", "search", "--count"])]
+        checks.append(
+            {
+                "id": "doc-search-count-without-argument-reports-the-missing-query",
+                "ok": count_missing_query["exit_code"] == 1
+                and count_missing_query["stderr"]
+                == "error: missing required argument 'query'\nRun with --help to see accepted fields and examples.\n",
+            }
+        )
+        empty_query = runs[probe_key(["doc", "search", ""])]
+        checks.append(
+            {
+                "id": "doc-search-empty-argument-keeps-the-query-required-message",
+                "ok": empty_query["exit_code"] == 1
+                and empty_query["stderr"]
+                == 'Query is required. Provide non-empty text, for example: backlog doc search "architecture"\n',
+            }
+        )
+        attached_limit = runs[probe_key(["doc", "search", "notas", "-l1"])]
+        checks.append(
+            {
+                "id": "doc-search-accepts-an-attached-short-limit",
+                "ok": attached_limit["exit_code"] == 0
+                and "notas de despliegue.md" in attached_limit["stdout"],
+            }
+        )
+        attached_equals = runs[probe_key(["doc", "search", "notas", "-l=1"])]
+        checks.append(
+            {
+                "id": "doc-search-treats-l-equals-as-an-attached-value",
+                "ok": attached_equals["exit_code"] == 1
+                and attached_equals["stderr"]
+                == "Invalid limit: =1. Limit must be an integer between 1 and 100.\n",
+            }
+        )
+        commas_status = runs[probe_key(["search", "--status", ",,", "--plain"])]
+        checks.append(
+            {
+                "id": "commas-only-status-keeps-docs-and-decisions-without-tasks",
+                "ok": commas_status["exit_code"] == 0
+                and "Tasks:" not in commas_status["stdout"]
+                and "Documents:" in commas_status["stdout"]
+                and "Decisions:" in commas_status["stdout"],
+            }
+        )
+        empty_status = runs[probe_key(["search", "--status", "", "--plain"])]
+        checks.append(
+            {
+                "id": "empty-status-keeps-the-unfiltered-list",
+                "ok": empty_status["exit_code"] == 0
+                and "Tasks:" in empty_status["stdout"]
+                and "Documents:" in empty_status["stdout"]
+                and "Decisions:" in empty_status["stdout"],
+            }
+        )
+        exclude_invalid = runs[
+            probe_key(["task", "list", "--exclude-status", "Nope", "--plain"])
+        ]
+        checks.append(
+            {
+                "id": "task-list-validates-exclude-status-like-the-snapshot",
+                "ok": exclude_invalid["exit_code"] == 1
+                and exclude_invalid["stderr"]
+                == "Invalid exclude-status: Nope. Valid statuses are: To Do, In Progress, Done\n",
+            }
+        )
+        exclude_whitespace = runs[
+            probe_key(["task", "list", "--exclude-status", "todo", "--plain"])
+        ]
+        checks.append(
+            {
+                "id": "task-list-exclude-status-ignores-whitespace-in-the-name",
+                "ok": exclude_whitespace["exit_code"] == 0
+                and exclude_whitespace["stdout"].strip() == "No tasks found.",
+            }
+        )
+        task_status_commas = runs[probe_key(["task", "list", "--status", ",,", "--plain"])]
+        checks.append(
+            {
+                "id": "task-list-commas-only-status-matches-no-task",
+                "ok": task_status_commas["exit_code"] == 0
+                and task_status_commas["stdout"].strip() == "No tasks found.",
+            }
+        )
+        assignee_at = runs[probe_key(["task", "list", "--assignee", "@ana", "--plain"])]
+        checks.append(
+            {
+                "id": "task-list-assignee-compares-the-exact-value",
+                "ok": assignee_at["exit_code"] == 0
+                and assignee_at["stdout"].strip() == "No tasks found.",
+            }
+        )
+        assignee = runs[probe_key(["task", "list", "--assignee", "ana", "--plain"])]
+        checks.append(
+            {
+                "id": "task-list-assignee-matches-the-stored-name",
+                "ok": assignee["exit_code"] == 0 and "TASK-1" in assignee["stdout"],
+            }
+        )
     return {
         "id": "search_boundary_parity",
         "checks": checks,
@@ -653,6 +986,11 @@ def search_boundary_parity_case(candidate_bin: str, oracle_bin: str) -> dict[str
             "guardas de --task-type y --project sin --type task",
             "caida al conjunto completo de tipos con valores no soportados",
             "--status sin validacion, que conserva docs y decisiones",
+            "valores de --type exactos, sin comas ni recorte, con aviso literal",
+            "rechazo de --count con --json y del argumento ausente de doc search",
+            "separador -- en search y doc search, y valor corto pegado -l1",
+            "estado con solo comas y validacion de --exclude-status en task list",
+            "filtros compartidos de task list con el matcher del dominio",
         ],
     }
 
@@ -673,7 +1011,19 @@ def contract_matrix_case(outcomes: dict[str, str], case_outcomes: dict[str, str]
     checks = [
         {
             "id": "every-ac-has-executable-evidence",
-            "ok": all(contract["scenarios"] or contract["cases"] for contract in contracts),
+            "ok": all(
+                (contract["scenarios"] or contract["cases"])
+                and all(sid in outcomes for sid in contract["scenarios"])
+                and all(cid in case_outcomes for cid in contract["cases"])
+                for contract in contracts
+            ),
+        },
+        {
+            "id": "every-run-is-linked-to-an-ac",
+            "ok": set(outcomes)
+            == {sid for contract in contracts for sid in contract["scenarios"]}
+            and set(case_outcomes)
+            == {cid for contract in contracts for cid in contract["cases"]},
         },
         {
             "id": "every-ac-maps-to-passing-scenarios-and-cases",
@@ -685,7 +1035,11 @@ def contract_matrix_case(outcomes: dict[str, str], case_outcomes: dict[str, str]
         },
         {
             "id": "accepted-discrepancies-declared",
-            "ok": len(LIMITATIONS) > 0,
+            "ok": all(isinstance(item, str) and len(item.strip()) >= 30 for item in LIMITATIONS)
+            and any("workspace doc search" in item.lower() for item in LIMITATIONS)
+            and any("labels any" in item.lower() for item in LIMITATIONS)
+            and any("ayuda --help" in item.lower() for item in LIMITATIONS)
+            and any("json" in item.lower() and "score" in item.lower() for item in LIMITATIONS),
         },
     ]
     return {

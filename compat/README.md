@@ -875,23 +875,43 @@ El inventario versionado está en `compat/parity/`:
   usa Backlog.md. El JSON del upstream no publica score ni matches, así que
   esos valores se contrastan en la salida de texto y en los vectores del
   núcleo, no en el JSON.
+- **Límites declarados en el recibo.** `workspace doc search` no se entrega
+  en este corte (el port no tiene superficie de workspace); la ayuda
+  `--help` mantiene el estilo conciso del producto y no reproduce el texto
+  del original; la semántica `any` del matcher compartido no es observable
+  por la CLI del upstream (solo se cubre con el test de Rust); el JSON del
+  upstream no publica score ni matches; la plegatura de diacríticos cubre el
+  rango latino; y los empates se resuelven por la posición en el corpus.
 - **Escenarios diferenciales.** `compat/scenarios/hdb15-*.json` comparan
-  contra el oráculo fijado: `hdb15-search` (consulta vacía, exacta, con
-  errata, Unicode, ID abreviado, ID numérico y sin coincidencia) y
-  `hdb15-search-filters` (filtro combinado, exclusión de estado, tipo de
-  tarea, fichero modificado, paginación con `total`/`nextSkip`, contador,
-  labels y `task list --search`). Canales `exit_code`, `stdout`,
-  `stderr`, `files` y `git_status`, con las normalizaciones honestas de
-  ruta y marcas de tiempo.
-- **Casos auditados.** El recibo ejecuta además `ra2_01_fuse_core_without_javascript`
-  (núcleo Bitap frente al oráculo con erratas, Unicode, empates, ID numérico y
-  orden; y comprobación de que el candidato no necesita JavaScript),
-  `ra2_02_label_modes_per_surface` (semántica `all` de `task list --labels`
-  frente al oráculo) y `ra2_03_result_kinds_and_json_contract` (tipo y
-  procedencia de cada resultado, y `total`/`nextSkip` condicionales).
+  contra el oráculo fijado: `hdb15-search` (9 pasos: consulta vacía, exacta,
+  con errata, Unicode, ID abreviado, ID numérico y sin coincidencia),
+  `hdb15-search-filters` (10 pasos: filtro combinado, exclusión de estado,
+  tipo de tarea, fichero modificado, paginación con `total`/`nextSkip`,
+  contador, labels y `task list --search`) y `hdb15-search-parity` (44 pasos:
+  `doc search` con salida de texto, guardas de `--task-type`/`--project`,
+  `--type` exacto con comas, vacío, espacios, repetidos y mayúsculas,
+  rechazo de `--count` con `--json`, separador `--`, `doc search` sin
+  argumento y con `-l1`/`-l=1`, `--status` con solo comas y validación de
+  `task list --exclude-status` e `--assignee`). Canales `exit_code`,
+  `stdout`, `stderr`, `files` y `git_status`, con las normalizaciones
+  honestas de ruta y marcas de tiempo.
+- **Casos auditados.** El recibo ejecuta 5 casos:
+  `ra2_01_fuse_core_without_javascript` (núcleo Bitap frente al oráculo con
+  erratas, Unicode, empates reales de score y orden del corpus, ID numérico y
+  orden; ejecutable nativo que funciona sin `PATH`, aviso Apache-2.0 en la
+  fuente, sin dependencias de runtime JavaScript y sin el adaptador
+  `withRust`), `ra2_02_label_modes_per_surface` (semántica `all` de
+  `task list --labels` frente al oráculo y uso del matcher compartido),
+  `ra2_03_result_kinds_and_json_contract` (tipo y procedencia de cada
+  resultado, y `total`/`nextSkip` condicionales),
+  `search_boundary_parity` (35 sondas de frontera y sus aserciones de
+  mensaje exacto, incluidas `--type`, `--count`+`--json`, `--`, `doc search`,
+  `--status ,,` y los filtros de `task list`) y `search_contract_matrix`
+  (contratos AC1–AC9 enlazados a escenarios y casos existentes y en verde,
+  límites declarados verificados).
 - **Evidencia reproducible.** `python3 -B compat/runner/hdb15_receipt.py
-  --candidate-bin <binario>` deja el recibo en
-  `compat/evidence/hdb-15/receipt.json` (esquema
+  --candidate-bin <binario>` ejecuta 3 escenarios y 5 casos, deja el recibo
+  en `compat/evidence/hdb-15/receipt.json` (esquema
   `hodei-boards/hdb15-receipt@1`) y sale con 0 solo si todo pasa.
 
 ## PAR-19 / HDB-14: diagnóstico y reparación del corpus
