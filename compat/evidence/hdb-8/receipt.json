@@ -1,0 +1,177 @@
+{
+  "schema": "hodei-boards/ext01-receipt@1",
+  "generated_at": "2026-12-17T00:01:27Z",
+  "workspace": {
+    "head": "dbda7ac72930ed9d69cde3ac35d117c4ee858686",
+    "dirty": false
+  },
+  "oracle": {
+    "commit": "236629be15381f6c3694026854d6e53441b2280c",
+    "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+    "package_version": "1.57.4",
+    "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
+    "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
+  },
+  "candidate": {
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-8/release/hodei-boards",
+    "sha256": "724a497557e9fae21ba45755f786cd3611238a7bd5af981303cdd3e1361de6d6",
+    "version": "hodei-boards 0.1.0 (revision dbda7ac72930, profile release)"
+  },
+  "scenario": {
+    "id": "compat_scenario_ext01_extension_task_preserve",
+    "outcome": "PASS",
+    "reason": null,
+    "differences": [],
+    "steps": [
+      "view-initial",
+      "view-json",
+      "edit-status",
+      "edit-title",
+      "view-final"
+    ]
+  },
+  "cases": [
+    {
+      "id": "roundtrip_original_rust_original",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "original-reads-extension-task",
+          "ok": true
+        },
+        {
+          "id": "candidate-exports-known-extension",
+          "ok": true
+        },
+        {
+          "id": "candidate-import-writes-extension-preserving-baseline",
+          "ok": true
+        },
+        {
+          "id": "original-edits-task-carrying-extension",
+          "ok": true
+        },
+        {
+          "id": "foreign-fields-and-sections-preserved",
+          "ok": true
+        },
+        {
+          "id": "extension-block-preserved-through-original",
+          "ok": true
+        },
+        {
+          "id": "original-and-rust-read-same-task-after-roundtrip",
+          "ok": true
+        },
+        {
+          "id": "identity-stable-and-revision-separate-dimension",
+          "ok": true
+        }
+      ],
+      "failed": []
+    },
+    {
+      "id": "identity_sources_and_incarnations",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "resolved-identity-key",
+          "ok": true
+        },
+        {
+          "id": "homonymous-source-conflict-fails-closed",
+          "ok": true
+        },
+        {
+          "id": "reused-id-new-incarnation-has-other-key",
+          "ok": true
+        },
+        {
+          "id": "same-visible-id-other-source-has-other-key",
+          "ok": true
+        },
+        {
+          "id": "missing-persisted-incarnation-declares-ambiguity",
+          "ok": true
+        },
+        {
+          "id": "moved-project-preserves-identity-and-revision",
+          "ok": true
+        }
+      ],
+      "failed": []
+    },
+    {
+      "id": "unknown_version_preserved",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "original-reads-unknown-extension-version",
+          "ok": true
+        },
+        {
+          "id": "unknown-version-preserved-without-interpretation",
+          "ok": true
+        },
+        {
+          "id": "unknown-version-authority-fields-redacted-by-policy",
+          "ok": true
+        },
+        {
+          "id": "rust-edit-preserves-unknown-version-bytes",
+          "ok": true
+        },
+        {
+          "id": "original-edit-preserves-unknown-version-bytes",
+          "ok": true
+        },
+        {
+          "id": "unknown-version-still-uninterpreted-after-both-edits",
+          "ok": true
+        }
+      ],
+      "failed": []
+    },
+    {
+      "id": "export_report_policy_and_import",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "export-deterministic",
+          "ok": true
+        },
+        {
+          "id": "export-report-lists-omitted-and-non-representable",
+          "ok": true
+        },
+        {
+          "id": "export-never-contains-secret-or-authority-values",
+          "ok": true
+        },
+        {
+          "id": "import-omits-operational-authority-and-reports-policy",
+          "ok": true
+        },
+        {
+          "id": "repeated-import-is-an-idempotent-no-op",
+          "ok": true
+        }
+      ],
+      "failed": []
+    }
+  ],
+  "summary": {
+    "scenario_outcome": "PASS",
+    "cases_total": 4,
+    "cases_pass": 4,
+    "all_pass": true
+  },
+  "outcome": "PASS",
+  "limitations": [
+    "La preservacion en disco de campos ajenos (incluidos valores con nombre de autoridad) es responsabilidad del baseline Backlog.md; la omision por politica se aplica a los documentos portables de export/import, no borra datos existentes de la tarea.",
+    "Las claves con nombre de autoridad dentro de bloques de version desconocida se redactan en el documento exportado (rawPreserved) sin interpretar la version; la tarea en disco conserva el bloque original sin cambios.",
+    "La revision de contenido es el SHA-256 de los bytes completos del fichero de tarea; no sustituye a la identidad ni a una generacion operacional.",
+    "El import exige una identidad con encarnacion persistente y falla cerrado ante versiones desconocidas; la asignacion de una encarnacion nueva a una tarea sin ella queda fuera de esta superficie (la ambiguedad se declara).",
+    "Los escenarios compat solo comparan comandos que el oraculo conoce; los comandos extension export/import son extensiones Hodei verificadas por este recibo, no por el oraculo."
+  ]
+}
