@@ -675,7 +675,7 @@ def run_http_scenarios(binary: Path, root: Path, oracle: bool) -> tuple[dict[str
         status, body = http_json(server.base, "GET", "/projects/gone/api/overview")
         obs["gone_project"] = {"status": status, "body": normalize(body, root)}
         for key, folder, query in (("alpha", "alpha", "Review"), ("beta", "beta", "Ship")):
-            status, body = http_json(server.base, "GET", f"/projects/{folder}/api/search?q={query}")
+            status, body = http_json(server.base, "GET", f"/projects/{folder}/api/search?query={query}")
             results = body if isinstance(body, list) else (body or {}).get("results", [])
             obs[f"search_{key}"] = {
                 "status": status,
