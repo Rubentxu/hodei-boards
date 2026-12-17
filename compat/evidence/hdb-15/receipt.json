@@ -1,9 +1,9 @@
 {
   "schema": "hodei-boards/hdb15-receipt@1",
   "program": "PAR-09/HDB-15",
-  "generated_at": "2026-12-17T14:00:45Z",
+  "generated_at": "2026-12-17T14:39:55Z",
   "workspace": {
-    "head": "be86b1d32791b540934b29e9d2731785e2384607",
+    "head": "641cfb2771b49bb685a173d87159b9aa691e8303",
     "dirty": false
   },
   "lock": {
@@ -25,9 +25,9 @@
     "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
   },
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards",
-    "sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca",
-    "version": "hodei-boards 0.1.0 (revision 8fcaf35c95d7, profile release)",
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-15fix2/release/hodei-boards",
+    "sha256": "45c824482efc4d30486febe05b25404a275beccb0938c095b763f1dccdfeff8e",
+    "version": "hodei-boards 0.1.0 (revision 641cfb2771b4, profile release)",
     "runtime": "candidate built executable"
   },
   "summary": {
@@ -48,8 +48,7 @@
     "El comparador de empates reproduce el orden por indice de documento de Fuse.js; un empate de puntuacion exacto se resuelve por la posicion en el corpus, no por el identificador.",
     "rust-anything no se ejecuto en esta sesion: el nucleo se portó desde el codigo de Fuse.js 7.5.0 fijado en el lock, y el adaptador withRust del ejemplo no se uso porque delega objetos, keys ponderadas e includeMatches al Fuse original.",
     "La ayuda --help del port mantiene el estilo conciso del producto y no reproduce el texto del original; la comparacion diferencial de esta superficie no cubre la ayuda, solo el comportamiento y los mensajes de error.",
-    "El upstream expone tambien 'workspace doc search'; el port no tiene superficie de workspace en este corte, asi que ese nodo del inventario sigue sin entrega.",
-    "El filtro '--exclude-status' de 'task list' no valida el estado como lo hace el original: es una divergencia de la superficie de tareas (PAR-05), fuera del corte de esta correccion, que solo cubre la superficie 'search'."
+    "El upstream expone tambien 'workspace doc search'; el port no tiene superficie de workspace en este corte, asi que ese nodo del inventario sigue sin entrega."
   ],
   "scenarios": [
     {
@@ -84,7 +83,7 @@
         "task-list-search"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca"
+      "candidate_sha256": "45c824482efc4d30486febe05b25404a275beccb0938c095b763f1dccdfeff8e"
     },
     {
       "id": "hdb15-search-parity",
@@ -119,10 +118,40 @@
         "status-filter",
         "extra-arguments",
         "unknown-option",
-        "limit-not-positive"
+        "limit-not-positive",
+        "type-comma-separated",
+        "type-comma-query",
+        "type-empty",
+        "type-spaced",
+        "type-comma-query-all",
+        "type-repeated-valid",
+        "type-repeated-mixed",
+        "type-uppercase",
+        "type-bogus-with-project-guard",
+        "type-empty-with-task-type-guard",
+        "search-count-json-rejected",
+        "doc-search-count-json-rejected",
+        "task-list-exclude-status-invalid",
+        "task-list-exclude-status-whitespace",
+        "task-list-exclude-status-commas",
+        "task-list-status-commas",
+        "task-list-assignee-at-sign",
+        "task-list-assignee",
+        "search-separator-query",
+        "search-separator-leading-dash",
+        "search-separator-only",
+        "doc-search-separator",
+        "doc-search-missing-argument",
+        "doc-search-count-missing-argument",
+        "doc-search-empty-argument",
+        "doc-search-attached-short-limit",
+        "doc-search-attached-short-limit-equals",
+        "search-status-commas",
+        "search-status-single-comma",
+        "search-status-empty"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca"
+      "candidate_sha256": "45c824482efc4d30486febe05b25404a275beccb0938c095b763f1dccdfeff8e"
     },
     {
       "id": "hdb15-search",
@@ -155,7 +184,7 @@
         "no-match-plain"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca"
+      "candidate_sha256": "45c824482efc4d30486febe05b25404a275beccb0938c095b763f1dccdfeff8e"
     }
   ],
   "cases": [
@@ -213,6 +242,43 @@
         },
         {
           "id": "ties-keep-the-order-of-the-corpus",
+          "observations": {
+            "lines": 3,
+            "scores": [
+              "1.000",
+              "0.464",
+              "0.464"
+            ]
+          },
+          "ok": true
+        },
+        {
+          "id": "provenance-notice-is-present-in-the-ported-source",
+          "observations": {
+            "source": "crates/hodei-boards-backlog/src/fuse.rs"
+          },
+          "ok": true
+        },
+        {
+          "id": "workspace-declares-no-javascript-runtime-dependency",
+          "observations": {
+            "manifests": [
+              "Cargo.toml",
+              "crates/hodei-boards/Cargo.toml",
+              "crates/hodei-boards-backlog/Cargo.toml",
+              "crates/hodei-boards-core/Cargo.toml",
+              "crates/hodei-boards-fs/Cargo.toml",
+              "crates/hodei-boards-store/Cargo.toml"
+            ],
+            "found": []
+          },
+          "ok": true
+        },
+        {
+          "id": "ported-core-is-separated-from-the-with-rust-adapter",
+          "observations": {
+            "matches": []
+          },
           "ok": true
         }
       ],
@@ -220,6 +286,11 @@
       "observations": {
         "candidate_score_line": "  TASK-3 - Authentication Service (To Do) [score 0.945]",
         "oracle_score_line": "  TASK-3 - Authentication Service (To Do) [score 0.945]",
+        "without_path": {
+          "exit_code": 0,
+          "stderr": "",
+          "stdout_matches": true
+        },
         "tie_order": [
           "TASK-1 - Authentication Service (To Do) [score 1.000]",
           "TASK-2 - Busqueda Unicode ñ (To Do) [score 0.464]",
@@ -282,7 +353,18 @@
           "ok": true
         },
         {
-          "id": "task-list-accepts-any-of-one-label",
+          "id": "task-list-single-label-matches-both-tasks",
+          "ok": true
+        },
+        {
+          "id": "task-list-all-mode-rejects-a-missing-label",
+          "ok": true
+        },
+        {
+          "id": "task-list-applies-the-shared-filter-matcher",
+          "observations": {
+            "source": "crates/hodei-boards/src/cli.rs::task_list_select"
+          },
           "ok": true
         }
       ],
@@ -418,6 +500,126 @@
           "differences": []
         },
         {
+          "id": "boundary-matches-oracle:search --type task,document --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "boundary-matches-oracle:search auth --type task,bogus --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "boundary-matches-oracle:search --type  --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "boundary-matches-oracle:search --type  task  --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "boundary-matches-oracle:search auth --type task,document --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "boundary-matches-oracle:search --type task --type document --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "boundary-matches-oracle:search --type task --type bogus --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "boundary-matches-oracle:search --type  --task-type bug --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "boundary-matches-oracle:search --count --json --max-count 2",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "boundary-matches-oracle:search -- auth",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "boundary-matches-oracle:search -- --auth",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "boundary-matches-oracle:doc search -- notas",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "boundary-matches-oracle:doc search",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "boundary-matches-oracle:doc search --count",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "boundary-matches-oracle:doc search ",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "boundary-matches-oracle:doc search notas -l1",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "boundary-matches-oracle:doc search notas -l=1",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "boundary-matches-oracle:search --status ,, --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "boundary-matches-oracle:search --status  --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "boundary-matches-oracle:task list --exclude-status Nope --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "boundary-matches-oracle:task list --exclude-status todo --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "boundary-matches-oracle:task list --status ,, --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "boundary-matches-oracle:task list --assignee @ana --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "boundary-matches-oracle:task list --assignee ana --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
           "id": "task-type-guard-fails-with-the-message-of-the-snapshot",
           "ok": true
         },
@@ -444,6 +646,86 @@
         {
           "id": "document-search-rejects-a-limit-out-of-range",
           "ok": true
+        },
+        {
+          "id": "type-comma-value-warns-and-falls-back-to-every-kind",
+          "ok": true
+        },
+        {
+          "id": "empty-type-warns-with-the-literal-value-and-falls-back",
+          "ok": true
+        },
+        {
+          "id": "spaced-type-keeps-the-spaces-in-the-warning",
+          "ok": true
+        },
+        {
+          "id": "repeated-valid-types-accumulate",
+          "ok": true
+        },
+        {
+          "id": "repeated-mixed-types-warn-only-for-the-unsupported-one",
+          "ok": true
+        },
+        {
+          "id": "count-json-is-rejected-with-the-snapshot-message",
+          "ok": true
+        },
+        {
+          "id": "search-separator-passes-the-query-through",
+          "ok": true
+        },
+        {
+          "id": "doc-search-separator-passes-the-query-through",
+          "ok": true
+        },
+        {
+          "id": "doc-search-without-argument-reports-the-missing-query",
+          "ok": true
+        },
+        {
+          "id": "doc-search-count-without-argument-reports-the-missing-query",
+          "ok": true
+        },
+        {
+          "id": "doc-search-empty-argument-keeps-the-query-required-message",
+          "ok": true
+        },
+        {
+          "id": "doc-search-accepts-an-attached-short-limit",
+          "ok": true
+        },
+        {
+          "id": "doc-search-treats-l-equals-as-an-attached-value",
+          "ok": true
+        },
+        {
+          "id": "commas-only-status-keeps-docs-and-decisions-without-tasks",
+          "ok": true
+        },
+        {
+          "id": "empty-status-keeps-the-unfiltered-list",
+          "ok": true
+        },
+        {
+          "id": "task-list-validates-exclude-status-like-the-snapshot",
+          "ok": true
+        },
+        {
+          "id": "task-list-exclude-status-ignores-whitespace-in-the-name",
+          "ok": true
+        },
+        {
+          "id": "task-list-commas-only-status-matches-no-task",
+          "ok": true
+        },
+        {
+          "id": "task-list-assignee-compares-the-exact-value",
+          "ok": true
+        },
+        {
+          "id": "task-list-assignee-matches-the-stored-name",
+          "ok": true
         }
       ],
       "failed": [],
@@ -456,7 +738,12 @@
         "doc search con la salida de texto del original",
         "guardas de --task-type y --project sin --type task",
         "caida al conjunto completo de tipos con valores no soportados",
-        "--status sin validacion, que conserva docs y decisiones"
+        "--status sin validacion, que conserva docs y decisiones",
+        "valores de --type exactos, sin comas ni recorte, con aviso literal",
+        "rechazo de --count con --json y del argumento ausente de doc search",
+        "separador -- en search y doc search, y valor corto pegado -l1",
+        "estado con solo comas y validacion de --exclude-status en task list",
+        "filtros compartidos de task list con el matcher del dominio"
       ]
     },
     {
@@ -465,6 +752,10 @@
       "checks": [
         {
           "id": "every-ac-has-executable-evidence",
+          "ok": true
+        },
+        {
+          "id": "every-run-is-linked-to-an-ac",
           "ok": true
         },
         {
@@ -655,8 +946,7 @@
         "El comparador de empates reproduce el orden por indice de documento de Fuse.js; un empate de puntuacion exacto se resuelve por la posicion en el corpus, no por el identificador.",
         "rust-anything no se ejecuto en esta sesion: el nucleo se portó desde el codigo de Fuse.js 7.5.0 fijado en el lock, y el adaptador withRust del ejemplo no se uso porque delega objetos, keys ponderadas e includeMatches al Fuse original.",
         "La ayuda --help del port mantiene el estilo conciso del producto y no reproduce el texto del original; la comparacion diferencial de esta superficie no cubre la ayuda, solo el comportamiento y los mensajes de error.",
-        "El upstream expone tambien 'workspace doc search'; el port no tiene superficie de workspace en este corte, asi que ese nodo del inventario sigue sin entrega.",
-        "El filtro '--exclude-status' de 'task list' no valida el estado como lo hace el original: es una divergencia de la superficie de tareas (PAR-05), fuera del corte de esta correccion, que solo cubre la superficie 'search'."
+        "El upstream expone tambien 'workspace doc search'; el port no tiene superficie de workspace en este corte, asi que ese nodo del inventario sigue sin entrega."
       ]
     }
   ]

@@ -173,6 +173,286 @@
         "--limit",
         "0"
       ]
+    },
+    {
+      "name": "type-comma-separated",
+      "args": [
+        "search",
+        "--type",
+        "task,document",
+        "--plain"
+      ]
+    },
+    {
+      "name": "type-comma-query",
+      "args": [
+        "search",
+        "auth",
+        "--type",
+        "task,bogus",
+        "--plain"
+      ]
+    },
+    {
+      "name": "type-empty",
+      "args": [
+        "search",
+        "--type",
+        "",
+        "--plain"
+      ]
+    },
+    {
+      "name": "type-spaced",
+      "args": [
+        "search",
+        "--type",
+        " task ",
+        "--plain"
+      ]
+    },
+    {
+      "name": "type-comma-query-all",
+      "args": [
+        "search",
+        "auth",
+        "--type",
+        "task,document",
+        "--plain"
+      ]
+    },
+    {
+      "name": "type-repeated-valid",
+      "args": [
+        "search",
+        "--type",
+        "task",
+        "--type",
+        "document",
+        "--plain"
+      ]
+    },
+    {
+      "name": "type-repeated-mixed",
+      "args": [
+        "search",
+        "--type",
+        "task",
+        "--type",
+        "bogus",
+        "--plain"
+      ]
+    },
+    {
+      "name": "type-uppercase",
+      "args": [
+        "search",
+        "--type",
+        "Task",
+        "--plain"
+      ]
+    },
+    {
+      "name": "type-bogus-with-project-guard",
+      "args": [
+        "search",
+        "--type",
+        "bogus",
+        "--project",
+        "x",
+        "--plain"
+      ]
+    },
+    {
+      "name": "type-empty-with-task-type-guard",
+      "args": [
+        "search",
+        "--type",
+        "",
+        "--task-type",
+        "bug",
+        "--plain"
+      ]
+    },
+    {
+      "name": "search-count-json-rejected",
+      "args": [
+        "search",
+        "--count",
+        "--json",
+        "--max-count",
+        "2"
+      ]
+    },
+    {
+      "name": "doc-search-count-json-rejected",
+      "args": [
+        "doc",
+        "search",
+        "notas",
+        "--count",
+        "--json"
+      ]
+    },
+    {
+      "name": "task-list-exclude-status-invalid",
+      "args": [
+        "task",
+        "list",
+        "--exclude-status",
+        "Nope",
+        "--plain"
+      ]
+    },
+    {
+      "name": "task-list-exclude-status-whitespace",
+      "args": [
+        "task",
+        "list",
+        "--exclude-status",
+        "todo",
+        "--plain"
+      ]
+    },
+    {
+      "name": "task-list-exclude-status-commas",
+      "args": [
+        "task",
+        "list",
+        "--exclude-status",
+        ",,",
+        "--plain"
+      ]
+    },
+    {
+      "name": "task-list-status-commas",
+      "args": [
+        "task",
+        "list",
+        "--status",
+        ",,",
+        "--plain"
+      ]
+    },
+    {
+      "name": "task-list-assignee-at-sign",
+      "args": [
+        "task",
+        "list",
+        "--assignee",
+        "@ana",
+        "--plain"
+      ]
+    },
+    {
+      "name": "task-list-assignee",
+      "args": [
+        "task",
+        "list",
+        "--assignee",
+        "ana",
+        "--plain"
+      ]
+    },
+    {
+      "name": "search-separator-query",
+      "args": [
+        "search",
+        "--",
+        "auth"
+      ]
+    },
+    {
+      "name": "search-separator-leading-dash",
+      "args": [
+        "search",
+        "--",
+        "--auth"
+      ]
+    },
+    {
+      "name": "search-separator-only",
+      "args": [
+        "search",
+        "--"
+      ]
+    },
+    {
+      "name": "doc-search-separator",
+      "args": [
+        "doc",
+        "search",
+        "--",
+        "notas"
+      ]
+    },
+    {
+      "name": "doc-search-missing-argument",
+      "args": [
+        "doc",
+        "search"
+      ]
+    },
+    {
+      "name": "doc-search-count-missing-argument",
+      "args": [
+        "doc",
+        "search",
+        "--count"
+      ]
+    },
+    {
+      "name": "doc-search-empty-argument",
+      "args": [
+        "doc",
+        "search",
+        ""
+      ]
+    },
+    {
+      "name": "doc-search-attached-short-limit",
+      "args": [
+        "doc",
+        "search",
+        "notas",
+        "-l1"
+      ]
+    },
+    {
+      "name": "doc-search-attached-short-limit-equals",
+      "args": [
+        "doc",
+        "search",
+        "notas",
+        "-l=1"
+      ]
+    },
+    {
+      "name": "search-status-commas",
+      "args": [
+        "search",
+        "--status",
+        ",,",
+        "--plain"
+      ]
+    },
+    {
+      "name": "search-status-single-comma",
+      "args": [
+        "search",
+        "--status",
+        ",",
+        "--plain"
+      ]
+    },
+    {
+      "name": "search-status-empty",
+      "args": [
+        "search",
+        "--status",
+        "",
+        "--plain"
+      ]
     }
   ]
 }

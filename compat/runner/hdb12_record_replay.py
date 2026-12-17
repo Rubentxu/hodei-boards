@@ -44,6 +44,18 @@ TIMESTAMP_PATTERN = (
     r"(?:Z|[+-]\d{2}:?\d{2})?)?\b"
 )
 
+INSTRUMENT_SCOPE = {
+    "proves": [
+        "El replay contra el original grabado reproduce la salida de la CLI finita de cada caso PAR-07 en su repositorio Git efimero.",
+        "El replay contra el candidato Rust reproduce la salida del original y el canal git_effects observa los mismos efectos Git (HEAD, refs, index, working tree, hooks y worktrees) en original y candidato.",
+    ],
+    "does_not_prove": [
+        "El replay original-contra-original no acredita avance Rust: solo caracteriza al original grabado.",
+        "La captura de archivos regulares de rust-anything no prueba efectos Git: HEAD, refs, index, working tree, hooks y worktrees se observan en el canal git_effects de una tercera ejecucion del caso.",
+        "Las carreras entre procesos (RA2-02) y los efectos sobre ramas o remotos fuera de los casos grabados no se cubren con esta serie.",
+    ],
+}
+
 NORMALIZATIONS = [
     {
         "name": "workdir",
@@ -393,6 +405,7 @@ def main() -> int:
     receipt = {
         "schema": "hodei-boards/hdb12-app@1",
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "instrument_scope": INSTRUMENT_SCOPE,
         "workspace": {
             "head": subprocess.run(
                 ["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, capture_output=True, text=True
