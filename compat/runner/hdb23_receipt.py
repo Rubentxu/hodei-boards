@@ -755,8 +755,14 @@ def run_browser_journey(binary: Path, root: Path, evidence_dir: Path) -> dict[st
     server = ServerHandle(binary, root, port, oracle=False)
     obs: dict[str, Any] = {"port": port}
     try:
+        executables = sorted(
+            (Path.home() / ".cache/ms-playwright").glob("chromium-*/chrome-linux64/chrome")
+        )
+        launch_options: dict[str, Any] = {"args": ["--no-sandbox"]}
+        if executables:
+            launch_options["executable_path"] = str(executables[-1])
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(args=["--no-sandbox"])
+            browser = playwright.chromium.launch(**launch_options)
             page = browser.new_page(viewport={"width": 1400, "height": 900})
             page.goto(server.base + "/", wait_until="networkidle", timeout=30000)
             page.wait_for_timeout(2500)
@@ -831,7 +837,10 @@ def main() -> int:
             observations[side]["mcp"] = run_mcp_scenarios(binary, root)
             http_obs, _, _ = run_http_scenarios(binary, root, oracle=(side == "oracle"))
             observations[side]["http"] = http_obs
-        browser_obs = run_browser_journey(candidate, roots["candidate"], evidence_dir)
+        try:
+            browser_obs = run_browser_journey(candidate, roots["candidate"], evidence_dir)
+        except Exception as error:  # recorded as FAIL below, never hidden
+            browser_obs = {"error": f"{type(error).__name__}: {error}"}
     finally:
         if not args.keep_fixtures:
             shutil.rmtree(base_tmp, ignore_errors=True)
