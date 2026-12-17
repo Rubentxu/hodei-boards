@@ -1,0 +1,374 @@
+{
+  "schema": "hodei-boards/par04-roundtrip@1",
+  "generated_at": "2026-12-17T00:25:47Z",
+  "workspace": {
+    "head": "b5b07bbce027270abb5ab7982624446539a7be64",
+    "dirty": false
+  },
+  "oracle": {
+    "commit": "236629be15381f6c3694026854d6e53441b2280c",
+    "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+    "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
+    "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
+  },
+  "candidate": {
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-6/release/hodei-boards",
+    "sha256": "fbea8942119c23a4f923e9201b1ec7e1a313a297d92bfe343d51852495881405",
+    "version": "hodei-boards 0.1.0 (revision b5b07bbce027, profile release)"
+  },
+  "fixture": "compat/fixtures/par04-editorial",
+  "cases": {
+    "candidate-oracle-candidate": {
+      "steps": [
+        {
+          "phase": "first",
+          "program": "candidate",
+          "command": [
+            "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-6/release/hodei-boards",
+            "task",
+            "edit",
+            "1",
+            "--ac",
+            "Rust criterion",
+            "--check-ac",
+            "3",
+            "--dod",
+            "Rust done",
+            "--check-dod",
+            "3",
+            "--uncheck-dod",
+            "2",
+            "--plan",
+            "Rust plan",
+            "--append-plan",
+            "Rust plan step",
+            "--notes",
+            "Rust notes",
+            "--append-notes",
+            "Rust notes tail",
+            "--comment",
+            "Rust comment",
+            "--comment-author",
+            "rust-agent",
+            "--final-summary",
+            "Rust summary",
+            "--append-final-summary",
+            "Rust summary tail"
+          ],
+          "result": {
+            "exit_code": 0,
+            "stdout": "Updated task TASK-1\n",
+            "stderr": ""
+          },
+          "marker_counts_unchanged": false
+        },
+        {
+          "phase": "second",
+          "program": "oracle",
+          "command": [
+            "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
+            "task",
+            "edit",
+            "1",
+            "--check-ac",
+            "1",
+            "--remove-ac",
+            "2",
+            "--append-notes",
+            "Oracle notes append",
+            "--comment",
+            "Oracle comment",
+            "--comment-author",
+            "oracle",
+            "--uncheck-dod",
+            "1",
+            "--append-plan",
+            "Oracle plan append"
+          ],
+          "result": {
+            "exit_code": 0,
+            "stdout": "Updated task TASK-1\n",
+            "stderr": ""
+          },
+          "marker_counts_unchanged": true
+        },
+        {
+          "phase": "third",
+          "program": "candidate",
+          "command": [
+            "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-6/release/hodei-boards",
+            "task",
+            "edit",
+            "1",
+            "--append-notes",
+            "Rust notes append",
+            "--comment",
+            "Rust comment",
+            "--comment-author",
+            "rust-agent",
+            "--append-final-summary",
+            "Rust summary append"
+          ],
+          "result": {
+            "exit_code": 0,
+            "stdout": "Updated task TASK-1\n",
+            "stderr": ""
+          },
+          "marker_counts_unchanged": true
+        }
+      ],
+      "checks": {
+        "all_edits_exited_zero": true,
+        "ac_indices_and_checks": true,
+        "dod_indices_and_checks": true,
+        "plan_content": true,
+        "notes_content": true,
+        "final_summary_content": true,
+        "comments_author_and_created": true,
+        "custom_field_preserved": true,
+        "fence_example_preserved": true,
+        "inline_example_preserved": true,
+        "second_program_no_marker_migration": true,
+        "json_views_equal": true,
+        "plain_views_equal": true
+      },
+      "all_passed": true,
+      "marker_changes": {
+        "first_markers_unchanged": false,
+        "second_markers_unchanged": true,
+        "third_markers_unchanged": true
+      },
+      "final_task": {
+        "acceptanceCriteria": [
+          {
+            "index": 1,
+            "text": "real one",
+            "checked": true
+          },
+          {
+            "index": 2,
+            "text": "Rust criterion",
+            "checked": true
+          }
+        ],
+        "definitionOfDone": [
+          {
+            "index": 1,
+            "text": "done item",
+            "checked": false
+          },
+          {
+            "index": 2,
+            "text": "pending item",
+            "checked": false
+          },
+          {
+            "index": 3,
+            "text": "Rust done",
+            "checked": true
+          }
+        ],
+        "implementationPlan": "Rust plan\n\nRust plan step\n\nOracle plan append",
+        "implementationNotes": "Rust notes\n\nRust notes tail\n\nOracle notes append\n\nRust notes append",
+        "finalSummary": "Rust summary\n\nRust summary tail\n\nRust summary append",
+        "comments": [
+          {
+            "index": 1,
+            "body": "Rust comment",
+            "createdAt": "2026-12-17T00:25:48Z",
+            "author": "rust-agent"
+          },
+          {
+            "index": 2,
+            "body": "Oracle comment",
+            "createdAt": "2026-12-17T00:25:48Z",
+            "author": "oracle"
+          },
+          {
+            "index": 3,
+            "body": "Rust comment",
+            "createdAt": "2026-12-17T00:25:48Z",
+            "author": "rust-agent"
+          }
+        ]
+      }
+    },
+    "oracle-candidate-oracle": {
+      "steps": [
+        {
+          "phase": "first",
+          "program": "oracle",
+          "command": [
+            "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
+            "task",
+            "edit",
+            "1",
+            "--ac",
+            "Oracle criterion",
+            "--check-ac",
+            "3",
+            "--dod",
+            "Oracle done",
+            "--check-dod",
+            "3",
+            "--uncheck-dod",
+            "2",
+            "--plan",
+            "Oracle plan",
+            "--append-plan",
+            "Oracle plan step",
+            "--notes",
+            "Oracle notes",
+            "--append-notes",
+            "Oracle notes tail",
+            "--comment",
+            "Oracle comment",
+            "--comment-author",
+            "oracle",
+            "--final-summary",
+            "Oracle summary",
+            "--append-final-summary",
+            "Oracle summary tail"
+          ],
+          "result": {
+            "exit_code": 0,
+            "stdout": "Updated task TASK-1\n",
+            "stderr": ""
+          },
+          "marker_counts_unchanged": false
+        },
+        {
+          "phase": "second",
+          "program": "candidate",
+          "command": [
+            "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-6/release/hodei-boards",
+            "task",
+            "edit",
+            "1",
+            "--check-ac",
+            "1",
+            "--remove-ac",
+            "2",
+            "--append-notes",
+            "Rust notes append",
+            "--comment",
+            "Rust comment",
+            "--comment-author",
+            "rust-agent",
+            "--uncheck-dod",
+            "1",
+            "--append-plan",
+            "Rust plan append"
+          ],
+          "result": {
+            "exit_code": 0,
+            "stdout": "Updated task TASK-1\n",
+            "stderr": ""
+          },
+          "marker_counts_unchanged": true
+        },
+        {
+          "phase": "third",
+          "program": "oracle",
+          "command": [
+            "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
+            "task",
+            "edit",
+            "1",
+            "--append-notes",
+            "Oracle notes append",
+            "--comment",
+            "Oracle comment",
+            "--comment-author",
+            "oracle",
+            "--append-final-summary",
+            "Oracle summary append"
+          ],
+          "result": {
+            "exit_code": 0,
+            "stdout": "Updated task TASK-1\n",
+            "stderr": ""
+          },
+          "marker_counts_unchanged": true
+        }
+      ],
+      "checks": {
+        "all_edits_exited_zero": true,
+        "ac_indices_and_checks": true,
+        "dod_indices_and_checks": true,
+        "plan_content": true,
+        "notes_content": true,
+        "final_summary_content": true,
+        "comments_author_and_created": true,
+        "custom_field_preserved": true,
+        "fence_example_preserved": true,
+        "inline_example_preserved": true,
+        "second_program_no_marker_migration": true,
+        "json_views_equal": true,
+        "plain_views_equal": true
+      },
+      "all_passed": true,
+      "marker_changes": {
+        "first_markers_unchanged": false,
+        "second_markers_unchanged": true,
+        "third_markers_unchanged": true
+      },
+      "final_task": {
+        "acceptanceCriteria": [
+          {
+            "index": 1,
+            "text": "real one",
+            "checked": true
+          },
+          {
+            "index": 2,
+            "text": "Oracle criterion",
+            "checked": true
+          }
+        ],
+        "definitionOfDone": [
+          {
+            "index": 1,
+            "text": "done item",
+            "checked": false
+          },
+          {
+            "index": 2,
+            "text": "pending item",
+            "checked": false
+          },
+          {
+            "index": 3,
+            "text": "Oracle done",
+            "checked": true
+          }
+        ],
+        "implementationPlan": "Oracle plan\n\nOracle plan step\n\nRust plan append",
+        "implementationNotes": "Oracle notes\n\nOracle notes tail\n\nRust notes append\n\nOracle notes append",
+        "finalSummary": "Oracle summary\n\nOracle summary tail\n\nOracle summary append",
+        "comments": [
+          {
+            "index": 1,
+            "body": "Oracle comment",
+            "createdAt": "2026-12-17T00:25:48Z",
+            "author": "oracle"
+          },
+          {
+            "index": 2,
+            "body": "Rust comment",
+            "createdAt": "2026-12-17T00:25:48Z",
+            "author": "rust-agent"
+          },
+          {
+            "index": 3,
+            "body": "Oracle comment",
+            "createdAt": "2026-12-17T00:25:49Z",
+            "author": "oracle"
+          }
+        ]
+      }
+    }
+  },
+  "outcome": "PASS",
+  "reason": null
+}

@@ -1,0 +1,828 @@
+{
+  "schema": "hodei-boards/par04-app@1",
+  "generated_at": "2026-12-17T00:25:49Z",
+  "workspace": {
+    "head": "b5b07bbce027270abb5ab7982624446539a7be64",
+    "dirty": false
+  },
+  "tool": {
+    "name": "rust-anything",
+    "pinned_commit": "c77173a8d7ab8f6f4a7d6ea6ce8ea1abfae3ede9",
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+    "sha256": "3d62137065957db20f13c664786060d1c3332f29dc0fa43d91cd68c24330d237",
+    "version": "rust-anything 5.2.0"
+  },
+  "candidate": {
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-6/release/hodei-boards",
+    "sha256": "fbea8942119c23a4f923e9201b1ec7e1a313a297d92bfe343d51852495881405",
+    "version": "hodei-boards 0.1.0 (revision b5b07bbce027, profile release)"
+  },
+  "lab": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+  "corpus": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6/rust/app-cases",
+  "inputs": {
+    "path": "compat/pilot/par04-app-inputs.jsonl",
+    "sha256": "afcd56a84117e803cdd90019832707ff2f8e57c9dafa17e154bea36c1e11765a",
+    "count": 19,
+    "cases": [
+      "par04-checklist-ops",
+      "par04-acceptance-replace-preserve-check",
+      "par04-checklist-missing-error",
+      "par04-checklist-invalid-index-error",
+      "par04-sections-replace-append",
+      "par04-clear-final-summary",
+      "par04-comments-append-author",
+      "par04-comment-delimiter-error",
+      "par04-marker-line-error",
+      "par04-legacy-migrate",
+      "par04-batch-partial-resolution",
+      "par04-batch-partial-update",
+      "par04-batch-all-not-found",
+      "par04-batch-per-task-reject",
+      "par04-batch-no-field-reject",
+      "par04-batch-dedup",
+      "par04-batch-plain",
+      "par04-view-rich",
+      "par04-view-legacy-json"
+    ]
+  },
+  "record": {
+    "command": [
+      "rust-anything",
+      "app",
+      "record",
+      "<lab>",
+      "--inputs",
+      "compat/pilot/par04-app-inputs.jsonl",
+      "--fresh",
+      "backlog",
+      "--fresh",
+      "AGENTS.md",
+      "--name",
+      "backlog",
+      "--no-traps",
+      "--normalize",
+      "timestamps",
+      "--json",
+      "--",
+      "bun",
+      "src/cli.ts"
+    ],
+    "receipt": "compat/pilot/par04-record.json",
+    "versioned_cases": "compat/pilot/par04-recorded",
+    "reported": {
+      "cases": 99,
+      "examples": 80,
+      "inputs": 19,
+      "traps": 0,
+      "noisy": [],
+      "unstable": [],
+      "timed_out": [],
+      "recorded": 99
+    },
+    "corpus_cases": 99,
+    "corpus_examples": 80,
+    "versioned_files": 68
+  },
+  "checks": {
+    "corpus_contains_input_cases": true,
+    "versioned_copies_match_lab": true,
+    "original_vs_original_all_passed": true,
+    "candidate_vs_oracle_all_passed": true
+  },
+  "original_vs_original": {
+    "cases": [
+      {
+        "name": "par04-checklist-ops",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--case",
+          "par04-checklist-ops",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-acceptance-replace-preserve-check",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--case",
+          "par04-acceptance-replace-preserve-check",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-checklist-missing-error",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--case",
+          "par04-checklist-missing-error",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-checklist-invalid-index-error",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--case",
+          "par04-checklist-invalid-index-error",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-sections-replace-append",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--case",
+          "par04-sections-replace-append",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-clear-final-summary",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--case",
+          "par04-clear-final-summary",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-comments-append-author",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--case",
+          "par04-comments-append-author",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-comment-delimiter-error",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--case",
+          "par04-comment-delimiter-error",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-marker-line-error",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--case",
+          "par04-marker-line-error",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-legacy-migrate",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--case",
+          "par04-legacy-migrate",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-batch-partial-resolution",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--case",
+          "par04-batch-partial-resolution",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-batch-partial-update",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--case",
+          "par04-batch-partial-update",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-batch-all-not-found",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--case",
+          "par04-batch-all-not-found",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-batch-per-task-reject",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--case",
+          "par04-batch-per-task-reject",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-batch-no-field-reject",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--case",
+          "par04-batch-no-field-reject",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-batch-dedup",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--case",
+          "par04-batch-dedup",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-batch-plain",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--case",
+          "par04-batch-plain",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-view-rich",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--case",
+          "par04-view-rich",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-view-legacy-json",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--case",
+          "par04-view-legacy-json",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      }
+    ],
+    "passed": 19,
+    "total": 19
+  },
+  "candidate_vs_oracle": {
+    "cases": [
+      {
+        "name": "par04-checklist-ops",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--build",
+          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-6/release/hodei-boards",
+          "--case",
+          "par04-checklist-ops",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-acceptance-replace-preserve-check",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--build",
+          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-6/release/hodei-boards",
+          "--case",
+          "par04-acceptance-replace-preserve-check",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-checklist-missing-error",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--build",
+          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-6/release/hodei-boards",
+          "--case",
+          "par04-checklist-missing-error",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-checklist-invalid-index-error",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--build",
+          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-6/release/hodei-boards",
+          "--case",
+          "par04-checklist-invalid-index-error",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-sections-replace-append",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--build",
+          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-6/release/hodei-boards",
+          "--case",
+          "par04-sections-replace-append",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-clear-final-summary",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--build",
+          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-6/release/hodei-boards",
+          "--case",
+          "par04-clear-final-summary",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-comments-append-author",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--build",
+          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-6/release/hodei-boards",
+          "--case",
+          "par04-comments-append-author",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-comment-delimiter-error",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--build",
+          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-6/release/hodei-boards",
+          "--case",
+          "par04-comment-delimiter-error",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-marker-line-error",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--build",
+          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-6/release/hodei-boards",
+          "--case",
+          "par04-marker-line-error",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-legacy-migrate",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--build",
+          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-6/release/hodei-boards",
+          "--case",
+          "par04-legacy-migrate",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-batch-partial-resolution",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--build",
+          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-6/release/hodei-boards",
+          "--case",
+          "par04-batch-partial-resolution",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-batch-partial-update",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--build",
+          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-6/release/hodei-boards",
+          "--case",
+          "par04-batch-partial-update",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-batch-all-not-found",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--build",
+          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-6/release/hodei-boards",
+          "--case",
+          "par04-batch-all-not-found",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-batch-per-task-reject",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--build",
+          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-6/release/hodei-boards",
+          "--case",
+          "par04-batch-per-task-reject",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-batch-no-field-reject",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--build",
+          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-6/release/hodei-boards",
+          "--case",
+          "par04-batch-no-field-reject",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-batch-dedup",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--build",
+          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-6/release/hodei-boards",
+          "--case",
+          "par04-batch-dedup",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-batch-plain",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--build",
+          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-6/release/hodei-boards",
+          "--case",
+          "par04-batch-plain",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-view-rich",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--build",
+          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-6/release/hodei-boards",
+          "--case",
+          "par04-view-rich",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par04-view-legacy-json",
+        "ok": true,
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb6",
+          "--build",
+          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-6/release/hodei-boards",
+          "--case",
+          "par04-view-legacy-json",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "failures": [],
+        "stderr": ""
+      }
+    ],
+    "passed": 19,
+    "total": 19
+  },
+  "outcome": "PASS",
+  "reason": null
+}

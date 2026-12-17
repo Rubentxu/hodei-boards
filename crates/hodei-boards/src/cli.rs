@@ -15,7 +15,7 @@ use hodei_boards_backlog::config::{
 };
 use hodei_boards_backlog::mutate::{
     create_task, edit_task, resolve_task_strict, CreateTaskInput, EditTaskInput, MutationError,
-    TaskResolution,
+    TaskResolution, LOCAL_TASK_LOOKUP_HINT,
 };
 use hodei_boards_backlog::project::{
     has_git_repository, initialize_project, normalize_project_backlog_directory,
@@ -1519,7 +1519,7 @@ fn task_view(args: &[String]) -> ExitCode {
 
 const CREATE_HELP: &str = "Usage: hodei-boards task create <title> [options]\n\nCreate one task in the local working copy. The ID is allocated under the\nproject create lock and the file is written atomically.\n\nOptions:\n  -d, --description <text>      Task description\n  -a, --assignee <names>        Assignees (comma-separated or repeatable; \"\" clears)\n  -s, --status <status>         Project status (case-insensitive)\n  -l, --labels <labels>         Labels (comma-separated or repeatable)\n  --priority <priority>         Configured priority\n  --type <type>                 Configured task type\n  --project <project>           Configured project\n  --due-date <date>             Due date (YYYY-MM-DD)\n  --ac <criteria>               Acceptance criterion (repeatable, single-line)\n  --dod <item>                  Definition of Done item (repeatable)\n  --no-dod-defaults             Disable configured Definition of Done defaults\n  --plan <text>                 Implementation plan body\n  --notes <text>                Implementation notes body\n  --final-summary <text>        Final summary body\n  --ordinal <number>            Non-negative ordering ordinal\n  -m, --milestone <value>       Milestone ID or title\n  -p, --parent <taskId>         Existing parent task for subtasks\n  --depends-on, --dep <ids>     Existing dependency IDs\n  --ref <reference>             Reference URL or path (repeatable)\n  --doc <documentation>         Documentation link (repeatable)\n  --modified-file <path>        Modified file path (repeatable)\n  --plain                       Plain text output after creating\n  -h, --help                    Display this help\n\nExit 1 on validation errors, missing title, unknown options or contention.\n";
 
-const EDIT_HELP: &str = "Usage: hodei-boards task edit <id> [options]\n\nEdit one task with preserving, locked writes. Unknown frontmatter is kept as\nraw source and untouched body sections keep their bytes.\n\nOptions:\n  -t, --title <title>           New title (renames the file)\n  -d, --description <text>      Replacement description\n  -s, --status <status>         Project status (case-insensitive)\n  --priority <priority>         Configured priority\n  --type <type>                 Configured task type (\"\" clears)\n  --project <project>           Configured project (\"\" clears)\n  -a, --assignee <names>        Replace assignees (comma-separated or repeatable; \"\" clears)\n  -l, --label <labels>          Replace labels\n  --add-label <labels>          Add labels\n  --remove-label <labels>       Remove labels\n  --clear-labels                Remove all labels\n  --due-date <date>             Set due date (YYYY-MM-DD)\n  --clear-due-date              Clear due date\n  --ordinal <number>            Non-negative ordering ordinal\n  -m, --milestone <value>       Milestone ID or title\n  --clear-milestone             Clear milestone\n  --depends-on, --dep <ids>     Replace dependencies\n  --clear-deps                  Clear dependencies\n  --ref <reference>             Replace references\n  --add-ref <reference>         Add references\n  --remove-ref <reference>      Remove references\n  --clear-refs                  Clear references\n  --doc <documentation>         Replace documentation\n  --add-doc <documentation>     Add documentation\n  --remove-doc <documentation>  Remove documentation\n  --clear-docs                  Clear documentation\n  --modified-file <path>        Replace modified files\n  --ac <criteria>               Add single-line acceptance criteria\n  --acceptance-criteria <crit>  Replace acceptance criteria\n  --clear-ac                    Clear acceptance criteria\n  --dod <item>                  Add Definition of Done items\n  --plan <text>                 Replacement implementation plan\n  --append-plan <text>          Append to implementation plan\n  --notes <text>                Replacement implementation notes\n  --append-notes <text>         Append to implementation notes\n  --final-summary <text>        Replacement final summary\n  --append-final-summary <text> Append to final summary\n  --clear-final-summary         Clear final summary\n  --expected-revision <sha256>  Reject when the reread file bytes differ\n  --plain                       Plain text output after editing\n  -h, --help                    Display this help\n\nExit 1 on validation errors, lookup failures, lock contention or a stale\nexpected revision; failed edits leave the tree unchanged.\n";
+const EDIT_HELP: &str = "Usage: hodei-boards task edit <id>... [options]\n\nEdit one or more tasks with preserving, locked writes. Unknown frontmatter is\nkept as raw source and untouched body sections keep their bytes. Several IDs\napply the same shared-field change to every task and report per-task results;\nper-task flags are rejected for more than one ID.\n\nOptions:\n  -t, --title <title>           New title (renames the file)\n  -d, --description <text>      Replacement description\n  --desc <text>                 Alias for --description\n  -s, --status <status>         Project status (case-insensitive)\n  --priority <priority>         Configured priority\n  --type <type>                 Configured task type (\"\" clears)\n  --project <project>           Configured project (\"\" clears)\n  -a, --assignee <names>        Replace assignees (comma-separated or repeatable; \"\" clears)\n  -l, --label <labels>          Replace labels\n  --add-label <labels>          Add labels\n  --remove-label <labels>       Remove labels\n  --clear-labels                Remove all labels\n  --due-date <date>             Set due date (YYYY-MM-DD)\n  --clear-due-date              Clear due date\n  --ordinal <number>            Non-negative ordering ordinal\n  -m, --milestone <value>       Milestone ID or title\n  --clear-milestone             Clear milestone\n  --depends-on, --dep <ids>     Replace dependencies\n  --clear-deps                  Clear dependencies\n  --ref <reference>             Replace references\n  --add-ref <reference>         Add references\n  --remove-ref <reference>      Remove references\n  --clear-refs                  Clear references\n  --doc <documentation>         Replace documentation\n  --add-doc <documentation>     Add documentation\n  --remove-doc <documentation>  Remove documentation\n  --clear-docs                  Clear documentation\n  --modified-file <path>        Replace modified files\n  --ac <criteria>               Add single-line acceptance criteria\n  --acceptance-criteria <crit>  Replace acceptance criteria (matching text keeps checks)\n  --clear-ac                    Clear acceptance criteria\n  --remove-ac <index>           Remove acceptance criterion by 1-based index (repeatable)\n  --check-ac <index>            Check acceptance criterion by 1-based index (repeatable)\n  --uncheck-ac <index>          Uncheck acceptance criterion by 1-based index (repeatable)\n  --dod <item>                  Add Definition of Done items\n  --remove-dod <index>          Remove Definition of Done item by 1-based index (repeatable)\n  --check-dod <index>           Check Definition of Done item by 1-based index (repeatable)\n  --uncheck-dod <index>         Uncheck Definition of Done item by 1-based index (repeatable)\n  --plan <text>                 Replacement implementation plan\n  --append-plan <text>          Append to implementation plan\n  --notes <text>                Replacement implementation notes\n  --append-notes <text>         Append to implementation notes\n  --comment <text>              Append a task comment (repeatable)\n  --comment-author <author>     Author recorded for appended comments\n  --final-summary <text>        Replacement final summary\n  --append-final-summary <text> Append to final summary\n  --clear-final-summary         Clear final summary\n  --expected-revision <sha256>  Reject when the reread file bytes differ\n  --plain                       Plain text output after editing one task\n  -h, --help                    Display this help\n\nExit 1 on validation errors, lookup failures, lock contention or a stale\nexpected revision; failed edits leave the tree unchanged.\n";
 
 fn create_usage_error(message: &str) -> ExitCode {
     eprintln!("{message}");
@@ -1538,6 +1538,102 @@ fn edit_fail_output(message: &str) -> ExitCode {
     eprintln!("{message}");
     eprintln!("No changes were applied.");
     ExitCode::from(1)
+}
+
+fn parse_positive_index_list(values: &[String]) -> Result<Vec<usize>, String> {
+    let mut indexes = Vec::new();
+    for raw in values {
+        let trimmed = raw.trim_start();
+        let mut chars = trimmed.chars().peekable();
+        let mut negative = false;
+        if let Some(&ch) = chars.peek() {
+            if ch == '-' {
+                negative = true;
+                chars.next();
+            } else if ch == '+' {
+                chars.next();
+            }
+        }
+        let mut digits = String::new();
+        while let Some(&ch) = chars.peek() {
+            if ch.is_ascii_digit() {
+                digits.push(ch);
+                chars.next();
+            } else {
+                break;
+            }
+        }
+        let parsed: i64 = if digits.is_empty() {
+            0
+        } else {
+            digits.parse::<i64>().unwrap_or(i64::MAX)
+        };
+        let value = if negative { -parsed } else { parsed };
+        if digits.is_empty() || value < 1 {
+            return Err(format!(
+                "Invalid index: {raw}. Index must be a positive number (1-based)."
+            ));
+        }
+        indexes.push(value as usize);
+    }
+    Ok(indexes)
+}
+
+fn format_task_edit_error(message: &str, task_id: &str) -> String {
+    if message.starts_with("Malformed Acceptance Criteria markers:")
+        || message.starts_with("Malformed Definition of Done markers:")
+    {
+        return format!(
+            "{message}\nRun 'backlog task view {task_id} --plain' to locate the task file, repair or remove the malformed marker block in that Markdown file, then rerun the edit."
+        );
+    }
+    if message.starts_with("Invalid index:") {
+        return format!("{message} Try 'backlog task edit {task_id} --help' for index options.");
+    }
+    if message.contains(" not found")
+        && (message.starts_with("Acceptance criterion ")
+            || message.starts_with("Definition of Done item "))
+    {
+        return format!(
+            "{message}\nRun 'backlog task view {task_id} --plain' to inspect indexes, or 'backlog task edit {task_id} --help' for edit options."
+        );
+    }
+    message.to_string()
+}
+
+fn resolve_edit_target(
+    project: &ProjectContext,
+    all_tasks: &[Task],
+    requested: &str,
+) -> Result<Task, String> {
+    let prefix = project
+        .config
+        .task_prefix
+        .clone()
+        .unwrap_or_else(|| "task".to_string());
+    match resolve_task_strict(all_tasks, requested, &prefix) {
+        TaskResolution::Found(task) => Ok(task.clone()),
+        TaskResolution::Ambiguous(candidates) => {
+            let error = MutationError::Ambiguous {
+                id: canonical_task_id(requested, &prefix),
+                candidates: candidates
+                    .iter()
+                    .filter_map(|task| task.file_path.as_ref())
+                    .map(|path| path.display().to_string())
+                    .collect(),
+            };
+            Err(error.to_string())
+        }
+        TaskResolution::Invalid | TaskResolution::NotFound => {
+            match resolve_task_for_view(project, all_tasks, requested) {
+                Err(error) => Err(error.to_string()),
+                Ok(Some(found)) => Ok(found),
+                Ok(None) => Err(format!(
+                    "Task {requested} not found. {LOCAL_TASK_LOOKUP_HINT}"
+                )),
+            }
+        }
+    }
 }
 
 fn take_option_value(
@@ -1731,6 +1827,8 @@ fn task_create(args: &[String]) -> ExitCode {
 fn task_edit(args: &[String]) -> ExitCode {
     let mut title: Option<String> = None;
     let mut description: Option<String> = None;
+    let mut description_seen = false;
+    let mut desc_seen = false;
     let mut status: Option<String> = None;
     let mut priority: Option<String> = None;
     let mut task_type: Option<String> = None;
@@ -1765,11 +1863,19 @@ fn task_edit(args: &[String]) -> ExitCode {
     let mut ac_add: Vec<String> = Vec::new();
     let mut ac_set: Option<Vec<String>> = None;
     let mut clear_ac = false;
+    let mut remove_ac_raw: Vec<String> = Vec::new();
+    let mut check_ac_raw: Vec<String> = Vec::new();
+    let mut uncheck_ac_raw: Vec<String> = Vec::new();
     let mut dod_add: Vec<String> = Vec::new();
+    let mut remove_dod_raw: Vec<String> = Vec::new();
+    let mut check_dod_raw: Vec<String> = Vec::new();
+    let mut uncheck_dod_raw: Vec<String> = Vec::new();
     let mut plan: Option<String> = None;
     let mut append_plan: Vec<String> = Vec::new();
     let mut notes: Option<String> = None;
     let mut append_notes: Vec<String> = Vec::new();
+    let mut comment_values: Vec<String> = Vec::new();
+    let mut comment_author: Option<String> = None;
     let mut final_summary: Option<String> = None;
     let mut append_final_summary: Vec<String> = Vec::new();
     let mut clear_final_summary = false;
@@ -1800,7 +1906,14 @@ fn task_edit(args: &[String]) -> ExitCode {
             "-h" | "--help" => return print_help(EDIT_HELP),
             "--plain" => plain = true,
             "-t" | "--title" => title = Some(value!("--title <title>")),
-            "-d" | "--description" | "--desc" => description = Some(value!("--description <text>")),
+            "-d" | "--description" => {
+                description_seen = true;
+                description = Some(value!("--description <text>"));
+            }
+            "--desc" => {
+                desc_seen = true;
+                description = Some(value!("--desc <text>"));
+            }
             "-s" | "--status" => status = Some(value!("--status <status>")),
             "--priority" => priority = Some(value!("--priority <priority>")),
             "--type" => task_type = Some(value!("--type <type>")),
@@ -1851,11 +1964,19 @@ fn task_edit(args: &[String]) -> ExitCode {
                 ac_set = Some(values);
             }
             "--clear-ac" => clear_ac = true,
+            "--remove-ac" => remove_ac_raw.push(value!("--remove-ac <index>")),
+            "--check-ac" => check_ac_raw.push(value!("--check-ac <index>")),
+            "--uncheck-ac" => uncheck_ac_raw.push(value!("--uncheck-ac <index>")),
             "--dod" => dod_add.push(value!("--dod <item>")),
+            "--remove-dod" => remove_dod_raw.push(value!("--remove-dod <index>")),
+            "--check-dod" => check_dod_raw.push(value!("--check-dod <index>")),
+            "--uncheck-dod" => uncheck_dod_raw.push(value!("--uncheck-dod <index>")),
             "--plan" => plan = Some(value!("--plan <text>")),
             "--append-plan" => append_plan.push(value!("--append-plan <text>")),
             "--notes" => notes = Some(value!("--notes <text>")),
             "--append-notes" => append_notes.push(value!("--append-notes <text>")),
+            "--comment" => comment_values.push(value!("--comment <text>")),
+            "--comment-author" => comment_author = Some(value!("--comment-author <author>")),
             "--final-summary" => final_summary = Some(value!("--final-summary <text>")),
             "--append-final-summary" => {
                 append_final_summary.push(value!("--append-final-summary <text>"))
@@ -1874,21 +1995,108 @@ fn task_edit(args: &[String]) -> ExitCode {
     let mut task_ids: Vec<String> = Vec::new();
     for value in &positionals {
         let trimmed = value.trim();
-        if !trimmed.is_empty() && !task_ids.iter().any(|seen| seen == trimmed) {
-            task_ids.push(trimmed.to_string());
+        if trimmed.is_empty() {
+            continue;
         }
+        let canonical = canonical_task_id(trimmed, "task");
+        if task_ids
+            .iter()
+            .any(|seen| canonical_task_id(seen, "task") == canonical)
+        {
+            continue;
+        }
+        task_ids.push(trimmed.to_string());
     }
     if task_ids.is_empty() {
         eprintln!("error: missing required argument 'taskId'");
         eprintln!("No changes were applied.");
         return ExitCode::from(1);
     }
+    let has_field_flag = title.is_some()
+        || description.is_some()
+        || assignee_seen
+        || status.is_some()
+        || label_seen
+        || priority.is_some()
+        || task_type.is_some()
+        || project_value.is_some()
+        || ordinal_raw.is_some()
+        || milestone.is_some()
+        || clear_milestone
+        || due_date.is_some()
+        || clear_due_date
+        || clear_labels
+        || !add_label_values.is_empty()
+        || !remove_label_values.is_empty()
+        || !ac_add.is_empty()
+        || clear_ac
+        || !dod_add.is_empty()
+        || !remove_ac_raw.is_empty()
+        || !remove_dod_raw.is_empty()
+        || !check_ac_raw.is_empty()
+        || !check_dod_raw.is_empty()
+        || !uncheck_ac_raw.is_empty()
+        || !uncheck_dod_raw.is_empty()
+        || ac_set.is_some()
+        || plan.is_some()
+        || notes.is_some()
+        || !comment_values.is_empty()
+        || comment_author.is_some()
+        || final_summary.is_some()
+        || !append_plan.is_empty()
+        || !append_notes.is_empty()
+        || !append_final_summary.is_empty()
+        || clear_final_summary
+        || deps_seen
+        || clear_deps
+        || ref_seen
+        || !add_ref_values.is_empty()
+        || !remove_ref_values.is_empty()
+        || clear_refs
+        || doc_seen
+        || !add_doc_values.is_empty()
+        || !remove_doc_values.is_empty()
+        || clear_docs
+        || modified_seen;
     if task_ids.len() > 1 {
-        return edit_usage_error(
-            "Batch editing is not supported by this build; edit one task at a time.",
-        );
+        if !has_field_flag {
+            return edit_fail_output(&format!(
+                "Cannot edit {} tasks without any field flag. Pass the change to apply to every task, for example --status \"In Progress\", or edit one task at a time to use the interactive editor.",
+                task_ids.len()
+            ));
+        }
+        let per_task_flags: Vec<(&str, bool)> = vec![
+            ("--title", title.is_some()),
+            ("--description", description_seen),
+            ("--desc", desc_seen),
+            ("--plan", plan.is_some()),
+            ("--append-plan", !append_plan.is_empty()),
+            ("--notes", notes.is_some()),
+            ("--append-notes", !append_notes.is_empty()),
+            ("--final-summary", final_summary.is_some()),
+            ("--append-final-summary", !append_final_summary.is_empty()),
+            ("--clear-final-summary", clear_final_summary),
+            ("--comment", !comment_values.is_empty()),
+            ("--comment-author", comment_author.is_some()),
+            ("--ordinal", ordinal_raw.is_some()),
+            ("--modified-file", modified_seen),
+            ("--remove-ac", !remove_ac_raw.is_empty()),
+            ("--check-ac", !check_ac_raw.is_empty()),
+            ("--uncheck-ac", !uncheck_ac_raw.is_empty()),
+            ("--remove-dod", !remove_dod_raw.is_empty()),
+            ("--check-dod", !check_dod_raw.is_empty()),
+            ("--uncheck-dod", !uncheck_dod_raw.is_empty()),
+            ("--acceptance-criteria", ac_set.is_some()),
+            ("--clear-ac", clear_ac),
+            ("--ac", !ac_add.is_empty()),
+            ("--dod", !dod_add.is_empty()),
+        ];
+        if let Some((flag, _)) = per_task_flags.iter().find(|(_, present)| *present) {
+            return edit_fail_output(&format!(
+                "Cannot use {flag} with more than one task ID. {flag} applies to one task only. Run backlog task edit once per task."
+            ));
+        }
     }
-    let task_id = task_ids.remove(0);
 
     if clear_labels
         && (label_seen || !add_label_values.is_empty() || !remove_label_values.is_empty())
@@ -1898,10 +2106,21 @@ fn task_edit(args: &[String]) -> ExitCode {
     if label_seen && (!add_label_values.is_empty() || !remove_label_values.is_empty()) {
         return edit_fail_output("Cannot combine --label with --add-label or --remove-label. Use --label a,b for the final full label set, or use add/remove flags without --label.");
     }
-    if clear_ac && (ac_set.is_some() || !ac_add.is_empty()) {
+    if clear_ac
+        && (ac_set.is_some()
+            || !ac_add.is_empty()
+            || !remove_ac_raw.is_empty()
+            || !check_ac_raw.is_empty()
+            || !uncheck_ac_raw.is_empty())
+    {
         return edit_fail_output("Cannot combine --clear-ac with --acceptance-criteria, --ac, --remove-ac, --check-ac, or --uncheck-ac. Use --clear-ac by itself.");
     }
-    if ac_set.is_some() && !ac_add.is_empty() {
+    if ac_set.is_some()
+        && (!ac_add.is_empty()
+            || !remove_ac_raw.is_empty()
+            || !check_ac_raw.is_empty()
+            || !uncheck_ac_raw.is_empty())
+    {
         return edit_fail_output("Cannot combine --acceptance-criteria with --ac, --remove-ac, --check-ac, or --uncheck-ac. Use replacement by itself, or use only incremental operations.");
     }
     if due_date.is_some() && clear_due_date {
@@ -1973,6 +2192,60 @@ fn task_edit(args: &[String]) -> ExitCode {
         Ok(project) => project,
         Err(code) => return code,
     };
+    let all_tasks = match load_all_tasks(&project) {
+        Ok(tasks) => tasks,
+        Err(error) => return edit_fail_output(&error.to_string()),
+    };
+    let mut resolved_tasks: Vec<Task> = Vec::new();
+    let mut edit_failures: Vec<(String, String)> = Vec::new();
+    for requested in &task_ids {
+        match resolve_edit_target(&project, &all_tasks, requested) {
+            Ok(task) => {
+                if resolved_tasks.iter().any(|seen| seen.id == task.id) {
+                    continue;
+                }
+                resolved_tasks.push(task);
+            }
+            Err(message) => edit_failures.push((requested.clone(), message)),
+        }
+    }
+    let Some(existing_task) = resolved_tasks.first().cloned() else {
+        for (_, message) in &edit_failures {
+            eprintln!("{message}");
+        }
+        eprintln!("No changes were applied.");
+        return ExitCode::from(1);
+    };
+    let parse_index_flag = |raw: &[String]| -> Result<Vec<usize>, ExitCode> {
+        parse_positive_index_list(raw).map_err(|message| {
+            edit_fail_output(&format_task_edit_error(&message, &existing_task.id))
+        })
+    };
+    let remove_ac = match parse_index_flag(&remove_ac_raw) {
+        Ok(values) => values,
+        Err(code) => return code,
+    };
+    let check_ac = match parse_index_flag(&check_ac_raw) {
+        Ok(values) => values,
+        Err(code) => return code,
+    };
+    let uncheck_ac = match parse_index_flag(&uncheck_ac_raw) {
+        Ok(values) => values,
+        Err(code) => return code,
+    };
+    let remove_dod = match parse_index_flag(&remove_dod_raw) {
+        Ok(values) => values,
+        Err(code) => return code,
+    };
+    let check_dod = match parse_index_flag(&check_dod_raw) {
+        Ok(values) => values,
+        Err(code) => return code,
+    };
+    let uncheck_dod = match parse_index_flag(&uncheck_dod_raw) {
+        Ok(values) => values,
+        Err(code) => return code,
+    };
+
     let labels = if !label_values.is_empty() {
         let values = split_cli_list(&label_values);
         if !values.is_empty() {
@@ -2053,40 +2326,75 @@ fn task_edit(args: &[String]) -> ExitCode {
         },
         acceptance_criteria_set,
         add_acceptance_criteria: ac_add,
-        remove_acceptance_criteria: Vec::new(),
-        check_acceptance_criteria: Vec::new(),
-        uncheck_acceptance_criteria: Vec::new(),
+        remove_acceptance_criteria: remove_ac,
+        check_acceptance_criteria: check_ac,
+        uncheck_acceptance_criteria: uncheck_ac,
         add_definition_of_done: dod_add,
-        remove_definition_of_done: Vec::new(),
-        check_definition_of_done: Vec::new(),
-        uncheck_definition_of_done: Vec::new(),
+        remove_definition_of_done: remove_dod,
+        check_definition_of_done: check_dod,
+        uncheck_definition_of_done: uncheck_dod,
         implementation_plan: plan,
         append_implementation_plan: append_plan,
         implementation_notes: notes,
         append_implementation_notes: append_notes,
+        comments_append: comment_values,
+        comment_author,
         final_summary,
         append_final_summary,
         clear_final_summary,
         expected_revision,
     };
-    let result = match edit_task(&project, &task_id, input) {
-        Ok(result) => result,
-        Err(error) => return edit_fail_output(&error.to_string()),
-    };
-    if plain {
-        let all_tasks = load_all_tasks(&project).unwrap_or_else(|_| vec![result.task.clone()]);
-        let rendered = render_task_view_plain(
-            &result.task,
-            &all_tasks,
-            &project.config,
-            &project.root,
-            false,
-        );
-        println!("{rendered}");
-    } else {
-        println!("Updated task {}", result.task.id);
+
+    if task_ids.len() == 1 {
+        let result = match edit_task(&project, &existing_task.id, input) {
+            Ok(result) => result,
+            Err(error) => {
+                let message = format_task_edit_error(&error.to_string(), &existing_task.id);
+                return edit_fail_output(&message);
+            }
+        };
+        if plain {
+            let all_tasks = load_all_tasks(&project).unwrap_or_else(|_| vec![result.task.clone()]);
+            let rendered = render_task_view_plain(
+                &result.task,
+                &all_tasks,
+                &project.config,
+                &project.root,
+                false,
+            );
+            println!("{rendered}");
+        } else {
+            println!("Updated task {}", result.task.id);
+        }
+        return ExitCode::SUCCESS;
     }
-    ExitCode::SUCCESS
+
+    let mut applied = false;
+    for task in &resolved_tasks {
+        match edit_task(&project, &task.id, input.clone()) {
+            Ok(result) => {
+                applied = true;
+                println!("Updated task {}", result.task.id);
+            }
+            Err(error) => {
+                edit_failures.push((
+                    task.id.clone(),
+                    format_task_edit_error(&error.to_string(), &task.id),
+                ));
+            }
+        }
+    }
+    for (failed_id, message) in &edit_failures {
+        eprintln!("Failed to update {failed_id}: {message}");
+    }
+    if edit_failures.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        if !applied {
+            eprintln!("No changes were applied.");
+        }
+        ExitCode::from(1)
+    }
 }
 
 #[allow(dead_code)]

@@ -1,0 +1,19 @@
+{"name":"par04-checklist-ops","args":["task","edit","1","--ac","Third criterion","--check-ac","3","--uncheck-ac","2","--remove-ac","1","--dod","Another done","--check-dod","1"]}
+{"name":"par04-acceptance-replace-preserve-check","args":["task","edit","1","--acceptance-criteria","real two","--acceptance-criteria","Fourth"]}
+{"name":"par04-checklist-missing-error","args":["task","edit","1","--remove-ac","9"]}
+{"name":"par04-checklist-invalid-index-error","args":["task","edit","1","--check-ac","zero"]}
+{"name":"par04-sections-replace-append","args":["task","edit","1","--plan","Plan v2","--append-plan","More plan","--notes","Notes v2","--append-notes","More notes","--final-summary","Summary v2","--append-final-summary","Tail"]}
+{"name":"par04-clear-final-summary","args":["task","edit","1","--clear-final-summary"]}
+{"name":"par04-comments-append-author","args":["task","edit","1","--comment","Review note","--comment-author","alice","--comment","Second note"]}
+{"name":"par04-comment-delimiter-error","args":["task","edit","1","--comment","first\n---\nsecond"]}
+{"name":"par04-marker-line-error","args":["task","edit","1","--notes","<!-- SECTION:NOTES:BEGIN -->"]}
+{"name":"par04-legacy-migrate","args":["task","edit","2","--check-ac","2","--remove-ac","1","--append-notes","Legacy append","--comment","Legacy comment","--comment-author","bob"]}
+{"name":"par04-batch-partial-resolution","args":["task","edit","2","99","--status","Done"]}
+{"name":"par04-batch-partial-update","args":["task","edit","2","3","--status","Done"]}
+{"name":"par04-batch-all-not-found","args":["task","edit","98","99","--status","Done"]}
+{"name":"par04-batch-per-task-reject","args":["task","edit","1","2","--title","X"]}
+{"name":"par04-batch-no-field-reject","args":["task","edit","1","2"]}
+{"name":"par04-batch-dedup","args":["task","edit","2","02","--status","Done"]}
+{"name":"par04-batch-plain","args":["task","edit","1","2","--status","Done","--plain"]}
+{"name":"par04-view-rich","args":["task","view","1","--plain"]}
+{"name":"par04-view-legacy-json","args":["task","view","2","--json"]}

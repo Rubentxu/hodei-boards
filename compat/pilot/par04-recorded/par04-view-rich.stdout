@@ -1,0 +1,38 @@
+File: [CWD]/backlog/tasks/task-1 - Fenced.md
+
+Task TASK-1 - Fenced
+==================================================
+
+Status: ○ To Do
+Ordinal: 1000
+Created: [..] (UTC)
+
+Description:
+--------------------------------------------------
+Intro paragraph before a fence.
+
+```markdown
+
+Acceptance Criteria:
+--------------------------------------------------
+- [ ] #1 example in fence
+- [ ] #2 real one
+- [x] #3 real two
+
+Definition of Done:
+--------------------------------------------------
+- [x] #1 done item
+- [ ] #2 pending item
+
+Implementation Plan:
+--------------------------------------------------
+Plan step one
+
+Implementation Notes:
+--------------------------------------------------
+fenced notes example
+
+Final Summary:
+--------------------------------------------------
+Old summary
+

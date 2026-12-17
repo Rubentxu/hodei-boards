@@ -1,0 +1,2 @@
+Cannot edit 2 tasks without any field flag. Pass the change to apply to every task, for example --status "In Progress", or edit one task at a time to use the interactive editor.
+No changes were applied.

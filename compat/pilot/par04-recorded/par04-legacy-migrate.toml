@@ -1,0 +1,4 @@
+bin.name = "backlog"
+args = ["task", "edit", "2", "--check-ac", "2", "--remove-ac", "1", "--append-notes", "Legacy append", "--comment", "Legacy comment", "--comment-author", "bob"]
+status.code = 0
+fs.sandbox = true
