@@ -1259,13 +1259,17 @@ driver persistente del caso auditado. El corpus grabado se versiona en
     acredita que no depende de la ruta original. El recibo diferencial
     `compat/runner/hdb16_receipt.py` (esquema `hodei-boards/hdb16-receipt@3`)
     compara cuerpo JSON canónico completo, estado y `Content-Type` de 78 rutas
-    GET, de 136 peticiones diferenciales de inicialización, assets y mutaciones
+    GET, de 166 peticiones diferenciales de inicialización, assets y mutaciones
     (tareas, borradores, hitos, decisiones, documentos y ficheros) y de 8 casos
     de `open-in-editor` (éxito con `EDITOR=true`, editor de terminal `nano` y
     fallo con `EDITOR=false`/editor ausente), con el árbol de ficheros del
     proyecto comparado tras cada paso y autocomprobación de que cada `revision`
     del candidato coincide con el SHA-256 del fichero referido por `filePath`;
-    suma 245 casos con los 23 auditados. En el canal mutante solo se normalizan valores generados en la
+    suma 275 casos con los 23 auditados. Los casos mutantes incluyen la
+    coerción `String()` de elementos no cadena en los arrays de tareas
+    (`dependencies`, `labels`, `references`, `modifiedFiles`, `assignee`),
+    reorder y move, con la misma validación y mensajes del oráculo; la
+    configuración `definitionOfDone` sigue exigiendo cadenas estrictas. En el canal mutante solo se normalizan valores generados en la
     petición: timestamps dentro de diez minutos (`<TIMESTAMP>`), UUID generados
     (`<UUID>`) y el campo derivado `revision` (`<REVISION>`). Evidencia:
     `compat/evidence/hdb-16/app-record-replay.json` y
