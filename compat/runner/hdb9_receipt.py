@@ -72,6 +72,7 @@ LIMITATIONS = [
     "draft view de un ID inexistente devuelve codigo 0 con aviso en stderr, igual que el oraculo en el corte fijado.",
     "El fallo intermedio de cleanup se demuestra con un directorio archive/tasks sin permiso de escritura. El oraculo falla con un error crudo de filesystem (EACCES) y no enumera efectos ya aplicados; el candidato, por AC5 de HDB-9, devuelve exito 1 e identifica los registros ya limpiados sin perder el unico ejemplar valido.",
     "Las superficies MCP/HTTP y la UI de drafts no forman parte de este recibo (PAR-12/PAR-13/PAR-14).",
+    "La perdida de ownership de locks durante delete, demote, promote, archive y restore se verifica con tests unitarios deterministas del crate hodei-boards-backlog (lifecycle::fencing_tests); el recibo no reproduce carreras entre procesos.",
 ]
 
 
@@ -556,6 +557,28 @@ def inventory_case() -> dict[str, Any]:
         (node for node in surfaces["cli"]["nodes"] if node["id"] == "CLI-task"),
         None,
     )
+    node_by_id = {node["id"]: node for node in nodes}
+    surface_ids = set(node_by_id)
+    limitations_well_formed = (
+        isinstance(LIMITATIONS, list)
+        and len(LIMITATIONS) > 0
+        and all(isinstance(item, str) and item.strip() for item in LIMITATIONS)
+        and len(set(LIMITATIONS)) == len(LIMITATIONS)
+    )
+    inventory_matches_surfaces = all(
+        record["path"] == node_by_id[record["id"]]["path"]
+        and record["aliases"] == node_by_id[record["id"]].get("aliases", [])
+        and record["declared_flags"]
+        == sorted(
+            {
+                flag
+                for option in node_by_id[record["id"]].get("options", [])
+                for flag in option.get("flags", [])
+            }
+        )
+        for record in records
+    )
+    observed_statuses = {"RUNTIME_OBSERVED", "SOURCE_OBSERVED"}
     checks = [
         {
             "id": "inventory-lists-all-par05-nodes",
@@ -602,7 +625,10 @@ def inventory_case() -> dict[str, Any]:
         },
         {
             "id": "no-unaccepted-discrepancies-declared",
-            "ok": len(LIMITATIONS) > 0,
+            "ok": limitations_well_formed
+            and surface_ids == expected_ids
+            and inventory_matches_surfaces
+            and all(node.get("status") in observed_statuses for node in nodes),
         },
     ]
     return {
