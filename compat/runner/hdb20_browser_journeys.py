@@ -637,15 +637,19 @@ def run_journeys(server: Server, browser: Any, shots_dir: Path) -> dict[str, Any
         )
         p2 = ctx2.new_page()
         held: list[Any] = []
+        holding = {"on": True}
 
         def handler(route: Any) -> None:
             url = route.request.url
-            if "/api/search" in url or "/api/task/" in url:
+            if holding["on"] and ("/api/search" in url or "/api/task/" in url):
                 held.append(route)
                 return
             route.continue_()
 
         def release() -> int:
+            # Stop holding before releasing: the client retries the held
+            # requests, and a retry must flow instead of being held again.
+            holding["on"] = False
             count = len(held)
             for route in held:
                 try:
@@ -688,6 +692,7 @@ def run_journeys(server: Server, browser: Any, shots_dir: Path) -> dict[str, Any
                 "screenshot": list_shot,
                 "loaded_after_release": True,
             }
+            holding["on"] = True
             p2.goto(address + "/board", wait_until="commit", timeout=30000)
             found = poll(
                 """() => {
@@ -707,6 +712,7 @@ def run_journeys(server: Server, browser: Any, shots_dir: Path) -> dict[str, Any
                 "screenshot": board_shot,
                 "loaded_after_release": True,
             }
+            holding["on"] = True
             p2.goto(address + "/tasks/TASK-1/alpha", wait_until="commit", timeout=30000)
             found = poll(
                 """() => {
@@ -736,6 +742,7 @@ def run_journeys(server: Server, browser: Any, shots_dir: Path) -> dict[str, Any
                 "loaded_after_release": True,
                 "busy_after_release": busy_after,
             }
+            holding["on"] = True
             p2.goto(address + "/statistics", wait_until="commit", timeout=30000)
             found = poll(
                 """() => {
