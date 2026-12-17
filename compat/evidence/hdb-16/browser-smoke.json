@@ -1,14 +1,14 @@
 {
   "schema": "hodei-boards/hdb16-browser@1",
-  "generated_at": "2026-12-17T13:42:11Z",
+  "generated_at": "2026-12-17T13:53:09Z",
   "workspace": {
-    "head": "631110ba55038d91e9c621ee99338cf1fb8dfe81",
+    "head": "141402ca556d76b10ee17658f21e36a99d920fb2",
     "dirty": false
   },
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-16fix/release/hodei-boards",
-    "sha256": "745834d2190d899857c6a1804a28f074ec19d1b8a1ceaa50db8ffc14820885e6",
-    "version": "hodei-boards 0.1.0 (revision 631110ba5503, profile release)"
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-16repro/release/hodei-boards",
+    "sha256": "3141ac65f3b7511ce5bd67085f5a44ac76f64b795b35361604399dd5a90c4393",
+    "version": "hodei-boards 0.1.0 (revision 141402ca556d, profile release)"
   },
   "browser": {
     "driver": "playwright",
@@ -29,7 +29,7 @@
     ],
     "readiness": "GET /api/status",
     "cwd": "copia temporal del fixture",
-    "log_tail": "hodei-boards local API listening on http://127.0.0.1:47047\n"
+    "log_tail": "hodei-boards local API listening on http://127.0.0.1:38801\n"
   },
   "steps": [
     {
@@ -46,7 +46,7 @@
       ],
       "server_disconnected_banner": false,
       "websockets": [
-        "ws://127.0.0.1:47047/"
+        "ws://127.0.0.1:38801/"
       ],
       "workspace": {
         "mode": "single"
@@ -119,7 +119,7 @@
         "after": 1
       },
       "websockets": [
-        "ws://127.0.0.1:47047/"
+        "ws://127.0.0.1:38801/"
       ]
     }
   ],
@@ -187,6 +187,7 @@
     "El recorrido acredita la conexion del frontend upstream fijado y los flujos basicos de cargar el proyecto, crear y editar una tarea y observar un cambio externo; no acredita toda la UX.",
     "El servidor Rust sirve un solo proyecto: los manifiestos de workspace multiproyecto pertenecen a PAR-17 y no se recorren aqui.",
     "Las rutas de mantenimiento de PAR-21 siguen respondiendo 501; el cliente las consulta y registra el error sin afectar la conexion ni los flujos basicos.",
-    "Se conduce Chromium headless de Playwright; no se acredita un navegador concreto de escritorio ni su render visual."
+    "Se conduce Chromium headless de Playwright; no se acredita un navegador concreto de escritorio ni su render visual.",
+    "Git no versiona los mtimes del fixture: el runner copia el fixture y estampa de forma determinista el instante constante de la grabacion (2026-12-17T13:04:26.276Z, 1797512666276000000 ns) antes de arrancar el servidor."
   ]
 }
