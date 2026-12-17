@@ -1,18 +1,18 @@
 {
   "schema": "hodei-boards/hdb24-http-differential@1",
-  "generated_at": "2026-12-17T22:32:42Z",
+  "generated_at": "2026-12-17T22:43:46Z",
   "oracle": {
     "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
     "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
   },
   "candidate": {
-    "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/main-final/release/hodei-boards",
-    "sha256": "6422415906d8d6187d4dd68fa3414fa658c7c9abaf09b6943c947986cb404c11"
+    "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-24-work/release/hodei-boards",
+    "sha256": "e0788f4b623311f902feae02783e9cda81fbc20000716ec2eaef73865f396be7"
   },
   "servers": [
     {
       "kind": "oracle",
-      "project": "/tmp/hdb24-differential-dn6pdf60/project-oracle",
+      "project": "/tmp/hdb24-differential-mb6y253g/project-oracle",
       "steps": [
         {
           "name": "duplicates_preview_initial",
@@ -397,6 +397,72 @@
           "normalized": {
             "error": "Unexpected end of JSON input"
           },
+          "effects": {
+            "tasks": [
+              "tasks/task-01 - Beta.md",
+              "tasks/task-1 - Alpha.md",
+              "tasks/task-2 - Old Done.md",
+              "tasks/task-3 - Fresh Done.md",
+              "tasks/task-4 - Old Open.md",
+              "tasks/task-9 - Blocked Done.md"
+            ],
+            "archive": [
+              "archive/tasks/task-001 - Gamma.md",
+              "archive/tasks/task-9 - Blocked Done.md"
+            ]
+          }
+        },
+        {
+          "name": "mutate_occupy_archive_target",
+          "status": null,
+          "body": null,
+          "normalized": null,
+          "effects": {
+            "tasks": [
+              "tasks/task-01 - Beta.md",
+              "tasks/task-1 - Alpha.md",
+              "tasks/task-2 - Old Done.md",
+              "tasks/task-3 - Fresh Done.md",
+              "tasks/task-4 - Old Open.md",
+              "tasks/task-9 - Blocked Done.md"
+            ],
+            "archive": [
+              "archive/tasks/task-001 - Gamma.md",
+              "archive/tasks/task-101 - Gamma.md",
+              "archive/tasks/task-9 - Blocked Done.md"
+            ]
+          }
+        },
+        {
+          "name": "duplicates_post_occupied_target",
+          "status": 409,
+          "body": {
+            "error": "Duplicate task files changed after the preview. Run 'backlog doctor' again before repairing."
+          },
+          "normalized": {
+            "error": "Duplicate task files changed after the preview. Run 'backlog doctor' again before repairing."
+          },
+          "effects": {
+            "tasks": [
+              "tasks/task-01 - Beta.md",
+              "tasks/task-1 - Alpha.md",
+              "tasks/task-2 - Old Done.md",
+              "tasks/task-3 - Fresh Done.md",
+              "tasks/task-4 - Old Open.md",
+              "tasks/task-9 - Blocked Done.md"
+            ],
+            "archive": [
+              "archive/tasks/task-001 - Gamma.md",
+              "archive/tasks/task-101 - Gamma.md",
+              "archive/tasks/task-9 - Blocked Done.md"
+            ]
+          }
+        },
+        {
+          "name": "mutate_remove_squatter",
+          "status": null,
+          "body": null,
+          "normalized": null,
           "effects": {
             "tasks": [
               "tasks/task-01 - Beta.md",
@@ -1318,6 +1384,331 @@
           }
         },
         {
+          "name": "mutate_add_second_duplicate_group",
+          "status": null,
+          "body": null,
+          "normalized": null,
+          "effects": {
+            "tasks": [
+              "tasks/task-1 - Alpha.md",
+              "tasks/task-100 - Beta.md",
+              "tasks/task-2 - Old Done.md",
+              "tasks/task-21 - T1.md",
+              "tasks/task-21 - T2.md",
+              "tasks/task-4 - Old Open.md",
+              "tasks/task-5 - Late Done.md",
+              "tasks/task-9 - Blocked Done.md"
+            ],
+            "archive": [
+              "archive/tasks/task-101 - Gamma.md",
+              "archive/tasks/task-21 - T3.md",
+              "archive/tasks/task-3 - Fresh Done.md",
+              "archive/tasks/task-9 - Blocked Done.md"
+            ]
+          }
+        },
+        {
+          "name": "duplicates_preview_second",
+          "status": 200,
+          "body": {
+            "groups": [
+              {
+                "id": "TASK-21",
+                "tasks": [
+                  {
+                    "revision": "7f57c05c58debd5fc602182af84423ac9c4b87b9eda27e25910d853d05c05644",
+                    "id": "TASK-21",
+                    "title": "T3",
+                    "status": "To Do",
+                    "assignee": [],
+                    "createdDate": "2026-01-01T00:00:00Z",
+                    "updatedDate": "2026-01-01T00:00:00Z",
+                    "labels": [],
+                    "dependencies": [],
+                    "references": [],
+                    "documentation": [],
+                    "modifiedFiles": [],
+                    "rawContent": "## Description\n\nT3 refers to TASK-1.",
+                    "acceptanceCriteriaItems": [],
+                    "definitionOfDoneItems": [],
+                    "description": "T3 refers to TASK-1.",
+                    "comments": [],
+                    "filePath": "backlog/archive/tasks/task-21 - T3.md",
+                    "source": "archived"
+                  },
+                  {
+                    "revision": "47abf935827d18d1fd38387b9337b5bc65447bc5b79b32c31eaa55678a1bf559",
+                    "id": "TASK-21",
+                    "title": "T1",
+                    "status": "To Do",
+                    "assignee": [],
+                    "createdDate": "2026-01-01T00:00:00Z",
+                    "updatedDate": "2026-01-01T00:00:00Z",
+                    "labels": [],
+                    "dependencies": [],
+                    "references": [],
+                    "documentation": [],
+                    "modifiedFiles": [],
+                    "rawContent": "## Description\n\nT1 refers to TASK-1.",
+                    "acceptanceCriteriaItems": [],
+                    "definitionOfDoneItems": [],
+                    "description": "T1 refers to TASK-1.",
+                    "comments": [],
+                    "filePath": "backlog/tasks/task-21 - T1.md",
+                    "source": "local"
+                  },
+                  {
+                    "revision": "041718eec4d45f765a172a9dbba67739b5f3d965f8d025eb8c111af4b3dd46b2",
+                    "id": "TASK-21",
+                    "title": "T2",
+                    "status": "To Do",
+                    "assignee": [],
+                    "createdDate": "2026-01-01T00:00:00Z",
+                    "updatedDate": "2026-01-01T00:00:00Z",
+                    "labels": [],
+                    "dependencies": [],
+                    "references": [],
+                    "documentation": [],
+                    "modifiedFiles": [],
+                    "rawContent": "## Description\n\nT2 refers to TASK-1.",
+                    "acceptanceCriteriaItems": [],
+                    "definitionOfDoneItems": [],
+                    "description": "T2 refers to TASK-1.",
+                    "comments": [],
+                    "filePath": "backlog/tasks/task-21 - T2.md",
+                    "source": "local"
+                  }
+                ]
+              }
+            ],
+            "crossBranchFindings": [],
+            "changes": [
+              {
+                "sourcePath": "backlog/tasks/task-21 - T2.md",
+                "targetPath": "backlog/tasks/task-102 - T2.md",
+                "oldId": "TASK-21",
+                "newId": "TASK-102",
+                "title": "T2",
+                "location": "active",
+                "sourceHash": "041718eec4d45f765a172a9dbba67739b5f3d965f8d025eb8c111af4b3dd46b2"
+              },
+              {
+                "sourcePath": "backlog/archive/tasks/task-21 - T3.md",
+                "targetPath": "backlog/archive/tasks/task-103 - T3.md",
+                "oldId": "TASK-21",
+                "newId": "TASK-103",
+                "title": "T3",
+                "location": "archived",
+                "sourceHash": "7f57c05c58debd5fc602182af84423ac9c4b87b9eda27e25910d853d05c05644"
+              }
+            ],
+            "references": [],
+            "referenceScanComplete": true,
+            "blockedReasons": [],
+            "repairable": true,
+            "fingerprint": "aa69a575d3c63ad8a4fba6be5340900658c6812a4f9cdc4d68ea5c2c1074d6e3"
+          },
+          "normalized": {
+            "groups": [
+              {
+                "id": "TASK-21",
+                "tasks": [
+                  {
+                    "id": "TASK-21",
+                    "title": "T3",
+                    "status": "To Do",
+                    "filePath": "backlog/archive/tasks/task-21 - T3.md",
+                    "source": "archived"
+                  },
+                  {
+                    "id": "TASK-21",
+                    "title": "T1",
+                    "status": "To Do",
+                    "filePath": "backlog/tasks/task-21 - T1.md",
+                    "source": "local"
+                  },
+                  {
+                    "id": "TASK-21",
+                    "title": "T2",
+                    "status": "To Do",
+                    "filePath": "backlog/tasks/task-21 - T2.md",
+                    "source": "local"
+                  }
+                ]
+              }
+            ],
+            "crossBranchFindings": [],
+            "changes": [
+              {
+                "sourcePath": "backlog/tasks/task-21 - T2.md",
+                "targetPath": "backlog/tasks/task-102 - T2.md",
+                "oldId": "TASK-21",
+                "newId": "TASK-102",
+                "title": "T2",
+                "location": "active",
+                "sourceHash": "041718eec4d45f765a172a9dbba67739b5f3d965f8d025eb8c111af4b3dd46b2"
+              },
+              {
+                "sourcePath": "backlog/archive/tasks/task-21 - T3.md",
+                "targetPath": "backlog/archive/tasks/task-103 - T3.md",
+                "oldId": "TASK-21",
+                "newId": "TASK-103",
+                "title": "T3",
+                "location": "archived",
+                "sourceHash": "7f57c05c58debd5fc602182af84423ac9c4b87b9eda27e25910d853d05c05644"
+              }
+            ],
+            "references": [],
+            "referenceScanComplete": true,
+            "blockedReasons": [],
+            "repairable": true,
+            "fingerprintPresent": true
+          },
+          "effects": {
+            "tasks": [
+              "tasks/task-1 - Alpha.md",
+              "tasks/task-100 - Beta.md",
+              "tasks/task-2 - Old Done.md",
+              "tasks/task-21 - T1.md",
+              "tasks/task-21 - T2.md",
+              "tasks/task-4 - Old Open.md",
+              "tasks/task-5 - Late Done.md",
+              "tasks/task-9 - Blocked Done.md"
+            ],
+            "archive": [
+              "archive/tasks/task-101 - Gamma.md",
+              "archive/tasks/task-21 - T3.md",
+              "archive/tasks/task-3 - Fresh Done.md",
+              "archive/tasks/task-9 - Blocked Done.md"
+            ]
+          }
+        },
+        {
+          "name": "mutate_chmod_archive_readonly",
+          "status": null,
+          "body": null,
+          "normalized": null,
+          "effects": {
+            "tasks": [
+              "tasks/task-1 - Alpha.md",
+              "tasks/task-100 - Beta.md",
+              "tasks/task-2 - Old Done.md",
+              "tasks/task-21 - T1.md",
+              "tasks/task-21 - T2.md",
+              "tasks/task-4 - Old Open.md",
+              "tasks/task-5 - Late Done.md",
+              "tasks/task-9 - Blocked Done.md"
+            ],
+            "archive": [
+              "archive/tasks/task-101 - Gamma.md",
+              "archive/tasks/task-21 - T3.md",
+              "archive/tasks/task-3 - Fresh Done.md",
+              "archive/tasks/task-9 - Blocked Done.md"
+            ]
+          }
+        },
+        {
+          "name": "duplicates_post_readonly_archive",
+          "status": 400,
+          "body": {
+            "error": "EACCES: permission denied, open '/tmp/hdb24-differential-mb6y253g/project-oracle/backlog/archive/tasks/.backlog-doctor-1379473-1797547425959-1.tmp'"
+          },
+          "normalized": {
+            "errorPresent": true,
+            "repairedFiles": null
+          },
+          "effects": {
+            "tasks": [
+              "tasks/task-1 - Alpha.md",
+              "tasks/task-100 - Beta.md",
+              "tasks/task-2 - Old Done.md",
+              "tasks/task-21 - T1.md",
+              "tasks/task-21 - T2.md",
+              "tasks/task-4 - Old Open.md",
+              "tasks/task-5 - Late Done.md",
+              "tasks/task-9 - Blocked Done.md"
+            ],
+            "archive": [
+              "archive/tasks/task-101 - Gamma.md",
+              "archive/tasks/task-21 - T3.md",
+              "archive/tasks/task-3 - Fresh Done.md",
+              "archive/tasks/task-9 - Blocked Done.md"
+            ]
+          }
+        },
+        {
+          "name": "duplicates_post_ok_second",
+          "status": 200,
+          "body": {
+            "repairedFiles": 2,
+            "changes": [
+              {
+                "sourcePath": "backlog/tasks/task-21 - T2.md",
+                "targetPath": "backlog/tasks/task-102 - T2.md",
+                "oldId": "TASK-21",
+                "newId": "TASK-102",
+                "title": "T2",
+                "location": "active",
+                "sourceHash": "041718eec4d45f765a172a9dbba67739b5f3d965f8d025eb8c111af4b3dd46b2"
+              },
+              {
+                "sourcePath": "backlog/archive/tasks/task-21 - T3.md",
+                "targetPath": "backlog/archive/tasks/task-103 - T3.md",
+                "oldId": "TASK-21",
+                "newId": "TASK-103",
+                "title": "T3",
+                "location": "archived",
+                "sourceHash": "7f57c05c58debd5fc602182af84423ac9c4b87b9eda27e25910d853d05c05644"
+              }
+            ],
+            "references": [],
+            "remainingGroups": []
+          },
+          "normalized": {
+            "repairedFiles": 2,
+            "changes": [
+              {
+                "sourcePath": "backlog/tasks/task-21 - T2.md",
+                "targetPath": "backlog/tasks/task-102 - T2.md",
+                "oldId": "TASK-21",
+                "newId": "TASK-102",
+                "title": "T2",
+                "location": "active",
+                "sourceHash": "041718eec4d45f765a172a9dbba67739b5f3d965f8d025eb8c111af4b3dd46b2"
+              },
+              {
+                "sourcePath": "backlog/archive/tasks/task-21 - T3.md",
+                "targetPath": "backlog/archive/tasks/task-103 - T3.md",
+                "oldId": "TASK-21",
+                "newId": "TASK-103",
+                "title": "T3",
+                "location": "archived",
+                "sourceHash": "7f57c05c58debd5fc602182af84423ac9c4b87b9eda27e25910d853d05c05644"
+              }
+            ],
+            "references": [],
+            "remainingGroups": []
+          },
+          "effects": {
+            "tasks": [
+              "tasks/task-1 - Alpha.md",
+              "tasks/task-100 - Beta.md",
+              "tasks/task-102 - T2.md",
+              "tasks/task-2 - Old Done.md",
+              "tasks/task-21 - T1.md",
+              "tasks/task-4 - Old Open.md",
+              "tasks/task-5 - Late Done.md",
+              "tasks/task-9 - Blocked Done.md"
+            ],
+            "archive": [
+              "archive/tasks/task-101 - Gamma.md",
+              "archive/tasks/task-103 - T3.md",
+              "archive/tasks/task-3 - Fresh Done.md",
+              "archive/tasks/task-9 - Blocked Done.md"
+            ]
+          }
+        },
+        {
           "name": "host_guard_duplicates",
           "status": 403,
           "body": {
@@ -1330,13 +1721,16 @@
             "tasks": [
               "tasks/task-1 - Alpha.md",
               "tasks/task-100 - Beta.md",
+              "tasks/task-102 - T2.md",
               "tasks/task-2 - Old Done.md",
+              "tasks/task-21 - T1.md",
               "tasks/task-4 - Old Open.md",
               "tasks/task-5 - Late Done.md",
               "tasks/task-9 - Blocked Done.md"
             ],
             "archive": [
               "archive/tasks/task-101 - Gamma.md",
+              "archive/tasks/task-103 - T3.md",
               "archive/tasks/task-3 - Fresh Done.md",
               "archive/tasks/task-9 - Blocked Done.md"
             ]
@@ -1346,7 +1740,7 @@
     },
     {
       "kind": "candidate",
-      "project": "/tmp/hdb24-differential-dn6pdf60/project-candidate",
+      "project": "/tmp/hdb24-differential-mb6y253g/project-candidate",
       "steps": [
         {
           "name": "duplicates_preview_initial",
@@ -1512,7 +1906,7 @@
             "referenceScanComplete": true,
             "blockedReasons": [],
             "repairable": true,
-            "fingerprint": "372cf43e87a9f68edc5ca6a7dfdd391c3beb6248079430ac8a3ec306ba473b00"
+            "fingerprint": "4e4a0f60d7c1f3f7bfa1ce754c2d083a0dd1e198d8a6997877b6d5f4a2139fc1"
           },
           "normalized": {
             "groups": [
@@ -1731,6 +2125,72 @@
           "normalized": {
             "error": "A repair preview fingerprint is required."
           },
+          "effects": {
+            "tasks": [
+              "tasks/task-01 - Beta.md",
+              "tasks/task-1 - Alpha.md",
+              "tasks/task-2 - Old Done.md",
+              "tasks/task-3 - Fresh Done.md",
+              "tasks/task-4 - Old Open.md",
+              "tasks/task-9 - Blocked Done.md"
+            ],
+            "archive": [
+              "archive/tasks/task-001 - Gamma.md",
+              "archive/tasks/task-9 - Blocked Done.md"
+            ]
+          }
+        },
+        {
+          "name": "mutate_occupy_archive_target",
+          "status": null,
+          "body": null,
+          "normalized": null,
+          "effects": {
+            "tasks": [
+              "tasks/task-01 - Beta.md",
+              "tasks/task-1 - Alpha.md",
+              "tasks/task-2 - Old Done.md",
+              "tasks/task-3 - Fresh Done.md",
+              "tasks/task-4 - Old Open.md",
+              "tasks/task-9 - Blocked Done.md"
+            ],
+            "archive": [
+              "archive/tasks/task-001 - Gamma.md",
+              "archive/tasks/task-101 - Gamma.md",
+              "archive/tasks/task-9 - Blocked Done.md"
+            ]
+          }
+        },
+        {
+          "name": "duplicates_post_occupied_target",
+          "status": 409,
+          "body": {
+            "error": "Duplicate task files changed after the preview. Run 'backlog doctor' again before repairing."
+          },
+          "normalized": {
+            "error": "Duplicate task files changed after the preview. Run 'backlog doctor' again before repairing."
+          },
+          "effects": {
+            "tasks": [
+              "tasks/task-01 - Beta.md",
+              "tasks/task-1 - Alpha.md",
+              "tasks/task-2 - Old Done.md",
+              "tasks/task-3 - Fresh Done.md",
+              "tasks/task-4 - Old Open.md",
+              "tasks/task-9 - Blocked Done.md"
+            ],
+            "archive": [
+              "archive/tasks/task-001 - Gamma.md",
+              "archive/tasks/task-101 - Gamma.md",
+              "archive/tasks/task-9 - Blocked Done.md"
+            ]
+          }
+        },
+        {
+          "name": "mutate_remove_squatter",
+          "status": null,
+          "body": null,
+          "normalized": null,
           "effects": {
             "tasks": [
               "tasks/task-01 - Beta.md",
@@ -2652,6 +3112,331 @@
           }
         },
         {
+          "name": "mutate_add_second_duplicate_group",
+          "status": null,
+          "body": null,
+          "normalized": null,
+          "effects": {
+            "tasks": [
+              "tasks/task-1 - Alpha.md",
+              "tasks/task-100 - Beta.md",
+              "tasks/task-2 - Old Done.md",
+              "tasks/task-21 - T1.md",
+              "tasks/task-21 - T2.md",
+              "tasks/task-4 - Old Open.md",
+              "tasks/task-5 - Late Done.md",
+              "tasks/task-9 - Blocked Done.md"
+            ],
+            "archive": [
+              "archive/tasks/task-101 - Gamma.md",
+              "archive/tasks/task-21 - T3.md",
+              "archive/tasks/task-3 - Fresh Done.md",
+              "archive/tasks/task-9 - Blocked Done.md"
+            ]
+          }
+        },
+        {
+          "name": "duplicates_preview_second",
+          "status": 200,
+          "body": {
+            "groups": [
+              {
+                "id": "TASK-21",
+                "tasks": [
+                  {
+                    "revision": "7f57c05c58debd5fc602182af84423ac9c4b87b9eda27e25910d853d05c05644",
+                    "id": "TASK-21",
+                    "title": "T3",
+                    "status": "To Do",
+                    "assignee": [],
+                    "createdDate": "2026-01-01T00:00:00Z",
+                    "updatedDate": "2026-01-01T00:00:00Z",
+                    "labels": [],
+                    "dependencies": [],
+                    "references": [],
+                    "documentation": [],
+                    "modifiedFiles": [],
+                    "rawContent": "## Description\n\nT3 refers to TASK-1.",
+                    "acceptanceCriteriaItems": [],
+                    "definitionOfDoneItems": [],
+                    "description": "T3 refers to TASK-1.",
+                    "comments": [],
+                    "filePath": "backlog/archive/tasks/task-21 - T3.md",
+                    "source": "archived"
+                  },
+                  {
+                    "revision": "47abf935827d18d1fd38387b9337b5bc65447bc5b79b32c31eaa55678a1bf559",
+                    "id": "TASK-21",
+                    "title": "T1",
+                    "status": "To Do",
+                    "assignee": [],
+                    "createdDate": "2026-01-01T00:00:00Z",
+                    "updatedDate": "2026-01-01T00:00:00Z",
+                    "labels": [],
+                    "dependencies": [],
+                    "references": [],
+                    "documentation": [],
+                    "modifiedFiles": [],
+                    "rawContent": "## Description\n\nT1 refers to TASK-1.",
+                    "acceptanceCriteriaItems": [],
+                    "definitionOfDoneItems": [],
+                    "description": "T1 refers to TASK-1.",
+                    "comments": [],
+                    "filePath": "backlog/tasks/task-21 - T1.md",
+                    "source": "local"
+                  },
+                  {
+                    "revision": "041718eec4d45f765a172a9dbba67739b5f3d965f8d025eb8c111af4b3dd46b2",
+                    "id": "TASK-21",
+                    "title": "T2",
+                    "status": "To Do",
+                    "assignee": [],
+                    "createdDate": "2026-01-01T00:00:00Z",
+                    "updatedDate": "2026-01-01T00:00:00Z",
+                    "labels": [],
+                    "dependencies": [],
+                    "references": [],
+                    "documentation": [],
+                    "modifiedFiles": [],
+                    "rawContent": "## Description\n\nT2 refers to TASK-1.",
+                    "acceptanceCriteriaItems": [],
+                    "definitionOfDoneItems": [],
+                    "description": "T2 refers to TASK-1.",
+                    "comments": [],
+                    "filePath": "backlog/tasks/task-21 - T2.md",
+                    "source": "local"
+                  }
+                ]
+              }
+            ],
+            "crossBranchFindings": [],
+            "changes": [
+              {
+                "sourcePath": "backlog/tasks/task-21 - T2.md",
+                "targetPath": "backlog/tasks/task-102 - T2.md",
+                "oldId": "TASK-21",
+                "newId": "TASK-102",
+                "title": "T2",
+                "location": "active",
+                "sourceHash": "041718eec4d45f765a172a9dbba67739b5f3d965f8d025eb8c111af4b3dd46b2"
+              },
+              {
+                "sourcePath": "backlog/archive/tasks/task-21 - T3.md",
+                "targetPath": "backlog/archive/tasks/task-103 - T3.md",
+                "oldId": "TASK-21",
+                "newId": "TASK-103",
+                "title": "T3",
+                "location": "archived",
+                "sourceHash": "7f57c05c58debd5fc602182af84423ac9c4b87b9eda27e25910d853d05c05644"
+              }
+            ],
+            "references": [],
+            "referenceScanComplete": true,
+            "blockedReasons": [],
+            "repairable": true,
+            "fingerprint": "76c1da1ef1d05636d19a7df003b708441a57e9d09999df04f8f26e4832665ad4"
+          },
+          "normalized": {
+            "groups": [
+              {
+                "id": "TASK-21",
+                "tasks": [
+                  {
+                    "id": "TASK-21",
+                    "title": "T3",
+                    "status": "To Do",
+                    "filePath": "backlog/archive/tasks/task-21 - T3.md",
+                    "source": "archived"
+                  },
+                  {
+                    "id": "TASK-21",
+                    "title": "T1",
+                    "status": "To Do",
+                    "filePath": "backlog/tasks/task-21 - T1.md",
+                    "source": "local"
+                  },
+                  {
+                    "id": "TASK-21",
+                    "title": "T2",
+                    "status": "To Do",
+                    "filePath": "backlog/tasks/task-21 - T2.md",
+                    "source": "local"
+                  }
+                ]
+              }
+            ],
+            "crossBranchFindings": [],
+            "changes": [
+              {
+                "sourcePath": "backlog/tasks/task-21 - T2.md",
+                "targetPath": "backlog/tasks/task-102 - T2.md",
+                "oldId": "TASK-21",
+                "newId": "TASK-102",
+                "title": "T2",
+                "location": "active",
+                "sourceHash": "041718eec4d45f765a172a9dbba67739b5f3d965f8d025eb8c111af4b3dd46b2"
+              },
+              {
+                "sourcePath": "backlog/archive/tasks/task-21 - T3.md",
+                "targetPath": "backlog/archive/tasks/task-103 - T3.md",
+                "oldId": "TASK-21",
+                "newId": "TASK-103",
+                "title": "T3",
+                "location": "archived",
+                "sourceHash": "7f57c05c58debd5fc602182af84423ac9c4b87b9eda27e25910d853d05c05644"
+              }
+            ],
+            "references": [],
+            "referenceScanComplete": true,
+            "blockedReasons": [],
+            "repairable": true,
+            "fingerprintPresent": true
+          },
+          "effects": {
+            "tasks": [
+              "tasks/task-1 - Alpha.md",
+              "tasks/task-100 - Beta.md",
+              "tasks/task-2 - Old Done.md",
+              "tasks/task-21 - T1.md",
+              "tasks/task-21 - T2.md",
+              "tasks/task-4 - Old Open.md",
+              "tasks/task-5 - Late Done.md",
+              "tasks/task-9 - Blocked Done.md"
+            ],
+            "archive": [
+              "archive/tasks/task-101 - Gamma.md",
+              "archive/tasks/task-21 - T3.md",
+              "archive/tasks/task-3 - Fresh Done.md",
+              "archive/tasks/task-9 - Blocked Done.md"
+            ]
+          }
+        },
+        {
+          "name": "mutate_chmod_archive_readonly",
+          "status": null,
+          "body": null,
+          "normalized": null,
+          "effects": {
+            "tasks": [
+              "tasks/task-1 - Alpha.md",
+              "tasks/task-100 - Beta.md",
+              "tasks/task-2 - Old Done.md",
+              "tasks/task-21 - T1.md",
+              "tasks/task-21 - T2.md",
+              "tasks/task-4 - Old Open.md",
+              "tasks/task-5 - Late Done.md",
+              "tasks/task-9 - Blocked Done.md"
+            ],
+            "archive": [
+              "archive/tasks/task-101 - Gamma.md",
+              "archive/tasks/task-21 - T3.md",
+              "archive/tasks/task-3 - Fresh Done.md",
+              "archive/tasks/task-9 - Blocked Done.md"
+            ]
+          }
+        },
+        {
+          "name": "duplicates_post_readonly_archive",
+          "status": 400,
+          "body": {
+            "error": "Cannot read backlog/archive/tasks/task-21 - T3.md: Cannot access /tmp/hdb24-differential-mb6y253g/project-candidate/backlog/archive/tasks/task-103 - T3.md: Permission denied (os error 13)"
+          },
+          "normalized": {
+            "errorPresent": true,
+            "repairedFiles": null
+          },
+          "effects": {
+            "tasks": [
+              "tasks/task-1 - Alpha.md",
+              "tasks/task-100 - Beta.md",
+              "tasks/task-2 - Old Done.md",
+              "tasks/task-21 - T1.md",
+              "tasks/task-21 - T2.md",
+              "tasks/task-4 - Old Open.md",
+              "tasks/task-5 - Late Done.md",
+              "tasks/task-9 - Blocked Done.md"
+            ],
+            "archive": [
+              "archive/tasks/task-101 - Gamma.md",
+              "archive/tasks/task-21 - T3.md",
+              "archive/tasks/task-3 - Fresh Done.md",
+              "archive/tasks/task-9 - Blocked Done.md"
+            ]
+          }
+        },
+        {
+          "name": "duplicates_post_ok_second",
+          "status": 200,
+          "body": {
+            "repairedFiles": 2,
+            "changes": [
+              {
+                "sourcePath": "backlog/tasks/task-21 - T2.md",
+                "targetPath": "backlog/tasks/task-102 - T2.md",
+                "oldId": "TASK-21",
+                "newId": "TASK-102",
+                "title": "T2",
+                "location": "active",
+                "sourceHash": "041718eec4d45f765a172a9dbba67739b5f3d965f8d025eb8c111af4b3dd46b2"
+              },
+              {
+                "sourcePath": "backlog/archive/tasks/task-21 - T3.md",
+                "targetPath": "backlog/archive/tasks/task-103 - T3.md",
+                "oldId": "TASK-21",
+                "newId": "TASK-103",
+                "title": "T3",
+                "location": "archived",
+                "sourceHash": "7f57c05c58debd5fc602182af84423ac9c4b87b9eda27e25910d853d05c05644"
+              }
+            ],
+            "references": [],
+            "remainingGroups": []
+          },
+          "normalized": {
+            "repairedFiles": 2,
+            "changes": [
+              {
+                "sourcePath": "backlog/tasks/task-21 - T2.md",
+                "targetPath": "backlog/tasks/task-102 - T2.md",
+                "oldId": "TASK-21",
+                "newId": "TASK-102",
+                "title": "T2",
+                "location": "active",
+                "sourceHash": "041718eec4d45f765a172a9dbba67739b5f3d965f8d025eb8c111af4b3dd46b2"
+              },
+              {
+                "sourcePath": "backlog/archive/tasks/task-21 - T3.md",
+                "targetPath": "backlog/archive/tasks/task-103 - T3.md",
+                "oldId": "TASK-21",
+                "newId": "TASK-103",
+                "title": "T3",
+                "location": "archived",
+                "sourceHash": "7f57c05c58debd5fc602182af84423ac9c4b87b9eda27e25910d853d05c05644"
+              }
+            ],
+            "references": [],
+            "remainingGroups": []
+          },
+          "effects": {
+            "tasks": [
+              "tasks/task-1 - Alpha.md",
+              "tasks/task-100 - Beta.md",
+              "tasks/task-102 - T2.md",
+              "tasks/task-2 - Old Done.md",
+              "tasks/task-21 - T1.md",
+              "tasks/task-4 - Old Open.md",
+              "tasks/task-5 - Late Done.md",
+              "tasks/task-9 - Blocked Done.md"
+            ],
+            "archive": [
+              "archive/tasks/task-101 - Gamma.md",
+              "archive/tasks/task-103 - T3.md",
+              "archive/tasks/task-3 - Fresh Done.md",
+              "archive/tasks/task-9 - Blocked Done.md"
+            ]
+          }
+        },
+        {
           "name": "host_guard_duplicates",
           "status": 403,
           "body": {
@@ -2664,13 +3449,16 @@
             "tasks": [
               "tasks/task-1 - Alpha.md",
               "tasks/task-100 - Beta.md",
+              "tasks/task-102 - T2.md",
               "tasks/task-2 - Old Done.md",
+              "tasks/task-21 - T1.md",
               "tasks/task-4 - Old Open.md",
               "tasks/task-5 - Late Done.md",
               "tasks/task-9 - Blocked Done.md"
             ],
             "archive": [
               "archive/tasks/task-101 - Gamma.md",
+              "archive/tasks/task-103 - T3.md",
               "archive/tasks/task-3 - Fresh Done.md",
               "archive/tasks/task-9 - Blocked Done.md"
             ]
@@ -2714,6 +3502,27 @@
       "bodyMatch": false,
       "effectsMatch": true,
       "match": false
+    },
+    {
+      "name": "mutate_occupy_archive_target",
+      "statusMatch": true,
+      "bodyMatch": true,
+      "effectsMatch": true,
+      "match": true
+    },
+    {
+      "name": "duplicates_post_occupied_target",
+      "statusMatch": true,
+      "bodyMatch": true,
+      "effectsMatch": true,
+      "match": true
+    },
+    {
+      "name": "mutate_remove_squatter",
+      "statusMatch": true,
+      "bodyMatch": true,
+      "effectsMatch": true,
+      "match": true
     },
     {
       "name": "mutate_first_change_source",
@@ -2877,6 +3686,41 @@
       "match": true
     },
     {
+      "name": "mutate_add_second_duplicate_group",
+      "statusMatch": true,
+      "bodyMatch": true,
+      "effectsMatch": true,
+      "match": true
+    },
+    {
+      "name": "duplicates_preview_second",
+      "statusMatch": true,
+      "bodyMatch": true,
+      "effectsMatch": true,
+      "match": true
+    },
+    {
+      "name": "mutate_chmod_archive_readonly",
+      "statusMatch": true,
+      "bodyMatch": true,
+      "effectsMatch": true,
+      "match": true
+    },
+    {
+      "name": "duplicates_post_readonly_archive",
+      "statusMatch": true,
+      "bodyMatch": true,
+      "effectsMatch": true,
+      "match": true
+    },
+    {
+      "name": "duplicates_post_ok_second",
+      "statusMatch": true,
+      "bodyMatch": true,
+      "effectsMatch": true,
+      "match": true
+    },
+    {
       "name": "host_guard_duplicates",
       "statusMatch": true,
       "bodyMatch": true,
@@ -2885,8 +3729,8 @@
     }
   ],
   "summary": {
-    "total": 29,
-    "match": 28,
+    "total": 37,
+    "match": 36,
     "diff": [
       "duplicates_post_no_body"
     ]
