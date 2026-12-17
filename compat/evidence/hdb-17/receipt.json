@@ -1,7 +1,7 @@
 {
  "candidate": {
-  "sha256": "a696f80d57b8efe8bf2e89f4d61ed337d78c15399b09aebcba3ba959f80a9b59",
-  "version": "hodei-boards 0.1.0 (revision 7288ce863df0, profile release)"
+  "sha256": "f12c98d95ddf42565ef2821ce60923ad989992f1bbba9e2884cbd781b0b27492",
+  "version": "hodei-boards 0.1.0 (revision b76e19ac94d2, profile release)"
  },
  "cases": [
   {
@@ -2543,7 +2543,7 @@
   "passed": 149,
   "total": 149
  },
- "duration_seconds": 19.487,
+ "duration_seconds": 20.455,
  "oracle": {
   "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
   "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
@@ -2553,6 +2553,6 @@
  "transport": "mcp-stdio",
  "workspace": {
   "dirty": false,
-  "head": "7288ce863df0b3699b01d9ac794fc3cd014e8088"
+  "head": "f9b68807b392fb8252939ced42a52cf4b0f4c96a"
  }
 }
