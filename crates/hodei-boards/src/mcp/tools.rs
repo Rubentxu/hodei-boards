@@ -156,19 +156,13 @@ fn index_list(args: &Map<String, Value>, name: &str) -> Vec<usize> {
 
 /// Renders a task the way the MCP surface publishes it.
 fn render_task(project: &ProjectContext, task: &task::Task, all: &[task::Task]) -> String {
-    let path = task
-        .file_path
-        .as_ref()
-        .map(|path| path.display().to_string())
-        .unwrap_or_default();
-    let view = hodei_boards_backlog::render::render_task_view_plain(
+    hodei_boards_backlog::render::render_task_view_plain(
         task,
         all,
         &project.config,
         &project.root,
         true,
-    );
-    format!("File: {path}\n\n{}", view.trim_end())
+    )
 }
 
 /// Calls one tool of the project surface.
@@ -178,10 +172,7 @@ pub(crate) fn call_tool(
     args: &Map<String, Value>,
 ) -> Result<Value, ToolFailure> {
     let Some(project) = project else {
-        return Err(ToolFailure::Rpc(
-            -32602,
-            "Tool not found: init-required".to_string(),
-        ));
+        return Err(ToolFailure::Rpc(-32602, format!("Tool not found: {name}")));
     };
     let Some(entry) = catalog()
         .iter()

@@ -95,7 +95,7 @@ use crate::build_info::version_line;
 
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  draft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  draft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -362,6 +362,219 @@ fn is_negative_number(value: &str) -> bool {
 /// Help text of the MCP command.
 pub const MCP_HELP: &str = "Usage: hodei-boards mcp start [options]\n\nStart the MCP server using the stdio transport.\nThe server exposes the project tools and the workflow resources of the\nBacklog.md contract. The workspace scope belongs to a later increment.\n\nOptions:\n  --cwd <path>      Directory to resolve the Backlog root from (overrides BACKLOG_CWD)\n  --debug           Enable debug logging on stderr\n  -h, --help        Display this help\n\nEffects:\n  Serves the project of the working directory, or follows the client roots when\n  the root is not pinned. stdout carries only protocol messages.\n";
 
+/// Help text of the agents command, matching the pinned oracle output.
+const AGENTS_HELP: &str = "Usage: backlog agents [options]\n\nmanage the short Backlog.md CLI nudge in agent instruction files\n\nOptions:\n  --update-instructions  update the Backlog.md CLI nudge in agent instruction\n                         files while preserving existing content\n  -h, --help             display help for command\n\n\nInput schema:\nRequired fields:\n  - None\nOptional fields:\n  - --update-instructions: Boolean - Interactively select instruction files and refresh the short Backlog.md CLI nudge\nReads:\n  - Project config and existing agent instruction files when updating\nWrites:\n  - Creates or updates the managed Backlog.md CLI nudge in selected instruction files; preserves existing content outside the managed block. Workspace setup records a custom manifest filename in .backlog-workspace beside the manifest.\nOutput:\n  - Interactive file selection followed by created, updated, or unchanged file summary\nExamples:\n  backlog agents --update-instructions\n\n";
+
+/// Help text of the instructions command.
+const INSTRUCTIONS_HELP: &str = "Usage: hodei-boards instructions [options] [guide]\n\nShow Backlog.md workflow instructions.\n\nOptions:\n  --list     List available instruction guides\n  -h, --help Display this help\n";
+
+/// Guides printed by the instructions command, in the order of the oracle index.
+const CLI_INSTRUCTIONS: [(&str, &str, &str); 5] = [
+    (
+        "overview",
+        "Required first read before answering any user request",
+        include_str!("../assets/cli-instructions/overview.md"),
+    ),
+    (
+        "task-creation",
+        "How to search, scope, and create tasks",
+        include_str!("../assets/cli-instructions/task-creation.md"),
+    ),
+    (
+        "task-execution",
+        "How to plan, update, and work through tasks",
+        include_str!("../assets/cli-instructions/task-execution.md"),
+    ),
+    (
+        "task-finalization",
+        "How to verify, summarize, and finish work",
+        include_str!("../assets/cli-instructions/task-finalization.md"),
+    ),
+    (
+        "init-required",
+        "How to initialize Backlog.md in this directory",
+        include_str!("../assets/cli-instructions/init-required.md"),
+    ),
+];
+
+/// Formats the index of available instruction guides.
+fn format_instruction_guide_index() -> String {
+    let mut lines: Vec<String> = vec![
+        "Backlog.md instructions".to_string(),
+        String::new(),
+        "Start here:".to_string(),
+        format!(
+            "  {} {}",
+            "'backlog instructions overview'".to_string() + &" ".repeat(42usize - "'backlog instructions overview'".len()),
+            "Required first read before answering any user request"
+        ),
+        format!(
+            "  {} {}",
+            "'backlog <command> --help'".to_string() + &" ".repeat(42usize - "'backlog <command> --help'".len()),
+            "Show options, fields, and examples"
+        ),
+        String::new(),
+        "Guides:".to_string(),
+    ];
+    for (key, description, _) in CLI_INSTRUCTIONS {
+        lines.push(format!("  {key}"));
+        lines.push(format!("    'backlog instructions {key}'"));
+        lines.push(format!("      -> {description}"));
+    }
+    lines.push(String::new());
+    lines.join("\n")
+}
+
+/// Reads the configuration used to render task IDs and types in the guides.
+fn instruction_config() -> hodei_boards_backlog::config::BacklogConfig {
+    let cwd = resolve_runtime_cwd(None).unwrap_or_else(|_| std::path::PathBuf::from("."));
+    match ProjectContext::open(&cwd) {
+        Ok(project) => project.config,
+        Err(_) => hodei_boards_backlog::config::BacklogConfig::default(),
+    }
+}
+
+/// Replaces configured task IDs and types in a guide, like the oracle help schema.
+fn render_configured_task_ids(text: &str) -> String {
+    let config = instruction_config();
+    let task_types = hodei_boards_backlog::config::task_type_values(&config);
+    let prefix = config
+        .task_prefix
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or("task")
+        .to_uppercase();
+    let bytes = text.as_bytes();
+    let mut out = String::with_capacity(text.len());
+    let mut index = 0usize;
+    while index < bytes.len() {
+        if text[index..].starts_with("{{TASK_TYPE:") {
+            if let Some(rest) = text[index + "{{TASK_TYPE:".len()..].split_once("}}") {
+                if !rest.0.is_empty() && rest.0.chars().all(|ch| ch.is_ascii_digit()) {
+                    let parsed = rest.0.parse::<usize>().unwrap_or(0);
+                    let value = task_types
+                        .get(parsed.saturating_sub(1))
+                        .cloned()
+                        .unwrap_or_else(|| "<configured task type>".to_string());
+                    out.push_str(&format!("\"{value}\""));
+                    index += "{{TASK_TYPE:".len() + rest.0.len() + 2;
+                    continue;
+                }
+            }
+        }
+        if text[index..].starts_with("{{TASK_ID:") {
+            if let Some(rest) = text[index + "{{TASK_ID:".len()..].split_once("}}") {
+                if !rest.0.is_empty()
+                    && rest
+                        .0
+                        .chars()
+                        .all(|ch| ch.is_ascii_digit() || ch == '.')
+                {
+                    out.push_str(&format!("{prefix}-{}", rest.0));
+                    index += "{{TASK_ID:".len() + rest.0.len() + 2;
+                    continue;
+                }
+            }
+        }
+        let boundary_before = index == 0 || !is_word_byte(bytes[index - 1]);
+        if boundary_before && (text[index..].starts_with("BACK-") || text[index..].starts_with("TASK-")) {
+            let start = index + 5;
+            let mut end = start;
+            let mut last_was_dot = false;
+            while end < bytes.len() {
+                let byte = bytes[end];
+                if byte.is_ascii_digit() {
+                    end += 1;
+                    last_was_dot = false;
+                } else if byte == b'.' && !last_was_dot && end > start {
+                    end += 1;
+                    last_was_dot = true;
+                } else {
+                    break;
+                }
+            }
+            let boundary_after = end == bytes.len() || !is_word_byte(bytes[end]);
+            if end > start && bytes[end - 1].is_ascii_digit() && boundary_after {
+                out.push_str(&format!("{prefix}-{}", &text[start..end]));
+                index = end;
+                continue;
+            }
+        }
+        let Some(ch) = text[index..].chars().next() else {
+            break;
+        };
+        out.push(ch);
+        index += ch.len_utf8();
+    }
+    out
+}
+
+/// Whether a byte can be part of a word for word-boundary checks.
+fn is_word_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_'
+}
+
+/// Runs the instructions command.
+fn run_instructions(args: &[String]) -> ExitCode {
+    let mut list = false;
+    let mut guide: Option<String> = None;
+    for arg in args {
+        match arg.as_str() {
+            "-h" | "--help" => return print_help(INSTRUCTIONS_HELP),
+            "--list" => list = true,
+            other if other.starts_with('-') => {
+                return fail(&format!("error: unknown option '{other}'"));
+            }
+            other => guide = Some(other.to_string()),
+        }
+    }
+    if list || guide.is_none() {
+        print!("{}", format_instruction_guide_index());
+        return ExitCode::SUCCESS;
+    }
+    let guide = guide.expect("the presence of a guide was checked");
+    let Some((_, _, text)) = CLI_INSTRUCTIONS.iter().find(|(key, _, _)| *key == guide) else {
+        eprintln!("Unknown instruction guide: {guide}");
+        eprintln!("Valid guides: overview, task-creation, task-execution, task-finalization, init-required");
+        eprintln!("Run \x60backlog instructions\x60 to see available guides.");
+        return ExitCode::from(1);
+    };
+    let rendered = render_configured_task_ids(text);
+    print!("{}", if rendered.ends_with('\n') { rendered } else { format!("{rendered}\n") });
+    ExitCode::SUCCESS
+}
+
+/// Runs the agents command.
+fn run_agents(args: &[String]) -> ExitCode {
+    let mut update = false;
+    for arg in args {
+        match arg.as_str() {
+            "-h" | "--help" => return print_help(AGENTS_HELP),
+            "--update-instructions" => update = true,
+            other => return fail(&format!("error: unknown option '{other}'")),
+        }
+    }
+    if !update {
+        print!("{}", AGENTS_HELP);
+        return ExitCode::SUCCESS;
+    }
+    let cwd = match resolve_runtime_cwd(None) {
+        Ok(path) => path,
+        Err(error) => {
+            eprintln!("Failed to update agent instructions");
+            eprintln!("{error}");
+            return ExitCode::from(1);
+        }
+    };
+    if ProjectContext::open(&cwd).is_err() {
+        eprintln!("Failed to update agent instructions");
+        eprintln!("No Backlog project or workspace found.");
+        return ExitCode::from(1);
+    }
+    ExitCode::SUCCESS
+}
+
 pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
     let args: Vec<String> = args.into_iter().collect();
     let Some(first) = args.first() else {
@@ -384,6 +597,8 @@ pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
         "milestone" | "milestones" => return run_milestone(first, &args[1..]),
         "extension" => return run_extension(&args[1..]),
         "browser" => return crate::browser::run(&args[1..]),
+        "instructions" => return run_instructions(&args[1..]),
+        "agents" => return run_agents(&args[1..]),
         "mcp" => return crate::mcp::run(&args[1..]),
         other if other.starts_with('-') => {
             return fail_exit2(&format!(

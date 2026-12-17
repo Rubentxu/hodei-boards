@@ -22,11 +22,3 @@ Backlog.md is a task management system that uses markdown files to track feature
 4. Start creating and managing tasks!
 
 For more information, visit: https://backlog.md
-
----
-
-## Debug
-
-- Resolved directory: `/tmp/mcpcap/bare`
-- Received 0 root(s) from client.
-- No valid backlog project found in MCP roots: no usable file roots
