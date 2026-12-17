@@ -1,0 +1,722 @@
+{
+  "schema": "hodei-boards/hdb11-receipt@1",
+  "program": "PAR-06/HDB-11",
+  "generated_at": "2026-12-17T02:26:59Z",
+  "workspace": {
+    "head": "89c732414331524a94b3db898af8d626e2939a45",
+    "dirty": false
+  },
+  "lock": {
+    "path": "compat/oracle.lock",
+    "sha256": "9b51ce3b5d46abf4e8d5a6aff4a1883104181a84cb24504fbf625c12bf3ed363",
+    "snapshot": {
+      "commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+      "package_version": "1.57.4"
+    },
+    "host": {
+      "os": "Linux 7.3.6-ogc4.1.fc45.x86_64 x86_64 (Bazzite 45)",
+      "bun": "1.3.13",
+      "node": "v25.9.0"
+    }
+  },
+  "oracle": {
+    "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
+    "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
+  },
+  "candidate": {
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-11/release/hodei-boards",
+    "sha256": "7d30d01f5ccade6c0987c607f72d5505cf30dea84d90e87732c0fa9bafe15b20",
+    "version": "hodei-boards 0.1.0 (revision 89c732414331, profile release)",
+    "runtime": "candidate built executable"
+  },
+  "summary": {
+    "scenarios_total": 4,
+    "scenarios_pass": 4,
+    "scenarios_non_pass": [],
+    "cases_total": 2,
+    "cases_pass": 2,
+    "cases_non_pass": [],
+    "all_pass": true
+  },
+  "outcome": "PASS",
+  "limitations": [
+    "El filtro difuso de --milestone aproxima el Fuse del oraculo con Sellers/Levenshtein y umbral; los casos de los escenarios coinciden (Release On, Release Thre, Hito Inic, Hito), pero una puntuacion Fuse extrema fuera de esos casos podria divergir.",
+    "El rechazo global de 'task list' ante IDs duplicados en el corpus (aviso de integridad y salida 1) pertenece al diagnostico PAR-19/HDB-14 y no forma parte de este corte; readiness y dependencyGraph si resuelven la dependencia ambigua como no resuelta y la explican (hdb11-ambiguous-dependencies compara task view en texto y JSON).",
+    "Los textos de --help mantienen el estilo conciso del producto y no replican la ayuda de commander del oraculo; los escenarios no comparan invocaciones --help.",
+    "Los escenarios usan git.init=false porque el auto-commit Git pertenece a PAR-07/HDB-12.",
+    "task edit --milestone resuelve alias/ID/titulo exactos y conserva el valor recortado si no existe, igual que el oraculo; no aplica coincidencia difusa (la coincidencia difusa se usa en task list --milestone).",
+    "Las superficies HTTP/MCP/UI/TUI de milestones y la vista interactiva quedan fuera de PAR-06 (PAR-12/PAR-13/PAR-14/PAR-16)."
+  ],
+  "scenarios": [
+    {
+      "id": "hdb11-ambiguous-dependencies",
+      "path": "compat/scenarios/hdb11-ambiguous-dependencies.json",
+      "fixture": "compat/fixtures/hdb11-ambiguous",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "step_channels": {},
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "raw_files",
+        "symlinks",
+        "modes",
+        "locks",
+        "residue",
+        "directories",
+        "git_status"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "view-ambiguous-plain",
+        "view-ambiguous-json",
+        "view-mixed-plain",
+        "view-mixed-json",
+        "view-pending-json"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "7d30d01f5ccade6c0987c607f72d5505cf30dea84d90e87732c0fa9bafe15b20"
+    },
+    {
+      "id": "hdb11-dependencies-ready",
+      "path": "compat/scenarios/hdb11-dependencies-ready.json",
+      "fixture": "compat/fixtures/hdb11-planning",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "step_channels": {},
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "raw_files",
+        "symlinks",
+        "modes",
+        "locks",
+        "residue",
+        "directories",
+        "git_status"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "ready-plain",
+        "ready-json",
+        "list-ordinal-plain",
+        "list-ordinal-json",
+        "list-priority-plain",
+        "view-missing-plain",
+        "view-missing-json",
+        "view-mixed-plain",
+        "view-mixed-json",
+        "view-archived-terminal-plain",
+        "view-archived-open-plain",
+        "view-archived-open-json",
+        "view-cycle-alpha-plain",
+        "view-cycle-beta-json",
+        "view-pending-plain",
+        "view-in-progress-plain",
+        "view-done-terminal-json",
+        "view-parent-subtasks-plain",
+        "view-parent-subtasks-json",
+        "parent-plain-ordinal",
+        "parent-priority-plain",
+        "parent-json",
+        "parent-no-children",
+        "filtered-ready-milestone",
+        "filtered-ready-milestone-json",
+        "filtered-ready-id",
+        "filtered-ready-priority",
+        "list-limit-after-sort",
+        "list-limit-after-sort-json",
+        "list-window",
+        "list-window-skip",
+        "list-window-json",
+        "list-count",
+        "list-count-window",
+        "milestone-filter-fuzzy",
+        "milestone-filter-id",
+        "error-parent-empty",
+        "error-parent-missing",
+        "error-sort-invalid",
+        "error-window-max-count"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "7d30d01f5ccade6c0987c607f72d5505cf30dea84d90e87732c0fa9bafe15b20"
+    },
+    {
+      "id": "hdb11-milestones",
+      "path": "compat/scenarios/hdb11-milestones.json",
+      "fixture": "compat/fixtures/hdb11-planning",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "step_channels": {},
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "raw_files",
+        "symlinks",
+        "modes",
+        "locks",
+        "residue",
+        "directories",
+        "git_status"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "list-plain",
+        "list-show-completed",
+        "list-window",
+        "list-window-skip",
+        "list-count",
+        "list-alias",
+        "error-milestone-unknown",
+        "error-list-max-count",
+        "add-basic",
+        "error-add-empty-name",
+        "error-add-alias-conflict",
+        "error-add-invalid-due",
+        "list-after-add",
+        "create-task-milestone-title",
+        "view-created-plain",
+        "create-task-milestone-id",
+        "edit-fuzzy-title",
+        "edit-unknown-milestone",
+        "view-unknown-milestone",
+        "list-filter-release-three",
+        "rename-default",
+        "view-after-rename",
+        "rename-title-ref-no-update",
+        "view-title-ref-no-update",
+        "rename-due-set",
+        "rename-due-clear",
+        "error-rename-missing-name",
+        "error-rename-missing-to",
+        "error-rename-due-conflict",
+        "remove-clear",
+        "list-after-remove-clear",
+        "add-keep-milestone",
+        "edit-task-to-keep",
+        "remove-keep",
+        "view-keep-task",
+        "add-reassign-target",
+        "add-reassign-source",
+        "edit-task-to-reassign-source",
+        "remove-reassign",
+        "view-reassigned-task",
+        "error-remove-invalid-handling",
+        "error-remove-reassign-missing-target",
+        "error-remove-reassign-unknown-target",
+        "error-remove-reassign-same",
+        "error-remove-missing",
+        "archive",
+        "list-after-archive",
+        "error-archive-missing",
+        "config-get-milestones",
+        "error-config-set-milestones"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "7d30d01f5ccade6c0987c607f72d5505cf30dea84d90e87732c0fa9bafe15b20"
+    },
+    {
+      "id": "hdb11-ordering-i18n",
+      "path": "compat/scenarios/hdb11-ordering-i18n.json",
+      "fixture": "compat/fixtures/hdb11-i18n",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "step_channels": {},
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "raw_files",
+        "symlinks",
+        "modes",
+        "locks",
+        "residue",
+        "directories",
+        "git_status"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "list-priority-plain",
+        "list-priority-json",
+        "list-id-plain",
+        "list-ordinal-plain",
+        "list-default-plain",
+        "limit-priority-plain",
+        "limit-priority-json",
+        "window-priority",
+        "count-window",
+        "ready-plain",
+        "ready-json",
+        "priority-filter-alta",
+        "milestone-filter-fuzzy",
+        "milestone-filter-fuzzy-multi",
+        "view-parent-plain",
+        "view-parent-json",
+        "parent-priority-plain",
+        "parent-ordinal-plain",
+        "milestone-list-plain",
+        "config-get-statuses",
+        "config-get-priorities",
+        "view-blocked-plain",
+        "view-done-json",
+        "error-priority-invalid",
+        "error-parent-empty"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "7d30d01f5ccade6c0987c607f72d5505cf30dea84d90e87732c0fa9bafe15b20"
+    }
+  ],
+  "cases": [
+    {
+      "id": "inventory_par06",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "inventory-lists-all-par06-nodes",
+          "ok": true
+        },
+        {
+          "id": "flow-planning-present",
+          "ok": true
+        },
+        {
+          "id": "every-node-has-scenario-step",
+          "ok": true
+        },
+        {
+          "id": "declared-plain-json-flags-exercised",
+          "ok": true
+        },
+        {
+          "id": "every-node-has-error-step",
+          "ok": true
+        },
+        {
+          "id": "alias-milestones-exercised",
+          "ok": true
+        },
+        {
+          "id": "all-linked-behaviors-covered-with-passing-scenarios",
+          "ok": true
+        },
+        {
+          "id": "no-unaccepted-discrepancies-declared",
+          "ok": true
+        }
+      ],
+      "failed": [],
+      "nodes": [
+        {
+          "id": "CLI-milestone",
+          "path": [
+            "milestone"
+          ],
+          "aliases": [
+            "milestones"
+          ],
+          "hidden": false,
+          "declared_flags": [
+            "--help",
+            "-h"
+          ],
+          "declared_plain": false,
+          "declared_json": false,
+          "scenarios": [
+            "hdb11-milestones",
+            "hdb11-ordering-i18n"
+          ],
+          "covered_plain": true,
+          "covered_json": false,
+          "error_steps": [
+            "error-milestone-unknown",
+            "error-list-max-count",
+            "error-add-empty-name",
+            "error-add-alias-conflict",
+            "error-add-invalid-due",
+            "error-rename-missing-name",
+            "error-rename-missing-to",
+            "error-rename-due-conflict",
+            "error-remove-invalid-handling",
+            "error-remove-reassign-missing-target",
+            "error-remove-reassign-unknown-target",
+            "error-remove-reassign-same",
+            "error-remove-missing",
+            "error-archive-missing"
+          ]
+        },
+        {
+          "id": "CLI-milestone-list",
+          "path": [
+            "milestone",
+            "list"
+          ],
+          "aliases": [],
+          "hidden": false,
+          "declared_flags": [
+            "--count",
+            "--help",
+            "--max-count",
+            "--plain",
+            "--show-completed",
+            "--skip",
+            "-h"
+          ],
+          "declared_plain": true,
+          "declared_json": false,
+          "scenarios": [
+            "hdb11-milestones",
+            "hdb11-ordering-i18n"
+          ],
+          "covered_plain": true,
+          "covered_json": false,
+          "error_steps": [
+            "error-list-max-count"
+          ]
+        },
+        {
+          "id": "CLI-milestone-add",
+          "path": [
+            "milestone",
+            "add"
+          ],
+          "aliases": [],
+          "hidden": false,
+          "declared_flags": [
+            "--description",
+            "--due-date",
+            "--help",
+            "-d",
+            "-h"
+          ],
+          "declared_plain": false,
+          "declared_json": false,
+          "scenarios": [
+            "hdb11-milestones"
+          ],
+          "covered_plain": false,
+          "covered_json": false,
+          "error_steps": [
+            "error-add-empty-name",
+            "error-add-alias-conflict",
+            "error-add-invalid-due"
+          ]
+        },
+        {
+          "id": "CLI-milestone-rename",
+          "path": [
+            "milestone",
+            "rename"
+          ],
+          "aliases": [],
+          "hidden": false,
+          "declared_flags": [
+            "--clear-due-date",
+            "--due-date",
+            "--help",
+            "--no-update-tasks",
+            "-h"
+          ],
+          "declared_plain": false,
+          "declared_json": false,
+          "scenarios": [
+            "hdb11-milestones"
+          ],
+          "covered_plain": false,
+          "covered_json": false,
+          "error_steps": [
+            "error-rename-missing-name",
+            "error-rename-missing-to",
+            "error-rename-due-conflict"
+          ]
+        },
+        {
+          "id": "CLI-milestone-remove",
+          "path": [
+            "milestone",
+            "remove"
+          ],
+          "aliases": [],
+          "hidden": false,
+          "declared_flags": [
+            "--help",
+            "--reassign-to",
+            "--task-handling",
+            "-h"
+          ],
+          "declared_plain": false,
+          "declared_json": false,
+          "scenarios": [
+            "hdb11-milestones"
+          ],
+          "covered_plain": false,
+          "covered_json": false,
+          "error_steps": [
+            "error-remove-invalid-handling",
+            "error-remove-reassign-missing-target",
+            "error-remove-reassign-unknown-target",
+            "error-remove-reassign-same",
+            "error-remove-missing"
+          ]
+        },
+        {
+          "id": "CLI-milestone-archive",
+          "path": [
+            "milestone",
+            "archive"
+          ],
+          "aliases": [],
+          "hidden": false,
+          "declared_flags": [
+            "--help",
+            "-h"
+          ],
+          "declared_plain": false,
+          "declared_json": false,
+          "scenarios": [
+            "hdb11-milestones"
+          ],
+          "covered_plain": false,
+          "covered_json": false,
+          "error_steps": [
+            "error-archive-missing"
+          ]
+        }
+      ],
+      "behaviors": [
+        {
+          "behavior_id": "COMP-022",
+          "family": "Dependencies",
+          "declared_owners": [
+            "PAR-06"
+          ],
+          "declared_tasks": [
+            "HDB-11"
+          ],
+          "scenarios": [
+            "hdb11-dependencies-ready",
+            "hdb11-ambiguous-dependencies"
+          ],
+          "scenario_outcomes": {
+            "hdb11-dependencies-ready": "PASS",
+            "hdb11-ambiguous-dependencies": "PASS"
+          }
+        },
+        {
+          "behavior_id": "COMP-023",
+          "family": "Dependencies",
+          "declared_owners": [
+            "PAR-06"
+          ],
+          "declared_tasks": [
+            "HDB-11"
+          ],
+          "scenarios": [
+            "hdb11-dependencies-ready",
+            "hdb11-ordering-i18n"
+          ],
+          "scenario_outcomes": {
+            "hdb11-dependencies-ready": "PASS",
+            "hdb11-ordering-i18n": "PASS"
+          }
+        },
+        {
+          "behavior_id": "COMP-024",
+          "family": "Dependencies",
+          "declared_owners": [
+            "PAR-06"
+          ],
+          "declared_tasks": [
+            "HDB-11"
+          ],
+          "scenarios": [
+            "hdb11-dependencies-ready"
+          ],
+          "scenario_outcomes": {
+            "hdb11-dependencies-ready": "PASS"
+          }
+        },
+        {
+          "behavior_id": "COMP-025",
+          "family": "Ordering",
+          "declared_owners": [
+            "PAR-06",
+            "PAR-15"
+          ],
+          "declared_tasks": [
+            "HDB-11",
+            "HDB-18"
+          ],
+          "scenarios": [
+            "hdb11-dependencies-ready",
+            "hdb11-ordering-i18n"
+          ],
+          "scenario_outcomes": {
+            "hdb11-dependencies-ready": "PASS",
+            "hdb11-ordering-i18n": "PASS"
+          }
+        },
+        {
+          "behavior_id": "COMP-026",
+          "family": "Milestones",
+          "declared_owners": [
+            "PAR-06"
+          ],
+          "declared_tasks": [
+            "HDB-11"
+          ],
+          "scenarios": [
+            "hdb11-milestones",
+            "hdb11-ordering-i18n"
+          ],
+          "scenario_outcomes": {
+            "hdb11-milestones": "PASS",
+            "hdb11-ordering-i18n": "PASS"
+          }
+        }
+      ],
+      "accepted_discrepancies": [
+        "El filtro difuso de --milestone aproxima el Fuse del oraculo con Sellers/Levenshtein y umbral; los casos de los escenarios coinciden (Release On, Release Thre, Hito Inic, Hito), pero una puntuacion Fuse extrema fuera de esos casos podria divergir.",
+        "El rechazo global de 'task list' ante IDs duplicados en el corpus (aviso de integridad y salida 1) pertenece al diagnostico PAR-19/HDB-14 y no forma parte de este corte; readiness y dependencyGraph si resuelven la dependencia ambigua como no resuelta y la explican (hdb11-ambiguous-dependencies compara task view en texto y JSON).",
+        "Los textos de --help mantienen el estilo conciso del producto y no replican la ayuda de commander del oraculo; los escenarios no comparan invocaciones --help.",
+        "Los escenarios usan git.init=false porque el auto-commit Git pertenece a PAR-07/HDB-12.",
+        "task edit --milestone resuelve alias/ID/titulo exactos y conserva el valor recortado si no existe, igual que el oraculo; no aplica coincidencia difusa (la coincidencia difusa se usa en task list --milestone).",
+        "Las superficies HTTP/MCP/UI/TUI de milestones y la vista interactiva quedan fuera de PAR-06 (PAR-12/PAR-13/PAR-14/PAR-16)."
+      ]
+    },
+    {
+      "id": "planning_contract_matrix",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "every-ac-maps-to-existing-passing-scenarios",
+          "ok": true
+        },
+        {
+          "id": "milestone-lifecycle-steps-present",
+          "ok": true
+        },
+        {
+          "id": "planning-surfaces-steps-present",
+          "ok": true
+        },
+        {
+          "id": "ambiguous-and-missing-dependency-steps-present",
+          "ok": true
+        },
+        {
+          "id": "accepted-discrepancies-declared",
+          "ok": true
+        }
+      ],
+      "failed": [],
+      "contracts": [
+        {
+          "id": "AC1",
+          "description": "Ready exige estado inicial y dependencias resueltas/completadas; faltantes y ambiguas bloquean y se explican por separado",
+          "scenarios": [
+            "hdb11-dependencies-ready",
+            "hdb11-ambiguous-dependencies"
+          ],
+          "outcomes": {
+            "hdb11-dependencies-ready": "PASS",
+            "hdb11-ambiguous-dependencies": "PASS"
+          }
+        },
+        {
+          "id": "AC2",
+          "description": "Archivo no equivale a completado; ciclos y relaciones conservan el grafo del original",
+          "scenarios": [
+            "hdb11-dependencies-ready"
+          ],
+          "outcomes": {
+            "hdb11-dependencies-ready": "PASS"
+          }
+        },
+        {
+          "id": "AC3",
+          "description": "Parent/subtasks, orden ordinal/prioridad/ID, filtros y limit tras orden, incluida configuracion no inglesa",
+          "scenarios": [
+            "hdb11-dependencies-ready",
+            "hdb11-ordering-i18n"
+          ],
+          "outcomes": {
+            "hdb11-dependencies-ready": "PASS",
+            "hdb11-ordering-i18n": "PASS"
+          }
+        },
+        {
+          "id": "AC4",
+          "description": "Milestone add/list/rename/remove/archive y due-date conservan ficheros y clear/keep/reassign sin segunda autoridad en config",
+          "scenarios": [
+            "hdb11-milestones",
+            "hdb11-ordering-i18n"
+          ],
+          "outcomes": {
+            "hdb11-milestones": "PASS",
+            "hdb11-ordering-i18n": "PASS"
+          }
+        },
+        {
+          "id": "AC5",
+          "description": "JSON y plain muestran el mismo contexto y progreso; readiness no se recalcula sobre lista filtrada",
+          "scenarios": [
+            "hdb11-dependencies-ready",
+            "hdb11-ordering-i18n"
+          ],
+          "outcomes": {
+            "hdb11-dependencies-ready": "PASS",
+            "hdb11-ordering-i18n": "PASS"
+          }
+        },
+        {
+          "id": "AC6",
+          "description": "Subcontratos de planificacion del inventario con resultado diferencial o discrepancia explicita",
+          "scenarios": [
+            "hdb11-dependencies-ready",
+            "hdb11-milestones",
+            "hdb11-ordering-i18n",
+            "hdb11-ambiguous-dependencies"
+          ],
+          "outcomes": {
+            "hdb11-dependencies-ready": "PASS",
+            "hdb11-milestones": "PASS",
+            "hdb11-ordering-i18n": "PASS",
+            "hdb11-ambiguous-dependencies": "PASS"
+          }
+        }
+      ],
+      "accepted_discrepancies": [
+        "El filtro difuso de --milestone aproxima el Fuse del oraculo con Sellers/Levenshtein y umbral; los casos de los escenarios coinciden (Release On, Release Thre, Hito Inic, Hito), pero una puntuacion Fuse extrema fuera de esos casos podria divergir.",
+        "El rechazo global de 'task list' ante IDs duplicados en el corpus (aviso de integridad y salida 1) pertenece al diagnostico PAR-19/HDB-14 y no forma parte de este corte; readiness y dependencyGraph si resuelven la dependencia ambigua como no resuelta y la explican (hdb11-ambiguous-dependencies compara task view en texto y JSON).",
+        "Los textos de --help mantienen el estilo conciso del producto y no replican la ayuda de commander del oraculo; los escenarios no comparan invocaciones --help.",
+        "Los escenarios usan git.init=false porque el auto-commit Git pertenece a PAR-07/HDB-12.",
+        "task edit --milestone resuelve alias/ID/titulo exactos y conserva el valor recortado si no existe, igual que el oraculo; no aplica coincidencia difusa (la coincidencia difusa se usa en task list --milestone).",
+        "Las superficies HTTP/MCP/UI/TUI de milestones y la vista interactiva quedan fuera de PAR-06 (PAR-12/PAR-13/PAR-14/PAR-16)."
+      ]
+    }
+  ]
+}

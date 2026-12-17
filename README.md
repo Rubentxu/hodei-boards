@@ -13,7 +13,7 @@ continuar desde el último hecho confirmado.
 
 ## Estado
 
-**Bootstrap + HST-01 + cortes locales PAR-02, PAR-03, PAR-04, PAR-10, EXT-01, PAR-05 y PAR-11 (2026-12-17).** El
+**Bootstrap + HST-01 + cortes locales PAR-02, PAR-03, PAR-04, PAR-10, EXT-01, PAR-05, PAR-11 y PAR-06 (2026-12-17).** El
 workspace Cargo compila y el binario responde `--help`/`--version` con su
 identidad de build. Se añaden la frontera alojada de identidad verificada y
 registro de tenants, proyectos y fuentes (HST-01), la superficie local no
@@ -27,10 +27,14 @@ selectores managed/file, rutas relativas validadas, locks por identidad
 estable y puerto de records con raíz explícita (PAR-10), y el ciclo de vida
 `task archive|restore|delete|demote` y `draft list|create|view|edit|archive|promote`
 con enlaces consistentes, limpieza de referencias y reserva de IDs vía puerto
-Git (PAR-05), y las decisiones de proyecto y preguntas de tareas
+Git (PAR-05), las decisiones de proyecto y preguntas de tareas
 `decision create|edit|view|list|archive|restore|delete` y
 `task ask|answer|promote-answer` con `needsFeedback` y promoción idempotente
-(PAR-11). No hay todavía protocolos completos de API/MCP/TUI ni el resto
+(PAR-11), y la planificación PAR-06 con readiness de dependencias sobre el
+corpus completo, grafo en texto y JSON, subtareas, orden ordinal/prioridad/ID,
+ventanas de lista, configuración no inglesa y ciclo de vida de hitos en
+ficheros con due-date y tratamiento clear/keep/reassign de tareas (PAR-06). No
+hay todavía protocolos completos de API/MCP/TUI ni el resto
 de superficies de edición (pertenecen a PAR-09, PAR-12, PAR-13 y siguientes):
 el programa de trabajo es el backlog `HDB-*`. No afirmes compatibilidad por
 la sola presencia de los crates.
@@ -603,6 +607,42 @@ la resolución entre proyectos remotos de un scope workspace futuro y las
 superficies MCP/HTTP/TUI quedan para PAR-12/PAR-13/PAR-14; `--help` mantiene
 el estilo conciso y no replica commander; el parser YAML propio cubre los
 casos observados; los locks de decisiones/preguntas son fail-closed (HDB-5).
+## Corte local PAR-06 (2026-12-17)
+
+Superficie de planificación con paridad contra el oráculo fijado (HDB-11):
+
+- **Readiness y grafo.** `task list --ready` exige el primer estado
+  configurado y todas las dependencias resueltas y completadas; pendientes,
+  faltantes y ambiguas bloquean y se explican por separado en texto y JSON.
+  Una tarea archivada solo satisface la dependencia si su estado es terminal, y
+  los ciclos conservan nodos y aristas del grafo original. La readiness se
+  calcula siempre sobre el corpus completo: una lista filtrada o recortada
+  nunca recalcula el veredicto.
+- **Subtareas, orden y ventanas.** `--parent` resuelve el padre fail-closed
+  (vacío, inexistente o ambiguo) y filtra sus hijas; el orden
+  ordinal/prioridad/ID y la configuración no inglesa (`priorities`,
+  `statuses`) se respetan antes de `--limit`, `--max-count`, `--skip` y
+  `--count`, con el pie `Showing ... Next: ...` y los campos `total` y
+  `nextSkip` en JSON cuando la lista queda cortada.
+- **Hitos en ficheros.** `milestone add|list|rename|remove|archive` (alias
+  `milestones`) gestiona `backlog/milestones` y `archive/milestones` con
+  `due_date` keep/clear/set, actualización de tareas en rename y tratamiento
+  clear/keep/reassign en remove (con rollback ante error). `task create` y
+  `task edit --milestone` resuelven ID, título o alias exactos y conservan el
+  valor recortado si no existe; `task list --milestone` aplica coincidencia
+  difusa aproximada. Los ficheros son la única autoridad editable:
+  `config set milestones` se rechaza y `config get milestones` los lista.
+- **Due-date.** `task create`/`task edit --due-date` acepta fecha con hora o
+  offset y la normaliza al día, valida el calendario real y rechaza el
+  conflicto con `--clear-due-date`.
+- **Evidencia y límites.** Los escenarios `compat/scenarios/hdb11-*.json`,
+  los fixtures `compat/fixtures/hdb11-*`, el recibo
+  `compat/evidence/hdb-11/receipt.json` (generado por
+  `compat/runner/hdb11_receipt.py`) y
+  `crates/hodei-boards/tests/planning.rs` cubren los AC. El rechazo global de
+  `task list` ante IDs duplicados en el corpus pertenece a PAR-19/HDB-14;
+  `--help` no se compara; el auto-commit Git (PAR-07/HDB-12) queda fuera y las
+  superficies HTTP/MCP/UI/TUI de hitos pertenecen a PAR-12/PAR-13/PAR-14/PAR-16.
 
 ## Herramienta de porting (rust-anything)
 

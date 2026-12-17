@@ -683,6 +683,136 @@ fn is_date_only(value: &str, pattern: &[usize]) -> Option<Vec<String>> {
     Some(parts.into_iter().map(str::to_string).collect())
 }
 
+/// Normalizes a due date source value to its day (YYYY-MM-DD).
+///
+/// The pinned implementation accepts an optional trailing time and offset in
+/// stored records but keeps only the calendar day; values that do not match the
+/// accepted shape or a real calendar day return None.
+#[must_use]
+pub(crate) fn normalize_due_date_value(value: &str) -> Option<String> {
+    let input = value
+        .trim()
+        .trim_matches(|ch| ch == '\'' || ch == '"')
+        .trim();
+    if input.is_empty() {
+        return None;
+    }
+    let bytes = input.as_bytes();
+    if bytes.len() < 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+        return None;
+    }
+    let year: i32 = input.get(0..4)?.parse().ok()?;
+    let month: u32 = input.get(5..7)?.parse().ok()?;
+    let day: u32 = input.get(8..10)?.parse().ok()?;
+    if !input[..4].chars().all(|ch| ch.is_ascii_digit())
+        || !input[5..7].chars().all(|ch| ch.is_ascii_digit())
+        || !input[8..10].chars().all(|ch| ch.is_ascii_digit())
+    {
+        return None;
+    }
+    if !(1..=12).contains(&month) {
+        return None;
+    }
+    let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    let max_day = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => 0,
+    };
+    if day == 0 || day > max_day {
+        return None;
+    }
+    if input.len() > 10 {
+        let rest = &input[10..];
+        let separation = rest.as_bytes().first().copied()?;
+        if separation != b'T' && separation != b' ' {
+            return None;
+        }
+        let time_and_zone = &rest[1..];
+        let (time, zone) = match time_and_zone.find(['Z', 'z', '+', '-']) {
+            Some(index) => (&time_and_zone[..index], Some(&time_and_zone[index..])),
+            None => (time_and_zone, None),
+        };
+        let parts: Vec<&str> = time.split(':').collect();
+        if parts.len() < 2 || parts.len() > 3 {
+            return None;
+        }
+        if parts[0].len() != 2
+            || parts[1].len() != 2
+            || !parts[0].chars().all(|ch| ch.is_ascii_digit())
+            || !parts[1].chars().all(|ch| ch.is_ascii_digit())
+        {
+            return None;
+        }
+        let hours: u32 = parts[0].parse().ok()?;
+        let minutes: u32 = parts[1].parse().ok()?;
+        if hours > 23 || minutes > 59 {
+            return None;
+        }
+        if let Some(seconds) = parts.get(2) {
+            let (digits, fraction) = match seconds.split_once('.') {
+                Some((digits, fraction)) => (digits, Some(fraction)),
+                None => (*seconds, None),
+            };
+            if digits.len() != 2 || !digits.chars().all(|ch| ch.is_ascii_digit()) {
+                return None;
+            }
+            let seconds_value: u32 = digits.parse().ok()?;
+            if seconds_value > 59 {
+                return None;
+            }
+            if let Some(fraction) = fraction {
+                if fraction.is_empty()
+                    || fraction.len() > 9
+                    || !fraction.chars().all(|ch| ch.is_ascii_digit())
+                {
+                    return None;
+                }
+            }
+        }
+        if let Some(zone) = zone {
+            let lower = zone.to_lowercase();
+            if lower == "z" {
+                // UTC marker accepted as-is.
+            } else {
+                let sign = zone.as_bytes()[0] as char;
+                if sign != '+' && sign != '-' {
+                    return None;
+                }
+                let offset = &zone[1..];
+                let (hours_text, minutes_text) = if let Some((h, m)) = offset.split_once(':') {
+                    (h, Some(m))
+                } else if offset.len() == 4 {
+                    (&offset[..2], Some(&offset[2..]))
+                } else {
+                    (offset, None)
+                };
+                if hours_text.len() != 2 || !hours_text.chars().all(|ch| ch.is_ascii_digit()) {
+                    return None;
+                }
+                let offset_hours: u32 = hours_text.parse().ok()?;
+                if offset_hours > 14 {
+                    return None;
+                }
+                if let Some(minutes_text) = minutes_text {
+                    if minutes_text.len() != 2
+                        || !minutes_text.chars().all(|ch| ch.is_ascii_digit())
+                    {
+                        return None;
+                    }
+                    let offset_minutes: u32 = minutes_text.parse().ok()?;
+                    if offset_minutes > 59 || (offset_hours == 14 && offset_minutes != 0) {
+                        return None;
+                    }
+                }
+            }
+        }
+    }
+    Some(format!("{year:04}-{month:02}-{day:02}"))
+}
+
 fn normalize_date(value: Option<&str>) -> String {
     let Some(raw) = value else {
         return String::new();
@@ -965,9 +1095,17 @@ pub fn parse_task(content: &str, path: Option<&Path>) -> Result<Task, TaskError>
     let updated_date = scalar_of(&values, "updated_date")
         .map(|value| normalize_date(Some(value.as_str())))
         .filter(|value| !value.is_empty());
-    let due_date = scalar_of(&values, "due_date")
-        .map(|value| normalize_date(Some(value.as_str())))
-        .filter(|value| !value.is_empty());
+    let due_date = scalar_of(&values, "due_date").and_then(|value| {
+        if let Some(day) = normalize_due_date_value(value.as_str()) {
+            return Some(day);
+        }
+        let fallback = normalize_date(Some(value.as_str()));
+        if fallback.is_empty() {
+            None
+        } else {
+            Some(fallback)
+        }
+    });
     let subtasks = match values.get("subtasks") {
         Some(FrontValue::List(items)) => list_scalars(items),
         _ => Vec::new(),

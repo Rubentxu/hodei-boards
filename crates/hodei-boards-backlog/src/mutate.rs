@@ -561,34 +561,11 @@ pub(crate) fn validate_project(
 }
 
 pub(crate) fn validate_due_date(value: &str) -> Result<String, MutationError> {
-    let trimmed = value.trim();
-    let invalid = || {
+    crate::task::normalize_due_date_value(value).ok_or_else(|| {
         MutationError::Validation(
             "Due date must be a date in YYYY-MM-DD format (for example, 2026-08-10).".to_string(),
         )
-    };
-    let bytes = trimmed.as_bytes();
-    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
-        return Err(invalid());
-    }
-    let year: i32 = trimmed[0..4].parse().map_err(|_| invalid())?;
-    let month: u32 = trimmed[5..7].parse().map_err(|_| invalid())?;
-    let day: u32 = trimmed[8..10].parse().map_err(|_| invalid())?;
-    if !(1..=12).contains(&month) {
-        return Err(invalid());
-    }
-    let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
-    let max_day = match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 if leap => 29,
-        2 => 28,
-        _ => 0,
-    };
-    if day == 0 || day > max_day {
-        return Err(invalid());
-    }
-    Ok(trimmed.to_string())
+    })
 }
 
 fn normalize_criteria(value: &str) -> Result<String, MutationError> {
@@ -2261,7 +2238,12 @@ pub(crate) fn build_document(
     bom: &str,
 ) -> String {
     let mut body = original_body.to_string();
-    if !body.is_empty() {
+    if body.is_empty() {
+        // The upstream serializer keeps the blank line after the closing
+        // delimiter even when the task has no body content.
+        body.push_str(eol);
+        body.push_str(eol);
+    } else {
         // Match upstream serializer: one blank line between frontmatter and body
         // (its regex fails to match when preserved frontmatter lines contain CR),
         // and a trailing newline for non-empty content.
@@ -2491,54 +2473,7 @@ pub(crate) fn resolve_dependencies(
 }
 
 fn milestone_refs_in_dir(dir: &Path) -> Vec<(String, String)> {
-    let mut milestones = Vec::new();
-    let Ok(entries) = fs::read_dir(dir) else {
-        return milestones;
-    };
-    let mut paths: Vec<PathBuf> = entries
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|ext| ext == "md"))
-        .collect();
-    paths.sort();
-    for path in paths {
-        let Ok(content) = fs::read_to_string(&path) else {
-            continue;
-        };
-        let Some(split) = split_document(&content) else {
-            continue;
-        };
-        let mut id: Option<String> = None;
-        let mut title: Option<String> = None;
-        for raw_line in split.header.lines() {
-            let line = raw_line.trim_end_matches('\r');
-            if line.starts_with(' ') || line.starts_with('\t') {
-                continue;
-            }
-            let Some((key, value)) = split_mapping_key_value(line) else {
-                continue;
-            };
-            let key = decode_yaml_key(key);
-            let value = value.trim();
-            let unquoted = if value.len() >= 2
-                && ((value.starts_with('\'') && value.ends_with('\''))
-                    || (value.starts_with('"') && value.ends_with('"')))
-            {
-                value[1..value.len() - 1].to_string()
-            } else {
-                value.to_string()
-            };
-            match key.as_str() {
-                "id" => id = Some(unquoted),
-                "title" => title = Some(unquoted),
-                _ => {}
-            }
-        }
-        if let (Some(id), Some(title)) = (id, title) {
-            milestones.push((id, title));
-        }
-    }
-    milestones
+    crate::milestones::milestone_ref_pairs(dir)
 }
 
 fn milestone_alias_keys(value: &str) -> BTreeSet<String> {
