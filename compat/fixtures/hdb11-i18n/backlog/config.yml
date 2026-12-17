@@ -1,0 +1,7 @@
+project_name: "HDB-11 Planificacion"
+default_status: "Pendiente"
+statuses: ["Pendiente", "En curso", "Hecho"]
+labels: []
+priorities: ["Alta", "Media", "Baja"]
+date_format: "yyyy-mm-dd"
+task_prefix: "task"

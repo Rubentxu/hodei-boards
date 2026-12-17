@@ -82,6 +82,19 @@ del home repo y cada superficie tiene un propietario `PAR-*`.
   reserva de IDs; `hdb9-cli-errors`, `hdb9-aliases` y `hdb9-plain-flags`
   cubren errores, alias `tasks`, salidas `--plain`/`--json` y `task complete`
   retirado.
+- `compat/fixtures/hdb11-planning`, `compat/fixtures/hdb11-i18n`,
+  `compat/fixtures/hdb11-ambiguous` y `compat/scenarios/hdb11-*.json`: casos
+  de PAR-06 para planificación. `hdb11-dependencies-ready` cubre readiness con
+  estado inicial, dependencias pendientes/faltantes, dependencia archivada
+  terminal y abierta, ciclos, bloqueos mixtos, grafo en texto y JSON,
+  subtareas, orden ordinal/prioridad/ID, filtros, ventanas y readiness sobre
+  el corpus completo con lista filtrada; `hdb11-milestones` cubre el ciclo
+  add/list/rename/remove/archive, alias `milestones`, due-date con
+  keep/clear/set, tratamiento clear/keep/reassign de tareas, colisiones y
+  errores, y la autoridad de ficheros frente a `config`; `hdb11-ordering-i18n`
+  usa configuración con estados y prioridades en español;
+  `hdb11-ambiguous-dependencies` compara la explicación de dependencias
+  ambiguas en `task view` texto y JSON.
 
 ## Runner local
 
@@ -90,6 +103,7 @@ python3 compat/runner/run_compat.py oracle-selfcheck
 python3 compat/runner/run_compat.py self-test
 python3 compat/runner/hdb8_receipt.py --candidate-bin <ruta-al-binario>
 python3 compat/runner/hdb9_receipt.py --candidate-bin <ruta-al-binario>
+python3 compat/runner/hdb11_receipt.py --candidate-bin <ruta-al-binario>
 ```
 
 El runner prepara dos copias independientes del fixture, ejecuta el oráculo,
@@ -476,6 +490,48 @@ El inventario versionado está en `compat/parity/`:
   (demote) y el candidato aplica el contrato AC5 más estricto de HDB-9; ambos
   comportamientos quedan registrados en el recibo. MCP/HTTP/UI de drafts
   quedan para PAR-12/PAR-13/PAR-14.
+
+## PAR-06: planificación, dependencias e hitos (HDB-11)
+
+- **Casos compatibles con el oráculo.** Los escenarios `hdb11-*.json`
+  comparan oráculo y candidato sobre fixtures `compat/fixtures/hdb11-*`:
+  `hdb11-dependencies-ready` (readiness y grafo de dependencias, estados
+  terminales, archivo, ciclos, subtareas, orden y ventanas de `task list`,
+  errores de `--parent` y de ventana, y refresco de readiness sin recalcular
+  sobre lista filtrada), `hdb11-milestones` (ciclo de vida de hitos con
+  ficheros `backlog/milestones`/`archive/milestones`, alias `milestones`,
+  fechas límite y tratamiento de tareas clear/keep/reassign, además de
+  `config get milestones` y el rechazo de `config set milestones`),
+  `hdb11-ordering-i18n` (estados y prioridades en español, orden
+  prioridad/ID/ordinal, `limit` tras orden, ventana, `--count`, filtro
+  difuso de milestone y errores de prioridad) y
+  `hdb11-ambiguous-dependencies` (`task view` texto/JSON de una dependencia
+  ambigua por ID duplicado y de bloqueos mixtos).
+- **Evidencia reproducible.** `python3 compat/runner/hdb11_receipt.py
+  --candidate-bin <bin>` agrega los cuatro escenarios y dos casos de
+  auditoría en `compat/evidence/hdb-11/receipt.json` (esquema
+  `hodei-boards/hdb11-receipt@1`): inventario PAR-06 de
+  `compat/parity/surfaces.json` (nodos `milestone` y subcomandos, alias
+  `milestones`, flag `--plain`, pasos de error, `FLOW-planning` y filas
+  COMP-022..026 con escenarios en `PASS`) y matriz AC1–AC6 → escenarios
+  diferenciales con comprobaciones estructurales de los pasos. Sale 0 solo si
+  todo es `PASS`.
+- **Pruebas propias.** `crates/hodei-boards/tests/planning.rs` cubre AC1–AC5:
+  readiness con dependencias pendientes/faltantes/archivadas/ciclos, grafo y
+  bloqueos separados, readiness sobre corpus completo con filtro, subtareas y
+  orden con ventanas y errores de `--parent`, configuración no inglesa con
+  prioridades, ciclo de vida de milestones con due-date y clear/keep/reassign,
+  autoridad de ficheros frente a config y normalización/validación de
+  due-date.
+- **Límites declarados.** El filtro difuso de `--milestone` aproxima el Fuse
+  del oráculo con Sellers/Levenshtein y umbral; los casos cubiertos coinciden,
+  pero una puntuación extrema fuera de ellos podría divergir. El rechazo
+  global de `task list` ante IDs duplicados en el corpus pertenece al
+  diagnóstico PAR-19/HDB-14; readiness y el grafo sí fallan cerrado y explican
+  la dependencia ambigua. Los escenarios usan `git.init=false` porque el
+  auto-commit pertenece a PAR-07/HDB-12. `--help` mantiene el estilo conciso y
+  no se compara. Las superficies HTTP/MCP/UI/TUI de milestones quedan para
+  PAR-12/PAR-13/PAR-14/PAR-16.
 
 ## Piloto rust-anything
 

@@ -1,0 +1,477 @@
+{
+  "schema": "hodei-boards/compat-scenario@1",
+  "id": "hdb11-dependencies-ready",
+  "reference": {
+    "commit": "236629be15381f6c3694026854d6e53441b2280c",
+    "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+    "package_version": "1.57.4"
+  },
+  "fixture": "compat/fixtures/hdb11-planning",
+  "git": {
+    "init": false,
+    "commit_fixture": false
+  },
+  "timeout_seconds": 30,
+  "environment": {
+    "NO_COLOR": "1",
+    "TZ": "UTC",
+    "LC_ALL": "C.UTF-8",
+    "remove": [
+      "BACKLOG_CWD"
+    ]
+  },
+  "channels": [
+    "exit_code",
+    "stdout",
+    "stderr",
+    "files",
+    "raw_files",
+    "symlinks",
+    "modes",
+    "locks",
+    "residue",
+    "directories",
+    "git_status"
+  ],
+  "normalizations": [
+    {
+      "name": "workdir",
+      "kind": "literal-prefix",
+      "replacement": "<WORKDIR>",
+      "contract": "Sustituye solo la ruta absoluta raiz de la copia de trabajo por <WORKDIR>; no toca nombres de fichero ni contenido relativo."
+    },
+    {
+      "name": "timestamps",
+      "kind": "regex",
+      "pattern": "\\b\\d{4}-\\d{2}-\\d{2}(?:[T ]\\d{2}:\\d{2}(?::\\d{2}(?:[.,]\\d+)?)?(?:Z|[+-]\\d{2}:?\\d{2})?)?\\b",
+      "replacement": "<TIMESTAMP>",
+      "contract": "Sustituye solo valores fecha/hora (frontmatter created_date/updated_date, due_date y lineas Created/Updated) conservando el nombre del campo, el orden de lineas y el resto del texto."
+    }
+  ],
+  "steps": [
+    {
+      "name": "ready-plain",
+      "args": [
+        "task",
+        "list",
+        "--ready",
+        "--plain",
+        "--sort",
+        "id"
+      ]
+    },
+    {
+      "name": "ready-json",
+      "args": [
+        "task",
+        "list",
+        "--ready",
+        "--json",
+        "--sort",
+        "id"
+      ]
+    },
+    {
+      "name": "list-ordinal-plain",
+      "args": [
+        "task",
+        "list",
+        "--plain",
+        "--sort",
+        "ordinal"
+      ]
+    },
+    {
+      "name": "list-ordinal-json",
+      "args": [
+        "task",
+        "list",
+        "--json",
+        "--sort",
+        "ordinal"
+      ]
+    },
+    {
+      "name": "list-priority-plain",
+      "args": [
+        "task",
+        "list",
+        "--plain",
+        "--sort",
+        "priority"
+      ]
+    },
+    {
+      "name": "view-missing-plain",
+      "args": [
+        "task",
+        "view",
+        "TASK-7",
+        "--plain"
+      ]
+    },
+    {
+      "name": "view-missing-json",
+      "args": [
+        "task",
+        "view",
+        "TASK-7",
+        "--json"
+      ]
+    },
+    {
+      "name": "view-mixed-plain",
+      "args": [
+        "task",
+        "view",
+        "TASK-18",
+        "--plain"
+      ]
+    },
+    {
+      "name": "view-mixed-json",
+      "args": [
+        "task",
+        "view",
+        "TASK-18",
+        "--json"
+      ]
+    },
+    {
+      "name": "view-archived-terminal-plain",
+      "args": [
+        "task",
+        "view",
+        "TASK-8",
+        "--plain"
+      ]
+    },
+    {
+      "name": "view-archived-open-plain",
+      "args": [
+        "task",
+        "view",
+        "TASK-9",
+        "--plain"
+      ]
+    },
+    {
+      "name": "view-archived-open-json",
+      "args": [
+        "task",
+        "view",
+        "TASK-9",
+        "--json"
+      ]
+    },
+    {
+      "name": "view-cycle-alpha-plain",
+      "args": [
+        "task",
+        "view",
+        "TASK-12",
+        "--plain"
+      ]
+    },
+    {
+      "name": "view-cycle-beta-json",
+      "args": [
+        "task",
+        "view",
+        "TASK-13",
+        "--json"
+      ]
+    },
+    {
+      "name": "view-pending-plain",
+      "args": [
+        "task",
+        "view",
+        "TASK-6",
+        "--plain"
+      ]
+    },
+    {
+      "name": "view-in-progress-plain",
+      "args": [
+        "task",
+        "view",
+        "TASK-14",
+        "--plain"
+      ]
+    },
+    {
+      "name": "view-done-terminal-json",
+      "args": [
+        "task",
+        "view",
+        "TASK-15",
+        "--json"
+      ]
+    },
+    {
+      "name": "view-parent-subtasks-plain",
+      "args": [
+        "task",
+        "view",
+        "TASK-1",
+        "--plain"
+      ]
+    },
+    {
+      "name": "view-parent-subtasks-json",
+      "args": [
+        "task",
+        "view",
+        "TASK-1",
+        "--json"
+      ]
+    },
+    {
+      "name": "parent-plain-ordinal",
+      "args": [
+        "task",
+        "list",
+        "--parent",
+        "TASK-1",
+        "--plain",
+        "--sort",
+        "ordinal"
+      ]
+    },
+    {
+      "name": "parent-priority-plain",
+      "args": [
+        "task",
+        "list",
+        "--parent",
+        "TASK-1",
+        "--plain",
+        "--sort",
+        "priority"
+      ]
+    },
+    {
+      "name": "parent-json",
+      "args": [
+        "task",
+        "list",
+        "--parent",
+        "TASK-1",
+        "--json",
+        "--sort",
+        "priority"
+      ]
+    },
+    {
+      "name": "parent-no-children",
+      "args": [
+        "task",
+        "list",
+        "--parent",
+        "TASK-4",
+        "--plain"
+      ]
+    },
+    {
+      "name": "filtered-ready-milestone",
+      "args": [
+        "task",
+        "list",
+        "--ready",
+        "--milestone",
+        "Release One",
+        "--plain",
+        "--sort",
+        "id"
+      ]
+    },
+    {
+      "name": "filtered-ready-milestone-json",
+      "args": [
+        "task",
+        "list",
+        "--ready",
+        "--milestone",
+        "Release One",
+        "--json",
+        "--sort",
+        "id"
+      ]
+    },
+    {
+      "name": "filtered-ready-id",
+      "args": [
+        "task",
+        "list",
+        "--ready",
+        "--milestone",
+        "m-0",
+        "--plain",
+        "--sort",
+        "id"
+      ]
+    },
+    {
+      "name": "filtered-ready-priority",
+      "args": [
+        "task",
+        "list",
+        "--ready",
+        "--priority",
+        "high",
+        "--plain",
+        "--sort",
+        "id"
+      ]
+    },
+    {
+      "name": "list-limit-after-sort",
+      "args": [
+        "task",
+        "list",
+        "--sort",
+        "priority",
+        "--limit",
+        "4",
+        "--plain"
+      ]
+    },
+    {
+      "name": "list-limit-after-sort-json",
+      "args": [
+        "task",
+        "list",
+        "--sort",
+        "priority",
+        "--limit",
+        "4",
+        "--json"
+      ]
+    },
+    {
+      "name": "list-window",
+      "args": [
+        "task",
+        "list",
+        "--sort",
+        "id",
+        "--max-count",
+        "3",
+        "--plain"
+      ]
+    },
+    {
+      "name": "list-window-skip",
+      "args": [
+        "task",
+        "list",
+        "--sort",
+        "id",
+        "--max-count",
+        "3",
+        "--skip",
+        "3",
+        "--plain"
+      ]
+    },
+    {
+      "name": "list-window-json",
+      "args": [
+        "task",
+        "list",
+        "--sort",
+        "id",
+        "--max-count",
+        "3",
+        "--json"
+      ]
+    },
+    {
+      "name": "list-count",
+      "args": [
+        "task",
+        "list",
+        "--plain",
+        "--count"
+      ]
+    },
+    {
+      "name": "list-count-window",
+      "args": [
+        "task",
+        "list",
+        "--plain",
+        "--count",
+        "--max-count",
+        "3",
+        "--skip",
+        "3"
+      ]
+    },
+    {
+      "name": "milestone-filter-fuzzy",
+      "args": [
+        "task",
+        "list",
+        "--milestone",
+        "Release On",
+        "--plain",
+        "--sort",
+        "id"
+      ]
+    },
+    {
+      "name": "milestone-filter-id",
+      "args": [
+        "task",
+        "list",
+        "--milestone",
+        "m-1",
+        "--json",
+        "--sort",
+        "id"
+      ]
+    },
+    {
+      "name": "error-parent-empty",
+      "args": [
+        "task",
+        "list",
+        "--parent",
+        "",
+        "--plain"
+      ]
+    },
+    {
+      "name": "error-parent-missing",
+      "args": [
+        "task",
+        "list",
+        "--parent",
+        "TASK-999",
+        "--plain"
+      ]
+    },
+    {
+      "name": "error-sort-invalid",
+      "args": [
+        "task",
+        "list",
+        "--sort",
+        "nope",
+        "--plain"
+      ]
+    },
+    {
+      "name": "error-window-max-count",
+      "args": [
+        "task",
+        "list",
+        "--plain",
+        "--max-count",
+        "0"
+      ]
+    }
+  ]
+}

@@ -17,6 +17,10 @@ pub mod extension;
 pub mod git_port;
 pub mod lifecycle;
 pub mod locks;
+/// Milestone filter resolution for task lists.
+pub mod milestone_filter;
+/// Milestone files and planning operations.
+pub mod milestones;
 pub mod mutate;
 pub mod project;
 pub mod render;

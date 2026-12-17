@@ -1,0 +1,6 @@
+project_name: "HDB-11 Planning"
+default_status: "To Do"
+statuses: ["To Do", "In Progress", "Done"]
+labels: []
+date_format: "yyyy-mm-dd"
+task_prefix: "task"

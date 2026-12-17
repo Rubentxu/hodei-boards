@@ -1,0 +1,314 @@
+{
+  "schema": "hodei-boards/compat-scenario@1",
+  "id": "hdb11-ordering-i18n",
+  "reference": {
+    "commit": "236629be15381f6c3694026854d6e53441b2280c",
+    "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+    "package_version": "1.57.4"
+  },
+  "fixture": "compat/fixtures/hdb11-i18n",
+  "git": {
+    "init": false,
+    "commit_fixture": false
+  },
+  "timeout_seconds": 30,
+  "environment": {
+    "NO_COLOR": "1",
+    "TZ": "UTC",
+    "LC_ALL": "C.UTF-8",
+    "remove": [
+      "BACKLOG_CWD"
+    ]
+  },
+  "channels": [
+    "exit_code",
+    "stdout",
+    "stderr",
+    "files",
+    "raw_files",
+    "symlinks",
+    "modes",
+    "locks",
+    "residue",
+    "directories",
+    "git_status"
+  ],
+  "normalizations": [
+    {
+      "name": "workdir",
+      "kind": "literal-prefix",
+      "replacement": "<WORKDIR>",
+      "contract": "Sustituye solo la ruta absoluta raiz de la copia de trabajo por <WORKDIR>; no toca nombres de fichero ni contenido relativo."
+    },
+    {
+      "name": "timestamps",
+      "kind": "regex",
+      "pattern": "\\b\\d{4}-\\d{2}-\\d{2}(?:[T ]\\d{2}:\\d{2}(?::\\d{2}(?:[.,]\\d+)?)?(?:Z|[+-]\\d{2}:?\\d{2})?)?\\b",
+      "replacement": "<TIMESTAMP>",
+      "contract": "Sustituye solo valores fecha/hora (frontmatter created_date/updated_date, due_date y lineas Created/Updated) conservando el nombre del campo, el orden de lineas y el resto del texto."
+    }
+  ],
+  "steps": [
+    {
+      "name": "list-priority-plain",
+      "args": [
+        "task",
+        "list",
+        "--sort",
+        "priority",
+        "--plain"
+      ]
+    },
+    {
+      "name": "list-priority-json",
+      "args": [
+        "task",
+        "list",
+        "--sort",
+        "priority",
+        "--json"
+      ]
+    },
+    {
+      "name": "list-id-plain",
+      "args": [
+        "task",
+        "list",
+        "--sort",
+        "id",
+        "--plain"
+      ]
+    },
+    {
+      "name": "list-ordinal-plain",
+      "args": [
+        "task",
+        "list",
+        "--sort",
+        "ordinal",
+        "--plain"
+      ]
+    },
+    {
+      "name": "list-default-plain",
+      "args": [
+        "task",
+        "list",
+        "--plain"
+      ]
+    },
+    {
+      "name": "limit-priority-plain",
+      "args": [
+        "task",
+        "list",
+        "--sort",
+        "priority",
+        "--limit",
+        "3",
+        "--plain"
+      ]
+    },
+    {
+      "name": "limit-priority-json",
+      "args": [
+        "task",
+        "list",
+        "--sort",
+        "priority",
+        "--limit",
+        "3",
+        "--json"
+      ]
+    },
+    {
+      "name": "window-priority",
+      "args": [
+        "task",
+        "list",
+        "--sort",
+        "priority",
+        "--max-count",
+        "2",
+        "--skip",
+        "1",
+        "--plain"
+      ]
+    },
+    {
+      "name": "count-window",
+      "args": [
+        "task",
+        "list",
+        "--count",
+        "--sort",
+        "priority",
+        "--max-count",
+        "2"
+      ]
+    },
+    {
+      "name": "ready-plain",
+      "args": [
+        "task",
+        "list",
+        "--ready",
+        "--plain",
+        "--sort",
+        "id"
+      ]
+    },
+    {
+      "name": "ready-json",
+      "args": [
+        "task",
+        "list",
+        "--ready",
+        "--json",
+        "--sort",
+        "id"
+      ]
+    },
+    {
+      "name": "priority-filter-alta",
+      "args": [
+        "task",
+        "list",
+        "--priority",
+        "Alta",
+        "--plain",
+        "--sort",
+        "id"
+      ]
+    },
+    {
+      "name": "milestone-filter-fuzzy",
+      "args": [
+        "task",
+        "list",
+        "--milestone",
+        "Hito Inic",
+        "--plain",
+        "--sort",
+        "id"
+      ]
+    },
+    {
+      "name": "milestone-filter-fuzzy-multi",
+      "args": [
+        "task",
+        "list",
+        "--milestone",
+        "Hito",
+        "--plain",
+        "--sort",
+        "id"
+      ]
+    },
+    {
+      "name": "view-parent-plain",
+      "args": [
+        "task",
+        "view",
+        "TASK-1",
+        "--plain"
+      ]
+    },
+    {
+      "name": "view-parent-json",
+      "args": [
+        "task",
+        "view",
+        "TASK-1",
+        "--json"
+      ]
+    },
+    {
+      "name": "parent-priority-plain",
+      "args": [
+        "task",
+        "list",
+        "--parent",
+        "TASK-1",
+        "--plain",
+        "--sort",
+        "priority"
+      ]
+    },
+    {
+      "name": "parent-ordinal-plain",
+      "args": [
+        "task",
+        "list",
+        "--parent",
+        "TASK-1",
+        "--plain",
+        "--sort",
+        "ordinal"
+      ]
+    },
+    {
+      "name": "milestone-list-plain",
+      "args": [
+        "milestone",
+        "list",
+        "--show-completed",
+        "--plain"
+      ]
+    },
+    {
+      "name": "config-get-statuses",
+      "args": [
+        "config",
+        "get",
+        "statuses"
+      ]
+    },
+    {
+      "name": "config-get-priorities",
+      "args": [
+        "config",
+        "get",
+        "priorities"
+      ]
+    },
+    {
+      "name": "view-blocked-plain",
+      "args": [
+        "task",
+        "view",
+        "TASK-9",
+        "--plain"
+      ]
+    },
+    {
+      "name": "view-done-json",
+      "args": [
+        "task",
+        "view",
+        "TASK-5",
+        "--json"
+      ]
+    },
+    {
+      "name": "error-priority-invalid",
+      "args": [
+        "task",
+        "list",
+        "--priority",
+        "Urgente",
+        "--plain"
+      ]
+    },
+    {
+      "name": "error-parent-empty",
+      "args": [
+        "task",
+        "list",
+        "--parent",
+        "",
+        "--plain"
+      ]
+    }
+  ]
+}

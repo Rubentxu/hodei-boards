@@ -1,0 +1,530 @@
+{
+  "schema": "hodei-boards/compat-scenario@1",
+  "id": "hdb11-milestones",
+  "reference": {
+    "commit": "236629be15381f6c3694026854d6e53441b2280c",
+    "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+    "package_version": "1.57.4"
+  },
+  "fixture": "compat/fixtures/hdb11-planning",
+  "git": {
+    "init": false,
+    "commit_fixture": false
+  },
+  "timeout_seconds": 30,
+  "environment": {
+    "NO_COLOR": "1",
+    "TZ": "UTC",
+    "LC_ALL": "C.UTF-8",
+    "remove": [
+      "BACKLOG_CWD"
+    ]
+  },
+  "channels": [
+    "exit_code",
+    "stdout",
+    "stderr",
+    "files",
+    "raw_files",
+    "symlinks",
+    "modes",
+    "locks",
+    "residue",
+    "directories",
+    "git_status"
+  ],
+  "normalizations": [
+    {
+      "name": "workdir",
+      "kind": "literal-prefix",
+      "replacement": "<WORKDIR>",
+      "contract": "Sustituye solo la ruta absoluta raiz de la copia de trabajo por <WORKDIR>; no toca nombres de fichero ni contenido relativo."
+    },
+    {
+      "name": "timestamps",
+      "kind": "regex",
+      "pattern": "\\b\\d{4}-\\d{2}-\\d{2}(?:[T ]\\d{2}:\\d{2}(?::\\d{2}(?:[.,]\\d+)?)?(?:Z|[+-]\\d{2}:?\\d{2})?)?\\b",
+      "replacement": "<TIMESTAMP>",
+      "contract": "Sustituye solo valores fecha/hora (frontmatter created_date/updated_date, due_date y lineas Created/Updated) conservando el nombre del campo, el orden de lineas y el resto del texto."
+    }
+  ],
+  "steps": [
+    {
+      "name": "list-plain",
+      "args": [
+        "milestone",
+        "list",
+        "--plain"
+      ]
+    },
+    {
+      "name": "list-show-completed",
+      "args": [
+        "milestone",
+        "list",
+        "--show-completed",
+        "--plain"
+      ]
+    },
+    {
+      "name": "list-window",
+      "args": [
+        "milestone",
+        "list",
+        "--plain",
+        "--max-count",
+        "1"
+      ]
+    },
+    {
+      "name": "list-window-skip",
+      "args": [
+        "milestone",
+        "list",
+        "--show-completed",
+        "--plain",
+        "--max-count",
+        "1",
+        "--skip",
+        "1"
+      ]
+    },
+    {
+      "name": "list-count",
+      "args": [
+        "milestone",
+        "list",
+        "--plain",
+        "--count"
+      ]
+    },
+    {
+      "name": "list-alias",
+      "args": [
+        "milestones",
+        "list",
+        "--plain"
+      ]
+    },
+    {
+      "name": "error-milestone-unknown",
+      "args": [
+        "milestone",
+        "bogus"
+      ]
+    },
+    {
+      "name": "error-list-max-count",
+      "args": [
+        "milestone",
+        "list",
+        "--max-count",
+        "0"
+      ]
+    },
+    {
+      "name": "add-basic",
+      "args": [
+        "milestone",
+        "add",
+        "Release Three",
+        "--description",
+        "Third release scope",
+        "--due-date",
+        "2026-09-30"
+      ]
+    },
+    {
+      "name": "error-add-empty-name",
+      "args": [
+        "milestone",
+        "add",
+        " "
+      ]
+    },
+    {
+      "name": "error-add-alias-conflict",
+      "args": [
+        "milestone",
+        "add",
+        "release three"
+      ]
+    },
+    {
+      "name": "error-add-invalid-due",
+      "args": [
+        "milestone",
+        "add",
+        "Bad Due",
+        "--due-date",
+        "2026-13-01"
+      ]
+    },
+    {
+      "name": "list-after-add",
+      "args": [
+        "milestone",
+        "list",
+        "--plain"
+      ]
+    },
+    {
+      "name": "create-task-milestone-title",
+      "args": [
+        "task",
+        "create",
+        "Milestone Task",
+        "--milestone",
+        "Release Three",
+        "--description",
+        "Created with milestone"
+      ]
+    },
+    {
+      "name": "view-created-plain",
+      "args": [
+        "task",
+        "view",
+        "TASK-19",
+        "--plain"
+      ]
+    },
+    {
+      "name": "create-task-milestone-id",
+      "args": [
+        "task",
+        "create",
+        "Second Milestone Task",
+        "--milestone",
+        "m-0",
+        "--description",
+        "Created with id"
+      ]
+    },
+    {
+      "name": "edit-fuzzy-title",
+      "args": [
+        "task",
+        "edit",
+        "TASK-1",
+        "--milestone",
+        "Release Thre"
+      ]
+    },
+    {
+      "name": "edit-unknown-milestone",
+      "args": [
+        "task",
+        "edit",
+        "TASK-2",
+        "--milestone",
+        "Unknown Milestone"
+      ]
+    },
+    {
+      "name": "view-unknown-milestone",
+      "args": [
+        "task",
+        "view",
+        "TASK-2",
+        "--plain"
+      ]
+    },
+    {
+      "name": "list-filter-release-three",
+      "args": [
+        "task",
+        "list",
+        "--milestone",
+        "Release Three",
+        "--plain",
+        "--sort",
+        "id"
+      ]
+    },
+    {
+      "name": "rename-default",
+      "args": [
+        "milestone",
+        "rename",
+        "Release Three",
+        "Release Tres"
+      ]
+    },
+    {
+      "name": "view-after-rename",
+      "args": [
+        "task",
+        "view",
+        "TASK-19",
+        "--plain"
+      ]
+    },
+    {
+      "name": "rename-title-ref-no-update",
+      "args": [
+        "milestone",
+        "rename",
+        "Release Two",
+        "Release Duo",
+        "--no-update-tasks"
+      ]
+    },
+    {
+      "name": "view-title-ref-no-update",
+      "args": [
+        "task",
+        "view",
+        "TASK-3",
+        "--plain"
+      ]
+    },
+    {
+      "name": "rename-due-set",
+      "args": [
+        "milestone",
+        "rename",
+        "Release One",
+        "Release Primero",
+        "--due-date",
+        "2026-07-31"
+      ]
+    },
+    {
+      "name": "rename-due-clear",
+      "args": [
+        "milestone",
+        "rename",
+        "Release Primero",
+        "Release One",
+        "--clear-due-date",
+        "--no-update-tasks"
+      ]
+    },
+    {
+      "name": "error-rename-missing-name",
+      "args": [
+        "milestone",
+        "rename",
+        "Nope",
+        "Other"
+      ]
+    },
+    {
+      "name": "error-rename-missing-to",
+      "args": [
+        "milestone",
+        "rename",
+        "Release One",
+        ""
+      ]
+    },
+    {
+      "name": "error-rename-due-conflict",
+      "args": [
+        "milestone",
+        "rename",
+        "Release One",
+        "Other",
+        "--due-date",
+        "2026-07-31",
+        "--clear-due-date"
+      ]
+    },
+    {
+      "name": "remove-clear",
+      "args": [
+        "milestone",
+        "remove",
+        "Release Tres"
+      ]
+    },
+    {
+      "name": "list-after-remove-clear",
+      "args": [
+        "milestone",
+        "list",
+        "--show-completed",
+        "--plain"
+      ]
+    },
+    {
+      "name": "add-keep-milestone",
+      "args": [
+        "milestone",
+        "add",
+        "Keep Me"
+      ]
+    },
+    {
+      "name": "edit-task-to-keep",
+      "args": [
+        "task",
+        "edit",
+        "TASK-3",
+        "--milestone",
+        "Keep Me"
+      ]
+    },
+    {
+      "name": "remove-keep",
+      "args": [
+        "milestone",
+        "remove",
+        "Keep Me",
+        "--task-handling",
+        "keep"
+      ]
+    },
+    {
+      "name": "view-keep-task",
+      "args": [
+        "task",
+        "view",
+        "TASK-3",
+        "--plain"
+      ]
+    },
+    {
+      "name": "add-reassign-target",
+      "args": [
+        "milestone",
+        "add",
+        "Reassign Target"
+      ]
+    },
+    {
+      "name": "add-reassign-source",
+      "args": [
+        "milestone",
+        "add",
+        "Reassign Source"
+      ]
+    },
+    {
+      "name": "edit-task-to-reassign-source",
+      "args": [
+        "task",
+        "edit",
+        "TASK-3",
+        "--milestone",
+        "Reassign Source"
+      ]
+    },
+    {
+      "name": "remove-reassign",
+      "args": [
+        "milestone",
+        "remove",
+        "Reassign Source",
+        "--task-handling",
+        "reassign",
+        "--reassign-to",
+        "Reassign Target"
+      ]
+    },
+    {
+      "name": "view-reassigned-task",
+      "args": [
+        "task",
+        "view",
+        "TASK-3",
+        "--plain"
+      ]
+    },
+    {
+      "name": "error-remove-invalid-handling",
+      "args": [
+        "milestone",
+        "remove",
+        "Reassign Target",
+        "--task-handling",
+        "punt"
+      ]
+    },
+    {
+      "name": "error-remove-reassign-missing-target",
+      "args": [
+        "milestone",
+        "remove",
+        "Reassign Target",
+        "--task-handling",
+        "reassign"
+      ]
+    },
+    {
+      "name": "error-remove-reassign-unknown-target",
+      "args": [
+        "milestone",
+        "remove",
+        "Reassign Target",
+        "--task-handling",
+        "reassign",
+        "--reassign-to",
+        "Ghost"
+      ]
+    },
+    {
+      "name": "error-remove-reassign-same",
+      "args": [
+        "milestone",
+        "remove",
+        "Reassign Target",
+        "--task-handling",
+        "reassign",
+        "--reassign-to",
+        "Reassign Target"
+      ]
+    },
+    {
+      "name": "error-remove-missing",
+      "args": [
+        "milestone",
+        "remove",
+        "Ghost"
+      ]
+    },
+    {
+      "name": "archive",
+      "args": [
+        "milestone",
+        "archive",
+        "Reassign Target"
+      ]
+    },
+    {
+      "name": "list-after-archive",
+      "args": [
+        "milestone",
+        "list",
+        "--show-completed",
+        "--plain"
+      ]
+    },
+    {
+      "name": "error-archive-missing",
+      "args": [
+        "milestone",
+        "archive",
+        "Ghost"
+      ]
+    },
+    {
+      "name": "config-get-milestones",
+      "args": [
+        "config",
+        "get",
+        "milestones"
+      ]
+    },
+    {
+      "name": "error-config-set-milestones",
+      "args": [
+        "config",
+        "set",
+        "milestones",
+        "m-9"
+      ]
+    }
+  ]
+}

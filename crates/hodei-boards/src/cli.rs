@@ -21,6 +21,12 @@ use hodei_boards_backlog::lifecycle::{
     archive_draft, archive_task, delete_task, demote_task, edit_draft, list_drafts, promote_draft,
     resolve_draft_path, restore_task, view_draft, LifecycleError,
 };
+use hodei_boards_backlog::milestone_filter::{MilestoneFilterMatcher, MilestoneFilterResolver};
+use hodei_boards_backlog::milestones::{
+    add_milestone, archive_milestone, build_milestone_buckets, format_task_id_summary,
+    list_active_milestones, list_archived_milestones, remove_milestone, rename_milestone,
+    DueDateChange, MilestoneBucket, RenameMilestoneOptions, TaskHandling,
+};
 use hodei_boards_backlog::mutate::{
     create_task, edit_task, resolve_task_strict, CreateTaskInput, EditTaskInput, MutationError,
     TaskResolution, LOCAL_TASK_LOOKUP_HINT,
@@ -137,6 +143,7 @@ pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
         "task" | "tasks" => return run_task(&args[1..]),
         "draft" => return run_draft(&args[1..]),
         "doc" | "docs" => return run_doc(&args[1..]),
+        "milestone" | "milestones" => return run_milestone(first, &args[1..]),
         "extension" => return run_extension(&args[1..]),
         other if other.starts_with('-') => {
             return fail_exit2(&format!(
@@ -1119,8 +1126,10 @@ fn run_task(args: &[String]) -> ExitCode {
             }
         }
         rest.extend(args[cursor + 1..].iter().cloned());
+        let mut command_args: Vec<String> = vec!["task".to_string()];
+        command_args.extend(args.iter().cloned());
         return match subcommand {
-            "list" => task_list(&rest),
+            "list" => task_list(&rest, &command_args),
             "view" => task_view(&rest),
             "create" => task_create(&rest),
             "edit" => task_edit(&rest),
@@ -1162,7 +1171,64 @@ fn run_task(args: &[String]) -> ExitCode {
     task_view(&view_args)
 }
 
-fn task_list(args: &[String]) -> ExitCode {
+fn task_next_command(command_args: &[String], next_skip: usize) -> String {
+    let value_flags = [
+        "-s",
+        "--status",
+        "--exclude-status",
+        "-a",
+        "--assignee",
+        "-m",
+        "--milestone",
+        "-p",
+        "--parent",
+        "--priority",
+        "--type",
+        "--project",
+        "-l",
+        "--labels",
+        "--search",
+        "--limit",
+        "--sort",
+        "--max-count",
+    ];
+    let mut kept: Vec<String> = Vec::new();
+    let mut after_separator: Vec<String> = Vec::new();
+    let mut cursor = 0usize;
+    while cursor < command_args.len() {
+        let current = command_args[cursor].clone();
+        if current == "--" {
+            after_separator = command_args[cursor..].to_vec();
+            break;
+        }
+        if current == "--skip" {
+            cursor += 2;
+            continue;
+        }
+        if current.starts_with("--skip=") {
+            cursor += 1;
+            continue;
+        }
+        kept.push(current.clone());
+        if value_flags.contains(&current.as_str()) && cursor + 1 < command_args.len() {
+            cursor += 1;
+            kept.push(command_args[cursor].clone());
+        }
+        cursor += 1;
+    }
+    kept.push("--skip".to_string());
+    kept.push(next_skip.to_string());
+    kept.extend(after_separator);
+    let mut parts: Vec<String> = vec!["backlog".to_string()];
+    parts.extend(kept);
+    parts
+        .iter()
+        .map(|arg| quote_shell_argument(arg))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn task_list(args: &[String], command_args: &[String]) -> ExitCode {
     let mut options = ListOptions::default();
     let mut positionals: Vec<String> = Vec::new();
     let mut index = 0;
@@ -1315,6 +1381,41 @@ fn task_list(args: &[String]) -> ExitCode {
         .cloned()
         .collect();
     let config = &project.config;
+    let prefix = config
+        .task_prefix
+        .clone()
+        .unwrap_or_else(|| "task".to_string());
+    let mut resolved_parent: Option<(String, String)> = None;
+    if let Some(parent) = &options.parent {
+        let raw = parent.trim();
+        if raw.is_empty() {
+            return fail(
+                "Cannot use an empty value with --parent. Omit the flag to list every task.",
+            );
+        }
+        let display = canonical_task_id(raw, &prefix);
+        match resolve_task_strict(&all_tasks, raw, &prefix) {
+            TaskResolution::Found(task) => {
+                resolved_parent = Some((display, task.id.clone()));
+            }
+            TaskResolution::Ambiguous(candidates) => {
+                let error = MutationError::Ambiguous {
+                    id: display,
+                    candidates: candidates
+                        .iter()
+                        .filter_map(|task| task.file_path.as_ref())
+                        .map(|path| path.display().to_string())
+                        .collect(),
+                };
+                return fail(&error.to_string());
+            }
+            TaskResolution::Invalid | TaskResolution::NotFound => {
+                return fail(&format!(
+                    "Parent task {display} not found. {LOCAL_TASK_LOOKUP_HINT}"
+                ));
+            }
+        }
+    }
     let mut filtered = active_tasks;
     if !options.status.is_empty() {
         filtered.retain(|task| {
@@ -1344,21 +1445,22 @@ fn task_list(args: &[String]) -> ExitCode {
         });
     }
     if let Some(milestone) = &options.milestone {
-        let needle = milestone.trim().to_lowercase();
-        filtered.retain(|task| {
-            task.milestone
-                .as_ref()
-                .is_some_and(|existing| existing.to_lowercase().contains(&needle))
-        });
+        let active_milestones = list_active_milestones(&project);
+        let archived_milestones = list_archived_milestones(&project);
+        let mut all_milestones = active_milestones;
+        all_milestones.extend(archived_milestones);
+        let resolver = MilestoneFilterResolver::new(&all_milestones);
+        let corpus_values: Vec<String> = filtered
+            .iter()
+            .filter_map(|task| task.milestone.clone())
+            .collect();
+        let matcher = MilestoneFilterMatcher::new(milestone, &corpus_values, &resolver);
+        filtered.retain(|task| matcher.matches(task.milestone.as_deref().unwrap_or(""), &resolver));
     }
-    if let Some(parent) = &options.parent {
-        let prefix = config
-            .task_prefix
-            .clone()
-            .unwrap_or_else(|| "task".to_string());
+    if let Some((_, parent_id)) = &resolved_parent {
         filtered.retain(|task| {
             task.parent_task_id.as_ref().is_some_and(|existing| {
-                hodei_boards_backlog::task_ids_equal(parent, existing, &prefix)
+                hodei_boards_backlog::task_ids_equal(parent_id, existing, &prefix)
             })
         });
     }
@@ -1463,29 +1565,62 @@ fn task_list(args: &[String]) -> ExitCode {
         filtered.retain(|task| task_readiness(task, &all_tasks, config).is_ready);
     }
     let sorted = sort_for_list(&filtered, options.sort.as_deref(), config);
-    let total = sorted.len();
-    let mut windowed = sorted;
-    if let Some(skip) = options.skip {
-        if skip >= windowed.len() {
-            windowed.clear();
-        } else {
-            windowed.drain(..skip);
-        }
+    let mut narrowed = sorted;
+    if let Some(limit) = options.limit {
+        narrowed.truncate(limit);
     }
-    if let Some(limit) = options.max_count.or(options.limit) {
-        windowed.truncate(limit);
-    }
+    let total = narrowed.len();
+    let skip_count = options.skip.unwrap_or(0);
+    let end = match options.max_count {
+        Some(limit) => total.min(skip_count.saturating_add(limit)),
+        None => total,
+    };
+    let windowed: Vec<Task> = narrowed
+        .into_iter()
+        .enumerate()
+        .filter(|(position, _)| *position >= skip_count && *position < end)
+        .map(|(_, task)| task)
+        .collect();
+    let cut = windowed.len() < total;
+    let next_skip = if end < total { Some(end) } else { None };
     if options.count {
-        println!("{}", total);
+        println!("{}", windowed.len());
         return ExitCode::SUCCESS;
     }
     if options.json {
-        print!("{}", render_task_list_json(&windowed, &all_tasks, config));
-    } else {
+        let page = if cut { Some((total, next_skip)) } else { None };
         print!(
             "{}",
-            render_task_list_plain(&windowed, options.sort.as_deref(), config)
+            render_task_list_json(&windowed, &all_tasks, config, page)
         );
+    } else {
+        if !windowed.is_empty() || total == 0 {
+            if windowed.is_empty() {
+                if let Some((display, _)) = &resolved_parent {
+                    println!("No child tasks found for parent task {display}.");
+                } else {
+                    print!("No tasks found.\n");
+                }
+            } else {
+                print!(
+                    "{}",
+                    render_task_list_plain(&windowed, options.sort.as_deref(), config)
+                );
+            }
+        }
+        if cut {
+            let shown = windowed.len();
+            let range = if shown > 0 {
+                format!("{}-{}", skip_count + 1, skip_count + shown)
+            } else {
+                "0".to_string()
+            };
+            let mut footer = format!("Showing {range} of {total} items.");
+            if let Some(next) = next_skip {
+                footer.push_str(&format!(" Next: {}", task_next_command(command_args, next)));
+            }
+            println!("{footer}");
+        }
     }
     let _ = options.plain;
     ExitCode::SUCCESS
@@ -2582,6 +2717,527 @@ const DRAFT_CREATE_HELP: &str = "Usage: hodei-boards draft create [options] <tit
 const DRAFT_VIEW_HELP: &str = "Usage: hodei-boards draft view <draftId>\n\nDisplay draft details.\n\nOptions:\n  --plain     Use plain text output\n  -h, --help  Display this help\n";
 const DRAFT_ARCHIVE_HELP: &str = "Usage: hodei-boards draft archive <draftId>\n\nArchive a draft, moving its file to archive/drafts.\n\nOptions:\n  -h, --help  Display this help\n";
 const DRAFT_PROMOTE_HELP: &str = "Usage: hodei-boards draft promote <draftId>\n\nPromote a draft to a task with the next task ID.\n\nOptions:\n  -h, --help  Display this help\n";
+
+const MILESTONE_HELP: &str = "Usage: hodei-boards milestone <command> [options]\n\nCommands:\n  list [--show-completed] [--max-count n] [--skip n] [--count] [--plain]\n  add <name> [--description text] [--due-date date]\n  rename <from> <to> [--no-update-tasks] [--due-date date] [--clear-due-date]\n  remove <name> [--task-handling clear|keep|reassign] [--reassign-to milestone]\n  archive <name>\n\nRead-only list by default; mutations move or rewrite milestone files under\nbacklog/milestones and archive/milestones with the upstream task policy.\n";
+
+const MILESTONE_LIST_HELP: &str = "Usage: hodei-boards milestone list [options]\n\nOptions:\n  --show-completed    Include completed milestones\n  --max-count <n>     Print at most n milestones after filtering\n  --skip <n>          Leave out the first n milestones\n  --count             Print only the number of milestones listed\n  --plain             Plain text output\n  -h, --help          Display this help\n";
+
+const MILESTONE_ADD_HELP: &str = "Usage: hodei-boards milestone add <name> [options]\n\nOptions:\n  -d, --description <text>  Optional milestone description\n  --due-date <date>         Optional milestone due date (YYYY-MM-DD)\n  -h, --help                Display this help\n";
+
+const MILESTONE_RENAME_HELP: &str = "Usage: hodei-boards milestone rename <from> <to> [options]\n\nOptions:\n  --no-update-tasks   Do not update local tasks that reference the milestone\n  --due-date <date>   Set the milestone due date (YYYY-MM-DD)\n  --clear-due-date    Clear the milestone due date\n  -h, --help          Display this help\n";
+
+const MILESTONE_REMOVE_HELP: &str = "Usage: hodei-boards milestone remove <name> [options]\n\nOptions:\n  --task-handling <mode>       clear, keep, or reassign (default clear)\n  --reassign-to <milestone>    Target milestone when --task-handling reassign\n  -h, --help                   Display this help\n";
+
+const MILESTONE_ARCHIVE_HELP: &str =
+    "Usage: hodei-boards milestone archive <name>\n\nOptions:\n  -h, --help  Display this help\n";
+
+fn run_milestone(alias: &str, args: &[String]) -> ExitCode {
+    if args.is_empty() {
+        return print_help(MILESTONE_HELP);
+    }
+    let subcommand = args[0].as_str();
+    match subcommand {
+        "-h" | "--help" | "help" => print_help(MILESTONE_HELP),
+        "list" => milestone_list(alias, &args[1..]),
+        "add" => milestone_add(&args[1..]),
+        "rename" => milestone_rename(&args[1..]),
+        "remove" => milestone_remove(&args[1..]),
+        "archive" => milestone_archive(&args[1..]),
+        other => fail(&format!(
+            "error: unknown command '{other}'\nRun with --help to see accepted fields and examples."
+        )),
+    }
+}
+
+fn split_long_option(arg: &str) -> (&str, Option<&str>) {
+    match arg.split_once('=') {
+        Some((name, value)) if name.starts_with("--") => (name, Some(value)),
+        _ => (arg, None),
+    }
+}
+
+fn milestone_option_value(
+    args: &[String],
+    index: &mut usize,
+    inline: Option<&str>,
+    label: &str,
+) -> Result<String, ExitCode> {
+    if let Some(value) = inline {
+        return Ok(value.to_string());
+    }
+    *index += 1;
+    match args.get(*index) {
+        Some(value) if !value.starts_with("--") => Ok(value.clone()),
+        _ => Err(fail(&format!("error: option '{label}' argument missing"))),
+    }
+}
+
+fn milestone_list_parse_positive(value: &str, option: &str) -> Result<usize, ExitCode> {
+    match value.trim().parse::<usize>() {
+        Ok(number) if number >= 1 => Ok(number),
+        _ => Err(fail(&format!(
+            "{option} must be a positive integer (1 or greater). Try 'backlog milestone list --help' for options."
+        ))),
+    }
+}
+
+fn milestone_list_parse_skip(value: &str) -> Result<usize, ExitCode> {
+    match value.trim().parse::<usize>() {
+        Ok(number) => Ok(number),
+        _ => Err(fail(
+            "--skip must be a non-negative integer (0 or greater). Try 'backlog milestone list --help' for options.",
+        )),
+    }
+}
+
+fn milestone_next_command(command_args: &[String], next_skip: usize) -> String {
+    let mut kept: Vec<String> = Vec::new();
+    let mut after_separator: Vec<String> = Vec::new();
+    let mut cursor = 0usize;
+    while cursor < command_args.len() {
+        let current = command_args[cursor].clone();
+        if current == "--" {
+            after_separator = command_args[cursor..].to_vec();
+            break;
+        }
+        if current == "--skip" {
+            cursor += 2;
+            continue;
+        }
+        if current.starts_with("--skip=") {
+            cursor += 1;
+            continue;
+        }
+        let is_value_flag = current == "--max-count";
+        kept.push(current);
+        if is_value_flag && cursor + 1 < command_args.len() {
+            cursor += 1;
+            kept.push(command_args[cursor].clone());
+        }
+        cursor += 1;
+    }
+    kept.push("--skip".to_string());
+    kept.push(next_skip.to_string());
+    kept.extend(after_separator);
+    let mut parts: Vec<String> = vec!["backlog".to_string()];
+    parts.extend(kept);
+    parts
+        .iter()
+        .map(|arg| quote_shell_argument(arg))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn format_milestone_bucket(bucket: &MilestoneBucket) -> String {
+    let id = bucket.id.clone().unwrap_or_else(|| bucket.label.clone());
+    let due = bucket
+        .due_date
+        .as_ref()
+        .map(|date| format!(", due {date}"))
+        .unwrap_or_default();
+    format!(
+        "  {id}: {} ({}/{} done{due})",
+        bucket.label, bucket.done_count, bucket.total
+    )
+}
+
+fn milestone_list(alias: &str, args: &[String]) -> ExitCode {
+    let mut show_completed = false;
+    let mut max_count: Option<usize> = None;
+    let mut skip: Option<usize> = None;
+    let mut count = false;
+    let mut index = 0usize;
+    while index < args.len() {
+        let (name, inline) = split_long_option(&args[index]);
+        match name {
+            "-h" | "--help" => return print_help(MILESTONE_LIST_HELP),
+            "--plain" => {}
+            "--show-completed" => show_completed = true,
+            "--count" => count = true,
+            "--max-count" => {
+                match milestone_option_value(args, &mut index, inline, "--max-count <n>")
+                    .and_then(|value| milestone_list_parse_positive(&value, "--max-count"))
+                {
+                    Ok(value) => max_count = Some(value),
+                    Err(code) => return code,
+                }
+            }
+            "--skip" => match milestone_option_value(args, &mut index, inline, "--skip <n>")
+                .and_then(|value| milestone_list_parse_skip(&value))
+            {
+                Ok(value) => skip = Some(value),
+                Err(code) => return code,
+            },
+            other if other.starts_with('-') => {
+                return fail(&format!("error: unknown option '{other}'"));
+            }
+            other => {
+                return fail(&format!("error: too many arguments for 'list': {other}"));
+            }
+        }
+        index += 1;
+    }
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let buckets = build_milestone_buckets(&project);
+    let active: Vec<MilestoneBucket> = buckets
+        .iter()
+        .filter(|bucket| !bucket.is_no_milestone && !bucket.is_completed)
+        .cloned()
+        .collect();
+    let completed: Vec<MilestoneBucket> = buckets
+        .iter()
+        .filter(|bucket| !bucket.is_no_milestone && bucket.is_completed)
+        .cloned()
+        .collect();
+    let mut listed: Vec<MilestoneBucket> = active.clone();
+    if show_completed {
+        listed.extend(completed.iter().cloned());
+    }
+    let total = listed.len();
+    let skip_value = skip.unwrap_or(0);
+    let start = skip_value.min(total);
+    let end = match max_count {
+        Some(limit) => total.min(start.saturating_add(limit)),
+        None => total,
+    };
+    let items = listed[start..end].to_vec();
+    let next_skip = if end < total { Some(end) } else { None };
+    let cut = items.len() < total;
+    if count {
+        println!("{}", items.len());
+        return ExitCode::SUCCESS;
+    }
+    if !items.is_empty() || total == 0 {
+        let first_window = skip_value == 0 || total == 0;
+        let lists_completed = show_completed && !completed.is_empty();
+        let prints_active =
+            items.iter().any(|bucket| !bucket.is_completed) || (active.is_empty() && first_window);
+        let prints_completed = items.iter().any(|bucket| bucket.is_completed)
+            || (!lists_completed && next_skip.is_none());
+        let mut sections: Vec<String> = Vec::new();
+        if prints_active {
+            let rows: Vec<String> = if active.is_empty() {
+                vec!["  (none)".to_string()]
+            } else {
+                items
+                    .iter()
+                    .filter(|bucket| !bucket.is_completed)
+                    .map(format_milestone_bucket)
+                    .collect()
+            };
+            sections.push(format!(
+                "Active milestones ({}):\n{}",
+                active.len(),
+                rows.join("\n")
+            ));
+        }
+        if prints_completed {
+            let rows: Vec<String> = if completed.is_empty() {
+                vec!["  (none)".to_string()]
+            } else if show_completed {
+                items
+                    .iter()
+                    .filter(|bucket| bucket.is_completed)
+                    .map(format_milestone_bucket)
+                    .collect()
+            } else {
+                vec!["  (collapsed, use --show-completed to list)".to_string()]
+            };
+            sections.push(format!(
+                "Completed milestones ({}):\n{}",
+                completed.len(),
+                rows.join("\n")
+            ));
+        }
+        if !sections.is_empty() {
+            println!("{}", sections.join("\n\n"));
+        }
+    }
+    if cut {
+        let shown = items.len();
+        let range = if shown > 0 {
+            format!("{}-{}", skip_value + 1, skip_value + shown)
+        } else {
+            "0".to_string()
+        };
+        let mut footer = format!("Showing {range} of {total} items.");
+        if let Some(next) = next_skip {
+            let mut command_args = vec![alias.to_string(), "list".to_string()];
+            command_args.extend(args.iter().cloned());
+            footer.push_str(&format!(
+                " Next: {}",
+                milestone_next_command(&command_args, next)
+            ));
+        }
+        println!("{footer}");
+    }
+    ExitCode::SUCCESS
+}
+
+fn milestone_add(args: &[String]) -> ExitCode {
+    let mut description: Option<String> = None;
+    let mut due_date: Option<String> = None;
+    let mut positionals: Vec<String> = Vec::new();
+    let mut index = 0usize;
+    while index < args.len() {
+        let (name, inline) = split_long_option(&args[index]);
+        match name {
+            "-h" | "--help" => return print_help(MILESTONE_ADD_HELP),
+            "-d" | "--description" => {
+                match milestone_option_value(args, &mut index, inline, "--description <text>") {
+                    Ok(value) => description = Some(value),
+                    Err(code) => return code,
+                }
+            }
+            "--due-date" => {
+                match milestone_option_value(args, &mut index, inline, "--due-date <date>") {
+                    Ok(value) => due_date = Some(value),
+                    Err(code) => return code,
+                }
+            }
+            other if other.starts_with('-') => {
+                return fail(&format!("error: unknown option '{other}'"));
+            }
+            positional => positionals.push(positional.to_string()),
+        }
+        index += 1;
+    }
+    if positionals.len() != 1 {
+        return fail("error: missing required argument 'name'");
+    }
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    match add_milestone(
+        &project,
+        &positionals[0],
+        description.as_deref(),
+        due_date.as_deref(),
+    ) {
+        Ok(milestone) => {
+            let mut output = format!(
+                "Created milestone \"{}\" ({}).",
+                milestone.title, milestone.id
+            );
+            if let Some(due) = &milestone.due_date {
+                output.push_str(&format!("\nDue: {due}"));
+            }
+            println!("{output}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => fail(&error.to_string()),
+    }
+}
+
+fn milestone_rename(args: &[String]) -> ExitCode {
+    let mut update_tasks = true;
+    let mut due_date: Option<String> = None;
+    let mut clear_due_date = false;
+    let mut positionals: Vec<String> = Vec::new();
+    let mut index = 0usize;
+    while index < args.len() {
+        let (name, inline) = split_long_option(&args[index]);
+        match name {
+            "-h" | "--help" => return print_help(MILESTONE_RENAME_HELP),
+            "--no-update-tasks" => update_tasks = false,
+            "--due-date" => {
+                match milestone_option_value(args, &mut index, inline, "--due-date <date>") {
+                    Ok(value) => due_date = Some(value),
+                    Err(code) => return code,
+                }
+            }
+            "--clear-due-date" => clear_due_date = true,
+            other if other.starts_with('-') => {
+                return fail(&format!("error: unknown option '{other}'"));
+            }
+            positional => positionals.push(positional.to_string()),
+        }
+        index += 1;
+    }
+    if positionals.len() < 2 {
+        return fail("error: missing required arguments 'from' and 'to'");
+    }
+    if positionals.len() > 2 {
+        return fail("error: too many arguments for 'rename'");
+    }
+    if due_date.is_some() && clear_due_date {
+        eprintln!("Cannot use --due-date and --clear-due-date together.");
+        return ExitCode::from(1);
+    }
+    let due_change = if clear_due_date {
+        DueDateChange::Clear
+    } else if let Some(value) = due_date {
+        DueDateChange::Set(value)
+    } else {
+        DueDateChange::Keep
+    };
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let options = RenameMilestoneOptions {
+        update_tasks,
+        due_date: due_change,
+    };
+    match rename_milestone(&project, &positionals[0], &positionals[1], &options) {
+        Ok(outcome) => {
+            if let Some(message) = outcome.unchanged_message {
+                println!("{message}");
+                return ExitCode::SUCCESS;
+            }
+            let mut lines: Vec<String> = Vec::new();
+            if outcome.title_changed {
+                lines.push(format!(
+                    "Renamed milestone \"{}\" ({}) → \"{}\" ({}).",
+                    outcome.previous_title, outcome.id, outcome.title, outcome.id
+                ));
+            }
+            if outcome.due_date_changed {
+                match &outcome.due_date {
+                    Some(due) => lines.push(format!("Due: {due}")),
+                    None => lines.push("Cleared milestone due date.".to_string()),
+                }
+            }
+            if outcome.updated_tasks {
+                let count = outcome.updated_task_ids.len();
+                let plural = if count == 1 { "" } else { "s" };
+                lines.push(format!(
+                    "Updated {count} local task{plural}: {}",
+                    format_task_id_summary(&outcome.updated_task_ids)
+                ));
+            } else if outcome.title_changed {
+                lines.push("Skipped updating tasks (updateTasks=false).".to_string());
+            }
+            if outcome.source_path != outcome.target_path {
+                lines.push(format!(
+                    "Renamed milestone file: {} -> {}",
+                    outcome.source_path.display(),
+                    outcome.target_path.display()
+                ));
+            }
+            println!("{}", lines.join("\n"));
+            ExitCode::SUCCESS
+        }
+        Err(error) => fail(&error.to_string()),
+    }
+}
+
+fn milestone_remove(args: &[String]) -> ExitCode {
+    let mut task_handling: Option<String> = None;
+    let mut reassign_to: Option<String> = None;
+    let mut positionals: Vec<String> = Vec::new();
+    let mut index = 0usize;
+    while index < args.len() {
+        let (name, inline) = split_long_option(&args[index]);
+        match name {
+            "-h" | "--help" => return print_help(MILESTONE_REMOVE_HELP),
+            "--task-handling" => {
+                match milestone_option_value(args, &mut index, inline, "--task-handling <mode>") {
+                    Ok(value) => task_handling = Some(value),
+                    Err(code) => return code,
+                }
+            }
+            "--reassign-to" => {
+                match milestone_option_value(args, &mut index, inline, "--reassign-to <milestone>")
+                {
+                    Ok(value) => reassign_to = Some(value),
+                    Err(code) => return code,
+                }
+            }
+            other if other.starts_with('-') => {
+                return fail(&format!("error: unknown option '{other}'"));
+            }
+            positional => positionals.push(positional.to_string()),
+        }
+        index += 1;
+    }
+    if positionals.len() != 1 {
+        return fail("error: missing required argument 'name'");
+    }
+    let raw_handling = task_handling.unwrap_or_else(|| "clear".to_string());
+    let handling = match raw_handling.trim().to_lowercase().as_str() {
+        "clear" => TaskHandling::Clear,
+        "keep" => TaskHandling::Keep,
+        "reassign" => TaskHandling::Reassign,
+        _ => {
+            return fail(&format!(
+                "Invalid task handling: {raw_handling}. Valid values are: clear, keep, reassign"
+            ));
+        }
+    };
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    match remove_milestone(&project, &positionals[0], handling, reassign_to.as_deref()) {
+        Ok(outcome) => {
+            let mut lines = vec![format!(
+                "Removed milestone \"{}\" ({}).",
+                outcome.title, outcome.id
+            )];
+            let count = outcome.updated_task_ids.len();
+            let plural = if count == 1 { "" } else { "s" };
+            match outcome.handling {
+                TaskHandling::Keep => {
+                    lines.push(
+                        "Kept task milestone values unchanged (taskHandling=keep).".to_string(),
+                    );
+                }
+                TaskHandling::Reassign => {
+                    lines.push(format!(
+                        "Reassigned {count} local task{plural} to \"{}\" ({}): {}",
+                        outcome.reassign_title.unwrap_or_default(),
+                        outcome.reassign_id.unwrap_or_default(),
+                        format_task_id_summary(&outcome.updated_task_ids)
+                    ));
+                }
+                TaskHandling::Clear => {
+                    lines.push(format!(
+                        "Cleared milestone for {count} local task{plural}: {}",
+                        format_task_id_summary(&outcome.updated_task_ids)
+                    ));
+                }
+            }
+            println!("{}", lines.join("\n"));
+            ExitCode::SUCCESS
+        }
+        Err(error) => fail(&error.to_string()),
+    }
+}
+
+fn milestone_archive(args: &[String]) -> ExitCode {
+    let mut positionals: Vec<String> = Vec::new();
+    let mut index = 0usize;
+    while index < args.len() {
+        let (name, _) = split_long_option(&args[index]);
+        match name {
+            "-h" | "--help" => return print_help(MILESTONE_ARCHIVE_HELP),
+            other if other.starts_with('-') => {
+                return fail(&format!("error: unknown option '{other}'"));
+            }
+            positional => positionals.push(positional.to_string()),
+        }
+        index += 1;
+    }
+    if positionals.len() != 1 {
+        return fail("error: missing required argument 'name'");
+    }
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    match archive_milestone(&project, &positionals[0]) {
+        Ok(outcome) => {
+            println!("Archived milestone \"{}\" ({}).", outcome.title, outcome.id);
+            ExitCode::SUCCESS
+        }
+        Err(error) => fail(&error.to_string()),
+    }
+}
 
 fn draft_usage_error(message: &str) -> ExitCode {
     fail(&format!(

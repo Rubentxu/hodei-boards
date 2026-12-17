@@ -212,6 +212,10 @@ struct TaskListDocumentJson {
     schema_version: u32,
     kind: &'static str,
     tasks: Vec<TaskSummaryJson>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    total: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    next_skip: Option<Option<usize>>,
 }
 
 #[derive(Serialize)]
@@ -992,7 +996,16 @@ pub fn render_draft_list_json(drafts: &[Task], page: Option<(usize, Option<usize
 
 /// Renders the versioned JSON task list document.
 #[must_use]
-pub fn render_task_list_json(tasks: &[Task], all_tasks: &[Task], config: &BacklogConfig) -> String {
+pub fn render_task_list_json(
+    tasks: &[Task],
+    all_tasks: &[Task],
+    config: &BacklogConfig,
+    page: Option<(usize, Option<usize>)>,
+) -> String {
+    let (total, next_skip) = match page {
+        Some((total, next)) => (Some(total), Some(next)),
+        None => (None, None),
+    };
     let document = TaskListDocumentJson {
         schema_version: 1,
         kind: "task-list",
@@ -1000,6 +1013,8 @@ pub fn render_task_list_json(tasks: &[Task], all_tasks: &[Task], config: &Backlo
             .iter()
             .map(|task| summary_of(task, all_tasks, config))
             .collect(),
+        total,
+        next_skip,
     };
     format!(
         "{}\n",
