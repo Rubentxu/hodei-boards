@@ -1,0 +1,18 @@
+oracle+candidate composer create with description/due-date; files compared modulo created_date
+---
+id: TASK-4
+title: ComposerMade
+status: To Do
+assignee: []
+created_date: '2026-12-17T20:43:38Z'
+due_date: '2030-01-15'
+labels: []
+dependencies: []
+ordinal: 4000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+DescText
+<!-- SECTION:DESCRIPTION:END -->

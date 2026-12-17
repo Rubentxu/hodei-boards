@@ -1,0 +1,2709 @@
+//! Interactive terminal UI for tasks and the kanban board.
+//!
+//! This module is a thin surface over the existing backlog contracts: task
+//! reads use `load_tasks` plus the shared list ordering, creates and edits go
+//! through the preserving mutations, and board moves reuse
+//! `move_tasks_to_status`, which already reports per-task partial failures.
+//! The terminal seam keeps raw-mode/alternate-screen handling in one guard
+//! type so quit keys, signals and editor hand-off all restore the terminal
+//! through the same path.
+
+use std::io::{IsTerminal, Write};
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+use crossterm::event::{
+    self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEventKind,
+};
+use crossterm::terminal::{
+    disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen,
+};
+use crossterm::{execute, ExecutableCommand};
+use hodei_boards_backlog::board_order::{move_tasks_to_status, MoveOutcome};
+use hodei_boards_backlog::config::BacklogConfig;
+use hodei_boards_backlog::lifecycle::archive_task;
+use hodei_boards_backlog::locks::format_utc_seconds;
+use hodei_boards_backlog::mutate::{create_task, CreateTaskInput};
+use hodei_boards_backlog::project::ProjectContext;
+use hodei_boards_backlog::render::sort_for_list;
+use hodei_boards_backlog::task::{compare_task_ids, is_terminal_status, load_tasks, Task};
+use ratatui::backend::CrosstermBackend;
+use ratatui::layout::{Alignment, Constraint, Direction, Layout, Rect};
+use ratatui::style::{Modifier, Style};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap};
+use ratatui::{Frame, Terminal};
+
+/// Board help text shown by `?`; every binding listed here is handled.
+const BOARD_HELP: &[&str] = &[
+    "Board / task list help",
+    "",
+    " q / Ctrl-C        Quit (terminal is restored)",
+    " Tab               Switch between task list and board",
+    " j/k,-arrowsup      Move selection up/down (vim and arrows)",
+    " h/l, arrowsleft    Previous/next column (board), detail back/forward (list)",
+    " g/G, Home/End     First/last row",
+    " PageUp/PageDown, Ctrl-U/Ctrl-D  Page the selection",
+    " Enter             Open task detail (confirm move in move mode)",
+    " n                 New task (composer)",
+    " e                 Edit selected task in the external editor",
+    " m                 Enter move mode / confirm move",
+    " M                 Recruit neighbour into the move set (in move mode)",
+    " Shift+Up/Down     Walk the recruitment highlight (in move mode)",
+    " Esc               Cancel move mode, close detail, or quit from the top level",
+    " /                 Search tasks",
+    " f                 Focus filters; arrows choose, Up/Down cycle values",
+    " s / p / t         Cycle status / priority / type filter",
+    " u                 Toggle unassigned-only filter",
+    " v                 Toggle horizontal/vertical board layout",
+    " y                 Copy selected task ID to the clipboard",
+    " a                 Archive selected task",
+    " ?                 This help",
+];
+
+/// Whether stdin and stdout are both terminals, the precondition the
+/// snapshot requires before launching an interactive view.
+pub fn interactive_terminal() -> bool {
+    std::io::stdin().is_terminal() && std::io::stdout().is_terminal()
+}
+
+/// Runs the `board` command: interactive unified view on a terminal, the
+/// Markdown kanban export on a pipe, exactly like the snapshot.
+pub fn run_board_command(args: &[String]) -> ExitCode {
+    // `board view` is the same surface as `board`; `board export [file]`
+    // writes the pipe Markdown shape to a file instead of stdout.
+    let args: &[String] = match args.first().map(String::as_str) {
+        Some("view") => &args[1..],
+        Some("export") => return run_board_export(&args[1..]),
+        _ => args,
+    };
+    let mut layout_vertical = false;
+    let mut milestones = false;
+    for arg in args {
+        match arg.as_str() {
+            "-h" | "--help" => {
+                print!("{BOARD_COMMAND_HELP}");
+                return ExitCode::SUCCESS;
+            }
+            "--vertical" => layout_vertical = true,
+            "-l" | "--layout" => {}
+            "horizontal" if args.iter().any(|a| a == "-l" || a == "--layout") => {}
+            "-m" | "--milestones" => milestones = true,
+            _ => {}
+        }
+    }
+    // `--layout vertical` is a two-token form; scan pairs too.
+    for pair in args.windows(2) {
+        if (pair[0] == "-l" || pair[0] == "--layout") && pair[1] == "vertical" {
+            layout_vertical = true;
+        }
+    }
+    let project = match ProjectContext::open_runtime(None) {
+        Ok(project) => project,
+        Err(error) => {
+            eprintln!("error: {error}");
+            return ExitCode::from(1);
+        }
+    };
+    if !interactive_terminal() {
+        match load_tasks(&project) {
+            Ok(tasks) => {
+                print!("{}", render_board_markdown(&project, &tasks));
+                return ExitCode::SUCCESS;
+            }
+            Err(error) => {
+                eprintln!("error: {error}");
+                return ExitCode::from(1);
+            }
+        }
+    }
+    match run_app(
+        project,
+        Entry::Board {
+            layout_vertical,
+            milestones,
+        },
+    ) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("error: {message}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn run_board_export(args: &[String]) -> ExitCode {
+    let mut filename: Option<String> = None;
+    let mut readme = false;
+    let mut export_version: Option<String> = None;
+    let mut index = 0;
+    while index < args.len() {
+        let arg = &args[index];
+        match arg.as_str() {
+            "-h" | "--help" => {
+                print!("Usage: hodei-boards board export [filename] [--force] [--readme] [--export-version <version>]\n\nExport the kanban board to a Markdown file (default Backlog.md), or update README.md between the BOARD markers with --readme.\n");
+                return ExitCode::SUCCESS;
+            }
+            "--force" => {}
+            "--readme" => readme = true,
+            "--export-version" => {
+                index += 1;
+                match args.get(index) {
+                    Some(value) => export_version = Some(value.clone()),
+                    None => {
+                        eprintln!("error: --export-version requires a value");
+                        return ExitCode::from(1);
+                    }
+                }
+            }
+            other if other.starts_with("--export-version=") => {
+                export_version = Some(other["--export-version=".len()..].to_string());
+            }
+            other if other.starts_with('-') => {}
+            other => filename = Some(other.to_string()),
+        }
+        index += 1;
+    }
+    let project = match ProjectContext::open_runtime(None) {
+        Ok(project) => project,
+        Err(error) => {
+            eprintln!("error: {error}");
+            return ExitCode::from(1);
+        }
+    };
+    let tasks = match load_tasks(&project) {
+        Ok(tasks) => tasks,
+        Err(error) => {
+            eprintln!("error: {error}");
+            return ExitCode::from(1);
+        }
+    };
+    let markdown = render_board_markdown(&project, &tasks);
+    if readme {
+        // Snapshot seam (src/readme.ts): refresh the marked board section
+        // of README.md, inserting it before `## License` or appending it.
+        // --export-version only labels the section title; without it the
+        // CLI version is used, like the snapshot.
+        let version = export_version.unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
+        let timestamp = format_utc_seconds(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0),
+        );
+        let section = readme_board_section(&project, &markdown, &version, &timestamp);
+        let readme_path = project.root.join("README.md");
+        let existing = std::fs::read_to_string(&readme_path).unwrap_or_default();
+        let updated = update_readme_with_board(&existing, &section);
+        println!("Loading tasks for export...");
+        println!("  Total tasks: {}...", tasks.len());
+        if let Err(error) = std::fs::write(&readme_path, updated) {
+            eprintln!("error: {error}");
+            return ExitCode::from(1);
+        }
+        println!("Updated README.md with Kanban board.");
+        return ExitCode::SUCCESS;
+    }
+    let body = markdown
+        .strip_prefix("Loading tasks...\n")
+        .unwrap_or(&markdown);
+    let output = filename.unwrap_or_else(|| "Backlog.md".to_string());
+    let path = project.root.join(&output);
+    let body = format!("{}\n", body.trim_end());
+    if let Err(error) = std::fs::write(&path, &body) {
+        eprintln!("error: {error}");
+        return ExitCode::from(1);
+    }
+    println!("Exported board to {}", path.display());
+    ExitCode::SUCCESS
+}
+
+/// Board section written into README.md by `--readme`, with the snapshot
+/// title/subtitle/timestamp shape around the Markdown table.
+fn readme_board_section(
+    project: &ProjectContext,
+    markdown: &str,
+    version: &str,
+    timestamp: &str,
+) -> String {
+    let body = markdown
+        .strip_prefix("Loading tasks...\n")
+        .unwrap_or(markdown);
+    let table = body
+        .split_once("\n\n")
+        .map(|(_, rest)| rest.trim_end())
+        .unwrap_or_else(|| body.trim_end());
+    format!(
+        "## 📊 {} Project Status ({})\n\nThis board was automatically generated by [Backlog.md](https://backlog.md)\n\nGenerated on: {}\n\n{}",
+        project.config.project_name, version, timestamp, table
+    )
+}
+
+/// Applies the snapshot README update rules (src/readme.ts): replace the
+/// BOARD_START/BOARD_END span, else insert before `## License`, else
+/// append the marked section at the end.
+fn update_readme_with_board(existing: &str, section: &str) -> String {
+    const BOARD_START: &str = "<!-- BOARD_START -->";
+    const BOARD_END: &str = "<!-- BOARD_END -->";
+    let start = existing.find(BOARD_START);
+    let end = existing.find(BOARD_END);
+    if let (Some(start), Some(end)) = (start, end) {
+        let pre = &existing[..start + BOARD_START.len()];
+        let post = &existing[end..];
+        return format!("{pre}\n\n{section}\n\n{post}");
+    }
+    if let Some(license) = existing.find("## License") {
+        let (pre, post) = existing.split_at(license);
+        return format!("{pre}{BOARD_START}\n\n{section}\n\n{BOARD_END}\n\n{post}");
+    }
+    format!("{existing}\n\n{BOARD_START}\n\n{section}\n\n{BOARD_END}")
+}
+
+/// Help for the `board` command.
+pub const BOARD_COMMAND_HELP: &str = "Usage: hodei-boards board [options]\n\nDisplay tasks in a Kanban board. On a terminal this opens the unified\ntask list/board view (Tab switches); on a pipe it prints the Markdown\nkanban board, like the snapshot.\n\nOptions:\n  -l, --layout <horizontal|vertical>  Board layout (default horizontal)\n  --vertical                          Vertical layout shortcut\n  -m, --milestones                    Group columns by milestone\n  -h, --help                          Display this help\n";
+
+/// Renders the pipe-mode Markdown board (the snapshot export shape).
+pub fn render_board_markdown(project: &ProjectContext, tasks: &[Task]) -> String {
+    let config = &project.config;
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    // The snapshot Markdown export sorts each column by updated/created
+    // date descending with ID descending as secondary (src/board.ts),
+    // unlike the interactive board columns. Mirror that stated order;
+    // with equal second-precision stamps the snapshot's async load makes
+    // its own order unstable, recorded in the HDB-18 receipt.
+    let mut columns: Vec<BoardColumn> = config
+        .statuses
+        .iter()
+        .map(|status| BoardColumn {
+            title: status.clone(),
+            status: status.clone(),
+            tasks: Vec::new(),
+        })
+        .collect();
+    for task in tasks {
+        let index = columns
+            .iter()
+            .position(|c| c.status.eq_ignore_ascii_case(&task.status))
+            .unwrap_or_else(|| {
+                columns.push(BoardColumn {
+                    title: task.status.clone(),
+                    status: task.status.clone(),
+                    tasks: Vec::new(),
+                });
+                columns.len() - 1
+            });
+        columns[index].tasks.push(task.clone());
+    }
+    for column in &mut columns {
+        column.tasks.sort_by(|a, b| {
+            let date_of = |t: &Task| {
+                t.updated_date
+                    .clone()
+                    .unwrap_or_else(|| t.created_date.clone())
+            };
+            date_of(b)
+                .cmp(&date_of(a))
+                .then_with(|| compare_task_ids(&b.id, &a.id))
+        });
+    }
+    let mut out = String::new();
+    out.push_str("Loading tasks...\n");
+    out.push_str("# Kanban Board Export (powered by Backlog.md)\n");
+    out.push_str(&format!("Generated on: {}\n", format_utc_seconds(seconds)));
+    out.push_str(&format!("Project: {}\n\n", config.project_name));
+    let header: Vec<String> = columns.iter().map(|c| c.title.clone()).collect();
+    out.push_str(&format!("| {} |\n", header.join(" | ")));
+    out.push_str(&format!("| {} |\n", vec!["---"; header.len()].join(" | ")));
+    let height = columns.iter().map(|c| c.tasks.len()).max().unwrap_or(0);
+    if height == 0 {
+        out.push_str("\nNo tasks found.\n");
+    } else {
+        for row in 0..height {
+            let cells: Vec<String> = columns
+                .iter()
+                .map(|c| match c.tasks.get(row) {
+                    Some(task) => format!("**{}** - {}", task.id, task.title),
+                    None => String::new(),
+                })
+                .collect();
+            out.push_str(&format!("| {} |\n", cells.join(" | ")));
+        }
+        out.push('\n');
+    }
+    out
+}
+
+/// One board column: a status lane, or a milestone group in milestone mode.
+#[derive(Debug, Clone)]
+pub struct BoardColumn {
+    /// Column title (status or milestone).
+    pub title: String,
+    /// Lane key written back on move (empty in milestone grouping display).
+    pub status: String,
+    /// Tasks of the lane in list order.
+    pub tasks: Vec<Task>,
+}
+
+/// Column order of the snapshot board: ordinal first (tasks with ordinal
+/// before those without, ascending), ID ascending — descending in
+/// completed lanes.
+fn column_order(tasks: &mut Vec<Task>, completed: bool) {
+    tasks.sort_by(|a, b| match (a.ordinal, b.ordinal) {
+        (Some(x), Some(y)) if x != y => x.cmp(&y),
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        _ => {
+            if completed {
+                compare_task_ids(&b.id, &a.id)
+            } else {
+                compare_task_ids(&a.id, &b.id)
+            }
+        }
+    });
+}
+
+/// Groups tasks into board columns in configured status order, appending
+/// lanes for statuses that only appear on tasks.
+pub fn board_columns(tasks: &[Task], config: &BacklogConfig, milestones: bool) -> Vec<BoardColumn> {
+    let ordered = sort_for_list(tasks, None, config);
+    if milestones {
+        let mut titles: Vec<String> = Vec::new();
+        for task in &ordered {
+            let key = task.milestone.clone().unwrap_or_default();
+            if !titles.contains(&key) {
+                titles.push(key);
+            }
+        }
+        return titles
+            .into_iter()
+            .map(|key| {
+                let label = if key.is_empty() {
+                    "No milestone".to_string()
+                } else {
+                    key.clone()
+                };
+                BoardColumn {
+                    status: key.clone(),
+                    title: label,
+                    tasks: ordered
+                        .iter()
+                        .filter(|t| t.milestone.clone().unwrap_or_default() == key)
+                        .cloned()
+                        .collect(),
+                }
+            })
+            .collect();
+    }
+    let mut columns: Vec<BoardColumn> = config
+        .statuses
+        .iter()
+        .map(|status| BoardColumn {
+            title: status.clone(),
+            status: status.clone(),
+            tasks: Vec::new(),
+        })
+        .collect();
+    for task in ordered {
+        let index = columns
+            .iter()
+            .position(|c| c.status.eq_ignore_ascii_case(&task.status))
+            .unwrap_or_else(|| {
+                columns.push(BoardColumn {
+                    title: task.status.clone(),
+                    status: task.status.clone(),
+                    tasks: Vec::new(),
+                });
+                columns.len() - 1
+            });
+        columns[index].tasks.push(task);
+    }
+    for column in &mut columns {
+        let completed = is_terminal_status(&column.status, config);
+        column_order(&mut column.tasks, completed);
+    }
+    columns
+}
+
+/// Active list/board filters; an unset filter contributes no check.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TuiFilters {
+    /// Free-text search over id, title and labels.
+    pub search: String,
+    /// Status filter, when set.
+    pub status: Option<String>,
+    /// Priority filter, when set.
+    pub priority: Option<String>,
+    /// Task type filter, when set.
+    pub task_type: Option<String>,
+    /// Unassigned-only toggle.
+    pub unassigned: bool,
+}
+
+impl TuiFilters {
+    /// Whether any filter restricts the set.
+    pub fn is_active(&self) -> bool {
+        !self.search.trim().is_empty()
+            || self.status.is_some()
+            || self.priority.is_some()
+            || self.task_type.is_some()
+            || self.unassigned
+    }
+
+    /// Applies every active filter, preserving the input order.
+    pub fn apply(&self, tasks: &[Task]) -> Vec<Task> {
+        let query = self.search.trim().to_lowercase();
+        tasks
+            .iter()
+            .filter(|task| {
+                if self.unassigned && !task.assignee.is_empty() {
+                    return false;
+                }
+                if let Some(status) = &self.status {
+                    if !task.status.eq_ignore_ascii_case(status) {
+                        return false;
+                    }
+                }
+                if let Some(priority) = &self.priority {
+                    if !task
+                        .priority
+                        .as_deref()
+                        .is_some_and(|v| v.eq_ignore_ascii_case(priority))
+                    {
+                        return false;
+                    }
+                }
+                if let Some(task_type) = &self.task_type {
+                    if !task
+                        .task_type
+                        .as_deref()
+                        .is_some_and(|v| v.eq_ignore_ascii_case(task_type))
+                    {
+                        return false;
+                    }
+                }
+                if !query.is_empty() {
+                    let haystack = format!("{} {} {}", task.id, task.title, task.labels.join(" "))
+                        .to_lowercase();
+                    if !query.split_whitespace().all(|term| haystack.contains(term)) {
+                        return false;
+                    }
+                }
+                true
+            })
+            .cloned()
+            .collect()
+    }
+
+    /// One-line summary for the footer filter indicator.
+    pub fn summary(&self) -> String {
+        let mut parts: Vec<String> = Vec::new();
+        if !self.search.trim().is_empty() {
+            parts.push(format!("search:{}", self.search.trim()));
+        }
+        if let Some(s) = &self.status {
+            parts.push(format!("status:{s}"));
+        }
+        if let Some(p) = &self.priority {
+            parts.push(format!("priority:{p}"));
+        }
+        if let Some(t) = &self.task_type {
+            parts.push(format!("type:{t}"));
+        }
+        if self.unassigned {
+            parts.push("unassigned".to_string());
+        }
+        parts.join(" ")
+    }
+}
+
+/// Advances a cyclic filter value: unset -> first -> ... -> unset.
+pub fn cycle_filter(current: &Option<String>, values: &[String]) -> Option<String> {
+    if values.is_empty() {
+        return None;
+    }
+    match current {
+        None => Some(values[0].clone()),
+        Some(value) => {
+            let index = values.iter().position(|v| v == value);
+            match index {
+                Some(i) if i + 1 < values.len() => Some(values[i + 1].clone()),
+                _ => None,
+            }
+        }
+    }
+}
+
+/// `(checked, total)` for a checklist.
+pub fn checklist_progress(items: &[hodei_boards_backlog::task::ChecklistItem]) -> (usize, usize) {
+    (
+        items.iter().filter(|item| item.checked).count(),
+        items.len(),
+    )
+}
+
+/// Progress label such as `AC 2/3 · DoD 1/2`, empty when both are absent.
+pub fn progress_label(task: &Task) -> String {
+    let (ac_done, ac_total) = checklist_progress(&task.acceptance_criteria_items);
+    let (dod_done, dod_total) = checklist_progress(&task.definition_of_done_items);
+    let mut parts: Vec<String> = Vec::new();
+    if ac_total > 0 {
+        parts.push(format!("AC {ac_done}/{ac_total}"));
+    }
+    if dod_total > 0 {
+        parts.push(format!("DoD {dod_done}/{dod_total}"));
+    }
+    parts.join(" · ")
+}
+
+/// Builds the detail screen lines for one task (pure; unit-tested).
+pub fn detail_lines(task: &Task, _config: &BacklogConfig) -> Vec<String> {
+    let mut lines: Vec<String> = vec![
+        format!("{} — {}", task.id, task.title),
+        String::new(),
+        format!("Status:     {}", task.status),
+    ];
+    if let Some(priority) = &task.priority {
+        lines.push(format!("Priority:   {priority}"));
+    }
+    if let Some(task_type) = &task.task_type {
+        lines.push(format!("Type:       {task_type}"));
+    }
+    if !task.assignee.is_empty() {
+        lines.push(format!("Assignee:   {}", task.assignee.join(", ")));
+    }
+    if !task.labels.is_empty() {
+        lines.push(format!("Labels:     {}", task.labels.join(", ")));
+    }
+    if let Some(milestone) = &task.milestone {
+        lines.push(format!("Milestone:  {milestone}"));
+    }
+    if let Some(due) = &task.due_date {
+        lines.push(format!("Due:        {due}"));
+    }
+    let progress = progress_label(task);
+    if !progress.is_empty() {
+        lines.push(format!("Progress:   {progress}"));
+    }
+    let section = |title: &str, body: &str, lines: &mut Vec<String>| {
+        let body = body.trim();
+        if !body.is_empty() {
+            lines.push(String::new());
+            lines.push(title.to_string());
+            for line in body.lines() {
+                lines.push(line.to_string());
+            }
+        }
+    };
+    section("Description", &task.description, &mut lines);
+    if !task.acceptance_criteria_items.is_empty() {
+        lines.push(String::new());
+        lines.push("Acceptance Criteria".to_string());
+        for item in &task.acceptance_criteria_items {
+            let mark = if item.checked { "[x]" } else { "[ ]" };
+            lines.push(format!("{mark} {}", item.text));
+        }
+    }
+    if !task.definition_of_done_items.is_empty() {
+        lines.push(String::new());
+        lines.push("Definition of Done".to_string());
+        for item in &task.definition_of_done_items {
+            let mark = if item.checked { "[x]" } else { "[ ]" };
+            lines.push(format!("{mark} {}", item.text));
+        }
+    }
+    if let Some(plan) = &task.implementation_plan {
+        section("Implementation Plan", plan, &mut lines);
+    }
+    if let Some(notes) = &task.implementation_notes {
+        section("Implementation Notes", notes, &mut lines);
+    }
+    if let Some(summary) = &task.final_summary {
+        section("Final Summary", summary, &mut lines);
+    }
+    if !task.subtasks.is_empty() {
+        lines.push(String::new());
+        lines.push(format!("Subtasks:   {}", task.subtasks.join(", ")));
+    }
+    if !task.dependencies.is_empty() {
+        lines.push(format!("Depends on: {}", task.dependencies.join(", ")));
+    }
+    lines
+}
+
+/// Which top-level surface is showing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum View {
+    /// Task list.
+    List,
+    /// Kanban board.
+    Board,
+    /// Single-task detail.
+    Detail,
+    /// New-task composer.
+    Composer,
+    /// Help overlay (returns to the previous view).
+    Help,
+}
+
+/// Board arrangement.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BoardLayout {
+    /// Columns side by side.
+    Horizontal,
+    /// Columns stacked vertically.
+    Vertical,
+}
+
+/// Where a fresh TUI session starts.
+#[derive(Debug, Clone)]
+pub enum Entry {
+    /// Task list, optionally preselecting a task id.
+    List {
+        /// Task to select initially, when present in the set.
+        selected_id: Option<String>,
+    },
+    /// Kanban board.
+    Board {
+        /// Start in vertical layout.
+        layout_vertical: bool,
+        /// Group columns by milestone.
+        milestones: bool,
+    },
+    /// Detail of one task, returning to the list on close.
+    Detail {
+        /// Task to show.
+        task_id: String,
+    },
+}
+
+/// In-flight board move: a grabbed task plus recruited neighbours and the
+/// target slot. The target index counts rows of the target column without
+/// the move set, matching the snapshot ghost rendering.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MoveOp {
+    /// Grabbed task id.
+    pub grabbed_id: String,
+    /// Whole move set, grabbed first.
+    pub selected_ids: Vec<String>,
+    /// Target column index.
+    pub target_col: usize,
+    /// Insertion index inside the target column (set excluded).
+    pub target_index: usize,
+    /// Recruitment highlight task id, when walking with Shift+arrows.
+    pub highlight_id: Option<String>,
+}
+
+/// Composer form state. Field order mirrors the snapshot composer:
+/// title, description, due date, status, type, priority, and project
+/// (only when the project configures project names).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Composer {
+    /// Title being typed.
+    pub title: String,
+    /// Description being typed.
+    pub description: String,
+    /// Due date being typed (YYYY-MM-DD).
+    pub due_date: String,
+    /// Chosen status.
+    pub status: Option<String>,
+    /// Chosen task type.
+    pub task_type: Option<String>,
+    /// Chosen priority.
+    pub priority: Option<String>,
+    /// Chosen project.
+    pub project: Option<String>,
+    /// Focused field row (0 title, 1 description, 2 due date, 3 status,
+    /// 4 type, 5 priority, 6 project when configured).
+    pub field: usize,
+}
+
+impl Composer {
+    /// Empty form focused on the title.
+    pub fn new() -> Self {
+        Composer {
+            title: String::new(),
+            description: String::new(),
+            due_date: String::new(),
+            status: None,
+            task_type: None,
+            priority: None,
+            project: None,
+            field: 0,
+        }
+    }
+}
+
+/// Whether the composer exposes the project selector for this config.
+fn composer_has_project(config: &BacklogConfig) -> bool {
+    config
+        .projects
+        .as_ref()
+        .is_some_and(|projects| projects.iter().any(|p| !p.trim().is_empty()))
+}
+
+/// Full TUI state. Pure transitions live here so unit tests can drive keys
+/// without a terminal; effects run in [`run_app`].
+#[derive(Debug)]
+pub struct App {
+    /// Current surface.
+    pub(crate) view: View,
+    /// View restored after help/detail closes.
+    pub(crate) return_view: View,
+    /// All tasks as last loaded (unfiltered).
+    pub tasks: Vec<Task>,
+    /// Active filters.
+    pub filters: TuiFilters,
+    /// Selected index into the filtered list.
+    pub selected: usize,
+    /// Focused board column.
+    pub board_col: usize,
+    /// Selected row per board column (kept parallel to columns).
+    pub board_rows: Vec<usize>,
+    /// Board arrangement.
+    pub layout: BoardLayout,
+    /// Milestone grouping toggle.
+    pub milestones: bool,
+    /// Hide empty board columns toggle.
+    pub hide_empty: bool,
+    /// Detail scroll offset in lines.
+    pub detail_scroll: u16,
+    /// Transient footer message (errors, copies, move results).
+    pub message: Option<String>,
+    /// In-flight move operation.
+    pub move_op: Option<MoveOp>,
+    /// Composer form, when open.
+    pub composer: Option<Composer>,
+    /// Search input active (typing edits `filters.search`).
+    pub searching: bool,
+    /// Filter-focus mode active (f key): arrows choose/cycle slots.
+    pub filter_focus: bool,
+    /// Focused filter slot while filter-focus is active.
+    pub filter_slot: usize,
+    /// Last rendered list row areas for mouse hit-testing.
+    pub row_areas: Vec<(Rect, String)>,
+}
+
+/// Side effect requested by a key transition, executed by the event loop.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Action {
+    /// Nothing further.
+    None,
+    /// Leave the TUI and restore the terminal.
+    Quit,
+    /// Open the external editor on this task id.
+    OpenEditor(String),
+    /// Copy this text (task id) to the clipboard.
+    CopyText(String),
+}
+
+/// Opens a TUI session for an already-open project.
+pub fn run_list(project: ProjectContext, selected_id: Option<String>) -> Result<(), String> {
+    run_app(project, Entry::List { selected_id })
+}
+
+/// Opens a TUI detail session for one task.
+pub fn run_detail(project: ProjectContext, task_id: String) -> Result<(), String> {
+    run_app(project, Entry::Detail { task_id })
+}
+
+impl App {
+    /// Fresh state over a loaded task set.
+    pub fn new(tasks: Vec<Task>, _config: &BacklogConfig, entry: &Entry) -> Self {
+        let (view, selected_id) = match entry {
+            Entry::List { selected_id } => (View::List, selected_id.clone()),
+            Entry::Board { .. } => (View::Board, None),
+            Entry::Detail { task_id } => (View::Detail, Some(task_id.clone())),
+        };
+        let mut app = App {
+            view,
+            return_view: View::List,
+            tasks,
+            filters: TuiFilters::default(),
+            selected: 0,
+            board_col: 0,
+            board_rows: Vec::new(),
+            layout: match entry {
+                Entry::Board {
+                    layout_vertical: true,
+                    ..
+                } => BoardLayout::Vertical,
+                _ => BoardLayout::Horizontal,
+            },
+            milestones: matches!(
+                entry,
+                Entry::Board {
+                    milestones: true,
+                    ..
+                }
+            ),
+            hide_empty: _config.hide_empty_columns.unwrap_or(false),
+            detail_scroll: 0,
+            message: None,
+            move_op: None,
+            composer: None,
+            searching: false,
+            filter_focus: false,
+            filter_slot: 0,
+            row_areas: Vec::new(),
+        };
+        if let Some(id) = selected_id {
+            if let Some(index) = app.visible_tasks().iter().position(|t| t.id == id) {
+                app.selected = index;
+            }
+        }
+        app.sync_board_rows(_config);
+        app
+    }
+
+    /// Tasks shown in list/detail surfaces: filtered, in list order.
+    pub fn visible_tasks(&self) -> Vec<Task> {
+        self.tasks.clone()
+    }
+
+    /// Filtered tasks in display order (needs config for ordering).
+    pub fn display_tasks(&self, config: &BacklogConfig) -> Vec<Task> {
+        sort_for_list(&self.filters.apply(&self.tasks), None, config)
+    }
+
+    /// Board columns for the current grouping and visibility toggles.
+    pub fn columns(&self, config: &BacklogConfig) -> Vec<BoardColumn> {
+        let filtered = self.filters.apply(&self.tasks);
+        let mut columns = board_columns(&filtered, config, self.milestones);
+        if self.hide_empty {
+            columns.retain(|c| !c.tasks.is_empty());
+            if columns.is_empty() {
+                columns = board_columns(&filtered, config, self.milestones);
+            }
+        }
+        columns
+    }
+
+    fn sync_board_rows(&self, config: &BacklogConfig) {
+        // Row memory is rebuilt lazily by the board renderer; nothing to do.
+        let _ = config;
+    }
+
+    /// Currently selected task in the list surface.
+    pub fn selected_task(&self, config: &BacklogConfig) -> Option<Task> {
+        self.display_tasks(config).get(self.selected).cloned()
+    }
+
+    /// Currently selected task in the board surface.
+    pub fn board_task(&self, config: &BacklogConfig) -> Option<Task> {
+        let columns = self.columns(config);
+        let column = columns.get(self.board_col)?;
+        let row = self.board_rows.get(self.board_col).copied().unwrap_or(0);
+        column.tasks.get(row).cloned()
+    }
+
+    /// Active task for actions, per surface.
+    pub fn active_task(&self, config: &BacklogConfig) -> Option<Task> {
+        match self.view {
+            View::Board => self.board_task(config),
+            _ => self.selected_task(config),
+        }
+    }
+}
+
+/// Effect variant carried from key handling to the event loop.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Effect {
+    /// No effect.
+    None,
+    /// Restore the terminal and exit.
+    Quit,
+    /// Suspend the TUI and run the external editor on a task file.
+    OpenEditor(String),
+    /// Copy text to the clipboard (OSC 52).
+    CopyText(String),
+    /// Move the selected set to the move target.
+    ConfirmMove(MoveOp),
+    /// Create a task from the composer form.
+    CreateTask(Composer),
+    /// Archive one task by id.
+    Archive(String),
+}
+
+pub(crate) fn page_size() -> usize {
+    10
+}
+
+impl App {
+    fn ensure_rows(&mut self, count: usize) {
+        if self.board_rows.len() < count {
+            self.board_rows.resize(count, 0);
+        }
+    }
+
+    fn clamp_selected(&mut self, config: &BacklogConfig) {
+        let len = self.display_tasks(config).len();
+        if len == 0 {
+            self.selected = 0;
+        } else if self.selected >= len {
+            self.selected = len - 1;
+        }
+    }
+
+    fn move_selection(&mut self, delta: i64, config: &BacklogConfig) {
+        let len = self.display_tasks(config).len() as i64;
+        if len == 0 {
+            return;
+        }
+        let next = (self.selected as i64 + delta).clamp(0, len - 1);
+        self.selected = next as usize;
+        self.message = None;
+    }
+
+    fn board_move_row(&mut self, delta: i64, config: &BacklogConfig) {
+        let columns = self.columns(config);
+        let Some(column) = columns.get(self.board_col) else {
+            return;
+        };
+        let len = column.tasks.len() as i64;
+        if len == 0 {
+            return;
+        }
+        self.ensure_rows(columns.len());
+        let current = self.board_rows[self.board_col] as i64;
+        self.board_rows[self.board_col] = (current + delta).clamp(0, len - 1) as usize;
+        self.sync_list_to_board(config);
+    }
+
+    fn board_move_col(&mut self, delta: i64, config: &BacklogConfig) {
+        let count = self.columns(config).len() as i64;
+        if count == 0 {
+            return;
+        }
+        let next = (self.board_col as i64 + delta).clamp(0, count - 1);
+        self.board_col = next as usize;
+        self.ensure_rows(count as usize);
+        self.sync_list_to_board(config);
+    }
+
+    fn sync_list_to_board(&mut self, config: &BacklogConfig) {
+        if let Some(task) = self.board_task(config) {
+            if let Some(index) = self
+                .display_tasks(config)
+                .iter()
+                .position(|t| t.id == task.id)
+            {
+                self.selected = index;
+            }
+        }
+    }
+
+    fn sync_board_to_list(&mut self, config: &BacklogConfig) {
+        if let Some(task) = self.selected_task(config) {
+            let columns = self.columns(config);
+            for (col, column) in columns.iter().enumerate() {
+                if let Some(row) = column.tasks.iter().position(|t| t.id == task.id) {
+                    self.board_col = col;
+                    self.ensure_rows(columns.len());
+                    self.board_rows[col] = row;
+                    break;
+                }
+            }
+        }
+    }
+
+    fn open_detail(&mut self, config: &BacklogConfig) {
+        if self.active_task(config).is_some() {
+            self.return_view = if self.view == View::Board {
+                View::Board
+            } else {
+                View::List
+            };
+            self.view = View::Detail;
+            self.detail_scroll = 0;
+        }
+    }
+
+    fn enter_move_mode(&mut self, config: &BacklogConfig) {
+        let Some(task) = self.board_task(config) else {
+            return;
+        };
+        let columns = self.columns(config);
+        let row = self.board_rows.get(self.board_col).copied().unwrap_or(0);
+        self.move_op = Some(MoveOp {
+            grabbed_id: task.id.clone(),
+            selected_ids: vec![task.id],
+            target_col: self.board_col,
+            target_index: row,
+            highlight_id: None,
+        });
+        let _ = columns;
+        self.message = Some(
+            "Move: arrows/j/k choose target, M recruits, Enter/m confirms, Esc cancels".into(),
+        );
+    }
+
+    /// Recruitment fallback from the snapshot: toggle the nearest
+    /// unrecruited task below the grabbed row, else the nearest above.
+    pub fn recruit_nearest(
+        selected_ids: &[String],
+        grabbed_id: &str,
+        column_ids: &[String],
+    ) -> Option<String> {
+        let grabbed = column_ids.iter().position(|id| id == grabbed_id)?;
+        let recruited: Vec<&String> = selected_ids.iter().collect();
+        let find = |from: i64, step: i64| -> Option<String> {
+            let mut index = from;
+            while index >= 0 && (index as usize) < column_ids.len() {
+                let id = &column_ids[index as usize];
+                if id != grabbed_id && !recruited.contains(&id) {
+                    return Some(id.clone());
+                }
+                index += step;
+            }
+            None
+        };
+        find(grabbed as i64 + 1, 1).or_else(|| find(grabbed as i64 - 1, -1))
+    }
+
+    fn toggle_recruit(&mut self, config: &BacklogConfig) {
+        let Some(op) = self.move_op.clone() else {
+            return;
+        };
+        let columns = self.columns(config);
+        let Some(column) = columns.get(op.target_col) else {
+            return;
+        };
+        let column_ids: Vec<String> = column.tasks.iter().map(|t| t.id.clone()).collect();
+        let candidate = match &op.highlight_id {
+            Some(id) => Some(id.clone()),
+            None => Self::recruit_nearest(&op.selected_ids, &op.grabbed_id, &column_ids),
+        };
+        let Some(candidate) = candidate else {
+            self.message = Some("No task to select here.".into());
+            return;
+        };
+        if candidate == op.grabbed_id {
+            return;
+        }
+        if let Some(op) = &mut self.move_op {
+            if op.selected_ids.contains(&candidate) {
+                op.selected_ids.retain(|id| id != &candidate);
+            } else {
+                op.selected_ids.push(candidate);
+            }
+        }
+    }
+
+    fn walk_highlight(&mut self, delta: i64, config: &BacklogConfig) {
+        let Some(mut op) = self.move_op.clone() else {
+            return;
+        };
+        let columns = self.columns(config);
+        let Some(column) = columns.get(op.target_col) else {
+            return;
+        };
+        let ids: Vec<String> = column
+            .tasks
+            .iter()
+            .filter(|t| t.id != op.grabbed_id)
+            .map(|t| t.id.clone())
+            .collect();
+        if ids.is_empty() {
+            return;
+        }
+        let current = op
+            .highlight_id
+            .as_ref()
+            .and_then(|id| ids.iter().position(|x| x == id))
+            .map(|i| i as i64)
+            .unwrap_or(-1);
+        let next = (current + delta).clamp(0, ids.len() as i64 - 1);
+        op.highlight_id = Some(ids[next as usize].clone());
+        self.move_op = Some(op);
+    }
+
+    fn move_target_row(&mut self, delta: i64, config: &BacklogConfig) {
+        let Some(mut op) = self.move_op.clone() else {
+            return;
+        };
+        let columns = self.columns(config);
+        let Some(column) = columns.get(op.target_col) else {
+            return;
+        };
+        let others = column
+            .tasks
+            .iter()
+            .filter(|t| !op.selected_ids.contains(&t.id))
+            .count() as i64;
+        let next = (op.target_index as i64 + delta).clamp(0, others);
+        op.target_index = next as usize;
+        self.move_op = Some(op);
+    }
+
+    fn move_target_col(&mut self, delta: i64, config: &BacklogConfig) {
+        let Some(mut op) = self.move_op.clone() else {
+            return;
+        };
+        let columns = self.columns(config);
+        if columns.is_empty() {
+            return;
+        }
+        let next = (op.target_col as i64 + delta).clamp(0, columns.len() as i64 - 1) as usize;
+        op.target_col = next;
+        let others = columns[next]
+            .tasks
+            .iter()
+            .filter(|t| !op.selected_ids.contains(&t.id))
+            .count();
+        op.target_index = op.target_index.min(others);
+        self.move_op = Some(op);
+    }
+}
+
+impl App {
+    /// Applies one key event and returns the effect for the loop to run.
+    /// Bindings mirror the snapshot inventory: q/Ctrl-C quit, Tab switches
+    /// list/board, vim+arrow navigation, `/`/Ctrl-F search, `f` filter
+    /// focus, `s`/`p`/`t`/`u` direct filter cycles, `n` composer, `e`
+    /// external editor, `m`/`M` move mode and recruitment, `v` layout,
+    /// `y` copy id, `a` archive, `?` help.
+    pub fn handle_key(&mut self, key: KeyEvent, config: &BacklogConfig) -> Effect {
+        if key.kind == KeyEventKind::Release {
+            return Effect::None;
+        }
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        if ctrl && key.code == KeyCode::Char('c') {
+            return Effect::Quit;
+        }
+        if self.searching {
+            return self.handle_search_key(key);
+        }
+        if self.view == View::Composer {
+            return self.handle_composer_key(key, config);
+        }
+        if self.filter_focus {
+            return self.handle_filter_focus_key(key, config);
+        }
+        match self.view {
+            View::Help => {
+                if matches!(
+                    key.code,
+                    KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('?')
+                ) {
+                    self.view = self.return_view;
+                }
+                Effect::None
+            }
+            View::Detail => self.handle_detail_key(key, config),
+            View::List => self.handle_list_key(key, config),
+            View::Board => self.handle_board_key(key, config),
+            View::Composer => Effect::None,
+        }
+    }
+
+    fn handle_search_key(&mut self, key: KeyEvent) -> Effect {
+        match key.code {
+            KeyCode::Enter | KeyCode::Esc => self.searching = false,
+            KeyCode::Backspace => {
+                self.filters.search.pop();
+            }
+            KeyCode::Char(c) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+                self.filters.search.push(c);
+            }
+            _ => {}
+        }
+        Effect::None
+    }
+
+    fn handle_detail_key(&mut self, key: KeyEvent, config: &BacklogConfig) -> Effect {
+        match key.code {
+            KeyCode::Esc | KeyCode::Char('q') | KeyCode::Left | KeyCode::Char('h') => {
+                self.view = self.return_view;
+            }
+            KeyCode::Down | KeyCode::Char('j') => {
+                self.detail_scroll = self.detail_scroll.saturating_add(1);
+            }
+            KeyCode::Up | KeyCode::Char('k') => {
+                self.detail_scroll = self.detail_scroll.saturating_sub(1);
+            }
+            KeyCode::PageDown | KeyCode::Char(' ') => {
+                self.detail_scroll = self.detail_scroll.saturating_add(10);
+            }
+            KeyCode::PageUp | KeyCode::Char('b') => {
+                self.detail_scroll = self.detail_scroll.saturating_sub(10);
+            }
+            KeyCode::Home | KeyCode::Char('g') => self.detail_scroll = 0,
+            KeyCode::End | KeyCode::Char('G') => self.detail_scroll = u16::MAX,
+            KeyCode::Char('e') | KeyCode::Char('E') => {
+                if let Some(task) = self.active_task(config) {
+                    return Effect::OpenEditor(task.id);
+                }
+            }
+            KeyCode::Char('?') => {
+                self.return_view = View::Detail;
+                self.view = View::Help;
+            }
+            KeyCode::Char('y') | KeyCode::Char('Y') => {
+                if let Some(task) = self.active_task(config) {
+                    return Effect::CopyText(task.id);
+                }
+            }
+            KeyCode::Tab => {
+                self.view = if self.return_view == View::Board {
+                    View::List
+                } else {
+                    View::Board
+                };
+                self.sync_board_to_list(config);
+            }
+            _ => {}
+        }
+        Effect::None
+    }
+
+    fn handle_composer_key(&mut self, key: KeyEvent, config: &BacklogConfig) -> Effect {
+        let Some(composer) = self.composer.as_mut() else {
+            self.view = self.return_view;
+            return Effect::None;
+        };
+        match key.code {
+            KeyCode::Esc => {
+                self.composer = None;
+                self.view = self.return_view;
+                return Effect::None;
+            }
+            KeyCode::Enter => {
+                let draft = self.composer.clone().unwrap_or_default();
+                return Effect::CreateTask(draft);
+            }
+            KeyCode::Tab | KeyCode::Down => {
+                let last = if composer_has_project(config) { 6 } else { 5 };
+                composer.field = (composer.field + 1).min(last);
+            }
+            KeyCode::BackTab | KeyCode::Up => {
+                composer.field = composer.field.saturating_sub(1);
+            }
+            KeyCode::Backspace => match composer.field {
+                0 => {
+                    composer.title.pop();
+                }
+                1 => {
+                    composer.description.pop();
+                }
+                2 => {
+                    composer.due_date.pop();
+                }
+                _ => {}
+            },
+            KeyCode::Left | KeyCode::Right => {
+                let statuses = config.statuses.clone();
+                let priorities = config.priorities.clone().unwrap_or_default();
+                let types = config.task_types.clone().unwrap_or_default();
+                let projects = config
+                    .projects
+                    .clone()
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|p| p.trim().to_string())
+                    .filter(|p| !p.is_empty())
+                    .collect::<Vec<_>>();
+                let cycle =
+                    |current: &Option<String>, values: &[String]| cycle_filter(current, values);
+                match composer.field {
+                    3 => composer.status = cycle(&composer.status.clone(), &statuses),
+                    4 => composer.task_type = cycle(&composer.task_type.clone(), &types),
+                    5 => composer.priority = cycle(&composer.priority.clone(), &priorities),
+                    6 => composer.project = cycle(&composer.project.clone(), &projects),
+                    _ => {}
+                }
+            }
+            KeyCode::Char(c) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+                match composer.field {
+                    0 => composer.title.push(c),
+                    1 => composer.description.push(c),
+                    2 => composer.due_date.push(c),
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+        Effect::None
+    }
+
+    fn handle_filter_focus_key(&mut self, key: KeyEvent, config: &BacklogConfig) -> Effect {
+        match key.code {
+            KeyCode::Esc | KeyCode::Char('f') | KeyCode::Char('F') => {
+                self.filter_focus = false;
+                self.clamp_selected(config);
+            }
+            KeyCode::Left | KeyCode::Char('h') => {
+                self.filter_slot = self.filter_slot.saturating_sub(1);
+            }
+            KeyCode::Right | KeyCode::Char('l') => {
+                self.filter_slot = (self.filter_slot + 1).min(4);
+            }
+            KeyCode::Up | KeyCode::Down => {
+                let down = key.code == KeyCode::Down;
+                self.cycle_filter_slot(down, config);
+            }
+            KeyCode::Backspace => {
+                if self.filter_slot == 0 {
+                    self.filters.search.pop();
+                }
+            }
+            KeyCode::Char(c) if self.filter_slot == 0 => {
+                self.filters.search.push(c);
+                self.clamp_selected(config);
+            }
+            _ => {}
+        }
+        Effect::None
+    }
+
+    fn cycle_filter_slot(&mut self, down: bool, config: &BacklogConfig) {
+        let statuses = config.statuses.clone();
+        let priorities = config.priorities.clone().unwrap_or_default();
+        let types = config.task_types.clone().unwrap_or_default();
+        let step = |current: &Option<String>, values: &[String]| -> Option<String> {
+            if values.is_empty() {
+                return None;
+            }
+            match current {
+                None => Some(values[0].clone()),
+                Some(value) => {
+                    let index = values.iter().position(|v| v == value);
+                    match index {
+                        Some(i) if down && i + 1 < values.len() => Some(values[i + 1].clone()),
+                        Some(i) if !down && i > 0 => Some(values[i - 1].clone()),
+                        Some(0) if !down => None,
+                        _ => None,
+                    }
+                }
+            }
+        };
+        match self.filter_slot {
+            1 => self.filters.status = step(&self.filters.status.clone(), &statuses),
+            2 => self.filters.priority = step(&self.filters.priority.clone(), &priorities),
+            3 => self.filters.task_type = step(&self.filters.task_type.clone(), &types),
+            4 => self.filters.unassigned = !self.filters.unassigned,
+            _ => {}
+        }
+        self.clamp_selected(config);
+    }
+
+    fn handle_filter_shortcuts(&mut self, key: KeyEvent, config: &BacklogConfig) -> Option<Effect> {
+        // Ctrl combos keep their paging/search meaning (Ctrl-U/Ctrl-D page,
+        // Ctrl-F searches); plain letters own the filter cycles.
+        if key.modifiers.contains(KeyModifiers::CONTROL) && !matches!(key.code, KeyCode::Char('f'))
+        {
+            return None;
+        }
+        match key.code {
+            KeyCode::Char('/') => {
+                self.searching = true;
+                Some(Effect::None)
+            }
+            KeyCode::Char('f') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                self.searching = true;
+                Some(Effect::None)
+            }
+            KeyCode::Char('f') | KeyCode::Char('F') => {
+                self.filter_focus = true;
+                self.filter_slot = 0;
+                Some(Effect::None)
+            }
+            KeyCode::Char('s') | KeyCode::Char('S') => {
+                let values = config.statuses.clone();
+                self.filters.status = cycle_filter(&self.filters.status.clone(), &values);
+                self.clamp_selected(config);
+                Some(Effect::None)
+            }
+            KeyCode::Char('p') | KeyCode::Char('P') => {
+                let values = config.priorities.clone().unwrap_or_default();
+                self.filters.priority = cycle_filter(&self.filters.priority.clone(), &values);
+                self.clamp_selected(config);
+                Some(Effect::None)
+            }
+            KeyCode::Char('t') | KeyCode::Char('T') => {
+                let values = config.task_types.clone().unwrap_or_default();
+                self.filters.task_type = cycle_filter(&self.filters.task_type.clone(), &values);
+                self.clamp_selected(config);
+                Some(Effect::None)
+            }
+            KeyCode::Char('u') | KeyCode::Char('U') => {
+                self.filters.unassigned = !self.filters.unassigned;
+                self.clamp_selected(config);
+                Some(Effect::None)
+            }
+            KeyCode::Char('v') | KeyCode::Char('V') => {
+                self.layout = match self.layout {
+                    BoardLayout::Horizontal => BoardLayout::Vertical,
+                    BoardLayout::Vertical => BoardLayout::Horizontal,
+                };
+                Some(Effect::None)
+            }
+            _ => None,
+        }
+    }
+
+    fn handle_list_key(&mut self, key: KeyEvent, config: &BacklogConfig) -> Effect {
+        if let Some(effect) = self.handle_filter_shortcuts(key, config) {
+            return effect;
+        }
+        match key.code {
+            KeyCode::Char('q') => return Effect::Quit,
+            KeyCode::Esc => return Effect::Quit,
+            KeyCode::Tab => {
+                self.view = View::Board;
+                self.sync_board_to_list(config);
+            }
+            KeyCode::Down | KeyCode::Char('j') => self.move_selection(1, config),
+            KeyCode::Up | KeyCode::Char('k') => self.move_selection(-1, config),
+            KeyCode::PageDown => self.move_selection(page_size() as i64, config),
+            KeyCode::PageUp => self.move_selection(-(page_size() as i64), config),
+            KeyCode::Char('d') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                self.move_selection(page_size() as i64, config)
+            }
+            KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                self.move_selection(-(page_size() as i64), config)
+            }
+            KeyCode::Home | KeyCode::Char('g') => self.selected = 0,
+            KeyCode::End | KeyCode::Char('G') => {
+                let len = self.display_tasks(config).len();
+                self.selected = len.saturating_sub(1);
+            }
+            KeyCode::Enter | KeyCode::Right | KeyCode::Char('l') => self.open_detail(config),
+            KeyCode::Char('n') | KeyCode::Char('N') => {
+                self.return_view = View::List;
+                self.composer = Some(Composer::new());
+                self.view = View::Composer;
+            }
+            KeyCode::Char('e') | KeyCode::Char('E') => {
+                if let Some(task) = self.selected_task(config) {
+                    return Effect::OpenEditor(task.id);
+                }
+            }
+            KeyCode::Char('y') | KeyCode::Char('Y') => {
+                if let Some(task) = self.selected_task(config) {
+                    return Effect::CopyText(task.id);
+                }
+            }
+            KeyCode::Char('a') | KeyCode::Char('A') => {
+                if let Some(task) = self.selected_task(config) {
+                    return Effect::Archive(task.id);
+                }
+            }
+            KeyCode::Char('?') => {
+                self.return_view = View::List;
+                self.view = View::Help;
+            }
+            _ => {}
+        }
+        Effect::None
+    }
+
+    fn handle_board_key(&mut self, key: KeyEvent, config: &BacklogConfig) -> Effect {
+        if self.move_op.is_some() {
+            return self.handle_move_key(key, config);
+        }
+        if let Some(effect) = self.handle_filter_shortcuts(key, config) {
+            return effect;
+        }
+        match key.code {
+            KeyCode::Char('q') => return Effect::Quit,
+            KeyCode::Esc => return Effect::Quit,
+            KeyCode::Tab => {
+                self.view = View::List;
+                self.sync_list_to_board(config);
+            }
+            KeyCode::Down | KeyCode::Char('j') => self.board_move_row(1, config),
+            KeyCode::Up | KeyCode::Char('k') => self.board_move_row(-1, config),
+            KeyCode::Left | KeyCode::Char('h') => self.board_move_col(-1, config),
+            KeyCode::Right | KeyCode::Char('l') => self.board_move_col(1, config),
+            KeyCode::PageDown => self.board_move_row(page_size() as i64, config),
+            KeyCode::PageUp => self.board_move_row(-(page_size() as i64), config),
+            KeyCode::Char('d') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                self.board_move_row(page_size() as i64, config)
+            }
+            KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                self.board_move_row(-(page_size() as i64), config)
+            }
+            KeyCode::Home | KeyCode::Char('g') => {
+                self.ensure_rows(self.columns(config).len());
+                if !self.board_rows.is_empty() {
+                    self.board_rows[self.board_col] = 0;
+                }
+            }
+            KeyCode::End | KeyCode::Char('G') => {
+                let columns = self.columns(config);
+                if let Some(column) = columns.get(self.board_col) {
+                    self.ensure_rows(columns.len());
+                    self.board_rows[self.board_col] = column.tasks.len().saturating_sub(1);
+                }
+            }
+            KeyCode::Enter => self.open_detail(config),
+            KeyCode::Char('n') | KeyCode::Char('N') => {
+                self.return_view = View::Board;
+                self.composer = Some(Composer::new());
+                self.view = View::Composer;
+            }
+            KeyCode::Char('e') | KeyCode::Char('E') => {
+                if let Some(task) = self.board_task(config) {
+                    return Effect::OpenEditor(task.id);
+                }
+            }
+            KeyCode::Char('m') => self.enter_move_mode(config),
+            KeyCode::Char('M') => self.enter_move_mode(config),
+            KeyCode::Char('y') | KeyCode::Char('Y') => {
+                if let Some(task) = self.board_task(config) {
+                    return Effect::CopyText(task.id);
+                }
+            }
+            KeyCode::Char('a') | KeyCode::Char('A') => {
+                if let Some(task) = self.board_task(config) {
+                    return Effect::Archive(task.id);
+                }
+            }
+            KeyCode::Char('H') if key.modifiers.contains(KeyModifiers::SHIFT) => {
+                self.hide_empty = !self.hide_empty;
+                self.board_col = 0;
+                self.message = Some(
+                    if self.hide_empty {
+                        "Hiding empty columns"
+                    } else {
+                        "Showing empty columns"
+                    }
+                    .into(),
+                );
+            }
+            KeyCode::Char('?') => {
+                self.return_view = View::Board;
+                self.view = View::Help;
+            }
+            _ => {}
+        }
+        Effect::None
+    }
+
+    fn handle_move_key(&mut self, key: KeyEvent, config: &BacklogConfig) -> Effect {
+        let shift = key.modifiers.contains(KeyModifiers::SHIFT);
+        match key.code {
+            KeyCode::Esc => {
+                self.move_op = None;
+                self.message = Some("Move cancelled".into());
+            }
+            KeyCode::Enter => {
+                if let Some(op) = self.move_op.take() {
+                    return Effect::ConfirmMove(op);
+                }
+            }
+            KeyCode::Char('m') => {
+                if let Some(op) = self.move_op.take() {
+                    return Effect::ConfirmMove(op);
+                }
+            }
+            KeyCode::Char('M') => self.toggle_recruit(config),
+            KeyCode::Up if shift => self.walk_highlight(-1, config),
+            KeyCode::Down if shift => self.walk_highlight(1, config),
+            KeyCode::Up | KeyCode::Char('k') => self.move_target_row(-1, config),
+            KeyCode::Down | KeyCode::Char('j') => self.move_target_row(1, config),
+            KeyCode::Left | KeyCode::Char('h') => self.move_target_col(-1, config),
+            KeyCode::Right | KeyCode::Char('l') => self.move_target_col(1, config),
+            _ => {}
+        }
+        Effect::None
+    }
+}
+
+fn header_line(app: &App, config: &BacklogConfig) -> String {
+    let view = match app.view {
+        View::List => "Tasks",
+        View::Board => "Board",
+        View::Detail => "Task detail",
+        View::Composer => "New task",
+        View::Help => "Help",
+    };
+    let layout = match app.layout {
+        BoardLayout::Horizontal => "horizontal",
+        BoardLayout::Vertical => "vertical",
+    };
+    let mut line = format!("{} — {} [{}]", config.project_name, view, layout);
+    if app.filters.is_active() {
+        line.push_str(&format!("  (filters: {})", app.filters.summary()));
+    }
+    if app.move_op.is_some() {
+        line.push_str("  [move mode: Enter confirms, Esc cancels, M recruits]");
+    }
+    line
+}
+
+fn footer_line(app: &App) -> String {
+    if app.searching {
+        return format!("/{}  (Enter/Esc done)", app.filters.search);
+    }
+    if app.filter_focus {
+        let slots = [
+            format!("search:{}", empty_or(&app.filters.search)),
+            format!("status:{}", empty_or_opt(&app.filters.status)),
+            format!("priority:{}", empty_or_opt(&app.filters.priority)),
+            format!("type:{}", empty_or_opt(&app.filters.task_type)),
+            format!(
+                "unassigned:{}",
+                if app.filters.unassigned { "yes" } else { "no" }
+            ),
+        ];
+        let rendered: Vec<String> = slots
+            .iter()
+            .enumerate()
+            .map(|(i, s)| {
+                if i == app.filter_slot {
+                    format!("«{s}»")
+                } else {
+                    s.clone()
+                }
+            })
+            .collect();
+        return format!(
+            "Filters {}  (arrows choose/cycle, Esc done)",
+            rendered.join("  ")
+        );
+    }
+    if let Some(message) = &app.message {
+        return message.clone();
+    }
+    match app.view {
+        View::List => "j/k move · Enter detail · n new · e editor · / search · s/p/t/u filters · Tab board · ? help · q quit".into(),
+        View::Board => "j/k/h/l move · Enter detail · m move · M recruit · n new · e editor · v layout · Tab list · ? help · q quit".into(),
+        View::Detail => "j/k scroll · e editor · Esc back · ? help".into(),
+        View::Composer => "Tab/Up/Down field · Left/Right value · Enter create · Esc cancel".into(),
+        View::Help => "Esc/q back".into(),
+    }
+}
+
+fn empty_or(value: &str) -> String {
+    if value.trim().is_empty() {
+        "-".into()
+    } else {
+        value.to_string()
+    }
+}
+
+fn empty_or_opt(value: &Option<String>) -> String {
+    value.clone().unwrap_or_else(|| "-".into())
+}
+
+fn task_list_item(task: &Task) -> ListItem<'static> {
+    let progress = progress_label(task);
+    let labels = if task.labels.is_empty() {
+        String::new()
+    } else {
+        format!("  [{}]", task.labels.join(", "))
+    };
+    let priority = task
+        .priority
+        .as_deref()
+        .map(|p| format!(" ({p})"))
+        .unwrap_or_default();
+    let progress_part = if progress.is_empty() {
+        String::new()
+    } else {
+        format!("  {progress}")
+    };
+    ListItem::new(format!(
+        "{} {}{}{}{}",
+        task.id, task.title, priority, progress_part, labels
+    ))
+}
+
+fn board_card_lines(task: &Task) -> Vec<Line<'static>> {
+    let progress = progress_label(task);
+    let labels = if task.labels.is_empty() {
+        String::new()
+    } else {
+        format!(" [{}]", task.labels.join(", "))
+    };
+    let meta = format!("{}{}", progress, labels);
+    vec![
+        Line::from(Span::raw(format!("{} {}", task.id, task.title))),
+        Line::from(Span::raw(format!("  {meta}"))),
+    ]
+}
+
+fn draw_list(frame: &mut Frame, area: Rect, app: &mut App, config: &BacklogConfig) {
+    let tasks = app.display_tasks(config);
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .title(format!(" Tasks ({}) ", tasks.len()));
+    let inner = block.inner(area);
+    let items: Vec<ListItem> = if tasks.is_empty() {
+        vec![ListItem::new("No tasks found.")]
+    } else {
+        tasks.iter().map(task_list_item).collect()
+    };
+    let mut state = ListState::default();
+    state.select(if tasks.is_empty() {
+        None
+    } else {
+        Some(app.selected.min(tasks.len() - 1))
+    });
+    let list = List::new(items)
+        .block(block)
+        .highlight_style(Style::default().add_modifier(Modifier::REVERSED));
+    frame.render_stateful_widget(list, area, &mut state);
+    let offset = state.offset();
+    app.row_areas.clear();
+    for (i, task) in tasks.iter().enumerate().skip(offset) {
+        let row = i - offset;
+        let y = inner.y + row as u16;
+        if y >= inner.y + inner.height {
+            break;
+        }
+        app.row_areas.push((
+            Rect {
+                x: inner.x,
+                y,
+                width: inner.width,
+                height: 1,
+            },
+            task.id.clone(),
+        ));
+    }
+}
+
+fn draw_board(frame: &mut Frame, area: Rect, app: &mut App, config: &BacklogConfig) {
+    let columns = app.columns(config);
+    if columns.is_empty() {
+        let block = Block::default().borders(Borders::ALL).title(" Board ");
+        frame.render_widget(Paragraph::new("No tasks found.").block(block), area);
+        return;
+    }
+    app.ensure_rows(columns.len());
+    let chunks: Vec<Rect> = match app.layout {
+        BoardLayout::Horizontal => Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints(vec![Constraint::Min(18); columns.len()])
+            .split(area)
+            .to_vec(),
+        BoardLayout::Vertical => Layout::default()
+            .direction(Direction::Vertical)
+            .constraints(vec![Constraint::Min(4); columns.len()])
+            .split(area)
+            .to_vec(),
+    };
+    app.row_areas.clear();
+    for (col_index, (column, rect)) in columns.iter().zip(chunks.iter()).enumerate() {
+        let title = format!(" {} ({}) ", column.title, column.tasks.len());
+        let block = Block::default().borders(Borders::ALL).title(title);
+        let inner = block.inner(*rect);
+        // Row order, with the move ghost spliced into the target column.
+        let mut rows: Vec<Task> = column.tasks.clone();
+        if let Some(op) = &app.move_op {
+            if op.target_col == col_index {
+                let by_id = |id: &str| {
+                    columns
+                        .iter()
+                        .flat_map(|c| c.tasks.iter())
+                        .find(|t| &t.id == id)
+                        .cloned()
+                };
+                let block_tasks: Vec<Task> =
+                    op.selected_ids.iter().filter_map(|id| by_id(id)).collect();
+                rows.retain(|t| !op.selected_ids.contains(&t.id));
+                let at = op.target_index.min(rows.len());
+                for (offset, task) in block_tasks.into_iter().enumerate() {
+                    rows.insert(at + offset, task);
+                }
+            }
+        }
+        let cursor = if let Some(op) = &app.move_op {
+            if op.target_col == col_index {
+                op.target_index
+            } else {
+                app.board_rows.get(col_index).copied().unwrap_or(0)
+            }
+        } else {
+            app.board_rows.get(col_index).copied().unwrap_or(0)
+        };
+        let items: Vec<ListItem> = rows
+            .iter()
+            .map(|task| ListItem::new(board_card_lines(task)))
+            .collect();
+        let mut state = ListState::default();
+        state.select(if rows.is_empty() {
+            None
+        } else {
+            Some(cursor.min(rows.len() - 1))
+        });
+        let list = List::new(items)
+            .block(block)
+            .highlight_style(Style::default().add_modifier(Modifier::REVERSED));
+        frame.render_stateful_widget(list, *rect, &mut state);
+        let offset = state.offset();
+        for (i, task) in rows.iter().enumerate().skip(offset) {
+            let y = inner.y + (i - offset) as u16 * 2;
+            if y + 1 >= inner.y + inner.height && inner.height > 0 {
+                if y >= inner.y + inner.height {
+                    break;
+                }
+            }
+            if app.layout == BoardLayout::Horizontal {
+                app.row_areas.push((
+                    Rect {
+                        x: inner.x,
+                        y,
+                        width: inner.width,
+                        height: 2,
+                    },
+                    task.id.clone(),
+                ));
+            }
+        }
+    }
+}
+
+fn draw_detail(frame: &mut Frame, area: Rect, app: &mut App, config: &BacklogConfig) {
+    let Some(task) = app.active_task(config) else {
+        let block = Block::default().borders(Borders::ALL).title(" Task ");
+        frame.render_widget(Paragraph::new("No task selected.").block(block), area);
+        return;
+    };
+    let lines = detail_lines(&task, config);
+    let height = area.height.saturating_sub(2) as usize;
+    let max_scroll = lines.len().saturating_sub(height.max(1)) as u16;
+    if app.detail_scroll > max_scroll {
+        app.detail_scroll = max_scroll;
+    }
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .title(format!(" {} ", task.id));
+    let paragraph = Paragraph::new(lines.join("\n"))
+        .block(block)
+        .wrap(Wrap { trim: false })
+        .scroll((app.detail_scroll, 0));
+    frame.render_widget(paragraph, area);
+}
+
+fn draw_composer(frame: &mut Frame, area: Rect, app: &App, config: &BacklogConfig) {
+    let Some(composer) = &app.composer else {
+        return;
+    };
+    let marker = |field: usize| if composer.field == field { ">" } else { " " };
+    let status = composer.status.clone().unwrap_or_else(|| {
+        config
+            .default_status
+            .clone()
+            .unwrap_or_else(|| "To Do".to_string())
+    });
+    let mut lines = vec![
+        format!("{} Title:       {}", marker(0), composer.title),
+        format!("{} Description: {}", marker(1), composer.description),
+        format!("{} Due date:    {}", marker(2), composer.due_date),
+        format!("{} Status:      {}", marker(3), status),
+        format!(
+            "{} Type:        {}",
+            marker(4),
+            composer.task_type.clone().unwrap_or_else(|| "-".into())
+        ),
+        format!(
+            "{} Priority:    {}",
+            marker(5),
+            composer.priority.clone().unwrap_or_else(|| "-".into())
+        ),
+    ];
+    if composer_has_project(config) {
+        lines.push(format!(
+            "{} Project:     {}",
+            marker(6),
+            composer.project.clone().unwrap_or_else(|| "-".into())
+        ));
+    }
+    lines.push(String::new());
+    lines.push("Tab/Up/Down choose a field, Left/Right changes the selectors,".into());
+    lines.push("type title/description/due date, Enter creates the task, Esc cancels.".into());
+    let block = Block::default().borders(Borders::ALL).title(" New task ");
+    let paragraph = Paragraph::new(lines.join("\n"))
+        .block(block)
+        .wrap(Wrap { trim: true });
+    frame.render_widget(paragraph, area);
+}
+
+fn draw_help(frame: &mut Frame, area: Rect) {
+    let block = Block::default().borders(Borders::ALL).title(" Help ");
+    let paragraph = Paragraph::new(BOARD_HELP.join("\n"))
+        .block(block)
+        .wrap(Wrap { trim: true });
+    frame.render_widget(paragraph, area);
+}
+
+/// Renders one frame.
+pub fn draw(frame: &mut Frame, app: &mut App, config: &BacklogConfig) {
+    let area = frame.area();
+    let rows = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(1),
+            Constraint::Min(0),
+            Constraint::Length(1),
+        ])
+        .split(area);
+    frame.render_widget(
+        Paragraph::new(header_line(app, config)).alignment(Alignment::Left),
+        rows[0],
+    );
+    match app.view {
+        View::List => draw_list(frame, rows[1], app, config),
+        View::Board => draw_board(frame, rows[1], app, config),
+        View::Detail => draw_detail(frame, rows[1], app, config),
+        View::Composer => {
+            let popup = centered_rect(area);
+            frame.render_widget(Clear, popup);
+            draw_composer(frame, popup, app, config);
+        }
+        View::Help => {
+            let popup = centered_rect(area);
+            frame.render_widget(Clear, popup);
+            draw_help(frame, popup);
+        }
+    }
+    frame.render_widget(Paragraph::new(footer_line(app)), rows[2]);
+}
+
+fn centered_rect(area: Rect) -> Rect {
+    let vertical = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Percentage(15),
+            Constraint::Percentage(70),
+            Constraint::Percentage(15),
+        ])
+        .split(area);
+    let horizontal = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([
+            Constraint::Percentage(10),
+            Constraint::Percentage(80),
+            Constraint::Percentage(10),
+        ])
+        .split(vertical[1]);
+    horizontal[1]
+}
+
+/// RAII terminal guard: raw mode + alternate screen + mouse capture while
+/// alive; every exit path (quit key, signal flag, error, editor hand-off
+/// midpoint) restores through the same sequence.
+struct TerminalGuard;
+
+impl TerminalGuard {
+    fn enter() -> Result<Self, String> {
+        enable_raw_mode().map_err(|e| e.to_string())?;
+        let mut stdout = std::io::stdout();
+        execute!(stdout, EnterAlternateScreen, event::EnableMouseCapture)
+            .map_err(|e| e.to_string())?;
+        Ok(TerminalGuard)
+    }
+
+    fn restore(&self) {
+        let _ = disable_raw_mode();
+        let mut stdout = std::io::stdout();
+        let _ = execute!(stdout, event::DisableMouseCapture, LeaveAlternateScreen);
+        let _ = stdout.flush();
+    }
+}
+
+impl Drop for TerminalGuard {
+    fn drop(&mut self) {
+        self.restore();
+    }
+}
+
+/// Watches SIGINT/SIGTERM on a helper thread and flips a flag the event
+/// loop polls, so external termination still restores the terminal.
+/// Ctrl-C typed in raw mode arrives as a key event instead.
+#[cfg(unix)]
+fn spawn_signal_watcher(flag: Arc<AtomicBool>) {
+    std::thread::spawn(move || {
+        let runtime = match tokio::runtime::Builder::new_current_thread()
+            .enable_io()
+            .build()
+        {
+            Ok(runtime) => runtime,
+            Err(_) => return,
+        };
+        runtime.block_on(async move {
+            use tokio::signal::unix::{signal, SignalKind};
+            let mut interrupt = signal(SignalKind::interrupt()).ok();
+            let mut terminate = signal(SignalKind::terminate()).ok();
+            loop {
+                let fired = tokio::select! {
+                    result = async {
+                        match interrupt.as_mut() {
+                            Some(s) => s.recv().await.is_some(),
+                            None => std::future::pending::<bool>().await,
+                        }
+                    } => result,
+                    result = async {
+                        match terminate.as_mut() {
+                            Some(s) => s.recv().await.is_some(),
+                            None => std::future::pending::<bool>().await,
+                        }
+                    } => result,
+                };
+                if fired {
+                    flag.store(true, Ordering::SeqCst);
+                    return;
+                }
+            }
+        });
+    });
+}
+
+#[cfg(not(unix))]
+fn spawn_signal_watcher(_flag: Arc<AtomicBool>) {}
+
+/// Editor command for the hand-off: config `default_editor`, then
+/// `$VISUAL`, then `$EDITOR`, then `vi`. The snapshot editor failure path
+/// keeps the TUI alive with a transient message, which the loop mirrors.
+fn editor_command(config: &BacklogConfig) -> String {
+    if let Some(command) = config.default_editor.as_deref() {
+        if !command.trim().is_empty() {
+            return command.trim().to_string();
+        }
+    }
+    for var in ["VISUAL", "EDITOR"] {
+        if let Ok(value) = std::env::var(var) {
+            if !value.trim().is_empty() {
+                return value.trim().to_string();
+            }
+        }
+    }
+    "vi".to_string()
+}
+
+fn restore_terminal() {
+    let _ = disable_raw_mode();
+    let mut stdout = std::io::stdout();
+    let _ = execute!(stdout, event::DisableMouseCapture, LeaveAlternateScreen);
+    let _ = stdout.flush();
+}
+
+fn open_external_editor(project: &ProjectContext, task_id: &str) -> Result<(), String> {
+    let tasks = load_tasks(project).map_err(|e| e.to_string())?;
+    let task = tasks
+        .iter()
+        .find(|t| t.id == task_id)
+        .ok_or_else(|| format!("Task {task_id} not found."))?;
+    let path: PathBuf = task
+        .file_path
+        .clone()
+        .ok_or_else(|| format!("Task {task_id} has no file to edit."))?;
+    restore_terminal();
+    let command_text = editor_command(&project.config);
+    let mut parts = command_text.split_whitespace();
+    let program = parts.next().unwrap_or("vi");
+    let extra: Vec<&str> = parts.collect();
+    let status = std::process::Command::new(program)
+        .args(&extra)
+        .arg(&path)
+        .status()
+        .map_err(|e| format!("Failed to open editor: {e}"));
+    match status {
+        Ok(_) => Ok(()),
+        Err(message) => Err(message),
+    }
+}
+
+fn base64_encode(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for chunk in bytes.chunks(3) {
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
+        let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
+        out.push(TABLE[(n >> 18) as usize & 63] as char);
+        out.push(TABLE[(n >> 12) as usize & 63] as char);
+        out.push(if chunk.len() > 1 {
+            TABLE[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[n as usize & 63] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
+
+fn copy_osc52<W: Write>(writer: &mut W, text: &str) {
+    let encoded = base64_encode(text.as_bytes());
+    let _ = write!(writer, "\x1b]52;c;{encoded}\x07");
+    let _ = writer.flush();
+}
+
+fn reload(app: &mut App, project: &ProjectContext) {
+    if let Ok(tasks) = load_tasks(project) {
+        app.tasks = tasks;
+    }
+    let config = &project.config;
+    app.clamp_selected(config);
+}
+
+fn move_message(outcome: &MoveOutcome, target: &str) -> String {
+    let mut message = format!("Moved {} task(s) to {target}", outcome.moved_tasks.len());
+    if !outcome.failures.is_empty() {
+        let failures: Vec<String> = outcome
+            .failures
+            .iter()
+            .map(|f| format!("{}: {}", f.task_id, f.reason))
+            .collect();
+        message.push_str(&format!("; failed: {}", failures.join("; ")));
+    }
+    message
+}
+
+/// Runs the interactive loop until quit, signal, or a fatal terminal error.
+pub fn run_app(project: ProjectContext, entry: Entry) -> Result<(), String> {
+    let tasks = load_tasks(&project).map_err(|e| e.to_string())?;
+    let mut app = App::new(tasks, &project.config, &entry);
+    let signalled = Arc::new(AtomicBool::new(false));
+    spawn_signal_watcher(Arc::clone(&signalled));
+    let guard = TerminalGuard::enter()?;
+    let backend = CrosstermBackend::new(std::io::stdout());
+    let mut terminal = Terminal::new(backend).map_err(|e| {
+        guard.restore();
+        e.to_string()
+    })?;
+    let result = run_loop(&mut terminal, &mut app, &project, &signalled);
+    let _ = terminal.show_cursor();
+    guard.restore();
+    result
+}
+
+fn run_loop(
+    terminal: &mut Terminal<CrosstermBackend<std::io::Stdout>>,
+    app: &mut App,
+    project: &ProjectContext,
+    signalled: &Arc<AtomicBool>,
+) -> Result<(), String> {
+    loop {
+        if signalled.load(Ordering::SeqCst) {
+            return Ok(());
+        }
+        terminal
+            .draw(|frame| draw(frame, app, &project.config))
+            .map_err(|e| e.to_string())?;
+        if !event::poll(Duration::from_millis(100)).map_err(|e| e.to_string())? {
+            continue;
+        }
+        match event::read().map_err(|e| e.to_string())? {
+            Event::Key(key) => {
+                let effect = app.handle_key(key, &project.config);
+                if !apply_effect(terminal, app, project, effect)? {
+                    return Ok(());
+                }
+            }
+            Event::Mouse(mouse) => handle_mouse(app, mouse, &project.config),
+            Event::Resize(_, _) => {}
+            _ => {}
+        }
+    }
+}
+
+fn handle_mouse(app: &mut App, mouse: event::MouseEvent, config: &BacklogConfig) {
+    match mouse.kind {
+        MouseEventKind::ScrollDown => match app.view {
+            View::Detail => app.detail_scroll = app.detail_scroll.saturating_add(3),
+            View::Board => app.board_move_row(1, config),
+            _ => app.move_selection(1, config),
+        },
+        MouseEventKind::ScrollUp => match app.view {
+            View::Detail => app.detail_scroll = app.detail_scroll.saturating_sub(3),
+            View::Board => app.board_move_row(-1, config),
+            _ => app.move_selection(-1, config),
+        },
+        MouseEventKind::Down(event::MouseButton::Left) => {
+            let hit = app
+                .row_areas
+                .iter()
+                .find(|(rect, _)| {
+                    mouse.column >= rect.x
+                        && mouse.column < rect.x + rect.width
+                        && mouse.row >= rect.y
+                        && mouse.row < rect.y + rect.height
+                })
+                .map(|(_, id)| id.clone());
+            if let Some(id) = hit {
+                match app.view {
+                    View::List => {
+                        if let Some(index) =
+                            app.display_tasks(config).iter().position(|t| t.id == id)
+                        {
+                            app.selected = index;
+                        }
+                    }
+                    View::Board => {
+                        let columns = app.columns(config);
+                        for (col, column) in columns.iter().enumerate() {
+                            if let Some(row) = column.tasks.iter().position(|t| t.id == id) {
+                                app.board_col = col;
+                                app.ensure_rows(columns.len());
+                                app.board_rows[col] = row;
+                                app.sync_list_to_board(config);
+                                break;
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Applies an effect; returns false when the loop must exit.
+fn apply_effect(
+    terminal: &mut Terminal<CrosstermBackend<std::io::Stdout>>,
+    app: &mut App,
+    project: &ProjectContext,
+    effect: Effect,
+) -> Result<bool, String> {
+    match effect {
+        Effect::None => Ok(true),
+        Effect::Quit => Ok(false),
+        Effect::CopyText(text) => {
+            copy_osc52(terminal.backend_mut(), &text);
+            app.message = Some(format!("Copied {text} to clipboard"));
+            Ok(true)
+        }
+        Effect::OpenEditor(task_id) => {
+            // Suspend: leave alternate screen/raw mode, run the editor on
+            // the real terminal, then re-enter and refresh by task id so
+            // focus and selection survive the hand-off.
+            let selected_before = app.selected;
+            let board_col_before = app.board_col;
+            match open_external_editor(project, &task_id) {
+                Ok(()) => {
+                    enable_raw_mode().map_err(|e| e.to_string())?;
+                    let mut stdout = std::io::stdout();
+                    stdout
+                        .execute(EnterAlternateScreen)
+                        .map_err(|e| e.to_string())?;
+                    stdout
+                        .execute(event::EnableMouseCapture)
+                        .map_err(|e| e.to_string())?;
+                    reload(app, project);
+                    app.selected = selected_before;
+                    app.board_col = board_col_before;
+                    app.clamp_selected(&project.config);
+                    if let Some(index) = app
+                        .display_tasks(&project.config)
+                        .iter()
+                        .position(|t| t.id == task_id)
+                    {
+                        app.selected = index;
+                    }
+                    app.message = Some(format!("Reloaded {task_id} after editor"));
+                }
+                Err(message) => {
+                    enable_raw_mode().map_err(|e| e.to_string())?;
+                    let mut stdout = std::io::stdout();
+                    let _ = stdout.execute(EnterAlternateScreen);
+                    let _ = stdout.execute(event::EnableMouseCapture);
+                    app.message = Some(format!("Failed to open editor: {message}"));
+                }
+            }
+            Ok(true)
+        }
+        Effect::CreateTask(draft) => {
+            let title = draft.title.trim().to_string();
+            if title.is_empty() {
+                app.message = Some("Title is required to create a task.".into());
+                return Ok(true);
+            }
+            let description = draft.description.trim().to_string();
+            let due_date = draft.due_date.trim().to_string();
+            let input = CreateTaskInput {
+                title,
+                description: (!description.is_empty()).then_some(description),
+                status: draft.status.clone(),
+                priority: draft.priority.clone(),
+                task_type: draft.task_type.clone(),
+                project: draft.project.clone(),
+                due_date: (!due_date.is_empty()).then_some(due_date),
+                ..Default::default()
+            };
+            match create_task(project, input) {
+                Ok(created) => {
+                    let new_id = created.task.id.clone();
+                    app.composer = None;
+                    app.view = app.return_view;
+                    reload(app, project);
+                    if let Some(index) = app
+                        .display_tasks(&project.config)
+                        .iter()
+                        .position(|t| t.id == new_id)
+                    {
+                        app.selected = index;
+                    }
+                    app.message = Some(format!("Created {new_id}"));
+                }
+                Err(error) => {
+                    app.message = Some(error.to_string());
+                }
+            }
+            Ok(true)
+        }
+        Effect::ConfirmMove(op) => {
+            let columns = app.columns(&project.config);
+            let Some(target) = columns.get(op.target_col) else {
+                app.message = Some("Invalid move target.".into());
+                return Ok(true);
+            };
+            let target_status = target.status.clone();
+            let ordered_ids = ordered_move_ids(app, &op, &columns);
+            let milestone_target = if app.milestones {
+                Some(Some(target.status.clone()))
+            } else {
+                None
+            };
+            let first_status = if app.milestones {
+                app.tasks
+                    .iter()
+                    .find(|t| t.id == op.grabbed_id)
+                    .map(|t| t.status.clone())
+                    .unwrap_or_else(|| target_status.clone())
+            } else {
+                target_status.clone()
+            };
+            match move_tasks_to_status(project, &ordered_ids, &first_status, milestone_target) {
+                Ok(outcome) => {
+                    app.message = Some(move_message(&outcome, &target.title));
+                    reload(app, project);
+                    app.board_col = op
+                        .target_col
+                        .min(app.columns(&project.config).len().saturating_sub(1));
+                }
+                Err(error) => {
+                    app.message = Some(format!("Move failed: {error}"));
+                }
+            }
+            Ok(true)
+        }
+        Effect::Archive(task_id) => {
+            match archive_task(project, &task_id) {
+                Ok(_) => {
+                    app.message = Some(format!("Archived {task_id}"));
+                    reload(app, project);
+                }
+                Err(error) => {
+                    app.message = Some(format!("Archive failed: {error}"));
+                }
+            }
+            Ok(true)
+        }
+    }
+}
+
+fn ordered_move_ids(app: &App, op: &MoveOp, columns: &[BoardColumn]) -> Vec<String> {
+    let _ = app;
+    let mut ordered: Vec<String> = Vec::new();
+    if let Some(column) = columns.get(op.target_col) {
+        for task in &column.tasks {
+            if op.selected_ids.contains(&task.id) && !ordered.contains(&task.id) {
+                ordered.push(task.id.clone());
+            }
+        }
+    }
+    for id in &op.selected_ids {
+        if !ordered.contains(id) {
+            ordered.push(id.clone());
+        }
+    }
+    ordered
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hodei_boards_backlog::task::ChecklistItem;
+
+    fn config() -> BacklogConfig {
+        BacklogConfig {
+            project_name: "Fixture".into(),
+            statuses: vec!["To Do".into(), "In Progress".into(), "Done".into()],
+            priorities: Some(vec!["high".into(), "low".into()]),
+            task_types: Some(vec!["bug".into(), "feature".into()]),
+            ..Default::default()
+        }
+    }
+
+    fn task(id: &str, title: &str, status: &str) -> Task {
+        Task {
+            id: id.into(),
+            title: title.into(),
+            status: status.into(),
+            ordinal: match id {
+                "TASK-1" => Some(1000),
+                "TASK-2" => Some(2000),
+                _ => Some(3000),
+            },
+            ..Default::default()
+        }
+    }
+
+    fn fixture() -> Vec<Task> {
+        vec![
+            task("TASK-1", "Alpha task", "To Do"),
+            task("TASK-2", "Beta 🚀 review", "To Do"),
+            task("TASK-3", "Gamma fix", "In Progress"),
+        ]
+    }
+
+    fn key(code: KeyCode) -> KeyEvent {
+        KeyEvent::new(code, KeyModifiers::NONE)
+    }
+
+    #[test]
+    fn filters_match_search_status_and_unassigned() {
+        let tasks = fixture();
+        let mut tasks = tasks;
+        tasks[0].assignee = vec!["ana".into()];
+        let by_search = TuiFilters {
+            search: "beta review".into(),
+            ..Default::default()
+        };
+        assert_eq!(by_search.apply(&tasks).len(), 1);
+        assert_eq!(by_search.apply(&tasks)[0].id, "TASK-2");
+        let by_status = TuiFilters {
+            status: Some("In Progress".into()),
+            ..Default::default()
+        };
+        assert_eq!(by_status.apply(&tasks)[0].id, "TASK-3");
+        let unassigned = TuiFilters {
+            unassigned: true,
+            ..Default::default()
+        };
+        assert_eq!(unassigned.apply(&tasks).len(), 2);
+    }
+
+    #[test]
+    fn cycle_filter_walks_values_then_unset() {
+        let values = vec!["a".to_string(), "b".to_string()];
+        assert_eq!(cycle_filter(&None, &values).as_deref(), Some("a"));
+        assert_eq!(
+            cycle_filter(&Some("a".into()), &values).as_deref(),
+            Some("b")
+        );
+        assert_eq!(cycle_filter(&Some("b".into()), &values), None);
+        assert_eq!(cycle_filter(&None, &[]), None);
+    }
+
+    #[test]
+    fn recruit_prefers_below_then_above_and_skips_set() {
+        let ids: Vec<String> = ["TASK-1", "TASK-2", "TASK-3"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        assert_eq!(
+            App::recruit_nearest(&["TASK-2".into()], "TASK-2", &ids).as_deref(),
+            Some("TASK-3")
+        );
+        assert_eq!(
+            App::recruit_nearest(&["TASK-2".into(), "TASK-3".into()], "TASK-2", &ids).as_deref(),
+            Some("TASK-1")
+        );
+        assert_eq!(App::recruit_nearest(&ids, "TASK-2", &ids), None);
+    }
+
+    #[test]
+    fn detail_lines_show_progress_and_checks() {
+        let mut item = task("TASK-1", "Alpha", "To Do");
+        item.acceptance_criteria_items = vec![
+            ChecklistItem {
+                index: 1,
+                text: "first".into(),
+                checked: true,
+            },
+            ChecklistItem {
+                index: 2,
+                text: "second".into(),
+                checked: false,
+            },
+        ];
+        item.definition_of_done_items = vec![ChecklistItem {
+            index: 1,
+            text: "ship".into(),
+            checked: true,
+        }];
+        let lines = detail_lines(&item, &config());
+        let joined = lines.join("\n");
+        assert!(joined.contains("Progress:   AC 1/2 · DoD 1/1"), "{joined}");
+        assert!(joined.contains("[x] first"));
+        assert!(joined.contains("[ ] second"));
+    }
+
+    #[test]
+    fn board_columns_follow_configured_status_order() {
+        let columns = board_columns(&fixture(), &config(), false);
+        assert_eq!(columns.len(), 3);
+        assert_eq!(columns[0].tasks.len(), 2);
+        assert_eq!(columns[1].tasks.len(), 1);
+        assert_eq!(columns[2].tasks.len(), 0);
+    }
+
+    #[test]
+    fn list_keys_navigate_search_and_compose() {
+        let config = config();
+        let mut app = App::new(
+            fixture(),
+            &config,
+            &Entry::List {
+                selected_id: Some("TASK-2".into()),
+            },
+        );
+        assert_eq!(app.selected, 1);
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('j')), &config),
+            Effect::None
+        );
+        assert_eq!(app.selected, 2);
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('k')), &config),
+            Effect::None
+        );
+        assert_eq!(app.selected, 1);
+        // Search narrows live.
+        app.handle_key(key(KeyCode::Char('/')), &config);
+        for c in "beta".chars() {
+            app.handle_key(key(KeyCode::Char(c)), &config);
+        }
+        app.handle_key(key(KeyCode::Enter), &config);
+        assert_eq!(app.display_tasks(&config).len(), 1);
+        // Composer submits through the effect seam.
+        app.handle_key(key(KeyCode::Char('n')), &config);
+        for c in "New thing".chars() {
+            app.handle_key(key(KeyCode::Char(c)), &config);
+        }
+        match app.handle_key(key(KeyCode::Enter), &config) {
+            Effect::CreateTask(draft) => assert_eq!(draft.title, "New thing"),
+            other => panic!("expected CreateTask, got {other:?}"),
+        }
+        // Esc cancels the composer back to the list with selection kept.
+        app.handle_key(key(KeyCode::Char('n')), &config);
+        app.handle_key(key(KeyCode::Esc), &config);
+        assert_eq!(app.view, View::List);
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('q')), &config),
+            Effect::Quit
+        );
+    }
+
+    #[test]
+    fn board_move_recruits_and_confirms_set() {
+        let config = config();
+        let mut app = App::new(
+            fixture(),
+            &config,
+            &Entry::Board {
+                layout_vertical: false,
+                milestones: false,
+            },
+        );
+        app.handle_key(key(KeyCode::Char('m')), &config);
+        assert!(app.move_op.is_some());
+        app.handle_key(key(KeyCode::Char('M')), &config);
+        app.handle_key(key(KeyCode::Right), &config);
+        match app.handle_key(key(KeyCode::Enter), &config) {
+            Effect::ConfirmMove(op) => {
+                assert_eq!(op.selected_ids.len(), 2);
+                assert!(op.selected_ids.iter().any(|id| id == "TASK-1"));
+                assert!(op.selected_ids.iter().any(|id| id == "TASK-2"));
+                assert_eq!(op.target_col, 1);
+            }
+            other => panic!("expected ConfirmMove, got {other:?}"),
+        }
+        // Esc cancels a fresh move without effects.
+        app.handle_key(key(KeyCode::Char('m')), &config);
+        app.handle_key(key(KeyCode::Esc), &config);
+        assert!(app.move_op.is_none());
+    }
+
+    #[test]
+    fn markdown_board_has_export_shape() {
+        let project = ProjectContext {
+            root: PathBuf::from("/tmp"),
+            backlog_dir_name: "backlog".into(),
+            backlog_path: PathBuf::from("/tmp/backlog"),
+            config_path: PathBuf::from("/tmp/backlog/config.yml"),
+            config_source: hodei_boards_backlog::project::ConfigLocation::Folder,
+            config: config(),
+            config_written: false,
+        };
+        let markdown = render_board_markdown(&project, &fixture());
+        assert!(markdown.contains("# Kanban Board Export (powered by Backlog.md)"));
+        assert!(markdown.contains("| To Do | In Progress | Done |"));
+        assert!(markdown.contains("**TASK-1** - Alpha task"));
+        assert!(markdown.contains("**TASK-3** - Gamma fix"));
+    }
+
+    #[test]
+    fn composer_carries_description_and_due_date() {
+        let config = config();
+        let mut app = App::new(fixture(), &config, &Entry::List { selected_id: None });
+        app.handle_key(key(KeyCode::Char('n')), &config);
+        for c in "New thing".chars() {
+            app.handle_key(key(KeyCode::Char(c)), &config);
+        }
+        app.handle_key(key(KeyCode::Tab), &config);
+        for c in "Some description".chars() {
+            app.handle_key(key(KeyCode::Char(c)), &config);
+        }
+        app.handle_key(key(KeyCode::Tab), &config);
+        for c in "2030-01-15".chars() {
+            app.handle_key(key(KeyCode::Char(c)), &config);
+        }
+        match app.handle_key(key(KeyCode::Enter), &config) {
+            Effect::CreateTask(draft) => {
+                assert_eq!(draft.title, "New thing");
+                assert_eq!(draft.description, "Some description");
+                assert_eq!(draft.due_date, "2030-01-15");
+            }
+            other => panic!("expected CreateTask, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn readme_update_appends_replaces_and_inserts_before_license() {
+        let section = "## Board";
+        assert_eq!(
+            update_readme_with_board("", section),
+            "\n\n<!-- BOARD_START -->\n\n## Board\n\n<!-- BOARD_END -->"
+        );
+        let marked =
+            "# T\n\n<!-- BOARD_START -->\n\nold\n\n<!-- BOARD_END -->\n\n## License\nMIT\n";
+        assert_eq!(
+            update_readme_with_board(marked, section),
+            "# T\n\n<!-- BOARD_START -->\n\n## Board\n\n<!-- BOARD_END -->\n\n## License\nMIT\n"
+        );
+        let licensed = "# T\n\n## License\nMIT\n";
+        assert_eq!(
+            update_readme_with_board(licensed, section),
+            "# T\n\n<!-- BOARD_START -->\n\n## Board\n\n<!-- BOARD_END -->\n\n## License\nMIT\n"
+        );
+    }
+
+    #[test]
+    fn osc52_payload_is_base64() {
+        let mut buf: Vec<u8> = Vec::new();
+        copy_osc52(&mut buf, "TASK-1");
+        let text = String::from_utf8(buf).unwrap();
+        assert!(text.starts_with("\x1b]52;c;"), "{text:?}");
+        assert!(text.contains("VEFTSy0x"));
+    }
+}

@@ -1,0 +1,1 @@
+sigterm/ctrl-c transcripts: alt-screen leave observed

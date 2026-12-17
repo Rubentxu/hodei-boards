@@ -18,3 +18,9 @@ missing_docs = "warn"
 
 [profile.release]
 lto = "thin"
+
+[patch.crates-io]
+# ratatui 0.29 pins unicode-width =0.2.0; the offline cache only carries
+# 0.2.2/0.2.3, so the vendored 0.2.3 sources are patched in as 0.2.0.
+unicode-width = { path = "vendor/unicode-width" }
+signal-hook = { path = "vendor/signal-hook" }
