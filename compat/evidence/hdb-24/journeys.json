@@ -1,0 +1,137 @@
+{
+  "schema": "hodei-boards/hdb24-journeys@1",
+  "generated_at": "2026-12-17T22:30:32Z",
+  "browser": {
+    "driver": "playwright",
+    "engine": "chromium",
+    "version": "160.0.8195.19",
+    "executable": "/home/rubentxu/.cache/ms-playwright/chromium-1259/chrome-linux64/chrome",
+    "headless": true,
+    "viewport": {
+      "width": 1440,
+      "height": 1000
+    },
+    "color_scheme": "light",
+    "locale": "en-US"
+  },
+  "candidate_steps": [
+    {
+      "name": "duplicate_preview_and_cancel",
+      "status": "PASS",
+      "detail": "initial_focus={'tag': 'BUTTON', 'text': 'Cancel'} modal_closed_after_cancel=True alpha-kept=True beta-kept=True screenshot=compat/evidence/hdb-24/screenshots/duplicate-preview.png",
+      "effects": {
+        "tasks": [
+          "tasks/task-01 - Beta.md",
+          "tasks/task-1 - Alpha.md",
+          "tasks/task-2 - Old Done.md",
+          "tasks/task-3 - Fresh Done.md",
+          "tasks/task-4 - Old Open.md",
+          "tasks/task-9 - Blocked Done.md"
+        ],
+        "archive": [
+          "archive/tasks/task-001 - Gamma.md",
+          "archive/tasks/task-9 - Blocked Done.md"
+        ]
+      }
+    },
+    {
+      "name": "cleanup_preview_and_cancel",
+      "status": "PASS",
+      "detail": "preview_heading='Found 3 tasks to clean up:' modal_closed_after_cancel=True effects_unchanged=True screenshot=compat/evidence/hdb-24/screenshots/cleanup-preview.png",
+      "effects": {
+        "tasks": [
+          "tasks/task-01 - Beta.md",
+          "tasks/task-1 - Alpha.md",
+          "tasks/task-2 - Old Done.md",
+          "tasks/task-3 - Fresh Done.md",
+          "tasks/task-4 - Old Open.md",
+          "tasks/task-9 - Blocked Done.md"
+        ],
+        "archive": [
+          "archive/tasks/task-001 - Gamma.md",
+          "archive/tasks/task-9 - Blocked Done.md"
+        ]
+      }
+    },
+    {
+      "name": "cleanup_partial_failure",
+      "status": "PASS",
+      "detail": "error='Failed to archive task TASK-9: Task TASK-9 cannot be archived: the archive already has a file named task-9 - Blocked Done.md.\\nSuccessfully archived 2 of 3 tasks.' modal_stayed_open=true task2_archived=True task9_still_on_board=True screenshot=compat/evidence/hdb-24/screenshots/cleanup-partial-failure.png",
+      "effects": {
+        "tasks": [
+          "tasks/task-01 - Beta.md",
+          "tasks/task-1 - Alpha.md",
+          "tasks/task-4 - Old Open.md",
+          "tasks/task-9 - Blocked Done.md"
+        ],
+        "archive": [
+          "archive/tasks/task-001 - Gamma.md",
+          "archive/tasks/task-2 - Old Done.md",
+          "archive/tasks/task-3 - Fresh Done.md",
+          "archive/tasks/task-9 - Blocked Done.md"
+        ]
+      }
+    },
+    {
+      "name": "duplicate_conflict_alert",
+      "status": "PASS",
+      "detail": "alert=\"Duplicate task files changed after the preview. Run 'backlog doctor' again before repairing.\" screenshot=compat/evidence/hdb-24/screenshots/duplicate-conflict.png",
+      "effects": {
+        "tasks": [
+          "tasks/task-01 - Beta.md",
+          "tasks/task-1 - Alpha.md",
+          "tasks/task-4 - Old Open.md",
+          "tasks/task-9 - Blocked Done.md"
+        ],
+        "archive": [
+          "archive/tasks/task-001 - Gamma.md",
+          "archive/tasks/task-2 - Old Done.md",
+          "archive/tasks/task-3 - Fresh Done.md",
+          "archive/tasks/task-9 - Blocked Done.md"
+        ]
+      }
+    },
+    {
+      "name": "duplicate_repair_confirm",
+      "status": "PASS",
+      "detail": "focus_after_continue={'tag': 'BUTTON', 'text': 'Repair 2 files'} beta_renamed=True gamma_renamed=True alpha_kept=True screenshot=compat/evidence/hdb-24/screenshots/duplicate-repaired.png",
+      "effects": {
+        "tasks": [
+          "tasks/task-1 - Alpha.md",
+          "tasks/task-100 - Beta.md",
+          "tasks/task-4 - Old Open.md",
+          "tasks/task-9 - Blocked Done.md"
+        ],
+        "archive": [
+          "archive/tasks/task-101 - Gamma.md",
+          "archive/tasks/task-2 - Old Done.md",
+          "archive/tasks/task-3 - Fresh Done.md",
+          "archive/tasks/task-9 - Blocked Done.md"
+        ]
+      }
+    },
+    {
+      "name": "cleanup_confirm_success",
+      "status": "PASS",
+      "detail": "preview='Found 1 task to clean up:' toast='Successfully archived 1 of 1 tasks.' task9_archived=True screenshot=compat/evidence/hdb-24/screenshots/cleanup-success.png",
+      "effects": {
+        "tasks": [
+          "tasks/task-1 - Alpha.md",
+          "tasks/task-100 - Beta.md",
+          "tasks/task-4 - Old Open.md"
+        ],
+        "archive": [
+          "archive/tasks/task-101 - Gamma.md",
+          "archive/tasks/task-2 - Old Done.md",
+          "archive/tasks/task-3 - Fresh Done.md",
+          "archive/tasks/task-9 - Blocked Done.md"
+        ]
+      }
+    }
+  ],
+  "summary": {
+    "total": 6,
+    "pass": 6,
+    "fail": []
+  }
+}
