@@ -2,15 +2,15 @@
   "schema": "hodei-boards/hdb20-receipt@1",
   "task": "HDB-20",
   "surface": "PAR-14",
-  "generated_at": "2026-12-17T20:42:31Z",
+  "generated_at": "2026-12-17T20:51:40Z",
   "workspace": {
-    "head": "3afcb7b6696f87e5a6ee41fcafb3a9d29037c073",
-    "dirty": false
+    "head": "b1f62cb0816d0be9107aba202b5bc7dbd8816438",
+    "dirty": true
   },
   "candidate": {
-    "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-20-work/release/hodei-boards",
-    "version": "hodei-boards 0.1.0 (revision 3afcb7b6696f-dirty, profile release)",
-    "sha256": "09ba244f12e0bc500ee3f232a8c2906d3d409b1bbd65cd770edff9a827a07460"
+    "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/main-final/release/hodei-boards",
+    "version": "hodei-boards 0.1.0 (revision b1f62cb0816d, profile release)",
+    "sha256": "df7b15fa4f29e37f85c3a576ee88a60c7677a36547e8aa268b352afc47fab431"
   },
   "oracle_lock": [
     "# Recibo fijo del oraculo de compatibilidad de Hodei Boards",
@@ -227,12 +227,12 @@
       },
       "documentation-detail": {
         "classification": "antialiasing-or-timing",
-        "differing_pixels_pct": 0.0226,
+        "differing_pixels_pct": 0.0237,
         "max_channel_delta": 158,
         "diff_bbox": [
           175,
-          963,
-          227,
+          8,
+          252,
           972
         ]
       },
@@ -260,12 +260,12 @@
       },
       "list": {
         "classification": "antialiasing-or-timing",
-        "differing_pixels_pct": 0.0226,
+        "differing_pixels_pct": 0.025,
         "max_channel_delta": 158,
         "diff_bbox": [
           175,
-          963,
-          227,
+          8,
+          1432,
           972
         ]
       },
@@ -293,12 +293,12 @@
       },
       "search-dialog": {
         "classification": "antialiasing-or-timing",
-        "differing_pixels_pct": 0.0226,
+        "differing_pixels_pct": 0.0243,
         "max_channel_delta": 95,
         "diff_bbox": [
           175,
-          963,
-          227,
+          8,
+          1432,
           972
         ]
       },
@@ -315,68 +315,68 @@
       },
       "statistics": {
         "classification": "antialiasing-or-timing",
-        "differing_pixels_pct": 0.0226,
-        "max_channel_delta": 158,
-        "diff_bbox": [
-          175,
-          963,
-          227,
-          972
-        ]
-      },
-      "task-page": {
-        "classification": "antialiasing-or-timing",
-        "differing_pixels_pct": 0.0272,
-        "max_channel_delta": 175,
-        "diff_bbox": [
-          175,
-          435,
-          1308,
-          972
-        ]
-      },
-      "task-page-conflict": {
-        "classification": "antialiasing-or-timing",
-        "differing_pixels_pct": 0.1094,
-        "max_channel_delta": 180,
-        "diff_bbox": [
-          175,
-          20,
-          1381,
-          972
-        ]
-      },
-      "task-panel": {
-        "classification": "antialiasing-or-timing",
-        "differing_pixels_pct": 0.0226,
-        "max_channel_delta": 158,
-        "diff_bbox": [
-          175,
-          963,
-          227,
-          972
-        ]
-      },
-      "task-panel-after-ac": {
-        "classification": "antialiasing-or-timing",
-        "differing_pixels_pct": 0.0323,
-        "max_channel_delta": 181,
-        "diff_bbox": [
-          175,
-          20,
-          1269,
-          972
-        ]
-      },
-      "task-questions": {
-        "classification": "antialiasing-or-timing",
-        "differing_pixels_pct": 0.0233,
+        "differing_pixels_pct": 0.025,
         "max_channel_delta": 158,
         "diff_bbox": [
           175,
           8,
           1432,
           972
+        ]
+      },
+      "task-page": {
+        "classification": "antialiasing-or-timing",
+        "differing_pixels_pct": 0.034,
+        "max_channel_delta": 186,
+        "diff_bbox": [
+          175,
+          8,
+          1432,
+          992
+        ]
+      },
+      "task-page-conflict": {
+        "classification": "antialiasing-or-timing",
+        "differing_pixels_pct": 0.0315,
+        "max_channel_delta": 186,
+        "diff_bbox": [
+          175,
+          8,
+          1307,
+          992
+        ]
+      },
+      "task-panel": {
+        "classification": "antialiasing-or-timing",
+        "differing_pixels_pct": 0.0234,
+        "max_channel_delta": 158,
+        "diff_bbox": [
+          175,
+          9,
+          1431,
+          972
+        ]
+      },
+      "task-panel-after-ac": {
+        "classification": "antialiasing-or-timing",
+        "differing_pixels_pct": 0.0322,
+        "max_channel_delta": 186,
+        "diff_bbox": [
+          175,
+          9,
+          1431,
+          972
+        ]
+      },
+      "task-questions": {
+        "classification": "antialiasing-or-timing",
+        "differing_pixels_pct": 0.0247,
+        "max_channel_delta": 158,
+        "diff_bbox": [
+          175,
+          8,
+          1432,
+          992
         ]
       },
       "empty-tasks": {

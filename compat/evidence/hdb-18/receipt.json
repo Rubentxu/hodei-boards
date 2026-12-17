@@ -1,10 +1,10 @@
 {
   "task": "HDB-18",
   "candidate": {
-    "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-18-work/debug/hodei-boards",
-    "sha256": "92834fb4c6ee349b806457986fd07c332f7163ab6668f970240e72b1110058ed",
-    "version": "hodei-boards 0.1.0 (revision 89144acde004, profile debug)",
-    "head": "89144acde0045885505a5b42d286838fb19e0f14",
+    "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/main-final/release/hodei-boards",
+    "sha256": "df7b15fa4f29e37f85c3a576ee88a60c7677a36547e8aa268b352afc47fab431",
+    "version": "hodei-boards 0.1.0 (revision b1f62cb0816d, profile release)",
+    "head": "b1f62cb0816d0be9107aba202b5bc7dbd8816438",
     "dirty_when_built_or_run": false
   },
   "oracle": {

@@ -1,6 +1,6 @@
 {
   "schema": "hodei-boards/hdb20-journeys@1",
-  "generated_at": "2026-12-17T20:40:14Z",
+  "generated_at": "2026-12-17T20:49:26Z",
   "fixture": "compat/fixtures/hdb16-populated",
   "fixture_mtime": "2026-12-17T13:04:26.276Z",
   "viewport": {
@@ -180,8 +180,8 @@
             "held_requests": 1,
             "screenshot": {
               "path": "loading-list.png",
-              "bytes": 41425,
-              "sha256": "e17c07032c1a2ccd3cc347567855e6c74b1945764ac91d9ae9b507e70d000797"
+              "bytes": 41456,
+              "sha256": "6e55703ff781551516e767b9a83a3fc70c95340104bb09385002eeb755699acd"
             },
             "loaded_after_release": true
           },
@@ -192,8 +192,8 @@
             "held_requests": 1,
             "screenshot": {
               "path": "loading-board.png",
-              "bytes": 44555,
-              "sha256": "8e8319260753f8612ffce6209d555b19872b1d7d1a42c614e16ce2ef6fba46bd"
+              "bytes": 44801,
+              "sha256": "9c9ec3e9971eb685c720f76e10966ff6e80d72b29eb097e7a3d8f047fe2fd8b0"
             },
             "loaded_after_release": true
           },
@@ -205,8 +205,8 @@
             "held_requests": 2,
             "screenshot": {
               "path": "loading-task-detail.png",
-              "bytes": 31933,
-              "sha256": "1e6f59975edbdb2302cf8119b74f28bb7d6ad207833088fa8845cf4fb7031933"
+              "bytes": 31936,
+              "sha256": "48983fa41d5a52039b0a5d9c947968f9842a4ea71aa4d74f0f33f904a52ae99d"
             },
             "loaded_after_release": true,
             "busy_after_release": false
@@ -222,13 +222,13 @@
       "screenshots": {
         "list": {
           "path": "list.png",
-          "bytes": 65273,
-          "sha256": "367be20229c911ba03acb0a29e4ed0594ef63ef7d724a9c304c5135c70ea774b"
+          "bytes": 65274,
+          "sha256": "31e963a40f30104c0e1fd61e1cf789cfa33706a260fce07de8766649f0833cab"
         },
         "search-dialog": {
           "path": "search-dialog.png",
-          "bytes": 75614,
-          "sha256": "872127b4ea39a9f5d200e01c7cba2ee73e7899e95ac28202bbb6c6b7bc12220f"
+          "bytes": 75612,
+          "sha256": "85f70e6f66cca27ced06336b7ba41c86cb43930f5cab5ae3836112e80e53708d"
         },
         "task-panel": {
           "path": "task-panel.png",
@@ -237,8 +237,8 @@
         },
         "task-panel-after-ac": {
           "path": "task-panel-after-ac.png",
-          "bytes": 116773,
-          "sha256": "f5e6a5d3fd2b02f5cbf40a76781439ddcc52984ede8f1ea36f8516500286bff4"
+          "bytes": 116778,
+          "sha256": "034061bcc51558d7e2cca9373adaabe602c3adb6d31ee1554dc8357a5ac60c07"
         },
         "list-after-discard": {
           "path": "list-after-discard.png",
@@ -247,13 +247,13 @@
         },
         "task-page": {
           "path": "task-page.png",
-          "bytes": 128941,
-          "sha256": "5c2d970ed8043ad814776bd2321127038a58431ad5019c260ec421c6aaa86ecd"
+          "bytes": 128934,
+          "sha256": "867ac077fb1782c09694ab43d6504d10af980800bd665f4540f1da3ebf549d86"
         },
         "task-page-conflict": {
           "path": "task-page-conflict.png",
-          "bytes": 120377,
-          "sha256": "81ba41943b2dc62ad1c22c4b8257faac641604b39bd111c1a05b115f11377785"
+          "bytes": 120384,
+          "sha256": "b548a9594d7fcca0baadc49954b19caf931682b38ab4a9a0e0b9049bcec021b0"
         },
         "invalid-task-link": {
           "path": "invalid-task-link.png",
@@ -277,8 +277,8 @@
         },
         "documentation-detail": {
           "path": "documentation-detail.png",
-          "bytes": 54547,
-          "sha256": "c17059b2c968de2179d4ac5937c98700e817850fffa0e889eb652442cb991480"
+          "bytes": 54540,
+          "sha256": "6844c2f3d90f38849baa29e91b597e383608a5c6b52617ae6a18e6b98df933ed"
         },
         "decisions": {
           "path": "decisions.png",
@@ -302,8 +302,8 @@
         },
         "statistics": {
           "path": "statistics.png",
-          "bytes": 76583,
-          "sha256": "c580dc1f06eb313e5487b8007ab759b234c497cb4572e16ec0c9f486efdd4a92"
+          "bytes": 76579,
+          "sha256": "cc36085e3b7d04c8495da1a17e6282a370308e92725b9532f3c9ab5964408d87"
         },
         "settings": {
           "path": "settings.png",
@@ -558,8 +558,8 @@
             "held_requests": 2,
             "screenshot": {
               "path": "loading-task-detail.png",
-              "bytes": 31904,
-              "sha256": "57eab60d918c077a44a93fe6f5b341e71b1a74a965c1f4522f3924003b262231"
+              "bytes": 31906,
+              "sha256": "aef5edccb3defa8a147fe8e428145f9257489d3a425986eebe7f622cd49ccb55"
             },
             "loaded_after_release": true,
             "busy_after_release": false
@@ -586,12 +586,12 @@
         "task-panel": {
           "path": "task-panel.png",
           "bytes": 116404,
-          "sha256": "4c970add7bfe37a411e8c5cfbbb3984fdcc1e68386424c6e92b90029f17d82ca"
+          "sha256": "bc9b9049f0968ff340e92d71958367f522c3483da1e2e590332358b0884994ee"
         },
         "task-panel-after-ac": {
           "path": "task-panel-after-ac.png",
-          "bytes": 116534,
-          "sha256": "8a1a25c415bb597a88cebadc3d7e1864b18bcf3fef6bf74da1bec798d20745cb"
+          "bytes": 116761,
+          "sha256": "b82a053802515de75513cd9f09222d62d81bdc4e1be5d23cd688ea7479ac8588"
         },
         "list-after-discard": {
           "path": "list-after-discard.png",
@@ -600,13 +600,13 @@
         },
         "task-page": {
           "path": "task-page.png",
-          "bytes": 128716,
-          "sha256": "d4ba98d8f74c267f2ba766128c8fe758a46fa39e28cc23f5ff1ed96a6b50e811"
+          "bytes": 128937,
+          "sha256": "88e71087597b45ce3edfad71ebffd94bafed3c995b595a0cd97e072277a503c5"
         },
         "task-page-conflict": {
           "path": "task-page-conflict.png",
-          "bytes": 120192,
-          "sha256": "b303e407183bcaf34b3f0659163dc62b9284dd975f706ea4b807870e246e2187"
+          "bytes": 120414,
+          "sha256": "f901bf3a188cbbb636469e18161afb1c2b2b18525c851416ef5d302294aceaa2"
         },
         "invalid-task-link": {
           "path": "invalid-task-link.png",
@@ -665,8 +665,8 @@
         },
         "task-questions": {
           "path": "task-questions.png",
-          "bytes": 116690,
-          "sha256": "abb136ffc103da6e0e4c59e7bb96413421818778d58a4ae51aef926c8e03c2d9"
+          "bytes": 116687,
+          "sha256": "87978ef784c9e0671dc83232d40f6f86b2b382fab4250291e8183d4a416dddb0"
         },
         "board-multi-select": {
           "path": "board-multi-select.png",
@@ -700,7 +700,6 @@
         "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
         "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
         "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
-        "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
         "Failed to load resource: the server responded with a status of 409 (Conflict)",
         "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
         "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
@@ -709,14 +708,10 @@
         "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
         "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
         "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "Failed to load resource: the server responded with a status of 501 (Not Implemented)"
+        "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
       ],
       "failed_responses": [
-        {
-          "status": 501,
-          "method": "GET",
-          "url": "/api/tasks/duplicates"
-        },
         {
           "status": 501,
           "method": "GET",
@@ -999,7 +994,7 @@
         }
       ],
       "external_request_hosts": [],
-      "request_count": 294
+      "request_count": 293
     }
   },
   "empty": {
@@ -1112,12 +1107,12 @@
     },
     "documentation-detail": {
       "classification": "antialiasing-or-timing",
-      "differing_pixels_pct": 0.0226,
+      "differing_pixels_pct": 0.0237,
       "max_channel_delta": 158,
       "diff_bbox": [
         175,
-        963,
-        227,
+        8,
+        252,
         972
       ]
     },
@@ -1145,12 +1140,12 @@
     },
     "list": {
       "classification": "antialiasing-or-timing",
-      "differing_pixels_pct": 0.0226,
+      "differing_pixels_pct": 0.025,
       "max_channel_delta": 158,
       "diff_bbox": [
         175,
-        963,
-        227,
+        8,
+        1432,
         972
       ]
     },
@@ -1178,12 +1173,12 @@
     },
     "search-dialog": {
       "classification": "antialiasing-or-timing",
-      "differing_pixels_pct": 0.0226,
+      "differing_pixels_pct": 0.0243,
       "max_channel_delta": 95,
       "diff_bbox": [
         175,
-        963,
-        227,
+        8,
+        1432,
         972
       ]
     },
@@ -1200,68 +1195,68 @@
     },
     "statistics": {
       "classification": "antialiasing-or-timing",
-      "differing_pixels_pct": 0.0226,
-      "max_channel_delta": 158,
-      "diff_bbox": [
-        175,
-        963,
-        227,
-        972
-      ]
-    },
-    "task-page": {
-      "classification": "antialiasing-or-timing",
-      "differing_pixels_pct": 0.0272,
-      "max_channel_delta": 175,
-      "diff_bbox": [
-        175,
-        435,
-        1308,
-        972
-      ]
-    },
-    "task-page-conflict": {
-      "classification": "antialiasing-or-timing",
-      "differing_pixels_pct": 0.1094,
-      "max_channel_delta": 180,
-      "diff_bbox": [
-        175,
-        20,
-        1381,
-        972
-      ]
-    },
-    "task-panel": {
-      "classification": "antialiasing-or-timing",
-      "differing_pixels_pct": 0.0226,
-      "max_channel_delta": 158,
-      "diff_bbox": [
-        175,
-        963,
-        227,
-        972
-      ]
-    },
-    "task-panel-after-ac": {
-      "classification": "antialiasing-or-timing",
-      "differing_pixels_pct": 0.0323,
-      "max_channel_delta": 181,
-      "diff_bbox": [
-        175,
-        20,
-        1269,
-        972
-      ]
-    },
-    "task-questions": {
-      "classification": "antialiasing-or-timing",
-      "differing_pixels_pct": 0.0233,
+      "differing_pixels_pct": 0.025,
       "max_channel_delta": 158,
       "diff_bbox": [
         175,
         8,
         1432,
         972
+      ]
+    },
+    "task-page": {
+      "classification": "antialiasing-or-timing",
+      "differing_pixels_pct": 0.034,
+      "max_channel_delta": 186,
+      "diff_bbox": [
+        175,
+        8,
+        1432,
+        992
+      ]
+    },
+    "task-page-conflict": {
+      "classification": "antialiasing-or-timing",
+      "differing_pixels_pct": 0.0315,
+      "max_channel_delta": 186,
+      "diff_bbox": [
+        175,
+        8,
+        1307,
+        992
+      ]
+    },
+    "task-panel": {
+      "classification": "antialiasing-or-timing",
+      "differing_pixels_pct": 0.0234,
+      "max_channel_delta": 158,
+      "diff_bbox": [
+        175,
+        9,
+        1431,
+        972
+      ]
+    },
+    "task-panel-after-ac": {
+      "classification": "antialiasing-or-timing",
+      "differing_pixels_pct": 0.0322,
+      "max_channel_delta": 186,
+      "diff_bbox": [
+        175,
+        9,
+        1431,
+        972
+      ]
+    },
+    "task-questions": {
+      "classification": "antialiasing-or-timing",
+      "differing_pixels_pct": 0.0247,
+      "max_channel_delta": 158,
+      "diff_bbox": [
+        175,
+        8,
+        1432,
+        992
       ]
     },
     "empty-tasks": {
