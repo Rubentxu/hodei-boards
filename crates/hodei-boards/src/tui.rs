@@ -1010,6 +1010,12 @@ pub struct App {
     pub pending_move: Option<PendingMove>,
     /// Draft count captured at load time for the overview.
     pub overview_drafts: usize,
+    /// Whether the overview is the root surface (Esc quits, like the
+    /// snapshot standalone overview screen).
+    pub overview_is_root: bool,
+    /// Surface restored when the records menu closes (set only when the
+    /// menu is opened from outside the records surfaces).
+    pub records_return: View,
 }
 
 /// Side effect requested by a key transition, executed by the event loop.
@@ -1148,6 +1154,8 @@ impl App {
             pending_create: None,
             pending_move: None,
             overview_drafts: 0,
+            overview_is_root: matches!(entry, Entry::Overview),
+            records_return: View::List,
         };
         if let Some(id) = selected_id {
             if let Some(index) = app.visible_tasks().iter().position(|t| t.id == id) {
@@ -1320,6 +1328,7 @@ impl App {
                 View::Detail => View::Detail,
                 _ => View::List,
             };
+            self.records_return = self.return_view;
         }
         let items = self.records_menu();
         self.set_records(items, None);
@@ -1343,6 +1352,7 @@ impl App {
                 View::Detail => View::Detail,
                 _ => View::List,
             };
+            self.records_return = self.return_view;
         }
         self.view = View::Overview;
         self.text_scroll = 0;
@@ -1757,6 +1767,9 @@ impl App {
     fn handle_overview_key(&mut self, key: KeyEvent) -> Effect {
         match key.code {
             KeyCode::Esc | KeyCode::Char('q') => {
+                if self.overview_is_root {
+                    return Effect::Quit;
+                }
                 self.view = self.return_view;
             }
             KeyCode::Down | KeyCode::Char('j') => {
@@ -1808,13 +1821,21 @@ impl App {
         let _ = config;
         match key.code {
             KeyCode::Char('q') | KeyCode::Esc => {
+                if key.code == KeyCode::Char('q') {
+                    return Effect::Quit;
+                }
                 if self.record_family.is_none() {
                     match self.records.first().map(|item| item.source.clone()) {
                         Some(RecordSource::Workspace(_)) => return Effect::Quit,
-                        _ => return Effect::Quit,
+                        _ => {
+                            self.view = self.records_return;
+                            self.pending_create = None;
+                            self.pending_move = None;
+                        }
                     }
+                } else {
+                    self.back_from_records();
                 }
-                self.back_from_records();
             }
             KeyCode::Down | KeyCode::Char('j') => self.move_record_selection(1),
             KeyCode::Up | KeyCode::Char('k') => self.move_record_selection(-1),
@@ -1878,7 +1899,6 @@ impl App {
         if let Some(action) = item.menu.clone() {
             return self.activate_menu(action, item.source.clone());
         }
-        self.return_view = View::Records;
         self.view = View::RecordDetail;
         self.text_scroll = 0;
         Effect::None
@@ -1886,7 +1906,13 @@ impl App {
 
     fn activate_menu(&mut self, action: MenuAction, source: RecordSource) -> Effect {
         match action {
-            MenuAction::Back => Effect::Quit,
+            MenuAction::Back => match &source {
+                RecordSource::Workspace(_) => Effect::Quit,
+                RecordSource::Project => {
+                    self.view = self.records_return;
+                    Effect::None
+                }
+            },
             MenuAction::Overview => {
                 self.open_overview();
                 Effect::None
@@ -3954,10 +3980,11 @@ fn apply_effect(
                                 load_record_items(project, &app.tasks.clone(), family, &source)
                             {
                                 let selected = app.record_selected;
+                                let was_detail = app.view == View::RecordDetail;
                                 app.set_records(items, Some(family));
                                 app.record_selected = selected;
                                 app.clamp_record_selected();
-                                if app.view == View::RecordDetail {
+                                if was_detail {
                                     app.view = View::RecordDetail;
                                 }
                             }
