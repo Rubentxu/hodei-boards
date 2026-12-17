@@ -1051,7 +1051,7 @@ de PAR-13, conservando rutas, atajos, foco, selección y vuelta atrás:
   toggle de tema, diálogo de búsqueda con `Ctrl+K` y preguntas de tarea,
   más los estados vacío y de enlace inválido. La evidencia vive en
   `compat/evidence/hdb-20/` (driver `compat/runner/hdb20_browser_journeys.py`,
-  17 pasos en Chromium headless contra oráculo y candidato, capturas por
+  20/20 pasos en Chromium headless contra oráculo y candidato, capturas por
   familia y recibo `receipt.json`); las capturas REST de HDB-16 enlazan
   estos recorridos pero no acreditan la UI (AC7 de HDB-20).
 - **Offline.** Sin CDN ni descargas en tiempo de ejecución: el CSS lleva
