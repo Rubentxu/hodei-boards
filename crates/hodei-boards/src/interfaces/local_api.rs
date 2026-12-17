@@ -33,6 +33,9 @@ use hodei_boards_backlog::config::ConfigNumber;
 use hodei_boards_backlog::decisions::{
     DecisionCreateInput, DecisionError, DecisionStore, DecisionUpdateInput,
 };
+use hodei_boards_backlog::doctor::{
+    DoctorError, DoctorHandlers, DuplicateRepairChange, RepairPlan,
+};
 use hodei_boards_backlog::documents::{
     is_document_file_selector, Document, DocumentCreateInput, DocumentError, DocumentKind,
     DocumentStore, DocumentUpdateInput, DOCUMENT_TYPE_VALUES,
@@ -847,11 +850,11 @@ pub fn router(state: LocalApiState) -> Router {
         .route("/api/tasks/{id}/promote-answer", post(promote_answer))
         .route("/api/tasks/reorder", post(reorder_tasks))
         .route("/api/tasks/move", post(move_tasks))
-        .route("/api/tasks/cleanup", get(maintenance_route))
-        .route("/api/tasks/cleanup/execute", post(maintenance_route))
+        .route("/api/tasks/cleanup", get(get_cleanup_preview))
+        .route("/api/tasks/cleanup/execute", post(execute_cleanup))
         .route(
             "/api/tasks/duplicates",
-            get(maintenance_route).post(maintenance_route),
+            get(get_duplicate_tasks).post(repair_duplicate_tasks),
         )
         .route("/api/drafts", get(list_drafts))
         .route("/api/drafts/{id}/promote", post(promote_draft))
@@ -4620,15 +4623,365 @@ async fn promote_answer(
     }
 }
 
-/// Refuses the maintenance routes owned by the repair surface.
+/// Shapes one planned duplicate rename as the original client expects it.
 ///
-/// The routes answer with an explicit error instead of an empty success, so
-/// a client never believes that a repair ran when it did not.
-async fn maintenance_route() -> Response {
-    error_response(
-        StatusCode::NOT_IMPLEMENTED,
-        "This maintenance route belongs to the repair surface and is not served by the local API.",
-    )
+/// The plan comes from the doctor use case; this surface only enriches each
+/// change with the title, location and source digest of the file it renames.
+fn duplicate_change_json(
+    project: &ProjectContext,
+    change: &DuplicateRepairChange,
+    tasks_by_path: &HashMap<String, Task>,
+) -> Value {
+    let task = tasks_by_path.get(&change.source_path);
+    let archived_prefix = project
+        .archived_tasks_dir()
+        .strip_prefix(&project.root)
+        .map(|path| path.to_string_lossy().replace('\\', "/"))
+        .unwrap_or_default();
+    let location = match task {
+        Some(task) if task.archived => "archived",
+        Some(_) => "active",
+        None if !archived_prefix.is_empty()
+            && change
+                .source_path
+                .starts_with(&format!("{archived_prefix}/")) =>
+        {
+            "archived"
+        }
+        None => "active",
+    };
+    let source_hash =
+        sha256_hex(&std::fs::read(project.root.join(&change.source_path)).unwrap_or_default());
+    json!({
+        "sourcePath": change.source_path,
+        "targetPath": change.target_path,
+        "oldId": task.map_or(change.old_id.as_str(), |task| task.id.as_str()),
+        "newId": change.new_id,
+        "title": task.map_or("", |task| task.title.as_str()),
+        "location": location,
+        "sourceHash": source_hash,
+    })
+}
+
+/// Shapes the duplicate groups of a diagnosis as the original client reads
+/// them: every group carries its task records with project-relative paths.
+fn duplicate_groups_json(
+    project: &ProjectContext,
+    tasks_by_path: &HashMap<String, Task>,
+) -> Result<Value, DoctorError> {
+    let report = DoctorHandlers::new(project.clone()).diagnose()?;
+    Ok(Value::Array(
+        report
+            .duplicate_tasks
+            .iter()
+            .map(|group| {
+                let tasks: Vec<Value> = group
+                    .paths
+                    .iter()
+                    .map(|path| match tasks_by_path.get(path) {
+                        Some(task) => {
+                            let mut value = task_json(task);
+                            if let Value::Object(map) = &mut value {
+                                map.insert("filePath".to_string(), json!(path));
+                                map.insert(
+                                    "source".to_string(),
+                                    json!(if task.archived { "archived" } else { "local" }),
+                                );
+                            }
+                            value
+                        }
+                        None => json!({
+                            "id": group.id,
+                            "title": "",
+                            "filePath": path,
+                        }),
+                    })
+                    .collect();
+                json!({ "id": group.id, "tasks": tasks })
+            })
+            .collect(),
+    ))
+}
+
+/// Indexes the active and archived tasks by project-relative path.
+fn tasks_by_relative_path(project: &ProjectContext) -> HashMap<String, Task> {
+    let mut tasks = task::load_tasks(project).unwrap_or_default();
+    tasks.extend(task::load_archived_tasks(project).unwrap_or_default());
+    let mut indexed = HashMap::new();
+    for task in tasks {
+        if let Some(path) = &task.file_path {
+            if let Ok(relative) = path.strip_prefix(&project.root) {
+                indexed.insert(relative.to_string_lossy().replace('\\', "/"), task);
+            }
+        }
+    }
+    indexed
+}
+
+/// Shapes a repair plan as the duplicate preview route answers it.
+fn duplicate_plan_json(project: &ProjectContext, plan: &RepairPlan) -> Result<Value, DoctorError> {
+    let tasks_by_path = tasks_by_relative_path(project);
+    let groups = duplicate_groups_json(project, &tasks_by_path)?;
+    let group_count = groups.as_array().map(Vec::len).unwrap_or_default();
+    Ok(json!({
+        "groups": groups,
+        "crossBranchFindings": [],
+        "changes": plan.changes.iter().map(|change| duplicate_change_json(project, change, &tasks_by_path)).collect::<Vec<_>>(),
+        "references": plan.references.iter().map(|reference| json!({
+            "path": reference.path,
+            "line": reference.line,
+            "text": reference.text,
+            "ids": reference.ids,
+        })).collect::<Vec<_>>(),
+        "referenceScanComplete": true,
+        "blockedReasons": plan.blocked_reasons,
+        "repairable": group_count > 0 && plan.blocked_reasons.is_empty(),
+        "fingerprint": plan.fingerprint,
+    }))
+}
+
+/// Previews the duplicate task ID repair of the project.
+async fn get_duplicate_tasks(State(state): State<LocalApiState>) -> Response {
+    let project = state.project.read().expect("project lock").clone();
+    let handlers = DoctorHandlers::new(project.clone());
+    match handlers.preview_repair() {
+        Ok(plan) => match duplicate_plan_json(&project, &plan) {
+            Ok(body) => json_response(StatusCode::OK, body),
+            Err(error) => error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
+        },
+        Err(error) => error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
+    }
+}
+
+/// Applies the duplicate repair the preview fingerprint was issued for.
+///
+/// A missing fingerprint is a client error, a fingerprint the current corpus
+/// no longer matches is a conflict, and nothing is renamed in either case.
+async fn repair_duplicate_tasks(State(state): State<LocalApiState>, body: Bytes) -> Response {
+    let payload: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    let fingerprint = payload
+        .get("fingerprint")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .unwrap_or_default();
+    if fingerprint.is_empty() {
+        return error_response(
+            StatusCode::BAD_REQUEST,
+            "A repair preview fingerprint is required.",
+        );
+    }
+    let project = state.project.read().expect("project lock").clone();
+    let handlers = DoctorHandlers::new(project.clone());
+    let plan = match handlers.preview_repair() {
+        Ok(plan) => plan,
+        Err(error) => {
+            let status = if matches!(error, DoctorError::Changed { .. }) {
+                StatusCode::CONFLICT
+            } else {
+                StatusCode::BAD_REQUEST
+            };
+            return error_response(status, &error.to_string());
+        }
+    };
+    if plan.fingerprint != fingerprint {
+        return error_response(
+            StatusCode::CONFLICT,
+            "Duplicate task files changed after the preview. Run 'backlog doctor' again before repairing.",
+        );
+    }
+    if !plan.blocked_reasons.is_empty() {
+        return error_response(StatusCode::BAD_REQUEST, &plan.blocked_reasons.join("\n"));
+    }
+    let report = match handlers.diagnose() {
+        Ok(report) => report,
+        Err(error) => return error_response(StatusCode::BAD_REQUEST, &error.to_string()),
+    };
+    if report.duplicate_tasks.is_empty() {
+        return error_response(
+            StatusCode::BAD_REQUEST,
+            "No duplicate task IDs are available to repair.",
+        );
+    }
+    let tasks_by_path = tasks_by_relative_path(&project);
+    let changes_by_source: HashMap<String, Value> = plan
+        .changes
+        .iter()
+        .map(|change| {
+            (
+                change.source_path.clone(),
+                duplicate_change_json(&project, change, &tasks_by_path),
+            )
+        })
+        .collect();
+    match handlers.apply_repair(&plan) {
+        Ok(outcome) => {
+            state.request_watch();
+            let remaining =
+                duplicate_groups_json(&project, &tasks_by_path).unwrap_or(Value::Array(Vec::new()));
+            json_response(
+                StatusCode::OK,
+                json!({
+                    "repairedFiles": outcome.repaired.len(),
+                    "changes": outcome.repaired.iter().filter_map(|change| changes_by_source.get(&change.source_path).cloned()).collect::<Vec<_>>(),
+                    "references": plan.references.iter().map(|reference| json!({
+                        "path": reference.path,
+                        "line": reference.line,
+                        "text": reference.text,
+                        "ids": reference.ids,
+                    })).collect::<Vec<_>>(),
+                    "remainingGroups": remaining,
+                }),
+            )
+        }
+        Err(error @ DoctorError::Changed { .. }) => {
+            error_response(StatusCode::CONFLICT, &error.to_string())
+        }
+        Err(error) => error_response(StatusCode::BAD_REQUEST, &error.to_string()),
+    }
+}
+
+/// Parses an age parameter with the prefix rule of the original server: a
+/// leading integer is read and any trailing text is ignored.
+fn parse_age_parameter(raw: &str) -> Option<i64> {
+    let trimmed = raw.trim_start();
+    let (sign, digits) = match trimmed.strip_prefix('-') {
+        Some(rest) => (-1i64, rest),
+        None => (1i64, trimmed.strip_prefix('+').unwrap_or(trimmed)),
+    };
+    let prefix: String = digits
+        .chars()
+        .take_while(|ch| ch.is_ascii_digit())
+        .collect();
+    if prefix.is_empty() {
+        return None;
+    }
+    if prefix.len() > 15 {
+        return Some(sign * i64::MAX);
+    }
+    prefix.parse::<i64>().ok().map(|value| sign * value)
+}
+
+/// Previews the terminal tasks a cleanup of the given age would archive.
+async fn get_cleanup_preview(
+    State(state): State<LocalApiState>,
+    RawQuery(raw_query): RawQuery,
+) -> Response {
+    let pairs = query_pairs(raw_query.as_deref());
+    let Some(age_param) = query_first(&pairs, "age").filter(|value| !value.is_empty()) else {
+        return error_response(StatusCode::BAD_REQUEST, "Missing age parameter");
+    };
+    let Some(age) = parse_age_parameter(&age_param).filter(|age| *age >= 0) else {
+        return error_response(StatusCode::BAD_REQUEST, "Invalid age parameter");
+    };
+    let project = state.project.read().expect("project lock").clone();
+    let age_days = u32::try_from(age).unwrap_or(u32::MAX);
+    match hodei_boards_backlog::doctor::select_cleanup_candidates(&project, age_days) {
+        Ok(tasks) => {
+            let preview: Vec<Value> = tasks
+                .iter()
+                .map(|task| {
+                    let mut entry = json!({
+                        "id": task.id,
+                        "title": task.title,
+                        "createdDate": task.created_date,
+                    });
+                    if let Some(updated) = &task.updated_date {
+                        if let Value::Object(map) = &mut entry {
+                            map.insert("updatedDate".to_string(), json!(updated));
+                        }
+                    }
+                    entry
+                })
+                .collect();
+            json_response(
+                StatusCode::OK,
+                json!({ "count": preview.len(), "tasks": preview }),
+            )
+        }
+        Err(_) => error_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to get cleanup preview",
+        ),
+    }
+}
+
+/// Archives exactly the tasks the cleanup preview showed the client.
+///
+/// The listed identities are rechecked against the current corpus by the
+/// doctor use case, so a task that left the board or the terminal status is
+/// skipped and a task that became eligible after the preview is never
+/// archived by this call.
+async fn execute_cleanup(State(state): State<LocalApiState>, body: Bytes) -> Response {
+    let payload: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    let task_ids: Option<Vec<String>> = payload
+        .get("taskIds")
+        .and_then(Value::as_array)
+        .filter(|ids| !ids.is_empty())
+        .map(|ids| {
+            ids.iter()
+                .map(|id| id.as_str().map(str::to_string))
+                .collect::<Option<Vec<String>>>()
+        })
+        .flatten()
+        .filter(|ids| ids.iter().all(|id| !id.trim().is_empty()));
+    let Some(task_ids) = task_ids else {
+        return error_response(
+            StatusCode::BAD_REQUEST,
+            "taskIds must be a non-empty list of task IDs",
+        );
+    };
+    let total_count = task_ids.len();
+    let project = state.project.read().expect("project lock").clone();
+    let handlers = DoctorHandlers::new(project);
+    let outcome = match handlers.archive_terminal_tasks(&task_ids) {
+        Ok(outcome) => outcome,
+        Err(_) => {
+            return error_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to execute cleanup",
+            );
+        }
+    };
+    let mut lines: Vec<String> = outcome
+        .skipped
+        .iter()
+        .map(|(id, reason)| format!("Skipped task {id}: {reason}"))
+        .collect();
+    lines.extend(
+        outcome
+            .failed
+            .iter()
+            .map(|(id, reason)| format!("Failed to archive task {id}: {reason}")),
+    );
+    lines.push(format!(
+        "Successfully archived {} of {total_count} tasks.",
+        outcome.archived.len()
+    ));
+    state.forget_last_modified(&outcome.archived);
+    if outcome.archived.is_empty() {
+        state.emit(EVENT_TASKS_UPDATED);
+    } else {
+        state.request_watch();
+    }
+    let mut body = json!({
+        "success": true,
+        "movedCount": outcome.archived.len(),
+        "totalCount": total_count,
+        "message": lines.join("\n"),
+    });
+    if !outcome.failed.is_empty() {
+        if let Value::Object(map) = &mut body {
+            map.insert(
+                "failedTasks".to_string(),
+                json!(outcome
+                    .failed
+                    .iter()
+                    .map(|(id, _)| id.clone())
+                    .collect::<Vec<_>>()),
+            );
+        }
+    }
+    json_response(StatusCode::OK, body)
 }
 
 /// Upgrades one request to the project WebSocket.
