@@ -783,12 +783,18 @@ def run_browser_journey(binary: Path, root: Path, evidence_dir: Path) -> dict[st
             search_text = page.inner_text("body")
             obs["search_finds_review_page"] = "Review page" in search_text
             obs["search_names_alpha"] = "Alpha" in search_text
+            obs["search_declares_not_searched"] = (
+                "NOT SEARCHED" in search_text and "gone" in search_text and "ENOENT" in search_text
+            )
             page.screenshot(path=str(evidence_dir / "candidate-search.png"), full_page=True)
             result = page.get_by_text("Review page", exact=False).first
             if obs["search_finds_review_page"]:
                 try:
-                    result.click(force=True)
+                    page.keyboard.press("Enter")
                     page.wait_for_timeout(3000)
+                    if "/projects/alpha/" not in page.url:
+                        result.click(force=True)
+                        page.wait_for_timeout(3000)
                     obs["opened_project_url"] = page.url
                     obs["opened_alpha_tasks"] = "/projects/alpha/" in page.url
                 except Exception as error:  # keep the rest of the journey recorded
@@ -913,6 +919,12 @@ def main() -> int:
         "proyecto inaccesible visible como no observado (error en listing, sin acceso presumido)",
         "PASS" if browser_obs.get("overview_shows_gone_error") else "FAIL",
         {"overview_shows_gone_error": browser_obs.get("overview_shows_gone_error")},
+    )
+    record(
+        "5",
+        "busqueda Web declara proyectos no consultados (NOT SEARCHED con motivo)",
+        "PASS" if browser_obs.get("search_declares_not_searched") else "FAIL",
+        {"search_declares_not_searched": browser_obs.get("search_declares_not_searched")},
     )
     record("4", "workspace browse TUI", "NOT_RUN", "superficie TUI de HDB-26; ver limitaciones")
 
