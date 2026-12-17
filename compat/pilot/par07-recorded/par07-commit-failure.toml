@@ -1,0 +1,5 @@
+bin.name = "backlog"
+args = ["task", "create", "Never Committed"]
+status.code = 1
+fs.sandbox = true
+fs.base = "par07-commit-failure.in"

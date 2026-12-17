@@ -829,21 +829,36 @@ paridad contra el oráculo fijado:
   repositorio no mezclan efectos: cada uno commitea solo sus rutas, el árbol
   termina limpio y el que pierde la carrera se ve rechazado con un error
   explícito en vez de commitear contenido ajeno.
+- **Grabación/replay de `rust-anything` (RA2-01).** La herramienta
+  fijada en `compat/locks/rust-anything.lock` (`rust-anything` 5.2.0, commit
+  `c77173a8…`, checkout de laboratorio `lab/rust-anything`) graba y reproduce
+  los casos PAR-07 con `bun src/cli.ts`: cada caso corre en su propio
+  repositorio Git efímero, que `seed.sh` crea antes de la ejecución. El
+  recibo versionado en `compat/evidence/hdb-12/app-record-replay.json`
+  (`compat/runner/hdb12_record_replay.py`) agrega por caso HEAD, refs, index,
+  working tree, hooks y worktrees, clasifica cada caso
+  (`PASS`/`FAIL`/`BLOCKED`/`NOT_RUN`/`STALE`) y registra el digest del
+  binario candidato contra el que se reproduce.
 - **Evidencia.** Escenarios `compat/scenarios/hdb12-*.json` frente al
-  oráculo, tests `crates/hodei-boards/tests/git_write_integration.rs` y
+  oráculo, tests `crates/hodei-boards/tests/git_write_integration.rs`,
   recibo versionado en `compat/evidence/hdb-12/receipt.json` generado por
-  `compat/runner/hdb12_receipt.py` (6 escenarios y 5 casos auditados, entre
+  `compat/runner/hdb12_receipt.py` (6 escenarios y 6 casos auditados, entre
   ellos la carrera entre dos procesos concurrentes contrastada contra el
-  oráculo en el mismo fixture efímero).
+  oráculo en el mismo fixture efímero) y recibo versionado de
+  grabación/replay en `compat/evidence/hdb-12/app-record-replay.json`.
 
-Límites explícitos: la grabación/replay de `rust-anything` no se ejecuta, de
-modo que RA2-01 y RA2-02 se acreditan como casos auditados ejecutados sobre
-repositorios Git efímeros y no como capturas de la herramienta de porting; la
-ausencia global de conflictos entre ramas o remotos y la lectura entre ramas
-pertenecen a PAR-08/HDB-13; las superficies HTTP/MCP/UI/TUI quedan fuera de
-este corte; `--help` mantiene el estilo conciso y no replica la ayuda de
-commander; la ejecución de hooks usa `git hook run` cuando la versión de Git
-lo soporta y recurre al hook heredado cuando no.
+Límites explícitos: el replay original-contra-original solo caracteriza al
+original grabado y no acredita avance Rust, que aporta el replay contra el
+candidato Rust exacto; la captura de archivos regulares de `rust-anything` no
+se presenta como prueba de HEAD, refs, index, working tree, hooks ni
+worktrees, porque esos efectos se agregan por caso en el canal
+`git_effects` del recibo de grabación/replay; RA2-02 sigue acreditada como
+caso auditado (carrera real entre procesos) y no como serie grabada y
+reproducida; la ausencia global de conflictos entre ramas o remotos y la
+lectura entre ramas pertenecen a PAR-08/HDB-13; las superficies HTTP/MCP/UI/TUI
+quedan fuera de este corte; `--help` mantiene el estilo conciso y no replica
+la ayuda de commander; la ejecución de hooks usa `git hook run` cuando la
+versión de Git lo soporta y recurre al hook heredado cuando no.
 
 ## Corte local PAR-19 (2026-12-17)
 

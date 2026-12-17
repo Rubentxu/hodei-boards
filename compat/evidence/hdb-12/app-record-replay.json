@@ -1,0 +1,879 @@
+{
+  "schema": "hodei-boards/hdb12-app@1",
+  "generated_at": "2026-12-17T11:31:14Z",
+  "workspace": {
+    "head": "18a91e04102e8b1cadbee552a0d6d575e4e12d98",
+    "dirty": false
+  },
+  "tool": {
+    "name": "rust-anything",
+    "pinned_commit": "c77173a8d7ab8f6f4a7d6ea6ce8ea1abfae3ede9",
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+    "sha256": "3d62137065957db20f13c664786060d1c3332f29dc0fa43d91cd68c24330d237",
+    "version": "rust-anything 5.2.0",
+    "checkout": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/rust-anything"
+  },
+  "candidate": {
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-12-ra2/release/hodei-boards",
+    "sha256": "2c4a29a3e8dd06c6438e47e5b476e22171a0cc083679b173488eaaddf428708b",
+    "version": "hodei-boards 0.1.0 (revision 18a91e04102e, profile release)"
+  },
+  "lab": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb12",
+  "corpus": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb12/rust/app-cases",
+  "inputs": {
+    "path": "compat/pilot/par07-app-inputs.jsonl",
+    "sha256": "8323e4d0251a4ccb60456bff25a854e294323efebe8dc517dd0446afaed76537",
+    "count": 6,
+    "cases": [
+      "par07-autocommit-create",
+      "par07-autocommit-off",
+      "par07-commit-failure",
+      "par07-worktree-ids",
+      "par07-callback-status",
+      "par07-hooks-bypass"
+    ]
+  },
+  "record": {
+    "command": [
+      "rust-anything",
+      "app",
+      "record",
+      "<lab>",
+      "--inputs",
+      "compat/pilot/par07-app-inputs.jsonl",
+      "--fresh",
+      "backlog",
+      "--db-reset",
+      "seed.sh",
+      "--name",
+      "backlog",
+      "--no-traps",
+      "--normalize",
+      "timestamps",
+      "--normalize",
+      "sandbox=rust-anything-app-run-[0-9]+-[0-9]+",
+      "--json",
+      "--",
+      "bun",
+      "src/cli.ts"
+    ],
+    "receipt": "compat/pilot/par07-record.json",
+    "versioned_cases": [
+      "par07-autocommit-create",
+      "par07-autocommit-off",
+      "par07-callback-status",
+      "par07-commit-failure",
+      "par07-hooks-bypass",
+      "par07-worktree-ids"
+    ],
+    "reported": {
+      "cases": 86,
+      "examples": 80,
+      "inputs": 6,
+      "traps": 0,
+      "noisy": [],
+      "unstable": [],
+      "timed_out": [],
+      "recorded": 86
+    },
+    "corpus_cases": 86,
+    "corpus_examples": 80,
+    "versioned_files": 32,
+    "ephemeral_repository": "seed.sh initializes a Git repository per case in a temporary directory; the Git directory is a separate dir outside the compared working tree, so the regular-file capture never depends on Git objects, refs or index."
+  },
+  "checks": {
+    "corpus_contains_input_cases": true,
+    "versioned_copies_match_lab": true,
+    "original_vs_original_all_passed": true,
+    "candidate_vs_oracle_all_passed": true,
+    "git_effects_match_all_cases": true
+  },
+  "original_vs_original": {
+    "cases": [
+      {
+        "name": "par07-autocommit-create",
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb12",
+          "--case",
+          "par07-autocommit-create",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "skipped": 0,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par07-autocommit-off",
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb12",
+          "--case",
+          "par07-autocommit-off",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "skipped": 0,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par07-commit-failure",
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb12",
+          "--case",
+          "par07-commit-failure",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "skipped": 0,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par07-worktree-ids",
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb12",
+          "--case",
+          "par07-worktree-ids",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "skipped": 0,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par07-callback-status",
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb12",
+          "--case",
+          "par07-callback-status",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "skipped": 0,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par07-hooks-bypass",
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb12",
+          "--case",
+          "par07-hooks-bypass",
+          "--json"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "skipped": 0,
+        "failures": [],
+        "stderr": ""
+      }
+    ],
+    "passed": 6,
+    "total": 6,
+    "note": "El replay contra el original solo caracteriza al original grabado: no acredita avance Rust."
+  },
+  "candidate_vs_oracle": {
+    "cases": [
+      {
+        "name": "par07-autocommit-create",
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb12",
+          "--case",
+          "par07-autocommit-create",
+          "--json",
+          "--build",
+          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-12-ra2/release/hodei-boards"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "skipped": 0,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par07-autocommit-off",
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb12",
+          "--case",
+          "par07-autocommit-off",
+          "--json",
+          "--build",
+          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-12-ra2/release/hodei-boards"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "skipped": 0,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par07-commit-failure",
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb12",
+          "--case",
+          "par07-commit-failure",
+          "--json",
+          "--build",
+          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-12-ra2/release/hodei-boards"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "skipped": 0,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par07-worktree-ids",
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb12",
+          "--case",
+          "par07-worktree-ids",
+          "--json",
+          "--build",
+          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-12-ra2/release/hodei-boards"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "skipped": 0,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par07-callback-status",
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb12",
+          "--case",
+          "par07-callback-status",
+          "--json",
+          "--build",
+          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-12-ra2/release/hodei-boards"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "skipped": 0,
+        "failures": [],
+        "stderr": ""
+      },
+      {
+        "name": "par07-hooks-bypass",
+        "command": [
+          "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
+          "app",
+          "replay",
+          "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb12",
+          "--case",
+          "par07-hooks-bypass",
+          "--json",
+          "--build",
+          "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-12-ra2/release/hodei-boards"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "total": 1,
+        "skipped": 0,
+        "failures": [],
+        "stderr": ""
+      }
+    ],
+    "passed": 6,
+    "total": 6
+  },
+  "git_effects": {
+    "channel": "HEAD, refs, index, working tree, hooks y worktrees observados por caso en el repositorio Git efimero del caso",
+    "cases": [
+      {
+        "name": "par07-autocommit-create",
+        "classification": "PASS",
+        "reason": "the candidate replayed the case as the original and observed the same Git effects",
+        "original": {
+          "exit_code": 0,
+          "stdout": "Created task TASK-2\nFile: <WORKDIR>/cwd/backlog/tasks/task-2 - Scoped-Work.md\n",
+          "stderr": "",
+          "git": {
+            "repository": true,
+            "head": "main",
+            "refs": {
+              "refs/heads/main": [
+                {
+                  "subject": "chore: baseline",
+                  "changes": [
+                    "A\tbacklog/config.yml",
+                    "A\tbacklog/tasks/task-1 - Seed Task.md"
+                  ]
+                },
+                {
+                  "subject": "Create task TASK-2",
+                  "changes": [
+                    "A\tbacklog/tasks/task-2 - Scoped-Work.md"
+                  ]
+                }
+              ]
+            },
+            "index": [
+              "100644 0 backlog/config.yml 13bab73d782f99e2e6a093149d409047a44c09aa95add612b522b0f57ff1f13a",
+              "100644 0 backlog/tasks/task-1 - Seed Task.md 52b4c023b941cb889ac146387c649ecbeea0bc794c1fdb1294a86137594f260e",
+              "100644 0 backlog/tasks/task-2 - Scoped-Work.md 7592060f7f8d3c3dd36e667cea8de7b19d06f3567cbe6252f054b3997a4cd4e5"
+            ],
+            "working_tree": [],
+            "worktrees": [
+              "worktree <WORKDIR>/gitdir",
+              "branch refs/heads/main",
+              ""
+            ],
+            "hooks": [
+              "pre-commit 0755 00406df2273a2d3bb54adc9acf673c8b333b9cf2ef4db93ff06c9c3dcbcb9c5c"
+            ]
+          }
+        },
+        "candidate": {
+          "exit_code": 0,
+          "stdout": "Created task TASK-2\nFile: <WORKDIR>/cwd/backlog/tasks/task-2 - Scoped-Work.md\n",
+          "stderr": "",
+          "git": {
+            "repository": true,
+            "head": "main",
+            "refs": {
+              "refs/heads/main": [
+                {
+                  "subject": "chore: baseline",
+                  "changes": [
+                    "A\tbacklog/config.yml",
+                    "A\tbacklog/tasks/task-1 - Seed Task.md"
+                  ]
+                },
+                {
+                  "subject": "Create task TASK-2",
+                  "changes": [
+                    "A\tbacklog/tasks/task-2 - Scoped-Work.md"
+                  ]
+                }
+              ]
+            },
+            "index": [
+              "100644 0 backlog/config.yml 13bab73d782f99e2e6a093149d409047a44c09aa95add612b522b0f57ff1f13a",
+              "100644 0 backlog/tasks/task-1 - Seed Task.md 52b4c023b941cb889ac146387c649ecbeea0bc794c1fdb1294a86137594f260e",
+              "100644 0 backlog/tasks/task-2 - Scoped-Work.md 7592060f7f8d3c3dd36e667cea8de7b19d06f3567cbe6252f054b3997a4cd4e5"
+            ],
+            "working_tree": [],
+            "worktrees": [
+              "worktree <WORKDIR>/gitdir",
+              "branch refs/heads/main",
+              ""
+            ],
+            "hooks": [
+              "pre-commit 0755 00406df2273a2d3bb54adc9acf673c8b333b9cf2ef4db93ff06c9c3dcbcb9c5c"
+            ]
+          }
+        },
+        "git_effects_match": true
+      },
+      {
+        "name": "par07-autocommit-off",
+        "classification": "PASS",
+        "reason": "the candidate replayed the case as the original and observed the same Git effects",
+        "original": {
+          "exit_code": 0,
+          "stdout": "Created task TASK-2\nFile: <WORKDIR>/cwd/backlog/tasks/task-2 - No-Commit.md\n",
+          "stderr": "",
+          "git": {
+            "repository": true,
+            "head": "main",
+            "refs": {
+              "refs/heads/main": [
+                {
+                  "subject": "chore: baseline",
+                  "changes": [
+                    "A\tbacklog/config.yml",
+                    "A\tbacklog/tasks/task-1 - Seed Task.md"
+                  ]
+                }
+              ]
+            },
+            "index": [
+              "100644 0 backlog/config.yml ed27e2581ce3099901f5f86e4d3cb96194515d95b2b638c0c5ff9bfe6bcf99b8",
+              "100644 0 backlog/tasks/task-1 - Seed Task.md 52b4c023b941cb889ac146387c649ecbeea0bc794c1fdb1294a86137594f260e"
+            ],
+            "working_tree": [
+              "?? \"backlog/tasks/task-2 - No-Commit.md\""
+            ],
+            "worktrees": [
+              "worktree <WORKDIR>/gitdir",
+              "branch refs/heads/main",
+              ""
+            ],
+            "hooks": [
+              "pre-commit 0755 00406df2273a2d3bb54adc9acf673c8b333b9cf2ef4db93ff06c9c3dcbcb9c5c"
+            ]
+          }
+        },
+        "candidate": {
+          "exit_code": 0,
+          "stdout": "Created task TASK-2\nFile: <WORKDIR>/cwd/backlog/tasks/task-2 - No-Commit.md\n",
+          "stderr": "",
+          "git": {
+            "repository": true,
+            "head": "main",
+            "refs": {
+              "refs/heads/main": [
+                {
+                  "subject": "chore: baseline",
+                  "changes": [
+                    "A\tbacklog/config.yml",
+                    "A\tbacklog/tasks/task-1 - Seed Task.md"
+                  ]
+                }
+              ]
+            },
+            "index": [
+              "100644 0 backlog/config.yml ed27e2581ce3099901f5f86e4d3cb96194515d95b2b638c0c5ff9bfe6bcf99b8",
+              "100644 0 backlog/tasks/task-1 - Seed Task.md 52b4c023b941cb889ac146387c649ecbeea0bc794c1fdb1294a86137594f260e"
+            ],
+            "working_tree": [
+              "?? \"backlog/tasks/task-2 - No-Commit.md\""
+            ],
+            "worktrees": [
+              "worktree <WORKDIR>/gitdir",
+              "branch refs/heads/main",
+              ""
+            ],
+            "hooks": [
+              "pre-commit 0755 00406df2273a2d3bb54adc9acf673c8b333b9cf2ef4db93ff06c9c3dcbcb9c5c"
+            ]
+          }
+        },
+        "git_effects_match": true
+      },
+      {
+        "name": "par07-commit-failure",
+        "classification": "PASS",
+        "reason": "the candidate replayed the case as the original and observed the same Git effects",
+        "original": {
+          "exit_code": 1,
+          "stdout": "",
+          "stderr": "Git operation 'commit task file <WORKDIR>/cwd/backlog/tasks/task-2 - Never-Committed.md' failed after 3 attempts: Git command failed (exit code 1): git hook run --ignore-missing pre-commit\npre-commit hook refuses the commit\n\n",
+          "git": {
+            "repository": true,
+            "head": "main",
+            "refs": {
+              "refs/heads/main": [
+                {
+                  "subject": "chore: baseline",
+                  "changes": [
+                    "A\tbacklog/config.yml",
+                    "A\tbacklog/tasks/task-1 - Seed Task.md"
+                  ]
+                }
+              ]
+            },
+            "index": [
+              "100644 0 backlog/config.yml 13bab73d782f99e2e6a093149d409047a44c09aa95add612b522b0f57ff1f13a",
+              "100644 0 backlog/tasks/task-1 - Seed Task.md 52b4c023b941cb889ac146387c649ecbeea0bc794c1fdb1294a86137594f260e"
+            ],
+            "working_tree": [],
+            "worktrees": [
+              "worktree <WORKDIR>/gitdir",
+              "branch refs/heads/main",
+              ""
+            ],
+            "hooks": [
+              "pre-commit 0755 00406df2273a2d3bb54adc9acf673c8b333b9cf2ef4db93ff06c9c3dcbcb9c5c"
+            ]
+          }
+        },
+        "candidate": {
+          "exit_code": 1,
+          "stdout": "",
+          "stderr": "Git operation 'commit task file <WORKDIR>/cwd/backlog/tasks/task-2 - Never-Committed.md' failed after 3 attempts: Git command failed (exit code 1): git hook run --ignore-missing pre-commit\npre-commit hook refuses the commit\n\n",
+          "git": {
+            "repository": true,
+            "head": "main",
+            "refs": {
+              "refs/heads/main": [
+                {
+                  "subject": "chore: baseline",
+                  "changes": [
+                    "A\tbacklog/config.yml",
+                    "A\tbacklog/tasks/task-1 - Seed Task.md"
+                  ]
+                }
+              ]
+            },
+            "index": [
+              "100644 0 backlog/config.yml 13bab73d782f99e2e6a093149d409047a44c09aa95add612b522b0f57ff1f13a",
+              "100644 0 backlog/tasks/task-1 - Seed Task.md 52b4c023b941cb889ac146387c649ecbeea0bc794c1fdb1294a86137594f260e"
+            ],
+            "working_tree": [],
+            "worktrees": [
+              "worktree <WORKDIR>/gitdir",
+              "branch refs/heads/main",
+              ""
+            ],
+            "hooks": [
+              "pre-commit 0755 00406df2273a2d3bb54adc9acf673c8b333b9cf2ef4db93ff06c9c3dcbcb9c5c"
+            ]
+          }
+        },
+        "git_effects_match": true
+      },
+      {
+        "name": "par07-worktree-ids",
+        "classification": "PASS",
+        "reason": "the candidate replayed the case as the original and observed the same Git effects",
+        "original": {
+          "exit_code": 0,
+          "stdout": "Created task TASK-2\nFile: <WORKDIR>/wt/backlog/tasks/task-2 - Worktree-Task.md\n",
+          "stderr": "",
+          "git": {
+            "repository": true,
+            "head": "wt",
+            "refs": {
+              "refs/heads/main": [
+                {
+                  "subject": "chore: baseline",
+                  "changes": [
+                    "A\tbacklog/config.yml",
+                    "A\tbacklog/tasks/task-1 - Seed Task.md"
+                  ]
+                }
+              ],
+              "refs/heads/wt": [
+                {
+                  "subject": "chore: baseline",
+                  "changes": [
+                    "A\tbacklog/config.yml",
+                    "A\tbacklog/tasks/task-1 - Seed Task.md"
+                  ]
+                },
+                {
+                  "subject": "Create task TASK-2",
+                  "changes": [
+                    "A\tbacklog/tasks/task-2 - Worktree-Task.md"
+                  ]
+                }
+              ]
+            },
+            "index": [
+              "100644 0 backlog/config.yml 13bab73d782f99e2e6a093149d409047a44c09aa95add612b522b0f57ff1f13a",
+              "100644 0 backlog/tasks/task-1 - Seed Task.md 52b4c023b941cb889ac146387c649ecbeea0bc794c1fdb1294a86137594f260e",
+              "100644 0 backlog/tasks/task-2 - Worktree-Task.md f1b0d028887d5d771efabc0a5c79dd872f99879f0bb9b61c400c51c0b3f57c88"
+            ],
+            "working_tree": [],
+            "worktrees": [
+              "worktree <WORKDIR>/gitdir",
+              "branch refs/heads/main",
+              "",
+              "worktree <WORKDIR>/wt",
+              "branch refs/heads/wt",
+              ""
+            ],
+            "hooks": [
+              "pre-commit 0755 00406df2273a2d3bb54adc9acf673c8b333b9cf2ef4db93ff06c9c3dcbcb9c5c"
+            ]
+          }
+        },
+        "candidate": {
+          "exit_code": 0,
+          "stdout": "Created task TASK-2\nFile: <WORKDIR>/wt/backlog/tasks/task-2 - Worktree-Task.md\n",
+          "stderr": "",
+          "git": {
+            "repository": true,
+            "head": "wt",
+            "refs": {
+              "refs/heads/main": [
+                {
+                  "subject": "chore: baseline",
+                  "changes": [
+                    "A\tbacklog/config.yml",
+                    "A\tbacklog/tasks/task-1 - Seed Task.md"
+                  ]
+                }
+              ],
+              "refs/heads/wt": [
+                {
+                  "subject": "chore: baseline",
+                  "changes": [
+                    "A\tbacklog/config.yml",
+                    "A\tbacklog/tasks/task-1 - Seed Task.md"
+                  ]
+                },
+                {
+                  "subject": "Create task TASK-2",
+                  "changes": [
+                    "A\tbacklog/tasks/task-2 - Worktree-Task.md"
+                  ]
+                }
+              ]
+            },
+            "index": [
+              "100644 0 backlog/config.yml 13bab73d782f99e2e6a093149d409047a44c09aa95add612b522b0f57ff1f13a",
+              "100644 0 backlog/tasks/task-1 - Seed Task.md 52b4c023b941cb889ac146387c649ecbeea0bc794c1fdb1294a86137594f260e",
+              "100644 0 backlog/tasks/task-2 - Worktree-Task.md f1b0d028887d5d771efabc0a5c79dd872f99879f0bb9b61c400c51c0b3f57c88"
+            ],
+            "working_tree": [],
+            "worktrees": [
+              "worktree <WORKDIR>/gitdir",
+              "branch refs/heads/main",
+              "",
+              "worktree <WORKDIR>/wt",
+              "branch refs/heads/wt",
+              ""
+            ],
+            "hooks": [
+              "pre-commit 0755 00406df2273a2d3bb54adc9acf673c8b333b9cf2ef4db93ff06c9c3dcbcb9c5c"
+            ]
+          }
+        },
+        "git_effects_match": true
+      },
+      {
+        "name": "par07-callback-status",
+        "classification": "PASS",
+        "reason": "the candidate replayed the case as the original and observed the same Git effects",
+        "original": {
+          "exit_code": 0,
+          "stdout": "Updated task TASK-1\n",
+          "stderr": "",
+          "git": {
+            "repository": true,
+            "head": "main",
+            "refs": {
+              "refs/heads/main": [
+                {
+                  "subject": "chore: baseline",
+                  "changes": [
+                    "A\tbacklog/config.yml",
+                    "A\tbacklog/tasks/task-1 - Seed Task.md"
+                  ]
+                },
+                {
+                  "subject": "Update task TASK-1",
+                  "changes": [
+                    "M\tbacklog/tasks/task-1 - Seed Task.md"
+                  ]
+                }
+              ]
+            },
+            "index": [
+              "100644 0 backlog/config.yml 13bab73d782f99e2e6a093149d409047a44c09aa95add612b522b0f57ff1f13a",
+              "100644 0 backlog/tasks/task-1 - Seed Task.md d43a8250ce2339d5672cebdf4f93a6e69874bf8666f0ef6b3a0c2d69a89bea97"
+            ],
+            "working_tree": [],
+            "worktrees": [
+              "worktree <WORKDIR>/gitdir",
+              "branch refs/heads/main",
+              ""
+            ],
+            "hooks": [
+              "pre-commit 0755 00406df2273a2d3bb54adc9acf673c8b333b9cf2ef4db93ff06c9c3dcbcb9c5c"
+            ]
+          }
+        },
+        "candidate": {
+          "exit_code": 0,
+          "stdout": "Updated task TASK-1\n",
+          "stderr": "",
+          "git": {
+            "repository": true,
+            "head": "main",
+            "refs": {
+              "refs/heads/main": [
+                {
+                  "subject": "chore: baseline",
+                  "changes": [
+                    "A\tbacklog/config.yml",
+                    "A\tbacklog/tasks/task-1 - Seed Task.md"
+                  ]
+                },
+                {
+                  "subject": "Update task TASK-1",
+                  "changes": [
+                    "M\tbacklog/tasks/task-1 - Seed Task.md"
+                  ]
+                }
+              ]
+            },
+            "index": [
+              "100644 0 backlog/config.yml 13bab73d782f99e2e6a093149d409047a44c09aa95add612b522b0f57ff1f13a",
+              "100644 0 backlog/tasks/task-1 - Seed Task.md d43a8250ce2339d5672cebdf4f93a6e69874bf8666f0ef6b3a0c2d69a89bea97"
+            ],
+            "working_tree": [],
+            "worktrees": [
+              "worktree <WORKDIR>/gitdir",
+              "branch refs/heads/main",
+              ""
+            ],
+            "hooks": [
+              "pre-commit 0755 00406df2273a2d3bb54adc9acf673c8b333b9cf2ef4db93ff06c9c3dcbcb9c5c"
+            ]
+          }
+        },
+        "git_effects_match": true
+      },
+      {
+        "name": "par07-hooks-bypass",
+        "classification": "PASS",
+        "reason": "the candidate replayed the case as the original and observed the same Git effects",
+        "original": {
+          "exit_code": 0,
+          "stdout": "Created task TASK-2\nFile: <WORKDIR>/cwd/backlog/tasks/task-2 - Bypassed-Hook.md\n",
+          "stderr": "",
+          "git": {
+            "repository": true,
+            "head": "main",
+            "refs": {
+              "refs/heads/main": [
+                {
+                  "subject": "chore: baseline",
+                  "changes": [
+                    "A\tbacklog/config.yml",
+                    "A\tbacklog/tasks/task-1 - Seed Task.md"
+                  ]
+                },
+                {
+                  "subject": "Create task TASK-2",
+                  "changes": [
+                    "A\tbacklog/tasks/task-2 - Bypassed-Hook.md"
+                  ]
+                }
+              ]
+            },
+            "index": [
+              "100644 0 backlog/config.yml 80aa57a05075e0bcc1358b24f3068343eb3c3788da83fb1e214b9bfd42ea94b3",
+              "100644 0 backlog/tasks/task-1 - Seed Task.md 52b4c023b941cb889ac146387c649ecbeea0bc794c1fdb1294a86137594f260e",
+              "100644 0 backlog/tasks/task-2 - Bypassed-Hook.md 0902a3885b269e8fe0aef0091ecf1ab312a04bc0918632b05adf83c8443d54e2"
+            ],
+            "working_tree": [],
+            "worktrees": [
+              "worktree <WORKDIR>/gitdir",
+              "branch refs/heads/main",
+              ""
+            ],
+            "hooks": [
+              "pre-commit 0755 00406df2273a2d3bb54adc9acf673c8b333b9cf2ef4db93ff06c9c3dcbcb9c5c"
+            ]
+          }
+        },
+        "candidate": {
+          "exit_code": 0,
+          "stdout": "Created task TASK-2\nFile: <WORKDIR>/cwd/backlog/tasks/task-2 - Bypassed-Hook.md\n",
+          "stderr": "",
+          "git": {
+            "repository": true,
+            "head": "main",
+            "refs": {
+              "refs/heads/main": [
+                {
+                  "subject": "chore: baseline",
+                  "changes": [
+                    "A\tbacklog/config.yml",
+                    "A\tbacklog/tasks/task-1 - Seed Task.md"
+                  ]
+                },
+                {
+                  "subject": "Create task TASK-2",
+                  "changes": [
+                    "A\tbacklog/tasks/task-2 - Bypassed-Hook.md"
+                  ]
+                }
+              ]
+            },
+            "index": [
+              "100644 0 backlog/config.yml 80aa57a05075e0bcc1358b24f3068343eb3c3788da83fb1e214b9bfd42ea94b3",
+              "100644 0 backlog/tasks/task-1 - Seed Task.md 52b4c023b941cb889ac146387c649ecbeea0bc794c1fdb1294a86137594f260e",
+              "100644 0 backlog/tasks/task-2 - Bypassed-Hook.md 0902a3885b269e8fe0aef0091ecf1ab312a04bc0918632b05adf83c8443d54e2"
+            ],
+            "working_tree": [],
+            "worktrees": [
+              "worktree <WORKDIR>/gitdir",
+              "branch refs/heads/main",
+              ""
+            ],
+            "hooks": [
+              "pre-commit 0755 00406df2273a2d3bb54adc9acf673c8b333b9cf2ef4db93ff06c9c3dcbcb9c5c"
+            ]
+          }
+        },
+        "git_effects_match": true
+      }
+    ],
+    "classifications": {
+      "PASS": 6
+    }
+  },
+  "classification": {
+    "cases": {
+      "par07-autocommit-create": "PASS",
+      "par07-autocommit-off": "PASS",
+      "par07-commit-failure": "PASS",
+      "par07-worktree-ids": "PASS",
+      "par07-callback-status": "PASS",
+      "par07-hooks-bypass": "PASS"
+    },
+    "reasons": {
+      "par07-autocommit-create": "the candidate replayed the case as the original and observed the same Git effects",
+      "par07-autocommit-off": "the candidate replayed the case as the original and observed the same Git effects",
+      "par07-commit-failure": "the candidate replayed the case as the original and observed the same Git effects",
+      "par07-worktree-ids": "the candidate replayed the case as the original and observed the same Git effects",
+      "par07-callback-status": "the candidate replayed the case as the original and observed the same Git effects",
+      "par07-hooks-bypass": "the candidate replayed the case as the original and observed the same Git effects"
+    }
+  },
+  "outcome": "PASS",
+  "reason": null,
+  "limitations": [
+    "El replay original-contra-original caracteriza el original grabado y no acredita avance Rust: solo el replay contra el candidato Rust exacto aporta esa evidencia.",
+    "La captura de archivos regulares de rust-anything no se presenta como prueba de HEAD, refs, index, working tree, hooks ni worktrees: esos efectos se observan por el canal git_effects, caso a caso.",
+    "El canal git_effects se observa en una tercera ejecucion del caso, con el mismo seed.sh y el mismo entorno que la grabacion, y no en la sesion efimera del propio replay."
+  ]
+}

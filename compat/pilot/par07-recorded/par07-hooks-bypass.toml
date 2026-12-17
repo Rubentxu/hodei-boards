@@ -1,0 +1,5 @@
+bin.name = "backlog"
+args = ["task", "create", "Bypassed Hook"]
+status.code = 0
+fs.sandbox = true
+fs.base = "par07-hooks-bypass.in"
