@@ -13,7 +13,7 @@ continuar desde el último hecho confirmado.
 
 ## Estado
 
-**Bootstrap + HST-01 + cortes locales PAR-02, PAR-03, PAR-04, PAR-10, EXT-01, PAR-05, PAR-11 y PAR-06 (2026-12-17).** El
+**Bootstrap + HST-01 + cortes locales PAR-02, PAR-03, PAR-04, PAR-10, EXT-01, PAR-05, PAR-11, PAR-06 y PAR-09 (2026-12-17).** El
 workspace Cargo compila y el binario responde `--help`/`--version` con su
 identidad de build. Se añaden la frontera alojada de identidad verificada y
 registro de tenants, proyectos y fuentes (HST-01), la superficie local no
@@ -30,7 +30,9 @@ con enlaces consistentes, limpieza de referencias y reserva de IDs vía puerto
 Git (PAR-05), las decisiones de proyecto y preguntas de tareas
 `decision create|edit|view|list|archive|restore|delete` y
 `task ask|answer|promote-answer` con `needsFeedback` y promoción idempotente
-(PAR-11), y la planificación PAR-06 con readiness de dependencias sobre el
+(PAR-11), la búsqueda compartida de tareas, documentos y decisiones
+`search [query]` con ranking de Fuse, score visible y filtros por estado,
+tipo, proyecto, prioridad y fichero modificado (PAR-09), y la planificación PAR-06 con readiness de dependencias sobre el
 corpus completo, grafo en texto y JSON, subtareas, orden ordinal/prioridad/ID,
 ventanas de lista, configuración no inglesa y ciclo de vida de hitos en
 ficheros con due-date y tratamiento clear/keep/reassign de tareas (PAR-06). No
@@ -712,6 +714,38 @@ cancelación correcta, sin alterar las superficies que ya existían.
 Evidencia: `compat/scenarios/hdb13-*.json` y
 `python3 -B compat/runner/hdb13_receipt.py` (recibo en
 `compat/evidence/hdb-13/receipt.json`).
+
+## Corte local PAR-09 (2026-12-17)
+
+El port busca y filtra tareas, documentos y decisiones con el mismo ranking
+que el snapshot fijado, sin diferencias ocultas de relevancia.
+
+- **Superficie `search`.** `hodei-boards search [query] [--plain|--json]`
+  busca en la copia de trabajo. La salida de texto agrupa por tipo y muestra
+  el score invertido con tres decimales; el JSON publica `schemaVersion` 1,
+  `kind` `search`, `results` con `type` y `data`, y `total`/`nextSkip`
+  solo cuando la lista queda cortada. Admite `--type`, `--task-type`,
+  `--status`, `--exclude-status`, `--priority`, `--project`,
+  `--modified-file`, `--limit`, `--max-count`, `--skip` y `--count`.
+- **Un solo dueño de la búsqueda.** El texto buscable de una tarea, las keys
+  y sus pesos, los filtros y el índice viven en
+  `hodei-boards-backlog`; `task list --search` usa ese mismo índice, así que
+  la consulta y los filtros significan lo mismo en toda superficie.
+- **Ranking de Fuse.** El núcleo es un port Rust de Fuse.js v7.5.0
+  (Apache-2.0) con las claves, los pesos, `threshold` 0.35, `ignoreLocation`
+  e `includeMatches` del snapshot; el texto se indexa en unidades UTF-16
+  para que los rangos publicados sean los del original. Del ejemplo
+  `fuse-rs` de rust-anything solo se reutiliza la forma del algoritmo: el
+  adaptador `withRust` no se usa porque delega objetos, keys ponderadas e
+  `includeMatches` al Fuse original.
+- **Filtros.** Los labels de `task list --labels` exigen todas las etiquetas
+  y el matcher compartido usa `any` por defecto, como en el snapshot; el
+  resto de filtros (estado, tipo, proyecto, prioridad, asignado, ficheros
+  modificados y padre) conserva su semántica.
+
+Evidencia: `compat/scenarios/hdb15-*.json` y
+`python3 -B compat/runner/hdb15_receipt.py` (recibo en
+`compat/evidence/hdb-15/receipt.json`).
 
 ## Herramienta de porting (rust-anything)
 
