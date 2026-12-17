@@ -3,14 +3,14 @@
   "task": "HDB-16",
   "surface": "PAR-13",
   "workspace": {
-    "head": "06fd978d960599abc409aad4918e1d755d44c610",
+    "head": "5c603d4b658b0a675118f1d568cd561f1930a44c",
     "dirty": false
   },
   "fixture": "compat/fixtures/hdb16-populated",
   "candidate": {
-    "binary": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards",
-    "version": "hodei-boards 0.1.0 (revision bfe1f557c546-dirty, profile release)",
-    "sha256": "5b251eaaa7a0149aff547d422f60bac1d45993fc28637458cc1bdd9c98ff148c"
+    "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-16-fix4/release/hodei-boards",
+    "version": "hodei-boards 0.1.0 (revision 5c603d4b658b, profile release)",
+    "sha256": "4f236fca55fa6202d58166b020221d21fa6fd4d84e7be35d0bf48aa5d8218ba1"
   },
   "oracle": {
     "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
@@ -27,7 +27,8 @@
   "limitations": [
     "Git no versiona los mtimes del fixture: el runner copia el fixture y estampa de forma determinista el instante constante de la grabacion (2026-12-17T13:04:26.276Z, 1797512666276000000 ns) antes de arrancar los servidores, de modo que 'lastModified' es estable entre copias sin normalizarlo.",
     "En las rutas mutantes el instante 'updatedDate'/'lastModified' y el identificador de promocion los genera cada servidor al ejecutar; la comparacion normaliza solo esos valores generados y despues comprueba que cada 'revision' devuelta por el candidato coincide con el SHA-256 del fichero referido por filePath.",
-    "La inicializacion correcta de un proyecto sin configuracion se acredita en el driver Rust; la comparacion diferencial de /api/init cubre los rechazos 400 sobre un proyecto ya inicializado, que es el contrato observable del servidor oraculo en ese estado."
+    "La inicializacion correcta de un proyecto sin configuracion se acredita en el driver Rust; la comparacion diferencial de /api/init cubre los rechazos 400 sobre un proyecto ya inicializado, que es el contrato observable del servidor oraculo en ese estado.",
+    "Limitacion conocida fuera de este corte: un elemento array anidado con varios elementos en labels/assignee/references/modifiedFiles se coerciona con String() como en el oraculo (p. ej. 'a,b'), pero la normalizacion del core candidato parte despues por comas y persiste dos valores donde el oraculo persiste uno; la misma divergencia preexistente afecta a la cadena 'a,b' en esos campos. En dependencies ambos cores parten por comas y coinciden."
   ],
   "cases": [
     {
@@ -1572,10 +1573,10 @@
       "channel": "audited",
       "status": "PASS",
       "get_status": 200,
-      "get_elapsed_ms": 2.1,
+      "get_elapsed_ms": 4.8,
       "create_was_pending_before_release": true,
       "create_status_after_release": 201,
-      "create_body_excerpt": "{\"revision\":\"218fb3c59a7e4b94c6f6b8754f2623fd209221cb73590fb8e489ab261641fa98\",\"id\":\"TASK-13\",\"title\":\"Blocked by create lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T18:26:49Z\",",
+      "create_body_excerpt": "{\"revision\":\"4ca142a5e9062dfb22d8970e56c82fb78a062af088d49517bfb7467f22fcc137\",\"id\":\"TASK-13\",\"title\":\"Blocked by create lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T19:05:25Z\",",
       "get_body_excerpt": "[{\"revision\":\"316a96b5672272c8a79a3d0de0df8cadc4510fa3be5e683e8fa58b446e0369da\",\"id\":\"TASK-1\",\"title\":\"Alpha\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"reporter\":\"pm\",\"createdDate\":\"2026-01-01T00:00:00Z\",\""
     },
     {
@@ -1583,8 +1584,8 @@
       "channel": "audited",
       "status": "PASS",
       "status_code": 201,
-      "elapsed_ms": 2.1,
-      "body_excerpt": "{\"revision\":\"bf67d9a6664b941f3ecd9b7b4c29e763ed0c77587341a43f4d0f8ff26a346e28\",\"id\":\"TASK-14\",\"title\":\"Reclaims the stale lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T18:26:49Z\""
+      "elapsed_ms": 3.1,
+      "body_excerpt": "{\"revision\":\"d32de3eac9d1c7014032263ef9cc806a9e74434ebf1b86d15e3da012a075d21f\",\"id\":\"TASK-14\",\"title\":\"Reclaims the stale lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T19:05:25Z\""
     },
     {
       "id": "audited:conflict-on-stale-revision",
@@ -5416,6 +5417,880 @@
       }
     },
     {
+      "id": "differential:put-task-dependencies-object",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"dependencies\":[{\"id\":\"task-2\"}]}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 30
+      }
+    },
+    {
+      "id": "differential:put-task-dependencies-number",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"dependencies\":[123]}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 30
+      }
+    },
+    {
+      "id": "differential:put-task-dependencies-null",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"dependencies\":[null]}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 30
+      }
+    },
+    {
+      "id": "differential:put-task-dependencies-nested",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"dependencies\":[[\"task-2\"]]}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 30
+      }
+    },
+    {
+      "id": "differential:put-task-labels-number",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"labels\":[123]}",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/tasks/task-1 - Alpha-Edited.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/tasks/task-1 - Alpha-Edited.md"
+        ],
+        "files_compared": 30
+      }
+    },
+    {
+      "id": "differential:put-task-labels-mixed-types",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"labels\":[123,true,null,{\"x\":1}]}",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/tasks/task-1 - Alpha-Edited.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/tasks/task-1 - Alpha-Edited.md"
+        ],
+        "files_compared": 30
+      }
+    },
+    {
+      "id": "differential:put-task-references-number",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"references\":[123]}",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/tasks/task-1 - Alpha-Edited.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/tasks/task-1 - Alpha-Edited.md"
+        ],
+        "files_compared": 30
+      }
+    },
+    {
+      "id": "differential:put-task-modified-files-number",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"modifiedFiles\":[123]}",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/tasks/task-1 - Alpha-Edited.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/tasks/task-1 - Alpha-Edited.md"
+        ],
+        "files_compared": 30
+      }
+    },
+    {
+      "id": "differential:put-task-assignee-number",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"assignee\":[123]}",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/tasks/task-1 - Alpha-Edited.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/tasks/task-1 - Alpha-Edited.md"
+        ],
+        "files_compared": 30
+      }
+    },
+    {
+      "id": "differential:put-task-dependencies-scalar",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"dependencies\":\"task-2\"}",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 30
+      }
+    },
+    {
+      "id": "differential:put-task-labels-scalar",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"labels\":\"x\"}",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 30
+      }
+    },
+    {
+      "id": "differential:post-task-dependencies-number",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/tasks",
+      "request_body": "{\"title\":\"Coerce Dep Number\",\"dependencies\":[123]}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 30
+      }
+    },
+    {
+      "id": "differential:post-task-dependencies-object",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/tasks",
+      "request_body": "{\"title\":\"Coerce Dep Object\",\"dependencies\":[{\"id\":\"task-2\"}]}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 30
+      }
+    },
+    {
+      "id": "differential:post-task-dependencies-nested",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/tasks",
+      "request_body": "{\"title\":\"Coerce Dep Nested\",\"dependencies\":[[\"task-2\"]]}",
+      "candidate": {
+        "status": 201,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 201,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/tasks/task-16 - Coerce-Dep-Nested.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/tasks/task-16 - Coerce-Dep-Nested.md"
+        ],
+        "files_compared": 31
+      }
+    },
+    {
+      "id": "differential:post-task-dependencies-scalar",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/tasks",
+      "request_body": "{\"title\":\"Coerce Dep Scalar\",\"dependencies\":\"task-2\"}",
+      "candidate": {
+        "status": 201,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 201,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/tasks/task-17 - Coerce-Dep-Scalar.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/tasks/task-17 - Coerce-Dep-Scalar.md"
+        ],
+        "files_compared": 32
+      }
+    },
+    {
+      "id": "differential:post-task-dependencies-scalar-number",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/tasks",
+      "request_body": "{\"title\":\"Coerce Dep Scalar Number\",\"dependencies\":123}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 32
+      }
+    },
+    {
+      "id": "differential:post-task-labels-number",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/tasks",
+      "request_body": "{\"title\":\"Coerce Labels Number\",\"labels\":[123]}",
+      "candidate": {
+        "status": 201,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 201,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/tasks/task-18 - Coerce-Labels-Number.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/tasks/task-18 - Coerce-Labels-Number.md"
+        ],
+        "files_compared": 33
+      }
+    },
+    {
+      "id": "differential:post-task-labels-null-element",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/tasks",
+      "request_body": "{\"title\":\"Coerce Labels Null\",\"labels\":[null]}",
+      "candidate": {
+        "status": 201,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 201,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/tasks/task-19 - Coerce-Labels-Null.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/tasks/task-19 - Coerce-Labels-Null.md"
+        ],
+        "files_compared": 34
+      }
+    },
+    {
+      "id": "differential:post-task-labels-scalar",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/tasks",
+      "request_body": "{\"title\":\"Coerce Labels Scalar\",\"labels\":\"x\"}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 34
+      }
+    },
+    {
+      "id": "differential:post-task-assignee-null",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/tasks",
+      "request_body": "{\"title\":\"Coerce Assignee Null\",\"assignee\":null}",
+      "candidate": {
+        "status": 201,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 201,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/tasks/task-20 - Coerce-Assignee-Null.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/tasks/task-20 - Coerce-Assignee-Null.md"
+        ],
+        "files_compared": 35
+      }
+    },
+    {
+      "id": "differential:post-task-references-number",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/tasks",
+      "request_body": "{\"title\":\"Coerce References Number\",\"references\":[123]}",
+      "candidate": {
+        "status": 201,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 201,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/tasks/task-21 - Coerce-References-Number.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/tasks/task-21 - Coerce-References-Number.md"
+        ],
+        "files_compared": 36
+      }
+    },
+    {
+      "id": "differential:post-task-modified-files-number",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/tasks",
+      "request_body": "{\"title\":\"Coerce Modified Number\",\"modifiedFiles\":[123]}",
+      "candidate": {
+        "status": 201,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 201,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/tasks/task-22 - Coerce-Modified-Number.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/tasks/task-22 - Coerce-Modified-Number.md"
+        ],
+        "files_compared": 37
+      }
+    },
+    {
+      "id": "differential:reorder-task-number-id",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/tasks/reorder",
+      "request_body": "{\"taskId\":\"task-12\",\"targetStatus\":\"To Do\",\"orderedTaskIds\":[123,\"task-12\",\"task-2\"]}",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 2
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/tasks/task-12 - Delta.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/tasks/task-12 - Delta.md"
+        ],
+        "files_compared": 37
+      }
+    },
+    {
+      "id": "differential:reorder-task-only-number",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/tasks/reorder",
+      "request_body": "{\"taskId\":\"task-12\",\"targetStatus\":\"To Do\",\"orderedTaskIds\":[123]}",
+      "candidate": {
+        "status": 500,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 500,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 37
+      }
+    },
+    {
+      "id": "differential:reorder-task-null-id",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/tasks/reorder",
+      "request_body": "{\"taskId\":\"task-12\",\"targetStatus\":\"To Do\",\"orderedTaskIds\":[null,\"task-12\",\"task-2\"]}",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 37
+      }
+    },
+    {
+      "id": "differential:move-task-number-id",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/tasks/move",
+      "request_body": "{\"taskIds\":[123,\"task-12\"],\"targetStatus\":\"Done\"}",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 2
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/tasks/task-12 - Delta.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/tasks/task-12 - Delta.md"
+        ],
+        "files_compared": 37
+      }
+    },
+    {
+      "id": "differential:put-task-acceptance-items-nonstring-text",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"acceptanceCriteriaItems\":[{\"text\":123,\"checked\":true},123,null]}",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/tasks/task-1 - Alpha-Edited.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/tasks/task-1 - Alpha-Edited.md"
+        ],
+        "files_compared": 37
+      }
+    },
+    {
+      "id": "differential:put-task-dod-add-and-comments-number",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"definitionOfDoneAdd\":[123],\"commentsAppend\":[456]}",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/tasks/task-1 - Alpha-Edited.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/tasks/task-1 - Alpha-Edited.md"
+        ],
+        "files_compared": 37
+      }
+    },
+    {
+      "id": "differential:put-config-definition-of-done-number",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/config",
+      "request_body": "{\"definitionOfDone\":[123]}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 37
+      }
+    },
+    {
+      "id": "differential:put-config-definition-of-done-scalar",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/config",
+      "request_body": "{\"definitionOfDone\":\"x\"}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 37
+      }
+    },
+    {
       "id": "open-in-editor:terminal:open-project-file-terminal",
       "channel": "open-in-editor",
       "kind": "open-in-editor",
@@ -5643,19 +6518,11 @@
         "failed": 0,
         "cases": [
           {
-            "name": "document_updates_validate_fields_and_first_query_value",
-            "status": "PASS"
-          },
-          {
-            "name": "method_and_error_shapes_follow_the_oracle",
-            "status": "PASS"
-          },
-          {
             "name": "a_stale_create_lock_is_reclaimed_after_the_stale_interval",
             "status": "PASS"
           },
           {
-            "name": "assets_are_served_from_the_project_assets_folder",
+            "name": "document_updates_validate_fields_and_first_query_value",
             "status": "PASS"
           },
           {
@@ -5663,7 +6530,11 @@
             "status": "PASS"
           },
           {
-            "name": "move_orders_the_target_column_by_ordinal",
+            "name": "assets_are_served_from_the_project_assets_folder",
+            "status": "PASS"
+          },
+          {
+            "name": "init_validates_the_name_and_reports_an_initialized_project",
             "status": "PASS"
           },
           {
@@ -5671,7 +6542,15 @@
             "status": "PASS"
           },
           {
-            "name": "init_validates_the_name_and_reports_an_initialized_project",
+            "name": "method_and_error_shapes_follow_the_oracle",
+            "status": "PASS"
+          },
+          {
+            "name": "rejects_requests_from_an_untrusted_authority",
+            "status": "PASS"
+          },
+          {
+            "name": "move_orders_the_target_column_by_ordinal",
             "status": "PASS"
           },
           {
@@ -5680,10 +6559,6 @@
           },
           {
             "name": "refuses_the_maintenance_routes_with_an_honest_error",
-            "status": "PASS"
-          },
-          {
-            "name": "rejects_requests_from_an_untrusted_authority",
             "status": "PASS"
           },
           {
@@ -5699,15 +6574,15 @@
             "status": "PASS"
           },
           {
+            "name": "the_single_page_fallback_serves_html",
+            "status": "PASS"
+          },
+          {
             "name": "the_project_file_boundary_rejects_escapes_and_reports_missing",
             "status": "PASS"
           },
           {
             "name": "task_list_and_search_preserve_repeated_parameters_and_validation",
-            "status": "PASS"
-          },
-          {
-            "name": "the_single_page_fallback_serves_html",
             "status": "PASS"
           },
           {
@@ -5819,8 +6694,8 @@
     }
   ],
   "summary": {
-    "total": 245,
-    "passed": 245,
+    "total": 275,
+    "passed": 275,
     "failed": 0,
     "blocked": 0
   }
