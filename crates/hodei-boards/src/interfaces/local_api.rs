@@ -25,14 +25,18 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::Router;
 use hodei_boards_backlog::config::ConfigNumber;
-use hodei_boards_backlog::decisions::{DecisionCreateInput, DecisionStore, DecisionUpdateInput};
-use hodei_boards_backlog::documents::{
-    is_document_file_selector, Document, DocumentCreateInput, DocumentKind, DocumentStore,
-    DocumentUpdateInput,
+use hodei_boards_backlog::decisions::{
+    DecisionCreateInput, DecisionError, DecisionStore, DecisionUpdateInput,
 };
-use hodei_boards_backlog::lifecycle;
+use hodei_boards_backlog::documents::{
+    is_document_file_selector, Document, DocumentCreateInput, DocumentError, DocumentKind,
+    DocumentStore, DocumentUpdateInput,
+};
+use hodei_boards_backlog::lifecycle::{self, LifecycleError};
 use hodei_boards_backlog::locks::sha256_hex;
-use hodei_boards_backlog::milestones::{self, DueDateChange, RenameMilestoneOptions, TaskHandling};
+use hodei_boards_backlog::milestones::{
+    self, DueDateChange, MilestoneError, RenameMilestoneOptions, TaskHandling,
+};
 use hodei_boards_backlog::mutate::{CreateTaskInput, EditTaskInput, MutationError};
 use hodei_boards_backlog::project::ProjectContext;
 use hodei_boards_backlog::search::{
@@ -1002,7 +1006,7 @@ async fn archive_task(State(state): State<LocalApiState>, AxPath(id): AxPath<Str
                 json!({ "success": true, "task": task_json(&task) }),
             )
         }
-        Err(error) => core_error_response(&error.to_string()),
+        Err(error) => error.http_response(),
     }
 }
 
@@ -1021,7 +1025,7 @@ async fn demote_task(State(state): State<LocalApiState>, AxPath(id): AxPath<Stri
                 }),
             )
         }
-        Err(error) => core_error_response(&error.to_string()),
+        Err(error) => error.http_response(),
     }
 }
 
@@ -1048,7 +1052,7 @@ async fn promote_draft(State(state): State<LocalApiState>, AxPath(id): AxPath<St
                 json!({ "success": true, "task": task_json(&task) }),
             )
         }
-        Err(error) => core_error_response(&error.to_string()),
+        Err(error) => error.http_response(),
     }
 }
 
@@ -1700,7 +1704,7 @@ async fn create_milestone(State(state): State<LocalApiState>, body: Bytes) -> Re
             state.request_watch();
             json_response(StatusCode::CREATED, milestone_json(&milestone))
         }
-        Err(error) => core_error_response(&error.to_string()),
+        Err(error) => error.http_response(),
     }
 }
 
@@ -1752,7 +1756,7 @@ async fn put_milestone(
                 }),
             )
         }
-        Err(error) => core_error_response(&error.to_string()),
+        Err(error) => error.http_response(),
     }
 }
 
@@ -1785,7 +1789,7 @@ async fn delete_milestone(
             state.request_watch();
             json_response(StatusCode::OK, json!({ "success": true }))
         }
-        Err(error) => core_error_response(&error.to_string()),
+        Err(error) => error.http_response(),
     }
 }
 
@@ -1806,7 +1810,7 @@ async fn archive_milestone(
                 }),
             )
         }
-        Err(error) => core_error_response(&error.to_string()),
+        Err(error) => error.http_response(),
     }
 }
 
@@ -1857,7 +1861,7 @@ async fn get_document(State(state): State<LocalApiState>, AxPath(id): AxPath<Str
     ) {
         Ok(Some(document)) => json_response(StatusCode::OK, managed_document_json(&document)),
         Ok(None) => error_response(StatusCode::NOT_FOUND, "Document not found"),
-        Err(error) => core_error_response(&error.to_string()),
+        Err(error) => error.http_response(),
     }
 }
 
@@ -1911,7 +1915,7 @@ async fn create_document(State(state): State<LocalApiState>, body: Bytes) -> Res
             }
             json_response(StatusCode::CREATED, Value::Object(response))
         }
-        Err(error) => core_error_response(&error.to_string()),
+        Err(error) => error.http_response(),
     }
 }
 
@@ -1974,7 +1978,7 @@ async fn put_document(
             }
             json_response(StatusCode::OK, Value::Object(response))
         }
-        Err(error) => core_error_response(&error.to_string()),
+        Err(error) => error.http_response(),
     }
 }
 
@@ -1991,7 +1995,7 @@ async fn archive_document(
             json_response(StatusCode::OK, json!({ "success": true, "id": change.id }))
         }
         Ok(None) => error_response(StatusCode::NOT_FOUND, "Document not found"),
-        Err(error) => core_error_response(&error.to_string()),
+        Err(error) => error.http_response(),
     }
 }
 
@@ -2014,7 +2018,7 @@ async fn open_document_in_editor(
             }),
         ),
         Ok(None) => error_response(StatusCode::NOT_FOUND, &format!("Document {id} not found")),
-        Err(error) => core_error_response(&error.to_string()),
+        Err(error) => error.http_response(),
     }
 }
 
@@ -2071,7 +2075,7 @@ async fn put_document_files(
             }
             json_response(StatusCode::OK, Value::Object(response))
         }
-        Err(error) => core_error_response(&error.to_string()),
+        Err(error) => error.http_response(),
     }
 }
 
@@ -2098,7 +2102,7 @@ async fn list_decisions(State(state): State<LocalApiState>) -> Response {
             let body: Vec<Value> = decisions.iter().map(decision_list_json).collect();
             json_response(StatusCode::OK, Value::Array(body))
         }
-        Err(error) => core_error_response(&error.to_string()),
+        Err(error) => error.http_response(),
     }
 }
 
@@ -2109,7 +2113,7 @@ async fn get_decision(State(state): State<LocalApiState>, AxPath(id): AxPath<Str
     match store.get_decision(&id) {
         Ok(Some(decision)) => json_response(StatusCode::OK, decision_full_json(&decision)),
         Ok(None) => error_response(StatusCode::NOT_FOUND, "Decision not found"),
-        Err(error) => core_error_response(&error.to_string()),
+        Err(error) => error.http_response(),
     }
 }
 
@@ -2158,7 +2162,7 @@ async fn create_decision(State(state): State<LocalApiState>, body: Bytes) -> Res
             state.request_watch();
             json_response(StatusCode::CREATED, decision_json(&decision))
         }
-        Err(error) => core_error_response(&error.to_string()),
+        Err(error) => error.http_response(),
     }
 }
 
@@ -2210,7 +2214,7 @@ async fn put_decision(
             state.request_watch();
             json_response(StatusCode::OK, json!({ "success": true }))
         }
-        Err(error) => core_error_response(&error.to_string()),
+        Err(error) => error.http_response(),
     }
 }
 
@@ -2227,7 +2231,7 @@ async fn archive_decision(
             json_response(StatusCode::OK, json!({ "success": true, "id": change.id }))
         }
         Ok(None) => error_response(StatusCode::NOT_FOUND, "Decision not found"),
-        Err(error) => core_error_response(&error.to_string()),
+        Err(error) => error.http_response(),
     }
 }
 
@@ -2250,7 +2254,7 @@ async fn open_decision_in_editor(
             }),
         ),
         Ok(None) => error_response(StatusCode::NOT_FOUND, &format!("Decision {id} not found")),
-        Err(error) => core_error_response(&error.to_string()),
+        Err(error) => error.http_response(),
     }
 }
 
@@ -2384,7 +2388,7 @@ async fn promote_answer(
             state.request_watch();
             json_response(StatusCode::OK, decision_json(&decision))
         }
-        Err(error) => core_error_response(&error.to_string()),
+        Err(error) => error.http_response(),
     }
 }
 
@@ -2627,30 +2631,80 @@ fn mutation_response(error: &MutationError) -> Response {
     }
 }
 
-/// Maps a core failure reported as text onto the status of the oracle.
+/// Maps a typed core failure onto the status of the oracle.
 ///
-/// The core reports the reasons in its contract messages, so the HTTP layer
-/// classifies them without re-implementing the domain rules.
-fn core_error_response(message: &str) -> Response {
-    let lowered = message.to_lowercase();
-    let status = if lowered.contains("not found") {
-        StatusCode::NOT_FOUND
-    } else if lowered.contains("ambiguous")
-        || lowered.contains("has changed")
-        || lowered.contains("lock")
-    {
-        StatusCode::CONFLICT
-    } else if lowered.contains("required")
-        || lowered.contains("invalid")
-        || lowered.contains("must be")
-        || lowered.contains("cannot be empty")
-        || lowered.contains("conflict")
-    {
-        StatusCode::BAD_REQUEST
-    } else {
-        StatusCode::INTERNAL_SERVER_ERROR
-    };
-    error_response(status, message)
+/// The classification is by error variant, never by message text: a wording
+/// change in a contract message cannot silently change the HTTP status.
+trait CoreErrorResponse {
+    /// Builds the JSON error response with the oracle status of this failure.
+    fn http_response(&self) -> Response;
+}
+
+impl CoreErrorResponse for LifecycleError {
+    fn http_response(&self) -> Response {
+        match self {
+            Self::TaskNotFound { .. } | Self::DraftNotFound { .. } => {
+                error_response(StatusCode::NOT_FOUND, &self.to_string())
+            }
+            Self::AmbiguousDraft { .. } | Self::Lock(_) => {
+                error_response(StatusCode::CONFLICT, &self.to_string())
+            }
+            Self::Mutation(inner) => mutation_response(inner),
+            Self::ArchivedReadOnly { .. }
+            | Self::NotArchived { .. }
+            | Self::HasSubtasks { .. }
+            | Self::FileExists { .. }
+            | Self::Validation(_)
+            | Self::DraftUnreadable { .. }
+            | Self::DraftIdentity { .. } => {
+                error_response(StatusCode::BAD_REQUEST, &self.to_string())
+            }
+            Self::Applied { .. } | Self::Io { .. } => {
+                error_response(StatusCode::INTERNAL_SERVER_ERROR, &self.to_string())
+            }
+        }
+    }
+}
+
+impl CoreErrorResponse for MilestoneError {
+    fn http_response(&self) -> Response {
+        let status = match self {
+            Self::NotFound(_) => StatusCode::NOT_FOUND,
+            Self::Validation(_) => StatusCode::BAD_REQUEST,
+            Self::Io { .. } => StatusCode::INTERNAL_SERVER_ERROR,
+        };
+        error_response(status, &self.to_string())
+    }
+}
+
+impl CoreErrorResponse for DocumentError {
+    fn http_response(&self) -> Response {
+        let status = match self {
+            Self::NotFound { .. } => StatusCode::NOT_FOUND,
+            Self::Ambiguous { .. } | Self::Lock(_) => StatusCode::CONFLICT,
+            Self::Archived { .. }
+            | Self::NotArchived { .. }
+            | Self::FileExists { .. }
+            | Self::Validation(_) => StatusCode::BAD_REQUEST,
+            Self::Io { .. } => StatusCode::INTERNAL_SERVER_ERROR,
+        };
+        error_response(status, &self.to_string())
+    }
+}
+
+impl CoreErrorResponse for DecisionError {
+    fn http_response(&self) -> Response {
+        let status = match self {
+            Self::NotFound { .. } => StatusCode::NOT_FOUND,
+            Self::Ambiguous { .. } | Self::Lock(_) => StatusCode::CONFLICT,
+            Self::Archived { .. }
+            | Self::NotArchived { .. }
+            | Self::FileExists { .. }
+            | Self::Validation(_) => StatusCode::BAD_REQUEST,
+            Self::Io { .. } => StatusCode::INTERNAL_SERVER_ERROR,
+        };
+        error_response(status, &self.to_string())
+    }
 }
 
 /// Rendering switches of one task record.
@@ -3070,4 +3124,60 @@ fn decision_full_json(decision: &hodei_boards_backlog::decisions::Decision) -> V
 
 fn decision_json(decision: &hodei_boards_backlog::decisions::Decision) -> Value {
     decision_full_json(decision)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn typed_core_errors_map_to_oracle_statuses() {
+        // These messages carry none of the old keyword list: classification by
+        // variant still lands on the oracle status.
+        let bad_requests = [
+            MilestoneError::Validation(
+                "A milestone with this title or ID already exists".to_string(),
+            )
+            .http_response(),
+            DocumentError::Archived {
+                id: "doc-1".to_string(),
+            }
+            .http_response(),
+            DecisionError::Archived {
+                id: "decision-1".to_string(),
+            }
+            .http_response(),
+            LifecycleError::ArchivedReadOnly {
+                id: "task-1".to_string(),
+            }
+            .http_response(),
+        ];
+        for response in &bad_requests {
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        }
+        assert_eq!(
+            MilestoneError::NotFound("Milestone not found".to_string())
+                .http_response()
+                .status(),
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            DocumentError::Ambiguous {
+                id: "doc-1".to_string(),
+                candidates: Vec::new(),
+            }
+            .http_response()
+            .status(),
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            DecisionError::Io {
+                path: "backlog/decisions".to_string(),
+                message: "boom".to_string(),
+            }
+            .http_response()
+            .status(),
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
+    }
 }

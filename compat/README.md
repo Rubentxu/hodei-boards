@@ -1054,7 +1054,8 @@ driver persistente del caso auditado. El corpus grabado se versiona en
   - Toda escritura pasa por el mismo núcleo que la CLI: bloqueos por identidad,
     bloqueo de creación y escritura atómica con preimagen SHA-256 y
     `renameat2(RENAME_EXCHANGE)`. Una revisión obsoleta (`expectedRevision`) o
-    una contención de bloqueo responden `409`.
+    una contención de bloqueo responden `409`. La clasificación HTTP de los
+    errores del núcleo es por variante tipada, no por subcadena del mensaje.
   - El create lock obsoleto (mtime de edad `>=` `stale_ms`, 10 s por defecto) se
     reclama; los bloqueos de tarea y de contenido nunca se roban. Las lecturas no
     se bloquean por un create lock retenido y la creación corre en el pool
