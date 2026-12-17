@@ -916,8 +916,9 @@ fn reserved_task_prefix(prefix: &str) -> Option<String> {
 ///
 /// The record on the board keeps its identity; among archived records the
 /// one stored outside the archive folder comes next, because that folder
-/// always reserved its identities.
-fn group_order(record: &TaskRecord) -> (u8, String) {
+/// always reserved its identities. Within one priority, the record whose
+/// identity already matches the configured padding keeps the contested ID.
+fn group_order(record: &TaskRecord, zero_padded_ids: Option<i64>) -> (u8, u8, String) {
     let priority = if !record.archived {
         0
     } else if record.outside_archive {
@@ -925,7 +926,37 @@ fn group_order(record: &TaskRecord) -> (u8, String) {
     } else {
         2
     };
-    (priority, record.relative_path.clone())
+    let padding_rank = if matches_id_padding(&record.id, zero_padded_ids) {
+        0
+    } else {
+        1
+    };
+    (priority, padding_rank, record.relative_path.clone())
+}
+
+/// Whether an identity is already written with the configured padding.
+fn matches_id_padding(task_id: &str, zero_padded_ids: Option<i64>) -> bool {
+    let Some(body) = task_id.split_once('-').map(|(_, body)| body) else {
+        return false;
+    };
+    let segments: Vec<&str> = body.split('.').collect();
+    if segments
+        .iter()
+        .any(|segment| segment.is_empty() || !segment.bytes().all(|byte| byte.is_ascii_digit()))
+    {
+        return false;
+    }
+    match zero_padded_ids {
+        Some(digits) if digits > 0 => segments.iter().enumerate().all(|(index, segment)| {
+            let expected = if index == 0 { digits as usize } else { 2 };
+            segment.len() == expected
+        }),
+        _ => segments.iter().all(|segment| {
+            let stripped = segment.trim_start_matches('0');
+            let stripped = if stripped.is_empty() { "0" } else { stripped };
+            stripped == *segment
+        }),
+    }
 }
 
 /// The next free identity for a repair, using the configured prefix.
@@ -964,6 +995,14 @@ fn target_file_name(file_name: &str, new_id: &str) -> Option<String> {
     };
     Some(format!("{new_head}{}", &file_name[separator..]))
 }
+/// Whether a frontmatter line declares the record identity itself.
+fn is_frontmatter_id_line(line: &str) -> bool {
+    let Some(rest) = line.strip_prefix("id") else {
+        return false;
+    };
+    rest.trim_start_matches([' ', '\t']).starts_with(':')
+}
+
 /// Finds the textual references to the duplicated identities.
 fn find_references(project: &ProjectContext, ids: &[String]) -> Vec<ReferenceReview> {
     let mut reviews = Vec::new();
@@ -980,16 +1019,18 @@ fn find_references(project: &ProjectContext, ids: &[String]) -> Vec<ReferenceRev
         };
         let mut in_frontmatter = text.starts_with("---");
         for (index, line) in text.lines().enumerate() {
-            if in_frontmatter {
-                if index > 0 && line.trim_end() == "---" {
-                    in_frontmatter = false;
-                }
+            if in_frontmatter && index > 0 && line.trim_end() == "---" {
+                in_frontmatter = false;
+                continue;
+            }
+            if in_frontmatter && is_frontmatter_id_line(line) {
                 continue;
             }
             let mut found: Vec<String> = Vec::new();
             for token in line.split(|character: char| {
                 !character.is_ascii_alphanumeric() && character != '.' && character != '-'
             }) {
+                let token = token.trim_end_matches('.');
                 if token.is_empty() {
                     continue;
                 }
@@ -1002,7 +1043,7 @@ fn find_references(project: &ProjectContext, ids: &[String]) -> Vec<ReferenceRev
                 reviews.push(ReferenceReview {
                     path: relative_path.clone(),
                     line: index + 1,
-                    text: line.to_string(),
+                    text: line.trim().chars().take(240).collect(),
                     ids: found,
                 });
             }
@@ -1046,7 +1087,11 @@ pub fn preview_repair(project: &ProjectContext) -> Result<RepairPlan, DoctorErro
             .iter()
             .filter(|record| record.canonical_id == group.id)
             .collect();
-        members.sort_by_key(|record| group_order(record));
+        let zero_padded_ids = match &project.config.zero_padded_ids {
+            Some(crate::config::ConfigNumber::Int(digits)) => Some(*digits),
+            _ => None,
+        };
+        members.sort_by_key(|record| group_order(record, zero_padded_ids));
         for record in members.iter().skip(1) {
             let Some(file_name) = record.path.file_name().and_then(|name| name.to_str()) else {
                 plan.blocked_reasons.push(format!(

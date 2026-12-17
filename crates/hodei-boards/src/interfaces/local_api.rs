@@ -4655,7 +4655,7 @@ fn duplicate_change_json(
     json!({
         "sourcePath": change.source_path,
         "targetPath": change.target_path,
-        "oldId": change.old_id,
+        "oldId": task.map_or(change.old_id.as_str(), |task| task.id.as_str()),
         "newId": change.new_id,
         "title": task.map_or("", |task| task.title.as_str()),
         "location": location,
