@@ -36,19 +36,36 @@ const MAX_REFERENCE_LEN: usize = 1024;
 /// authority and must never be exported as portable frontmatter.
 const OPERATIONAL_AUTHORITY_KEYS: &[&str] = &[
     "token",
+    "tokens",
     "accesstoken",
     "apitoken",
     "refreshtoken",
     "bearertoken",
+    "idtoken",
+    "sessiontoken",
+    "authtoken",
+    "clienttoken",
+    "servicetoken",
+    "tokensecret",
     "secret",
     "secrets",
+    "clientsecret",
+    "clientsecrets",
+    "sharedsecret",
     "password",
+    "passwords",
+    "passwd",
     "credential",
     "credentials",
     "apikey",
     "privatekey",
+    "secretkey",
+    "signingkey",
+    "encryptionkey",
     "lease",
     "leases",
+    "leaseid",
+    "leaseowner",
     "fencing",
     "fence",
     "fencingtoken",
@@ -60,10 +77,52 @@ const OPERATIONAL_AUTHORITY_KEYS: &[&str] = &[
     "grants",
     "authorization",
     "authorizationdecision",
+    "authorizationheader",
+    "authz",
     "permission",
     "permissions",
     "role",
     "roles",
+    "principal",
+    "principals",
+];
+
+/// Compact key suffixes that denote operational authority when they name a
+/// compound field (for example `auth_token` or `client_secret`).
+const OPERATIONAL_AUTHORITY_SUFFIXES: &[&str] = &[
+    "token",
+    "tokens",
+    "secret",
+    "secrets",
+    "password",
+    "passwd",
+    "credential",
+    "credentials",
+    "apikey",
+    "privatekey",
+    "secretkey",
+    "signingkey",
+    "encryptionkey",
+    "lease",
+    "leases",
+    "fencing",
+    "fencingtoken",
+    "claim",
+    "claims",
+    "acl",
+    "acls",
+    "grant",
+    "grants",
+    "authz",
+    "authorization",
+    "authorizationdecision",
+    "authorizationheader",
+    "permission",
+    "permissions",
+    "role",
+    "roles",
+    "principal",
+    "principals",
 ];
 
 /// Typed failures of the portable extension contract.
@@ -106,7 +165,8 @@ impl std::error::Error for ExtensionError {}
 /// travel in portable frontmatter.
 ///
 /// Matching is case-insensitive and ignores separators, so `api_key`,
-/// `apiKey` and `API-KEY` all match `apikey`.
+/// `apiKey` and `API-KEY` all match `apikey`. Compound names such as
+/// `auth_token` or `client_secret` match by their authority-bearing suffix.
 #[must_use]
 pub fn is_operational_authority_key(key: &str) -> bool {
     let compact: String = key
@@ -114,7 +174,13 @@ pub fn is_operational_authority_key(key: &str) -> bool {
         .filter(|ch| ch.is_ascii_alphanumeric())
         .map(|ch| ch.to_ascii_lowercase())
         .collect();
-    !compact.is_empty() && OPERATIONAL_AUTHORITY_KEYS.contains(&compact.as_str())
+    if compact.is_empty() {
+        return false;
+    }
+    OPERATIONAL_AUTHORITY_KEYS.contains(&compact.as_str())
+        || OPERATIONAL_AUTHORITY_SUFFIXES
+            .iter()
+            .any(|suffix| compact.ends_with(suffix))
 }
 
 fn is_valid_token(value: &str) -> bool {
@@ -221,10 +287,14 @@ impl TaskIdentity {
         Ok(())
     }
 
-    /// Returns true when the identity belongs to the given account and source.
+    /// Returns true when the identity belongs to the given account, source
+    /// and visible task.
+    ///
+    /// The visible task ID is part of the binding: a document or stored block
+    /// that names another task cannot reuse or inject identity for this one.
     #[must_use]
-    pub fn belongs_to(&self, account: &str, source_id: &str) -> bool {
-        self.account == account && self.source_id == source_id
+    pub fn belongs_to(&self, account: &str, source_id: &str, task_id: &str) -> bool {
+        self.account == account && self.source_id == source_id && self.task_id == task_id
     }
 
     /// Returns the evidence scope key when the incarnation is known.
@@ -473,14 +543,30 @@ mod tests {
     }
 
     #[test]
-    fn authority_keys_match_separators_and_case() {
+    fn authority_keys_match_separators_case_and_compounds() {
         assert!(is_operational_authority_key("token"));
         assert!(is_operational_authority_key("api_key"));
         assert!(is_operational_authority_key("apiKey"));
         assert!(is_operational_authority_key("ACL"));
         assert!(is_operational_authority_key("fencing-token"));
+        assert!(is_operational_authority_key("client_secret"));
+        assert!(is_operational_authority_key("auth_token"));
+        assert!(is_operational_authority_key("authz"));
+        assert!(is_operational_authority_key("refresh_token"));
+        assert!(is_operational_authority_key("secret_key"));
+        assert!(is_operational_authority_key("active_leases"));
+        assert!(is_operational_authority_key("owner_acl"));
         assert!(!is_operational_authority_key("approval"));
         assert!(!is_operational_authority_key("team"));
+        assert!(!is_operational_authority_key("state"));
+    }
+
+    #[test]
+    fn identity_binding_includes_the_visible_task_id() {
+        let value = identity(Some("inc-01"));
+        assert!(value.belongs_to("acme", "home-repo", "HDB-1"));
+        assert!(!value.belongs_to("acme", "other-repo", "HDB-1"));
+        assert!(!value.belongs_to("acme", "home-repo", "HDB-2"));
     }
 
     #[test]

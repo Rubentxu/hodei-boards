@@ -43,6 +43,14 @@ SECRET_VALUES = (
     "claim-secret",
     "admin",
     "attacker",
+    "NESTEDEXT",
+    "NESTSECRET",
+    "CLIENTSECRET",
+    "AUTHTOKEN",
+    "ADMINVAL",
+    "FLOWSECRET",
+    "KNOWNFLOWSECRET",
+    "RAWFLOWSECRET",
 )
 
 
@@ -587,6 +595,241 @@ def case_policy_and_import(root: Path, candidate_bin: str) -> dict[str, Any]:
     return {"id": "export_report_policy_and_import", "checks": checks}
 
 
+def base_task(extra_frontmatter: str = "") -> str:
+    return (
+        "---\n"
+        "id: TASK-1\n"
+        "title: Hardening\n"
+        "status: To Do\n"
+        "assignee: []\n"
+        "created_date: '2026-01-01'\n"
+        "labels: []\n"
+        "dependencies: []\n"
+        f"{extra_frontmatter}"
+        "---\n\n"
+        "## Description\n\nBody\n"
+    )
+
+
+def case_hardening(root: Path, candidate_bin: str) -> dict[str, Any]:
+    checks: list[dict[str, Any]] = []
+    project = fresh_fixture(root, "hardening-policy")
+    nested = (
+        "approval:\n"
+        "  state: awaiting\n"
+        "  token: NESTSECRET\n"
+        "client_secret: CLIENTSECRET\n"
+        "auth_token: AUTHTOKEN\n"
+        "authz: [ADMINVAL]\n"
+        "flowed: {token: FLOWSECRET, acl: x}\n"
+        "hodei:\n"
+        "  schemaVersion: 1\n"
+        "  identity:\n"
+        "    account: 'acme'\n"
+        "    sourceId: 'home-repo'\n"
+        "    taskId: 'TASK-1'\n"
+        "    incarnation: 'inc-01'\n"
+        "  extra: {token: KNOWNFLOWSECRET}\n"
+        "  approval:\n"
+        "    token: NESTEDEXT\n"
+    )
+    write_task(project, base_task(nested))
+    exported = run_prog(
+        candidate_bin,
+        project,
+        ["extension", "export", "1", "--account", "acme", "--source-id", "home-repo", "--json"],
+    )
+    doc = json.loads(exported["stdout"]) if exported["exit_code"] == 0 else {}
+    omitted = doc.get("report", {}).get("omittedByPolicy", [])
+    raw_preserved = doc.get("extension", {}).get("rawPreserved") or ""
+    checks.append(
+        {
+            "id": "nested-and-flow-authority-redacted-and-reported",
+            "ok": exported["exit_code"] == 0
+            and all(
+                path in omitted
+                for path in [
+                    "frontmatter.approval.token",
+                    "frontmatter.client_secret",
+                    "frontmatter.auth_token",
+                    "frontmatter.authz",
+                    "frontmatter.flowed.token",
+                    "frontmatter.flowed.acl",
+                    "extension.extra.token",
+                    "extension.approval.token",
+                ]
+            )
+            and "token: '[REDACTED]'" in raw_preserved
+            and all(secret not in exported["stdout"] for secret in SECRET_VALUES),
+        }
+    )
+
+    flow_project = fresh_fixture(root, "hardening-flow-hodei")
+    write_task(
+        flow_project,
+        base_task("hodei: {schemaVersion: 2, token: RAWFLOWSECRET, acl: x}\n"),
+    )
+    flow_export = run_prog(
+        candidate_bin,
+        flow_project,
+        ["extension", "export", "1", "--account", "acme", "--source-id", "home-repo", "--json"],
+    )
+    flow_doc = json.loads(flow_export["stdout"]) if flow_export["exit_code"] == 0 else {}
+    flow_omitted = flow_doc.get("report", {}).get("omittedByPolicy", [])
+    checks.append(
+        {
+            "id": "flow-hodei-authority-redacted",
+            "ok": flow_export["exit_code"] == 0
+            and "extension.token" in flow_omitted
+            and "extension.acl" in flow_omitted
+            and "token: '[REDACTED]'" in (flow_doc.get("extension", {}).get("rawPreserved") or "")
+            and "RAWFLOWSECRET" not in flow_export["stdout"],
+        }
+    )
+
+    mismatch_project = fresh_fixture(root, "hardening-export-mismatch")
+    write_task(
+        mismatch_project,
+        base_task(
+            "hodei:\n"
+            "  schemaVersion: 1\n"
+            "  identity:\n"
+            "    account: 'acme'\n"
+            "    sourceId: 'home-repo'\n"
+            "    taskId: 'TASK-999'\n"
+            "    incarnation: 'inc-01'\n"
+        ),
+    )
+    mismatch = run_prog(
+        candidate_bin,
+        mismatch_project,
+        ["extension", "export", "1", "--account", "acme", "--source-id", "home-repo", "--json"],
+    )
+    checks.append(
+        {
+            "id": "export-identity-task-id-mismatch-fails-closed",
+            "ok": mismatch["exit_code"] != 0
+            and "does not match requested identity" in mismatch["stderr"]
+            and mismatch["stdout"] == "",
+        }
+    )
+
+    import_mismatch_project = fresh_fixture(root, "hardening-import-mismatch")
+    mismatch_task = write_task(import_mismatch_project, base_task())
+    mismatch_before = mismatch_task.read_text(encoding="utf-8")
+    mismatch_input = import_mismatch_project / "mismatch.json"
+    mismatch_input.write_text(
+        json.dumps(
+            {
+                "schemaVersion": 1,
+                "identity": {
+                    "account": "acme",
+                    "sourceId": "home-repo",
+                    "taskId": "TASK-999",
+                    "incarnation": "inc-01",
+                },
+                "links": [],
+                "planning": {},
+            }
+        ),
+        encoding="utf-8",
+    )
+    import_mismatch = run_prog(
+        candidate_bin,
+        import_mismatch_project,
+        ["extension", "import", "1", "--input", str(mismatch_input), "--json"],
+    )
+    checks.append(
+        {
+            "id": "import-identity-task-id-mismatch-fails-closed",
+            "ok": import_mismatch["exit_code"] != 0
+            and "does not match requested identity" in import_mismatch["stderr"]
+            and mismatch_task.read_text(encoding="utf-8") == mismatch_before,
+        }
+    )
+
+    version_project = fresh_fixture(root, "hardening-versions")
+    version_task = write_task(version_project, base_task())
+    version_before = version_task.read_text(encoding="utf-8")
+    identity = {
+        "account": "acme",
+        "sourceId": "home-repo",
+        "taskId": "TASK-1",
+        "incarnation": "inc-01",
+    }
+    loose_documents = [
+        {"schemaVersion": 4294967297, "identity": identity, "links": [], "planning": {}},
+        {"schemaVersion": "2", "identity": identity, "links": [], "planning": {}},
+        {"schemaVersion": 1.0, "identity": identity, "links": [], "planning": {}},
+        {
+            "schemaVersion": 1,
+            "namespace": {"version": 4294967297},
+            "identity": identity,
+            "links": [],
+            "planning": {},
+        },
+        {
+            "schemaVersion": 1,
+            "namespace": {"version": "1"},
+            "identity": identity,
+            "links": [],
+            "planning": {},
+        },
+    ]
+    loose_ok = True
+    for index, document in enumerate(loose_documents):
+        input_path = version_project / f"loose-{index}.json"
+        input_path.write_text(json.dumps(document), encoding="utf-8")
+        result = run_prog(
+            candidate_bin,
+            version_project,
+            ["extension", "import", "1", "--input", str(input_path), "--json"],
+        )
+        if result["exit_code"] == 0 or version_task.read_text(encoding="utf-8") != version_before:
+            loose_ok = False
+            break
+    checks.append(
+        {
+            "id": "import-rejects-truncated-and-non-integer-versions",
+            "ok": loose_ok,
+        }
+    )
+
+    unknown_project = fresh_fixture(root, "hardening-import-unknown")
+    unknown_task = write_task(
+        unknown_project,
+        base_task("hodei:\n  schemaVersion: 2\n  future: keepme\n"),
+    )
+    unknown_before = unknown_task.read_text(encoding="utf-8")
+    valid_input = unknown_project / "valid.json"
+    valid_input.write_text(
+        json.dumps(
+            {
+                "schemaVersion": 1,
+                "identity": identity,
+                "links": [],
+                "planning": {},
+            }
+        ),
+        encoding="utf-8",
+    )
+    import_unknown = run_prog(
+        candidate_bin,
+        unknown_project,
+        ["extension", "import", "1", "--input", str(valid_input), "--json"],
+    )
+    checks.append(
+        {
+            "id": "import-over-unknown-extension-fails-closed",
+            "ok": import_unknown["exit_code"] != 0
+            and "schemaVersion 2" in import_unknown["stderr"]
+            and unknown_task.read_text(encoding="utf-8") == unknown_before
+            and "future: keepme" in unknown_before,
+        }
+    )
+    return {"id": "policy_identity_and_version_hardening", "checks": checks}
+
+
 def scenario_case(lock_path: Path, candidate_bin: str, oracle_bin: str | None) -> dict[str, Any]:
     with tempfile.TemporaryDirectory(prefix="hodei-hdb8-scenario-") as temporary:
         receipt = run_compat.evaluate(
@@ -627,6 +870,7 @@ def main() -> int:
             case_identity(root, candidate_bin),
             case_unknown_version(root, candidate_bin, oracle_bin),
             case_policy_and_import(root, candidate_bin),
+            case_hardening(root, candidate_bin),
         ]
     case_results = []
     for case in cases:
@@ -668,9 +912,9 @@ def main() -> int:
         "outcome": "PASS" if all_ok else "FAIL",
         "limitations": [
             "La preservacion en disco de campos ajenos (incluidos valores con nombre de autoridad) es responsabilidad del baseline Backlog.md; la omision por politica se aplica a los documentos portables de export/import, no borra datos existentes de la tarea.",
-            "Las claves con nombre de autoridad dentro de bloques de version desconocida se redactan en el documento exportado (rawPreserved) sin interpretar la version; la tarea en disco conserva el bloque original sin cambios.",
+            "La redaccion por politica recorre de forma recursiva el frontmatter ajeno, el bloque extension crudo y los mapeos flow del documento exportado; la tarea en disco conserva el bloque original sin cambios.",
             "La revision de contenido es el SHA-256 de los bytes completos del fichero de tarea; no sustituye a la identidad ni a una generacion operacional.",
-            "El import exige una identidad con encarnacion persistente y falla cerrado ante versiones desconocidas; la asignacion de una encarnacion nueva a una tarea sin ella queda fuera de esta superficie (la ambiguedad se declara).",
+            "El import exige una identidad con encarnacion persistente ligada a la cuenta, fuente y taskId destino, versiones enteras exactas iguales a 1 y falla cerrado si la tarea existente lleva un bloque extension de version desconocida o no parseable; la asignacion de una encarnacion nueva a una tarea sin ella queda fuera de esta superficie (la ambiguedad se declara).",
             "Los escenarios compat solo comparan comandos que el oraculo conoce; los comandos extension export/import son extensiones Hodei verificadas por este recibo, no por el oraculo.",
         ],
     }
