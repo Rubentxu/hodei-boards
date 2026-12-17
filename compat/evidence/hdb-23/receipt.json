@@ -2,15 +2,15 @@
   "schema": "hodei-boards/hdb23-receipt@1",
   "task": "HDB-23",
   "surface": "PAR-17",
-  "generated_at": "2026-12-17T21:55:00Z",
+  "generated_at": "2026-12-17T21:57:37Z",
   "workspace": {
-    "head": "69aabcfe3c654c37d72dbf66070af7c4a0be6201",
-    "git_status_porcelain_before_write": "?? compat/evidence/hdb-23/\n"
+    "head": "9ae60d5",
+    "git_status_porcelain_before_write": " M compat/evidence/hdb-23/candidate-overview.png\n M compat/evidence/hdb-23/candidate-search.png\n"
   },
   "candidate": {
-    "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-23-work/release/hodei-boards",
-    "version": "hodei-boards 0.1.0 (revision fc9c32639309-dirty, profile release)",
-    "sha256": "33cc45e85619b5e15b2ccb74a7d88879cb0130a20ea59620b7156f29a4f40e15"
+    "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/main-final/release/hodei-boards",
+    "version": "hodei-boards 0.1.0 (revision 9ae60d59b4e7, profile release)",
+    "sha256": "1da6f46939c21835136a3bcba178e82be9c97b3ebd4656c706c70c9a61d549fb"
   },
   "oracle": {
     "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
@@ -262,14 +262,14 @@
       "case": "recorrido Web candidato: overview con alpha/beta, busqueda agrupa y abre el proyecto",
       "status": "PASS",
       "detail": {
-        "port": 48123,
+        "port": 51105,
         "overview_shows_alpha": true,
         "overview_shows_beta_name": true,
         "overview_shows_gone_error": true,
         "search_finds_review_page": true,
         "search_names_alpha": true,
         "search_declares_not_searched": true,
-        "opened_project_url": "http://127.0.0.1:48123/projects/alpha/board/TASK-1/review-page",
+        "opened_project_url": "http://127.0.0.1:51105/projects/alpha/board/TASK-1/review-page",
         "opened_alpha_tasks": true
       }
     },
@@ -297,14 +297,14 @@
     }
   ],
   "browser_journey": {
-    "port": 48123,
+    "port": 51105,
     "overview_shows_alpha": true,
     "overview_shows_beta_name": true,
     "overview_shows_gone_error": true,
     "search_finds_review_page": true,
     "search_names_alpha": true,
     "search_declares_not_searched": true,
-    "opened_project_url": "http://127.0.0.1:48123/projects/alpha/board/TASK-1/review-page",
+    "opened_project_url": "http://127.0.0.1:51105/projects/alpha/board/TASK-1/review-page",
     "opened_alpha_tasks": true
   },
   "limitations": [
