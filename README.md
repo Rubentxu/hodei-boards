@@ -841,9 +841,8 @@ paridad contra el oráculo fijado:
   recibo versionado en `compat/evidence/hdb-12/receipt.json` generado por
   `compat/runner/hdb12_receipt.py` (6 escenarios y 6 casos auditados, entre
   ellos la carrera entre dos procesos concurrentes contrastada contra el
-  oráculo en el mismo fixture efímero y el recibo de grabación/replay) y
-  recibo versionado de grabación/replay en
-  `compat/evidence/hdb-12/app-record-replay.json`.
+  oráculo en el mismo fixture efímero) y recibo versionado de
+  grabación/replay en `compat/evidence/hdb-12/app-record-replay.json`.
 
 Límites explícitos: el replay original-contra-original solo caracteriza al
 original grabado y no acredita avance Rust, que aporta el replay contra el
