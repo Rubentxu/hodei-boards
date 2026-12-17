@@ -1,8 +1,8 @@
 {
   "schema": "hodei-boards/hdb12-app@1",
-  "generated_at": "2026-12-17T11:28:06Z",
+  "generated_at": "2026-12-17T11:31:14Z",
   "workspace": {
-    "head": "25aa33b144710d0e24bd703a1def409f1cb34c9a",
+    "head": "18a91e04102e8b1cadbee552a0d6d575e4e12d98",
     "dirty": false
   },
   "tool": {
@@ -15,8 +15,8 @@
   },
   "candidate": {
     "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-12-ra2/release/hodei-boards",
-    "sha256": "7cca3b60e37a76ea74dc7993308be6ca204d45f8e34a106b6b241da17fbb420a",
-    "version": "hodei-boards 0.1.0 (revision 25aa33b14471, profile release)"
+    "sha256": "2c4a29a3e8dd06c6438e47e5b476e22171a0cc083679b173488eaaddf428708b",
+    "version": "hodei-boards 0.1.0 (revision 18a91e04102e, profile release)"
   },
   "lab": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb12",
   "corpus": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb12/rust/app-cases",
@@ -617,7 +617,9 @@
               "branch refs/heads/wt",
               ""
             ],
-            "hooks": []
+            "hooks": [
+              "pre-commit 0755 00406df2273a2d3bb54adc9acf673c8b333b9cf2ef4db93ff06c9c3dcbcb9c5c"
+            ]
           }
         },
         "candidate": {
@@ -667,7 +669,9 @@
               "branch refs/heads/wt",
               ""
             ],
-            "hooks": []
+            "hooks": [
+              "pre-commit 0755 00406df2273a2d3bb54adc9acf673c8b333b9cf2ef4db93ff06c9c3dcbcb9c5c"
+            ]
           }
         },
         "git_effects_match": true
