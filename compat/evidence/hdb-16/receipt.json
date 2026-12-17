@@ -3,14 +3,14 @@
   "task": "HDB-16",
   "surface": "PAR-13",
   "workspace": {
-    "head": "bc9990bb32481f4f34a61e60b82b073afe388154",
+    "head": "06fd978d960599abc409aad4918e1d755d44c610",
     "dirty": false
   },
   "fixture": "compat/fixtures/hdb16-populated",
   "candidate": {
-    "binary": "/var/mnt/DiscoChino2-fast/cargo-targets-main/release/hodei-boards",
-    "version": "hodei-boards 0.1.0 (revision b76e19ac94d2, profile release)",
-    "sha256": "f12c98d95ddf42565ef2821ce60923ad989992f1bbba9e2884cbd781b0b27492"
+    "binary": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards",
+    "version": "hodei-boards 0.1.0 (revision bfe1f557c546-dirty, profile release)",
+    "sha256": "5b251eaaa7a0149aff547d422f60bac1d45993fc28637458cc1bdd9c98ff148c"
   },
   "oracle": {
     "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
@@ -1154,6 +1154,295 @@
       }
     },
     {
+      "id": "http:GET /api/init",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 404,
+        "content_type": "text/plain;charset=utf-8"
+      },
+      "oracle": {
+        "status": 404,
+        "content_type": "text/plain;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "0019dfc4b32d63c1392aa264aed2253c1e0c2fb09216f8e2cc269bbfb8bb49b5",
+        "body_sha256_oracle": "0019dfc4b32d63c1392aa264aed2253c1e0c2fb09216f8e2cc269bbfb8bb49b5",
+        "body_bytes": 9
+      }
+    },
+    {
+      "id": "http:GET /api/tasks?priority=Bogus",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "21e5cca35be23e31173933ce26044507bf5dfe6fc4c696a6e168d21b8dcd97f9",
+        "body_sha256_oracle": "21e5cca35be23e31173933ce26044507bf5dfe6fc4c696a6e168d21b8dcd97f9"
+      }
+    },
+    {
+      "id": "http:GET /api/tasks?excludeStatus=Bogus",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "b5b5861b861d2da66a977b79fb1cc228c41104f7db85aa2ded552fc1183b31e6",
+        "body_sha256_oracle": "b5b5861b861d2da66a977b79fb1cc228c41104f7db85aa2ded552fc1183b31e6"
+      }
+    },
+    {
+      "id": "http:GET /api/tasks?crossBranch=false",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "db70adb11241495d3e14bde94d547f9e9544074782343d59adfd525b2ea2153f",
+        "body_sha256_oracle": "db70adb11241495d3e14bde94d547f9e9544074782343d59adfd525b2ea2153f"
+      }
+    },
+    {
+      "id": "http:GET /api/tasks?status=To%20Do&status=Done",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "802b5f870b8ddd0f5406a19b729abb289b23c0c9f6e14852809fe1e34a690fc2",
+        "body_sha256_oracle": "802b5f870b8ddd0f5406a19b729abb289b23c0c9f6e14852809fe1e34a690fc2"
+      }
+    },
+    {
+      "id": "http:GET /api/tasks?label=backend&label=ui",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "0bbedba607e2281408975caa92309189e111832fd486f00e8f75847adadb8239",
+        "body_sha256_oracle": "0bbedba607e2281408975caa92309189e111832fd486f00e8f75847adadb8239"
+      }
+    },
+    {
+      "id": "http:GET /api/tasks?excludeStatus=Done&excludeStatus=To%20Do",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "765ac35ddb8d7706b8755f23da50632c1bcd6f74ba90ff94a617a39dbfd14197",
+        "body_sha256_oracle": "765ac35ddb8d7706b8755f23da50632c1bcd6f74ba90ff94a617a39dbfd14197"
+      }
+    },
+    {
+      "id": "http:GET /api/tasks?assignee=ana&assignee=bruno",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "a153e8976ca33d68bf3779a9068294f1c2fd20a5f522cf79c25f2ecca990ea5d",
+        "body_sha256_oracle": "a153e8976ca33d68bf3779a9068294f1c2fd20a5f522cf79c25f2ecca990ea5d"
+      }
+    },
+    {
+      "id": "http:GET /api/search?type=task&types=document&query=alpha",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "07139d37c2a18662c2a5ef21f5476502b96d802a3701612713156f98cd5250ec",
+        "body_sha256_oracle": "07139d37c2a18662c2a5ef21f5476502b96d802a3701612713156f98cd5250ec"
+      }
+    },
+    {
+      "id": "http:GET /api/search?type=bad&type=task&query=alpha",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "bed0a4cc81c77ce1935f55564667d757c1e0f65acf483296111a075ec2041314",
+        "body_sha256_oracle": "bed0a4cc81c77ce1935f55564667d757c1e0f65acf483296111a075ec2041314"
+      }
+    },
+    {
+      "id": "http:GET /api/search?type=bad&types=nope",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "0373e29f22d2e4e563f4fac080de02be8373ed0de03e7b549c5885a6456725b1",
+        "body_sha256_oracle": "0373e29f22d2e4e563f4fac080de02be8373ed0de03e7b549c5885a6456725b1"
+      }
+    },
+    {
+      "id": "http:GET /api/search?limit=2abc",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "39ae0351249f30718a69ae5e84c677ccb8e4361b153f5006b6a2845111badd3c",
+        "body_sha256_oracle": "39ae0351249f30718a69ae5e84c677ccb8e4361b153f5006b6a2845111badd3c"
+      }
+    },
+    {
+      "id": "http:GET /api/search?priority=Bogus",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "5ce7462ee910020810645d59cb516f839c7fdd8b7859161c9eddbc0545265483",
+        "body_sha256_oracle": "5ce7462ee910020810645d59cb516f839c7fdd8b7859161c9eddbc0545265483"
+      }
+    },
+    {
+      "id": "http:GET /api/search?excludeStatus=Bogus",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "b5b5861b861d2da66a977b79fb1cc228c41104f7db85aa2ded552fc1183b31e6",
+        "body_sha256_oracle": "b5b5861b861d2da66a977b79fb1cc228c41104f7db85aa2ded552fc1183b31e6"
+      }
+    },
+    {
+      "id": "http:GET /api/search?project=missing",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "a6a88566f562b6b93958a2d11c2ed0ec47c435be54999cd850ebe9e0b0de814a",
+        "body_sha256_oracle": "a6a88566f562b6b93958a2d11c2ed0ec47c435be54999cd850ebe9e0b0de814a"
+      }
+    },
+    {
+      "id": "http:GET /api/search?status=To%20Do&status=Done",
+      "channel": "http",
+      "status": "PASS",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "body_sha256_candidate": "0c14c5c68e4db7d50c079fa67a4dfeb3a2adb0a7d2be47ef811001a6ee64f67c",
+        "body_sha256_oracle": "0c14c5c68e4db7d50c079fa67a4dfeb3a2adb0a7d2be47ef811001a6ee64f67c"
+      }
+    },
+    {
       "id": "http:GET /api/tasks/cleanup",
       "channel": "audited",
       "status": "PASS",
@@ -1283,10 +1572,10 @@
       "channel": "audited",
       "status": "PASS",
       "get_status": 200,
-      "get_elapsed_ms": 3.3,
+      "get_elapsed_ms": 2.1,
       "create_was_pending_before_release": true,
       "create_status_after_release": 201,
-      "create_body_excerpt": "{\"revision\":\"fb972035d50be5e5eac0d45d9c857f4024d2415190024ce9bffd2c2f5a900712\",\"id\":\"TASK-13\",\"title\":\"Blocked by create lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T17:39:48Z\",",
+      "create_body_excerpt": "{\"revision\":\"218fb3c59a7e4b94c6f6b8754f2623fd209221cb73590fb8e489ab261641fa98\",\"id\":\"TASK-13\",\"title\":\"Blocked by create lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T18:26:49Z\",",
       "get_body_excerpt": "[{\"revision\":\"316a96b5672272c8a79a3d0de0df8cadc4510fa3be5e683e8fa58b446e0369da\",\"id\":\"TASK-1\",\"title\":\"Alpha\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"reporter\":\"pm\",\"createdDate\":\"2026-01-01T00:00:00Z\",\""
     },
     {
@@ -1294,8 +1583,8 @@
       "channel": "audited",
       "status": "PASS",
       "status_code": 201,
-      "elapsed_ms": 5.0,
-      "body_excerpt": "{\"revision\":\"58ddce5d29e377b42eb0d3e56011116f792ec05112cfd9d04b26deef16578ab0\",\"id\":\"TASK-14\",\"title\":\"Reclaims the stale lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T17:39:48Z\""
+      "elapsed_ms": 2.1,
+      "body_excerpt": "{\"revision\":\"bf67d9a6664b941f3ecd9b7b4c29e763ed0c77587341a43f4d0f8ff26a346e28\",\"id\":\"TASK-14\",\"title\":\"Reclaims the stale lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T18:26:49Z\""
     },
     {
       "id": "audited:conflict-on-stale-revision",
@@ -4455,6 +4744,678 @@
       }
     },
     {
+      "id": "differential:method-get-init",
+      "channel": "differential",
+      "kind": "init",
+      "status": "PASS",
+      "method": "GET",
+      "path": "/api/init",
+      "request_body": null,
+      "candidate": {
+        "status": 404,
+        "content_type": "text/plain;charset=utf-8"
+      },
+      "oracle": {
+        "status": 404,
+        "content_type": "text/plain;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:method-post-version",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/version",
+      "request_body": null,
+      "candidate": {
+        "status": 404,
+        "content_type": "text/plain;charset=utf-8"
+      },
+      "oracle": {
+        "status": 404,
+        "content_type": "text/plain;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:method-put-search",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/search",
+      "request_body": "{}",
+      "candidate": {
+        "status": 404,
+        "content_type": "text/plain;charset=utf-8"
+      },
+      "oracle": {
+        "status": 404,
+        "content_type": "text/plain;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:init-null-body",
+      "channel": "differential",
+      "kind": "init",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/init",
+      "request_body": "null",
+      "candidate": {
+        "status": 500,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 500,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:create-milestone-title-number",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/milestones",
+      "request_body": "{\"title\":5}",
+      "candidate": {
+        "status": 500,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 500,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:create-milestone-title-object",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/milestones",
+      "request_body": "{\"title\":{}}",
+      "candidate": {
+        "status": 500,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 500,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:create-milestone-null-body",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/milestones",
+      "request_body": "null",
+      "candidate": {
+        "status": 500,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 500,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:create-milestone-empty-body",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/milestones",
+      "request_body": "",
+      "candidate": {
+        "status": 500,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 500,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:create-milestone-array-body",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/milestones",
+      "request_body": "[]",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:put-task-array-noop",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "[]",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:put-task-null-body",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "null",
+      "candidate": {
+        "status": 500,
+        "content_type": "text/plain;charset=utf-8"
+      },
+      "oracle": {
+        "status": 500,
+        "content_type": "text/plain;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:put-task-invalid-json",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "notjson",
+      "candidate": {
+        "status": 500,
+        "content_type": "text/plain;charset=utf-8"
+      },
+      "oracle": {
+        "status": 500,
+        "content_type": "text/plain;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:post-task-invalid-json",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/tasks",
+      "request_body": "notjson",
+      "candidate": {
+        "status": 500,
+        "content_type": "text/plain;charset=utf-8"
+      },
+      "oracle": {
+        "status": 500,
+        "content_type": "text/plain;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:put-task-acceptance-items",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"acceptanceCriteriaItems\":[{\"text\":\"AC one\",\"checked\":true},{\"text\":\"\",\"checked\":false},{\"text\":\"AC two\",\"checked\":false}]}",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/tasks/task-1 - Alpha-Edited.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/tasks/task-1 - Alpha-Edited.md"
+        ],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:put-task-dod-add-check",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"definitionOfDoneAdd\":[\"DOD extra\"],\"definitionOfDoneCheck\":[1]}",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/tasks/task-1 - Alpha-Edited.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/tasks/task-1 - Alpha-Edited.md"
+        ],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:put-task-dod-remove-negative",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"definitionOfDoneRemove\":[-1]}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:put-task-dod-remove-bad-type",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"definitionOfDoneRemove\":[\"x\"]}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:put-task-milestone-clear",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"milestone\":null,\"project\":null}",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/tasks/task-1 - Alpha-Edited.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/tasks/task-1 - Alpha-Edited.md"
+        ],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:put-task-self-dependency",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"dependencies\":[\"task-1\"]}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:put-task-comments-ask",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"commentsAppend\":[\"note\"],\"commentAuthor\":\"ana\"}",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/tasks/task-1 - Alpha-Edited.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/tasks/task-1 - Alpha-Edited.md"
+        ],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:put-task-ask-question",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"askQuestion\":{\"body\":\"Q?\",\"author\":\"ana\"}}",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/tasks/task-1 - Alpha-Edited.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/tasks/task-1 - Alpha-Edited.md"
+        ],
+        "files_compared": 29
+      }
+    },
+    {
+      "id": "differential:post-task-acceptance-items",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/tasks",
+      "request_body": "{\"title\":\"AC Task\",\"acceptanceCriteriaItems\":[{\"text\":\"first\",\"checked\":true}],\"definitionOfDoneAdd\":[\"extra\"],\"disableDefinitionOfDoneDefaults\":true}",
+      "candidate": {
+        "status": 201,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 201,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/tasks/task-15 - AC-Task.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/tasks/task-15 - AC-Task.md"
+        ],
+        "files_compared": 30
+      }
+    },
+    {
+      "id": "differential:post-task-null-body",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/tasks",
+      "request_body": "null",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 30
+      }
+    },
+    {
+      "id": "differential:post-task-array-body",
+      "channel": "differential",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/tasks",
+      "request_body": "[]",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 30
+      }
+    },
+    {
       "id": "open-in-editor:terminal:open-project-file-terminal",
       "channel": "open-in-editor",
       "kind": "open-in-editor",
@@ -4678,9 +5639,21 @@
         "instrument": "cargo test --offline -p hodei-boards --test api_local",
         "label": "api_local",
         "exit_code": 0,
-        "passed": 17,
+        "passed": 21,
         "failed": 0,
         "cases": [
+          {
+            "name": "document_updates_validate_fields_and_first_query_value",
+            "status": "PASS"
+          },
+          {
+            "name": "method_and_error_shapes_follow_the_oracle",
+            "status": "PASS"
+          },
+          {
+            "name": "a_stale_create_lock_is_reclaimed_after_the_stale_interval",
+            "status": "PASS"
+          },
           {
             "name": "assets_are_served_from_the_project_assets_folder",
             "status": "PASS"
@@ -4690,19 +5663,7 @@
             "status": "PASS"
           },
           {
-            "name": "document_updates_validate_fields_and_first_query_value",
-            "status": "PASS"
-          },
-          {
-            "name": "a_stale_create_lock_is_reclaimed_after_the_stale_interval",
-            "status": "PASS"
-          },
-          {
             "name": "move_orders_the_target_column_by_ordinal",
-            "status": "PASS"
-          },
-          {
-            "name": "init_validates_the_name_and_reports_an_initialized_project",
             "status": "PASS"
           },
           {
@@ -4710,7 +5671,7 @@
             "status": "PASS"
           },
           {
-            "name": "rejects_requests_from_an_untrusted_authority",
+            "name": "init_validates_the_name_and_reports_an_initialized_project",
             "status": "PASS"
           },
           {
@@ -4718,19 +5679,31 @@
             "status": "PASS"
           },
           {
-            "name": "the_project_file_boundary_rejects_escapes_and_reports_missing",
-            "status": "PASS"
-          },
-          {
             "name": "refuses_the_maintenance_routes_with_an_honest_error",
             "status": "PASS"
           },
           {
-            "name": "put_task_rejects_empty_title_and_omits_last_modified",
+            "name": "rejects_requests_from_an_untrusted_authority",
+            "status": "PASS"
+          },
+          {
+            "name": "put_task_rejects_empty_title_and_reports_cached_last_modified",
+            "status": "PASS"
+          },
+          {
+            "name": "put_and_create_map_core_fields_and_oracle_errors",
             "status": "PASS"
           },
           {
             "name": "the_project_file_stays_inside_the_project",
+            "status": "PASS"
+          },
+          {
+            "name": "the_project_file_boundary_rejects_escapes_and_reports_missing",
+            "status": "PASS"
+          },
+          {
+            "name": "task_list_and_search_preserve_repeated_parameters_and_validation",
             "status": "PASS"
           },
           {
@@ -4747,6 +5720,10 @@
           },
           {
             "name": "a_local_mutation_emits_one_tasks_updated_event",
+            "status": "PASS"
+          },
+          {
+            "name": "watcher_ignores_touches_and_idempotent_config_writes",
             "status": "PASS"
           }
         ],
@@ -4788,6 +5765,27 @@
       }
     },
     {
+      "id": "audited:oracle-field-contracts",
+      "channel": "audited",
+      "status": "PASS",
+      "tests": {
+        "put_and_create_map_core_fields_and_oracle_errors": "PASS",
+        "task_list_and_search_preserve_repeated_parameters_and_validation": "PASS",
+        "method_and_error_shapes_follow_the_oracle": "PASS"
+      }
+    },
+    {
+      "id": "audited:websocket-loading-sequence-and-noop-events",
+      "channel": "audited",
+      "status": "PASS",
+      "tests": {
+        "the_websocket_reports_external_edits_and_survives_a_reconnection": "PASS",
+        "a_local_mutation_emits_one_tasks_updated_event": "PASS",
+        "watcher_ignores_touches_and_idempotent_config_writes": "PASS",
+        "put_task_rejects_empty_title_and_reports_cached_last_modified": "PASS"
+      }
+    },
+    {
       "id": "audited:host-resolution-driver",
       "channel": "audited",
       "status": "PASS",
@@ -4821,8 +5819,8 @@
     }
   ],
   "summary": {
-    "total": 203,
-    "passed": 203,
+    "total": 245,
+    "passed": 245,
     "failed": 0,
     "blocked": 0
   }
