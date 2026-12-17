@@ -1,9 +1,9 @@
 {
   "schema": "hodei-boards/hdb13-receipt@1",
   "program": "PAR-08/HDB-13",
-  "generated_at": "2026-12-17T16:31:56Z",
+  "generated_at": "2026-12-17T17:30:38Z",
   "workspace": {
-    "head": "8f6f2c74552226ea2ca0fb900d80472b243de2db",
+    "head": "201d103f0cf0ac0dec7c4cdbdec1643699645873",
     "dirty": false
   },
   "lock": {
@@ -25,9 +25,9 @@
     "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
   },
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards",
-    "sha256": "22eeb693e09de5c34c303dbbce45e22515dc631c08c9dc9f0744d58a29a5ee72",
-    "version": "hodei-boards 0.1.0 (revision 884796e96309, profile release)",
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-main/release/hodei-boards",
+    "sha256": "d4b7953bca634f01021a867c29a656d99d6fe61e74e47b7bdfe4cea4e6eba69c",
+    "version": "hodei-boards 0.1.0 (revision f88c5cb47914, profile release)",
     "runtime": "candidate built executable"
   },
   "summary": {
@@ -72,7 +72,7 @@
         "view-task-of-another-branch"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "22eeb693e09de5c34c303dbbce45e22515dc631c08c9dc9f0744d58a29a5ee72"
+      "candidate_sha256": "d4b7953bca634f01021a867c29a656d99d6fe61e74e47b7bdfe4cea4e6eba69c"
     },
     {
       "id": "hdb13-watch-document",
@@ -97,7 +97,7 @@
         "task-list-json"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "22eeb693e09de5c34c303dbbce45e22515dc631c08c9dc9f0744d58a29a5ee72"
+      "candidate_sha256": "d4b7953bca634f01021a867c29a656d99d6fe61e74e47b7bdfe4cea4e6eba69c"
     },
     {
       "id": "hdb13-watch-stream",
@@ -124,7 +124,7 @@
         "watch-stream-same-size-same-second"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "22eeb693e09de5c34c303dbbce45e22515dc631c08c9dc9f0744d58a29a5ee72"
+      "candidate_sha256": "d4b7953bca634f01021a867c29a656d99d6fe61e74e47b7bdfe4cea4e6eba69c"
     }
   ],
   "cases": [
@@ -231,8 +231,8 @@
           {
             "kind": "local-branch",
             "name": "feature",
-            "commit": "7508090d7a0861e206cce8a66c4f7b02f2a03743",
-            "committedAt": 1797525114,
+            "commit": "d5630eaed476ae5cf1620fb2b5e8f5525e2ef537",
+            "committedAt": 1797528636,
             "readonly": true
           }
         ],
@@ -240,8 +240,8 @@
           "TASK-1",
           "TASK-2"
         ],
-        "revision_before": "days=30;remote=false;filesystem=false;check=true;statuses=To Do\u001fIn Progress\u001fDone;feature@7508090d7a0861e206cce8a66c4f7b02f2a03743;",
-        "revision_after": "days=30;remote=false;filesystem=false;check=true;statuses=To Do\u001fIn Progress\u001fDone;feature@7508090d7a0861e206cce8a66c4f7b02f2a03743;other@41400c9fde0cfd84429da745f85eeb1948e48a15;",
+        "revision_before": "days=30;remote=false;filesystem=false;check=true;statuses=To Do\u001fIn Progress\u001fDone;feature@d5630eaed476ae5cf1620fb2b5e8f5525e2ef537;",
+        "revision_after": "days=30;remote=false;filesystem=false;check=true;statuses=To Do\u001fIn Progress\u001fDone;feature@d5630eaed476ae5cf1620fb2b5e8f5525e2ef537;other@f8ab36ea70383287d44021bddb579aaa600a04f0;",
         "lookup_stderr": [
           "Task 2 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches."
         ]
@@ -294,7 +294,7 @@
           "title": "Shared",
           "status": "Done",
           "type": "task",
-          "path": "/tmp/hodei-hdb13-ra204-jlazpxcm/work/backlog/tasks/task-1 - Shared.md",
+          "path": "/tmp/hodei-hdb13-ra204-haf0rdrh/work/backlog/tasks/task-1 - Shared.md",
           "source": "working-copy",
           "sourceKind": "working-copy",
           "readonly": false
@@ -314,7 +314,7 @@
           "title": "Shared",
           "status": "To Do",
           "type": "task",
-          "path": "/tmp/hodei-hdb13-ra204-jlazpxcm/work/backlog/tasks/task-1 - Shared.md",
+          "path": "/tmp/hodei-hdb13-ra204-haf0rdrh/work/backlog/tasks/task-1 - Shared.md",
           "source": "working-copy",
           "sourceKind": "working-copy",
           "readonly": false
@@ -565,16 +565,16 @@
         "classifications": {
           "PASS": 2
         },
-        "recorded_candidate_sha256": "22eeb693e09de5c34c303dbbce45e22515dc631c08c9dc9f0744d58a29a5ee72",
-        "candidate_sha256": "22eeb693e09de5c34c303dbbce45e22515dc631c08c9dc9f0744d58a29a5ee72",
+        "recorded_candidate_sha256": "d4b7953bca634f01021a867c29a656d99d6fe61e74e47b7bdfe4cea4e6eba69c",
+        "candidate_sha256": "d4b7953bca634f01021a867c29a656d99d6fe61e74e47b7bdfe4cea4e6eba69c",
         "candidate_sha256_changed_since_instrument": false,
-        "recorded_build_version": "hodei-boards 0.1.0 (revision 884796e96309, profile release)",
-        "recorded_revision": "884796e96309",
-        "recorded_revision_commit": "884796e96309b5c0a4dc8185c559892154cc0be2",
-        "current_head_revision": "8f6f2c74552226ea2ca0fb900d80472b243de2db",
-        "current_candidate_build_version": "hodei-boards 0.1.0 (revision 884796e96309, profile release)",
-        "current_candidate_revision": "884796e96309",
-        "current_candidate_revision_commit": "884796e96309b5c0a4dc8185c559892154cc0be2",
+        "recorded_build_version": "hodei-boards 0.1.0 (revision f88c5cb47914, profile release)",
+        "recorded_revision": "f88c5cb47914",
+        "recorded_revision_commit": "f88c5cb4791456395e1851de169c7f738a800c61",
+        "current_head_revision": "201d103f0cf0ac0dec7c4cdbdec1643699645873",
+        "current_candidate_build_version": "hodei-boards 0.1.0 (revision f88c5cb47914, profile release)",
+        "current_candidate_revision": "f88c5cb47914",
+        "current_candidate_revision_commit": "f88c5cb4791456395e1851de169c7f738a800c61",
         "instrument_revision_reachable_from_head": true,
         "source_paths": [
           "crates",
