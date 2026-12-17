@@ -666,6 +666,36 @@ Superficie de planificación con paridad contra el oráculo fijado (HDB-11):
   `--help` no se compara; el auto-commit Git (PAR-07/HDB-12) queda fuera y las
   superficies HTTP/MCP/UI/TUI de hitos pertenecen a PAR-12/PAR-13/PAR-14/PAR-16.
 
+## Corte local PAR-08 (2026-12-17)
+
+El port lee las ramas que contienen backlog y mantiene vistas en vivo con
+cancelación correcta, sin alterar las superficies que ya existían.
+
+- **Vistas en vivo.** `hodei-boards task list --json --watch` emite documentos
+  JSON completos y pretty concatenados, uno por cambio, y solo cuando el
+  documento cambia. El primer documento es idéntico a la salida de
+  `hodei-boards task list --json`.
+- **Ciclo de vida.** `SIGINT` devuelve 130 y `SIGTERM` devuelve 143; un pipe
+  cerrado termina el watcher sin error; el proceso que inició el watcher
+  termina con él. El consumo lento aplica contrapresión: como máximo hay una
+  escritura en vuelo y un snapshot pendiente, nunca una cola.
+- **Lectura de ramas.** `hodei-boards branch list [--json]` muestra las fuentes
+  de trabajo: la copia de trabajo y las ramas locales y remotas dentro de la
+  ventana `active_branch_days`. Las fuentes que no son la copia de trabajo son
+  de solo lectura. La precedencia es explícita: copia de trabajo, después la
+  rama local más reciente y después la rama remota más reciente.
+- **Índice reconstruible.** El índice de ramas se reconstruye desde Git en
+  cada lectura, así que se puede borrar y volver a construir sin perder
+  tareas; la reconciliación entre dos índices detecta un cambio externo que
+  el watcher no observó.
+- **Superficies intactas.** `task list` y `task view` siguen leyendo solo la
+  copia de trabajo, con el mismo mensaje que upstream cuando una tarea existe
+  únicamente en otra rama.
+
+Evidencia: `compat/scenarios/hdb13-*.json` y
+`python3 -B compat/runner/hdb13_receipt.py` (recibo en
+`compat/evidence/hdb-13/receipt.json`).
+
 ## Herramienta de porting (rust-anything)
 
 `compat/locks/rust-anything.lock` fija la identidad observada de

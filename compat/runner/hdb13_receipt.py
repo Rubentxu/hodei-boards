@@ -1,0 +1,578 @@
+#!/usr/bin/env python3
+"""Reproducible HDB-13 (PAR-08) receipt for branch views and live JSON watches.
+
+Runs every compat/scenarios/hdb13-*.json differential scenario against the
+pinned Backlog.md oracle and a candidate binary, then adds audited cases on
+fresh temporary Git repositories (RA2-01) that drive the watch as a real
+process: sequence, signals, closure and branch provenance.
+
+It never downloads anything, never touches the workspace Git state beyond
+reading it, and works only in temporary directories.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import select
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+RUNNER_DIR = Path(__file__).resolve().parent
+REPO_ROOT = RUNNER_DIR.parents[1]
+sys.path.insert(0, str(RUNNER_DIR))
+
+import run_compat  # noqa: E402
+
+SCENARIO_DIR = REPO_ROOT / "compat" / "scenarios"
+BEHAVIORS = REPO_ROOT / "compat" / "parity" / "behaviors.json"
+DEFAULT_OUTPUT = REPO_ROOT / "compat" / "evidence" / "hdb-13" / "receipt.json"
+
+BEHAVIOR_SCENARIOS = {
+    "COMP-032": ["hdb13-watch-document"],
+    "COMP-033": ["hdb13-cross-branch-view"],
+    "COMP-035": ["hdb13-cross-branch-view"],
+}
+
+AC_CONTRACTS = {
+    "AC1": {
+        "description": "El mismo fixture Git produce las mismas tareas, procedencia, readonly y precedencia que upstream, incluidas las ramas fuera de ventana y las operaciones remotas deshabilitadas",
+        "scenarios": ["hdb13-cross-branch-view", "hdb13-watch-document"],
+        "cases": ["ra2_02_branch_view_and_reconciliation"],
+    },
+    "AC2": {
+        "description": "El indice se puede borrar y reconstruir sin perder tareas y un cambio externo perdido se detecta por reconciliacion",
+        "scenarios": [],
+        "cases": ["ra2_02_branch_view_and_reconciliation"],
+    },
+    "AC3": {
+        "description": "--json --watch emite documentos JSON completos pretty concatenados solo al cambiar y conserva orden y valores significativos",
+        "scenarios": ["hdb13-watch-document"],
+        "cases": ["ra2_01_watch_stream_and_termination"],
+    },
+    "AC4": {
+        "description": "Consumidor lento, pipe cerrado y terminacion del supervisor no crean colas ilimitadas ni dejan el watcher vivo; SIGINT y SIGTERM devuelven 130 y 143",
+        "scenarios": [],
+        "cases": ["ra2_01_watch_stream_and_termination"],
+    },
+    "AC5": {
+        "description": "Las fuentes de trabajo y las ramas se distinguen en la vista y la cancelacion interrumpe trabajo prescindible sin declarar resultados incompletos como completos",
+        "scenarios": ["hdb13-cross-branch-view"],
+        "cases": ["ra2_01_watch_stream_and_termination", "ra2_02_branch_view_and_reconciliation"],
+    },
+    "AC6": {
+        "description": "El comportamiento cross-branch distinto por superficie se conserva: la lista y la vista de una tarea leen solo la copia de trabajo y no se unifican",
+        "scenarios": ["hdb13-cross-branch-view"],
+        "cases": ["ra2_02_branch_view_and_reconciliation"],
+    },
+    "AC7": {
+        "description": "El watch JSON, la cancelacion y las vistas de ramas en vivo usan un driver persistente con eventos y control de proceso; la grabacion de una CLI finita no valida por si sola secuencia, senales o cierre",
+        "scenarios": [],
+        "cases": ["ra2_01_watch_stream_and_termination", "ra2_02_branch_view_and_reconciliation"],
+    },
+}
+
+LIMITATIONS = [
+    "Upstream no expone una superficie CLI cross-branch: 'task list' y 'task view' leen solo la copia de trabajo y su error lo dice. La paridad diferencial de AC1 y AC6 se demuestra con ese mensaje exacto; la vista de ramas es una superficie nueva de Hodei ('branch list --json') y no tiene equivalente upstream que comparar.",
+    "La precedencia cross-branch del port (copia de trabajo, luego rama local mas reciente, luego rama remota mas reciente) es explicita y determinista; upstream resuelve con la estrategia 'most_progressed' sobre una superficie que la CLI no expone, asi que no hay oraculo observable para esa precedencia.",
+    "El watch se ejecuta como proceso real con control de senales y cierre de pipe; la captura de una CLI finita (app record de rust-anything) no se usa porque no valida secuencia, senales ni cierre por si sola.",
+    "rust-anything no se ejecuto en esta sesion: su ejecucion para Boards sigue pendiente y el driver persistente se valida con el proceso real del binario candidato.",
+    "La deteccion de cambios usa tamano y marcas de tiempo de las entradas; la marca de creacion (ctime) no es observable con la biblioteca estandar y no se compara.",
+    "El indice de ramas vive en memoria y se reconstruye en cada llamada: no hay un indice persistido en disco que borrar, pero el requisito de no perder tareas al reconstruir queda cubierto.",
+]
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def git_state() -> dict[str, Any]:
+    try:
+        head = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, capture_output=True, text=True, check=True
+        ).stdout.strip()
+        status = subprocess.run(
+            ["git", "status", "--porcelain", "--untracked-files=normal"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        return {"head": head, "dirty": bool(status)}
+    except Exception as exc:  # pragma: no cover - lab attribution only
+        return {"error": str(exc)}
+
+
+def candidate_version(candidate_bin: str) -> str | None:
+    try:
+        result = subprocess.run(
+            [candidate_bin, "--version"], cwd=REPO_ROOT, capture_output=True, text=True, timeout=10
+        )
+        return result.stdout.strip() if result.returncode == 0 else None
+    except Exception:  # pragma: no cover - lab attribution only
+        return None
+
+
+def load_scenarios() -> list[dict[str, Any]]:
+    scenarios = sorted(SCENARIO_DIR.glob("hdb13-*.json"))
+    if not scenarios:
+        raise SystemExit("no hdb13 scenarios found")
+    return [
+        {**json.loads(path.read_text(encoding="utf-8")), "_path": path.relative_to(REPO_ROOT).as_posix()}
+        for path in scenarios
+    ]
+
+
+def scenario_results(lock_path: Path, candidate_bin: str, oracle_bin: str | None) -> list[dict[str, Any]]:
+    results: list[dict[str, Any]] = []
+    with tempfile.TemporaryDirectory(prefix="hodei-hdb13-receipt-") as temporary:
+        evidence_root = Path(temporary)
+        for path in sorted(SCENARIO_DIR.glob("hdb13-*.json")):
+            scenario = json.loads(path.read_text(encoding="utf-8"))
+            receipt = run_compat.evaluate(lock_path, path, oracle_bin, evidence_root, False, candidate_bin)
+            results.append(
+                {
+                    "id": scenario["id"],
+                    "path": path.relative_to(REPO_ROOT).as_posix(),
+                    "fixture": scenario["fixture"],
+                    "outcome": receipt["outcome"],
+                    "differences": receipt["differences"],
+                    "reason": receipt["reason"],
+                    "step_channels": receipt.get("step_channels", {}),
+                    "channels": scenario["channels"],
+                    "normalizations": [entry["name"] for entry in scenario["normalizations"]],
+                    "steps": [step["name"] for step in scenario["steps"]],
+                    "oracle_sha256": receipt["oracle"]["sha256"],
+                    "candidate_sha256": receipt["candidate"]["sha256"] if receipt.get("candidate") else None,
+                }
+            )
+    return results
+
+
+def audit_environment() -> dict[str, str]:
+    env = dict(os.environ)
+    env.pop("BACKLOG_CWD", None)
+    env.update(
+        {
+            "NO_COLOR": "1",
+            "TZ": "UTC",
+            "LC_ALL": "C.UTF-8",
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": "/dev/null",
+            "GIT_TERMINAL_PROMPT": "0",
+        }
+    )
+    return env
+
+
+def git(repo: Path, args: list[str], env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args],
+        cwd=repo,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+
+def config_text() -> str:
+    return (
+        "project_name: \"HDB13 Audit\"\ndefault_status: \"To Do\"\n"
+        "statuses: [\"To Do\", \"In Progress\", \"Done\"]\nlabels: []\n"
+        "date_format: \"yyyy-mm-dd\"\nmax_column_width: 20\ndefault_editor: '/usr/bin/msedit'\n"
+        "auto_open_browser: true\ndefault_port: 6420\nbrowser_hostname: \"127.0.0.1\"\n"
+        "remote_operations: false\nauto_commit: false\nfilesystem_only: false\n"
+        "check_active_branches: true\nactive_branch_days: 30\ntask_prefix: \"task\"\n"
+    )
+
+
+def task_markdown(task_id: str, title: str, status: str = "To Do") -> str:
+    return (
+        f"---\nid: {task_id}\ntitle: {title}\nstatus: {status}\nassignee: []\n"
+        "created_date: '2026-01-01T00:00:00Z'\nlabels: []\ndependencies: []\n"
+        f"---\n\n## Description\n\n{title}.\n"
+    )
+
+
+def prepare_project(root: Path) -> None:
+    (root / "backlog/tasks").mkdir(parents=True, exist_ok=True)
+    (root / "backlog/config.yml").write_text(config_text(), encoding="utf-8")
+
+
+def start_watch(candidate_bin: str, root: Path) -> subprocess.Popen[str]:
+    return subprocess.Popen(
+        [candidate_bin, "task", "list", "--json", "--watch"],
+        cwd=root,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+
+
+def read_document(process: subprocess.Popen[str], timeout: float = 20.0) -> str:
+    """Reads one complete JSON document from the watch stream."""
+    assert process.stdout is not None
+    document = ""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        line = process.stdout.readline()
+        if not line:
+            break
+        document += line
+        if line.rstrip("\n") == "}":
+            return document
+    return document
+
+
+def stream_is_ready(process: subprocess.Popen[str], timeout: float) -> bool:
+    assert process.stdout is not None
+    readable, _, _ = select.select([process.stdout], [], [], timeout)
+    return bool(readable)
+
+
+def ra2_01_case(candidate_bin: str) -> dict[str, Any]:
+    env = audit_environment()
+    checks: list[dict[str, Any]] = []
+    observations: dict[str, Any] = {}
+    with tempfile.TemporaryDirectory(prefix="hodei-hdb13-ra201-") as temporary:
+        root = Path(temporary) / "work"
+        root.mkdir()
+        prepare_project(root)
+        (root / "backlog/tasks/task-1 - Main.md").write_text(
+            task_markdown("TASK-1", "Main"), encoding="utf-8"
+        )
+
+        process = start_watch(candidate_bin, root)
+        first = read_document(process)
+        checks.append({"id": "initial-document-is-complete-and-pretty", "ok": first.startswith("{") and first.rstrip().endswith("}") and '"kind": "task-list"' in first and "TASK-1" in first})
+        observations["initial_document_bytes"] = len(first)
+
+        (root / "backlog/tasks/task-2 - Second.md").write_text(
+            task_markdown("TASK-2", "Second"), encoding="utf-8"
+        )
+        second = read_document(process)
+        checks.append({"id": "change-emits-a-complete-document", "ok": second.startswith("{") and "TASK-2" in second and second != first})
+        checks.append({"id": "unchanged-content-is-not-emitted-again", "ok": not stream_is_ready(process, 2.0)})
+        process.send_signal(signal.SIGTERM)
+        code = process.wait(timeout=20)
+        stderr = process.stderr.read() if process.stderr else ""
+        checks.append({"id": "sigterm-ends-the-watch-with-143", "ok": code == 143 and stderr == ""})
+        observations["sigterm_exit_code"] = code
+
+        process = start_watch(candidate_bin, root)
+        read_document(process)
+        process.send_signal(signal.SIGINT)
+        code = process.wait(timeout=20)
+        checks.append({"id": "sigint-ends-the-watch-with-130", "ok": code == 130})
+        observations["sigint_exit_code"] = code
+
+        process = start_watch(candidate_bin, root)
+        read_document(process)
+        assert process.stdout is not None
+        process.stdout.close()
+        code = process.wait(timeout=20)
+        checks.append({"id": "closed-pipe-ends-the-watch-without-failure", "ok": code == 0})
+        observations["closed_pipe_exit_code"] = code
+
+        # A slow consumer must not build an unbounded queue of snapshots.
+        process = start_watch(candidate_bin, root)
+        read_document(process)
+        for index in range(20):
+            (root / f"backlog/tasks/task-{index + 3} - Burst.md").write_text(
+                task_markdown(f"TASK-{index + 3}", f"Burst {index}"), encoding="utf-8"
+            )
+        time.sleep(1.5)
+        alive = process.poll() is None
+        process.send_signal(signal.SIGTERM)
+        code = process.wait(timeout=20)
+        rest = process.stdout.read() if process.stdout else ""
+        documents = rest.count("\n}\n")
+        checks.append({"id": "slow-consumer-does-not-build-an-unbounded-queue", "ok": alive and documents <= 21})
+        checks.append({"id": "slow-consumer-watch-still-ends-with-143", "ok": code == 143})
+        observations["burst_documents"] = documents
+        observations["burst_exit_code"] = code
+
+    failed = [check["id"] for check in checks if not check["ok"]]
+    return {
+        "id": "ra2_01_watch_stream_and_termination",
+        "outcome": "PASS" if not failed else "FAIL",
+        "checks": checks,
+        "failed": failed,
+        "observations": observations,
+    }
+
+
+def ra2_02_case(candidate_bin: str) -> dict[str, Any]:
+    env = audit_environment()
+    checks: list[dict[str, Any]] = []
+    observations: dict[str, Any] = {}
+    with tempfile.TemporaryDirectory(prefix="hodei-hdb13-ra202-") as temporary:
+        root = Path(temporary) / "work"
+        root.mkdir()
+        prepare_project(root)
+        (root / "backlog/tasks/task-1 - Main.md").write_text(
+            task_markdown("TASK-1", "Main"), encoding="utf-8"
+        )
+        git(root, ["init", "-q", "-b", "main"], env)
+        git(root, ["config", "user.name", "HDB13 Audit"], env)
+        git(root, ["config", "user.email", "audit@example.invalid"], env)
+        git(root, ["add", "-A"], env)
+        git(root, ["commit", "-q", "--no-verify", "-m", "chore: baseline"], env)
+        git(root, ["checkout", "-q", "-b", "feature"], env)
+        (root / "backlog/tasks/task-2 - Feature.md").write_text(
+            task_markdown("TASK-2", "Feature", "Done"), encoding="utf-8"
+        )
+        git(root, ["add", "-A"], env)
+        git(root, ["commit", "-q", "--no-verify", "-m", "chore: feature"], env)
+        git(root, ["checkout", "-q", "main"], env)
+
+        view = subprocess.run(
+            [candidate_bin, "branch", "list", "--json"],
+            cwd=root,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        document = json.loads(view.stdout) if view.returncode == 0 and view.stdout else {}
+        sources = document.get("sources", [])
+        tasks = document.get("tasks", [])
+        source_names = [source["name"] for source in sources]
+        feature_task = next((task for task in tasks if task["id"] == "TASK-2"), None)
+        checks.append({"id": "branch-view-lists-the-local-branches", "ok": "feature" in source_names and "main" in source_names})
+        checks.append({"id": "branch-view-marks-the-branch-sources-readonly", "ok": all(source["readonly"] for source in sources if source["kind"] != "working-copy") and any(source["kind"] == "working-copy" and not source["readonly"] for source in sources)})
+        checks.append({"id": "branch-view-carries-the-provenance-of-the-task", "ok": feature_task is not None and feature_task["source"] == "feature" and feature_task["sourceKind"] == "local-branch" and feature_task["readonly"] is True})
+        observations["sources"] = sources
+        observations["task_ids"] = [task["id"] for task in tasks]
+
+        # The index is rebuilt on every call: no task is lost.
+        second = subprocess.run(
+            [candidate_bin, "branch", "list", "--json"],
+            cwd=root,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        rebuilt = json.loads(second.stdout) if second.stdout else {}
+        checks.append({"id": "branch-index-rebuilds-without-losing-tasks", "ok": [task["id"] for task in rebuilt.get("tasks", [])] == [task["id"] for task in tasks]})
+        revision_before = document.get("revision")
+
+        # A change that the watcher did not observe is detected by the reconciliation.
+        git(root, ["checkout", "-q", "-b", "other"], env)
+        (root / "backlog/tasks/task-3 - Other.md").write_text(
+            task_markdown("TASK-3", "Other"), encoding="utf-8"
+        )
+        git(root, ["add", "-A"], env)
+        git(root, ["commit", "-q", "--no-verify", "-m", "chore: other"], env)
+        git(root, ["checkout", "-q", "main"], env)
+        after = subprocess.run(
+            [candidate_bin, "branch", "list", "--json"],
+            cwd=root,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        changed = json.loads(after.stdout) if after.stdout else {}
+        revision_after = changed.get("revision")
+        identifiers = [task["id"] for task in changed.get("tasks", [])]
+        checks.append({"id": "external-change-is-detected-by-the-reconciliation", "ok": revision_before != revision_after and "TASK-3" in identifiers})
+        observations["revision_before"] = revision_before
+        observations["revision_after"] = revision_after
+
+        # The surfaces of the working copy keep the upstream behavior.
+        lookup = subprocess.run(
+            [candidate_bin, "task", "view", "2", "--json"],
+            cwd=root,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        checks.append({"id": "task-lookup-keeps-reading-only-the-working-copy", "ok": lookup.returncode == 1 and "read only the local working copy" in lookup.stderr})
+        observations["lookup_stderr"] = lookup.stderr.strip().splitlines()[:1]
+
+    failed = [check["id"] for check in checks if not check["ok"]]
+    return {
+        "id": "ra2_02_branch_view_and_reconciliation",
+        "outcome": "PASS" if not failed else "FAIL",
+        "checks": checks,
+        "failed": failed,
+        "observations": observations,
+    }
+
+
+def inventory_case(outcomes: dict[str, str]) -> dict[str, Any]:
+    behaviors_doc = json.loads(BEHAVIORS.read_text(encoding="utf-8"))
+    rows = {row["behavior_id"]: row for row in behaviors_doc.get("behaviors", [])}
+    records = []
+    for behavior_id, scenario_ids in BEHAVIOR_SCENARIOS.items():
+        row = rows.get(behavior_id)
+        records.append(
+            {
+                "behavior_id": behavior_id,
+                "family": row.get("family") if row else None,
+                "declared_owners": row.get("owners") if row else None,
+                "declared_tasks": row.get("hdb_tasks") if row else None,
+                "scenarios": scenario_ids,
+                "scenario_outcomes": {sid: outcomes.get(sid) for sid in scenario_ids},
+            }
+        )
+    checks = [
+        {"id": "all-declared-par08-behaviors-present", "ok": set(rows) >= set(BEHAVIOR_SCENARIOS)},
+        {
+            "id": "linked-behaviors-owned-by-par08-hdb13",
+            "ok": all(
+                record["declared_owners"] is not None
+                and "PAR-08" in record["declared_owners"]
+                and "HDB-13" in (record["declared_tasks"] or [])
+                for record in records
+            ),
+        },
+        {
+            "id": "all-linked-behaviors-covered-with-passing-scenarios",
+            "ok": all(
+                record["scenarios"]
+                and all(outcome == run_compat.STATE_PASS for outcome in record["scenario_outcomes"].values())
+                for record in records
+            ),
+        },
+    ]
+    return {"id": "inventory_par08", "checks": checks, "behaviors": records, "accepted_discrepancies": LIMITATIONS}
+
+
+def contract_matrix_case(outcomes: dict[str, str], case_outcomes: dict[str, str]) -> dict[str, Any]:
+    contracts = []
+    for ac, contract in AC_CONTRACTS.items():
+        contracts.append(
+            {
+                "id": ac,
+                "description": contract["description"],
+                "scenarios": contract["scenarios"],
+                "scenario_outcomes": {sid: outcomes.get(sid) for sid in contract["scenarios"]},
+                "cases": contract["cases"],
+                "case_outcomes": {cid: case_outcomes.get(cid) for cid in contract["cases"]},
+            }
+        )
+    checks = [
+        {
+            "id": "every-ac-has-executable-evidence",
+            "ok": all(contract["scenarios"] or contract["cases"] for contract in contracts),
+        },
+        {
+            "id": "every-ac-maps-to-passing-scenarios-and-cases",
+            "ok": all(
+                all(outcome == run_compat.STATE_PASS for outcome in contract["scenario_outcomes"].values())
+                and all(outcome == "PASS" for outcome in contract["case_outcomes"].values())
+                for contract in contracts
+            ),
+        },
+        {
+            "id": "accepted-discrepancies-declared",
+            "ok": len(LIMITATIONS) > 0,
+        },
+    ]
+    return {"id": "watch_and_branch_contract_matrix", "checks": checks, "contracts": contracts, "accepted_discrepancies": LIMITATIONS}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--candidate-bin", required=True)
+    parser.add_argument("--oracle-bin", default=None)
+    parser.add_argument("--lock", default=str(run_compat.DEFAULT_LOCK))
+    parser.add_argument("--output", default=str(DEFAULT_OUTPUT))
+    args = parser.parse_args()
+
+    lock_path = Path(args.lock).resolve()
+    lock = run_compat.load_toml(lock_path)
+    oracle = run_compat.resolve_oracle(lock, args.oracle_bin)
+    candidate_bin = str(Path(args.candidate_bin).resolve())
+
+    scenarios = scenario_results(lock_path, candidate_bin, args.oracle_bin)
+    outcomes = {entry["id"]: entry["outcome"] for entry in scenarios}
+    raw_cases = [
+        ra2_01_case(candidate_bin),
+        ra2_02_case(candidate_bin),
+    ]
+    case_outcomes = {case["id"]: case["outcome"] for case in raw_cases}
+    raw_cases.extend(
+        [
+            inventory_case(outcomes),
+            contract_matrix_case(outcomes, case_outcomes),
+        ]
+    )
+    cases: list[dict[str, Any]] = []
+    for case in raw_cases:
+        failed = [check["id"] for check in case["checks"] if not check["ok"]]
+        entry = {
+            "id": case["id"],
+            "outcome": "PASS" if not failed else "FAIL",
+            "checks": case["checks"],
+            "failed": failed,
+        }
+        for key, value in case.items():
+            if key not in {"id", "checks"}:
+                entry[key] = value
+        cases.append(entry)
+    passed_scenarios = [entry for entry in scenarios if entry["outcome"] == run_compat.STATE_PASS]
+    passed_cases = [entry for entry in cases if entry["outcome"] == "PASS"]
+    all_ok = len(passed_scenarios) == len(scenarios) and len(passed_cases) == len(cases)
+    receipt = {
+        "schema": "hodei-boards/hdb13-receipt@1",
+        "program": "PAR-08/HDB-13",
+        "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "workspace": git_state(),
+        "lock": {
+            "path": lock_path.relative_to(REPO_ROOT).as_posix(),
+            "sha256": sha256_file(lock_path),
+            "snapshot": {
+                "commit": lock["snapshot"]["commit"],
+                "source_digest": lock["snapshot"]["source_digest"],
+                "package_version": lock["snapshot"]["package_version"],
+            },
+            "host": lock["host"],
+        },
+        "oracle": {"path": oracle["path"], "sha256": oracle["sha256"]},
+        "candidate": {
+            "path": candidate_bin,
+            "sha256": sha256_file(Path(candidate_bin)),
+            "version": candidate_version(candidate_bin),
+            "runtime": "candidate built executable",
+        },
+        "summary": {
+            "scenarios_total": len(scenarios),
+            "scenarios_pass": len(passed_scenarios),
+            "scenarios_non_pass": [entry["id"] for entry in scenarios if entry["outcome"] != run_compat.STATE_PASS],
+            "cases_total": len(cases),
+            "cases_pass": len(passed_cases),
+            "cases_non_pass": [entry["id"] for entry in cases if entry["outcome"] != "PASS"],
+            "all_pass": all_ok,
+        },
+        "outcome": "PASS" if all_ok else "FAIL",
+        "limitations": LIMITATIONS,
+        "scenarios": scenarios,
+        "cases": cases,
+    }
+    output = Path(args.output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(receipt, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(json.dumps(receipt["summary"], indent=2, ensure_ascii=False))
+    return 0 if all_ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

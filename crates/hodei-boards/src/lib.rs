@@ -14,3 +14,5 @@ pub mod build_info;
 pub mod cli;
 pub mod interfaces;
 pub mod registry;
+/// Persistent driver for JSON watch streams.
+pub mod watch;
