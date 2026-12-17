@@ -1,9 +1,9 @@
 {
   "schema": "hodei-boards/hdb12-receipt@1",
   "program": "PAR-07/HDB-12",
-  "generated_at": "2026-12-17T15:23:31Z",
+  "generated_at": "2026-12-17T16:51:53Z",
   "workspace": {
-    "head": "8909ae503d21dd1f15348108b224556db4a22bc1",
+    "head": "e156984c11172f61ce24cba11a20fc328b6e57db",
     "dirty": false
   },
   "lock": {
@@ -25,30 +25,30 @@
     "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
   },
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards",
-    "sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c",
-    "version": "hodei-boards 0.1.0 (revision c0be88a89ba2, profile release)",
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb12-fix3/release/hodei-boards",
+    "sha256": "5b7ff395d33a23d6b70eb2a92c0fcce288d0693b076f6e4b3967775f2883483e",
+    "version": "hodei-boards 0.1.0 (revision 25af6c56dfbc, profile release)",
     "runtime": "candidate built executable"
   },
   "summary": {
-    "scenarios_total": 6,
-    "scenarios_pass": 6,
+    "scenarios_total": 9,
+    "scenarios_pass": 9,
     "scenarios_non_pass": [],
-    "cases_total": 6,
-    "cases_pass": 6,
+    "cases_total": 7,
+    "cases_pass": 7,
     "cases_non_pass": [],
     "all_pass": true
   },
   "outcome": "PASS",
   "limitations": [
     "El perfil Hosted de callbacks se verifica en tests Rust (fail-closed sin spawn de sh -c); la CLI diferencial usa el perfil local compatible, igual que el oraculo en ejecucion local.",
-    "AC7 (RA2-01) queda cubierta por dos instrumentos distintos y separables: el comparador diferencial del producto (escenarios hdb12-* y casos auditados ra2_01/ra2_02/ra2_03) y la grabacion/replay de rust-anything sobre los casos PAR-07 en repositorios Git efimeros, versionada en compat/evidence/hdb-12/app-record-replay.json. El replay original-contra-original solo caracteriza al original grabado y no acredita avance Rust: el avance Rust lo aporta el replay contra el candidato Rust. El recibo del instrumento declara instrument_scope (que prueba y que no). La captura de archivos regulares de rust-anything no se presenta como prueba de HEAD, refs, index, working tree, hooks ni worktrees: esos efectos se agregan por caso en el canal git_effects de ese recibo en una tercera ejecucion del caso.",
+    "AC7 (RA2-01) queda cubierta por dos instrumentos distintos y separables: el comparador diferencial del producto (escenarios hdb12-* y casos auditados ra2_01/ra2_02/ra2_03/ra2_05) y la grabacion/replay de rust-anything sobre los casos PAR-07 en repositorios Git efimeros, versionada en compat/evidence/hdb-12/app-record-replay.json. El replay original-contra-original solo caracteriza al original grabado y no acredita avance Rust: el avance Rust lo aporta el replay contra el candidato Rust. El recibo del instrumento declara instrument_scope (que prueba y que no). La captura de archivos regulares de rust-anything no se presenta como prueba de HEAD, refs, index, working tree, hooks ni worktrees: esos efectos se agregan por caso en el canal git_effects de ese recibo en una tercera ejecucion del caso.",
     "La atribucion del recibo del instrumento es por fuente, no por digest de binario: la revision embebida por build.rs en --version debe ser un commit limpio alcanzable desde HEAD, sin cambios fuente entre esa revision y HEAD en crates, compat/runner, compat/scenarios, compat/fixtures, Cargo.toml, Cargo.lock, README.md y compat/README.md (compat/evidence excluido), y el binario candidato bajo prueba debe declarar una revision limpia de la misma fuente. Los SHA-256 del candidato registrado y del actual quedan como datos observados; la revision y el perfil embebidos hacen que el digest cambie entre revisiones aunque el comportamiento no cambie.",
     "AC2: el create-lock compartido entre worktrees se resuelve bajo el directorio comun de Git (create_lock_path), de modo que dos worktrees usan el mismo lock; la cobertura es por codigo y por el escenario y el test de asignacion de IDs entre worktrees, sin una prueba negativa adicional de contencion entre dos worktrees.",
-    "AC8 (RA2-02) queda cubierta con una carrera real entre dos procesos concurrentes sobre un repositorio efimero (caso ra2_03), contrastada contra el oraculo en el mismo fixture, mas el fallo de commit con el fichero ya persistido (hdb12-commit-failure y ra2_01). Esa carrera se reproduce caso a caso, no como una serie grabada y replayed.",
+    "AC8 (RA2-02) queda cubierta con una carrera real entre dos procesos concurrentes sobre un repositorio efimero (caso ra2_03), contrastada contra el oraculo en el mismo fixture, mas el fallo de commit con el fichero ya persistido (hdb12-commit-failure, hdb12-commit-failure-changed y hdb12-multi-edit-failure, casos ra2_01 y ra2_05). Esa carrera se reproduce caso a caso, no como una serie grabada y replayed.",
     "Worktrees: se prueba asignacion compartida en worktrees locales anidados y reserva de IDs archivados; la lectura entre ramas/remotos y la ausencia global de conflictos pertenecen a PAR-08/HDB-13.",
     "Los hashes de commit y objetos Git difieren por fechas; la observacion Git normaliza commits por subject/name-status y el indice por digest de contenido normalizado, no por blob SHA crudo.",
-    "Los escenarios diferenciales no cubren hooks que abortan el commit; el caso ra2_03 los ejecuta de forma auditada sobre el repositorio efimero, con el candidato y el oraculo en el mismo fixture.",
+    "El escenario hdb12-commit-failure-changed cubre de forma diferencial un hook pre-commit que modifica el fichero creado y aborta el commit; el caso ra2_03 sigue ejecutando de forma auditada sus hooks de modificacion concurrente sobre el repositorio efimero, con el candidato y el oraculo en el mismo fixture.",
     "La carrera sobre el mismo registro se rechaza en capas distintas: el candidato la detecta al stagear (indice de Git ocupado) y el oraculo al tomar el lock de tarea. La clase de resultado observada coincide (un escritor con exito, un rechazo explicito, un commit y arbol limpio), pero el mensaje del rechazo no es el mismo.",
     "Los textos de --help y superficies HTTP/MCP/TUI quedan fuera de PAR-07; el corte cubre la CLI local y la capa Git de escritura."
   ],
@@ -92,7 +92,7 @@
         "draft-create"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c"
+      "candidate_sha256": "5b7ff395d33a23d6b70eb2a92c0fcce288d0693b076f6e4b3967775f2883483e"
     },
     {
       "id": "hdb12-callbacks",
@@ -121,7 +121,33 @@
         "failing-callback"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c"
+      "candidate_sha256": "5b7ff395d33a23d6b70eb2a92c0fcce288d0693b076f6e4b3967775f2883483e"
+    },
+    {
+      "id": "hdb12-commit-failure-changed",
+      "path": "compat/scenarios/hdb12-commit-failure-changed.json",
+      "fixture": "compat/fixtures/hdb12-commit-failure",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "step_channels": {},
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "git_status",
+        "git_observation"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "create-changed-file-preserved"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "5b7ff395d33a23d6b70eb2a92c0fcce288d0693b076f6e4b3967775f2883483e"
     },
     {
       "id": "hdb12-commit-failure",
@@ -150,7 +176,7 @@
         "delete-fails"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c"
+      "candidate_sha256": "5b7ff395d33a23d6b70eb2a92c0fcce288d0693b076f6e4b3967775f2883483e"
     },
     {
       "id": "hdb12-hooks-bypass",
@@ -176,7 +202,7 @@
         "create-bypass"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c"
+      "candidate_sha256": "5b7ff395d33a23d6b70eb2a92c0fcce288d0693b076f6e4b3967775f2883483e"
     },
     {
       "id": "hdb12-hooks",
@@ -203,7 +229,59 @@
         "edit-with-hooks"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c"
+      "candidate_sha256": "5b7ff395d33a23d6b70eb2a92c0fcce288d0693b076f6e4b3967775f2883483e"
+    },
+    {
+      "id": "hdb12-multi-edit-failure",
+      "path": "compat/scenarios/hdb12-multi-edit-failure.json",
+      "fixture": "compat/fixtures/hdb12-callbacks",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "step_channels": {},
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "git_status",
+        "git_observation"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "multi-edit-commit-failure"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "5b7ff395d33a23d6b70eb2a92c0fcce288d0693b076f6e4b3967775f2883483e"
+    },
+    {
+      "id": "hdb12-multi-edit",
+      "path": "compat/scenarios/hdb12-multi-edit.json",
+      "fixture": "compat/fixtures/hdb12-callbacks",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "step_channels": {},
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "git_status",
+        "git_observation"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "multi-edit-status"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "5b7ff395d33a23d6b70eb2a92c0fcce288d0693b076f6e4b3967775f2883483e"
     },
     {
       "id": "hdb12-worktree-ids",
@@ -232,7 +310,7 @@
         "list-worktree"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c"
+      "candidate_sha256": "5b7ff395d33a23d6b70eb2a92c0fcce288d0693b076f6e4b3967775f2883483e"
     }
   ],
   "cases": [
@@ -281,10 +359,10 @@
         ],
         "archive_stderr": [
           "Task TASK-1 was archived, but committing the change failed: Git command failed (exit code 128): git add --all -- backlog/tasks/task-1 - Scoped-Work.md",
-          "fatal: Unable to create '/tmp/hodei-hdb12-ra201-j6k5x9t8/work/.git/index.lock': File exists."
+          "fatal: Unable to create '/tmp/hodei-hdb12-ra201-466q_yx9/work/.git/index.lock': File exists."
         ],
         "create_stderr": [
-          "Git operation 'commit task file /tmp/hodei-hdb12-ra201-j6k5x9t8/work/backlog/tasks/task-2 - Never-Created.md' failed after 3 attempts: Git command failed (exit code 128): git add backlog/tasks/task-2 - Never-Created.md"
+          "Git operation 'commit task file /tmp/hodei-hdb12-ra201-466q_yx9/work/backlog/tasks/task-2 - Never-Created.md' failed after 3 attempts: Git command failed (exit code 128): git add backlog/tasks/task-2 - Never-Created.md"
         ]
       }
     },
@@ -378,7 +456,7 @@
                   "First Writer"
                 ],
                 "exit_code": 0,
-                "stdout": "Created task TASK-1\nFile: /tmp/hodei-hdb12-ra203-jz1k6ood/work/backlog/tasks/task-1 - First-Writer.md",
+                "stdout": "Created task TASK-2\nFile: /tmp/hodei-hdb12-ra203-33w7bp_1/work/backlog/tasks/task-2 - First-Writer.md",
                 "stderr": ""
               },
               {
@@ -388,7 +466,7 @@
                   "Second Writer"
                 ],
                 "exit_code": 0,
-                "stdout": "Created task TASK-2\nFile: /tmp/hodei-hdb12-ra203-jz1k6ood/work/backlog/tasks/task-2 - Second-Writer.md",
+                "stdout": "Created task TASK-1\nFile: /tmp/hodei-hdb12-ra203-33w7bp_1/work/backlog/tasks/task-1 - Second-Writer.md",
                 "stderr": ""
               }
             ],
@@ -409,7 +487,7 @@
                   "First Writer"
                 ],
                 "exit_code": 0,
-                "stdout": "Created task TASK-1\nFile: /tmp/hodei-hdb12-ra203-440anulk/work/backlog/tasks/task-1 - First-Writer.md",
+                "stdout": "Created task TASK-1\nFile: /tmp/hodei-hdb12-ra203-szcw60q7/work/backlog/tasks/task-1 - First-Writer.md",
                 "stderr": ""
               },
               {
@@ -419,7 +497,7 @@
                   "Second Writer"
                 ],
                 "exit_code": 0,
-                "stdout": "Created task TASK-2\nFile: /tmp/hodei-hdb12-ra203-440anulk/work/backlog/tasks/task-2 - Second-Writer.md",
+                "stdout": "Created task TASK-2\nFile: /tmp/hodei-hdb12-ra203-szcw60q7/work/backlog/tasks/task-2 - Second-Writer.md",
                 "stderr": ""
               }
             ],
@@ -465,7 +543,7 @@
               "Update task TASK-1",
               "chore: baseline"
             ],
-            "content": "---\nid: TASK-1\ntitle: Raced\nstatus: In Progress\nassignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nupdated_date: '2026-12-17T15:23:26Z'\nlabels: []\ndependencies: []\n---\n\n## Description\n\nRaced.\n"
+            "content": "---\nid: TASK-1\ntitle: Raced\nstatus: In Progress\nassignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nupdated_date: '2026-12-17T16:51:44Z'\nlabels: []\ndependencies: []\n---\n\n## Description\n\nRaced.\n"
           },
           "oracle": {
             "results": [
@@ -477,9 +555,9 @@
                   "--status",
                   "In Progress"
                 ],
-                "exit_code": 0,
-                "stdout": "Updated task TASK-1",
-                "stderr": ""
+                "exit_code": 1,
+                "stdout": "",
+                "stderr": "Edit failed: TASK-1 is being modified by another process; retry if appropriate.\nNo changes were applied."
               },
               {
                 "args": [
@@ -489,9 +567,9 @@
                   "--status",
                   "Done"
                 ],
-                "exit_code": 1,
-                "stdout": "",
-                "stderr": "Edit failed: TASK-1 is being modified by another process; retry if appropriate.\nNo changes were applied."
+                "exit_code": 0,
+                "stdout": "Updated task TASK-1",
+                "stderr": ""
               }
             ],
             "status": "",
@@ -499,7 +577,7 @@
               "Update task TASK-1",
               "chore: baseline"
             ],
-            "content": "---\nid: TASK-1\ntitle: Raced\nstatus: In Progress\nassignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nupdated_date: '2026-12-17T15:23:27Z'\nlabels: []\ndependencies: []\n---\n\n## Description\n\nRaced.\n"
+            "content": "---\nid: TASK-1\ntitle: Raced\nstatus: Done\nassignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nupdated_date: '2026-12-17T16:51:45Z'\nlabels: []\ndependencies: []\n---\n\n## Description\n\nRaced.\n"
           }
         },
         "modification_race": {
@@ -518,6 +596,54 @@
             "working": "status: Forged\n"
           }
         }
+      }
+    },
+    {
+      "id": "ra2_05_rollback_and_batch_edit",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "create-failure-preserves-changed-file-and-reports-it",
+          "ok": true
+        },
+        {
+          "id": "create-failure-restores-index-and-head",
+          "ok": true
+        },
+        {
+          "id": "create-failure-preserves-unowned-index-and-file",
+          "ok": true
+        },
+        {
+          "id": "batch-edit-commits-each-task-with-oracle-message",
+          "ok": true
+        },
+        {
+          "id": "batch-edit-commit-failure-reports-every-task-and-keeps-edits",
+          "ok": true
+        }
+      ],
+      "failed": [],
+      "observations": {
+        "changed_rollback_stderr": [
+          "Task creation failed, and cleanup could not safely remove the changed file at /tmp/hodei-hdb12-ra205-rollback-yxvf38ey/work/backlog/tasks/task-1 - Changed-Then-Failed.md. Your changes were preserved. Review or remove the preserved file before retrying because TASK-1 remains in use."
+        ],
+        "unowned_rollback_stderr": [
+          "Task creation failed, and Backlog no longer owned the staged entry for /tmp/hodei-hdb12-ra205-unowned-x4h08tmv/work/backlog/tasks/task-1 - Restaged-Then-Failed.md. The task file and staged Git state were preserved, TASK-1 remains in use, and manual Git review is required before retrying."
+        ],
+        "batch_success_subjects": [
+          "chore: baseline",
+          "Update task TASK-1",
+          "Update task TASK-2"
+        ],
+        "batch_success_stdout": [
+          "Updated task TASK-1",
+          "Updated task TASK-2"
+        ],
+        "batch_failure_stderr": [
+          "Failed to update TASK-1: Git operation 'commit task file /tmp/hodei-hdb12-ra205-batch-cxru6ujb/failure/backlog/tasks/task-1 - First.md' failed after 3 attempts: Git command failed (exit code 128): git add backlog/tasks/task-1 - First.md",
+          "Failed to update TASK-2: Git operation 'commit task file /tmp/hodei-hdb12-ra205-batch-cxru6ujb/failure/backlog/tasks/task-2 - Second.md' failed after 3 attempts: Git command failed (exit code 128): git add backlog/tasks/task-2 - Second.md"
+        ]
       }
     },
     {
@@ -590,16 +716,16 @@
         "tool_sha256": "3d62137065957db20f13c664786060d1c3332f29dc0fa43d91cd68c24330d237",
         "lock_binary_sha256": "3d62137065957db20f13c664786060d1c3332f29dc0fa43d91cd68c24330d237",
         "tool_sha256_matches_lock": true,
-        "recorded_candidate_sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c",
-        "candidate_sha256": "d602b9fa2efc1cbc35cde93c30a01d9395337da131715fad437d42ad85e4ac5c",
+        "recorded_candidate_sha256": "5b7ff395d33a23d6b70eb2a92c0fcce288d0693b076f6e4b3967775f2883483e",
+        "candidate_sha256": "5b7ff395d33a23d6b70eb2a92c0fcce288d0693b076f6e4b3967775f2883483e",
         "candidate_sha256_changed_since_instrument": false,
-        "recorded_build_version": "hodei-boards 0.1.0 (revision c0be88a89ba2, profile release)",
-        "recorded_revision": "c0be88a89ba2",
-        "recorded_revision_commit": "c0be88a89ba23e11f202e68442f06c1b7f2401de",
-        "current_head_revision": "8909ae503d21dd1f15348108b224556db4a22bc1",
-        "current_candidate_build_version": "hodei-boards 0.1.0 (revision c0be88a89ba2, profile release)",
-        "current_candidate_revision": "c0be88a89ba2",
-        "current_candidate_revision_commit": "c0be88a89ba23e11f202e68442f06c1b7f2401de",
+        "recorded_build_version": "hodei-boards 0.1.0 (revision 25af6c56dfbc, profile release)",
+        "recorded_revision": "25af6c56dfbc",
+        "recorded_revision_commit": "25af6c56dfbc42c466863010e20db08d2e16ee05",
+        "current_head_revision": "e156984c11172f61ce24cba11a20fc328b6e57db",
+        "current_candidate_build_version": "hodei-boards 0.1.0 (revision 25af6c56dfbc, profile release)",
+        "current_candidate_revision": "25af6c56dfbc",
+        "current_candidate_revision_commit": "25af6c56dfbc42c466863010e20db08d2e16ee05",
         "instrument_revision_reachable_from_head": true,
         "source_paths": [
           "crates",
@@ -674,12 +800,14 @@
           "scenarios": [
             "hdb12-autocommit-scope",
             "hdb12-hooks",
-            "hdb12-hooks-bypass"
+            "hdb12-hooks-bypass",
+            "hdb12-multi-edit"
           ],
           "scenario_outcomes": {
             "hdb12-autocommit-scope": "PASS",
             "hdb12-hooks": "PASS",
-            "hdb12-hooks-bypass": "PASS"
+            "hdb12-hooks-bypass": "PASS",
+            "hdb12-multi-edit": "PASS"
           }
         },
         {
@@ -692,10 +820,14 @@
             "HDB-12"
           ],
           "scenarios": [
-            "hdb12-commit-failure"
+            "hdb12-commit-failure",
+            "hdb12-commit-failure-changed",
+            "hdb12-multi-edit-failure"
           ],
           "scenario_outcomes": {
-            "hdb12-commit-failure": "PASS"
+            "hdb12-commit-failure": "PASS",
+            "hdb12-commit-failure-changed": "PASS",
+            "hdb12-multi-edit-failure": "PASS"
           }
         },
         {
@@ -708,22 +840,24 @@
             "HDB-12"
           ],
           "scenarios": [
-            "hdb12-callbacks"
+            "hdb12-callbacks",
+            "hdb12-multi-edit"
           ],
           "scenario_outcomes": {
-            "hdb12-callbacks": "PASS"
+            "hdb12-callbacks": "PASS",
+            "hdb12-multi-edit": "PASS"
           }
         }
       ],
       "accepted_discrepancies": [
         "El perfil Hosted de callbacks se verifica en tests Rust (fail-closed sin spawn de sh -c); la CLI diferencial usa el perfil local compatible, igual que el oraculo en ejecucion local.",
-        "AC7 (RA2-01) queda cubierta por dos instrumentos distintos y separables: el comparador diferencial del producto (escenarios hdb12-* y casos auditados ra2_01/ra2_02/ra2_03) y la grabacion/replay de rust-anything sobre los casos PAR-07 en repositorios Git efimeros, versionada en compat/evidence/hdb-12/app-record-replay.json. El replay original-contra-original solo caracteriza al original grabado y no acredita avance Rust: el avance Rust lo aporta el replay contra el candidato Rust. El recibo del instrumento declara instrument_scope (que prueba y que no). La captura de archivos regulares de rust-anything no se presenta como prueba de HEAD, refs, index, working tree, hooks ni worktrees: esos efectos se agregan por caso en el canal git_effects de ese recibo en una tercera ejecucion del caso.",
+        "AC7 (RA2-01) queda cubierta por dos instrumentos distintos y separables: el comparador diferencial del producto (escenarios hdb12-* y casos auditados ra2_01/ra2_02/ra2_03/ra2_05) y la grabacion/replay de rust-anything sobre los casos PAR-07 en repositorios Git efimeros, versionada en compat/evidence/hdb-12/app-record-replay.json. El replay original-contra-original solo caracteriza al original grabado y no acredita avance Rust: el avance Rust lo aporta el replay contra el candidato Rust. El recibo del instrumento declara instrument_scope (que prueba y que no). La captura de archivos regulares de rust-anything no se presenta como prueba de HEAD, refs, index, working tree, hooks ni worktrees: esos efectos se agregan por caso en el canal git_effects de ese recibo en una tercera ejecucion del caso.",
         "La atribucion del recibo del instrumento es por fuente, no por digest de binario: la revision embebida por build.rs en --version debe ser un commit limpio alcanzable desde HEAD, sin cambios fuente entre esa revision y HEAD en crates, compat/runner, compat/scenarios, compat/fixtures, Cargo.toml, Cargo.lock, README.md y compat/README.md (compat/evidence excluido), y el binario candidato bajo prueba debe declarar una revision limpia de la misma fuente. Los SHA-256 del candidato registrado y del actual quedan como datos observados; la revision y el perfil embebidos hacen que el digest cambie entre revisiones aunque el comportamiento no cambie.",
         "AC2: el create-lock compartido entre worktrees se resuelve bajo el directorio comun de Git (create_lock_path), de modo que dos worktrees usan el mismo lock; la cobertura es por codigo y por el escenario y el test de asignacion de IDs entre worktrees, sin una prueba negativa adicional de contencion entre dos worktrees.",
-        "AC8 (RA2-02) queda cubierta con una carrera real entre dos procesos concurrentes sobre un repositorio efimero (caso ra2_03), contrastada contra el oraculo en el mismo fixture, mas el fallo de commit con el fichero ya persistido (hdb12-commit-failure y ra2_01). Esa carrera se reproduce caso a caso, no como una serie grabada y replayed.",
+        "AC8 (RA2-02) queda cubierta con una carrera real entre dos procesos concurrentes sobre un repositorio efimero (caso ra2_03), contrastada contra el oraculo en el mismo fixture, mas el fallo de commit con el fichero ya persistido (hdb12-commit-failure, hdb12-commit-failure-changed y hdb12-multi-edit-failure, casos ra2_01 y ra2_05). Esa carrera se reproduce caso a caso, no como una serie grabada y replayed.",
         "Worktrees: se prueba asignacion compartida en worktrees locales anidados y reserva de IDs archivados; la lectura entre ramas/remotos y la ausencia global de conflictos pertenecen a PAR-08/HDB-13.",
         "Los hashes de commit y objetos Git difieren por fechas; la observacion Git normaliza commits por subject/name-status y el indice por digest de contenido normalizado, no por blob SHA crudo.",
-        "Los escenarios diferenciales no cubren hooks que abortan el commit; el caso ra2_03 los ejecuta de forma auditada sobre el repositorio efimero, con el candidato y el oraculo en el mismo fixture.",
+        "El escenario hdb12-commit-failure-changed cubre de forma diferencial un hook pre-commit que modifica el fichero creado y aborta el commit; el caso ra2_03 sigue ejecutando de forma auditada sus hooks de modificacion concurrente sobre el repositorio efimero, con el candidato y el oraculo en el mismo fixture.",
         "La carrera sobre el mismo registro se rechaza en capas distintas: el candidato la detecta al stagear (indice de Git ocupado) y el oraculo al tomar el lock de tarea. La clase de resultado observada coincide (un escritor con exito, un rechazo explicito, un commit y arbol limpio), pero el mensaje del rechazo no es el mismo.",
         "Los textos de --help y superficies HTTP/MCP/TUI quedan fuera de PAR-07; el corte cubre la CLI local y la capa Git de escritura."
       ]
@@ -738,6 +872,10 @@
         },
         {
           "id": "commit-scenarios-exercise-commands",
+          "ok": true
+        },
+        {
+          "id": "p1-paths-have-dedicated-scenarios",
           "ok": true
         },
         {
@@ -791,10 +929,12 @@
           "id": "AC3",
           "description": "Los callbacks reciben el entorno y las variables del contrato, respetan su momento de ejecucion y la capacidad se expone solo en perfil local confiable",
           "scenarios": [
-            "hdb12-callbacks"
+            "hdb12-callbacks",
+            "hdb12-multi-edit"
           ],
           "scenario_outcomes": {
-            "hdb12-callbacks": "PASS"
+            "hdb12-callbacks": "PASS",
+            "hdb12-multi-edit": "PASS"
           },
           "cases": [
             "ra2_02_worktree_ids_and_callbacks"
@@ -812,19 +952,25 @@
           "description": "Un commit o callback fallido produce stdout, stderr, exit y recibo equivalentes, conserva el estado persistido y el cliente distingue un cambio ya aplicado",
           "scenarios": [
             "hdb12-commit-failure",
+            "hdb12-commit-failure-changed",
+            "hdb12-multi-edit-failure",
             "hdb12-callbacks"
           ],
           "scenario_outcomes": {
             "hdb12-commit-failure": "PASS",
+            "hdb12-commit-failure-changed": "PASS",
+            "hdb12-multi-edit-failure": "PASS",
             "hdb12-callbacks": "PASS"
           },
           "cases": [
             "ra2_01_autocommit_scope_and_failure_effects",
-            "ra2_02_worktree_ids_and_callbacks"
+            "ra2_02_worktree_ids_and_callbacks",
+            "ra2_05_rollback_and_batch_edit"
           ],
           "case_outcomes": {
             "ra2_01_autocommit_scope_and_failure_effects": "PASS",
-            "ra2_02_worktree_ids_and_callbacks": "PASS"
+            "ra2_02_worktree_ids_and_callbacks": "PASS",
+            "ra2_05_rollback_and_batch_edit": "PASS"
           },
           "receipts": [
             "compat/evidence/hdb-12/receipt.json"
@@ -837,18 +983,22 @@
           "scenarios": [
             "hdb12-autocommit-scope",
             "hdb12-hooks",
-            "hdb12-hooks-bypass"
+            "hdb12-hooks-bypass",
+            "hdb12-multi-edit"
           ],
           "scenario_outcomes": {
             "hdb12-autocommit-scope": "PASS",
             "hdb12-hooks": "PASS",
-            "hdb12-hooks-bypass": "PASS"
+            "hdb12-hooks-bypass": "PASS",
+            "hdb12-multi-edit": "PASS"
           },
           "cases": [
-            "ra2_01_autocommit_scope_and_failure_effects"
+            "ra2_01_autocommit_scope_and_failure_effects",
+            "ra2_05_rollback_and_batch_edit"
           ],
           "case_outcomes": {
-            "ra2_01_autocommit_scope_and_failure_effects": "PASS"
+            "ra2_01_autocommit_scope_and_failure_effects": "PASS",
+            "ra2_05_rollback_and_batch_edit": "PASS"
           },
           "receipts": [
             "compat/evidence/hdb-12/receipt.json"
@@ -862,27 +1012,35 @@
             "hdb12-autocommit-scope",
             "hdb12-callbacks",
             "hdb12-commit-failure",
+            "hdb12-commit-failure-changed",
             "hdb12-hooks",
             "hdb12-hooks-bypass",
+            "hdb12-multi-edit",
+            "hdb12-multi-edit-failure",
             "hdb12-worktree-ids"
           ],
           "scenario_outcomes": {
             "hdb12-autocommit-scope": "PASS",
             "hdb12-callbacks": "PASS",
             "hdb12-commit-failure": "PASS",
+            "hdb12-commit-failure-changed": "PASS",
             "hdb12-hooks": "PASS",
             "hdb12-hooks-bypass": "PASS",
+            "hdb12-multi-edit": "PASS",
+            "hdb12-multi-edit-failure": "PASS",
             "hdb12-worktree-ids": "PASS"
           },
           "cases": [
             "ra2_01_autocommit_scope_and_failure_effects",
             "ra2_02_worktree_ids_and_callbacks",
-            "ra2_03_concurrent_writers"
+            "ra2_03_concurrent_writers",
+            "ra2_05_rollback_and_batch_edit"
           ],
           "case_outcomes": {
             "ra2_01_autocommit_scope_and_failure_effects": "PASS",
             "ra2_02_worktree_ids_and_callbacks": "PASS",
-            "ra2_03_concurrent_writers": "PASS"
+            "ra2_03_concurrent_writers": "PASS",
+            "ra2_05_rollback_and_batch_edit": "PASS"
           },
           "receipts": [
             "compat/evidence/hdb-12/receipt.json"
@@ -921,16 +1079,22 @@
           "id": "AC8",
           "description": "RA2-02: una carrera entre procesos y el fallo de commit despues de persistir un archivo conservan sus resultados y divergencias detectables",
           "scenarios": [
-            "hdb12-commit-failure"
+            "hdb12-commit-failure",
+            "hdb12-commit-failure-changed",
+            "hdb12-multi-edit-failure"
           ],
           "scenario_outcomes": {
-            "hdb12-commit-failure": "PASS"
+            "hdb12-commit-failure": "PASS",
+            "hdb12-commit-failure-changed": "PASS",
+            "hdb12-multi-edit-failure": "PASS"
           },
           "cases": [
-            "ra2_03_concurrent_writers"
+            "ra2_03_concurrent_writers",
+            "ra2_05_rollback_and_batch_edit"
           ],
           "case_outcomes": {
-            "ra2_03_concurrent_writers": "PASS"
+            "ra2_03_concurrent_writers": "PASS",
+            "ra2_05_rollback_and_batch_edit": "PASS"
           },
           "receipts": [
             "compat/evidence/hdb-12/receipt.json"
@@ -940,13 +1104,13 @@
       ],
       "accepted_discrepancies": [
         "El perfil Hosted de callbacks se verifica en tests Rust (fail-closed sin spawn de sh -c); la CLI diferencial usa el perfil local compatible, igual que el oraculo en ejecucion local.",
-        "AC7 (RA2-01) queda cubierta por dos instrumentos distintos y separables: el comparador diferencial del producto (escenarios hdb12-* y casos auditados ra2_01/ra2_02/ra2_03) y la grabacion/replay de rust-anything sobre los casos PAR-07 en repositorios Git efimeros, versionada en compat/evidence/hdb-12/app-record-replay.json. El replay original-contra-original solo caracteriza al original grabado y no acredita avance Rust: el avance Rust lo aporta el replay contra el candidato Rust. El recibo del instrumento declara instrument_scope (que prueba y que no). La captura de archivos regulares de rust-anything no se presenta como prueba de HEAD, refs, index, working tree, hooks ni worktrees: esos efectos se agregan por caso en el canal git_effects de ese recibo en una tercera ejecucion del caso.",
+        "AC7 (RA2-01) queda cubierta por dos instrumentos distintos y separables: el comparador diferencial del producto (escenarios hdb12-* y casos auditados ra2_01/ra2_02/ra2_03/ra2_05) y la grabacion/replay de rust-anything sobre los casos PAR-07 en repositorios Git efimeros, versionada en compat/evidence/hdb-12/app-record-replay.json. El replay original-contra-original solo caracteriza al original grabado y no acredita avance Rust: el avance Rust lo aporta el replay contra el candidato Rust. El recibo del instrumento declara instrument_scope (que prueba y que no). La captura de archivos regulares de rust-anything no se presenta como prueba de HEAD, refs, index, working tree, hooks ni worktrees: esos efectos se agregan por caso en el canal git_effects de ese recibo en una tercera ejecucion del caso.",
         "La atribucion del recibo del instrumento es por fuente, no por digest de binario: la revision embebida por build.rs en --version debe ser un commit limpio alcanzable desde HEAD, sin cambios fuente entre esa revision y HEAD en crates, compat/runner, compat/scenarios, compat/fixtures, Cargo.toml, Cargo.lock, README.md y compat/README.md (compat/evidence excluido), y el binario candidato bajo prueba debe declarar una revision limpia de la misma fuente. Los SHA-256 del candidato registrado y del actual quedan como datos observados; la revision y el perfil embebidos hacen que el digest cambie entre revisiones aunque el comportamiento no cambie.",
         "AC2: el create-lock compartido entre worktrees se resuelve bajo el directorio comun de Git (create_lock_path), de modo que dos worktrees usan el mismo lock; la cobertura es por codigo y por el escenario y el test de asignacion de IDs entre worktrees, sin una prueba negativa adicional de contencion entre dos worktrees.",
-        "AC8 (RA2-02) queda cubierta con una carrera real entre dos procesos concurrentes sobre un repositorio efimero (caso ra2_03), contrastada contra el oraculo en el mismo fixture, mas el fallo de commit con el fichero ya persistido (hdb12-commit-failure y ra2_01). Esa carrera se reproduce caso a caso, no como una serie grabada y replayed.",
+        "AC8 (RA2-02) queda cubierta con una carrera real entre dos procesos concurrentes sobre un repositorio efimero (caso ra2_03), contrastada contra el oraculo en el mismo fixture, mas el fallo de commit con el fichero ya persistido (hdb12-commit-failure, hdb12-commit-failure-changed y hdb12-multi-edit-failure, casos ra2_01 y ra2_05). Esa carrera se reproduce caso a caso, no como una serie grabada y replayed.",
         "Worktrees: se prueba asignacion compartida en worktrees locales anidados y reserva de IDs archivados; la lectura entre ramas/remotos y la ausencia global de conflictos pertenecen a PAR-08/HDB-13.",
         "Los hashes de commit y objetos Git difieren por fechas; la observacion Git normaliza commits por subject/name-status y el indice por digest de contenido normalizado, no por blob SHA crudo.",
-        "Los escenarios diferenciales no cubren hooks que abortan el commit; el caso ra2_03 los ejecuta de forma auditada sobre el repositorio efimero, con el candidato y el oraculo en el mismo fixture.",
+        "El escenario hdb12-commit-failure-changed cubre de forma diferencial un hook pre-commit que modifica el fichero creado y aborta el commit; el caso ra2_03 sigue ejecutando de forma auditada sus hooks de modificacion concurrente sobre el repositorio efimero, con el candidato y el oraculo en el mismo fixture.",
         "La carrera sobre el mismo registro se rechaza en capas distintas: el candidato la detecta al stagear (indice de Git ocupado) y el oraculo al tomar el lock de tarea. La clase de resultado observada coincide (un escritor con exito, un rechazo explicito, un commit y arbol limpio), pero el mensaje del rechazo no es el mismo.",
         "Los textos de --help y superficies HTTP/MCP/TUI quedan fuera de PAR-07; el corte cubre la CLI local y la capa Git de escritura."
       ]
