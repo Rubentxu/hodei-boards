@@ -1,9 +1,9 @@
 {
   "schema": "hodei-boards/hdb12-receipt@1",
   "program": "PAR-07/HDB-12",
-  "generated_at": "2026-12-17T17:30:15Z",
+  "generated_at": "2026-12-17T17:37:17Z",
   "workspace": {
-    "head": "b1f19b008ea8169f267a10f5427781138c66e492",
+    "head": "333976e735584652f78d76946c525fd92ee25b7e",
     "dirty": false
   },
   "lock": {
@@ -26,8 +26,8 @@
   },
   "candidate": {
     "path": "/var/mnt/DiscoChino2-fast/cargo-targets-main/release/hodei-boards",
-    "sha256": "d4b7953bca634f01021a867c29a656d99d6fe61e74e47b7bdfe4cea4e6eba69c",
-    "version": "hodei-boards 0.1.0 (revision f88c5cb47914, profile release)",
+    "sha256": "f12c98d95ddf42565ef2821ce60923ad989992f1bbba9e2884cbd781b0b27492",
+    "version": "hodei-boards 0.1.0 (revision b76e19ac94d2, profile release)",
     "runtime": "candidate built executable"
   },
   "summary": {
@@ -92,7 +92,7 @@
         "draft-create"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "d4b7953bca634f01021a867c29a656d99d6fe61e74e47b7bdfe4cea4e6eba69c"
+      "candidate_sha256": "f12c98d95ddf42565ef2821ce60923ad989992f1bbba9e2884cbd781b0b27492"
     },
     {
       "id": "hdb12-callbacks",
@@ -121,7 +121,7 @@
         "failing-callback"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "d4b7953bca634f01021a867c29a656d99d6fe61e74e47b7bdfe4cea4e6eba69c"
+      "candidate_sha256": "f12c98d95ddf42565ef2821ce60923ad989992f1bbba9e2884cbd781b0b27492"
     },
     {
       "id": "hdb12-commit-failure-changed",
@@ -147,7 +147,7 @@
         "create-changed-file-preserved"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "d4b7953bca634f01021a867c29a656d99d6fe61e74e47b7bdfe4cea4e6eba69c"
+      "candidate_sha256": "f12c98d95ddf42565ef2821ce60923ad989992f1bbba9e2884cbd781b0b27492"
     },
     {
       "id": "hdb12-commit-failure",
@@ -176,7 +176,7 @@
         "delete-fails"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "d4b7953bca634f01021a867c29a656d99d6fe61e74e47b7bdfe4cea4e6eba69c"
+      "candidate_sha256": "f12c98d95ddf42565ef2821ce60923ad989992f1bbba9e2884cbd781b0b27492"
     },
     {
       "id": "hdb12-hooks-bypass",
@@ -202,7 +202,7 @@
         "create-bypass"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "d4b7953bca634f01021a867c29a656d99d6fe61e74e47b7bdfe4cea4e6eba69c"
+      "candidate_sha256": "f12c98d95ddf42565ef2821ce60923ad989992f1bbba9e2884cbd781b0b27492"
     },
     {
       "id": "hdb12-hooks",
@@ -229,7 +229,7 @@
         "edit-with-hooks"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "d4b7953bca634f01021a867c29a656d99d6fe61e74e47b7bdfe4cea4e6eba69c"
+      "candidate_sha256": "f12c98d95ddf42565ef2821ce60923ad989992f1bbba9e2884cbd781b0b27492"
     },
     {
       "id": "hdb12-multi-edit-failure",
@@ -255,7 +255,7 @@
         "multi-edit-commit-failure"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "d4b7953bca634f01021a867c29a656d99d6fe61e74e47b7bdfe4cea4e6eba69c"
+      "candidate_sha256": "f12c98d95ddf42565ef2821ce60923ad989992f1bbba9e2884cbd781b0b27492"
     },
     {
       "id": "hdb12-multi-edit",
@@ -281,7 +281,7 @@
         "multi-edit-status"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "d4b7953bca634f01021a867c29a656d99d6fe61e74e47b7bdfe4cea4e6eba69c"
+      "candidate_sha256": "f12c98d95ddf42565ef2821ce60923ad989992f1bbba9e2884cbd781b0b27492"
     },
     {
       "id": "hdb12-worktree-ids",
@@ -310,7 +310,7 @@
         "list-worktree"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "d4b7953bca634f01021a867c29a656d99d6fe61e74e47b7bdfe4cea4e6eba69c"
+      "candidate_sha256": "f12c98d95ddf42565ef2821ce60923ad989992f1bbba9e2884cbd781b0b27492"
     }
   ],
   "cases": [
@@ -359,10 +359,10 @@
         ],
         "archive_stderr": [
           "Task TASK-1 was archived, but committing the change failed: Git command failed (exit code 128): git add --all -- backlog/tasks/task-1 - Scoped-Work.md",
-          "fatal: Unable to create '/tmp/hodei-hdb12-ra201-a29gaq6s/work/.git/index.lock': File exists."
+          "fatal: Unable to create '/tmp/hodei-hdb12-ra201-yb2k6gc6/work/.git/index.lock': File exists."
         ],
         "create_stderr": [
-          "Git operation 'commit task file /tmp/hodei-hdb12-ra201-a29gaq6s/work/backlog/tasks/task-2 - Never-Created.md' failed after 3 attempts: Git command failed (exit code 128): git add backlog/tasks/task-2 - Never-Created.md"
+          "Git operation 'commit task file /tmp/hodei-hdb12-ra201-yb2k6gc6/work/backlog/tasks/task-2 - Never-Created.md' failed after 3 attempts: Git command failed (exit code 128): git add backlog/tasks/task-2 - Never-Created.md"
         ]
       }
     },
@@ -456,7 +456,7 @@
                   "First Writer"
                 ],
                 "exit_code": 0,
-                "stdout": "Created task TASK-1\nFile: /tmp/hodei-hdb12-ra203-pjmh6vk1/work/backlog/tasks/task-1 - First-Writer.md",
+                "stdout": "Created task TASK-2\nFile: /tmp/hodei-hdb12-ra203-9xzmnl9l/work/backlog/tasks/task-2 - First-Writer.md",
                 "stderr": ""
               },
               {
@@ -466,7 +466,7 @@
                   "Second Writer"
                 ],
                 "exit_code": 0,
-                "stdout": "Created task TASK-2\nFile: /tmp/hodei-hdb12-ra203-pjmh6vk1/work/backlog/tasks/task-2 - Second-Writer.md",
+                "stdout": "Created task TASK-1\nFile: /tmp/hodei-hdb12-ra203-9xzmnl9l/work/backlog/tasks/task-1 - Second-Writer.md",
                 "stderr": ""
               }
             ],
@@ -487,7 +487,7 @@
                   "First Writer"
                 ],
                 "exit_code": 0,
-                "stdout": "Created task TASK-2\nFile: /tmp/hodei-hdb12-ra203-q7a5ffck/work/backlog/tasks/task-2 - First-Writer.md",
+                "stdout": "Created task TASK-2\nFile: /tmp/hodei-hdb12-ra203-79czkqw0/work/backlog/tasks/task-2 - First-Writer.md",
                 "stderr": ""
               },
               {
@@ -497,7 +497,7 @@
                   "Second Writer"
                 ],
                 "exit_code": 0,
-                "stdout": "Created task TASK-1\nFile: /tmp/hodei-hdb12-ra203-q7a5ffck/work/backlog/tasks/task-1 - Second-Writer.md",
+                "stdout": "Created task TASK-1\nFile: /tmp/hodei-hdb12-ra203-79czkqw0/work/backlog/tasks/task-1 - Second-Writer.md",
                 "stderr": ""
               }
             ],
@@ -543,7 +543,7 @@
               "Update task TASK-1",
               "chore: baseline"
             ],
-            "content": "---\nid: TASK-1\ntitle: Raced\nstatus: In Progress\nassignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nupdated_date: '2026-12-17T17:30:06Z'\nlabels: []\ndependencies: []\n---\n\n## Description\n\nRaced.\n"
+            "content": "---\nid: TASK-1\ntitle: Raced\nstatus: In Progress\nassignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nupdated_date: '2026-12-17T17:37:07Z'\nlabels: []\ndependencies: []\n---\n\n## Description\n\nRaced.\n"
           },
           "oracle": {
             "results": [
@@ -555,9 +555,9 @@
                   "--status",
                   "In Progress"
                 ],
-                "exit_code": 0,
-                "stdout": "Updated task TASK-1",
-                "stderr": ""
+                "exit_code": 1,
+                "stdout": "",
+                "stderr": "Edit failed: TASK-1 is being modified by another process; retry if appropriate.\nNo changes were applied."
               },
               {
                 "args": [
@@ -567,9 +567,9 @@
                   "--status",
                   "Done"
                 ],
-                "exit_code": 1,
-                "stdout": "",
-                "stderr": "Edit failed: TASK-1 is being modified by another process; retry if appropriate."
+                "exit_code": 0,
+                "stdout": "Updated task TASK-1",
+                "stderr": ""
               }
             ],
             "status": "",
@@ -577,7 +577,7 @@
               "Update task TASK-1",
               "chore: baseline"
             ],
-            "content": "---\nid: TASK-1\ntitle: Raced\nstatus: In Progress\nassignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nupdated_date: '2026-12-17T17:30:07Z'\nlabels: []\ndependencies: []\n---\n\n## Description\n\nRaced.\n"
+            "content": "---\nid: TASK-1\ntitle: Raced\nstatus: Done\nassignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nupdated_date: '2026-12-17T17:37:08Z'\nlabels: []\ndependencies: []\n---\n\n## Description\n\nRaced.\n"
           }
         },
         "modification_race": {
@@ -626,10 +626,10 @@
       "failed": [],
       "observations": {
         "changed_rollback_stderr": [
-          "Task creation failed, and cleanup could not safely remove the changed file at /tmp/hodei-hdb12-ra205-rollback-qkbbu1tq/work/backlog/tasks/task-1 - Changed-Then-Failed.md. Your changes were preserved. Review or remove the preserved file before retrying because TASK-1 remains in use."
+          "Task creation failed, and cleanup could not safely remove the changed file at /tmp/hodei-hdb12-ra205-rollback-inrf1ngo/work/backlog/tasks/task-1 - Changed-Then-Failed.md. Your changes were preserved. Review or remove the preserved file before retrying because TASK-1 remains in use."
         ],
         "unowned_rollback_stderr": [
-          "Task creation failed, and Backlog no longer owned the staged entry for /tmp/hodei-hdb12-ra205-unowned-g96qgpyn/work/backlog/tasks/task-1 - Restaged-Then-Failed.md. The task file and staged Git state were preserved, TASK-1 remains in use, and manual Git review is required before retrying."
+          "Task creation failed, and Backlog no longer owned the staged entry for /tmp/hodei-hdb12-ra205-unowned-83uqledf/work/backlog/tasks/task-1 - Restaged-Then-Failed.md. The task file and staged Git state were preserved, TASK-1 remains in use, and manual Git review is required before retrying."
         ],
         "batch_success_subjects": [
           "chore: baseline",
@@ -641,8 +641,8 @@
           "Updated task TASK-2"
         ],
         "batch_failure_stderr": [
-          "Failed to update TASK-1: Git operation 'commit task file /tmp/hodei-hdb12-ra205-batch-ykgv1rfq/failure/backlog/tasks/task-1 - First.md' failed after 3 attempts: Git command failed (exit code 128): git add backlog/tasks/task-1 - First.md",
-          "Failed to update TASK-2: Git operation 'commit task file /tmp/hodei-hdb12-ra205-batch-ykgv1rfq/failure/backlog/tasks/task-2 - Second.md' failed after 3 attempts: Git command failed (exit code 128): git add backlog/tasks/task-2 - Second.md"
+          "Failed to update TASK-1: Git operation 'commit task file /tmp/hodei-hdb12-ra205-batch-p7jtcddn/failure/backlog/tasks/task-1 - First.md' failed after 3 attempts: Git command failed (exit code 128): git add backlog/tasks/task-1 - First.md",
+          "Failed to update TASK-2: Git operation 'commit task file /tmp/hodei-hdb12-ra205-batch-p7jtcddn/failure/backlog/tasks/task-2 - Second.md' failed after 3 attempts: Git command failed (exit code 128): git add backlog/tasks/task-2 - Second.md"
         ]
       }
     },
@@ -716,16 +716,16 @@
         "tool_sha256": "3d62137065957db20f13c664786060d1c3332f29dc0fa43d91cd68c24330d237",
         "lock_binary_sha256": "3d62137065957db20f13c664786060d1c3332f29dc0fa43d91cd68c24330d237",
         "tool_sha256_matches_lock": true,
-        "recorded_candidate_sha256": "d4b7953bca634f01021a867c29a656d99d6fe61e74e47b7bdfe4cea4e6eba69c",
-        "candidate_sha256": "d4b7953bca634f01021a867c29a656d99d6fe61e74e47b7bdfe4cea4e6eba69c",
+        "recorded_candidate_sha256": "f12c98d95ddf42565ef2821ce60923ad989992f1bbba9e2884cbd781b0b27492",
+        "candidate_sha256": "f12c98d95ddf42565ef2821ce60923ad989992f1bbba9e2884cbd781b0b27492",
         "candidate_sha256_changed_since_instrument": false,
-        "recorded_build_version": "hodei-boards 0.1.0 (revision f88c5cb47914, profile release)",
-        "recorded_revision": "f88c5cb47914",
-        "recorded_revision_commit": "f88c5cb4791456395e1851de169c7f738a800c61",
-        "current_head_revision": "b1f19b008ea8169f267a10f5427781138c66e492",
-        "current_candidate_build_version": "hodei-boards 0.1.0 (revision f88c5cb47914, profile release)",
-        "current_candidate_revision": "f88c5cb47914",
-        "current_candidate_revision_commit": "f88c5cb4791456395e1851de169c7f738a800c61",
+        "recorded_build_version": "hodei-boards 0.1.0 (revision b76e19ac94d2, profile release)",
+        "recorded_revision": "b76e19ac94d2",
+        "recorded_revision_commit": "b76e19ac94d2a22eadb2162b9e161d1b333dc4a7",
+        "current_head_revision": "333976e735584652f78d76946c525fd92ee25b7e",
+        "current_candidate_build_version": "hodei-boards 0.1.0 (revision b76e19ac94d2, profile release)",
+        "current_candidate_revision": "b76e19ac94d2",
+        "current_candidate_revision_commit": "b76e19ac94d2a22eadb2162b9e161d1b333dc4a7",
         "instrument_revision_reachable_from_head": true,
         "source_paths": [
           "crates",
