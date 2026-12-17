@@ -13,7 +13,7 @@ continuar desde el último hecho confirmado.
 
 ## Estado
 
-**Bootstrap + HST-01 + cortes locales PAR-02, PAR-03, PAR-04, PAR-10, EXT-01, PAR-05, PAR-11, PAR-06, PAR-08, PAR-09, PAR-07, PAR-12 y PAR-13 (2026-12-17).** El
+**Bootstrap + HST-01 + cortes locales PAR-02, PAR-03, PAR-04, PAR-10, EXT-01, PAR-05, PAR-11, PAR-06, PAR-08, PAR-09, PAR-07, PAR-12, PAR-13 y PAR-14 (2026-12-17).** El
 workspace Cargo compila y el binario responde `--help`/`--version` con su
 identidad de build. Se añaden la frontera alojada de identidad verificada y
 registro de tenants, proyectos y fuentes (HST-01), la superficie local no
@@ -43,9 +43,10 @@ local confiable (PAR-07). La API local REST con su WebSocket de eventos y el
 bundle del cliente original fijado se sirven por `hodei-boards browser`
 (PAR-13), y el servidor MCP stdio de proyecto y las instrucciones de agentes
 por `hodei-boards mcp start`, `hodei-boards instructions` y
-`hodei-boards agents` (PAR-12). No hay todavía TUI ni el resto de superficies
-de edición (pertenecen a PAR-14, PAR-15, PAR-16 y siguientes): el programa de
-trabajo es el backlog `HDB-*`.
+`hodei-boards agents` (PAR-12). La interfaz de proyecto del cliente heredado se sirve conectada a la API
+local Rust (PAR-14); no hay todavía TUI (PAR-15/PAR-16) y la navegación
+workspace multiproyecto y los recorridos de mantenimiento quedan para
+PAR-17 y PAR-21: el programa de trabajo es el backlog `HDB-*`.
 No afirmes compatibilidad por la sola presencia de los crates.
 
 ## Identidad de build
@@ -1026,6 +1027,46 @@ frontend upstream fijado y sus eventos para el cliente original de Backlog.md:
   frontend upstream se acredita con un smoke Playwright (cargar proyecto,
   crear/editar tarea y observar un cambio externo en vivo). El workspace
   multiproyecto pertenece a PAR-17.
+
+## Corte local PAR-14 (2026-12-17)
+
+`hodei-boards browser` sirve además los recorridos de trabajo de proyecto
+del cliente React original fijado (Backlog.md 1.57.4,
+`236629be15381f6c3694026854d6e53441b2280c`) conectados a la API local Rust
+de PAR-13, conservando rutas, atajos, foco, selección y vuelta atrás:
+
+- **Frontend heredado transitorio.** El bundle de `src/web/` del snapshot
+  va embebido en el binario (`crates/hodei-boards/assets/web/`, servido
+  por `src/interfaces/web_assets.rs`) con su licencia MIT de Backlog.md y
+  el aviso OFL de las fuentes Geist en
+  [`assets/web/NOTICE.md`](crates/hodei-boards/assets/web/NOTICE.md). Es
+  la interfaz original tal cual: **no es un 100 % Rust** ni una
+  reescritura en Rust/WASM; declararlo transitorio es parte de este corte.
+- **Recorridos acreditados con navegador real.** Lista y tablero con
+  arrastrar y soltar, detalle de tarea en panel y en página con
+  deeplinks (`/tasks/<id>/<slug>` y `?task=<id>`), edición de criterios,
+  guarda de cambios sin guardar con el mismo diálogo, error de
+  concurrencia visible («A newer version of this task is available»),
+  documentación, decisiones, hitos, borradores, estadísticas, ajustes con
+  toggle de tema, diálogo de búsqueda con `Ctrl+K` y preguntas de tarea,
+  más los estados vacío y de enlace inválido. La evidencia vive en
+  `compat/evidence/hdb-20/` (driver `compat/runner/hdb20_browser_journeys.py`,
+  17 pasos en Chromium headless contra oráculo y candidato, capturas por
+  familia y recibo `receipt.json`); las capturas REST de HDB-16 enlazan
+  estos recorridos pero no acreditan la UI (AC7 de HDB-20).
+- **Offline.** Sin CDN ni descargas en tiempo de ejecución: el CSS lleva
+  las fuentes como `data:` URI y el cliente solo llama a `/api/*` y `/ws`
+  del mismo origen. El rebuild offline desde el snapshot reproduce el CSS
+  y el favicon byte a byte; el JS difiere solo en la constante de
+  plataforma que el build compilado pliega (detalle en el `NOTICE.md`),
+  así que el bundle servido es el artefacto del oráculo fijado,
+  verificado byte a byte contra `GET /` del oráculo.
+- **Límites.** La navegación workspace multiproyecto es PAR-17 y los
+  recorridos de mantenimiento (duplicados, reparación y cleanup) son
+  PAR-21: sus endpoints siguen respondiendo `501` y no se simulan como
+  terminados. La única diferencia visual frente al oráculo en el mismo
+  navegador/viewport/tema es el pie con la versión (`v0.1.0` frente a
+  `v1.57.4`), clasificada en el recibo.
 
 ## Corte local PAR-12 (2026-12-17)
 
