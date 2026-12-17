@@ -214,12 +214,20 @@ def normalize(step, status, body):
             "repairable": body.get("repairable"),
             "fingerprintPresent": isinstance(body.get("fingerprint"), str) and bool(body.get("fingerprint")),
         }
-    if step == "duplicates_post_ok":
+    if step.startswith("duplicates_post_ok"):
         return {
             "repairedFiles": body.get("repairedFiles"),
             "changes": [project_change(change) for change in body.get("changes", [])],
             "references": [project_reference(ref) for ref in body.get("references", [])],
             "remainingGroups": [project_group(group) for group in body.get("remainingGroups", [])],
+        }
+    if step == "duplicates_post_readonly_archive":
+        # The failure text is each runtime's OS error wording (Bun EACCES vs
+        # the candidate's io error); the contract here is the 400 status with
+        # an error body and zero renames, which statusMatch/effectsMatch carry.
+        return {
+            "errorPresent": isinstance(body.get("error"), str) and bool(body.get("error")),
+            "repairedFiles": body.get("repairedFiles"),
         }
     if step.startswith("cleanup_preview") or step.startswith("cleanup_age"):
         return {
@@ -281,6 +289,19 @@ def run_scenario(kind, binary, work: Path):
         status, body = server.request("POST", "/api/tasks/duplicates", raw="")
         record("duplicates_post_no_body", status, body)
 
+        # A planned target taken after the preview stales the fingerprint:
+        # both implementations must answer 409 and rename nothing (the
+        # squatter file itself is the only listing difference the probe made).
+        squatter = project / "backlog/archive/tasks/task-101 - Gamma.md"
+
+        def occupy_archive_target():
+            squatter.write_text(task_text("TASK-101", "GammaSquatter", "To Do", MID))
+
+        mutate("mutate_occupy_archive_target", occupy_archive_target)
+        status, body = server.request("POST", "/api/tasks/duplicates", body={"fingerprint": fingerprint})
+        record("duplicates_post_occupied_target", status, body)
+        mutate("mutate_remove_squatter", lambda: squatter.unlink())
+
         changed_rel = plan["changes"][0]["sourcePath"]
         changed_path = project / changed_rel
         original = changed_path.read_bytes()
@@ -334,6 +355,33 @@ def run_scenario(kind, binary, work: Path):
         record("execute_already_archived", status, body)
         status, body = server.request("POST", "/api/tasks/cleanup/execute", body={"taskIds": ["TASK-77"]})
         record("execute_unknown", status, body)
+
+        # Atomicity: a second duplicate group whose board rename succeeds
+        # while its archive rename cannot be written. Both implementations
+        # must fail the whole repair and leave every file where it was.
+        def add_second_group():
+            (project / "backlog/tasks/task-21 - T1.md").write_text(
+                task_text("TASK-21", "T1", "To Do", MID))
+            (project / "backlog/tasks/task-21 - T2.md").write_text(
+                task_text("TASK-21", "T2", "To Do", MID))
+            (project / "backlog/archive/tasks/task-21 - T3.md").write_text(
+                task_text("TASK-21", "T3", "To Do", MID))
+
+        mutate("mutate_add_second_duplicate_group", add_second_group)
+        status, plan2 = server.request("GET", "/api/tasks/duplicates")
+        record("duplicates_preview_second", status, plan2)
+        fingerprint2 = plan2.get("fingerprint", "") if isinstance(plan2, dict) else ""
+        archive_tasks_dir = project / "backlog/archive/tasks"
+        mutate("mutate_chmod_archive_readonly", lambda: os.chmod(archive_tasks_dir, 0o555))
+        try:
+            status, body = server.request(
+                "POST", "/api/tasks/duplicates", body={"fingerprint": fingerprint2})
+        finally:
+            os.chmod(archive_tasks_dir, 0o755)
+        record("duplicates_post_readonly_archive", status, body)
+        status, body = server.request(
+            "POST", "/api/tasks/duplicates", body={"fingerprint": fingerprint2})
+        record("duplicates_post_ok_second", status, body)
 
         status, body = server.request("GET", "/api/tasks/duplicates", host="evil.example.com")
         record("host_guard_duplicates", status, body)
