@@ -47,6 +47,17 @@ pub struct SelfDependency {
     pub dependency: String,
 }
 
+/// A draft whose frontmatter identity disagrees with its file name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DriftedDraft {
+    /// File name of the draft, relative to the drafts folder.
+    pub path: String,
+    /// Canonical identity the frontmatter declares.
+    pub frontmatter_id: String,
+    /// Canonical identity the file name claims.
+    pub filename_id: String,
+}
+
 /// A planned rename of a duplicate record.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DuplicateRepairChange {
@@ -108,7 +119,7 @@ pub struct DoctorReport {
     /// Drafts sharing one identity.
     pub duplicate_drafts: Vec<DuplicateIdGroup>,
     /// Drafts whose frontmatter identity disagrees with the file name.
-    pub drifted_drafts: Vec<UnreadableRecord>,
+    pub drifted_drafts: Vec<DriftedDraft>,
     /// Drafts that could not be read.
     pub unreadable_drafts: Vec<UnreadableRecord>,
     /// Archived task files stored outside the archive folder.
@@ -514,21 +525,39 @@ fn replace_frontmatter_id(
     Ok(next)
 }
 
-/// The identity a file name claims, without its prefix.
+/// The prefix of the draft files of a project.
+const DRAFT_FILE_PREFIX: &str = "draft-";
+
+/// The identity a file name claims, canonicalized with its prefix.
 fn filename_identity(file_name: &str) -> Option<String> {
-    let head = file_name.split(" - ").next()?;
-    let digits: String = head
-        .rsplit('-')
-        .next()
-        .unwrap_or_default()
-        .chars()
-        .filter(|character| character.is_ascii_digit())
-        .collect();
-    if digits.is_empty() {
-        None
-    } else {
-        Some(digits)
+    let head = file_name.split(" - ").next()?.trim();
+    if head.is_empty() {
+        return None;
     }
+    Some(canonical_task_id(head, "draft"))
+}
+
+/// Groups the drafts that claim the same identity through their file name.
+fn draft_duplicate_groups(identities: &[(String, String)]) -> Vec<DuplicateIdGroup> {
+    let mut by_id: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (_, path) in identities {
+        let Some(file_name) = path.rsplit('/').next() else {
+            continue;
+        };
+        if let Some(id) = filename_identity(file_name) {
+            by_id.entry(id).or_default().push(file_name.to_string());
+        }
+    }
+    let mut groups: Vec<DuplicateIdGroup> = by_id
+        .into_iter()
+        .filter(|(_, paths)| paths.len() > 1)
+        .map(|(id, mut paths)| {
+            paths.sort();
+            DuplicateIdGroup { id, paths }
+        })
+        .collect();
+    groups.sort_by(|left, right| left.id.cmp(&right.id));
+    groups
 }
 /// Reads every task record of the corpus.
 fn read_task_records(
@@ -600,11 +629,21 @@ fn duplicate_groups(records: &[TaskRecord], prefix: &str) -> Vec<DuplicateIdGrou
 fn read_content_identities(
     project: &ProjectContext,
     directory: &Path,
+    prefix_filter: Option<&str>,
     missing: &mut Vec<String>,
     unreadable: &mut Vec<UnreadableRecord>,
 ) -> Result<Vec<(String, String)>, DoctorError> {
     let mut identities = Vec::new();
     for path in markdown_files(directory)? {
+        if let Some(prefix) = prefix_filter {
+            let matches = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with(prefix));
+            if !matches {
+                continue;
+            }
+        }
         let relative_path = project_relative(project, &path);
         let bytes = match fs::read(&path) {
             Ok(bytes) => bytes,
@@ -769,6 +808,7 @@ pub fn diagnose(project: &ProjectContext) -> Result<DoctorReport, DoctorError> {
     let documents = read_content_identities(
         project,
         &project.backlog_path.join("docs"),
+        None,
         &mut report.missing_document_ids,
         &mut report.unreadable_documents,
     )?;
@@ -776,6 +816,7 @@ pub fn diagnose(project: &ProjectContext) -> Result<DoctorReport, DoctorError> {
     let decisions = read_content_identities(
         project,
         &project.backlog_path.join("decisions"),
+        None,
         &mut report.missing_decision_ids,
         &mut report.unreadable_decisions,
     )?;
@@ -783,10 +824,11 @@ pub fn diagnose(project: &ProjectContext) -> Result<DoctorReport, DoctorError> {
     let drafts = read_content_identities(
         project,
         &project.backlog_path.join("drafts"),
+        Some(DRAFT_FILE_PREFIX),
         &mut Vec::new(),
         &mut report.unreadable_drafts,
     )?;
-    report.duplicate_drafts = content_duplicate_groups(&drafts);
+    report.duplicate_drafts = draft_duplicate_groups(&drafts);
     report.drifted_drafts = drifted_drafts(project)?;
     let (moves, blocked) = archived_task_moves(project, &records);
     report.archived_outside = moves;
@@ -795,7 +837,7 @@ pub fn diagnose(project: &ProjectContext) -> Result<DoctorReport, DoctorError> {
 }
 
 /// The draft files whose frontmatter identity disagrees with the file name.
-fn drifted_drafts(project: &ProjectContext) -> Result<Vec<UnreadableRecord>, DoctorError> {
+fn drifted_drafts(project: &ProjectContext) -> Result<Vec<DriftedDraft>, DoctorError> {
     let mut drifted = Vec::new();
     let directory = project.backlog_path.join("drafts");
     for path in markdown_files(&directory)? {
@@ -818,22 +860,18 @@ fn drifted_drafts(project: &ProjectContext) -> Result<Vec<UnreadableRecord>, Doc
         let Some(file_name) = path.file_name().and_then(|name| name.to_str()) else {
             continue;
         };
+        if !file_name.starts_with(DRAFT_FILE_PREFIX) {
+            continue;
+        }
         let Some(filename_id) = filename_identity(file_name) else {
             continue;
         };
-        let frontmatter_body = frontmatter
-            .rsplit('-')
-            .next()
-            .unwrap_or_default()
-            .trim()
-            .to_string();
-        if frontmatter_body != filename_id {
-            drifted.push(UnreadableRecord {
-                path: relative_path,
-                reason: format!(
-                    "frontmatter declares {}, filename declares {filename_id}",
-                    frontmatter
-                ),
+        let frontmatter_id = canonical_task_id(&frontmatter, "draft");
+        if frontmatter_id != filename_id {
+            drifted.push(DriftedDraft {
+                path: file_name.to_string(),
+                frontmatter_id,
+                filename_id,
             });
         }
     }

@@ -7020,7 +7020,10 @@ fn print_draft_identity_report(report: &DoctorReport) {
     if !report.drifted_drafts.is_empty() {
         println!("\nDrifted draft files (frontmatter id does not match filename):");
         for drift in &report.drifted_drafts {
-            println!("  - {}: {}", drift.path, drift.reason);
+            println!(
+                "  - {}: frontmatter declares {}, filename declares {}",
+                drift.path, drift.frontmatter_id, drift.filename_id
+            );
         }
         println!("Fix the frontmatter id or rename each file so they agree.");
     }
