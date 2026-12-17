@@ -1,9 +1,9 @@
 {
   "schema": "hodei-boards/hdb12-receipt@1",
   "program": "PAR-07/HDB-12",
-  "generated_at": "2026-12-17T13:59:45Z",
+  "generated_at": "2026-12-17T14:28:13Z",
   "workspace": {
-    "head": "be86b1d32791b540934b29e9d2731785e2384607",
+    "head": "4fbf93d904af2fafe106b3140f2189e673dd9656",
     "dirty": false
   },
   "lock": {
@@ -25,9 +25,9 @@
     "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
   },
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards",
-    "sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca",
-    "version": "hodei-boards 0.1.0 (revision 8fcaf35c95d7, profile release)",
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-12fix2/release/hodei-boards",
+    "sha256": "6e6c54ea14701a69cf3236bcae3d508e47261c4061dc23fba1b1db3a56076b99",
+    "version": "hodei-boards 0.1.0 (revision 4fbf93d904af, profile release)",
     "runtime": "candidate built executable"
   },
   "summary": {
@@ -42,7 +42,9 @@
   "outcome": "PASS",
   "limitations": [
     "El perfil Hosted de callbacks se verifica en tests Rust (fail-closed sin spawn de sh -c); la CLI diferencial usa el perfil local compatible, igual que el oraculo en ejecucion local.",
-    "AC7 (RA2-01) queda cubierta por dos instrumentos distintos y separables: el comparador diferencial del producto (escenarios hdb12-* y casos auditados ra2_01/ra2_02/ra2_03) y la grabacion/replay de rust-anything sobre los casos PAR-07 en repositorios Git efimeros, versionada en compat/evidence/hdb-12/app-record-replay.json. El replay original-contra-original solo caracteriza al original grabado y no acredita avance Rust: el avance Rust lo aporta el replay contra el candidato Rust exacto. La captura de archivos regulares de rust-anything no se presenta como prueba de HEAD, refs, index, working tree, hooks ni worktrees: esos efectos se agregan por caso en el canal git_effects de ese recibo.",
+    "AC7 (RA2-01) queda cubierta por dos instrumentos distintos y separables: el comparador diferencial del producto (escenarios hdb12-* y casos auditados ra2_01/ra2_02/ra2_03) y la grabacion/replay de rust-anything sobre los casos PAR-07 en repositorios Git efimeros, versionada en compat/evidence/hdb-12/app-record-replay.json. El replay original-contra-original solo caracteriza al original grabado y no acredita avance Rust: el avance Rust lo aporta el replay contra el candidato Rust. El recibo del instrumento declara instrument_scope (que prueba y que no). La captura de archivos regulares de rust-anything no se presenta como prueba de HEAD, refs, index, working tree, hooks ni worktrees: esos efectos se agregan por caso en el canal git_effects de ese recibo en una tercera ejecucion del caso.",
+    "La atribucion del recibo del instrumento es por fuente, no por digest de binario: la revision embebida por build.rs en --version debe ser un commit limpio alcanzable desde HEAD, sin cambios fuente entre esa revision y HEAD en crates, compat/runner, compat/scenarios, compat/fixtures, Cargo.toml, Cargo.lock, README.md y compat/README.md (compat/evidence excluido), y el binario candidato bajo prueba debe declarar una revision limpia de la misma fuente. Los SHA-256 del candidato registrado y del actual quedan como datos observados; la revision y el perfil embebidos hacen que el digest cambie entre revisiones aunque el comportamiento no cambie.",
+    "AC2: el create-lock compartido entre worktrees se resuelve bajo el directorio comun de Git (create_lock_path), de modo que dos worktrees usan el mismo lock; la cobertura es por codigo y por el escenario y el test de asignacion de IDs entre worktrees, sin una prueba negativa adicional de contencion entre dos worktrees.",
     "AC8 (RA2-02) queda cubierta con una carrera real entre dos procesos concurrentes sobre un repositorio efimero (caso ra2_03), contrastada contra el oraculo en el mismo fixture, mas el fallo de commit con el fichero ya persistido (hdb12-commit-failure y ra2_01). Esa carrera se reproduce caso a caso, no como una serie grabada y replayed.",
     "Worktrees: se prueba asignacion compartida en worktrees locales anidados y reserva de IDs archivados; la lectura entre ramas/remotos y la ausencia global de conflictos pertenecen a PAR-08/HDB-13.",
     "Los hashes de commit y objetos Git difieren por fechas; la observacion Git normaliza commits por subject/name-status y el indice por digest de contenido normalizado, no por blob SHA crudo.",
@@ -90,7 +92,7 @@
         "draft-create"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca"
+      "candidate_sha256": "6e6c54ea14701a69cf3236bcae3d508e47261c4061dc23fba1b1db3a56076b99"
     },
     {
       "id": "hdb12-callbacks",
@@ -119,7 +121,7 @@
         "failing-callback"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca"
+      "candidate_sha256": "6e6c54ea14701a69cf3236bcae3d508e47261c4061dc23fba1b1db3a56076b99"
     },
     {
       "id": "hdb12-commit-failure",
@@ -148,7 +150,7 @@
         "delete-fails"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca"
+      "candidate_sha256": "6e6c54ea14701a69cf3236bcae3d508e47261c4061dc23fba1b1db3a56076b99"
     },
     {
       "id": "hdb12-hooks-bypass",
@@ -174,7 +176,7 @@
         "create-bypass"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca"
+      "candidate_sha256": "6e6c54ea14701a69cf3236bcae3d508e47261c4061dc23fba1b1db3a56076b99"
     },
     {
       "id": "hdb12-hooks",
@@ -201,7 +203,7 @@
         "edit-with-hooks"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca"
+      "candidate_sha256": "6e6c54ea14701a69cf3236bcae3d508e47261c4061dc23fba1b1db3a56076b99"
     },
     {
       "id": "hdb12-worktree-ids",
@@ -230,7 +232,7 @@
         "list-worktree"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca"
+      "candidate_sha256": "6e6c54ea14701a69cf3236bcae3d508e47261c4061dc23fba1b1db3a56076b99"
     }
   ],
   "cases": [
@@ -279,10 +281,10 @@
         ],
         "archive_stderr": [
           "Task TASK-1 was archived, but committing the change failed: Git command failed (exit code 128): git add --all -- backlog/tasks/task-1 - Scoped-Work.md",
-          "fatal: Unable to create '/tmp/hodei-hdb12-ra201-b65ai_i1/work/.git/index.lock': File exists."
+          "fatal: Unable to create '/tmp/hodei-hdb12-ra201-w8ugekwa/work/.git/index.lock': File exists."
         ],
         "create_stderr": [
-          "Git operation 'commit task file /tmp/hodei-hdb12-ra201-b65ai_i1/work/backlog/tasks/task-2 - Never-Created.md' failed after 3 attempts: Git command failed (exit code 128): git add backlog/tasks/task-2 - Never-Created.md"
+          "Git operation 'commit task file /tmp/hodei-hdb12-ra201-w8ugekwa/work/backlog/tasks/task-2 - Never-Created.md' failed after 3 attempts: Git command failed (exit code 128): git add backlog/tasks/task-2 - Never-Created.md"
         ]
       }
     },
@@ -376,7 +378,7 @@
                   "First Writer"
                 ],
                 "exit_code": 0,
-                "stdout": "Created task TASK-2\nFile: /tmp/hodei-hdb12-ra203-d7pplua2/work/backlog/tasks/task-2 - First-Writer.md",
+                "stdout": "Created task TASK-2\nFile: /tmp/hodei-hdb12-ra203-low0qre1/work/backlog/tasks/task-2 - First-Writer.md",
                 "stderr": ""
               },
               {
@@ -386,7 +388,7 @@
                   "Second Writer"
                 ],
                 "exit_code": 0,
-                "stdout": "Created task TASK-1\nFile: /tmp/hodei-hdb12-ra203-d7pplua2/work/backlog/tasks/task-1 - Second-Writer.md",
+                "stdout": "Created task TASK-1\nFile: /tmp/hodei-hdb12-ra203-low0qre1/work/backlog/tasks/task-1 - Second-Writer.md",
                 "stderr": ""
               }
             ],
@@ -407,7 +409,7 @@
                   "First Writer"
                 ],
                 "exit_code": 0,
-                "stdout": "Created task TASK-2\nFile: /tmp/hodei-hdb12-ra203-sn_ovk_b/work/backlog/tasks/task-2 - First-Writer.md",
+                "stdout": "Created task TASK-2\nFile: /tmp/hodei-hdb12-ra203-_j_z8ek_/work/backlog/tasks/task-2 - First-Writer.md",
                 "stderr": ""
               },
               {
@@ -417,7 +419,7 @@
                   "Second Writer"
                 ],
                 "exit_code": 0,
-                "stdout": "Created task TASK-1\nFile: /tmp/hodei-hdb12-ra203-sn_ovk_b/work/backlog/tasks/task-1 - Second-Writer.md",
+                "stdout": "Created task TASK-1\nFile: /tmp/hodei-hdb12-ra203-_j_z8ek_/work/backlog/tasks/task-1 - Second-Writer.md",
                 "stderr": ""
               }
             ],
@@ -441,9 +443,9 @@
                   "--status",
                   "In Progress"
                 ],
-                "exit_code": 1,
-                "stdout": "",
-                "stderr": "Git command failed (exit code 128): git add backlog/tasks/task-1 - Raced.md\nfatal: Unable to create '/tmp/hodei-hdb12-ra203-wqsr9xuy/work/.git/index.lock': File exists.\n\nAnother git process seems to be running in this repository, or the lock file may be stale"
+                "exit_code": 0,
+                "stdout": "Updated task TASK-1",
+                "stderr": ""
               },
               {
                 "args": [
@@ -453,9 +455,9 @@
                   "--status",
                   "Done"
                 ],
-                "exit_code": 0,
-                "stdout": "Updated task TASK-1",
-                "stderr": ""
+                "exit_code": 1,
+                "stdout": "",
+                "stderr": "Edit failed: TASK-1 is being modified by another process; retry if appropriate.\nNo changes were applied."
               }
             ],
             "status": "",
@@ -463,7 +465,7 @@
               "Update task TASK-1",
               "chore: baseline"
             ],
-            "content": "---\nid: TASK-1\ntitle: Raced\nstatus: Done\nassignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nupdated_date: '2026-12-17T13:59:41Z'\nlabels: []\ndependencies: []\n---\n\n## Description\n\nRaced.\n"
+            "content": "---\nid: TASK-1\ntitle: Raced\nstatus: In Progress\nassignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nupdated_date: '2026-12-17T14:28:09Z'\nlabels: []\ndependencies: []\n---\n\n## Description\n\nRaced.\n"
           },
           "oracle": {
             "results": [
@@ -497,7 +499,7 @@
               "Update task TASK-1",
               "chore: baseline"
             ],
-            "content": "---\nid: TASK-1\ntitle: Raced\nstatus: Done\nassignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nupdated_date: '2026-12-17T13:59:42Z'\nlabels: []\ndependencies: []\n---\n\n## Description\n\nRaced.\n"
+            "content": "---\nid: TASK-1\ntitle: Raced\nstatus: Done\nassignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nupdated_date: '2026-12-17T14:28:10Z'\nlabels: []\ndependencies: []\n---\n\n## Description\n\nRaced.\n"
           }
         },
         "modification_race": {
@@ -531,11 +533,23 @@
           "ok": true
         },
         {
-          "id": "record-replay-classifies-every-par07-case",
+          "id": "record-replay-outcome-is-pass",
+          "ok": true
+        },
+        {
+          "id": "record-replay-classifies-every-par07-case-pass",
+          "ok": true
+        },
+        {
+          "id": "record-replay-git-effects-are-all-pass",
           "ok": true
         },
         {
           "id": "record-replay-declares-that-the-original-replay-does-not-credit-rust",
+          "ok": true
+        },
+        {
+          "id": "record-replay-declares-instrument-scope",
           "ok": true
         },
         {
@@ -545,11 +559,19 @@
         {
           "id": "record-replay-reports-the-candidate-digest",
           "ok": true
+        },
+        {
+          "id": "record-replay-revision-is-reachable-from-head",
+          "ok": true
+        },
+        {
+          "id": "record-replay-observed-the-same-source",
+          "ok": true
         }
       ],
       "failed": [],
       "observations": {
-        "receipt_path": "compat/evidence/hdb-12/app-record-replay.json",
+        "receipt_path": "/tmp/hdb12-app.json",
         "record_outcome": "PASS",
         "classifications": {
           "par07-autocommit-create": "PASS",
@@ -559,7 +581,50 @@
           "par07-callback-status": "PASS",
           "par07-hooks-bypass": "PASS"
         },
-        "candidate_digest_matches_current_binary": false
+        "git_effects_classifications": {
+          "PASS": 6
+        },
+        "tool": "rust-anything",
+        "tool_version": "rust-anything 5.2.0",
+        "tool_pinned_commit": "c77173a8d7ab8f6f4a7d6ea6ce8ea1abfae3ede9",
+        "tool_sha256": "3d62137065957db20f13c664786060d1c3332f29dc0fa43d91cd68c24330d237",
+        "lock_binary_sha256": "3d62137065957db20f13c664786060d1c3332f29dc0fa43d91cd68c24330d237",
+        "tool_sha256_matches_lock": true,
+        "recorded_candidate_sha256": "6e6c54ea14701a69cf3236bcae3d508e47261c4061dc23fba1b1db3a56076b99",
+        "candidate_sha256": "6e6c54ea14701a69cf3236bcae3d508e47261c4061dc23fba1b1db3a56076b99",
+        "candidate_sha256_changed_since_instrument": false,
+        "recorded_build_version": "hodei-boards 0.1.0 (revision 4fbf93d904af, profile release)",
+        "recorded_revision": "4fbf93d904af",
+        "recorded_revision_commit": "4fbf93d904af2fafe106b3140f2189e673dd9656",
+        "current_head_revision": "4fbf93d904af2fafe106b3140f2189e673dd9656",
+        "current_candidate_build_version": "hodei-boards 0.1.0 (revision 4fbf93d904af, profile release)",
+        "current_candidate_revision": "4fbf93d904af",
+        "current_candidate_revision_commit": "4fbf93d904af2fafe106b3140f2189e673dd9656",
+        "instrument_revision_reachable_from_head": true,
+        "source_paths": [
+          "crates",
+          "compat/runner",
+          "compat/scenarios",
+          "compat/fixtures",
+          "Cargo.toml",
+          "Cargo.lock",
+          "README.md",
+          "compat/README.md"
+        ],
+        "recorded_source_changes": [],
+        "working_tree_source_changes": [],
+        "current_candidate_source_changes": [],
+        "what_the_instrument_proves": {
+          "proves": [
+            "El replay contra el original grabado reproduce la salida de la CLI finita de cada caso PAR-07 en su repositorio Git efimero.",
+            "El replay contra el candidato Rust reproduce la salida del original y el canal git_effects observa los mismos efectos Git (HEAD, refs, index, working tree, hooks y worktrees) en original y candidato."
+          ],
+          "does_not_prove": [
+            "El replay original-contra-original no acredita avance Rust: solo caracteriza al original grabado.",
+            "La captura de archivos regulares de rust-anything no prueba efectos Git: HEAD, refs, index, working tree, hooks y worktrees se observan en el canal git_effects de una tercera ejecucion del caso.",
+            "Las carreras entre procesos (RA2-02) y los efectos sobre ramas o remotos fuera de los casos grabados no se cubren con esta serie."
+          ]
+        }
       }
     },
     {
@@ -652,7 +717,9 @@
       ],
       "accepted_discrepancies": [
         "El perfil Hosted de callbacks se verifica en tests Rust (fail-closed sin spawn de sh -c); la CLI diferencial usa el perfil local compatible, igual que el oraculo en ejecucion local.",
-        "AC7 (RA2-01) queda cubierta por dos instrumentos distintos y separables: el comparador diferencial del producto (escenarios hdb12-* y casos auditados ra2_01/ra2_02/ra2_03) y la grabacion/replay de rust-anything sobre los casos PAR-07 en repositorios Git efimeros, versionada en compat/evidence/hdb-12/app-record-replay.json. El replay original-contra-original solo caracteriza al original grabado y no acredita avance Rust: el avance Rust lo aporta el replay contra el candidato Rust exacto. La captura de archivos regulares de rust-anything no se presenta como prueba de HEAD, refs, index, working tree, hooks ni worktrees: esos efectos se agregan por caso en el canal git_effects de ese recibo.",
+        "AC7 (RA2-01) queda cubierta por dos instrumentos distintos y separables: el comparador diferencial del producto (escenarios hdb12-* y casos auditados ra2_01/ra2_02/ra2_03) y la grabacion/replay de rust-anything sobre los casos PAR-07 en repositorios Git efimeros, versionada en compat/evidence/hdb-12/app-record-replay.json. El replay original-contra-original solo caracteriza al original grabado y no acredita avance Rust: el avance Rust lo aporta el replay contra el candidato Rust. El recibo del instrumento declara instrument_scope (que prueba y que no). La captura de archivos regulares de rust-anything no se presenta como prueba de HEAD, refs, index, working tree, hooks ni worktrees: esos efectos se agregan por caso en el canal git_effects de ese recibo en una tercera ejecucion del caso.",
+        "La atribucion del recibo del instrumento es por fuente, no por digest de binario: la revision embebida por build.rs en --version debe ser un commit limpio alcanzable desde HEAD, sin cambios fuente entre esa revision y HEAD en crates, compat/runner, compat/scenarios, compat/fixtures, Cargo.toml, Cargo.lock, README.md y compat/README.md (compat/evidence excluido), y el binario candidato bajo prueba debe declarar una revision limpia de la misma fuente. Los SHA-256 del candidato registrado y del actual quedan como datos observados; la revision y el perfil embebidos hacen que el digest cambie entre revisiones aunque el comportamiento no cambie.",
+        "AC2: el create-lock compartido entre worktrees se resuelve bajo el directorio comun de Git (create_lock_path), de modo que dos worktrees usan el mismo lock; la cobertura es por codigo y por el escenario y el test de asignacion de IDs entre worktrees, sin una prueba negativa adicional de contencion entre dos worktrees.",
         "AC8 (RA2-02) queda cubierta con una carrera real entre dos procesos concurrentes sobre un repositorio efimero (caso ra2_03), contrastada contra el oraculo en el mismo fixture, mas el fallo de commit con el fichero ya persistido (hdb12-commit-failure y ra2_01). Esa carrera se reproduce caso a caso, no como una serie grabada y replayed.",
         "Worktrees: se prueba asignacion compartida en worktrees locales anidados y reserva de IDs archivados; la lectura entre ramas/remotos y la ausencia global de conflictos pertenecen a PAR-08/HDB-13.",
         "Los hashes de commit y objetos Git difieren por fechas; la observacion Git normaliza commits por subject/name-status y el indice por digest de contenido normalizado, no por blob SHA crudo.",
@@ -873,7 +940,9 @@
       ],
       "accepted_discrepancies": [
         "El perfil Hosted de callbacks se verifica en tests Rust (fail-closed sin spawn de sh -c); la CLI diferencial usa el perfil local compatible, igual que el oraculo en ejecucion local.",
-        "AC7 (RA2-01) queda cubierta por dos instrumentos distintos y separables: el comparador diferencial del producto (escenarios hdb12-* y casos auditados ra2_01/ra2_02/ra2_03) y la grabacion/replay de rust-anything sobre los casos PAR-07 en repositorios Git efimeros, versionada en compat/evidence/hdb-12/app-record-replay.json. El replay original-contra-original solo caracteriza al original grabado y no acredita avance Rust: el avance Rust lo aporta el replay contra el candidato Rust exacto. La captura de archivos regulares de rust-anything no se presenta como prueba de HEAD, refs, index, working tree, hooks ni worktrees: esos efectos se agregan por caso en el canal git_effects de ese recibo.",
+        "AC7 (RA2-01) queda cubierta por dos instrumentos distintos y separables: el comparador diferencial del producto (escenarios hdb12-* y casos auditados ra2_01/ra2_02/ra2_03) y la grabacion/replay de rust-anything sobre los casos PAR-07 en repositorios Git efimeros, versionada en compat/evidence/hdb-12/app-record-replay.json. El replay original-contra-original solo caracteriza al original grabado y no acredita avance Rust: el avance Rust lo aporta el replay contra el candidato Rust. El recibo del instrumento declara instrument_scope (que prueba y que no). La captura de archivos regulares de rust-anything no se presenta como prueba de HEAD, refs, index, working tree, hooks ni worktrees: esos efectos se agregan por caso en el canal git_effects de ese recibo en una tercera ejecucion del caso.",
+        "La atribucion del recibo del instrumento es por fuente, no por digest de binario: la revision embebida por build.rs en --version debe ser un commit limpio alcanzable desde HEAD, sin cambios fuente entre esa revision y HEAD en crates, compat/runner, compat/scenarios, compat/fixtures, Cargo.toml, Cargo.lock, README.md y compat/README.md (compat/evidence excluido), y el binario candidato bajo prueba debe declarar una revision limpia de la misma fuente. Los SHA-256 del candidato registrado y del actual quedan como datos observados; la revision y el perfil embebidos hacen que el digest cambie entre revisiones aunque el comportamiento no cambie.",
+        "AC2: el create-lock compartido entre worktrees se resuelve bajo el directorio comun de Git (create_lock_path), de modo que dos worktrees usan el mismo lock; la cobertura es por codigo y por el escenario y el test de asignacion de IDs entre worktrees, sin una prueba negativa adicional de contencion entre dos worktrees.",
         "AC8 (RA2-02) queda cubierta con una carrera real entre dos procesos concurrentes sobre un repositorio efimero (caso ra2_03), contrastada contra el oraculo en el mismo fixture, mas el fallo de commit con el fichero ya persistido (hdb12-commit-failure y ra2_01). Esa carrera se reproduce caso a caso, no como una serie grabada y replayed.",
         "Worktrees: se prueba asignacion compartida en worktrees locales anidados y reserva de IDs archivados; la lectura entre ramas/remotos y la ausencia global de conflictos pertenecen a PAR-08/HDB-13.",
         "Los hashes de commit y objetos Git difieren por fechas; la observacion Git normaliza commits por subject/name-status y el indice por digest de contenido normalizado, no por blob SHA crudo.",
