@@ -584,6 +584,7 @@ impl BacklogConfig {
     }
 }
 
+#[derive(PartialEq)]
 enum SerValue {
     Str(String),
     Single(String),
@@ -859,6 +860,9 @@ pub fn serialize_config(
         }
     }
 
+    let previous_entries = parse_config(original, std::path::Path::new(""))
+        .ok()
+        .map(|document| owned_entries(&document.config, is_root_config));
     let entries = owned_entries(config, is_root_config);
     for (key, value) in entries {
         let positions: Vec<usize> = lines
@@ -870,6 +874,17 @@ pub fn serialize_config(
         match value {
             Some(value) => {
                 if let Some(&position) = positions.last() {
+                    let unchanged = previous_entries.as_ref().is_some_and(|previous| {
+                        previous
+                            .iter()
+                            .find(|(previous_key, _)| *previous_key == key)
+                            .is_some_and(|(_, previous_value)| {
+                                previous_value.as_ref() == Some(&value)
+                            })
+                    });
+                    if unchanged {
+                        continue;
+                    }
                     let existing = lines[position].clone();
                     let raw_value = existing
                         .find(':')

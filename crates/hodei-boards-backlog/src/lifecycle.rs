@@ -514,13 +514,22 @@ pub fn demote_task(
     project: &ProjectContext,
     requested: &str,
 ) -> Result<VacatedOutcome, LifecycleError> {
-    demote_task_with(project, requested, &|| {})
+    demote_task_with(project, requested, &|| {}, false)
+}
+
+/// Demotes a task into a draft with the draft status and timestamp, as the MCP edit does.
+pub fn demote_task_as_draft(
+    project: &ProjectContext,
+    requested: &str,
+) -> Result<VacatedOutcome, LifecycleError> {
+    demote_task_with(project, requested, &|| {}, true)
 }
 
 fn demote_task_with(
     project: &ProjectContext,
     requested: &str,
     after_guard_check: &dyn Fn(),
+    mark_draft: bool,
 ) -> Result<VacatedOutcome, LifecycleError> {
     let initial = find_task(project, requested)?;
     if initial.archived {
@@ -555,6 +564,12 @@ fn demote_task_with(
     let draft_id = allocate_draft_id(project)?;
     let mut demoted = current.clone();
     demoted.id = draft_id.clone();
+    if mark_draft {
+        demoted.status = "Draft".to_string();
+        if current.status != "Draft" {
+            demoted.updated_date = Some(utc_now_timestamp());
+        }
+    }
     // The record keeps its own links under a new draft identity: drop references
     // to the task ID it is vacating before writing the draft.
     if let Some(sanitized) = without_vacated_links(&demoted, &current.id, &prefix) {
@@ -1690,7 +1705,7 @@ mod fencing_tests {
         let task_path = root.join("backlog/tasks/task-1 - Target.md");
         let before = fs::read_to_string(&task_path).expect("read task");
         let create_lock = root.join("backlog/.locks/create");
-        let result = demote_task_with(&project, "1", &|| replace_lock(&create_lock));
+        let result = demote_task_with(&project, "1", &|| replace_lock(&create_lock), false);
         assert!(
             matches!(
                 result,

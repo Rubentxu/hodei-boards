@@ -4,21 +4,34 @@
 //! MCP surface cannot drift from the CLI or the local API. The workspace scope
 //! is owned by PAR-17 and is not announced here.
 
+use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
 use serde_json::{json, Map, Value};
 
-use hodei_boards_backlog::config::BacklogConfig;
-use hodei_boards_backlog::decisions::{DecisionCreateInput, DecisionStore, DecisionUpdateInput};
-use hodei_boards_backlog::documents::{DocumentCreateInput, DocumentStore, DocumentUpdateInput};
+use hodei_boards_backlog::decisions::{
+    DecisionCreateInput, DecisionError, DecisionStore, DecisionUpdateInput,
+};
+use hodei_boards_backlog::documents::{
+    document_selector, Document, DocumentCreateInput, DocumentError, DocumentKind, DocumentStore,
+    DocumentUpdateInput, ARCHIVED_DOCUMENT_NOTICE,
+};
 use hodei_boards_backlog::lifecycle;
-use hodei_boards_backlog::milestones::{self, DueDateChange, RenameMilestoneOptions, TaskHandling};
+use hodei_boards_backlog::milestone_filter::{MilestoneFilterMatcher, MilestoneFilterResolver};
+use hodei_boards_backlog::milestones::{
+    self, DueDateChange, MilestoneError, RenameMilestoneOptions, TaskHandling,
+};
 use hodei_boards_backlog::mutate::{
     self, AnswerQuestionInput, CreateTaskInput, EditTaskInput, QuestionInput,
 };
 use hodei_boards_backlog::project::ProjectContext;
 use hodei_boards_backlog::promotion::{self, PromoteAnswerEdits};
-use hodei_boards_backlog::render::render_task_list_plain;
+use hodei_boards_backlog::render::format_task_summary_line;
+use hodei_boards_backlog::render::format_utc_date_for_display;
+use hodei_boards_backlog::search::{
+    search, search_tasks, LabelMatchMode, SearchCorpus, SearchEntity, SearchTypes,
+    TaskFilterOptions,
+};
 use hodei_boards_backlog::task;
 
 use super::resources;
@@ -156,19 +169,13 @@ fn index_list(args: &Map<String, Value>, name: &str) -> Vec<usize> {
 
 /// Renders a task the way the MCP surface publishes it.
 fn render_task(project: &ProjectContext, task: &task::Task, all: &[task::Task]) -> String {
-    let path = task
-        .file_path
-        .as_ref()
-        .map(|path| path.display().to_string())
-        .unwrap_or_default();
-    let view = hodei_boards_backlog::render::render_task_view_plain(
+    hodei_boards_backlog::render::render_task_view_plain(
         task,
         all,
         &project.config,
         &project.root,
         true,
-    );
-    format!("File: {path}\n\n{}", view.trim_end())
+    )
 }
 
 /// Calls one tool of the project surface.
@@ -178,11 +185,10 @@ pub(crate) fn call_tool(
     args: &Map<String, Value>,
 ) -> Result<Value, ToolFailure> {
     let Some(project) = project else {
-        return Err(ToolFailure::Rpc(
-            -32602,
-            "Tool not found: init-required".to_string(),
-        ));
+        return Err(ToolFailure::Rpc(-32602, format!("Tool not found: {name}")));
     };
+    let fresh = reload_project(project);
+    let project = fresh.as_ref().unwrap_or(project);
     let Some(entry) = catalog()
         .iter()
         .find(|entry| entry.get("name").and_then(Value::as_str) == Some(name))
@@ -277,175 +283,328 @@ fn instructions(args: &Map<String, Value>) -> Value {
     )
 }
 
-/// Reads one task.
-fn task_view(project: &ProjectContext, args: &Map<String, Value>) -> Value {
-    let requested = str_arg(args, "id").unwrap_or_default();
-    let all = task::load_all_tasks(project).unwrap_or_default();
-    match lifecycle::find_task(project, &requested) {
-        Ok(found) => text_result(render_task(project, &found, &all)),
-        Err(_) => error_result(
+/// Reads a list argument with oracle clearable semantics.
+fn clearable_list_arg(args: &Map<String, Value>, name: &str) -> Option<Vec<String>> {
+    let items = args.get(name)?.as_array()?;
+    let cleaned: Vec<String> = items
+        .iter()
+        .filter_map(Value::as_str)
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .collect();
+    if !cleaned.is_empty() {
+        Some(cleaned)
+    } else if items.is_empty() {
+        Some(Vec::new())
+    } else {
+        None
+    }
+}
+
+/// Reads a list argument, keeping only non-empty values.
+fn trimmed_list_arg(args: &Map<String, Value>, name: &str) -> Option<Vec<String>> {
+    let items = args.get(name)?.as_array()?;
+    let cleaned: Vec<String> = items
+        .iter()
+        .filter_map(Value::as_str)
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .collect();
+    if cleaned.is_empty() {
+        None
+    } else {
+        Some(cleaned)
+    }
+}
+
+/// Builds a milestone filter resolver and matcher for one query.
+fn milestone_filter(
+    project: &ProjectContext,
+    query: &str,
+    corpus: &[task::Task],
+) -> (MilestoneFilterResolver, MilestoneFilterMatcher) {
+    let mut all_milestones = milestones::list_active_milestones(project);
+    all_milestones.extend(milestones::list_archived_milestones(project));
+    let resolver = MilestoneFilterResolver::new(&all_milestones);
+    let values: Vec<String> = corpus
+        .iter()
+        .map(|candidate| candidate.milestone.clone().unwrap_or_default())
+        .collect();
+    let matcher = MilestoneFilterMatcher::new(query, &values, &resolver);
+    (resolver, matcher)
+}
+
+/// Maps a lifecycle error to the MCP tool error of the task handlers.
+fn lifecycle_error(error: &lifecycle::LifecycleError, requested: &str) -> Value {
+    match error {
+        lifecycle::LifecycleError::TaskNotFound { .. } => error_result(
             "TASK_NOT_FOUND",
             &format!("Task {requested} not found."),
             None,
         ),
+        other => error_result("VALIDATION_ERROR", &other.to_string(), None),
+    }
+}
+
+/// Resolves the project tasks for readiness and dependency checks.
+fn readiness_corpus(project: &ProjectContext) -> Vec<task::Task> {
+    task::load_all_tasks(project).unwrap_or_default()
+}
+
+/// Whether a draft status was requested.
+fn is_draft_status(status: Option<&str>) -> bool {
+    status
+        .map(|value| value.trim().eq_ignore_ascii_case("draft"))
+        .unwrap_or(false)
+}
+
+/// Reads one task or draft.
+fn task_view(project: &ProjectContext, args: &Map<String, Value>) -> Value {
+    let requested = str_arg(args, "id").unwrap_or_default();
+    let all = task::load_all_tasks(project).unwrap_or_default();
+    if let Ok(draft) = lifecycle::view_draft(project, &requested) {
+        return text_result(render_task(project, &draft, &all));
+    }
+    match lifecycle::find_task(project, &requested) {
+        Ok(found) => text_result(render_task(project, &found, &all)),
+        Err(error) => lifecycle_error(&error, &requested),
     }
 }
 
 /// Lists the tasks of the board.
 fn task_list(project: &ProjectContext, args: &Map<String, Value>) -> Value {
-    let all = task::load_tasks(project).unwrap_or_default();
     let status = str_arg(args, "status");
-    let types = list_arg(args, "type");
-    let projects = list_arg(args, "project");
+    let types = list_arg(args, "type").unwrap_or_default();
+    let projects = list_arg(args, "project").unwrap_or_default();
     let assignee = str_arg(args, "assignee");
     let unassigned = bool_arg(args, "unassigned").unwrap_or(false);
     let milestone = str_arg(args, "milestone");
-    let labels = list_arg(args, "labels");
-    let search = str_arg(args, "search");
+    let labels = list_arg(args, "labels").unwrap_or_default();
+    let search = str_arg(args, "search").filter(|value| !value.trim().is_empty());
     let needs_feedback = bool_arg(args, "needsFeedback").unwrap_or(false);
+    let ready = bool_arg(args, "ready").unwrap_or(false);
     let limit = number_arg(args, "limit").map(|value| value as usize);
-    let selected: Vec<task::Task> = all
-        .iter()
+    if assignee.is_some() && unassigned {
+        return error_result(
+            "VALIDATION_ERROR",
+            "unassigned cannot be combined with assignee.",
+            None,
+        );
+    }
+    let config = &project.config;
+    if is_draft_status(status.as_deref()) {
+        if needs_feedback {
+            return text_result("No tasks found.");
+        }
+        let drafts = lifecycle::list_drafts(project);
+        let filters = TaskFilterOptions {
+            query: search.clone(),
+            status: if search.is_some() || !types.is_empty() || !projects.is_empty() {
+                vec!["Draft".to_string()]
+            } else {
+                Vec::new()
+            },
+            task_type: types,
+            project: projects,
+            assignee: assignee.clone().into_iter().collect(),
+            unassigned,
+            labels: labels.clone(),
+            label_match: LabelMatchMode::All,
+            needs_feedback: false,
+            ..TaskFilterOptions::default()
+        };
+        let matched: Vec<&task::Task> = search_tasks(&drafts, "", &filters);
+        let (resolver, matcher) = milestone.as_deref().map_or((None, None), |query| {
+            let (resolver, matcher) = milestone_filter(project, query, &drafts);
+            (Some(resolver), Some(matcher))
+        });
+        let mut selected: Vec<task::Task> = matched
+            .into_iter()
+            .filter(|candidate| {
+                if let (Some(resolver), Some(matcher)) = (&resolver, &matcher) {
+                    if !matcher.matches(candidate.milestone.as_deref().unwrap_or(""), resolver) {
+                        return false;
+                    }
+                }
+                if ready {
+                    let corpus = readiness_corpus(project);
+                    if !task::task_readiness(candidate, &corpus, config).is_ready {
+                        return false;
+                    }
+                }
+                true
+            })
+            .cloned()
+            .collect();
+        if selected.is_empty() {
+            return text_result("No tasks found.");
+        }
+        selected = task::sort_tasks(&selected, None, config);
+        if let Some(limit) = limit {
+            selected.truncate(limit);
+        }
+        let mut lines: Vec<String> = vec!["Draft:".to_string()];
+        for candidate in &selected {
+            lines.push(format_task_summary_line(candidate, false));
+        }
+        return text_result(lines.join("\n"));
+    }
+
+    let all_active = task::load_tasks(project).unwrap_or_default();
+    let filters = TaskFilterOptions {
+        query: search.clone(),
+        status: status.clone().into_iter().collect(),
+        task_type: types,
+        project: projects,
+        assignee: assignee.clone().into_iter().collect(),
+        unassigned,
+        labels: labels.clone(),
+        label_match: LabelMatchMode::All,
+        needs_feedback,
+        ..TaskFilterOptions::default()
+    };
+    let matched = search_tasks(&all_active, search.as_deref().unwrap_or(""), &filters);
+    let milestone_matcher = milestone.as_deref().map(|query| {
+        let (resolver, matcher) = milestone_filter(project, query, &all_active);
+        (resolver, matcher)
+    });
+    let corpus = if ready {
+        readiness_corpus(project)
+    } else {
+        Vec::new()
+    };
+    let mut selected: Vec<task::Task> = matched
+        .into_iter()
         .filter(|candidate| {
-            if let Some(status) = &status {
-                if !candidate.status.eq_ignore_ascii_case(status) {
+            if let Some((resolver, matcher)) = &milestone_matcher {
+                if !matcher.matches(candidate.milestone.as_deref().unwrap_or(""), resolver) {
                     return false;
                 }
             }
-            if let Some(types) = &types {
-                let value = candidate.task_type.clone().unwrap_or_default();
-                if !types.iter().any(|item| item.eq_ignore_ascii_case(&value)) {
-                    return false;
-                }
-            }
-            if let Some(projects) = &projects {
-                let value = candidate.project.clone().unwrap_or_default();
-                if !projects
-                    .iter()
-                    .any(|item| item.eq_ignore_ascii_case(&value))
-                {
-                    return false;
-                }
-            }
-            if let Some(assignee) = &assignee {
-                if !candidate
-                    .assignee
-                    .iter()
-                    .any(|item| item.eq_ignore_ascii_case(assignee))
-                {
-                    return false;
-                }
-            }
-            if unassigned && !candidate.assignee.is_empty() {
-                return false;
-            }
-            if let Some(milestone) = &milestone {
-                let value = candidate.milestone.clone().unwrap_or_default();
-                if !value.eq_ignore_ascii_case(milestone) {
-                    return false;
-                }
-            }
-            if let Some(labels) = &labels {
-                if !labels.iter().all(|label| candidate.labels.contains(label)) {
-                    return false;
-                }
-            }
-            if let Some(search) = &search {
-                let needle = search.to_lowercase();
-                let haystack = format!(
-                    "{} {} {}",
-                    candidate.id, candidate.title, candidate.description
-                )
-                .to_lowercase();
-                if !haystack.contains(&needle) {
-                    return false;
-                }
-            }
-            if needs_feedback && !hodei_boards_backlog::questions::needs_feedback(candidate) {
+            if ready && !task::task_readiness(candidate, &corpus, config).is_ready {
                 return false;
             }
             true
         })
         .cloned()
         .collect();
-    let selected = match limit {
-        Some(limit) => selected
-            .into_iter()
-            .take(limit)
-            .collect::<Vec<task::Task>>(),
-        None => selected,
-    };
-    let rendered = render_task_list_plain(&selected, None, &project.config);
-    text_result(rendered.trim_end().to_string())
+    if selected.is_empty() {
+        return text_result("No tasks found.");
+    }
+    selected = task::sort_tasks(&selected, None, config);
+    let sections = task::section_tasks(&selected, None, &config.statuses);
+    let mut content_items: Vec<Value> = Vec::new();
+    let mut remaining = limit;
+    for (section_status, bucket) in sections {
+        let limited: Vec<task::Task> = match remaining {
+            Some(remaining) => bucket.into_iter().take(remaining).collect(),
+            None => bucket,
+        };
+        if let Some(remaining) = remaining.as_mut() {
+            *remaining = remaining.saturating_sub(limited.len());
+        }
+        if limited.is_empty() {
+            continue;
+        }
+        let title = section_status
+            .filter(|value| !value.is_empty())
+            .unwrap_or_else(|| "No Status".to_string());
+        let mut lines: Vec<String> = vec![format!("{title}:")];
+        for candidate in &limited {
+            lines.push(format_task_summary_line(candidate, false));
+        }
+        content_items.push(json!({"type": "text", "text": lines.join("\n")}));
+    }
+    if content_items.is_empty() {
+        content_items.push(json!({"type": "text", "text": "No tasks found."}));
+    }
+    json!({"content": content_items})
 }
 
 /// Searches the tasks of the board.
 fn task_search(project: &ProjectContext, args: &Map<String, Value>) -> Value {
-    let query = str_arg(args, "query").unwrap_or_default();
-    let status = str_arg(args, "status");
-    let types = list_arg(args, "type");
-    let priorities = list_arg(args, "priority");
-    let needle = query.to_lowercase();
-    let all = task::load_tasks(project).unwrap_or_default();
-    let selected: Vec<&task::Task> = all
-        .iter()
-        .filter(|candidate| {
-            if let Some(status) = &status {
-                if !candidate.status.eq_ignore_ascii_case(status) {
-                    return false;
-                }
-            }
-            if let Some(types) = &types {
-                let value = candidate.task_type.clone().unwrap_or_default();
-                if !types.iter().any(|item| item.eq_ignore_ascii_case(&value)) {
-                    return false;
-                }
-            }
-            if let Some(priorities) = &priorities {
-                let value = candidate.priority.clone().unwrap_or_default();
-                if !priorities
-                    .iter()
-                    .any(|item| item.eq_ignore_ascii_case(&value))
-                {
-                    return false;
-                }
-            }
-            let haystack = format!(
-                "{} {} {} {}",
-                candidate.id,
-                candidate.title,
-                candidate.description,
-                candidate.task_type.clone().unwrap_or_default()
-            )
-            .to_lowercase();
-            needle.is_empty() || haystack.contains(&needle)
+    let query = str_arg(args, "query")
+        .map(|value| value.trim().to_string())
+        .unwrap_or_default();
+    let modified_files: Vec<String> = args
+        .get("modifiedFiles")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(|value| value.trim().to_string())
+                .filter(|value| !value.is_empty())
+                .collect()
         })
-        .collect();
-    if selected.is_empty() {
-        return text_result(format!("No tasks found for \"{query}\"."));
+        .unwrap_or_default();
+    let types = list_arg(args, "type").unwrap_or_default();
+    let projects = list_arg(args, "project").unwrap_or_default();
+    if query.is_empty() && modified_files.is_empty() && types.is_empty() && projects.is_empty() {
+        return error_result(
+            "VALIDATION_ERROR",
+            "Search query, modifiedFiles, type filter, or project filter is required",
+            None,
+        );
     }
-    let lines: Vec<String> = selected
-        .iter()
-        .map(|candidate| {
-            let mut line = String::from("  ");
-            if let Some(priority) = &candidate.priority {
-                line.push_str(&format!("[{priority}] "));
-            }
-            if let Some(task_type) = &candidate.task_type {
-                line.push_str(&format!("[{task_type}] "));
-            }
-            line.push_str(&format!(
-                "{} - {} ({})",
-                candidate.id, candidate.title, candidate.status
-            ));
-            line
-        })
+    let status = str_arg(args, "status");
+    let priority = str_arg(args, "priority");
+    let limit = number_arg(args, "limit").map(|value| value as usize);
+    let display_query = if query.is_empty() {
+        modified_files.join(", ")
+    } else {
+        query.clone()
+    };
+    let filters = TaskFilterOptions {
+        query: if query.is_empty() {
+            None
+        } else {
+            Some(query.clone())
+        },
+        status: if is_draft_status(status.as_deref()) {
+            vec!["Draft".to_string()]
+        } else {
+            status.into_iter().collect()
+        },
+        task_type: types,
+        project: projects,
+        priority: priority.into_iter().collect(),
+        modified_files,
+        ..TaskFilterOptions::default()
+    };
+    let corpus: Vec<task::Task> = if is_draft_status(filters.status.first().map(String::as_str)) {
+        lifecycle::list_drafts(project)
+    } else {
+        let mut tasks = task::load_all_tasks(project).unwrap_or_default();
+        tasks.sort_by(|left, right| task::compare_task_ids(&left.id, &right.id));
+        tasks
+    };
+    let mut selected: Vec<task::Task> = search_tasks(&corpus, &query, &filters)
+        .into_iter()
+        .cloned()
         .collect();
-    text_result(format!("Tasks:\n{}", lines.join("\n")))
+    if let Some(limit) = limit {
+        selected.truncate(limit);
+    }
+    if selected.is_empty() {
+        return text_result(format!("No tasks found for \"{display_query}\"."));
+    }
+    let mut lines: Vec<String> = vec!["Tasks:".to_string()];
+    for candidate in &selected {
+        lines.push(format_task_summary_line(candidate, true));
+    }
+    text_result(lines.join("\n"))
 }
 
 /// Creates one task.
 fn task_create(project: &ProjectContext, args: &Map<String, Value>) -> Value {
+    if args.get("ordinal").is_some_and(Value::is_null) {
+        return error_result(
+            "VALIDATION_ERROR",
+            "Ordinal must be a non-negative number.",
+            None,
+        );
+    }
     let input = CreateTaskInput {
         title: str_arg(args, "title").unwrap_or_default(),
         description: str_arg(args, "description"),
@@ -480,17 +639,16 @@ fn task_create(project: &ProjectContext, args: &Map<String, Value>) -> Value {
     }
 }
 
-/// Edits one task.
-fn task_edit(project: &ProjectContext, args: &Map<String, Value>) -> Value {
-    let requested = str_arg(args, "id").unwrap_or_default();
-    let input = EditTaskInput {
+/// Builds the edit input of the task edit tool.
+fn task_edit_input(args: &Map<String, Value>) -> EditTaskInput {
+    EditTaskInput {
         title: str_arg(args, "title"),
         description: str_arg(args, "description"),
         status: str_arg(args, "status"),
-        assignee: list_arg(args, "assignee"),
-        labels: list_arg(args, "labels"),
-        add_labels: Vec::new(),
-        remove_labels: Vec::new(),
+        assignee: clearable_list_arg(args, "assignee"),
+        labels: clearable_list_arg(args, "labels"),
+        add_labels: list_arg(args, "addLabels").unwrap_or_default(),
+        remove_labels: list_arg(args, "removeLabels").unwrap_or_default(),
         priority: str_arg(args, "priority"),
         task_type: str_arg(args, "type"),
         project: str_arg(args, "project"),
@@ -501,16 +659,16 @@ fn task_edit(project: &ProjectContext, args: &Map<String, Value>) -> Value {
             .get("milestone")
             .map(|value| value.as_str().map(str::to_string)),
         ordinal: number_arg(args, "ordinal").map(|value| value as i64),
-        dependencies: None,
+        dependencies: clearable_list_arg(args, "dependencies"),
         add_dependencies: Vec::new(),
         remove_dependencies: Vec::new(),
-        references: list_arg(args, "references"),
+        references: clearable_list_arg(args, "references"),
         add_references: list_arg(args, "addReferences").unwrap_or_default(),
         remove_references: list_arg(args, "removeReferences").unwrap_or_default(),
-        documentation: list_arg(args, "documentation"),
+        documentation: clearable_list_arg(args, "documentation"),
         add_documentation: list_arg(args, "addDocumentation").unwrap_or_default(),
         remove_documentation: list_arg(args, "removeDocumentation").unwrap_or_default(),
-        modified_files: list_arg(args, "modifiedFiles"),
+        modified_files: trimmed_list_arg(args, "modifiedFiles"),
         acceptance_criteria_set: list_arg(args, "acceptanceCriteriaSet"),
         add_acceptance_criteria: list_arg(args, "acceptanceCriteriaAdd").unwrap_or_default(),
         remove_acceptance_criteria: index_list(args, "acceptanceCriteriaRemove"),
@@ -520,10 +678,14 @@ fn task_edit(project: &ProjectContext, args: &Map<String, Value>) -> Value {
         remove_definition_of_done: index_list(args, "definitionOfDoneRemove"),
         check_definition_of_done: index_list(args, "definitionOfDoneCheck"),
         uncheck_definition_of_done: index_list(args, "definitionOfDoneUncheck"),
-        implementation_plan: str_arg(args, "planSet"),
+        implementation_plan: str_arg(args, "planSet")
+            .or_else(|| str_arg(args, "implementationPlan")),
         append_implementation_plan: list_arg(args, "planAppend").unwrap_or_default(),
-        implementation_notes: str_arg(args, "notesSet"),
+        clear_implementation_plan: bool_arg(args, "planClear").unwrap_or(false),
+        implementation_notes: str_arg(args, "notesSet")
+            .or_else(|| str_arg(args, "implementationNotes")),
         append_implementation_notes: list_arg(args, "notesAppend").unwrap_or_default(),
+        clear_implementation_notes: bool_arg(args, "notesClear").unwrap_or(false),
         final_summary: str_arg(args, "finalSummary"),
         append_final_summary: list_arg(args, "finalSummaryAppend").unwrap_or_default(),
         clear_final_summary: bool_arg(args, "finalSummaryClear").unwrap_or(false),
@@ -534,19 +696,135 @@ fn task_edit(project: &ProjectContext, args: &Map<String, Value>) -> Value {
         question_link: None,
         extension: None,
         expected_revision: None,
-    };
+    }
+}
+
+/// Edits one task or draft.
+fn task_edit(project: &ProjectContext, args: &Map<String, Value>) -> Value {
+    let requested = str_arg(args, "id").unwrap_or_default();
+    if args.get("ordinal").is_some_and(Value::is_null) {
+        return error_result(
+            "VALIDATION_ERROR",
+            "Ordinal must be a non-negative number.",
+            None,
+        );
+    }
+    let input = task_edit_input(args);
+    let draft_reference = lifecycle::resolve_draft_path(project, &requested)
+        .ok()
+        .flatten();
+    if draft_reference.is_some() {
+        let requested_status = input.status.clone();
+        let wants_draft = is_draft_status(requested_status.as_deref());
+        if requested_status.is_some() && !wants_draft {
+            let mut draft_input = input.clone();
+            draft_input.status = None;
+            if let Err(error) = lifecycle::edit_draft(project, &requested, draft_input) {
+                return error_result("VALIDATION_ERROR", &error.to_string(), None);
+            }
+            let promoted = match lifecycle::promote_draft(project, &requested) {
+                Ok(promoted) => promoted,
+                Err(error) => return error_result("VALIDATION_ERROR", &error.to_string(), None),
+            };
+            let status_input = EditTaskInput {
+                status: requested_status,
+                ..EditTaskInput::default()
+            };
+            match mutate::edit_task(project, &promoted.id, status_input) {
+                Ok(edited) => {
+                    let all = task::load_all_tasks(project).unwrap_or_default();
+                    return text_result(render_task(project, &edited.task, &all));
+                }
+                Err(error) => return error_result("VALIDATION_ERROR", &error.to_string(), None),
+            }
+        }
+        return match lifecycle::edit_draft(project, &requested, input) {
+            Ok(edited) => {
+                let all = task::load_all_tasks(project).unwrap_or_default();
+                text_result(render_task(project, &edited.task, &all))
+            }
+            Err(error) => error_result("VALIDATION_ERROR", &error.to_string(), None),
+        };
+    }
+    if is_draft_status(input.status.as_deref()) {
+        let mut task_input = input.clone();
+        task_input.status = None;
+        if let Err(error) = mutate::edit_task(project, &requested, task_input) {
+            return error_result("VALIDATION_ERROR", &error.to_string(), None);
+        }
+        return match lifecycle::demote_task_as_draft(project, &requested) {
+            Ok(outcome) => {
+                let all = task::load_all_tasks(project).unwrap_or_default();
+                let drafts = lifecycle::list_drafts(project);
+                let draft = drafts
+                    .iter()
+                    .find(|candidate| candidate.id.eq_ignore_ascii_case(&outcome.task_id))
+                    .or_else(|| drafts.last());
+                let summary = if outcome.cleaned_task_ids.is_empty() {
+                    None
+                } else {
+                    Some(format!(
+                        "Removed references to {} from {}.",
+                        requested,
+                        outcome.cleaned_task_ids.join(", ")
+                    ))
+                };
+                match draft {
+                    Some(draft) => {
+                        let rendered = render_task(project, draft, &all);
+                        text_result(match summary {
+                            Some(summary) => format!("{summary}\n\n{rendered}"),
+                            None => rendered,
+                        })
+                    }
+                    None => error_result(
+                        "VALIDATION_ERROR",
+                        &format!("Task not found: {requested}"),
+                        None,
+                    ),
+                }
+            }
+            Err(error) => error_result("VALIDATION_ERROR", &error.to_string(), None),
+        };
+    }
     match mutate::edit_task(project, &requested, input) {
         Ok(edited) => {
             let all = task::load_all_tasks(project).unwrap_or_default();
             text_result(render_task(project, &edited.task, &all))
         }
-        Err(error) => error_result("VALIDATION_ERROR", &error.to_string(), None),
+        Err(error) => {
+            let message = error.to_string();
+            let message = if matches!(error, mutate::MutationError::NotFound { .. }) {
+                format!("Task not found: {requested}")
+            } else {
+                message
+            };
+            error_result("VALIDATION_ERROR", &message, None)
+        }
     }
 }
-/// Moves one task off the board.
+
+/// Moves one task or draft off the board.
 fn task_archive(project: &ProjectContext, args: &Map<String, Value>) -> Value {
     let requested = str_arg(args, "id").unwrap_or_default();
-    match lifecycle::archive_task(project, &requested) {
+    if let Ok(draft) = lifecycle::view_draft(project, &requested) {
+        return match lifecycle::archive_draft(project, &requested) {
+            Ok(_) => {
+                let all = task::load_all_tasks(project).unwrap_or_default();
+                text_result(format!(
+                    "Archived draft {}.\n\n{}",
+                    draft.id,
+                    render_task(project, &draft, &all)
+                ))
+            }
+            Err(error) => lifecycle_error(&error, &requested),
+        };
+    }
+    let task = match lifecycle::find_task(project, &requested) {
+        Ok(task) => task,
+        Err(error) => return lifecycle_error(&error, &requested),
+    };
+    match lifecycle::archive_task(project, &task.id) {
         Ok(archived) => {
             let all = task::load_all_tasks(project).unwrap_or_default();
             text_result(format!(
@@ -555,14 +833,18 @@ fn task_archive(project: &ProjectContext, args: &Map<String, Value>) -> Value {
                 render_task(project, &archived, &all)
             ))
         }
-        Err(error) => error_result("VALIDATION_ERROR", &error.to_string(), None),
+        Err(error) => lifecycle_error(&error, &requested),
     }
 }
 
 /// Moves one archived task back to the board.
 fn task_restore(project: &ProjectContext, args: &Map<String, Value>) -> Value {
     let requested = str_arg(args, "id").unwrap_or_default();
-    match lifecycle::restore_task(project, &requested) {
+    let task = match lifecycle::find_task(project, &requested) {
+        Ok(task) => task,
+        Err(error) => return lifecycle_error(&error, &requested),
+    };
+    match lifecycle::restore_task(project, &task.id) {
         Ok(restored) => {
             let all = task::load_all_tasks(project).unwrap_or_default();
             text_result(format!(
@@ -571,16 +853,30 @@ fn task_restore(project: &ProjectContext, args: &Map<String, Value>) -> Value {
                 render_task(project, &restored, &all)
             ))
         }
-        Err(error) => error_result("VALIDATION_ERROR", &error.to_string(), None),
+        Err(error) => lifecycle_error(&error, &requested),
     }
 }
 
 /// Deletes one archived task.
 fn task_delete(project: &ProjectContext, args: &Map<String, Value>) -> Value {
     let requested = str_arg(args, "id").unwrap_or_default();
-    match lifecycle::delete_task(project, &requested) {
-        Ok(outcome) => text_result(format!("Deleted task {}.", outcome.task_id)),
-        Err(error) => error_result("VALIDATION_ERROR", &error.to_string(), None),
+    let task = match lifecycle::find_task(project, &requested) {
+        Ok(task) => task,
+        Err(error) => return lifecycle_error(&error, &requested),
+    };
+    match lifecycle::delete_task(project, &task.id) {
+        Ok(outcome) => {
+            let mut lines = vec![format!("Deleted task {}.", outcome.task_id)];
+            if !outcome.cleaned_task_ids.is_empty() {
+                lines.push(format!(
+                    "Removed references to {} from {}.",
+                    outcome.task_id,
+                    outcome.cleaned_task_ids.join(", ")
+                ));
+            }
+            text_result(lines.join("\n"))
+        }
+        Err(error) => lifecycle_error(&error, &requested),
     }
 }
 
@@ -641,53 +937,220 @@ fn task_promote_answer(project: &ProjectContext, args: &Map<String, Value>) -> V
             .unwrap_or(Value::Null);
             structured_result(text, structured)
         }
-        Err(error) => error_result("VALIDATION_ERROR", &error.to_string(), None),
+        Err(_) => error_result(
+            "INTERNAL_ERROR",
+            "An unexpected error occurred",
+            Some(json!({})),
+        ),
     }
 }
 
 /// Lists the milestones of the project.
 fn milestone_list(project: &ProjectContext) -> Value {
     let active = milestones::list_active_milestones(project);
-    let mut text = format!("Milestones ({}):\n", active.len());
-    if active.is_empty() {
-        text.push_str("  (none)\n");
-    } else {
-        for milestone in &active {
-            text.push_str(&format!("  - {}: {}\n", milestone.id, milestone.title));
+    let archived = milestones::list_archived_milestones(project);
+    let mut reserved_id_keys: HashSet<String> = HashSet::new();
+    for milestone in active.iter().chain(archived.iter()) {
+        reserved_id_keys.extend(milestones::build_milestone_match_keys(&milestone.id, &[]));
+    }
+    let mut active_title_counts: HashMap<String, usize> = HashMap::new();
+    for milestone in &active {
+        let title_key = milestones::milestone_key(&milestone.title);
+        if title_key.is_empty() {
+            continue;
+        }
+        *active_title_counts.entry(title_key).or_insert(0) += 1;
+    }
+    let mut file_milestone_keys: HashSet<String> = HashSet::new();
+    for milestone in &active {
+        file_milestone_keys.extend(milestones::build_milestone_match_keys(&milestone.id, &[]));
+        let title_key = milestones::milestone_key(&milestone.title);
+        if !title_key.is_empty()
+            && !reserved_id_keys.contains(&title_key)
+            && active_title_counts.get(&title_key).copied().unwrap_or(0) == 1
+        {
+            file_milestone_keys.insert(title_key);
         }
     }
-    text.push_str("\nMilestones found on tasks without files (0):\n  (none)\n");
-    text.push_str("\nArchived milestone values still on tasks (0):\n  (none)\n");
-    text.push_str(
-        "\nHint: use milestone_add to create milestone files, milestone_rename / milestone_remove to manage, milestone_archive to archive."
-    );
-    text_result(text)
+    let active_titles: HashSet<String> = active
+        .iter()
+        .map(|milestone| milestones::milestone_key(&milestone.title))
+        .filter(|key| !key.is_empty())
+        .collect();
+    let mut archived_keys: HashSet<String> = HashSet::new();
+    for milestone in &archived {
+        let id_key = milestones::milestone_key(&milestone.id);
+        if !id_key.is_empty() {
+            archived_keys.insert(id_key);
+        }
+        let title_key = milestones::milestone_key(&milestone.title);
+        if !title_key.is_empty() && !active_titles.contains(&title_key) {
+            archived_keys.insert(title_key);
+        }
+    }
+    let tasks = task::load_tasks(project).unwrap_or_default();
+    let mut discovered: Vec<(String, String)> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    for task_row in &tasks {
+        let normalized =
+            milestones::normalize_milestone_name(task_row.milestone.as_deref().unwrap_or_default());
+        if normalized.is_empty() {
+            continue;
+        }
+        let canonical_value =
+            milestones::resolve_milestone_storage_value(&normalized, &active, &archived);
+        let key = milestones::milestone_key(&canonical_value);
+        if seen.insert(key.clone()) {
+            discovered.push((key, canonical_value));
+        }
+    }
+    let mut unconfigured: Vec<String> = discovered
+        .iter()
+        .filter(|(key, _)| !file_milestone_keys.contains(key) && !archived_keys.contains(key))
+        .map(|(_, value)| value.clone())
+        .collect();
+    unconfigured.sort_by(|left, right| locale_compare(left, right));
+    let mut archived_task_values: Vec<String> = discovered
+        .iter()
+        .filter(|(key, _)| !file_milestone_keys.contains(key) && archived_keys.contains(key))
+        .map(|(_, value)| value.clone())
+        .collect();
+    archived_task_values.sort_by(|left, right| locale_compare(left, right));
+
+    let milestone_lines: Vec<String> = active
+        .iter()
+        .map(|milestone| match milestone.due_date.as_deref() {
+            Some(due) if !due.trim().is_empty() => format!(
+                "{}: {} (due {})",
+                milestone.id,
+                milestone.title,
+                format_utc_date_for_display(due, false)
+            ),
+            _ => format!("{}: {}", milestone.id, milestone.title),
+        })
+        .collect();
+    let blocks = vec![
+        format_list_block(&format!("Milestones ({}):", active.len()), &milestone_lines),
+        format_list_block(
+            &format!(
+                "Milestones found on tasks without files ({}):",
+                unconfigured.len()
+            ),
+            &unconfigured,
+        ),
+        format_list_block(
+            &format!(
+                "Archived milestone values still on tasks ({}):",
+                archived_task_values.len()
+            ),
+            &archived_task_values,
+        ),
+        "Hint: use milestone_add to create milestone files, milestone_rename / milestone_remove to manage, milestone_archive to archive.".to_string(),
+    ];
+    text_result(blocks.join("\n\n"))
+}
+
+/// Compares milestone names with a locale-like ordering.
+fn locale_compare(left: &str, right: &str) -> std::cmp::Ordering {
+    let lowered = left.to_lowercase().cmp(&right.to_lowercase());
+    if lowered == std::cmp::Ordering::Equal {
+        left.cmp(right)
+    } else {
+        lowered
+    }
+}
+
+/// Formats one list block with a title and indented items.
+fn format_list_block(title: &str, items: &[String]) -> String {
+    if items.is_empty() {
+        return format!("{title}\n  (none)");
+    }
+    let lines: Vec<String> = items.iter().map(|item| format!("  - {item}")).collect();
+    format!("{title}\n{}", lines.join("\n"))
+}
+
+/// Formats the task identifiers of a milestone summary, capped at twenty.
+fn format_task_id_list(task_ids: &[String]) -> String {
+    if task_ids.is_empty() {
+        return String::new();
+    }
+    const LIMIT: usize = 20;
+    let shown = task_ids
+        .iter()
+        .take(LIMIT)
+        .cloned()
+        .collect::<Vec<_>>()
+        .join(", ");
+    if task_ids.len() > LIMIT {
+        format!("{shown} (and {} more)", task_ids.len() - LIMIT)
+    } else {
+        shown
+    }
+}
+
+/// Maps a milestone failure to the MCP error surface.
+fn milestone_error_result(error: MilestoneError) -> Value {
+    match error {
+        MilestoneError::NotFound(message) => error_result("NOT_FOUND", &message, None),
+        MilestoneError::Validation(message) => error_result("VALIDATION_ERROR", &message, None),
+        MilestoneError::Io { .. } => error_result("OPERATION_FAILED", &error.to_string(), None),
+    }
 }
 
 /// Creates one milestone.
 fn milestone_add(project: &ProjectContext, args: &Map<String, Value>) -> Value {
-    let name = str_arg(args, "name").unwrap_or_default();
+    let name = milestones::normalize_milestone_name(&str_arg(args, "name").unwrap_or_default());
+    if name.is_empty() {
+        return error_result("VALIDATION_ERROR", "Milestone name cannot be empty.", None);
+    }
+    let due_date = match args.get("dueDate") {
+        Some(Value::String(value)) => Some(value.as_str()),
+        _ => None,
+    };
     match milestones::add_milestone(
         project,
         &name,
         str_arg(args, "description").as_deref(),
-        str_arg(args, "dueDate").as_deref(),
+        due_date,
     ) {
-        Ok(milestone) => text_result(format!(
-            "Created milestone \"{}\" ({}).\n",
-            milestone.title, milestone.id
-        )),
-        Err(error) => error_result("VALIDATION_ERROR", &error.to_string(), None),
+        Ok(milestone) => {
+            let mut text = format!(
+                "Created milestone \"{}\" ({}).",
+                milestone.title, milestone.id
+            );
+            if let Some(due) = milestone
+                .due_date
+                .as_deref()
+                .filter(|value| !value.trim().is_empty())
+            {
+                text.push_str(&format!(
+                    "\nDue: {}",
+                    format_utc_date_for_display(due, false)
+                ));
+            }
+            text_result(text)
+        }
+        Err(error) => milestone_error_result(error),
     }
 }
 
 /// Renames one milestone.
 fn milestone_rename(project: &ProjectContext, args: &Map<String, Value>) -> Value {
-    let from = str_arg(args, "from").unwrap_or_default();
-    let to = str_arg(args, "to").unwrap_or_default();
+    let from = milestones::normalize_milestone_name(&str_arg(args, "from").unwrap_or_default());
+    let to = milestones::normalize_milestone_name(&str_arg(args, "to").unwrap_or_default());
+    if from.is_empty() || to.is_empty() {
+        return error_result(
+            "VALIDATION_ERROR",
+            "Both 'from' and 'to' milestone names are required.",
+            None,
+        );
+    }
     let update_tasks = bool_arg(args, "updateTasks").unwrap_or(true);
-    let due_date = match str_arg(args, "dueDate") {
-        Some(value) if !value.is_empty() => DueDateChange::Set(value),
+    let due_date = match args.get("dueDate") {
+        None => DueDateChange::Keep,
+        Some(Value::Null) => DueDateChange::Clear,
+        Some(Value::String(value)) if value.trim().is_empty() => DueDateChange::Clear,
+        Some(Value::String(value)) => DueDateChange::Set(value.clone()),
         _ => DueDateChange::Keep,
     };
     let options = RenameMilestoneOptions {
@@ -695,17 +1158,58 @@ fn milestone_rename(project: &ProjectContext, args: &Map<String, Value>) -> Valu
         due_date,
     };
     match milestones::rename_milestone(project, &from, &to, &options) {
-        Ok(outcome) => text_result(format!(
-            "Renamed milestone \"{}\" to \"{}\".",
-            outcome.previous_title, outcome.title
-        )),
-        Err(error) => error_result("VALIDATION_ERROR", &error.to_string(), None),
+        Ok(outcome) => {
+            if let Some(message) = outcome.unchanged_message.as_deref() {
+                return text_result(message);
+            }
+            let mut lines: Vec<String> = Vec::new();
+            if outcome.title_changed {
+                lines.push(format!(
+                    "Renamed milestone \"{}\" ({}) \u{2192} \"{}\" ({}).",
+                    outcome.previous_title, outcome.id, outcome.title, outcome.id
+                ));
+            }
+            if outcome.due_date_changed {
+                match outcome
+                    .due_date
+                    .as_deref()
+                    .filter(|value| !value.trim().is_empty())
+                {
+                    Some(due) => {
+                        lines.push(format!("Due: {}", format_utc_date_for_display(due, false)))
+                    }
+                    None => lines.push("Cleared milestone due date.".to_string()),
+                }
+            }
+            if outcome.updated_tasks {
+                let count = outcome.updated_task_ids.len();
+                lines.push(format!(
+                    "Updated {count} local task{}: {}",
+                    if count == 1 { "" } else { "s" },
+                    format_task_id_list(&outcome.updated_task_ids)
+                ));
+            } else if outcome.title_changed {
+                lines.push("Skipped updating tasks (updateTasks=false).".to_string());
+            }
+            if outcome.source_path != outcome.target_path {
+                lines.push(format!(
+                    "Renamed milestone file: {} -> {}",
+                    outcome.source_path.display(),
+                    outcome.target_path.display()
+                ));
+            }
+            text_result(lines.join("\n"))
+        }
+        Err(error) => milestone_error_result(error),
     }
 }
 
 /// Removes one milestone.
 fn milestone_remove(project: &ProjectContext, args: &Map<String, Value>) -> Value {
-    let name = str_arg(args, "name").unwrap_or_default();
+    let name = milestones::normalize_milestone_name(&str_arg(args, "name").unwrap_or_default());
+    if name.is_empty() {
+        return error_result("VALIDATION_ERROR", "Milestone name cannot be empty.", None);
+    }
     let handling = match str_arg(args, "taskHandling").as_deref() {
         Some("keep") => TaskHandling::Keep,
         Some("reassign") => TaskHandling::Reassign,
@@ -713,105 +1217,318 @@ fn milestone_remove(project: &ProjectContext, args: &Map<String, Value>) -> Valu
     };
     let reassign_to = str_arg(args, "reassignTo");
     match milestones::remove_milestone(project, &name, handling, reassign_to.as_deref()) {
-        Ok(outcome) => text_result(format!(
-            "Removed milestone \"{}\" ({} tasks updated).",
-            outcome.title,
-            outcome.updated_task_ids.len()
-        )),
-        Err(error) => error_result("VALIDATION_ERROR", &error.to_string(), None),
+        Ok(outcome) => {
+            let mut lines = vec![format!(
+                "Removed milestone \"{}\" ({}).",
+                outcome.title, outcome.id
+            )];
+            match outcome.handling {
+                TaskHandling::Keep => {
+                    lines.push(
+                        "Kept task milestone values unchanged (taskHandling=keep).".to_string(),
+                    );
+                }
+                TaskHandling::Reassign => {
+                    let count = outcome.updated_task_ids.len();
+                    let target_summary = format!(
+                        "\"{}\" ({})",
+                        outcome.reassign_title.unwrap_or_default(),
+                        outcome.reassign_id.unwrap_or_default()
+                    );
+                    lines.push(format!(
+                        "Reassigned {count} local task{} to {target_summary}: {}",
+                        if count == 1 { "" } else { "s" },
+                        format_task_id_list(&outcome.updated_task_ids)
+                    ));
+                }
+                TaskHandling::Clear => {
+                    let count = outcome.updated_task_ids.len();
+                    lines.push(format!(
+                        "Cleared milestone for {count} local task{}: {}",
+                        if count == 1 { "" } else { "s" },
+                        format_task_id_list(&outcome.updated_task_ids)
+                    ));
+                }
+            }
+            text_result(lines.join("\n"))
+        }
+        Err(error) => milestone_error_result(error),
     }
 }
 
 /// Archives one milestone.
 fn milestone_archive(project: &ProjectContext, args: &Map<String, Value>) -> Value {
-    let name = str_arg(args, "name").unwrap_or_default();
-    match milestones::archive_milestone(project, &name) {
-        Ok(outcome) => text_result(format!(
-            "Archived milestone \"{}\" ({}).",
-            outcome.title, outcome.id
-        )),
-        Err(error) => error_result("VALIDATION_ERROR", &error.to_string(), None),
+    let name = milestones::normalize_milestone_name(&str_arg(args, "name").unwrap_or_default());
+    if name.is_empty() {
+        return error_result("VALIDATION_ERROR", "Milestone name cannot be empty.", None);
     }
+    match milestones::archive_milestone(project, &name) {
+        Ok(outcome) => {
+            let id_suffix = if outcome.id.is_empty() {
+                String::new()
+            } else {
+                format!(" ({})", outcome.id)
+            };
+            text_result(format!(
+                "Archived milestone \"{}\"{id_suffix}.",
+                outcome.title
+            ))
+        }
+        Err(error) => milestone_error_result(error),
+    }
+}
+
+/// Normalizes Definition of Done default items as the MCP surface stores them.
+fn normalize_dod_items(items: &[String]) -> Vec<String> {
+    items
+        .iter()
+        .map(|item| item.trim().to_string())
+        .filter(|item| !item.is_empty())
+        .collect()
+}
+
+/// Formats normalized Definition of Done default items.
+fn format_dod_defaults_items(items: &[String]) -> String {
+    if items.is_empty() {
+        return "Project Definition of Done defaults (0):\n  (none)".to_string();
+    }
+    let lines: Vec<String> = items
+        .iter()
+        .enumerate()
+        .map(|(index, item)| format!("  {}. {item}", index + 1))
+        .collect();
+    format!(
+        "Project Definition of Done defaults ({}):\n{}",
+        items.len(),
+        lines.join("\n")
+    )
+}
+
+/// Loads a fresh project context so config edits are visible to later calls.
+fn reload_project(project: &ProjectContext) -> Option<ProjectContext> {
+    ProjectContext::open(&project.root).ok()
 }
 
 /// Reads the project Definition of Done defaults.
 fn dod_get(project: &ProjectContext) -> Value {
-    text_result(format_dod_defaults(&project.config))
+    let Some(fresh) = reload_project(project) else {
+        return error_result(
+            "NOT_FOUND",
+            "Backlog config not found. Initialize Backlog.md first.",
+            None,
+        );
+    };
+    let items = normalize_dod_items(
+        fresh
+            .config
+            .definition_of_done
+            .as_deref()
+            .unwrap_or_default(),
+    );
+    text_result(format_dod_defaults_items(&items))
 }
 
 /// Replaces the project Definition of Done defaults.
 fn dod_upsert(project: &ProjectContext, args: &Map<String, Value>) -> Value {
-    let items = list_arg(args, "items").unwrap_or_default();
-    let mut config = project.config.clone();
-    config.definition_of_done = Some(items);
-    let mut owned = project.clone();
-    owned.config = config;
-    match owned.save_config() {
+    let items = normalize_dod_items(&list_arg(args, "items").unwrap_or_default());
+    let Some(mut fresh) = reload_project(project) else {
+        return error_result(
+            "NOT_FOUND",
+            "Backlog config not found. Initialize Backlog.md first.",
+            None,
+        );
+    };
+    fresh.config.definition_of_done = Some(items.clone());
+    match fresh.save_config() {
         Ok(()) => text_result(format!(
             "Updated project Definition of Done defaults.\n\n{}",
-            format_dod_defaults(&owned.config)
+            format_dod_defaults_items(&items)
         )),
         Err(error) => error_result("VALIDATION_ERROR", &error.to_string(), None),
     }
 }
 
-/// Formats the project Definition of Done defaults.
-fn format_dod_defaults(config: &BacklogConfig) -> String {
-    let items = config.definition_of_done.clone().unwrap_or_default();
-    let mut text = format!("Project Definition of Done defaults ({}):\n", items.len());
-    if items.is_empty() {
-        text.push_str("  (none)");
+/// Formats the tags of a document for a metadata line.
+fn format_document_tags(tags: &[String]) -> String {
+    if tags.is_empty() {
+        "(none)".to_string()
     } else {
-        for (index, item) in items.iter().enumerate() {
-            text.push_str(&format!("  {}. {}\n", index + 1, item));
-        }
-        text.pop();
+        tags.join(", ")
     }
-    text
 }
+
+/// Formats the stored path of a document, or a placeholder when unknown.
+fn document_display_path(document: &Document) -> String {
+    if document.path.trim().is_empty() {
+        "(unknown)".to_string()
+    } else {
+        document.path.clone()
+    }
+}
+
+/// Formats one document summary line.
+fn format_document_summary_line(document: &Document) -> String {
+    if document.kind == DocumentKind::File {
+        return format!(
+            "  {} - {} (path: {})",
+            document_selector(document),
+            document.title,
+            document.path
+        );
+    }
+    let mut metadata = vec![
+        format!("type: {}", document.doc_type),
+        format!("path: {}", document_display_path(document)),
+        format!(
+            "created: {}",
+            format_utc_date_for_display(&document.created_date, true)
+        ),
+    ];
+    if let Some(updated) = document
+        .updated_date
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+    {
+        metadata.push(format!(
+            "updated: {}",
+            format_utc_date_for_display(updated, true)
+        ));
+    }
+    metadata.push(format!("tags: {}", format_document_tags(&document.tags)));
+    format!(
+        "  {} - {} ({})",
+        document.id,
+        document.title,
+        metadata.join(", ")
+    )
+}
+
+/// Builds the header lines of one document view.
+fn document_header_lines(document: &Document) -> Vec<String> {
+    if document.kind == DocumentKind::File {
+        return vec![
+            document.title.clone(),
+            format!("Path: {}", document.path),
+            format!("Selector: {}", document_selector(document)),
+        ];
+    }
+    let mut lines: Vec<String> = Vec::new();
+    if document.archived {
+        lines.push(ARCHIVED_DOCUMENT_NOTICE.to_string());
+        lines.push(String::new());
+    }
+    lines.push(format!("Document {} - {}", document.id, document.title));
+    lines.push(format!("Type: {}", document.doc_type));
+    lines.push(format!("Path: {}", document_display_path(document)));
+    lines.push(format!(
+        "Created: {}",
+        format_utc_date_for_display(&document.created_date, true)
+    ));
+    if let Some(updated) = document
+        .updated_date
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+    {
+        lines.push(format!(
+            "Updated: {}",
+            format_utc_date_for_display(updated, true)
+        ));
+    }
+    lines.push(format!("Tags: {}", format_document_tags(&document.tags)));
+    lines
+}
+
+/// Formats one document with its header and body, optionally after a summary.
+fn format_document_call_result(document: &Document, summary: Option<&str>) -> String {
+    let mut lines = document_header_lines(document);
+    lines.push(String::new());
+    if document.raw_content.trim().is_empty() {
+        lines.push("(empty document)".to_string());
+    } else {
+        lines.push(document.raw_content.clone());
+    }
+    let document_text = lines.join("\n");
+    match summary.filter(|line| !line.trim().is_empty()) {
+        Some(summary) => format!("{summary}\n\n{document_text}"),
+        None => document_text,
+    }
+}
+
+/// Maps a document lookup failure to the MCP error surface.
+fn document_get_error_result(error: DocumentError, requested: &str) -> Value {
+    let message = error.to_string();
+    match error {
+        DocumentError::NotFound { .. } => error_result(
+            "DOCUMENT_NOT_FOUND",
+            &format!("Document not found: {requested}"),
+            None,
+        ),
+        DocumentError::Ambiguous { candidates, .. } => error_result(
+            "AMBIGUOUS_ID",
+            &message,
+            Some(json!({"candidates": candidates})),
+        ),
+        _ => error_result("VALIDATION_ERROR", &message, None),
+    }
+}
+
+/// Maps a document change failure to the MCP error surface.
+fn document_change_error_result(operation: &str, error: DocumentError, requested: &str) -> Value {
+    let message = error.to_string();
+    match error {
+        DocumentError::NotFound { .. } => error_result(
+            "DOCUMENT_NOT_FOUND",
+            &format!("Document not found: {requested}"),
+            None,
+        ),
+        DocumentError::Ambiguous { candidates, .. } => error_result(
+            "AMBIGUOUS_ID",
+            &message,
+            Some(json!({"candidates": candidates})),
+        ),
+        DocumentError::Archived { .. }
+        | DocumentError::NotArchived { .. }
+        | DocumentError::FileExists { .. } => error_result("VALIDATION_ERROR", &message, None),
+        _ => error_result(
+            "OPERATION_FAILED",
+            &format!("Failed to {operation} document: {message}"),
+            None,
+        ),
+    }
+}
+
+/// Sanitizes managed document content the way the MCP surface accepts it.
+fn sanitize_document_content(input: &str) -> String {
+    input
+        .replace('\0', "")
+        .trim()
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
+}
+
 /// Lists the documents of the project.
 fn document_list(project: &ProjectContext, args: &Map<String, Value>) -> Value {
     let store = DocumentStore::from_project(project);
-    let search = str_arg(args, "search").unwrap_or_default();
+    let search = str_arg(args, "search").unwrap_or_default().to_lowercase();
     let documents = store.list_documents().unwrap_or_default();
-    let selected: Vec<&hodei_boards_backlog::documents::Document> = documents
+    let filtered: Vec<&Document> = documents
         .iter()
         .filter(|document| {
             if search.is_empty() {
                 return true;
             }
-            let needle = search.to_lowercase();
-            format!("{} {} {}", document.id, document.title, document.path)
-                .to_lowercase()
-                .contains(&needle)
+            document_selector(document).to_lowercase().contains(&search)
+                || document.title.to_lowercase().contains(&search)
         })
         .collect();
-    if selected.is_empty() {
+    if filtered.is_empty() {
         return text_result("No documents found.");
     }
-    let lines: Vec<String> = selected
-        .iter()
-        .map(|document| {
-            format!(
-                "  {} - {} (type: {}, path: {}, created: {}, tags: {})",
-                document.id,
-                document.title,
-                document.doc_type,
-                document.path,
-                document.created_date,
-                format_tags(&document.tags)
-            )
-        })
-        .collect();
-    text_result(format!("Documents:\n{}", lines.join("\n")))
-}
-
-/// Formats the tags of a document.
-fn format_tags(tags: &[String]) -> String {
-    if tags.is_empty() {
-        return "(none)".to_string();
+    let mut lines = vec!["Documents:".to_string()];
+    for document in filtered {
+        lines.push(format_document_summary_line(document));
     }
-    tags.join(", ")
+    text_result(lines.join("\n"))
 }
 
 /// Reads one document.
@@ -819,65 +1536,120 @@ fn document_view(project: &ProjectContext, args: &Map<String, Value>) -> Value {
     let store = DocumentStore::from_project(project);
     let requested = str_arg(args, "id").unwrap_or_default();
     match store.get_document(&requested, None) {
-        Ok(Some(document)) => {
-            let body = store.view_text(&document).unwrap_or_default();
-            text_result(format!(
-                "Document {} - {}\nType: {}\nPath: {}\nCreated: {}\nTags: {}\n\n{}",
-                document.id,
-                document.title,
-                document.doc_type,
-                document.path,
-                document.created_date,
-                format_tags(&document.tags),
-                body.trim_end()
-            ))
-        }
+        Ok(Some(document)) => text_result(format_document_call_result(&document, None)),
         Ok(None) => error_result(
             "DOCUMENT_NOT_FOUND",
-            &format!("Document {requested} not found."),
+            &format!("Document not found: {requested}"),
             None,
         ),
-        Err(error) => error_result("VALIDATION_ERROR", &error.to_string(), None),
+        Err(error) => document_get_error_result(error, &requested),
     }
 }
 
 /// Creates one document.
 fn document_create(project: &ProjectContext, args: &Map<String, Value>) -> Value {
     let store = DocumentStore::from_project(project);
+    let requested = str_arg(args, "title").unwrap_or_default();
     let input = DocumentCreateInput {
-        title: str_arg(args, "title").unwrap_or_default(),
+        title: requested.clone(),
         content: str_arg(args, "content"),
         doc_type: str_arg(args, "type"),
         path: str_arg(args, "path"),
         tags: list_arg(args, "tags"),
     };
     match store.create_document(input) {
-        Ok(document) => text_result(format!(
-            "Document created successfully.\n\nDocument {} - {}",
-            document.id, document.title
+        Ok(document) => text_result(format_document_call_result(
+            &document,
+            Some("Document created successfully."),
         )),
-        Err(error) => error_result("VALIDATION_ERROR", &error.to_string(), None),
+        Err(DocumentError::NotFound { .. }) => error_result(
+            "DOCUMENT_NOT_FOUND",
+            &format!("Document not found: {requested}"),
+            None,
+        ),
+        Err(DocumentError::Ambiguous { candidates, .. }) => error_result(
+            "AMBIGUOUS_ID",
+            &format!(
+                "Document ID {requested} is ambiguous; {} files match.",
+                candidates.len()
+            ),
+            Some(json!({"candidates": candidates})),
+        ),
+        Err(error) => error_result(
+            "OPERATION_FAILED",
+            &format!("Failed to create document: {error}"),
+            None,
+        ),
     }
 }
 
 /// Updates one document.
 fn document_update(project: &ProjectContext, args: &Map<String, Value>) -> Value {
     let store = DocumentStore::from_project(project);
+    let requested = str_arg(args, "id").unwrap_or_default();
+    let existing = match store.get_document(&requested, None) {
+        Ok(Some(document)) => document,
+        Ok(None) => {
+            return error_result(
+                "DOCUMENT_NOT_FOUND",
+                &format!("Document not found: {requested}"),
+                None,
+            )
+        }
+        Err(error) => return document_get_error_result(error, &requested),
+    };
+    let content_present = args.contains_key("content");
+    if existing.kind != DocumentKind::File && !content_present {
+        return error_result(
+            "VALIDATION_ERROR",
+            "Managed document updates require a content string.",
+            None,
+        );
+    }
+    let content = if existing.kind == DocumentKind::File {
+        str_arg(args, "content")
+    } else {
+        Some(sanitize_document_content(
+            &str_arg(args, "content").unwrap_or_default(),
+        ))
+    };
     let input = DocumentUpdateInput {
-        id: str_arg(args, "id").unwrap_or_default(),
+        id: requested.clone(),
         selector_kind: None,
         title: str_arg(args, "title"),
-        content: str_arg(args, "content"),
+        content,
         doc_type: str_arg(args, "type"),
         path: str_arg(args, "path"),
         tags: list_arg(args, "tags"),
     };
     match store.update_document(input) {
-        Ok(document) => text_result(format!(
-            "Document updated successfully.\n\nDocument {} - {}",
-            document.id, document.title
+        Ok(document) => text_result(format_document_call_result(
+            &document,
+            Some("Document updated successfully."),
         )),
-        Err(error) => error_result("VALIDATION_ERROR", &error.to_string(), None),
+        Err(error) => {
+            let message_text = error.to_string();
+            let is_file_refusal = matches!(
+                &error,
+                DocumentError::Validation(message)
+                    if message == "Only the title and body of a Markdown file can be edited."
+            );
+            if is_file_refusal {
+                return error_result("VALIDATION_ERROR", &message_text, None);
+            }
+            match error {
+                DocumentError::NotFound { .. }
+                | DocumentError::Ambiguous { .. }
+                | DocumentError::Archived { .. } => {
+                    document_change_error_result("update", error, &requested)
+                }
+                other => error_result(
+                    "OPERATION_FAILED",
+                    &format!("Failed to update document: {other}"),
+                    None,
+                ),
+            }
+        }
     }
 }
 
@@ -892,19 +1664,31 @@ fn document_change(project: &ProjectContext, args: &Map<String, Value>, operatio
     };
     match outcome {
         Ok(Some(change)) => {
-            let verb = match operation {
-                "archive" => "archived",
-                "restore" => "restored",
-                _ => "deleted",
+            let reported = match operation {
+                "archive" => "Archived",
+                "restore" => "Restored",
+                _ => "Deleted",
             };
-            text_result(format!("Document {verb}: {}", change.id))
+            let mut lines = vec![format!("{reported} document {}", change.id)];
+            if !change.listed_as_documenting_by.is_empty() {
+                lines.push(format!(
+                    "Still listed as documentation by: {}",
+                    change.listed_as_documenting_by.join(", ")
+                ));
+            }
+            let text = lines
+                .into_iter()
+                .map(|line| format!("{line}."))
+                .collect::<Vec<_>>()
+                .join("\n");
+            text_result(text)
         }
         Ok(None) => error_result(
             "DOCUMENT_NOT_FOUND",
-            &format!("Document {requested} not found."),
+            &format!("Document not found: {requested}"),
             None,
         ),
-        Err(error) => error_result("VALIDATION_ERROR", &error.to_string(), None),
+        Err(error) => document_change_error_result(operation, error, &requested),
     }
 }
 
@@ -914,34 +1698,51 @@ fn document_search(project: &ProjectContext, args: &Map<String, Value>) -> Value
     let query = str_arg(args, "query").unwrap_or_default();
     let limit = number_arg(args, "limit").map(|value| value as usize);
     let documents = store.list_documents().unwrap_or_default();
-    let needle = query.to_lowercase();
-    let mut selected: Vec<&hodei_boards_backlog::documents::Document> = documents
-        .iter()
-        .filter(|document| {
-            let haystack = format!(
-                "{} {} {}",
-                document.id, document.title, document.raw_content
-            )
-            .to_lowercase();
-            needle.is_empty() || haystack.contains(&needle)
+    let corpus = SearchCorpus {
+        tasks: &[],
+        documents: &documents,
+        decisions: &[],
+    };
+    let types = SearchTypes {
+        task: false,
+        document: true,
+        decision: false,
+    };
+    let results = search(&corpus, &query, types, &TaskFilterOptions::default(), limit);
+    let matches: Vec<(&Document, Option<f64>)> = results
+        .into_iter()
+        .filter_map(|result| match result.entity {
+            SearchEntity::Document(document) => Some((document, result.score)),
+            _ => None,
         })
         .collect();
-    if let Some(limit) = limit {
-        selected.truncate(limit);
-    }
-    if selected.is_empty() {
+    if matches.is_empty() {
         return text_result(format!("No documents found for \"{query}\"."));
     }
-    let lines: Vec<String> = selected
-        .iter()
-        .map(|document| {
+    let mut lines = vec!["Documents:".to_string()];
+    for (document, score) in matches {
+        let summary = if document.kind == DocumentKind::File {
             format!(
-                "  {} - {} (type: {}, path: {})",
-                document.id, document.title, document.doc_type, document.path
+                "  {} - {} (path: {})",
+                document_selector(document),
+                document.title,
+                document.path
             )
-        })
-        .collect();
-    text_result(format!("Documents:\n{}", lines.join("\n")))
+        } else {
+            format!(
+                "  {} - {} ({})",
+                document.id,
+                document.title,
+                document_display_path(document)
+            )
+        };
+        let score_suffix = match score {
+            Some(score) => format!(" [score {:.3}]", 1.0 - score),
+            None => String::new(),
+        };
+        lines.push(format!("{summary}{score_suffix}"));
+    }
+    text_result(lines.join("\n"))
 }
 
 /// Lists the decisions of the project.
@@ -964,6 +1765,24 @@ fn decision_list(project: &ProjectContext) -> Value {
     structured_result(text, structured)
 }
 
+/// Maps a decision failure to the MCP error surface.
+fn decision_error_result(error: DecisionError, requested: &str) -> Value {
+    let message = error.to_string();
+    match error {
+        DecisionError::NotFound { .. } => error_result(
+            "DECISION_NOT_FOUND",
+            &format!("Decision not found: {requested}"),
+            None,
+        ),
+        DecisionError::Ambiguous { candidates, .. } => error_result(
+            "AMBIGUOUS_ID",
+            &message,
+            Some(json!({"candidates": candidates})),
+        ),
+        _ => error_result("VALIDATION_ERROR", &message, None),
+    }
+}
+
 /// Reads one decision.
 fn decision_view(project: &ProjectContext, args: &Map<String, Value>) -> Value {
     let store = DecisionStore::from_project(project);
@@ -979,10 +1798,10 @@ fn decision_view(project: &ProjectContext, args: &Map<String, Value>) -> Value {
         }
         Ok(None) => error_result(
             "DECISION_NOT_FOUND",
-            &format!("Decision {requested} not found."),
+            &format!("Decision not found: {requested}"),
             None,
         ),
-        Err(error) => error_result("VALIDATION_ERROR", &error.to_string(), None),
+        Err(error) => decision_error_result(error, &requested),
     }
 }
 
@@ -1002,15 +1821,34 @@ fn decision_create(project: &ProjectContext, args: &Map<String, Value>) -> Value
             format!("Created decision {}", decision.id),
             json!({"id": decision.id, "status": decision.status}),
         ),
-        Err(error) => error_result("VALIDATION_ERROR", &error.to_string(), None),
+        Err(error) => decision_error_result(error, &str_arg(args, "id").unwrap_or_default()),
     }
 }
 
 /// Updates one decision.
 fn decision_update(project: &ProjectContext, args: &Map<String, Value>) -> Value {
+    let requested = str_arg(args, "id").unwrap_or_default();
+    let has_changes = [
+        "title",
+        "status",
+        "supersededBy",
+        "context",
+        "decision",
+        "consequences",
+        "alternatives",
+    ]
+    .iter()
+    .any(|key| args.contains_key(*key));
+    if !has_changes {
+        return error_result(
+            "VALIDATION_ERROR",
+            "Provide at least one decision field to update.",
+            None,
+        );
+    }
     let store = DecisionStore::from_project(project);
     let input = DecisionUpdateInput {
-        id: str_arg(args, "id").unwrap_or_default(),
+        id: requested.clone(),
         title: str_arg(args, "title"),
         status: str_arg(args, "status"),
         superseded_by: str_arg(args, "supersededBy"),
@@ -1024,6 +1862,6 @@ fn decision_update(project: &ProjectContext, args: &Map<String, Value>) -> Value
             format!("Updated decision {}", decision.id),
             json!({"id": decision.id, "status": decision.status}),
         ),
-        Err(error) => error_result("VALIDATION_ERROR", &error.to_string(), None),
+        Err(error) => decision_error_result(error, &requested),
     }
 }

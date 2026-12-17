@@ -76,7 +76,10 @@ pub(crate) fn guide_by_key(key: &str) -> Option<&'static Guide> {
 }
 
 /// Lists the resources of the current mode.
-pub(crate) fn list_resources(project: Option<&ProjectContext>) -> Value {
+pub(crate) fn list_resources(
+    project: Option<&ProjectContext>,
+    launch_root: &std::path::Path,
+) -> Value {
     if project.is_some() {
         let resources: Vec<Value> = GUIDES
             .iter()
@@ -91,7 +94,8 @@ pub(crate) fn list_resources(project: Option<&ProjectContext>) -> Value {
             .collect();
         return json!({"resources": resources});
     }
-    json!({"resources": [init_required_resource(".")]})
+    let root = launch_root.display().to_string();
+    json!({"resources": [init_required_resource(&root)]})
 }
 
 /// Builds the init-required resource of a launch directory.
@@ -106,23 +110,26 @@ fn init_required_resource(root: &str) -> Value {
 
 /// Reads one resource of the current mode.
 pub(crate) fn read_resource(server: &Server, uri: &str) -> Result<Value, String> {
-    if let Some(guide) = GUIDES.iter().find(|guide| guide.uri == uri) {
-        return Ok(json!({
-            "contents": [{
-                "uri": guide.uri,
-                "mimeType": "text/markdown",
-                "text": guide.text
-            }]
-        }));
+    if server.project().is_some() {
+        if let Some(guide) = GUIDES.iter().find(|guide| guide.uri == uri) {
+            return Ok(json!({
+                "contents": [{
+                    "uri": guide.uri,
+                    "mimeType": "text/markdown",
+                    "text": guide.text
+                }]
+            }));
+        }
+        return Err(format!("Resource not found: {uri}"));
     }
     if uri == "backlog://init-required" {
         let root = server.launch_root.display().to_string();
-        let mut text = INIT_REQUIRED.to_string();
+        let mut text = INIT_REQUIRED.trim().to_string();
         if !server.debug_log.is_empty() {
             text.push_str("\n\n---\n\n## Debug\n\n");
-            text.push_str(&format!("- Resolved directory: `{root}`\n"));
+            text.push_str(&format!("- Resolved directory: `{root}`"));
             for line in &server.debug_log {
-                text.push_str(&format!("- {line}\n"));
+                text.push_str(&format!("\n- {line}"));
             }
         }
         return Ok(json!({

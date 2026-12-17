@@ -71,3 +71,41 @@ fn unknown_argument_fails_with_usage_on_stderr() {
     assert!(stderr.contains("unexpected argument '--nope'"));
     assert!(stderr.contains("Usage: hodei-boards [OPTIONS]"));
 }
+
+#[test]
+fn help_lists_agent_instructions_and_mcp_commands() {
+    let output = binary().arg("--help").output().expect("run --help");
+    assert!(output.status.success());
+    let stdout = String::from_utf8(output.stdout).expect("utf8");
+    assert!(stdout.contains("instructions"));
+    assert!(stdout.contains("agents --update-instructions"));
+    assert!(stdout.contains("mcp start"));
+}
+
+#[test]
+fn instructions_and_agents_commands_match_the_contract() {
+    let listed = binary()
+        .args(["instructions", "--list"])
+        .output()
+        .expect("list guides");
+    assert!(listed.status.success());
+    let listed = String::from_utf8(listed.stdout).expect("utf8");
+    assert!(listed.contains("'backlog instructions overview'"));
+    assert!(listed.contains("init-required"));
+
+    let overview = binary()
+        .args(["instructions", "overview"])
+        .output()
+        .expect("overview guide");
+    assert!(overview.status.success());
+    let overview = String::from_utf8(overview.stdout).expect("utf8");
+    assert!(overview.contains("Backlog.md Overview"));
+
+    let agents = binary()
+        .args(["agents", "--help"])
+        .output()
+        .expect("agents help");
+    assert!(agents.status.success());
+    let agents = String::from_utf8(agents.stdout).expect("utf8");
+    assert!(agents.contains("--update-instructions"));
+}
