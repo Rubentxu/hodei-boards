@@ -7,7 +7,7 @@
 //! URL dependency.
 
 /// Validates and normalizes a configured browser hostname.
-pub(crate) fn normalize_browser_hostname(value: &str) -> Result<String, ()> {
+pub fn normalize_browser_hostname(value: &str) -> Result<String, ()> {
     let trimmed = value.trim();
     if trimmed.is_empty() {
         return Err(());

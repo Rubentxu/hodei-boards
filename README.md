@@ -893,6 +893,27 @@ versión de Git lo soporta y recurre al hook heredado cuando no.
   solo diagnóstico. Las referencias textuales a un ID duplicado se listan para
   revisión humana y no se reescriben.
 
+## Corte local PAR-13 (2026-12-17)
+
+`hodei-boards browser [--port N] [--host H]` sirve la API local y sus eventos
+para el cliente original de Backlog.md:
+
+- **Rutas.** Expone las rutas de operación normal de proyecto (tareas,
+  borradores, configuración y estado, documentos, decisiones, hitos, búsqueda y
+  `project-file`) más el WebSocket de eventos en `GET /ws`. Las rutas de
+  mantenimiento (`/api/tasks/cleanup`, `/api/tasks/duplicates` y
+  `/api/tasks/cleanup/execute`) pertenecen a la superficie de reparación
+  (PAR-21) y responden `501` con un error honesto, sin fingir un éxito.
+- **Autenticación.** No hay: la API local es de un solo usuario y no multiusuario
+  autenticada. La confianza se apoya en la guarda de `Host` y `Origin`, que
+  rechaza con `403` las autoridades que no resuelven a esta máquina.
+- **Consistencia.** Las mutaciones usan el mismo núcleo que la CLI (bloqueos por
+  identidad, bloqueo de creación y escritura atómica con preimagen SHA-256), así
+  que una revisión obsoleta o una contención de bloqueo responden `409`.
+- **Límites.** El recorrido con el frontend upstream fijado no está acreditado
+  en este corte: no hay navegador automatizado en el entorno. La cobertura certificada es la comparación diferencial de HTTP contra el oráculo y el driver
+  Rust del WebSocket (externo, reconexión y conexiones duplicadas).
+
 ## Herramienta de porting (rust-anything)
 
 `compat/locks/rust-anything.lock` fija la identidad observada de

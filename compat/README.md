@@ -948,6 +948,69 @@ original-contra-original no acredita avance Rust. El corpus grabado se
 versiona en `compat/pilot/par07-recorded/` y el informe de la herramienta en
 `compat/pilot/par07-record.json`.
 
+## Corte local PAR-13 (2026-12-17)
+
+- **Qué sirve.** `hodei-boards browser [--port N] [--host H]` levanta la API local
+  del proyecto del directorio de trabajo: HTTP para las rutas de operación normal
+  de proyecto y un WebSocket de eventos en `GET /ws`. El servidor es local y de un
+  solo usuario.
+- **Rutas certificadas en este corte.**
+  - Tareas: `GET /api/tasks`, `POST /api/tasks`, `GET /api/tasks/{id}`,
+    `GET /api/task/{id}`, `PUT /api/tasks/{id}`, `POST /api/tasks/{id}/archive`,
+    `POST /api/tasks/{id}/demote`, `POST /api/tasks/{id}/promote-answer`,
+    `POST /api/tasks/reorder` y `POST /api/tasks/move`.
+  - Borradores: `GET /api/drafts` y `POST /api/drafts/{id}/promote`.
+  - Configuración y estado: `GET /api/config`, `PUT /api/config`,
+    `GET /api/statuses`, `GET /api/decision-statuses`, `GET /api/status`,
+    `GET /api/statistics` y `GET /api/version`.
+  - Documentos: `GET /api/docs`, `POST /api/docs`, `GET /api/doc/{id}`,
+    `GET /api/docs/{id}`, `PUT /api/docs/{id}`, `POST /api/docs/{id}/archive`,
+    `POST /api/docs/{id}/open-in-editor`, `GET /api/document-files`,
+    `PUT /api/document-files` y `POST /api/document-files/open-in-editor`.
+  - Decisiones: `GET /api/decisions`, `POST /api/decisions`,
+    `GET /api/decision/{id}`, `GET /api/decisions/{id}`, `PUT /api/decisions/{id}`,
+    `POST /api/decisions/{id}/archive` y `POST /api/decisions/{id}/open-in-editor`.
+  - Hitos: `GET /api/milestones`, `POST /api/milestones`,
+    `GET /api/milestones/archived`, `GET|PUT|DELETE /api/milestones/{id}` y
+    `POST /api/milestones/{id}/archive`.
+  - Búsqueda y ficheros del proyecto: `GET /api/search`, `GET /api/project-file` y
+    `POST /api/project-file/open-in-editor`.
+  - Eventos: `GET /ws` (mejora de WebSocket).
+- **Rutas fuera del alcance certificado (PAR-21).** `GET /api/tasks/cleanup`,
+  `POST /api/tasks/cleanup/execute`, `GET /api/tasks/duplicates` y
+  `POST /api/tasks/duplicates` pertenecen a la superficie de reparación. Responden
+  `501` con un error explícito: nunca simulan un éxito ni un `200` vacío.
+- **Autenticación.** No hay. La API local no es multiusuario autenticada: no hay
+  tenant, no hay credencial y no hay autorización. La frontera es la guarda de
+  `Host` y `Origin`, que acepta el host configurado, la dirección a la que
+  resuelve y los nombres de loopback; el puerto no se compara, de modo que un
+  puerto reenviado sigue funcionando. Una solicitud con otra autoridad recibe
+  `403 Forbidden`.
+- **Mutaciones.** Toda escritura pasa por el mismo núcleo que la CLI: los bloqueos
+  por identidad, el bloqueo de creación y el protocolo de escritura atómica con
+  preimagen SHA-256 y `renameat2(RENAME_EXCHANGE)`. La capa HTTP no reimplementa
+  reglas de dominio. Una revisión obsoleta (`expectedRevision`) o una
+  contención de bloqueo responden `409`.
+- **Alcance de `project-file` y `open-in-editor`.** `GET /api/project-file` solo
+  lee dentro de la raíz del proyecto: una ruta absoluta o con `..` se rechaza con
+  `400` y no revela contenido fuera del proyecto. `open-in-editor` valida la
+  misma frontera y, sin comando de editor configurado, responde con la
+  información del editor sin lanzar ningún proceso.
+- **Límites (RA2-01 y RA2-02).**
+  - RA2-01: el REST finito se caracteriza con un replay REST dirigido al
+    candidato (`compat/runner/hdb16_receipt.py`, canal `http`) que compara
+    estado, tipo de contenido y una proyección declarada del cuerpo contra el
+    oráculo fijado. No se inventa una ruta `health`: la comprobación de
+    disponibilidad usa `GET /api/status`, que es una ruta real del oráculo.
+  - RA2-02: el WebSocket, la mejora de protocolo, los eventos y la reconexión
+    tienen un driver propio: las pruebas Rust de `crates/hodei-boards/tests/api_local.rs`
+    abren un WebSocket real contra el servidor en un puerto efímero y comprueban
+    la edición externa, la reconexión y el número de conexiones. Un replay REST
+    verde no cierra esos contratos.
+  - El frontend upstream fijado no se accredited en este corte (AC6): no hay
+    navegador automatizado en el entorno, así que el recorrido del cliente
+    original queda como `NOT_RUN`.
+
 ## Límites honestos
 
 Nada de esto declara paridad completa del port. `NOT_RUN`, `BLOCKED` o

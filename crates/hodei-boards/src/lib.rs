@@ -8,6 +8,7 @@
 
 pub mod audit;
 pub mod authz;
+pub mod browser;
 pub mod build_identity;
 pub mod build_info;
 /// Local CLI commands for initialization, configuration and task reading.

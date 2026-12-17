@@ -10,7 +10,7 @@ description = "Hodei Boards application: composition, use cases, CLI/MCP/HTTP su
 workspace = true
 
 [dependencies]
-axum = "0.8"
+axum = { version = "0.8", features = ["ws"] }
 hodei-authz = "=0.1.2"
 hodei-authz-axum = "=0.2.1"
 hodei-boards-backlog = { path = "../hodei-boards-backlog" }
@@ -19,9 +19,11 @@ hodei-boards-store = { path = "../hodei-boards-store" }
 hodei-hrn = "=0.2.1"
 nix = { version = "0.31", features = ["poll", "signal"] }
 serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time"] }
 
 [dev-dependencies]
 async-trait = "0.1"
 cedar-policy = "4"
-tokio = { version = "1", features = ["macros", "rt"] }
+futures-util = "0.3"
+tokio-tungstenite = "0.29"
 tower = { version = "0.5", features = ["util"] }
