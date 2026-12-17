@@ -17,6 +17,8 @@ pub mod decisions;
 mod decisions_sections;
 pub mod documents;
 pub mod extension;
+/// Fuse-compatible fuzzy search core.
+pub mod fuse;
 pub mod git_port;
 pub mod git_write;
 pub mod lifecycle;
@@ -30,6 +32,8 @@ pub mod project;
 pub mod promotion;
 pub mod questions;
 pub mod render;
+/// Shared task, document and decision search.
+pub mod search;
 pub mod status_callback;
 pub mod structured;
 pub mod task;

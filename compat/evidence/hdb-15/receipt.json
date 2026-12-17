@@ -1,0 +1,498 @@
+{
+  "schema": "hodei-boards/hdb15-receipt@1",
+  "program": "PAR-09/HDB-15",
+  "generated_at": "2026-12-17T10:31:58Z",
+  "workspace": {
+    "head": "3d384a629ac78d24adf6c9a52aff056705badfe7",
+    "dirty": false
+  },
+  "lock": {
+    "path": "compat/oracle.lock",
+    "sha256": "9b51ce3b5d46abf4e8d5a6aff4a1883104181a84cb24504fbf625c12bf3ed363",
+    "snapshot": {
+      "commit": "236629be15381f6c3694026854d6e53441b2280c",
+      "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+      "package_version": "1.57.4"
+    },
+    "host": {
+      "os": "Linux 7.3.6-ogc4.1.fc45.x86_64 x86_64 (Bazzite 45)",
+      "bun": "1.3.13",
+      "node": "v25.9.0"
+    }
+  },
+  "oracle": {
+    "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
+    "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
+  },
+  "candidate": {
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-15/release/hodei-boards",
+    "sha256": "0b80b11cf772310aea1e1f2139060ad64003918d64a27cce03de73071c8037e9",
+    "version": "hodei-boards 0.1.0 (revision 3d384a629ac7, profile release)",
+    "runtime": "candidate built executable"
+  },
+  "summary": {
+    "scenarios_total": 2,
+    "scenarios_pass": 2,
+    "scenarios_non_pass": [],
+    "cases_total": 4,
+    "cases_pass": 4,
+    "cases_non_pass": [],
+    "all_pass": true
+  },
+  "outcome": "PASS",
+  "limitations": [
+    "El upstream no expone la semantica de labels any en la CLI: 'task list --labels' exige todas las etiquetas y el comando 'search' no tiene opcion de labels. La semantica any del matcher compartido se cubre con el test de Rust crates/hodei-boards/tests/search_filters.rs, no con una comparacion diferencial.",
+    "El JSON del comando 'search' del upstream no publica score ni matches: solo publica tipo y resumen. Los scores y los rangos se comparan en la salida de texto y en los vectores del nucleo, no en el JSON.",
+    "El port cubre las claves, el umbral, la normalizacion de pesos y el rango de coincidencias del indice de tareas. No cubre la busqueda extendida, la busqueda por token ni el indice invertido de Fuse.js, que el snapshot no usa.",
+    "La plegatura de diacriticos del port cubre el rango latino; el original pliega todas las marcas combinantes. La opcion ignoreDiacritics esta desactivada en la configuracion que usa Backlog.md, asi que la diferencia no es observable en el snapshot.",
+    "El comparador de empates reproduce el orden por indice de documento de Fuse.js; un empate de puntuacion exacto se resuelve por la posicion en el corpus, no por el identificador.",
+    "rust-anything no se ejecuto en esta sesion: el nucleo se portó desde el codigo de Fuse.js 7.5.0 fijado en el lock, y el adaptador withRust del ejemplo no se uso porque delega objetos, keys ponderadas e includeMatches al Fuse original."
+  ],
+  "scenarios": [
+    {
+      "id": "hdb15-search-filters",
+      "path": "compat/scenarios/hdb15-search-filters.json",
+      "fixture": "compat/fixtures/hdb15-search",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "step_channels": {},
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "git_status"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "combined-filters-plain",
+        "exclude-status-plain",
+        "task-type-plain",
+        "modified-file-plain",
+        "paged-plain",
+        "paged-json",
+        "skipped-json",
+        "count-plain",
+        "task-list-labels-all",
+        "task-list-search"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "0b80b11cf772310aea1e1f2139060ad64003918d64a27cce03de73071c8037e9"
+    },
+    {
+      "id": "hdb15-search",
+      "path": "compat/scenarios/hdb15-search.json",
+      "fixture": "compat/fixtures/hdb15-search",
+      "outcome": "PASS",
+      "differences": [],
+      "reason": null,
+      "step_channels": {},
+      "channels": [
+        "exit_code",
+        "stdout",
+        "stderr",
+        "files",
+        "git_status"
+      ],
+      "normalizations": [
+        "workdir",
+        "timestamps"
+      ],
+      "steps": [
+        "empty-query-plain",
+        "empty-query-json",
+        "exact-match-plain",
+        "exact-match-json",
+        "typo-plain",
+        "unicode-plain",
+        "abbreviated-id-plain",
+        "numeric-id-plain",
+        "no-match-plain"
+      ],
+      "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+      "candidate_sha256": "0b80b11cf772310aea1e1f2139060ad64003918d64a27cce03de73071c8037e9"
+    }
+  ],
+  "cases": [
+    {
+      "id": "ra2_01_fuse_core_without_javascript",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "core-matches-oracle:search auth --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "core-matches-oracle:search authentcation --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "core-matches-oracle:search unicode --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "core-matches-oracle:search TASK-1 --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "core-matches-oracle:search 1 --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "core-matches-oracle:search Busqueda --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "core-matches-oracle:search --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "core-matches-oracle:search auth --json",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "score-and-order-are-exposed-and-identical",
+          "ok": true
+        },
+        {
+          "id": "candidate-does-not-require-javascript",
+          "ok": true
+        },
+        {
+          "id": "ties-keep-the-order-of-the-corpus",
+          "ok": true
+        }
+      ],
+      "failed": [],
+      "observations": {
+        "candidate_score_line": "  TASK-3 - Authentication Service (To Do) [score 0.945]",
+        "oracle_score_line": "  TASK-3 - Authentication Service (To Do) [score 0.945]",
+        "tie_order": [
+          "TASK-1 - Authentication Service (To Do) [score 1.000]",
+          "TASK-2 - Busqueda Unicode ñ (To Do) [score 0.464]",
+          "TASK-3 - Authentication Service (To Do) [score 0.464]"
+        ]
+      },
+      "provenance": {
+        "library": "Fuse.js v7.5.0",
+        "license": "Apache-2.0",
+        "notice": "Fuse.js v7.5.0 - Lightweight fuzzy-search (http://fusejs.io) Copyright (c) 2026 Kiro Risk (http://kiro.me) All Rights Reserved. Apache Software License 2.0",
+        "ported_module": "crates/hodei-boards-backlog/src/fuse.rs",
+        "reused": [
+          "algoritmo Bitap con busqueda exacta previa y calculo de errores",
+          "norma de campo por numero de tokens y pesos normalizados de las claves",
+          "puntuacion combined como producto de potencias con epsilon en el cero",
+          "rangos de coincidencia y su fusion"
+        ],
+        "completed": [
+          "unidades UTF-16 para reproducir los indices del original",
+          "portada de la plegatura de diacriticos del rango latino",
+          "ordenacion por puntuacion y por indice de documento"
+        ],
+        "not_used": [
+          "adaptador withRust del ejemplo de rust-anything, porque delega objetos, keys ponderadas e includeMatches al Fuse original",
+          "napi, wrapper generado y pool de all-cores del ejemplo"
+        ],
+        "verified_by": [
+          "compat/scenarios/hdb15-search.json",
+          "compat/scenarios/hdb15-search-filters.json",
+          "crates/hodei-boards/tests/search_filters.rs"
+        ]
+      }
+    },
+    {
+      "id": "ra2_02_label_modes_per_surface",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "label-filter-matches-oracle:task list --labels backend --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "label-filter-matches-oracle:task list --labels backend,auth --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "label-filter-matches-oracle:task list --labels backend,ui --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "label-filter-matches-oracle:task list --labels auth --plain",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "task-list-requires-every-label",
+          "ok": true
+        },
+        {
+          "id": "task-list-accepts-any-of-one-label",
+          "ok": true
+        }
+      ],
+      "failed": [],
+      "observations": {
+        "task list --labels backend --plain": "To Do:\n  TASK-1 - Uno\n  TASK-2 - Dos\n\n",
+        "task list --labels backend,auth --plain": "To Do:\n  TASK-1 - Uno\n\n",
+        "task list --labels backend,ui --plain": "No tasks found.\n",
+        "task list --labels auth --plain": "To Do:\n  TASK-1 - Uno\n\n"
+      },
+      "semantics": {
+        "task list --labels": "all",
+        "shared matcher default": "any",
+        "single_owner": "crates/hodei-boards-backlog/src/search.rs"
+      }
+    },
+    {
+      "id": "ra2_03_result_kinds_and_json_contract",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "json-contract-matches-oracle:search --json",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "json-contract-matches-oracle:search --type document --json",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "json-contract-matches-oracle:search --type decision --json",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "json-contract-matches-oracle:search --max-count 2 --json",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "json-contract-matches-oracle:search --skip 2 --json",
+          "ok": true,
+          "differences": []
+        },
+        {
+          "id": "every-result-kind-keeps-its-type",
+          "ok": true
+        },
+        {
+          "id": "json-document-carries-schema-version-and-kind",
+          "ok": true
+        },
+        {
+          "id": "untruncated-json-has-no-total-or-next-skip",
+          "ok": true
+        },
+        {
+          "id": "truncated-json-reports-total-and-next-skip",
+          "ok": true
+        },
+        {
+          "id": "skipped-json-reports-total-and-null-next-skip",
+          "ok": true
+        }
+      ],
+      "failed": [],
+      "observations": {
+        "search --json": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"search\",\n  \"results\": [\n    {\n      \"type\": \"task\",\n      \"data\": {\n        \"id\": \"TASK-1\",\n        \"title\": \"Authentication Service\",\n        \"status\": \"To Do\",\n        \"archived\": false,\n        \"type\": null,\n        \"priority\": null,\n        \"project\": null,\n        \"assignees\": [\n          \"ana\"\n        ],\n        \"reporter\": null,\n        \"labels\": [\n          \"backend\",\n          \"auth\"\n        ],\n        \"milestone\": null,\n        \"parentTaskId\": null,\n        \"acceptanceCriteriaCompleted\": 0,\n        \"acceptanceCriteriaCount\": 0,\n        \"dependencies\": [],\n        \"references\": [],\n        \"modifiedFiles\": [\n          \"src/auth.rs\"\n        ],\n        \"ordinal\": null,\n        \"createdAt\": \"2026-01-01T00:00:00Z\",\n        \"updatedAt\": null,\n        \"dueDate\": null,\n        \"isReady\": true,\n        \"needsFeedback\": false\n      }\n    },\n    {\n      \"type\": \"task\",\n      \"data\": {\n        \"id\": \"TASK-2\",\n        \"title\": \"Busqueda Unicode ñ\",\n        \"status\": \"To Do\",\n        \"archived\": false,\n        \"type\": null,\n        \"priority\": null,\n        \"project\": null,\n        \"assignees\": [],\n        \"reporter\": null,\n        \"labels\": [\n          \"ui\"\n        ],\n        \"milestone\": null,\n        \"parentTaskId\": null,\n        \"acceptanceCriteriaCompleted\": 0,\n        \"acceptanceCriteriaCount\": 0,\n        \"dependencies\": [],\n        \"references\": [],\n        \"modifiedFiles\": [\n          \"src/search.rs\"\n        ],\n        \"ordinal\": null,\n        \"createdAt\": \"2026-01-01T00:00:00Z\",\n        \"updatedAt\": null,\n        \"dueDate\": null,\n        \"isReady\": true,\n        \"needsFeedback\": false\n      }\n    },\n    {\n      \"type\": \"task\",\n      \"data\": {\n        \"id\": \"TASK-3\",\n        \"title\": \"Authentication Service\",\n        \"status\": \"To Do\",\n        \"archived\": false,\n        \"type\": null,\n        \"priority\": null,\n        \"project\": null,\n        \"assignees\": [\n          \"ana\"\n        ],\n        \"reporter\": null,\n        \"labels\": [\n          \"backend\",\n          \"auth\"\n        ],\n        \"milestone\": null,\n        \"parentTaskId\": null,\n        \"acceptanceCriteriaCompleted\": 0,\n        \"acceptanceCriteriaCount\": 0,\n        \"dependencies\": [],\n        \"references\": [],\n        \"modifiedFiles\": [\n          \"src/auth.rs\"\n        ],\n        \"ordinal\": null,\n        \"createdAt\": \"2026-01-01T00:00:00Z\",\n        \"updatedAt\": null,\n        \"dueDate\": null,\n        \"isReady\": true,\n        \"needsFeedback\": false\n      }\n    },\n    {\n      \"type\": \"document\",\n      \"data\": {\n        \"id\": \"doc-1\",\n        \"title\": \"Arquitectura del Portal\",\n        \"type\": \"architecture\",\n        \"path\": \"backlog/docs/doc-1 - Arquitectura del Portal.md\",\n        \"tags\": [\n          \"portal\"\n        ],\n        \"createdAt\": \"2026-01-04T00:00:00Z\",\n        \"updatedAt\": null\n      }\n    },\n    {\n      \"type\": \"decision\",\n      \"data\": {\n        \"id\": \"decision-1\",\n        \"title\": \"Adoptar Fuse para la Busqueda\",\n        \"status\": \"accepted\",\n        \"date\": \"2026-01-05\",\n        \"supersededBy\": null\n      }\n    }\n  ]\n}\n",
+        "search --type document --json": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"search\",\n  \"results\": [\n    {\n      \"type\": \"document\",\n      \"data\": {\n        \"id\": \"doc-1\",\n        \"title\": \"Arquitectura del Portal\",\n        \"type\": \"architecture\",\n        \"path\": \"backlog/docs/doc-1 - Arquitectura del Portal.md\",\n        \"tags\": [\n          \"portal\"\n        ],\n        \"createdAt\": \"2026-01-04T00:00:00Z\",\n        \"updatedAt\": null\n      }\n    }\n  ]\n}\n",
+        "search --type decision --json": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"search\",\n  \"results\": [\n    {\n      \"type\": \"decision\",\n      \"data\": {\n        \"id\": \"decision-1\",\n        \"title\": \"Adoptar Fuse para la Busqueda\",\n        \"status\": \"accepted\",\n        \"date\": \"2026-01-05\",\n        \"supersededBy\": null\n      }\n    }\n  ]\n}\n",
+        "search --max-count 2 --json": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"search\",\n  \"results\": [\n    {\n      \"type\": \"task\",\n      \"data\": {\n        \"id\": \"TASK-1\",\n        \"title\": \"Authentication Service\",\n        \"status\": \"To Do\",\n        \"archived\": false,\n        \"type\": null,\n        \"priority\": null,\n        \"project\": null,\n        \"assignees\": [\n          \"ana\"\n        ],\n        \"reporter\": null,\n        \"labels\": [\n          \"backend\",\n          \"auth\"\n        ],\n        \"milestone\": null,\n        \"parentTaskId\": null,\n        \"acceptanceCriteriaCompleted\": 0,\n        \"acceptanceCriteriaCount\": 0,\n        \"dependencies\": [],\n        \"references\": [],\n        \"modifiedFiles\": [\n          \"src/auth.rs\"\n        ],\n        \"ordinal\": null,\n        \"createdAt\": \"2026-01-01T00:00:00Z\",\n        \"updatedAt\": null,\n        \"dueDate\": null,\n        \"isReady\": true,\n        \"needsFeedback\": false\n      }\n    },\n    {\n      \"type\": \"task\",\n      \"data\": {\n        \"id\": \"TASK-2\",\n        \"title\": \"Busqueda Unicode ñ\",\n        \"status\": \"To Do\",\n        \"archived\": false,\n        \"type\": null,\n        \"priority\": null,\n        \"project\": null,\n        \"assignees\": [],\n        \"reporter\": null,\n        \"labels\": [\n          \"ui\"\n        ],\n        \"milestone\": null,\n        \"parentTaskId\": null,\n        \"acceptanceCriteriaCompleted\": 0,\n        \"acceptanceCriteriaCount\": 0,\n        \"dependencies\": [],\n        \"references\": [],\n        \"modifiedFiles\": [\n          \"src/search.rs\"\n        ],\n        \"ordinal\": null,\n        \"createdAt\": \"2026-01-01T00:00:00Z\",\n        \"updatedAt\": null,\n        \"dueDate\": null,\n        \"isReady\": true,\n        \"needsFeedback\": false\n      }\n    }\n  ],\n  \"total\": 5,\n  \"nextSkip\": 2\n}\n",
+        "search --skip 2 --json": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"search\",\n  \"results\": [\n    {\n      \"type\": \"task\",\n      \"data\": {\n        \"id\": \"TASK-3\",\n        \"title\": \"Authentication Service\",\n        \"status\": \"To Do\",\n        \"archived\": false,\n        \"type\": null,\n        \"priority\": null,\n        \"project\": null,\n        \"assignees\": [\n          \"ana\"\n        ],\n        \"reporter\": null,\n        \"labels\": [\n          \"backend\",\n          \"auth\"\n        ],\n        \"milestone\": null,\n        \"parentTaskId\": null,\n        \"acceptanceCriteriaCompleted\": 0,\n        \"acceptanceCriteriaCount\": 0,\n        \"dependencies\": [],\n        \"references\": [],\n        \"modifiedFiles\": [\n          \"src/auth.rs\"\n        ],\n        \"ordinal\": null,\n        \"createdAt\": \"2026-01-01T00:00:00Z\",\n        \"updatedAt\": null,\n        \"dueDate\": null,\n        \"isReady\": true,\n        \"needsFeedback\": false\n      }\n    },\n    {\n      \"type\": \"document\",\n      \"data\": {\n        \"id\": \"doc-1\",\n        \"title\": \"Arquitectura del Portal\",\n        \"type\": \"architecture\",\n        \"path\": \"backlog/docs/doc-1 - Arquitectura del Portal.md\",\n        \"tags\": [\n          \"portal\"\n        ],\n        \"createdAt\": \"2026-01-04T00:00:00Z\",\n        \"updatedAt\": null\n      }\n    },\n    {\n      \"type\": \"decision\",\n      \"data\": {\n        \"id\": \"decision-1\",\n        \"title\": \"Adoptar Fuse para la Busqueda\",\n        \"status\": \"accepted\",\n        \"date\": \"2026-01-05\",\n        \"supersededBy\": null\n      }\n    }\n  ],\n  \"total\": 5,\n  \"nextSkip\": null\n}\n"
+      }
+    },
+    {
+      "id": "search_contract_matrix",
+      "outcome": "PASS",
+      "checks": [
+        {
+          "id": "every-ac-has-executable-evidence",
+          "ok": true
+        },
+        {
+          "id": "every-ac-maps-to-passing-scenarios-and-cases",
+          "ok": true
+        },
+        {
+          "id": "accepted-discrepancies-declared",
+          "ok": true
+        }
+      ],
+      "failed": [],
+      "contracts": [
+        {
+          "id": "AC1",
+          "description": "La busqueda reproduce resultados, orden, scores y matches de Fuse del snapshot sobre el corpus caracterizado, incluidos empates y Unicode",
+          "scenarios": [
+            "hdb15-search",
+            "hdb15-search-filters"
+          ],
+          "scenario_outcomes": {
+            "hdb15-search": "PASS",
+            "hdb15-search-filters": "PASS"
+          },
+          "cases": [
+            "ra2_01_fuse_core_without_javascript"
+          ],
+          "case_outcomes": {
+            "ra2_01_fuse_core_without_javascript": "PASS"
+          }
+        },
+        {
+          "id": "AC2",
+          "description": "Los filtros de labels any/all conservan su semantica por superficie y no se duplican entre CLI y servicios",
+          "scenarios": [
+            "hdb15-search-filters"
+          ],
+          "scenario_outcomes": {
+            "hdb15-search-filters": "PASS"
+          },
+          "cases": [
+            "ra2_02_label_modes_per_surface"
+          ],
+          "case_outcomes": {
+            "ra2_02_label_modes_per_surface": "PASS"
+          }
+        },
+        {
+          "id": "AC3",
+          "description": "schemaVersion, kind, nombres, nulls, paths, arrays y los campos condicionales total y nextSkip coinciden para las ordenes de lectura inventariadas",
+          "scenarios": [
+            "hdb15-search",
+            "hdb15-search-filters"
+          ],
+          "scenario_outcomes": {
+            "hdb15-search": "PASS",
+            "hdb15-search-filters": "PASS"
+          },
+          "cases": [
+            "ra2_03_result_kinds_and_json_contract"
+          ],
+          "case_outcomes": {
+            "ra2_03_result_kinds_and_json_contract": "PASS"
+          }
+        },
+        {
+          "id": "AC4",
+          "description": "Los resultados de docs, decisiones y tareas mantienen tipo y procedencia, y el alcance es el de la copia de trabajo",
+          "scenarios": [
+            "hdb15-search",
+            "hdb15-search-filters"
+          ],
+          "scenario_outcomes": {
+            "hdb15-search": "PASS",
+            "hdb15-search-filters": "PASS"
+          },
+          "cases": [
+            "ra2_03_result_kinds_and_json_contract"
+          ],
+          "case_outcomes": {
+            "ra2_03_result_kinds_and_json_contract": "PASS"
+          }
+        },
+        {
+          "id": "AC5",
+          "description": "La comparacion con consulta vacia, typo, ID abreviado, filtro combinado y resultado paginado no deja discrepancias sin explicar",
+          "scenarios": [
+            "hdb15-search",
+            "hdb15-search-filters"
+          ],
+          "scenario_outcomes": {
+            "hdb15-search": "PASS",
+            "hdb15-search-filters": "PASS"
+          },
+          "cases": [
+            "ra2_01_fuse_core_without_javascript"
+          ],
+          "case_outcomes": {
+            "ra2_01_fuse_core_without_javascript": "PASS"
+          }
+        },
+        {
+          "id": "AC6",
+          "description": "No hay una implementacion alternativa de busqueda: el ranking es el de Fuse y el candidato no ofrece un perfil incompatible",
+          "scenarios": [
+            "hdb15-search"
+          ],
+          "scenario_outcomes": {
+            "hdb15-search": "PASS"
+          },
+          "cases": [
+            "ra2_01_fuse_core_without_javascript"
+          ],
+          "case_outcomes": {
+            "ra2_01_fuse_core_without_javascript": "PASS"
+          }
+        },
+        {
+          "id": "AC7",
+          "description": "El nucleo Bitap y el scoring estan portados con su procedencia y el aviso Apache-2.0 de Fuse; el adaptador withRust no se usa como sustitucion",
+          "scenarios": [],
+          "scenario_outcomes": {},
+          "cases": [
+            "ra2_01_fuse_core_without_javascript"
+          ],
+          "case_outcomes": {
+            "ra2_01_fuse_core_without_javascript": "PASS"
+          }
+        },
+        {
+          "id": "AC8",
+          "description": "La busqueda se contrasta sobre Task y SearchEntity reales con keys y pesos, threshold 0.35, includeMatches, Unicode, empates, rangos y ranking del baseline, sin fallback JS",
+          "scenarios": [
+            "hdb15-search",
+            "hdb15-search-filters"
+          ],
+          "scenario_outcomes": {
+            "hdb15-search": "PASS",
+            "hdb15-search-filters": "PASS"
+          },
+          "cases": [
+            "ra2_01_fuse_core_without_javascript",
+            "ra2_02_label_modes_per_surface"
+          ],
+          "case_outcomes": {
+            "ra2_01_fuse_core_without_javascript": "PASS",
+            "ra2_02_label_modes_per_surface": "PASS"
+          }
+        },
+        {
+          "id": "AC9",
+          "description": "El nucleo reutilizado del ejemplo de Fuse esta separado de napi y del wrapper generado, y se publica que logica se ha reutilizado, completado y verificado",
+          "scenarios": [],
+          "scenario_outcomes": {},
+          "cases": [
+            "ra2_01_fuse_core_without_javascript"
+          ],
+          "case_outcomes": {
+            "ra2_01_fuse_core_without_javascript": "PASS"
+          }
+        }
+      ],
+      "accepted_discrepancies": [
+        "El upstream no expone la semantica de labels any en la CLI: 'task list --labels' exige todas las etiquetas y el comando 'search' no tiene opcion de labels. La semantica any del matcher compartido se cubre con el test de Rust crates/hodei-boards/tests/search_filters.rs, no con una comparacion diferencial.",
+        "El JSON del comando 'search' del upstream no publica score ni matches: solo publica tipo y resumen. Los scores y los rangos se comparan en la salida de texto y en los vectores del nucleo, no en el JSON.",
+        "El port cubre las claves, el umbral, la normalizacion de pesos y el rango de coincidencias del indice de tareas. No cubre la busqueda extendida, la busqueda por token ni el indice invertido de Fuse.js, que el snapshot no usa.",
+        "La plegatura de diacriticos del port cubre el rango latino; el original pliega todas las marcas combinantes. La opcion ignoreDiacritics esta desactivada en la configuracion que usa Backlog.md, asi que la diferencia no es observable en el snapshot.",
+        "El comparador de empates reproduce el orden por indice de documento de Fuse.js; un empate de puntuacion exacto se resuelve por la posicion en el corpus, no por el identificador.",
+        "rust-anything no se ejecuto en esta sesion: el nucleo se portó desde el codigo de Fuse.js 7.5.0 fijado en el lock, y el adaptador withRust del ejemplo no se uso porque delega objetos, keys ponderadas e includeMatches al Fuse original."
+      ]
+    }
+  ]
+}

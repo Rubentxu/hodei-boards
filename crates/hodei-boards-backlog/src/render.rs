@@ -40,33 +40,57 @@ pub(crate) fn direct_subtask_tasks<'a>(
     subtasks
 }
 
+/// Public summary of one task.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct TaskSummaryJson {
-    id: String,
-    title: String,
-    status: String,
-    archived: bool,
+pub struct TaskSummaryJson {
+    /// Task identifier.
+    pub id: String,
+    /// Task title.
+    pub title: String,
+    /// Task status.
+    pub status: String,
+    /// Whether the task comes from the archive.
+    pub archived: bool,
+    /// Configured task type.
     #[serde(rename = "type")]
-    task_type: Option<String>,
-    priority: Option<String>,
-    project: Option<String>,
-    assignees: Vec<String>,
-    reporter: Option<String>,
-    labels: Vec<String>,
-    milestone: Option<String>,
-    parent_task_id: Option<String>,
-    acceptance_criteria_completed: usize,
-    acceptance_criteria_count: usize,
-    dependencies: Vec<String>,
-    references: Vec<String>,
-    modified_files: Vec<String>,
-    ordinal: Option<i64>,
-    created_at: Option<String>,
-    updated_at: Option<String>,
-    due_date: Option<String>,
-    is_ready: bool,
-    needs_feedback: bool,
+    pub task_type: Option<String>,
+    /// Configured priority.
+    pub priority: Option<String>,
+    /// Configured project.
+    pub project: Option<String>,
+    /// Assignees of the task.
+    pub assignees: Vec<String>,
+    /// Reporter of the task.
+    pub reporter: Option<String>,
+    /// Labels of the task.
+    pub labels: Vec<String>,
+    /// Milestone of the task.
+    pub milestone: Option<String>,
+    /// Parent task identifier.
+    pub parent_task_id: Option<String>,
+    /// Number of checked acceptance criteria.
+    pub acceptance_criteria_completed: usize,
+    /// Number of acceptance criteria.
+    pub acceptance_criteria_count: usize,
+    /// Direct dependency identifiers.
+    pub dependencies: Vec<String>,
+    /// Reference URLs or paths.
+    pub references: Vec<String>,
+    /// Files modified by the task.
+    pub modified_files: Vec<String>,
+    /// Ordering ordinal.
+    pub ordinal: Option<i64>,
+    /// Public creation date.
+    pub created_at: Option<String>,
+    /// Public update date.
+    pub updated_at: Option<String>,
+    /// Public due date.
+    pub due_date: Option<String>,
+    /// Whether the task has no open blocker.
+    pub is_ready: bool,
+    /// Whether the task has unanswered questions.
+    pub needs_feedback: bool,
 }
 
 struct GraphNodeJson {
@@ -228,7 +252,8 @@ struct TaskViewDocumentJson {
     task: TaskDetailsJson,
 }
 
-fn normalize_public_date(value: Option<&str>) -> Option<String> {
+/// Normalizes a stored date into the public date format.
+pub fn normalize_public_date(value: Option<&str>) -> Option<String> {
     let value = value?.trim();
     if value.is_empty() {
         return None;
@@ -272,7 +297,11 @@ fn checklist_counts(items: &[ChecklistItem]) -> (usize, usize) {
     (checked, items.len())
 }
 
-fn summary_of(task: &Task, all_tasks: &[Task], config: &BacklogConfig) -> TaskSummaryJson {
+/// Builds the public summary of one task.
+///
+/// The summary carries the readiness verdict and the pending feedback of the
+/// task, so every reading surface reports the same facts.
+pub fn summary_of(task: &Task, all_tasks: &[Task], config: &BacklogConfig) -> TaskSummaryJson {
     let readiness = task_readiness(task, all_tasks, config);
     let (checked, total) = checklist_counts(&task.acceptance_criteria_items);
     TaskSummaryJson {

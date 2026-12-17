@@ -728,6 +728,62 @@ El inventario versionado está en `compat/parity/`:
   `compat/evidence/hdb-13/receipt.json` (esquema
   `hodei-boards/hdb13-receipt@1`) y sale con 0 solo si todo pasa.
 
+## PAR-09 / HDB-15: búsqueda y filtros con ranking de Fuse
+
+- **Comportamiento real.** La superficie `search` busca tareas, documentos y
+  decisiones de la copia de trabajo con el índice compartido. El texto de
+  salida agrupa por tipo (`Tasks:`, `Documents:`, `Decisions:`) y muestra
+  el score invertido con tres decimales (`[score 0.945]`); el JSON publica
+  `schemaVersion` 1, `kind` `search`, `results` con `type` y `data`, y
+  `total`/`nextSkip` solo cuando la lista queda cortada. `task list --search`
+  usa el mismo índice, así que la consulta significa lo mismo en las dos
+  superficies.
+- **Corpus.** `compat/fixtures/hdb15-search` tiene cuatro tareas (Unicode,
+  empate exacto de título y score, ID abreviado, dependencia ausente), un
+  documento gestionado, un documento de archivo y una decisión.
+- **Equivalencia con Fuse.** El núcleo es un port Rust de Fuse.js v7.5.0 con
+  las claves y los pesos del snapshot (`title` 0.35, `bodyText` 0.3, `id`
+  0.2, `idVariants` 0.1, `dependencyIds` 0.05, `modifiedFiles` 0.15,
+  normalizados a uno), `threshold` 0.35, `ignoreLocation`, `minMatchCharLength`
+  1 e `includeMatches`. El texto se indexa en unidades UTF-16 porque el
+  original indexa cadenas JavaScript: los rangos publicados son los mismos
+  offsets. La puntuación es el producto de potencias del original, con
+  `epsilon` cuando un campo coincide exacto y con la norma de campo por
+  número de tokens. Los empates se resuelven por la posición en el corpus,
+  como en el original.
+- **Procedencia y licencia.** Fuse.js se distribuye bajo Apache-2.0
+  (<https://www.apache.org/licenses/LICENSE-2.0>); el aviso se conserva en
+  `crates/hodei-boards-backlog/src/fuse.rs`. Del ejemplo `demo/real-world/fuse-rs`
+  de rust-anything se reutiliza únicamente la forma del algoritmo Bitap y su
+  scoring; no se usa el adaptador `withRust`, porque delega objetos, keys
+  ponderadas e `includeMatches` al Fuse original, ni el wrapper generado, ni
+  napi, ni el pool de all-cores.
+- **Límites del port.** No se cubren la búsqueda extendida, la búsqueda por
+  token ni el índice invertido de Fuse.js, que el snapshot no usa. La
+  plegatura de diacriticos cubre el rango latino y el original pliega todas
+  las marcas combinantes; la opción está desactivada en la configuración que
+  usa Backlog.md. El JSON del upstream no publica score ni matches, así que
+  esos valores se contrastan en la salida de texto y en los vectores del
+  núcleo, no en el JSON.
+- **Escenarios diferenciales.** `compat/scenarios/hdb15-*.json` comparan
+  contra el oráculo fijado: `hdb15-search` (consulta vacía, exacta, con
+  errata, Unicode, ID abreviado, ID numérico y sin coincidencia) y
+  `hdb15-search-filters` (filtro combinado, exclusión de estado, tipo de
+  tarea, fichero modificado, paginación con `total`/`nextSkip`, contador,
+  labels y `task list --search`). Canales `exit_code`, `stdout`,
+  `stderr`, `files` y `git_status`, con las normalizaciones honestas de
+  ruta y marcas de tiempo.
+- **Casos auditados.** El recibo ejecuta además `ra2_01_fuse_core_without_javascript`
+  (núcleo Bitap frente al oráculo con erratas, Unicode, empates, ID numérico y
+  orden; y comprobación de que el candidato no necesita JavaScript),
+  `ra2_02_label_modes_per_surface` (semántica `all` de `task list --labels`
+  frente al oráculo) y `ra2_03_result_kinds_and_json_contract` (tipo y
+  procedencia de cada resultado, y `total`/`nextSkip` condicionales).
+- **Evidencia reproducible.** `python3 -B compat/runner/hdb15_receipt.py
+  --candidate-bin <binario>` deja el recibo en
+  `compat/evidence/hdb-15/receipt.json` (esquema
+  `hodei-boards/hdb15-receipt@1`) y sale con 0 solo si todo pasa.
+
 ## Piloto rust-anything
 
 `compat/pilot/` conserva el piloto de `RA2-01` a `RA2-03`: entradas del

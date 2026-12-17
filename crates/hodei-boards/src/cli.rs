@@ -15,13 +15,15 @@ use hodei_boards_backlog::config::{
     decision_status_values, priority_options, project_values, task_type_values, BacklogConfig,
     ConfigNumber,
 };
+use hodei_boards_backlog::decisions::Decision;
 use hodei_boards_backlog::decisions::{
     decision_ids_equal, decision_matches_answer, format_decision_plain_text,
     render_decision_list_json, render_decision_view_json, DecisionCreateInput, DecisionStore,
     DecisionUpdateInput,
 };
 use hodei_boards_backlog::documents::{
-    document_selector, DocumentCreateInput, DocumentStore, DocumentUpdateInput,
+    document_selector, Document, DocumentCreateInput, DocumentKind, DocumentStore,
+    DocumentUpdateInput,
 };
 use hodei_boards_backlog::git_write::{self, CommitFailure};
 use hodei_boards_backlog::lifecycle::{
@@ -47,15 +49,19 @@ use hodei_boards_backlog::project::{
 use hodei_boards_backlog::promotion::{decision_for_view, promote_answer, PromoteAnswerEdits};
 use hodei_boards_backlog::questions::needs_feedback;
 use hodei_boards_backlog::render::{
-    render_draft_list_json, render_task_list_json, render_task_list_plain, render_task_view_json,
-    render_task_view_plain, sort_for_list,
+    normalize_public_date, render_draft_list_json, render_task_list_json, render_task_list_plain,
+    render_task_view_json, render_task_view_plain, sort_for_list, summary_of,
+};
+use hodei_boards_backlog::search::{
+    search, search_tasks, SearchCorpus, SearchEntity, SearchResult, SearchResultKind, SearchTypes,
+    TaskFilterOptions,
 };
 use hodei_boards_backlog::status_callback::{
     execute_status_callback, CallbackProfile, StatusCallbackOptions,
 };
 use hodei_boards_backlog::task::{
-    canonical_task_id, load_all_tasks, resolve_task_for_view, sort_tasks, task_readiness, Task,
-    TaskError,
+    canonical_task_id, load_all_tasks, load_tasks, resolve_task_for_view, sort_tasks,
+    task_readiness, Task, TaskError,
 };
 use hodei_boards_backlog::{
     build_export_document, existing_extension_fields, extension_import_blocker, parse_extension,
@@ -87,7 +93,7 @@ use crate::build_info::version_line;
 
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  draft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  extension export|import        Export or import the portable Hodei extension document\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n\nInteractive TUI and server interfaces are not part of this build. Task writes are local,\nfilesystem-only and preserving; Git commits and batch edits are out of this surface.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  draft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  extension export|import        Export or import the portable Hodei extension document\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n\nInteractive TUI and server interfaces are not part of this build. Task writes are local,\nfilesystem-only and preserving; Git commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -375,6 +381,7 @@ pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
         "draft" => return run_draft(&args[1..]),
         "doc" | "docs" => return run_doc(&args[1..]),
         "decision" | "decisions" => return run_decision(&args[1..]),
+        "search" => return run_search(&args[1..]),
         "milestone" | "milestones" => return run_milestone(first, &args[1..]),
         "extension" => return run_extension(&args[1..]),
         other if other.starts_with('-') => {
@@ -1292,6 +1299,691 @@ fn task_usage_error(message: &str) -> ExitCode {
     ))
 }
 
+const SEARCH_HELP: &str = "Usage: hodei-boards search [options] [query]\n\nSearch tasks, documents and decisions with the shared fuzzy index.\n\nOptions:\n  --type <type>              Limit results to task, document or decision\n  --task-type <type>         Filter task results by configured task type\n  --status <status>          Filter task results by status\n  --exclude-status <status>  Exclude task results by status\n  --priority <priority>      Filter task results by configured priority\n  --project <project>        Filter task results by configured project\n  --modified-file <path>     Filter task results by modified file path substring\n  --limit <number>           Limit the total number of results returned\n  --max-count <n>            Print at most n items after filtering and sorting\n  --skip <n>                 Leave out the first n items after filtering and sorting\n  --count                    Print only the number of items\n  --plain                    Plain text output\n  --json                     Versioned JSON output (schemaVersion 1)\n  -h, --help                 Display this help\n\nRead-only: this command never writes task files. Exit 1 when a filter value is not configured.\n";
+
+/// Runs the shared search surface over tasks, documents and decisions.
+fn run_search(args: &[String]) -> ExitCode {
+    let mut plain = false;
+    let mut json = false;
+    let mut count = false;
+    let mut result_types: Option<Vec<String>> = None;
+    let mut task_types: Vec<String> = Vec::new();
+    let mut statuses: Vec<String> = Vec::new();
+    let mut excluded_statuses: Vec<String> = Vec::new();
+    let mut priority: Option<String> = None;
+    let mut projects: Vec<String> = Vec::new();
+    let mut modified_files: Vec<String> = Vec::new();
+    let mut limit: Option<usize> = None;
+    let mut max_count: Option<usize> = None;
+    let mut skip: Option<usize> = None;
+    let mut query = String::new();
+    let mut index = 0usize;
+
+    while index < args.len() {
+        let arg = &args[index];
+        let (name, inline_value) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
+            _ => (arg.as_str(), None),
+        };
+        let take_value = |label: &str, index: &mut usize| -> Result<String, String> {
+            if let Some(value) = inline_value.clone() {
+                return Ok(value);
+            }
+            *index += 1;
+            match args.get(*index) {
+                Some(value) if !value.starts_with("--") => Ok(value.clone()),
+                _ => Err(format!(
+                    "error: option '{label}' argument missing\nRun with --help to see accepted fields and examples."
+                )),
+            }
+        };
+        match name {
+            "-h" | "--help" => return print_help(SEARCH_HELP),
+            "--plain" => plain = true,
+            "--json" => json = true,
+            "--count" => count = true,
+            "--type" => match take_value("--type <type>", &mut index) {
+                Ok(value) => {
+                    let entries = result_types.get_or_insert_with(Vec::new);
+                    entries.extend(split_values(&value));
+                }
+                Err(message) => return fail(&message),
+            },
+            "--task-type" => match take_value("--task-type <type>", &mut index) {
+                Ok(value) => task_types.extend(split_values(&value)),
+                Err(message) => return fail(&message),
+            },
+            "--status" => match take_value("--status <status>", &mut index) {
+                Ok(value) => statuses.extend(split_values(&value)),
+                Err(message) => return fail(&message),
+            },
+            "--exclude-status" => match take_value("--exclude-status <status>", &mut index) {
+                Ok(value) => excluded_statuses.extend(split_values(&value)),
+                Err(message) => return fail(&message),
+            },
+            "--priority" => match take_value("--priority <priority>", &mut index) {
+                Ok(value) => priority = Some(value),
+                Err(message) => return fail(&message),
+            },
+            "--project" => match take_value("--project <project>", &mut index) {
+                Ok(value) => projects.extend(split_values(&value)),
+                Err(message) => return fail(&message),
+            },
+            "--modified-file" => match take_value("--modified-file <path>", &mut index) {
+                Ok(value) => modified_files.extend(split_values(&value)),
+                Err(message) => return fail(&message),
+            },
+            "--limit" => match take_value("--limit <number>", &mut index)
+                .and_then(|value| parse_list_positive(&value, "--limit"))
+            {
+                Ok(value) => limit = Some(value),
+                Err(message) => return fail(&message),
+            },
+            "--max-count" => match take_value("--max-count <n>", &mut index)
+                .and_then(|value| parse_list_positive(&value, "--max-count"))
+            {
+                Ok(value) => max_count = Some(value),
+                Err(message) => return fail(&message),
+            },
+            "--skip" => match take_value("--skip <n>", &mut index)
+                .and_then(|value| parse_list_skip(&value))
+            {
+                Ok(value) => skip = Some(value),
+                Err(message) => return fail(&message),
+            },
+            other if other.starts_with('-') => {
+                return fail(&format!("error: unknown option '{other}'"));
+            }
+            other => {
+                if !query.is_empty() {
+                    return fail(
+                        "error: too many arguments for 'search'. Expected 1 argument but got 2.",
+                    );
+                }
+                query = other.to_string();
+            }
+        }
+        index += 1;
+    }
+
+    if plain && json {
+        return fail("--json cannot be combined with --plain.");
+    }
+
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let config = project.config.clone();
+
+    let canonical_statuses = match canonical_status_values(&config, &statuses) {
+        Ok(values) => values,
+        Err(message) => return fail(&message),
+    };
+    let canonical_excluded = match canonical_status_values(&config, &excluded_statuses) {
+        Ok(values) => values,
+        Err(message) => return fail(&message),
+    };
+    let canonical_task_types = match canonical_task_type_values(&config, &task_types) {
+        Ok(values) => values,
+        Err(message) => return fail(&message),
+    };
+    let canonical_projects = match canonical_project_values(&config, &projects) {
+        Ok(values) => values,
+        Err(message) => return fail(&message),
+    };
+    let canonical_priority = match canonical_priority_value(&config, priority.as_deref()) {
+        Ok(value) => value,
+        Err(message) => return fail(&message),
+    };
+
+    let types = match &result_types {
+        Some(values) => {
+            let mut selected = SearchTypes {
+                task: false,
+                document: false,
+                decision: false,
+            };
+            for value in values {
+                match value.to_lowercase().as_str() {
+                    "task" => selected.task = true,
+                    "document" => selected.document = true,
+                    "decision" => selected.decision = true,
+                    other => {
+                        eprintln!(
+                            "Ignoring unsupported type '{other}'. Supported: task, document, decision"
+                        );
+                    }
+                }
+            }
+            selected
+        }
+        None => {
+            if !canonical_task_types.is_empty()
+                || !canonical_projects.is_empty()
+                || !modified_files.is_empty()
+            {
+                SearchTypes {
+                    task: true,
+                    document: false,
+                    decision: false,
+                }
+            } else {
+                SearchTypes::default()
+            }
+        }
+    };
+
+    let filters = TaskFilterOptions {
+        status: canonical_statuses,
+        exclude_status: canonical_excluded,
+        task_type: canonical_task_types,
+        project: canonical_projects,
+        priority: canonical_priority.into_iter().collect(),
+        modified_files: modified_files.clone(),
+        ..TaskFilterOptions::default()
+    };
+
+    let tasks = match load_tasks(&project) {
+        Ok(tasks) => tasks,
+        Err(error) => return fail(&error.to_string()),
+    };
+    let documents = match DocumentStore::from_project(&project).list_documents() {
+        Ok(documents) => documents,
+        Err(error) => return fail(&error.to_string()),
+    };
+    let decisions = match DecisionStore::from_project(&project).list_decisions() {
+        Ok(decisions) => decisions,
+        Err(error) => return fail(&error.to_string()),
+    };
+
+    let corpus = SearchCorpus {
+        tasks: &tasks,
+        documents: &documents,
+        decisions: &decisions,
+    };
+    let results = search(&corpus, &query, types, &filters, limit);
+
+    let total = results.len();
+    let skip_count = skip.unwrap_or(0);
+    let end = match max_count {
+        Some(window) => total.min(skip_count.saturating_add(window)),
+        None => total,
+    };
+    let selected: Vec<SearchResult> = results
+        .iter()
+        .skip(skip_count)
+        .take(end.saturating_sub(skip_count))
+        .cloned()
+        .collect();
+    let cut = selected.len() < total;
+    let next_skip = if end < total { Some(end) } else { None };
+
+    if count {
+        println!("{}", selected.len());
+        return ExitCode::SUCCESS;
+    }
+
+    if json {
+        let page = if cut { Some((total, next_skip)) } else { None };
+        print!(
+            "{}",
+            search_json_document(&selected, &tasks, &config, &project, page)
+        );
+        return ExitCode::SUCCESS;
+    }
+
+    let printed = search_results_in_printed_order(&selected);
+    if !printed.is_empty() || total == 0 {
+        print_search_results(&printed);
+    }
+    if cut {
+        let shown = selected.len();
+        let range = if shown > 0 {
+            format!("{}-{}", skip_count + 1, skip_count + shown)
+        } else {
+            "0".to_string()
+        };
+        let mut footer = format!("Showing {range} of {total} items.");
+        if let Some(next) = next_skip {
+            footer.push_str(&format!(" Next: {}", search_next_command(args, next)));
+        }
+        println!("{footer}");
+    }
+    let _ = plain;
+    ExitCode::SUCCESS
+}
+
+/// Groups the results by type the way the plain output of the snapshot does.
+fn search_results_in_printed_order<'a>(results: &'a [SearchResult<'a>]) -> Vec<SearchResult<'a>> {
+    let mut ordered = Vec::new();
+    for kind in [
+        SearchResultKind::Task,
+        SearchResultKind::Document,
+        SearchResultKind::Decision,
+    ] {
+        for result in results {
+            if result.entity.kind() == kind {
+                ordered.push(result.clone());
+            }
+        }
+    }
+    ordered
+}
+
+/// Prints the grouped plain output of the search surface.
+fn print_search_results(results: &[SearchResult]) {
+    let mut sections: Vec<String> = Vec::new();
+    for (kind, heading) in [
+        (SearchResultKind::Task, "Tasks:"),
+        (SearchResultKind::Document, "Documents:"),
+        (SearchResultKind::Decision, "Decisions:"),
+    ] {
+        let rows: Vec<String> = results
+            .iter()
+            .filter(|result| result.entity.kind() == kind)
+            .map(format_search_result_row)
+            .collect();
+        if !rows.is_empty() {
+            let mut section = String::from(heading);
+            for row in rows {
+                section.push('\n');
+                section.push_str(&row);
+            }
+            sections.push(section);
+        }
+    }
+    if sections.is_empty() {
+        println!("No results found.");
+    } else {
+        println!("{}", sections.join("\n\n"));
+    }
+}
+
+/// Formats one result row the way the plain output of the snapshot does.
+fn format_search_result_row(result: &SearchResult) -> String {
+    let score = format_search_score(result.score);
+    match &result.entity {
+        SearchEntity::Task(task) => {
+            let status = if task.status.is_empty() {
+                String::new()
+            } else {
+                format!(" ({})", task.status)
+            };
+            let priority = match &task.priority {
+                Some(value) if !value.is_empty() => format!(" [{}]", value.to_uppercase()),
+                _ => String::new(),
+            };
+            format!("  {} - {}{status}{priority}{score}", task.id, task.title)
+        }
+        SearchEntity::Document(document) => {
+            format!(
+                "  {} - {}{score}",
+                document_selector(document),
+                document.title
+            )
+        }
+        SearchEntity::Decision(decision) => {
+            format!("  {} - {}{score}", decision.id, decision.title)
+        }
+    }
+}
+
+/// Formats the score suffix the way the plain output of the snapshot does.
+fn format_search_score(score: Option<f64>) -> String {
+    match score {
+        None => String::new(),
+        Some(value) => {
+            let scaled = ((1.0 - value) * 1000.0).round() / 1000.0;
+            format!(" [score {scaled:.3}]")
+        }
+    }
+}
+
+/// Builds the command that prints the following window of results.
+fn search_next_command(args: &[String], next_skip: usize) -> String {
+    let value_flags = [
+        "--type",
+        "--task-type",
+        "--status",
+        "--exclude-status",
+        "--priority",
+        "--project",
+        "--modified-file",
+        "--limit",
+        "--max-count",
+    ];
+    let mut kept: Vec<String> = vec!["backlog".to_string(), "search".to_string()];
+    let mut after_separator: Vec<String> = Vec::new();
+    let mut cursor = 0usize;
+    while cursor < args.len() {
+        let current = args[cursor].clone();
+        if current == "--" {
+            after_separator = args[cursor..].to_vec();
+            break;
+        }
+        if current == "--skip" {
+            cursor += 2;
+            continue;
+        }
+        if current.starts_with("--skip=") {
+            cursor += 1;
+            continue;
+        }
+        kept.push(current.clone());
+        if value_flags.contains(&current.as_str()) && cursor + 1 < args.len() {
+            cursor += 1;
+            kept.push(args[cursor].clone());
+        }
+        cursor += 1;
+    }
+    kept.push("--skip".to_string());
+    kept.push(next_skip.to_string());
+    kept.extend(after_separator);
+    kept.iter()
+        .map(|argument| quote_shell_argument(argument))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Renders the versioned JSON document of one search window.
+fn search_json_document(
+    results: &[SearchResult],
+    all_tasks: &[Task],
+    config: &BacklogConfig,
+    project: &ProjectContext,
+    page: Option<(usize, Option<usize>)>,
+) -> String {
+    let mut out = String::new();
+    out.push_str("{\n");
+    out.push_str("  \"schemaVersion\": 1,\n");
+    out.push_str("  \"kind\": \"search\",\n");
+    out.push_str("  \"results\": [");
+    for (position, result) in results.iter().enumerate() {
+        if position > 0 {
+            out.push(',');
+        }
+        out.push_str("\n    {\n");
+        match &result.entity {
+            SearchEntity::Task(task) => {
+                out.push_str("      \"type\": \"task\",\n");
+                out.push_str("      \"data\": ");
+                out.push_str(&indent_json_block(
+                    &serde_json::to_string_pretty(&summary_of(task, all_tasks, config))
+                        .unwrap_or_else(|_| "{}".to_string()),
+                    6,
+                ));
+            }
+            SearchEntity::Document(document) => {
+                out.push_str("      \"type\": \"document\",\n");
+                out.push_str("      \"data\": ");
+                out.push_str(&indent_json_block(
+                    &document_summary_json(document, project),
+                    6,
+                ));
+            }
+            SearchEntity::Decision(decision) => {
+                out.push_str("      \"type\": \"decision\",\n");
+                out.push_str("      \"data\": ");
+                out.push_str(&indent_json_block(&decision_summary_json(decision), 6));
+            }
+        }
+        out.push_str("\n    }");
+    }
+    if !results.is_empty() {
+        out.push_str("\n  ]");
+    } else {
+        out.push_str("]");
+    }
+    if let Some((total, next_skip)) = page {
+        out.push_str(&format!(",\n  \"total\": {total}"));
+        match next_skip {
+            Some(next) => out.push_str(&format!(",\n  \"nextSkip\": {next}")),
+            None => out.push_str(",\n  \"nextSkip\": null"),
+        }
+    }
+    out.push_str("\n}\n");
+    out
+}
+
+/// Renders the summary of one document for the search JSON document.
+fn document_summary_json(document: &Document, project: &ProjectContext) -> String {
+    let path = project_relative_path(project, &document.path);
+    if document.kind == DocumentKind::File {
+        return format!(
+            "{{\n  \"kind\": \"file\",\n  \"id\": null,\n  \"selector\": {},\n  \"title\": {},\n  \"path\": {}\n}}",
+            serde_json::to_string(&document_selector(document)).unwrap_or_else(|_| "\"\"".to_string()),
+            serde_json::to_string(&document.title).unwrap_or_else(|_| "\"\"".to_string()),
+            serde_json::to_string(&path).unwrap_or_else(|_| "null".to_string()),
+        );
+    }
+    format!(
+        "{{\n  \"id\": {},\n  \"title\": {},\n  \"type\": {},\n  \"path\": {},\n  \"tags\": {},\n  \"createdAt\": {},\n  \"updatedAt\": {}\n}}",
+        serde_json::to_string(&document.id).unwrap_or_else(|_| "\"\"".to_string()),
+        serde_json::to_string(&document.title).unwrap_or_else(|_| "\"\"".to_string()),
+        serde_json::to_string(&document.doc_type).unwrap_or_else(|_| "\"\"".to_string()),
+        serde_json::to_string(&path).unwrap_or_else(|_| "null".to_string()),
+        json_string_array(&document.tags),
+        serde_json::to_string(&normalize_public_date(Some(document.created_date.as_str())))
+            .unwrap_or_else(|_| "null".to_string()),
+        serde_json::to_string(&normalize_public_date(document.updated_date.as_deref()))
+            .unwrap_or_else(|_| "null".to_string()),
+    )
+}
+
+/// Renders a list of strings as a pretty JSON array.
+fn json_string_array(values: &[String]) -> String {
+    if values.is_empty() {
+        return "[]".to_string();
+    }
+    let mut out = String::from("[\n");
+    for (index, value) in values.iter().enumerate() {
+        if index > 0 {
+            out.push_str(",\n");
+        }
+        out.push_str("    ");
+        out.push_str(&serde_json::to_string(value).unwrap_or_else(|_| "\"\"".to_string()));
+    }
+    out.push_str("\n  ]");
+    out
+}
+
+/// Renders the summary of one decision for the search JSON document.
+fn decision_summary_json(decision: &Decision) -> String {
+    let mut out = String::new();
+    out.push_str("{\n");
+    out.push_str(&format!(
+        "  \"id\": {},\n",
+        serde_json::to_string(&decision.id).unwrap_or_default()
+    ));
+    out.push_str(&format!(
+        "  \"title\": {},\n",
+        serde_json::to_string(&decision.title).unwrap_or_default()
+    ));
+    out.push_str(&format!(
+        "  \"status\": {},\n",
+        serde_json::to_string(&decision.status).unwrap_or_default()
+    ));
+    out.push_str(&format!(
+        "  \"date\": {},\n",
+        serde_json::to_string(&normalize_public_date(Some(decision.date.as_str())))
+            .unwrap_or_default()
+    ));
+    out.push_str(&format!(
+        "  \"supersededBy\": {}",
+        serde_json::to_string(&decision.superseded_by).unwrap_or_default()
+    ));
+    if let Some(source_project) = decision
+        .source_project
+        .as_ref()
+        .filter(|value| !value.is_empty())
+    {
+        out.push_str(&format!(
+            ",\n  \"sourceProject\": {}",
+            serde_json::to_string(source_project).unwrap_or_default()
+        ));
+    }
+    if let Some(source_id) = decision
+        .source_decision_id
+        .as_ref()
+        .filter(|value| !value.is_empty())
+    {
+        out.push_str(&format!(
+            ",\n  \"sourceDecisionId\": {}",
+            serde_json::to_string(source_id).unwrap_or_default()
+        ));
+    }
+    out.push_str("\n}");
+    out
+}
+
+/// Indents a nested JSON block so it hangs under the key that opens it.
+///
+/// The first line stays on the key line; the rest of the block moves to the
+/// indentation of the members of the nested object.
+fn indent_json_block(text: &str, spaces: usize) -> String {
+    let pad = " ".repeat(spaces);
+    let mut lines = text.lines();
+    let mut out = String::new();
+    if let Some(first) = lines.next() {
+        out.push_str(first);
+    }
+    for line in lines {
+        out.push('\n');
+        out.push_str(&pad);
+        out.push_str(line);
+    }
+    out
+}
+
+/// Returns the path of a document relative to the project root.
+fn project_relative_path(project: &ProjectContext, relative: &str) -> Option<String> {
+    let docs_dir = project.backlog_path.join("docs");
+    let full = docs_dir.join(relative);
+    let root = project.root.clone();
+    full.strip_prefix(&root)
+        .ok()
+        .map(|path| path.to_string_lossy().replace('\\', "/"))
+}
+
+/// Resolves the configured statuses of a filter value.
+fn canonical_status_values(
+    config: &BacklogConfig,
+    values: &[String],
+) -> Result<Vec<String>, String> {
+    let mut canonical = Vec::new();
+    let mut invalid = Vec::new();
+    for value in values {
+        let trimmed = value.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        match config
+            .statuses
+            .iter()
+            .find(|status| status.to_lowercase() == trimmed.to_lowercase())
+        {
+            Some(status) => canonical.push(status.clone()),
+            None => invalid.push(trimmed.to_string()),
+        }
+    }
+    if !invalid.is_empty() {
+        return Err(format!(
+            "Invalid status: {}. Valid statuses are: {}",
+            invalid.join(", "),
+            config.statuses.join(", ")
+        ));
+    }
+    Ok(canonical)
+}
+
+/// Resolves the configured task types of a filter value.
+fn canonical_task_type_values(
+    config: &BacklogConfig,
+    values: &[String],
+) -> Result<Vec<String>, String> {
+    let configured = task_type_values(config);
+    let mut canonical = Vec::new();
+    let mut invalid = Vec::new();
+    for value in values {
+        let trimmed = value.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        match configured
+            .iter()
+            .find(|task_type| task_type.to_lowercase() == trimmed.to_lowercase())
+        {
+            Some(task_type) => canonical.push(task_type.clone()),
+            None => invalid.push(trimmed.to_string()),
+        }
+    }
+    if !invalid.is_empty() {
+        return Err(format!(
+            "Invalid task type: {}. Valid types are: {}",
+            invalid.join(", "),
+            configured.join(", ")
+        ));
+    }
+    Ok(canonical)
+}
+
+/// Resolves the configured projects of a filter value.
+fn canonical_project_values(
+    config: &BacklogConfig,
+    values: &[String],
+) -> Result<Vec<String>, String> {
+    let configured = project_values(config);
+    let mut canonical = Vec::new();
+    let mut invalid = Vec::new();
+    for value in values {
+        let trimmed = value.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        match configured
+            .iter()
+            .find(|project| project.to_lowercase() == trimmed.to_lowercase())
+        {
+            Some(project) => canonical.push(project.clone()),
+            None => invalid.push(trimmed.to_string()),
+        }
+    }
+    if !invalid.is_empty() {
+        return Err(format!(
+            "Invalid project: {}. Valid projects are: {}",
+            invalid.join(", "),
+            configured.join(", ")
+        ));
+    }
+    Ok(canonical)
+}
+
+/// Resolves the configured priority of a filter value.
+fn canonical_priority_value(
+    config: &BacklogConfig,
+    value: Option<&str>,
+) -> Result<Option<String>, String> {
+    let Some(value) = value.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    let configured = priority_options(config);
+    match configured
+        .iter()
+        .find(|(_, option)| option.eq_ignore_ascii_case(value))
+    {
+        Some((_, option)) => Ok(Some(option.clone())),
+        None => Err(format!(
+            "Invalid priority: {value}. Valid values are: {}",
+            configured
+                .iter()
+                .map(|(label, _)| label.clone())
+                .collect::<Vec<_>>()
+                .join(", ")
+        )),
+    }
+}
+
 fn run_task(args: &[String]) -> ExitCode {
     if args.is_empty() {
         return print_help(TASK_HELP);
@@ -1862,19 +2554,15 @@ fn task_list_select(options: &ListOptions) -> Result<TaskListSelection, ExitCode
         });
     }
     if let Some(search) = &options.search {
-        let needle = search.to_lowercase();
-        filtered.retain(|task| {
-            let haystack = format!(
-                "{} {} {} {} {}",
-                task.id,
-                task.title,
-                task.description,
-                task.raw_content,
-                task.labels.join(" ")
-            )
-            .to_lowercase();
-            haystack.contains(&needle)
-        });
+        let query = search.trim();
+        if !query.is_empty() {
+            let matched: Vec<String> =
+                search_tasks(&filtered, query, &TaskFilterOptions::default())
+                    .iter()
+                    .map(|task| task.id.clone())
+                    .collect();
+            filtered.retain(|task| matched.contains(&task.id));
+        }
     }
     if options.needs_feedback {
         filtered.retain(needs_feedback);
