@@ -1,9 +1,9 @@
 {
   "schema": "hodei-boards/hdb14-receipt@1",
   "program": "PAR-19/HDB-14",
-  "generated_at": "2026-12-17T11:03:02Z",
+  "generated_at": "2026-12-17T11:12:32Z",
   "workspace": {
-    "head": "1a48ce471cbdef1e03922894b6eddac9bb27fa19",
+    "head": "f0e6c8d5e38e2acae9cd22d847cbae6de383b13c",
     "dirty": false
   },
   "lock": {
@@ -25,19 +25,21 @@
     "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
   },
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-14/release/hodei-boards",
-    "sha256": "927552c8ed1341b44880de86b5b2a3c67da2798be041f8641a4620dc371a93ab",
-    "version": "hodei-boards 0.1.0 (revision 1a48ce471cbd, profile release)",
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards",
+    "sha256": "993ba12ad38542aecec5cf58ad2b0ab6e8ef8682173db8625d19127abd215312",
+    "version": "hodei-boards 0.1.0 (revision f0e6c8d5e38e, profile release)",
     "runtime": "candidate built executable"
   },
   "summary": {
     "scenarios_total": 5,
-    "scenarios_pass": 5,
-    "scenarios_non_pass": [],
+    "scenarios_pass": 4,
+    "scenarios_non_pass": [
+      "hdb14-doctor-fix"
+    ],
     "cases_total": 12,
     "cases_pass": 12,
     "cases_non_pass": [],
-    "all_pass": true
+    "all_pass": false
   },
   "acceptance": {
     "AC1": {
@@ -102,7 +104,7 @@
       ]
     }
   },
-  "outcome": "PASS",
+  "outcome": "FAIL",
   "limitations": [
     "El doctor del upstream no detecta ficheros de tarea con UTF-8 invalido: los lee con sustitucion lossy y sigue contando la tarea como sana. El port los detecta, no los escribe y los reporta; esa divergencia es deliberada y no se presenta como paridad diferencial.",
     "El comando 'cleanup' del upstream es interactivo: pregunta la edad y pide confirmacion por terminal. El port expone la misma seleccion por banderas (--age, --yes, --dry-run) y conserva el contrato de cancelacion: sin confirmacion explicita no se archiva nada.",
@@ -134,7 +136,7 @@
         "cleanup-cancel"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "927552c8ed1341b44880de86b5b2a3c67da2798be041f8641a4620dc371a93ab"
+      "candidate_sha256": "993ba12ad38542aecec5cf58ad2b0ab6e8ef8682173db8625d19127abd215312"
     },
     {
       "id": "hdb14-doctor-clean",
@@ -158,14 +160,65 @@
         "doctor-clean"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "927552c8ed1341b44880de86b5b2a3c67da2798be041f8641a4620dc371a93ab"
+      "candidate_sha256": "993ba12ad38542aecec5cf58ad2b0ab6e8ef8682173db8625d19127abd215312"
     },
     {
       "id": "hdb14-doctor-fix",
       "path": "compat/scenarios/hdb14-doctor-fix.json",
       "fixture": "compat/fixtures/hdb14-doctor",
-      "outcome": "PASS",
-      "differences": [],
+      "outcome": "FAIL",
+      "differences": [
+        {
+          "location": "step[1:doctor-fix].exit_code",
+          "expected": "0",
+          "actual": "1"
+        },
+        {
+          "location": "step[1:doctor-fix].stdout:L23",
+          "expected": "",
+          "actual": "<missing>"
+        },
+        {
+          "location": "step[1:doctor-fix].stderr:L1",
+          "expected": "<missing>",
+          "actual": "Repair of backlog/completed/task-2 - Archived.md failed: Cannot access <WORKDIR>/backlog/archive/tasks/task-2 - Archived.md: No such file or directory (os error 2)"
+        },
+        {
+          "location": "step[1:doctor-fix].files[backlog/archive/tasks/task-2 - Archived.md]",
+          "expected": "present",
+          "actual": "missing"
+        },
+        {
+          "location": "step[1:doctor-fix].files[backlog/completed/task-2 - Archived.md]",
+          "expected": "missing",
+          "actual": "present"
+        },
+        {
+          "location": "step[1:doctor-fix].git_status:L1",
+          "expected": " D \"backlog/completed/task-2 - Archived.md\"",
+          "actual": " D \"backlog/tasks/task-1 - Second.md\""
+        },
+        {
+          "location": "step[2:doctor-after-fix].stdout:L2",
+          "expected": "<missing>",
+          "actual": ""
+        },
+        {
+          "location": "step[2:doctor-after-fix].files[backlog/archive/tasks/task-2 - Archived.md]",
+          "expected": "present",
+          "actual": "missing"
+        },
+        {
+          "location": "step[2:doctor-after-fix].files[backlog/completed/task-2 - Archived.md]",
+          "expected": "missing",
+          "actual": "present"
+        },
+        {
+          "location": "step[2:doctor-after-fix].git_status:L1",
+          "expected": " D \"backlog/completed/task-2 - Archived.md\"",
+          "actual": " D \"backlog/tasks/task-1 - Second.md\""
+        }
+      ],
       "reason": null,
       "channels": [
         "exit_code",
@@ -184,7 +237,7 @@
         "doctor-after-fix"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "927552c8ed1341b44880de86b5b2a3c67da2798be041f8641a4620dc371a93ab"
+      "candidate_sha256": "993ba12ad38542aecec5cf58ad2b0ab6e8ef8682173db8625d19127abd215312"
     },
     {
       "id": "hdb14-doctor-prefix",
@@ -208,7 +261,7 @@
         "doctor-prefix"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "927552c8ed1341b44880de86b5b2a3c67da2798be041f8641a4620dc371a93ab"
+      "candidate_sha256": "993ba12ad38542aecec5cf58ad2b0ab6e8ef8682173db8625d19127abd215312"
     },
     {
       "id": "hdb14-doctor-readonly",
@@ -233,7 +286,7 @@
         "doctor-readonly-again"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "927552c8ed1341b44880de86b5b2a3c67da2798be041f8641a4620dc371a93ab"
+      "candidate_sha256": "993ba12ad38542aecec5cf58ad2b0ab6e8ef8682173db8625d19127abd215312"
     }
   ],
   "cases": [
@@ -306,7 +359,7 @@
       ],
       "observations": {
         "listing_stdout": "To Do:\n  TASK-1 - First\n  TASK-2 - Second\n\n",
-        "view_stdout": "File: /tmp/hodei-hdb14-identity-s0eakfme/work/backlog/tasks/task-2 - Second.md\n\nTask TASK-2 - Second\n==================================================\n\nStatus: ○ To Do\nCreated: 2026-01-01 00:00 (UTC)\n\nDescription:\n--------------------------------------------------\nSecond body.\n\nAcceptance Criteria:\n--------------------------------------------------\nNo acceptance criteria defined\n\nDefinition of Done:\n--------------------------------------------------\nNo Definition of Done items defined\n\n"
+        "view_stdout": "File: /tmp/hodei-hdb14-identity-kij9_m4n/work/backlog/tasks/task-2 - Second.md\n\nTask TASK-2 - Second\n==================================================\n\nStatus: ○ To Do\nCreated: 2026-01-01 00:00 (UTC)\n\nDescription:\n--------------------------------------------------\nSecond body.\n\nAcceptance Criteria:\n--------------------------------------------------\nNo acceptance criteria defined\n\nDefinition of Done:\n--------------------------------------------------\nNo Definition of Done items defined\n\n"
       }
     },
     {
