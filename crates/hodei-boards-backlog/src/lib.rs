@@ -40,6 +40,7 @@ pub mod search;
 pub mod status_callback;
 pub mod structured;
 pub mod task;
+pub mod workspace;
 
 pub use config::{
     decision_status_values, parse_config, priority_options, project_values, serialize_config,
@@ -77,6 +78,14 @@ pub use render::{
 };
 pub use status_callback::{
     execute_status_callback, CallbackProfile, StatusCallbackOptions, StatusCallbackResult,
+};
+pub use workspace::{
+    count_tasks_by_status, current_git_branch, find_backlog_context, open_project_readonly,
+    promote_workspace_decision, read_project_counts, read_workspace_file, read_workspace_projects,
+    read_workspace_project_summary, require_workspace_project, resolve_workspace_file,
+    select_workspace_project, workspace_file_at, workspace_record_location, BacklogContext,
+    PromotionError, StatusCounts, WorkspaceFile, WorkspaceProject, WorkspaceProjectSummary,
+    WorkspaceRecordLocation, DEFAULT_WORKSPACE_FILE,
 };
 pub use task::{
     initial_status, is_initial_status, is_terminal_status, load_all_tasks, load_archived_tasks,
