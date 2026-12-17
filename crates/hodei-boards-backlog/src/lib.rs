@@ -12,6 +12,8 @@
 
 mod browser_host;
 pub mod config;
+pub mod decisions;
+mod decisions_sections;
 pub mod documents;
 pub mod extension;
 pub mod git_port;
@@ -19,6 +21,8 @@ pub mod lifecycle;
 pub mod locks;
 pub mod mutate;
 pub mod project;
+pub mod promotion;
+pub mod questions;
 pub mod render;
 pub mod structured;
 pub mod task;

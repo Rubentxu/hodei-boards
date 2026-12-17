@@ -1,0 +1,446 @@
+{
+  "schema": "hodei-boards/compat-scenario@1",
+  "id": "hdb10-decision-lifecycle",
+  "reference": {
+    "commit": "236629be15381f6c3694026854d6e53441b2280c",
+    "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+    "package_version": "1.57.4"
+  },
+  "fixture": "compat/fixtures/hdb10-decisions",
+  "git": {
+    "init": false,
+    "commit_fixture": false
+  },
+  "timeout_seconds": 30,
+  "environment": {
+    "NO_COLOR": "1",
+    "TZ": "UTC",
+    "LC_ALL": "C.UTF-8",
+    "remove": [
+      "BACKLOG_CWD"
+    ]
+  },
+  "fixture_prepare": [
+    {
+      "action": "mkdir",
+      "path": "backlog/decisions"
+    },
+    {
+      "action": "mkdir",
+      "path": "backlog/archive/decisions"
+    },
+    {
+      "action": "mkdir",
+      "path": "backlog/tasks"
+    },
+    {
+      "action": "mkdir",
+      "path": "backlog/archive/tasks"
+    },
+    {
+      "action": "mkdir",
+      "path": "backlog/drafts"
+    },
+    {
+      "action": "mkdir",
+      "path": "backlog/archive/drafts"
+    },
+    {
+      "action": "mkdir",
+      "path": "backlog/docs"
+    },
+    {
+      "action": "mkdir",
+      "path": "backlog/milestones"
+    }
+  ],
+  "channels": [
+    "exit_code",
+    "stdout",
+    "stderr",
+    "files",
+    "raw_files",
+    "symlinks",
+    "modes",
+    "locks",
+    "residue",
+    "directories",
+    "git_status"
+  ],
+  "normalizations": [
+    {
+      "name": "workdir",
+      "kind": "literal-prefix",
+      "replacement": "<WORKDIR>",
+      "contract": "Sustituye solo la ruta absoluta raiz de la copia de trabajo por <WORKDIR>; no toca nombres de fichero ni contenido relativo."
+    },
+    {
+      "name": "timestamps",
+      "kind": "regex",
+      "pattern": "\\b\\d{4}-\\d{2}-\\d{2}(?:[T ]\\d{2}:\\d{2}(?::\\d{2}(?:[.,]\\d+)?)?(?:Z|[+-]\\d{2}:?\\d{2})?)?\\b",
+      "replacement": "<TIMESTAMP>",
+      "contract": "Sustituye solo valores fecha/hora (frontmatter created_date/updated_date, date y lineas Date/Updated) conservando el nombre del campo, el orden de lineas y el resto del texto."
+    }
+  ],
+  "steps": [
+    {
+      "name": "create-main",
+      "args": [
+        "decision",
+        "create",
+        "Use Postgres",
+        "--context",
+        "Need a database",
+        "--decision",
+        "Use Postgres",
+        "--consequences",
+        "One primary",
+        "--alternatives",
+        "SQLite",
+        "-s",
+        "accepted"
+      ]
+    },
+    {
+      "name": "create-plain",
+      "args": [
+        "decision",
+        "create",
+        "Plain choice"
+      ]
+    },
+    {
+      "name": "create-third",
+      "args": [
+        "decision",
+        "create",
+        "Use Redis",
+        "-s",
+        "rejected"
+      ]
+    },
+    {
+      "name": "list-plain",
+      "args": [
+        "decision",
+        "list",
+        "--plain"
+      ]
+    },
+    {
+      "name": "list-json",
+      "args": [
+        "decision",
+        "list",
+        "--json"
+      ]
+    },
+    {
+      "name": "view-plain",
+      "args": [
+        "decision",
+        "view",
+        "decision-1",
+        "--plain"
+      ]
+    },
+    {
+      "name": "view-json",
+      "args": [
+        "decision",
+        "view",
+        "1",
+        "--json"
+      ]
+    },
+    {
+      "name": "edit-main",
+      "args": [
+        "decision",
+        "edit",
+        "1",
+        "--title",
+        "Use Postgres 16",
+        "--context",
+        "Updated context",
+        "--alternatives",
+        ""
+      ]
+    },
+    {
+      "name": "edit-supersede",
+      "args": [
+        "decision",
+        "edit",
+        "1",
+        "-s",
+        "superseded",
+        "--superseded-by",
+        "decision-3"
+      ]
+    },
+    {
+      "name": "view-superseded-json",
+      "args": [
+        "decision",
+        "view",
+        "1",
+        "--json"
+      ]
+    },
+    {
+      "name": "list-with-superseded",
+      "args": [
+        "decision",
+        "list",
+        "--plain"
+      ]
+    },
+    {
+      "name": "clear-superseded",
+      "args": [
+        "decision",
+        "edit",
+        "1",
+        "--superseded-by",
+        ""
+      ]
+    },
+    {
+      "name": "edit-status-invalid",
+      "args": [
+        "decision",
+        "edit",
+        "1",
+        "-s",
+        "bogus"
+      ]
+    },
+    {
+      "name": "list-page-plain",
+      "args": [
+        "decision",
+        "list",
+        "--max-count",
+        "2"
+      ]
+    },
+    {
+      "name": "list-page-json",
+      "args": [
+        "decision",
+        "list",
+        "--skip",
+        "1",
+        "--max-count",
+        "1",
+        "--json"
+      ]
+    },
+    {
+      "name": "list-count",
+      "args": [
+        "decision",
+        "list",
+        "--count"
+      ]
+    },
+    {
+      "name": "archive-2",
+      "args": [
+        "decision",
+        "archive",
+        "2"
+      ]
+    },
+    {
+      "name": "list-after-archive",
+      "args": [
+        "decision",
+        "list",
+        "--plain"
+      ]
+    },
+    {
+      "name": "view-archived-plain",
+      "args": [
+        "decision",
+        "view",
+        "2",
+        "--plain"
+      ]
+    },
+    {
+      "name": "edit-archived",
+      "args": [
+        "decision",
+        "edit",
+        "2",
+        "--title",
+        "Nope"
+      ]
+    },
+    {
+      "name": "archive-again",
+      "args": [
+        "decision",
+        "archive",
+        "2"
+      ]
+    },
+    {
+      "name": "restore-2",
+      "args": [
+        "decision",
+        "restore",
+        "2"
+      ]
+    },
+    {
+      "name": "restore-active",
+      "args": [
+        "decision",
+        "restore",
+        "2"
+      ]
+    },
+    {
+      "name": "archive-3",
+      "args": [
+        "decision",
+        "archive",
+        "3"
+      ]
+    },
+    {
+      "name": "delete-3",
+      "args": [
+        "decision",
+        "delete",
+        "3"
+      ]
+    },
+    {
+      "name": "create-reuse",
+      "args": [
+        "decision",
+        "create",
+        "Reused id"
+      ]
+    },
+    {
+      "name": "list-final",
+      "args": [
+        "decision",
+        "list",
+        "--plain"
+      ]
+    },
+    {
+      "name": "view-missing",
+      "args": [
+        "decision",
+        "view",
+        "99",
+        "--plain"
+      ]
+    },
+    {
+      "name": "create-empty-title",
+      "args": [
+        "decision",
+        "create",
+        ""
+      ]
+    },
+    {
+      "name": "create-missing-title",
+      "args": [
+        "decision",
+        "create"
+      ]
+    },
+    {
+      "name": "create-invalid-status",
+      "args": [
+        "decision",
+        "create",
+        "Bad status",
+        "-s",
+        "bogus"
+      ]
+    },
+    {
+      "name": "edit-content-plain",
+      "args": [
+        "decision",
+        "edit",
+        "1",
+        "--decision",
+        "Final decision text",
+        "--consequences",
+        "Final consequences",
+        "--plain"
+      ]
+    },
+    {
+      "name": "view-edited-content",
+      "args": [
+        "decision",
+        "view",
+        "1",
+        "--plain"
+      ]
+    },
+    {
+      "name": "create-plain-flag",
+      "args": [
+        "decision",
+        "create",
+        "Plain flag",
+        "--plain"
+      ]
+    },
+    {
+      "name": "delete-active",
+      "args": [
+        "decision",
+        "delete",
+        "1"
+      ]
+    },
+    {
+      "name": "archive-missing",
+      "args": [
+        "decision",
+        "archive",
+        "99"
+      ]
+    },
+    {
+      "name": "restore-missing",
+      "args": [
+        "decision",
+        "restore",
+        "99"
+      ]
+    },
+    {
+      "name": "delete-missing",
+      "args": [
+        "decision",
+        "delete",
+        "99"
+      ]
+    },
+    {
+      "name": "list-count-json-error",
+      "args": [
+        "decision",
+        "list",
+        "--count",
+        "--json"
+      ]
+    }
+  ]
+}

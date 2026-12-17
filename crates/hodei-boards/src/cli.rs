@@ -14,6 +14,11 @@ use hodei_boards_backlog::config::{
     decision_status_values, priority_options, project_values, task_type_values, BacklogConfig,
     ConfigNumber,
 };
+use hodei_boards_backlog::decisions::{
+    decision_ids_equal, decision_matches_answer, format_decision_plain_text,
+    render_decision_list_json, render_decision_view_json, DecisionCreateInput, DecisionStore,
+    DecisionUpdateInput,
+};
 use hodei_boards_backlog::documents::{
     document_selector, DocumentCreateInput, DocumentStore, DocumentUpdateInput,
 };
@@ -22,13 +27,15 @@ use hodei_boards_backlog::lifecycle::{
     resolve_draft_path, restore_task, view_draft, LifecycleError,
 };
 use hodei_boards_backlog::mutate::{
-    create_task, edit_task, resolve_task_strict, CreateTaskInput, EditTaskInput, MutationError,
-    TaskResolution, LOCAL_TASK_LOOKUP_HINT,
+    create_task, edit_task, resolve_task_strict, AnswerQuestionInput, CreateTaskInput,
+    EditTaskInput, MutationError, QuestionInput, TaskResolution, LOCAL_TASK_LOOKUP_HINT,
 };
 use hodei_boards_backlog::project::{
     has_git_repository, initialize_project, normalize_project_backlog_directory,
     resolve_runtime_cwd, ConfigLocation, InitOptions, ProjectContext, ProjectError,
 };
+use hodei_boards_backlog::promotion::{decision_for_view, promote_answer, PromoteAnswerEdits};
+use hodei_boards_backlog::questions::needs_feedback;
 use hodei_boards_backlog::render::{
     render_draft_list_json, render_task_list_json, render_task_list_plain, render_task_view_json,
     render_task_view_plain, sort_for_list,
@@ -64,7 +71,7 @@ use crate::build_info::version_line;
 
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  draft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  extension export|import        Export or import the portable Hodei extension document\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n\nInteractive TUI and server interfaces are not part of this build. Task writes are local,\nfilesystem-only and preserving; Git commits and batch edits are out of this surface.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  draft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  extension export|import        Export or import the portable Hodei extension document\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n\nInteractive TUI and server interfaces are not part of this build. Task writes are local,\nfilesystem-only and preserving; Git commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -137,6 +144,7 @@ pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
         "task" | "tasks" => return run_task(&args[1..]),
         "draft" => return run_draft(&args[1..]),
         "doc" | "docs" => return run_doc(&args[1..]),
+        "decision" | "decisions" => return run_decision(&args[1..]),
         "extension" => return run_extension(&args[1..]),
         other if other.starts_with('-') => {
             return fail_exit2(&format!(
@@ -955,7 +963,7 @@ fn config_set(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-const TASK_HELP: &str = "Usage: hodei-boards task <command> [options]\n\nRead, create, edit or move tasks in the local working copy.\n\nCommands:\n  list [options]            List tasks grouped by status\n  view <id> [options]       Show one task\n  create <title> [options]  Create one task or draft preserving format and IDs\n  edit <id> [options]       Edit one task with preserving, locked writes\n  archive <id>              Move a task off the board into the archive, keeping its ID and links\n  delete <id>               Permanently delete an archived task and clean links to its ID\n  restore <id>              Move an archived task back to the board, keeping its ID and status\n  demote <id>               Move a task back to drafts and release its task ID\n\nUse --plain for text output or --json for versioned machine-readable output.\n";
+const TASK_HELP: &str = "Usage: hodei-boards task <command> [options]\n\nRead, create, edit or move tasks in the local working copy.\n\nCommands:\n  list [options]            List tasks grouped by status\n  view <id> [options]       Show one task\n  create <title> [options]  Create one task or draft preserving format and IDs\n  edit <id> [options]       Edit one task with preserving, locked writes\n  archive <id>              Move a task off the board into the archive, keeping its ID and links\n  delete <id>               Permanently delete an archived task and clean links to its ID\n  restore <id>              Move an archived task back to the board, keeping its ID and status\n  demote <id>               Move a task back to drafts and release its task ID\n  ask <id> <question>       Ask a numbered question on a task\n  answer <id> <n> <answer>  Answer an open question on a task\n  promote-answer <id> <n>   Promote an answered question to a project decision\n\nUse --plain for text output or --json for versioned machine-readable output.\n";
 
 const TASK_ARCHIVE_HELP: &str = "Usage: hodei-boards task archive <taskId>\n\nMove a task off the board into the archive, keeping its ID and links.\n\nOptions:\n  -h, --help  Display this help\n";
 const TASK_DELETE_HELP: &str = "Usage: hodei-boards task delete <taskId>\n\nPermanently delete an archived task and release its ID once no other branch\nor worktree still holds the task. Dependencies and references that other\ntasks and drafts hold to it are removed. A task must be archived first, and a\ntask whose subtasks still exist, as tasks or as drafts, is not deleted.\n\nOptions:\n  -h, --help  Display this help\n";
@@ -1086,6 +1094,9 @@ fn run_task(args: &[String]) -> ExitCode {
                 | "restore"
                 | "demote"
                 | "complete"
+                | "ask"
+                | "answer"
+                | "promote-answer"
         )
     {
         let subcommand = args[cursor].as_str();
@@ -1107,7 +1118,12 @@ fn run_task(args: &[String]) -> ExitCode {
             return ExitCode::from(1);
         }
         let mut rest: Vec<String> = Vec::new();
-        if plain && matches!(subcommand, "list" | "view" | "create" | "edit") {
+        if plain
+            && matches!(
+                subcommand,
+                "list" | "view" | "create" | "edit" | "ask" | "answer" | "promote-answer"
+            )
+        {
             rest.push("--plain".to_string());
         }
         if json {
@@ -1127,6 +1143,9 @@ fn run_task(args: &[String]) -> ExitCode {
             "archive" => task_lifecycle_simple(&rest, "archive"),
             "delete" => task_lifecycle_simple(&rest, "delete"),
             "restore" => task_lifecycle_simple(&rest, "restore"),
+            "ask" => task_ask(&rest),
+            "answer" => task_answer(&rest),
+            "promote-answer" => task_promote_answer(&rest),
             _ => task_lifecycle_simple(&rest, "demote"),
         };
     }
@@ -1457,7 +1476,7 @@ fn task_list(args: &[String]) -> ExitCode {
         });
     }
     if options.needs_feedback {
-        filtered.retain(|_| false);
+        filtered.retain(needs_feedback);
     }
     if options.ready {
         filtered.retain(|task| task_readiness(task, &all_tasks, config).is_ready);
@@ -1533,7 +1552,7 @@ fn task_view(args: &[String]) -> ExitCode {
         .task_prefix
         .clone()
         .unwrap_or_else(|| "task".to_string());
-    let task = match resolve_task_strict(&all_tasks, &id, &prefix) {
+    let mut task = match resolve_task_strict(&all_tasks, &id, &prefix) {
         TaskResolution::Found(task) => task.clone(),
         TaskResolution::Ambiguous(candidates) => {
             let error = MutationError::Ambiguous {
@@ -1558,6 +1577,23 @@ fn task_view(args: &[String]) -> ExitCode {
             }
         }
     };
+    let decision_store = DecisionStore::from_project(&project);
+    let mut decisions = decision_store.list_decisions().unwrap_or_default();
+    if let Ok(mut archived) = decision_store.list_archived_decisions() {
+        decisions.append(&mut archived);
+    }
+    for question in &task.questions {
+        if let Some(decision_id) = question.decision_id.as_deref() {
+            let matches: Vec<_> = decisions
+                .iter()
+                .filter(|decision| decision_ids_equal(&decision.id, decision_id))
+                .collect();
+            if matches.len() == 1 && decision_matches_answer(matches[0], &task.id, question) {
+                task.question_decision_links
+                    .insert(question.index, decision_id.to_string());
+            }
+        }
+    }
     if json {
         print!(
             "{}",
@@ -2508,6 +2544,9 @@ fn task_edit_with_mode(args: &[String], draft_mode: bool) -> ExitCode {
         append_implementation_notes: append_notes,
         comments_append: comment_values,
         comment_author,
+        ask_question: None,
+        answer_question: None,
+        question_link: None,
         final_summary,
         append_final_summary,
         clear_final_summary,
@@ -3758,6 +3797,714 @@ fn extension_import(args: &[String]) -> ExitCode {
     }
 }
 
+const TASK_ASK_HELP: &str = "Usage: hodei-boards task ask <taskId> <question> [--author <name>]\n\nAdd a numbered question to a task body.\n\nOptions:\n  --author <name>  Name recorded with the question\n  --plain          Plain text output\n  -h, --help       Display this help\n";
+const TASK_ANSWER_HELP: &str = "Usage: hodei-boards task answer <taskId> <number> <answer> [--author <name>]\n\nRecord one answer to an open task question.\n\nOptions:\n  --author <name>  Name recorded with the answer\n  --plain          Plain text output\n  -h, --help       Display this help\n";
+const TASK_PROMOTE_ANSWER_HELP: &str = "Usage: hodei-boards task promote-answer <taskId> <number> [options]\n\nPromote an answered question to a project decision. Repeating the command returns the linked decision.\n\nOptions:\n  -t, --title <title>  Decision title, defaults to the first line of the question\n  --decision <text>    Decision text, defaults to the answer\n  --plain              Plain text output\n  -h, --help           Display this help\n";
+
+fn parse_positive_question_number(raw: &str, help_command: &str) -> Result<u32, ExitCode> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty()
+        || trimmed.starts_with('0')
+        || !trimmed.chars().all(|ch| ch.is_ascii_digit())
+    {
+        return Err(fail(&format!(
+            "Question number must be a positive integer (1 or greater). Try '{help_command}' for options."
+        )));
+    }
+    trimmed.parse::<u32>().map_err(|_| {
+        fail(&format!(
+            "Question number must be a positive integer (1 or greater). Try '{help_command}' for options."
+        ))
+    })
+}
+
+fn task_ask(args: &[String]) -> ExitCode {
+    let mut author: Option<String> = None;
+    let mut positionals: Vec<String> = Vec::new();
+    let mut index = 0usize;
+    while index < args.len() {
+        let arg = &args[index];
+        if arg == "--" {
+            positionals.extend(args[index + 1..].iter().cloned());
+            break;
+        }
+        let (name, inline_value) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
+            _ => (arg.as_str(), None),
+        };
+        let inline = inline_value.as_deref();
+        macro_rules! value {
+            ($label:expr) => {
+                match take_option_value(args, &mut index, inline, $label) {
+                    Ok(value) => value,
+                    Err(message) => return task_usage_error(&message),
+                }
+            };
+        }
+        match name {
+            "-h" | "--help" => return print_help(TASK_ASK_HELP),
+            "--plain" => {}
+            "--author" => author = Some(value!("--author <name>")),
+            other if other.starts_with('-') => {
+                return task_usage_error(&format!("error: unknown option '{other}'"));
+            }
+            positional => positionals.push(positional.to_string()),
+        }
+        index += 1;
+    }
+    if positionals.is_empty() {
+        return task_usage_error("error: missing required argument 'taskId'");
+    }
+    if positionals.len() == 1 {
+        return task_usage_error("error: missing required argument 'question'");
+    }
+    if positionals.len() > 2 {
+        return task_usage_error(&format!(
+            "error: too many arguments for 'ask'. Expected 2 arguments but got {}: {}.",
+            positionals.len(),
+            positionals.join(", ")
+        ));
+    }
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let input = EditTaskInput {
+        ask_question: Some(QuestionInput {
+            body: positionals[1].clone(),
+            author,
+        }),
+        ..EditTaskInput::default()
+    };
+    match edit_task(&project, &positionals[0], input) {
+        Ok(result) => {
+            let number = result
+                .task
+                .questions
+                .last()
+                .map(|question| question.index)
+                .unwrap_or(0);
+            println!("Asked Q{number} on {}.", result.task.id);
+            ExitCode::SUCCESS
+        }
+        Err(MutationError::NotFound { id }) => fail(&format!("Task not found: {id}")),
+        Err(error) => fail(&error.to_string()),
+    }
+}
+
+fn task_answer(args: &[String]) -> ExitCode {
+    let mut author: Option<String> = None;
+    let mut positionals: Vec<String> = Vec::new();
+    let mut index = 0usize;
+    while index < args.len() {
+        let arg = &args[index];
+        if arg == "--" {
+            positionals.extend(args[index + 1..].iter().cloned());
+            break;
+        }
+        let (name, inline_value) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
+            _ => (arg.as_str(), None),
+        };
+        let inline = inline_value.as_deref();
+        macro_rules! value {
+            ($label:expr) => {
+                match take_option_value(args, &mut index, inline, $label) {
+                    Ok(value) => value,
+                    Err(message) => return task_usage_error(&message),
+                }
+            };
+        }
+        match name {
+            "-h" | "--help" => return print_help(TASK_ANSWER_HELP),
+            "--plain" => {}
+            "--author" => author = Some(value!("--author <name>")),
+            other if other.starts_with('-') => {
+                return task_usage_error(&format!("error: unknown option '{other}'"));
+            }
+            positional => positionals.push(positional.to_string()),
+        }
+        index += 1;
+    }
+    if positionals.is_empty() {
+        return task_usage_error("error: missing required argument 'taskId'");
+    }
+    if positionals.len() == 1 {
+        return task_usage_error("error: missing required argument 'number'");
+    }
+    if positionals.len() == 2 {
+        return task_usage_error("error: missing required argument 'answer'");
+    }
+    if positionals.len() > 3 {
+        return task_usage_error(&format!(
+            "error: too many arguments for 'answer'. Expected 3 arguments but got {}: {}.",
+            positionals.len(),
+            positionals.join(", ")
+        ));
+    }
+    let number = match parse_positive_question_number(&positionals[1], "backlog task answer --help")
+    {
+        Ok(number) => number,
+        Err(code) => return code,
+    };
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let input = EditTaskInput {
+        answer_question: Some(AnswerQuestionInput {
+            index: number,
+            body: positionals[2].clone(),
+            author,
+        }),
+        ..EditTaskInput::default()
+    };
+    match edit_task(&project, &positionals[0], input) {
+        Ok(result) => {
+            println!("Answered Q{number} on {}.", result.task.id);
+            ExitCode::SUCCESS
+        }
+        Err(MutationError::NotFound { id }) => fail(&format!("Task not found: {id}")),
+        Err(error) => fail(&error.to_string()),
+    }
+}
+
+fn task_promote_answer(args: &[String]) -> ExitCode {
+    let mut title: Option<String> = None;
+    let mut decision_text: Option<String> = None;
+    let mut positionals: Vec<String> = Vec::new();
+    let mut index = 0usize;
+    while index < args.len() {
+        let arg = &args[index];
+        if arg == "--" {
+            positionals.extend(args[index + 1..].iter().cloned());
+            break;
+        }
+        let (name, inline_value) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
+            _ => (arg.as_str(), None),
+        };
+        let inline = inline_value.as_deref();
+        macro_rules! value {
+            ($label:expr) => {
+                match take_option_value(args, &mut index, inline, $label) {
+                    Ok(value) => value,
+                    Err(message) => return task_usage_error(&message),
+                }
+            };
+        }
+        match name {
+            "-h" | "--help" => return print_help(TASK_PROMOTE_ANSWER_HELP),
+            "--plain" => {}
+            "-t" | "--title" => title = Some(value!("-t, --title <title>")),
+            "--decision" => decision_text = Some(value!("--decision <text>")),
+            other if other.starts_with('-') => {
+                return task_usage_error(&format!("error: unknown option '{other}'"));
+            }
+            positional => positionals.push(positional.to_string()),
+        }
+        index += 1;
+    }
+    if positionals.is_empty() {
+        return task_usage_error("error: missing required argument 'taskId'");
+    }
+    if positionals.len() == 1 {
+        return task_usage_error("error: missing required argument 'number'");
+    }
+    if positionals.len() > 2 {
+        return task_usage_error(&format!(
+            "error: too many arguments for 'promote-answer'. Expected 2 arguments but got {}: {}.",
+            positionals.len(),
+            positionals.join(", ")
+        ));
+    }
+    let number =
+        match parse_positive_question_number(&positionals[1], "backlog task promote-answer --help")
+        {
+            Ok(number) => number,
+            Err(code) => return code,
+        };
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    match promote_answer(
+        &project,
+        &positionals[0],
+        number,
+        PromoteAnswerEdits {
+            title,
+            decision: decision_text,
+        },
+    ) {
+        Ok(decision) => {
+            println!("{} - {}", decision.id, decision.title);
+            ExitCode::SUCCESS
+        }
+        Err(error) => fail(&error.to_string()),
+    }
+}
+
+const DECISION_HELP: &str = "Usage: hodei-boards decision <command> [options]\n\nManage project decisions by ID.\n\nCommands:\n  create <title> [options]        Create a decision\n  edit <decisionId> [options]     Edit a decision\n  view <decisionId> [options]     View one decision\n  list [options]                  List decisions\n  archive <decisionId>            Archive a decision\n  restore <decisionId>            Restore an archived decision\n  delete <decisionId>             Delete an archived decision\n";
+
+fn decision_usage_error(message: &str) -> ExitCode {
+    eprintln!("{message}");
+    eprintln!("Run with --help to see accepted fields and examples.");
+    ExitCode::from(1)
+}
+
+fn run_decision(args: &[String]) -> ExitCode {
+    if args.is_empty() {
+        return fail(DECISION_HELP.trim_end());
+    }
+    match args[0].as_str() {
+        "-h" | "--help" => print_help(DECISION_HELP),
+        "create" => decision_create(&args[1..]),
+        "edit" => decision_edit(&args[1..]),
+        "view" => decision_view(&args[1..]),
+        "list" => decision_list(&args[1..]),
+        "archive" => decision_change(&args[1..], "archive"),
+        "restore" => decision_change(&args[1..], "restore"),
+        "delete" => decision_change(&args[1..], "delete"),
+        other if other.starts_with('-') => {
+            decision_usage_error(&format!("error: unknown option '{other}'"))
+        }
+        other => decision_usage_error(&format!("error: unknown command '{other}'")),
+    }
+}
+
+fn decision_store() -> Result<DecisionStore, ExitCode> {
+    project_context().map(|project| DecisionStore::from_project(&project))
+}
+
+fn decision_create(args: &[String]) -> ExitCode {
+    let mut status: Option<String> = None;
+    let mut context: Option<String> = None;
+    let mut decision_body: Option<String> = None;
+    let mut consequences: Option<String> = None;
+    let mut alternatives: Option<String> = None;
+    let mut positionals: Vec<String> = Vec::new();
+    let mut index = 0usize;
+    while index < args.len() {
+        let arg = &args[index];
+        if arg == "--" {
+            positionals.extend(args[index + 1..].iter().cloned());
+            break;
+        }
+        let (name, inline_value) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
+            _ => (arg.as_str(), None),
+        };
+        let inline = inline_value.as_deref();
+        macro_rules! value {
+            ($label:expr) => {
+                match take_option_value(args, &mut index, inline, $label) {
+                    Ok(value) => value,
+                    Err(message) => return decision_usage_error(&message),
+                }
+            };
+        }
+        match name {
+            "-h" | "--help" => return print_help(DECISION_HELP),
+            "--plain" => {}
+            "-s" | "--status" => status = Some(value!("-s, --status <status>")),
+            "--context" => context = Some(value!("--context <text>")),
+            "--decision" => decision_body = Some(value!("--decision <text>")),
+            "--consequences" => consequences = Some(value!("--consequences <text>")),
+            "--alternatives" => alternatives = Some(value!("--alternatives <text>")),
+            other if other.starts_with('-') => {
+                return decision_usage_error(&format!("error: unknown option '{other}'"));
+            }
+            positional => positionals.push(positional.to_string()),
+        }
+        index += 1;
+    }
+    if positionals.is_empty() {
+        return decision_usage_error("error: missing required argument 'title'");
+    }
+    if positionals.len() > 1 {
+        return decision_usage_error(&format!(
+            "error: too many arguments for 'create'. Expected 1 argument but got {}: {}.",
+            positionals.len(),
+            positionals.join(", ")
+        ));
+    }
+    let store = match decision_store() {
+        Ok(store) => store,
+        Err(code) => return code,
+    };
+    let input = DecisionCreateInput {
+        title: positionals[0].clone(),
+        status,
+        context,
+        decision: decision_body,
+        consequences,
+        alternatives,
+    };
+    match store.create_decision(input) {
+        Ok(decision) => {
+            println!("Created decision {}", decision.id);
+            ExitCode::SUCCESS
+        }
+        Err(error) => fail(&error.to_string()),
+    }
+}
+
+fn decision_edit(args: &[String]) -> ExitCode {
+    let mut title: Option<String> = None;
+    let mut status: Option<String> = None;
+    let mut superseded_by: Option<String> = None;
+    let mut context: Option<String> = None;
+    let mut decision_body: Option<String> = None;
+    let mut consequences: Option<String> = None;
+    let mut alternatives: Option<String> = None;
+    let mut positionals: Vec<String> = Vec::new();
+    let mut index = 0usize;
+    while index < args.len() {
+        let arg = &args[index];
+        if arg == "--" {
+            positionals.extend(args[index + 1..].iter().cloned());
+            break;
+        }
+        let (name, inline_value) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
+            _ => (arg.as_str(), None),
+        };
+        let inline = inline_value.as_deref();
+        macro_rules! value {
+            ($label:expr) => {
+                match take_option_value(args, &mut index, inline, $label) {
+                    Ok(value) => value,
+                    Err(message) => return decision_usage_error(&message),
+                }
+            };
+        }
+        match name {
+            "-h" | "--help" => return print_help(DECISION_HELP),
+            "--plain" => {}
+            "-t" | "--title" => title = Some(value!("-t, --title <title>")),
+            "-s" | "--status" => status = Some(value!("-s, --status <status>")),
+            "--superseded-by" => superseded_by = Some(value!("--superseded-by <id>")),
+            "--context" => context = Some(value!("--context <text>")),
+            "--decision" => decision_body = Some(value!("--decision <text>")),
+            "--consequences" => consequences = Some(value!("--consequences <text>")),
+            "--alternatives" => alternatives = Some(value!("--alternatives <text>")),
+            other if other.starts_with('-') => {
+                return decision_usage_error(&format!("error: unknown option '{other}'"));
+            }
+            positional => positionals.push(positional.to_string()),
+        }
+        index += 1;
+    }
+    if positionals.is_empty() {
+        return decision_usage_error("error: missing required argument 'decisionId'");
+    }
+    if positionals.len() > 1 {
+        return decision_usage_error(&format!(
+            "error: too many arguments for 'edit'. Expected 1 argument but got {}: {}.",
+            positionals.len(),
+            positionals.join(", ")
+        ));
+    }
+    if title.is_none()
+        && status.is_none()
+        && superseded_by.is_none()
+        && context.is_none()
+        && decision_body.is_none()
+        && consequences.is_none()
+        && alternatives.is_none()
+    {
+        return fail(
+            "Provide at least one edit field. For example: backlog decision edit decision-1 --context \"New context\"",
+        );
+    }
+    let store = match decision_store() {
+        Ok(store) => store,
+        Err(code) => return code,
+    };
+    let input = DecisionUpdateInput {
+        id: positionals[0].clone(),
+        title,
+        status,
+        superseded_by,
+        context,
+        decision: decision_body,
+        consequences,
+        alternatives,
+    };
+    match store.update_decision(input) {
+        Ok(decision) => {
+            println!("Updated decision {}", decision.id);
+            ExitCode::SUCCESS
+        }
+        Err(error) => fail(&error.to_string()),
+    }
+}
+
+fn decision_view(args: &[String]) -> ExitCode {
+    let mut plain = false;
+    let mut json = false;
+    let mut positionals: Vec<String> = Vec::new();
+    for arg in args {
+        match arg.as_str() {
+            "-h" | "--help" => return print_help(DECISION_HELP),
+            "--plain" => plain = true,
+            "--json" => json = true,
+            other if other.starts_with('-') => {
+                return decision_usage_error(&format!("error: unknown option '{other}'"));
+            }
+            positional => positionals.push(positional.to_string()),
+        }
+    }
+    if plain && json {
+        return fail("--json cannot be combined with --plain.");
+    }
+    if positionals.is_empty() {
+        return decision_usage_error("error: missing required argument 'decisionId'");
+    }
+    if positionals.len() > 1 {
+        return decision_usage_error(&format!(
+            "error: too many arguments for 'view'. Expected 1 argument but got {}: {}.",
+            positionals.len(),
+            positionals.join(", ")
+        ));
+    }
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let store = DecisionStore::from_project(&project);
+    let decision = match store.get_decision(&positionals[0]) {
+        Ok(Some(decision)) => decision,
+        Ok(None) => return fail(&format!("Decision {} not found.", positionals[0])),
+        Err(error) => return fail(&error.to_string()),
+    };
+    let tasks = load_all_tasks(&project).unwrap_or_default();
+    let decision = decision_for_view(&decision, &tasks);
+    if json {
+        print!("{}", render_decision_view_json(&decision));
+    } else {
+        println!("{}", format_decision_plain_text(&decision));
+    }
+    ExitCode::SUCCESS
+}
+
+fn parse_decision_list_positive(value: &str) -> Result<usize, String> {
+    match value.trim().parse::<usize>() {
+        Ok(number) if number >= 1 => Ok(number),
+        _ => Err(
+            "--max-count must be a positive integer (1 or greater). Try 'backlog decision list --help' for options."
+                .to_string(),
+        ),
+    }
+}
+
+fn parse_decision_list_skip(value: &str) -> Result<usize, String> {
+    match value.trim().parse::<usize>() {
+        Ok(number) => Ok(number),
+        _ => Err(
+            "--skip must be a non-negative integer (0 or greater). Try 'backlog decision list --help' for options."
+                .to_string(),
+        ),
+    }
+}
+
+fn decision_list(args: &[String]) -> ExitCode {
+    let mut json = false;
+    let mut max_count: Option<usize> = None;
+    let mut skip: Option<usize> = None;
+    let mut count = false;
+    let mut index = 0usize;
+    while index < args.len() {
+        let arg = &args[index];
+        let (name, inline_value) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
+            _ => (arg.as_str(), None),
+        };
+        let inline = inline_value.as_deref();
+        macro_rules! value {
+            ($label:expr) => {
+                match take_option_value(args, &mut index, inline, $label) {
+                    Ok(value) => value,
+                    Err(message) => return decision_usage_error(&message),
+                }
+            };
+        }
+        match name {
+            "-h" | "--help" => return print_help(DECISION_HELP),
+            "--plain" => {}
+            "--json" => json = true,
+            "--count" => count = true,
+            "--max-count" => match parse_decision_list_positive(&value!("--max-count <n>")) {
+                Ok(parsed) => max_count = Some(parsed),
+                Err(message) => return fail(&message),
+            },
+            "--skip" => match parse_decision_list_skip(&value!("--skip <n>")) {
+                Ok(parsed) => skip = Some(parsed),
+                Err(message) => return fail(&message),
+            },
+            other if other.starts_with('-') => {
+                return decision_usage_error(&format!("error: unknown option '{other}'"));
+            }
+            other => {
+                return decision_usage_error(&format!(
+                    "error: too many arguments for 'list'. Expected 0 arguments but got 1: {other}."
+                ));
+            }
+        }
+        index += 1;
+    }
+    if count && json {
+        return fail("--count cannot be combined with --json. Try 'backlog decision list --help' for options.");
+    }
+    let store = match decision_store() {
+        Ok(store) => store,
+        Err(code) => return code,
+    };
+    let decisions = match store.list_decisions() {
+        Ok(decisions) => decisions,
+        Err(error) => return fail(&error.to_string()),
+    };
+    let total = decisions.len();
+    let skip_count = skip.unwrap_or(0);
+    let end = match max_count {
+        Some(limit) => total.min(skip_count.saturating_add(limit)),
+        None => total,
+    };
+    let selected: Vec<_> = decisions
+        .iter()
+        .enumerate()
+        .filter(|(position, _)| *position >= skip_count && *position < end)
+        .map(|(_, decision)| decision.clone())
+        .collect();
+    if count {
+        println!("{}", selected.len());
+        return ExitCode::SUCCESS;
+    }
+    if json {
+        let cut = if selected.len() < total || skip_count > 0 {
+            let next = if end < total { Some(end) } else { None };
+            Some((total, next))
+        } else {
+            None
+        };
+        print!("{}", render_decision_list_json(&selected, cut));
+        return ExitCode::SUCCESS;
+    }
+    if decisions.is_empty() {
+        println!("No decisions found.");
+        return ExitCode::SUCCESS;
+    }
+    for decision in &selected {
+        let status = if decision.status.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", decision.status)
+        };
+        let replacement = decision
+            .superseded_by
+            .as_deref()
+            .map(|id| format!(" [superseded by {id}]"))
+            .unwrap_or_default();
+        println!(
+            "{} - {}{}{}",
+            decision.id, decision.title, status, replacement
+        );
+    }
+    let cut = selected.len() < total || skip_count > 0;
+    if cut {
+        let shown = selected.len();
+        let range = if shown > 0 {
+            format!("{}-{}", skip_count + 1, skip_count + shown)
+        } else {
+            "0".to_string()
+        };
+        let mut footer = format!("Showing {range} of {total} items.");
+        let next_skip = if end < total { Some(end) } else { None };
+        if let Some(next) = next_skip {
+            let mut kept: Vec<String> = vec!["decision".to_string(), "list".to_string()];
+            let mut cursor = 0usize;
+            while cursor < args.len() {
+                let current = &args[cursor];
+                if current == "--skip" {
+                    cursor += 2;
+                    continue;
+                }
+                if current.starts_with("--skip=") {
+                    cursor += 1;
+                    continue;
+                }
+                kept.push(current.clone());
+                if current == "--max-count" && cursor + 1 < args.len() {
+                    cursor += 1;
+                    kept.push(args[cursor].clone());
+                }
+                cursor += 1;
+            }
+            kept.push("--skip".to_string());
+            kept.push(next.to_string());
+            let command = kept
+                .iter()
+                .map(|arg| quote_shell_argument(arg))
+                .collect::<Vec<_>>()
+                .join(" ");
+            footer.push_str(&format!(" Next: backlog {command}"));
+        }
+        println!("{footer}");
+    }
+    ExitCode::SUCCESS
+}
+
+fn decision_change(args: &[String], operation: &'static str) -> ExitCode {
+    let mut positionals: Vec<String> = Vec::new();
+    for arg in args {
+        match arg.as_str() {
+            "-h" | "--help" => return print_help(DECISION_HELP),
+            other if other.starts_with('-') => {
+                return decision_usage_error(&format!("error: unknown option '{other}'"));
+            }
+            positional => positionals.push(positional.to_string()),
+        }
+    }
+    if positionals.is_empty() {
+        return decision_usage_error("error: missing required argument 'decisionId'");
+    }
+    if positionals.len() > 1 {
+        return decision_usage_error(&format!(
+            "error: too many arguments for '{operation}'. Expected 1 argument but got {}: {}.",
+            positionals.len(),
+            positionals.join(", ")
+        ));
+    }
+    let store = match decision_store() {
+        Ok(store) => store,
+        Err(code) => return code,
+    };
+    let result = match operation {
+        "archive" => store.archive_decision(&positionals[0]),
+        "restore" => store.restore_decision(&positionals[0]),
+        _ => store.delete_decision(&positionals[0]),
+    };
+    let change = match result {
+        Ok(Some(change)) => change,
+        Ok(None) => return fail(&format!("Decision not found: {}", positionals[0])),
+        Err(error) => return fail(&error.to_string()),
+    };
+    let verb = match operation {
+        "archive" => "Archived",
+        "restore" => "Restored",
+        _ => "Deleted",
+    };
+    println!("{verb} decision {}", change.id);
+    if !change.listed_as_documenting_by.is_empty() {
+        println!(
+            "Still listed as documentation by: {}",
+            change.listed_as_documenting_by.join(", ")
+        );
+    }
+    ExitCode::SUCCESS
+}
+
 fn empty_edit_input() -> EditTaskInput {
     EditTaskInput {
         title: None,
@@ -3801,6 +4548,9 @@ fn empty_edit_input() -> EditTaskInput {
         clear_final_summary: false,
         comments_append: Vec::new(),
         comment_author: None,
+        ask_question: None,
+        answer_question: None,
+        question_link: None,
         extension: None,
         expected_revision: None,
     }

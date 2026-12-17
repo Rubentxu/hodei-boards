@@ -82,6 +82,20 @@ del home repo y cada superficie tiene un propietario `PAR-*`.
   reserva de IDs; `hdb9-cli-errors`, `hdb9-aliases` y `hdb9-plain-flags`
   cubren errores, alias `tasks`, salidas `--plain`/`--json` y `task complete`
   retirado.
+- `compat/fixtures/hdb10-*` y `compat/scenarios/hdb10-*.json`: casos de
+  PAR-11 para decisiones de proyecto y preguntas de tareas.
+  `hdb10-decision-lifecycle` cubre create/edit/view/list con secciones,
+  supersesión, paginación, archive/restore/delete y errores;
+  `hdb10-custom-statuses` cubre `decision_statuses` configurables,
+  normalización de estado y rechazo de `config set decisionStatuses`;
+  `hdb10-questions` cubre ask/answer, `needsFeedback` y
+  `task list --needs-feedback`; `hdb10-question-promotion` cubre promoción y
+  repetición idempotente; `hdb10-promotion-recovery` cubre recuperación de un
+  vínculo pendiente con UUID fijo; `hdb10-reused-ids` cubre IDs de tarea y
+  decisión reutilizados; `hdb10-decision-metadata` preserva metadata de
+  workspace y migra secciones legacy; `hdb10-decision-status-edge` cubre
+  CRLF/BOM, estado plegado, comentarios, flow mapping, escalares en blanco y
+  UTF-8 inválido.
 
 ## Runner local
 
@@ -90,6 +104,7 @@ python3 compat/runner/run_compat.py oracle-selfcheck
 python3 compat/runner/run_compat.py self-test
 python3 compat/runner/hdb8_receipt.py --candidate-bin <ruta-al-binario>
 python3 compat/runner/hdb9_receipt.py --candidate-bin <ruta-al-binario>
+python3 compat/runner/hdb10_receipt.py --candidate-bin <ruta-al-binario>
 ```
 
 El runner prepara dos copias independientes del fixture, ejecuta el oráculo,
@@ -476,6 +491,46 @@ El inventario versionado está en `compat/parity/`:
   (demote) y el candidato aplica el contrato AC5 más estricto de HDB-9; ambos
   comportamientos quedan registrados en el recibo. MCP/HTTP/UI de drafts
   quedan para PAR-12/PAR-13/PAR-14.
+
+## PAR-11: decisiones de proyecto y preguntas de tareas (HDB-10)
+
+- **Casos compatibles con el oráculo.** Los ocho escenarios `hdb10-*.json`
+  comparan oráculo y candidato sobre fixtures `compat/fixtures/hdb10-*`:
+  ciclo de vida de decisiones (`create/edit/view/list/archive/restore/delete`,
+  secciones con marcadores, supersesión, paginación y errores), estados
+  configurables, anteriores/legacy y metadata de workspace, bordes de estado
+  (CRLF/BOM, plegado, comentarios, flow mapping, UTF-8 inválido),
+  `task ask|answer|promote-answer` con `needsFeedback` y
+  `task list --needs-feedback`, promoción idempotente, recuperación de
+  vínculo pendiente e IDs reutilizados. `hdb10-question-promotion` excluye
+  `files`/`raw_files` desde la promoción porque `answer_promotion` usa un UUID
+  aleatorio no normalizable por el runner; la recuperación con UUID fijo y el
+  caso controlado sí comparan esos canales.
+- **Evidencia reproducible.** `python3 compat/runner/hdb10_receipt.py
+  --candidate-bin <bin>` agrega los escenarios y tres casos adicionales en
+  `compat/evidence/hdb-10/receipt.json` (esquema
+  `hodei-boards/hdb10-receipt@1`): recuperación del estado `Promoting to:`
+  con decisión publicada sin duplicados ni pérdida de ediciones frente al
+  oráculo; reutilización dinámica de IDs (archivar/borrar/recrear
+  `decision-1`, reutilizar `TASK-1`) sin revinculación ni procedencia
+  obsoleta; e inventario PAR-11 de `compat/parity/surfaces.json` (11 nodos,
+  flujo `FLOW-questions`, opciones declaradas y pasos de error con cobertura
+  de escenario). Sale 0 solo si todo es `PASS`.
+- **Pruebas propias.** `crates/hodei-boards/tests/decisions_questions.rs`
+  cubre AC1–AC6: ciclo de vida y errores de decisiones, estados configurados
+  con metadata de workspace/CRLF/legacy, ask/answer/needsFeedback/promoción
+  idempotente, recuperación interrumpida y reutilización de IDs; los unitarios
+  de `hodei-boards-backlog` incluyen la inyección de fallo entre publicación y
+  vínculo (`promotion::tests::interrupted_link_recovers_without_duplicates`).
+- **Límites declarados.** El fallo inyectado entre publicación y vínculo no
+  tiene punto de inyección equivalente en el oráculo: se demuestra con el test
+  unitario Rust y con el estado persistido equivalente comparable; la
+  resolución entre proyectos remotos de un scope workspace futuro y
+  MCP/HTTP/TUI quedan fuera de este corte (PAR-12/PAR-13/PAR-14); `--help`
+  mantiene el estilo conciso y no se compara; los locks de decisiones y
+  preguntas son fail-closed y no reclaman obsoletos (HDB-5); el parser YAML
+  propio cubre los casos observados y construcciones exóticas no ejercitadas
+  pueden divergir; `decision list` no declara filtro por estado.
 
 ## Piloto rust-anything
 

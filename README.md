@@ -13,7 +13,7 @@ continuar desde el último hecho confirmado.
 
 ## Estado
 
-**Bootstrap + HST-01 + cortes locales PAR-02, PAR-03, PAR-04, PAR-10, EXT-01 y PAR-05 (2026-12-17).** El
+**Bootstrap + HST-01 + cortes locales PAR-02, PAR-03, PAR-04, PAR-10, EXT-01, PAR-05 y PAR-11 (2026-12-17).** El
 workspace Cargo compila y el binario responde `--help`/`--version` con su
 identidad de build. Se añaden la frontera alojada de identidad verificada y
 registro de tenants, proyectos y fuentes (HST-01), la superficie local no
@@ -27,7 +27,10 @@ selectores managed/file, rutas relativas validadas, locks por identidad
 estable y puerto de records con raíz explícita (PAR-10), y el ciclo de vida
 `task archive|restore|delete|demote` y `draft list|create|view|edit|archive|promote`
 con enlaces consistentes, limpieza de referencias y reserva de IDs vía puerto
-Git (PAR-05). No hay todavía protocolos completos de API/MCP/TUI ni el resto
+Git (PAR-05), y las decisiones de proyecto y preguntas de tareas
+`decision create|edit|view|list|archive|restore|delete` y
+`task ask|answer|promote-answer` con `needsFeedback` y promoción idempotente
+(PAR-11). No hay todavía protocolos completos de API/MCP/TUI ni el resto
 de superficies de edición (pertenecen a PAR-09, PAR-12, PAR-13 y siguientes):
 el programa de trabajo es el backlog `HDB-*`. No afirmes compatibilidad por
 la sola presencia de los crates.
@@ -545,6 +548,50 @@ oráculo produce un `EACCES` crudo, mientras el candidato aplica el contrato
 AC5 identificando efectos ya aplicados; MCP/HTTP/UI de drafts quedan fuera de
 este corte.
 
+## Corte local PAR-11 (2026-12-17)
+
+Decisiones de proyecto y preguntas de tareas con paridad contra el oráculo
+fijado (HDB-10):
+
+- **Decisiones de proyecto.** Viven en `backlog/decisions` y
+  `backlog/archive/decisions`. `decision create|edit|view|list|archive|restore|delete`
+  escribe ficheros Markdown con frontmatter preservado, secciones gestionadas
+  (`Context`, `Decision`, `Consequences`, `Alternatives`) con marcadores y
+  migración legacy, estados configurables (`decision_statuses` en config;
+  `config set decisionStatuses` rechazado como en el oráculo), supersesión
+  (`--superseded-by`), aviso de solo lectura al archivar, paginación
+  (`--skip`, `--max-count`) y salidas `--plain`/`--json` versionadas.
+- **Preguntas y respuestas.** `task ask <id> <question> [--author]` y
+  `task answer <id> <number> <answer> [--author]` numeran `Qn`, registran
+  autor y fecha, rechazan preguntas inexistentes y respuestas repetidas, y
+  escriben la sección `Questions & answers` con citas Markdown. `needsFeedback`
+  se deriva de las preguntas abiertas en `task view --json` y alimenta el
+  filtro compartido `task list --needs-feedback` (también JSON).
+- **Promoción idempotente y recuperación.** `task promote-answer <id> <n>`
+  crea la decisión (título/contenido sugeridos o `--title`/`--decision`),
+  enlaza la pregunta con `Decision: <id> <!-- promotion: <uuid> -->` y
+  persiste `source_question` y `answer_promotion` en la decisión. Repetir la
+  promoción devuelve la misma decisión sin sobrescribir ediciones; si la
+  publicación quedó pendiente (`Promoting to:`) se recupera el vínculo sin
+  duplicar decisiones. Los IDs reutilizados (tarea o decisión) no revinculan
+  respuestas antiguas ni muestran procedencia obsoleta.
+- **Interoperabilidad y evidencia.** La metadata de workspace
+  (`source_project`, `source_decision`, `source_question`, `answer_promotion`
+  y campos ajenos) se conserva byte a byte en edición, archivado y
+  restauración. Escenarios `compat/scenarios/hdb10-*.json` frente al oráculo,
+  tests `crates/hodei-boards/tests/decisions_questions.rs` y unitarios de
+  `hodei-boards-backlog`, y recibo versionado en
+  `compat/evidence/hdb-10/receipt.json` generado por
+  `compat/runner/hdb10_receipt.py` (8 escenarios + recuperación interrumpida,
+  reutilización dinámica de IDs e inventario PAR-11).
+
+Límites explícitos: el fallo inyectado entre publicación y vínculo se cubre
+con el test unitario `promotion::tests::interrupted_link_recovers_without_duplicates`;
+la resolución entre proyectos remotos de un scope workspace futuro y las
+superficies MCP/HTTP/TUI quedan para PAR-12/PAR-13/PAR-14; `--help` mantiene
+el estilo conciso y no replica commander; el parser YAML propio cubre los
+casos observados; los locks de decisiones/preguntas son fail-closed (HDB-5).
+
 ## Herramienta de porting (rust-anything)
 
 `compat/locks/rust-anything.lock` fija la identidad observada de
@@ -572,7 +619,9 @@ cargo test --offline -p hodei-boards-core compat
 cargo test --offline -p hodei-boards --test task_mutations
 cargo test --offline -p hodei-boards --test doc_mutations
 cargo test --offline -p hodei-boards --test task_lifecycle
+cargo test --offline -p hodei-boards --test decisions_questions
 python3 compat/runner/hdb9_receipt.py --candidate-bin <bin>
+python3 compat/runner/hdb10_receipt.py --candidate-bin <bin>
 python3 compat/runner/check_lock_interop.py
 python3 compat/runner/check_par03_roundtrip.py --candidate-bin <bin>
 python3 compat/runner/check_hdb6_scenarios.py --candidate-bin <bin>
