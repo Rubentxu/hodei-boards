@@ -16,6 +16,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import select
 import signal
 import subprocess
@@ -37,6 +38,22 @@ BEHAVIORS = REPO_ROOT / "compat" / "parity" / "behaviors.json"
 DEFAULT_OUTPUT = REPO_ROOT / "compat" / "evidence" / "hdb-13" / "receipt.json"
 APP_RECEIPT = REPO_ROOT / "compat" / "evidence" / "hdb-13" / "app-record-replay.json"
 TOOL_LOCK = REPO_ROOT / "compat" / "locks" / "rust-anything.lock"
+
+# Paths whose content defines the observed candidate behavior and the versioned
+# evidence that backs it. Evidence receipts are excluded: refreshing one does
+# not change the source under observation.
+SOURCE_PATHS = [
+    "crates",
+    "compat/runner",
+    "compat/scenarios",
+    "compat/fixtures",
+    "Cargo.toml",
+    "Cargo.lock",
+    "README.md",
+    "compat/README.md",
+]
+
+BUILD_REVISION = re.compile(r"\(revision ([0-9a-fA-F]+)(-dirty)?, profile ")
 
 BEHAVIOR_SCENARIOS = {
     "COMP-032": ["hdb13-watch-document", "hdb13-watch-stream"],
@@ -93,6 +110,7 @@ LIMITATIONS = [
     "El instrumento app record/replay de rust-anything captura la CLI finita de PAR-08: el documento de 'task list --json' y el error de 'task view' de una tarea que solo existe en otra rama. No captura el stream de '--watch' (no termina por si solo), ni las senales 130/143, ni el cierre por pipe: esa evidencia sigue viniendo del driver persistente del caso auditado. El recibo app-record-replay.json declara que aporta cada instrumento.",
     "La deteccion de cambios compara el tamano y las tres marcas de tiempo de cada entrada (mtime, btime y ctime). La marca de cambio de inodo si es observable con MetadataExt::ctime() y el port la usa, igual que upstream, de modo que una copia que conserva el mtime sigue detectable.",
     "El indice de ramas vive en memoria y se reconstruye en cada llamada: no hay un indice persistido en disco que borrar, pero el requisito de no perder tareas al reconstruir queda cubierto.",
+    "La atribucion del instrumento app record/replay es por fuente, no por digest de binario: el recibo del instrumento registra la revision embebida por build.rs en '--version' y el runner exige que sea un commit limpio alcanzable desde HEAD, que el arbol fuente no haya cambiado entre esa revision y HEAD en crates, compat/runner, compat/scenarios, compat/fixtures, Cargo.toml, Cargo.lock, README.md y compat/README.md (compat/evidence excluido), y que el binario bajo prueba declare una revision limpia de la misma fuente. Los SHA-256 del candidato registrado y del actual quedan como datos observados, pero no se exige su igualdad: la revision Git y el perfil embebidos hacen que el digest cambie en cada revision aunque el comportamiento no cambie.",
 ]
 
 
@@ -129,6 +147,57 @@ def candidate_version(candidate_bin: str) -> str | None:
         return result.stdout.strip() if result.returncode == 0 else None
     except Exception:  # pragma: no cover - lab attribution only
         return None
+
+
+def parse_build_version(version: str | None) -> dict[str, Any]:
+    """Extracts the embedded revision and dirtiness from a --version line."""
+    match = BUILD_REVISION.search(version) if isinstance(version, str) else None
+    if match is None:
+        return {"revision": None, "dirty": None}
+    return {"revision": match.group(1), "dirty": match.group(2) == "-dirty"}
+
+
+def git_query(args: list[str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["git", *args], cwd=REPO_ROOT, capture_output=True, text=True)
+
+
+def resolve_commit(revision: str | None) -> str | None:
+    if not revision:
+        return None
+    result = git_query(["rev-parse", "--verify", "--quiet", f"{revision}^{{commit}}"])
+    if result.returncode != 0:
+        return None
+    return result.stdout.strip() or None
+
+
+def resolve_head() -> str | None:
+    result = git_query(["rev-parse", "--verify", "--quiet", "HEAD"])
+    if result.returncode != 0:
+        return None
+    return result.stdout.strip() or None
+
+
+def is_ancestor(ancestor: str | None, descendant: str | None) -> bool:
+    if not ancestor or not descendant:
+        return False
+    return git_query(["merge-base", "--is-ancestor", ancestor, descendant]).returncode == 0
+
+
+def source_changes_since(reference: str | None) -> list[str] | None:
+    """Source files that differ between reference and HEAD inside SOURCE_PATHS."""
+    if not reference:
+        return None
+    result = git_query(["diff", "--name-only", reference, "HEAD", "--", *SOURCE_PATHS])
+    if result.returncode != 0:
+        return None
+    return [line for line in result.stdout.splitlines() if line.strip()]
+
+
+def dirty_source_paths() -> list[str] | None:
+    result = git_query(["status", "--porcelain", "--untracked-files=normal", "--", *SOURCE_PATHS])
+    if result.returncode != 0:
+        return None
+    return [line for line in result.stdout.splitlines() if line.strip()]
 
 
 def load_scenarios() -> list[dict[str, Any]]:
@@ -457,17 +526,19 @@ def ra2_02_case(candidate_bin: str) -> dict[str, Any]:
     }
 
 
-def app_record_replay_case(candidate_bin: str) -> dict[str, Any]:
+def app_record_replay_case(candidate_bin: str, app_receipt: Path = APP_RECEIPT) -> dict[str, Any]:
     """Reads the versioned receipt of the instrument named by AC7.
 
     The receipt is produced by compat/runner/hdb13_record_replay.py, which runs
     the pinned rust-anything app record/replay over the PAR-08 cases and
     aggregates the Git effects of each case. This case only reads what that
-    receipt states; it never claims a comparison it did not run.
+    receipt states; it never claims a comparison it did not run. The optional
+    path lets a freshly generated receipt be validated before it is installed
+    at its versioned location.
     """
     checks: list[dict[str, Any]] = []
     observations: dict[str, Any] = {}
-    if not APP_RECEIPT.is_file():
+    if not app_receipt.is_file():
         return {
             "id": "ra2_03_app_record_replay",
             "outcome": "FAIL",
@@ -475,7 +546,7 @@ def app_record_replay_case(candidate_bin: str) -> dict[str, Any]:
             "failed": ["the-instrument-receipt-is-versioned"],
             "observations": {"path": APP_RECEIPT.relative_to(REPO_ROOT).as_posix()},
         }
-    receipt = json.loads(APP_RECEIPT.read_text(encoding="utf-8"))
+    receipt = json.loads(app_receipt.read_text(encoding="utf-8"))
     classifications = receipt.get("git_effects", {}).get("classifications", {})
     tool = receipt.get("tool", {})
     lock_text = TOOL_LOCK.read_text(encoding="utf-8")
@@ -499,10 +570,43 @@ def app_record_replay_case(candidate_bin: str) -> dict[str, Any]:
         }
     )
     candidate_digest = sha256_file(Path(candidate_bin))
+    current_candidate_version = candidate_version(candidate_bin)
+    recorded_candidate = receipt.get("candidate") if isinstance(receipt.get("candidate"), dict) else {}
+    recorded_digest = recorded_candidate.get("sha256")
+    recorded_version = recorded_candidate.get("version")
+    head_revision = resolve_head()
+
+    recorded_build = parse_build_version(recorded_version)
+    recorded_commit = resolve_commit(recorded_build["revision"])
+    recorded_clean = recorded_build["dirty"] is False
+    recorded_reachable = is_ancestor(recorded_commit, head_revision)
+    recorded_source_changes = source_changes_since(recorded_commit)
+    working_tree_source_changes = dirty_source_paths()
+
+    current_build = parse_build_version(current_candidate_version)
+    current_bin_commit = resolve_commit(current_build["revision"])
+    current_bin_clean = current_build["dirty"] is False
+    current_bin_source_changes = source_changes_since(current_bin_commit)
+
     checks.append(
         {
-            "id": "the-instrument-observed-the-same-candidate",
-            "ok": receipt.get("candidate", {}).get("sha256") == candidate_digest,
+            "id": "the-instrument-revision-is-reachable-from-head",
+            "ok": recorded_clean and recorded_commit is not None and recorded_reachable,
+        }
+    )
+    checks.append(
+        {
+            "id": "the-instrument-observed-the-same-source",
+            "ok": (
+                recorded_clean
+                and recorded_commit is not None
+                and recorded_reachable
+                and recorded_source_changes == []
+                and working_tree_source_changes == []
+                and current_bin_clean
+                and current_bin_commit is not None
+                and current_bin_source_changes == []
+            ),
         }
     )
     observations["receipt"] = APP_RECEIPT.relative_to(REPO_ROOT).as_posix()
@@ -511,7 +615,21 @@ def app_record_replay_case(candidate_bin: str) -> dict[str, Any]:
     observations["tool_pinned_commit"] = tool.get("pinned_commit")
     observations["cases"] = receipt.get("git_effects", {}).get("cases", [])
     observations["classifications"] = classifications
+    observations["recorded_candidate_sha256"] = recorded_digest
     observations["candidate_sha256"] = candidate_digest
+    observations["candidate_sha256_changed_since_instrument"] = recorded_digest != candidate_digest
+    observations["recorded_build_version"] = recorded_version
+    observations["recorded_revision"] = recorded_build["revision"]
+    observations["recorded_revision_commit"] = recorded_commit
+    observations["current_head_revision"] = head_revision
+    observations["current_candidate_build_version"] = current_candidate_version
+    observations["current_candidate_revision"] = current_build["revision"]
+    observations["current_candidate_revision_commit"] = current_bin_commit
+    observations["instrument_revision_reachable_from_head"] = recorded_reachable
+    observations["source_paths"] = SOURCE_PATHS
+    observations["recorded_source_changes"] = recorded_source_changes
+    observations["working_tree_source_changes"] = working_tree_source_changes
+    observations["current_candidate_source_changes"] = current_bin_source_changes
     observations["what_the_instrument_proves"] = receipt.get("instrument_scope")
     return {
         "id": "ra2_03_app_record_replay",
@@ -609,6 +727,7 @@ def main() -> int:
     parser.add_argument("--candidate-bin", required=True)
     parser.add_argument("--oracle-bin", default=None)
     parser.add_argument("--lock", default=str(run_compat.DEFAULT_LOCK))
+    parser.add_argument("--app-receipt", default=str(APP_RECEIPT))
     parser.add_argument("--output", default=str(DEFAULT_OUTPUT))
     args = parser.parse_args()
 
@@ -622,7 +741,7 @@ def main() -> int:
     raw_cases = [
         ra2_01_case(candidate_bin),
         ra2_02_case(candidate_bin),
-        app_record_replay_case(candidate_bin),
+        app_record_replay_case(candidate_bin, Path(args.app_receipt).resolve()),
     ]
     case_outcomes = {case["id"]: case["outcome"] for case in raw_cases}
     raw_cases.extend(

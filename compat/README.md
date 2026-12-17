@@ -799,7 +799,20 @@ El inventario versionado está en `compat/parity/`:
   `compat/evidence/hdb-13/receipt.json` (esquema
   `hodei-boards/hdb13-receipt@1`) y sale con 0 solo si todo pasa. El caso
   `ra2_03_app_record_replay` del recibo lee el recibo del instrumento
-  versionado y comprueba que el candidato observado es el mismo.
+  versionado y comprueba la atribución por fuente: extrae la revisión limpia
+  embebida en `candidate.version` (la línea `--version` del binario que
+  observó el instrumento), exige que sea un commit alcanzable desde `HEAD` y
+  que el árbol fuente no haya cambiado entre esa revisión y `HEAD` en
+  `crates/`, `compat/runner/`, `compat/scenarios/`, `compat/fixtures/`,
+  `Cargo.toml`, `Cargo.lock`, `README.md` y `compat/README.md` (se excluye
+  `compat/evidence/`, porque refrescar un recibo no cambia la fuente
+  observada). También exige que el binario bajo prueba declare una revisión
+  limpia de la misma fuente. Los dos SHA-256 del candidato (el registrado en
+  el recibo del instrumento y el del binario actual) quedan en
+  `observations` como datos declarados, pero no se exige su igualdad:
+  `build.rs` embebe la revisión Git y el perfil de Cargo en el binario, de
+  modo que cada revisión produce un digest distinto aunque el comportamiento
+  no cambie.
 - **Instrumento RA2-01.** `python3 -B compat/runner/hdb13_record_replay.py
   --candidate-bin <binario>` deja el recibo en
   `compat/evidence/hdb-13/app-record-replay.json` (esquema
@@ -810,7 +823,10 @@ El inventario versionado está en `compat/parity/`:
   y clasificación por caso. El recibo declara qué acredita el instrumento
   (la CLI finita de PAR-08) y qué no (la secuencia del stream, las señales y
   el cierre por pipe, que siguen viniendo del driver persistente del caso
-  auditado).
+  auditado). Se regenera contra el binario construido desde la fuente bajo
+  prueba (`--candidate-bin`): su `workspace.head` y su `candidate.version`
+  fijan la revisión observada que el runner de HDB-13 compara con `HEAD`, y
+  si la fuente cambia sin refrescar el recibo la atribución falla.
 
 ## PAR-09 / HDB-15: búsqueda y filtros con ranking de Fuse
 
