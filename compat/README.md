@@ -69,6 +69,18 @@ del home repo y cada superficie tiene un propietario `PAR-*`.
   lotes con éxito parcial, fallo de resolución, todos inexistentes, rechazo de
   flags por tarea o sin campo, deduplicación `03`/`3` y `01`/`1` y salida
   `--plain`. `par04-app` es la copia usada por `app record` para RA2-01.
+- `compat/fixtures/hdb9-*` y `compat/scenarios/hdb9-*.json`: casos de PAR-05
+  para el ciclo de vida de borradores y tareas. `hdb9-draft-lifecycle` cubre
+  edición/renombrado canónico de drafts, `draft promote`, edición de la tarea
+  promovida y `task demote` con reutilización de IDs y preservación de
+  metadata/secciones; `hdb9-archive-lifecycle` cubre `task archive` (solo
+  lectura) y `restore`; `hdb9-delete-cleanup` y `hdb9-delete-subtasks` cubren
+  rechazo de borrado de tareas activas o con subtareas y limpieza de
+  dependencias/referencias en tareas y drafts; `hdb9-contention-draft` y
+  `hdb9-contention-task` cubren contención de locks; `hdb9-id-reuse` cubre
+  reserva de IDs; `hdb9-cli-errors`, `hdb9-aliases` y `hdb9-plain-flags`
+  cubren errores, alias `tasks`, salidas `--plain`/`--json` y `task complete`
+  retirado.
 
 ## Runner local
 
@@ -76,6 +88,7 @@ del home repo y cada superficie tiene un propietario `PAR-*`.
 python3 compat/runner/run_compat.py oracle-selfcheck
 python3 compat/runner/run_compat.py self-test
 python3 compat/runner/hdb8_receipt.py --candidate-bin <ruta-al-binario>
+python3 compat/runner/hdb9_receipt.py --candidate-bin <ruta-al-binario>
 ```
 
 El runner prepara dos copias independientes del fixture, ejecuta el oráculo,
@@ -407,6 +420,46 @@ El inventario versionado está en `compat/parity/`:
   documentos portables y no borra campos ajenos existentes de la tarea; la
   asignación de encarnación nueva queda fuera de esta superficie; los comandos
   `extension` son extensión Hodei y no se comparan con el oráculo.
+
+## PAR-05: ciclo de vida de borradores y tareas (HDB-9)
+
+- **Casos compatibles con el oráculo.** Los diez escenarios `hdb9-*.json`
+  comparan oráculo y candidato sobre fixtures `compat/fixtures/hdb9-*`:
+  `hdb9-draft-lifecycle` (draft edit con preservación de metadata/secciones y
+  rename canónico, `draft promote`, edición de la tarea, `task demote` con
+  reutilización de IDs), `hdb9-archive-lifecycle` (archive/restore
+  idempotentes y solo lectura), `hdb9-delete-cleanup` y
+  `hdb9-delete-subtasks` (rechazo de activas/con subtareas y limpieza en
+  tareas y drafts), `hdb9-contention-draft`/`hdb9-contention-task` (locks
+  `draft-draft-<n>` y `task-task-<n>`), `hdb9-id-reuse`,
+  `hdb9-cli-errors`, `hdb9-aliases` y `hdb9-plain-flags`. Los escenarios
+  usan `git.init=false` porque el auto-commit Git pertenece a PAR-07.
+- **Evidencia reproducible.** `python3 compat/runner/hdb9_receipt.py
+  --candidate-bin <bin>` agrega los escenarios y cuatro casos adicionales en
+  `compat/evidence/hdb-9/receipt.json` (esquema
+  `hodei-boards/hdb9-receipt@1`): reserva de IDs y gate `filesystem_only`
+  con un worktree Git local preparado con commits convencionales; fallo
+  parcial de limpieza en `task delete` y en `task demote` con directorio
+  `archive/tasks` sin permiso de escritura (el candidato sale con 1,
+  conserva el único ejemplar válido y nombra los efectos ya aplicados); e
+  inventario PAR-05 de `compat/parity/surfaces.json` (nodos, alias `tasks`,
+  flags plain/JSON y errores con cobertura de escenario). Sale 0 solo si todo
+  es `PASS`.
+- **Pruebas propias.** `crates/hodei-boards/tests/task_lifecycle.rs` cubre
+  AC1–AC6: ciclo draft→task→draft con metadata/secciones y reutilización de
+  IDs, archivo/restauración byte a byte, rechazo y limpieza de borrado,
+  subtareas en tasks/archives/drafts, puerto Git con worktree hermano, locks y
+  fallo parcial de delete/demote, y superficies CLI/JSON/errores.
+- **Límites declarados.** El auto-commit Git (PAR-07) y la reserva de IDs
+  entre ramas o remotos con ausencia global de conflictos (PAR-07/PAR-08) no
+  forman parte de este corte; `GitPort` lee solo worktrees locales y nombres
+  de fichero. Los locks de Rust no reclaman obsoletos (HDB-5). `--help`
+  mantiene el estilo conciso y no se compara. `draft view` de ID inexistente
+  sale con 0 y aviso en stderr, igual que el oráculo. Ante el fallo parcial
+  reproducible, el oráculo emite `EACCES` crudo (delete) o tiene éxito
+  (demote) y el candidato aplica el contrato AC5 más estricto de HDB-9; ambos
+  comportamientos quedan registrados en el recibo. MCP/HTTP/UI de drafts
+  quedan para PAR-12/PAR-13/PAR-14.
 
 ## Piloto rust-anything
 

@@ -13,7 +13,7 @@ continuar desde el último hecho confirmado.
 
 ## Estado
 
-**Bootstrap + HST-01 + cortes locales PAR-02, PAR-03, PAR-04, PAR-10 y EXT-01 (2026-12-17).** El
+**Bootstrap + HST-01 + cortes locales PAR-02, PAR-03, PAR-04, PAR-10, EXT-01 y PAR-05 (2026-12-17).** El
 workspace Cargo compila y el binario responde `--help`/`--version` con su
 identidad de build. Se añaden la frontera alojada de identidad verificada y
 registro de tenants, proyectos y fuentes (HST-01), la superficie local no
@@ -21,14 +21,16 @@ interactiva de `init`, `config` y lectura de tareas `task list`/`task view`
 en texto y JSON (PAR-02), la escritura preservadora `task create`/`task edit`
 con locks interproceso, resolución fail-closed de IDs y revisión SHA-256
 opcional (PAR-03), la edición PAR-04 de criterios indexados, secciones de
-ejecución, comentarios y lotes mixtos con paridad de oráculo, y la gestión
+ejecución, comentarios y lotes mixtos con paridad de oráculo, la gestión
 documental Markdown `doc create|update|view|list|archive|restore|delete` con
 selectores managed/file, rutas relativas validadas, locks por identidad
-estable y puerto de records con raíz explícita (PAR-10). No hay todavía
-protocolos completos de API/MCP/TUI ni el resto de superficies de edición
-(pertenecen a PAR-05, PAR-09, PAR-12, PAR-13 y siguientes): el programa de
-trabajo es el backlog `HDB-*`. No afirmes compatibilidad por la sola
-presencia de los crates.
+estable y puerto de records con raíz explícita (PAR-10), y el ciclo de vida
+`task archive|restore|delete|demote` y `draft list|create|view|edit|archive|promote`
+con enlaces consistentes, limpieza de referencias y reserva de IDs vía puerto
+Git (PAR-05). No hay todavía protocolos completos de API/MCP/TUI ni el resto
+de superficies de edición (pertenecen a PAR-09, PAR-12, PAR-13 y siguientes):
+el programa de trabajo es el backlog `HDB-*`. No afirmes compatibilidad por
+la sola presencia de los crates.
 
 ## Identidad de build
 
@@ -470,6 +472,62 @@ omisión por política no borra campos ajenos existentes del fichero de tarea; l
 lectura del bloque crudo por el original depende de que el baseline preserve
 frontmatter desconocido, comportamiento verificado por el escenario.
 
+## Corte local PAR-05 (2026-12-17)
+
+Ciclo de vida completo de borradores y tareas con enlaces consistentes
+(HDB-9), con paridad contra el oráculo fijado:
+
+- **Borradores.** Viven en `backlog/drafts` y `backlog/archive/drafts`.
+  `task create --draft` y `task create --status Draft` crean borradores;
+  `draft list|create|view|edit|archive|promote` y `task demote` completan el
+  ciclo. Cada guardado de borrador canonicaliza el nombre de fichero
+  (`<id> - <título saneado>.md`), igual que el oráculo, preservando
+  frontmatter desconocido, secciones, metadata de extensión y marcadores.
+- **draft→task→draft.** `draft promote` asigna el siguiente ID de tarea y
+  reescribe las referencias entrantes; `task demote` devuelve la tarea a
+  borrador conservando su estado original y metadata, elimina de la tarea las
+  referencias propias y libera el ID de tarea para reutilización posterior.
+  Las dependencias de tareas y borradores se reescriben de forma consistente.
+- **Archivo y restauración.** `task archive` mueve la tarea conservando bytes,
+  ID y estado, y la marca como registro de solo lectura (la edición falla
+  cerrado); `task restore` la devuelve al tablero con los mismos valores.
+  Repetir archive/restore es idempotente.
+- **Borrado seguro.** `task delete` rechaza tareas activas y tareas con
+  subtareas (en `tasks`, `archive/tasks` o `drafts`). Cuando procede, limpia
+  dependencias y referencias entrantes en tareas y borradores bajo los locks
+  de todos los registros afectados, en orden determinista.
+- **Reserva de IDs vía puerto Git.** `GitPort` de solo lectura consulta
+  `git worktree list --porcelain` (worktrees locales hermanos) y los nombres
+  de fichero de `tasks`, `archive/tasks` y `completed`; con
+  `filesystem_only: true` no consulta Git. La ausencia global de conflictos
+  entre ramas/remotos no se promete antes de PAR-07/PAR-08.
+- **Contención y fallo intermedio.** Los borradores usan locks
+  `draft-draft-<n>` y las tareas `task-task-<n>`; la contención falla sin
+  cambiar ficheros. Si la limpieza de referencias falla a mitad (p. ej.
+  directorio de archivo sin permiso de escritura), el comando sale con código
+  1, conserva el único ejemplar válido y el mensaje identifica los efectos ya
+  aplicados (`references were already removed from <ID>`) sin devolver éxito
+  falso.
+- **Superficies y alias.** `task archive|restore|delete|demote` y los
+  subcomandos `draft` con alias `tasks`; salidas plain/JSON (`draft list
+  --json` con `kind: "draft-list"` y `nextSkip`); errores de argumentos y
+  estados. `task complete` queda retirado (mensaje de error que remite a
+  `backlog task archive <id>`, exit 1) como en el oráculo.
+- **Evidencia.** Escenarios `compat/scenarios/hdb9-*.json` frente al oráculo,
+  tests `crates/hodei-boards/tests/task_lifecycle.rs` y recibo versionado en
+  `compat/evidence/hdb-9/receipt.json` generado por
+  `compat/runner/hdb9_receipt.py` (10 escenarios + worktree GitPort, fallo
+  parcial de delete y demote, e inventario PAR-05).
+
+Límites explícitos: el auto-commit Git y la lectura/escritura entre ramas o
+remotos pertenecen a PAR-07/PAR-08; los locks de Rust son fail-closed y no
+reclaman locks obsoletos (HDB-5); `--help` mantiene el estilo conciso y no
+replica la ayuda de commander; `draft view` de ID inexistente sale con 0 y
+aviso en stderr como el oráculo; el fallo parcial con `chmod 555` en el
+oráculo produce un `EACCES` crudo, mientras el candidato aplica el contrato
+AC5 identificando efectos ya aplicados; MCP/HTTP/UI de drafts quedan fuera de
+este corte.
+
 ## Herramienta de porting (rust-anything)
 
 `compat/locks/rust-anything.lock` fija la identidad observada de
@@ -496,6 +554,8 @@ python3 compat/runner/run_compat.py self-test
 cargo test --offline -p hodei-boards-core compat
 cargo test --offline -p hodei-boards --test task_mutations
 cargo test --offline -p hodei-boards --test doc_mutations
+cargo test --offline -p hodei-boards --test task_lifecycle
+python3 compat/runner/hdb9_receipt.py --candidate-bin <bin>
 python3 compat/runner/check_lock_interop.py
 python3 compat/runner/check_par03_roundtrip.py --candidate-bin <bin>
 python3 compat/runner/check_hdb6_scenarios.py --candidate-bin <bin>
