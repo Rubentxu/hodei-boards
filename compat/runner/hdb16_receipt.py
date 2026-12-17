@@ -329,6 +329,95 @@ MUTATION_CASES: list[tuple[str, str, str, str | None]] = [
     ("post-task-dependencies-comma-value", "POST", "/api/tasks", '{"title":"Comma Dependencies Value","dependencies":["task-3,task-10"]}'),
 ]
 
+# Cold sequences: each scenario runs against a freshly started pair of
+# servers whose only readiness probe is GET /api/status (which initializes
+# neither content store), so the first step observes the cold metadata
+# state exactly as a client that has not read anything yet. They pin the
+# 'lastModified' inclusion rule of a detail read after a failed update:
+# the mutation load initializes the oracle content store before validating,
+# so the next detail read drops the cached metadata for every task, while
+# request-level rejections and creates never initialize it.
+COLD_SCENARIOS: list[tuple[str, list[tuple[str, str, str, str | None]]]] = [
+    ("detail-control", [("get-task", "GET", "/api/tasks/task-1", None)]),
+    (
+        "put-object-dependency-detail",
+        [
+            ("put-object-dependency", "PUT", "/api/tasks/task-1", '{"dependencies":[{"id":"task-2"}]}'),
+            ("get-task-after", "GET", "/api/tasks/task-1", None),
+        ],
+    ),
+    (
+        "put-object-dependency-other-detail",
+        [
+            ("put-object-dependency", "PUT", "/api/tasks/task-1", '{"dependencies":[{"id":"task-2"}]}'),
+            ("get-other-task-after", "GET", "/api/tasks/task-2", None),
+        ],
+    ),
+    (
+        "put-object-dependency-list",
+        [
+            ("put-object-dependency", "PUT", "/api/tasks/task-1", '{"dependencies":[{"id":"task-2"}]}'),
+            ("list-tasks-after", "GET", "/api/tasks", None),
+        ],
+    ),
+    (
+        "put-self-dependency-detail",
+        [
+            ("put-self-dependency", "PUT", "/api/tasks/task-1", '{"dependencies":["task-1"]}'),
+            ("get-task-after", "GET", "/api/tasks/task-1", None),
+        ],
+    ),
+    (
+        "put-stale-revision-detail",
+        [
+            ("put-stale-revision", "PUT", "/api/tasks/task-1", '{"title":"Stale","expectedRevision":"deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef"}'),
+            ("get-task-after", "GET", "/api/tasks/task-1", None),
+        ],
+    ),
+    (
+        "put-missing-dependency-detail",
+        [
+            ("put-missing-dependency", "PUT", "/api/tasks/task-1", '{"dependencies":["task-999"]}'),
+            ("get-task-after", "GET", "/api/tasks/task-1", None),
+        ],
+    ),
+    (
+        "put-not-found-detail",
+        [
+            ("put-not-found", "PUT", "/api/tasks/task-404", '{"title":"x"}'),
+            ("get-task-after", "GET", "/api/tasks/task-1", None),
+        ],
+    ),
+    (
+        "put-archived-detail",
+        [
+            ("put-archived", "PUT", "/api/tasks/task-3", '{"title":"Nope"}'),
+            ("get-task-after", "GET", "/api/tasks/task-1", None),
+        ],
+    ),
+    (
+        "post-failed-detail",
+        [
+            ("post-empty-title", "POST", "/api/tasks", '{"title":""}'),
+            ("get-task-after", "GET", "/api/tasks/task-1", None),
+        ],
+    ),
+    (
+        "put-early-revision-detail",
+        [
+            ("put-empty-revision", "PUT", "/api/tasks/task-1", '{"expectedRevision":""}'),
+            ("get-task-after", "GET", "/api/tasks/task-1", None),
+        ],
+    ),
+    (
+        "put-ok-other-detail",
+        [
+            ("put-title", "PUT", "/api/tasks/task-1", '{"title":"Renamed"}'),
+            ("get-other-task-after", "GET", "/api/tasks/task-2", None),
+        ],
+    ),
+]
+
 TERMINAL_EDITOR_CASES: list[tuple[str, str, str, str | None]] = [
     ("open-project-file-terminal", "POST", "/api/project-file/open-in-editor", '{"path":"backlog/config.yml"}'),
     ("open-document-file-terminal", "POST", "/api/document-files/open-in-editor?path=Plain%20Note.md", None),
@@ -1384,6 +1473,19 @@ def main() -> int:
                     "differential",
                 )
             )
+        for scenario, steps in COLD_SCENARIOS:
+            with tempfile.TemporaryDirectory(prefix=f"hdb16-{scenario}-") as workspace:
+                cases.extend(
+                    run_differential_sequence(
+                        Path(workspace),
+                        binary,
+                        ORACLE,
+                        "true",
+                        steps,
+                        "cold",
+                        f"cold:{scenario}",
+                    )
+                )
         for editor, editor_cases, prefix in [
             ("nano", TERMINAL_EDITOR_CASES, "open-in-editor:terminal"),
             ("false", FAILED_EDITOR_CASES, "open-in-editor:failed"),

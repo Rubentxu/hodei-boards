@@ -782,6 +782,62 @@ async fn put_task_rejects_empty_title_and_reports_cached_last_modified() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_failed_put_from_cold_omits_cached_last_modified_on_the_next_detail() {
+    // Control: a cold detail read reports the cached metadata.
+    let root = fixture_root();
+    let state = state_for(&root);
+    let address = start_server(state).await;
+    let (status, _, body) = request(
+        address,
+        "POST",
+        "/api/tasks",
+        Some(r#"{"title":"Cold"}"#),
+        None,
+    );
+    assert_eq!(status, 201, "{body}");
+    let cold = serde_json::from_str::<serde_json::Value>(&body).expect("task json");
+    let cold_id = cold["id"].as_str().expect("task id").to_string();
+    let (status, _, body) = request(address, "GET", &format!("/api/tasks/{cold_id}"), None, None);
+    assert_eq!(status, 200, "{body}");
+    assert!(body.contains("lastModified"), "{body}");
+    std::fs::remove_dir_all(&root).ok();
+
+    // A failed update loads the store for the mutation, so the next detail
+    // read drops the cached metadata for every task, not only the target.
+    let root = fixture_root();
+    let state = state_for(&root);
+    let address = start_server(state).await;
+    let mut ids = Vec::new();
+    for title in ["First", "Second"] {
+        let (status, _, body) = request(
+            address,
+            "POST",
+            "/api/tasks",
+            Some(&format!(r#"{{"title":"{title}"}}"#)),
+            None,
+        );
+        assert_eq!(status, 201, "{body}");
+        let task = serde_json::from_str::<serde_json::Value>(&body).expect("task json");
+        ids.push(task["id"].as_str().expect("task id").to_string());
+    }
+    let (status, _, body) = request(
+        address,
+        "PUT",
+        &format!("/api/tasks/{}", ids[0]),
+        Some(r#"{"dependencies":[{"id":"missing"}]}"#),
+        None,
+    );
+    assert_eq!(status, 400, "{body}");
+    assert!(body.contains("do not exist"), "{body}");
+    for id in &ids {
+        let (status, _, body) = request(address, "GET", &format!("/api/tasks/{id}"), None, None);
+        assert_eq!(status, 200, "{body}");
+        assert!(!body.contains("lastModified"), "{body}");
+    }
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn move_orders_the_target_column_by_ordinal() {
     let root = fixture_root();
     let tasks = root.join("backlog").join("tasks");

@@ -1196,9 +1196,14 @@ driver persistente del caso auditado. El corpus grabado se versiona en
     oráculo: se carga una vez con el mtime cacheado de cada tarea activa (no con
     el mtime actual tras reescribir), las reescrituras locales lo quitan solo de
     las tareas tocadas y las lecturas que refrescan el corpus local (segunda
-    lista, detalle con servicios ya listos, estadísticas y búsqueda con tareas)
-    lo quitan de todas; una tarea archivada no lo lleva. `crossBranch=false`
-    omite `source` en `/api/tasks`.
+    lista, detalle con el store ya inicializado, estadísticas y búsqueda con
+    tareas) lo quitan de todas; una tarea archivada no lo lleva. La carga del
+    store para mutar un `PUT /api/tasks/{id}` lo inicializa antes de validar,
+    así que un `PUT` fallido en frío (dependencia inexistente, revisión
+    obsoleta, tarea no encontrada o archivada) hace que el siguiente detalle
+    ya no lo lleve, mientras que `POST /api/tasks` nunca inicializa el store
+    y un rechazo de la propia petición (`expectedRevision` vacío) tampoco.
+    `crossBranch=false` omite `source` en `/api/tasks`.
   - Los números de `score` en `/api/search` se serializan con el formato de
     `JSON.stringify` (decimal en `[1e-6, 1e21)`, exponente fuera) y el orden de
     claves de `dependencyGraph.nodes` sigue al oráculo (los nodos resueltos
@@ -1269,7 +1274,13 @@ driver persistente del caso auditado. El corpus grabado se versiona en
     fallo con `EDITOR=false`/editor ausente), con el árbol de ficheros del
     proyecto comparado tras cada paso y autocomprobación de que cada `revision`
     del candidato coincide con el SHA-256 del fichero referido por `filePath`;
-    suma 293 casos con los 23 auditados. Los casos mutantes incluyen la
+    suma 316 casos con los 23 auditados. Los escenarios en frío comparan,
+    sobre servidores recién arrancados sin lectura previa, cada camino de
+    error de `PUT /api/tasks/{id}` (dependencia objeto, autodependencia,
+    dependencia inexistente, revisión obsoleta `409`, no encontrada y
+    archivada) y sus controles (`POST` fallido, rechazo temprano de
+    `expectedRevision`, lista tras el fallo y detalle de otra tarea tras un
+    `PUT` correcto) con el `lastModified` del detalle siguiente. Los casos mutantes incluyen la
     coerción `String()` de elementos no cadena en los arrays de tareas
     (`dependencies`, `labels`, `references`, `modifiedFiles`, `assignee`),
     reorder y move, con la misma validación y mensajes del oráculo; la
