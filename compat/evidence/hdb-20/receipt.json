@@ -2,15 +2,15 @@
   "schema": "hodei-boards/hdb20-receipt@1",
   "task": "HDB-20",
   "surface": "PAR-14",
-  "generated_at": "2026-12-17T20:28:53Z",
+  "generated_at": "2026-12-17T20:42:31Z",
   "workspace": {
-    "head": "bba3809b111d19f38095317ad4d1dbbec9a20762",
+    "head": "3afcb7b6696f87e5a6ee41fcafb3a9d29037c073",
     "dirty": false
   },
   "candidate": {
     "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-20-work/release/hodei-boards",
-    "version": "hodei-boards 0.1.0 (revision bba3809b111d-dirty, profile release)",
-    "sha256": "e276d080f0bbcb166103998a927f73bc7fa43a8e9a346057f2f728ccbeb8b22d"
+    "version": "hodei-boards 0.1.0 (revision 3afcb7b6696f-dirty, profile release)",
+    "sha256": "09ba244f12e0bc500ee3f232a8c2906d3d409b1bbd65cd770edff9a827a07460"
   },
   "oracle_lock": [
     "# Recibo fijo del oraculo de compatibilidad de Hodei Boards",
@@ -110,7 +110,10 @@
       "statistics_page": "PASS",
       "settings_page_theme_toggle": "PASS",
       "task_questions_visible": "PASS",
-      "live_external_change": "PASS"
+      "live_external_change": "PASS",
+      "board_multi_select": "PASS",
+      "board_intra_column_reorder": "PASS",
+      "loading_states_isolated": "PASS"
     },
     "oracle_steps": {
       "list_load": "PASS",
@@ -129,7 +132,10 @@
       "statistics_page": "PASS",
       "settings_page_theme_toggle": "PASS",
       "task_questions_visible": "PASS",
-      "live_external_change": "PASS"
+      "live_external_change": "PASS",
+      "board_multi_select": "PASS",
+      "board_intra_column_reorder": "PASS",
+      "loading_states_isolated": "PASS"
     },
     "step_status_matches": true,
     "candidate_all_pass": true,
@@ -154,6 +160,28 @@
         ]
       },
       "board-after-dnd": {
+        "classification": "antialiasing-or-timing",
+        "differing_pixels_pct": 0.0226,
+        "max_channel_delta": 158,
+        "diff_bbox": [
+          175,
+          963,
+          227,
+          972
+        ]
+      },
+      "board-after-intra-reorder": {
+        "classification": "antialiasing-or-timing",
+        "differing_pixels_pct": 0.0226,
+        "max_channel_delta": 158,
+        "diff_bbox": [
+          175,
+          963,
+          227,
+          972
+        ]
+      },
+      "board-multi-select": {
         "classification": "antialiasing-or-timing",
         "differing_pixels_pct": 0.0226,
         "max_channel_delta": 158,
@@ -232,12 +260,12 @@
       },
       "list": {
         "classification": "antialiasing-or-timing",
-        "differing_pixels_pct": 0.025,
+        "differing_pixels_pct": 0.0226,
         "max_channel_delta": 158,
         "diff_bbox": [
           175,
-          8,
-          1432,
+          963,
+          227,
           972
         ]
       },
@@ -254,23 +282,23 @@
       },
       "milestones": {
         "classification": "antialiasing-or-timing",
-        "differing_pixels_pct": 0.025,
+        "differing_pixels_pct": 0.0226,
         "max_channel_delta": 158,
         "diff_bbox": [
           175,
-          99,
-          1269,
+          963,
+          227,
           972
         ]
       },
       "search-dialog": {
         "classification": "antialiasing-or-timing",
-        "differing_pixels_pct": 0.0243,
+        "differing_pixels_pct": 0.0226,
         "max_channel_delta": 95,
         "diff_bbox": [
           175,
-          8,
-          1432,
+          963,
+          227,
           972
         ]
       },
@@ -298,49 +326,27 @@
       },
       "task-page": {
         "classification": "antialiasing-or-timing",
-        "differing_pixels_pct": 0.0297,
-        "max_channel_delta": 180,
+        "differing_pixels_pct": 0.0272,
+        "max_channel_delta": 175,
         "diff_bbox": [
           175,
-          8,
-          1432,
-          992
+          435,
+          1308,
+          972
         ]
       },
       "task-page-conflict": {
         "classification": "antialiasing-or-timing",
-        "differing_pixels_pct": 0.0276,
-        "max_channel_delta": 183,
+        "differing_pixels_pct": 0.1094,
+        "max_channel_delta": 180,
         "diff_bbox": [
           175,
-          8,
-          1307,
-          992
+          20,
+          1381,
+          972
         ]
       },
       "task-panel": {
-        "classification": "antialiasing-or-timing",
-        "differing_pixels_pct": 0.024,
-        "max_channel_delta": 158,
-        "diff_bbox": [
-          175,
-          9,
-          1431,
-          992
-        ]
-      },
-      "task-panel-after-ac": {
-        "classification": "antialiasing-or-timing",
-        "differing_pixels_pct": 0.0344,
-        "max_channel_delta": 181,
-        "diff_bbox": [
-          175,
-          9,
-          1432,
-          992
-        ]
-      },
-      "task-questions": {
         "classification": "antialiasing-or-timing",
         "differing_pixels_pct": 0.0226,
         "max_channel_delta": 158,
@@ -348,6 +354,28 @@
           175,
           963,
           227,
+          972
+        ]
+      },
+      "task-panel-after-ac": {
+        "classification": "antialiasing-or-timing",
+        "differing_pixels_pct": 0.0323,
+        "max_channel_delta": 181,
+        "diff_bbox": [
+          175,
+          20,
+          1269,
+          972
+        ]
+      },
+      "task-questions": {
+        "classification": "antialiasing-or-timing",
+        "differing_pixels_pct": 0.0233,
+        "max_channel_delta": 158,
+        "diff_bbox": [
+          175,
+          8,
+          1432,
           972
         ]
       },
@@ -382,7 +410,8 @@
     "Solo se recorren los flujos de proyecto del inventario (PAR-14); la navegacion workspace multiproyecto es PAR-17 y no se simula como terminada.",
     "Los recorridos de mantenimiento (duplicados, reparacion y cleanup) son PAR-21; sus endpoints responden 501 y el cliente muestra el error sin romper el resto.",
     "Un unico Chromium headless de Playwright, viewport 1440x1000 y tema claro fijado por localStorage; no se acredita otro navegador ni el tema oscuro mas alla del toggle registrado en settings.",
-    "Las capturas comparan oracle y candidato con el mismo fixture, mtimes estampados, viewport, tema y fuentes Geist empaquetadas; las diferencias de pixeles se clasifican por umbral declarado en el recibo."
+    "Las capturas comparan oracle y candidato con el mismo fixture, mtimes estampados, viewport, tema y fuentes Geist empaquetadas; las diferencias de pixeles se clasifican por umbral declarado en el recibo.",
+    "El estado de carga se aisla reteniendo en el driver las respuestas API de datos (/api/search y /api/task/) y se verifica por aserciones DOM ([role=status][aria-label='Loading tasks'], aria-busy del detalle) en ambos servidores; las capturas loading-* se conservan con su sha256 en el paso pero no entran en la comparacion de pixeles porque dependen de la fase de la animacion pulse."
   ],
   "outcome": "PASS"
 }

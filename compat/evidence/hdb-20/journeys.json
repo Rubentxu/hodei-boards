@@ -1,6 +1,6 @@
 {
   "schema": "hodei-boards/hdb20-journeys@1",
-  "generated_at": "2026-12-17T20:27:10Z",
+  "generated_at": "2026-12-17T20:40:14Z",
   "fixture": "compat/fixtures/hdb16-populated",
   "fixture_mtime": "2026-12-17T13:04:26.276Z",
   "viewport": {
@@ -140,28 +140,105 @@
           "name": "live_external_change",
           "status": "PASS",
           "put_status": 200
+        },
+        {
+          "name": "board_multi_select",
+          "status": "PASS",
+          "toolbar_text": "2 selected | Move selected tasks to | Move to... | To Do | In Progress | Done | Move | Clear",
+          "selected_before_move": 2,
+          "cleared_on_escape": true,
+          "selected_before_batch_move": 2,
+          "task1_status_after": "In Progress",
+          "task12_status_after": "In Progress",
+          "task1_ordinal_after": 3000,
+          "task12_ordinal_after": 4000
+        },
+        {
+          "name": "board_intra_column_reorder",
+          "status": "PASS",
+          "column": "In Progress",
+          "order_before": [
+            "TASK-2",
+            "TASK-1",
+            "TASK-12"
+          ],
+          "order_after": [
+            "TASK-1",
+            "TASK-12",
+            "TASK-2"
+          ],
+          "moved_task": "TASK-2",
+          "ordinal_before": 2000,
+          "ordinal_after": 5000
+        },
+        {
+          "name": "loading_states_isolated",
+          "status": "PASS",
+          "list": {
+            "skeleton_found": true,
+            "pulses": 3,
+            "held_requests": 1,
+            "screenshot": {
+              "path": "loading-list.png",
+              "bytes": 41425,
+              "sha256": "e17c07032c1a2ccd3cc347567855e6c74b1945764ac91d9ae9b507e70d000797"
+            },
+            "loaded_after_release": true
+          },
+          "board": {
+            "skeleton_found": true,
+            "pulses": 6,
+            "status_text": "Loading tasks",
+            "held_requests": 1,
+            "screenshot": {
+              "path": "loading-board.png",
+              "bytes": 44555,
+              "sha256": "8e8319260753f8612ffce6209d555b19872b1d7d1a42c614e16ce2ef6fba46bd"
+            },
+            "loaded_after_release": true
+          },
+          "task_detail": {
+            "busy_found": true,
+            "aria_label": "TASK-1",
+            "aria_busy": "true",
+            "detail_content_absent_while_loading": true,
+            "held_requests": 2,
+            "screenshot": {
+              "path": "loading-task-detail.png",
+              "bytes": 31933,
+              "sha256": "1e6f59975edbdb2302cf8119b74f28bb7d6ad207833088fa8845cf4fb7031933"
+            },
+            "loaded_after_release": true,
+            "busy_after_release": false
+          },
+          "statistics": {
+            "skeleton_found": true,
+            "status_text": "Loading statistics…",
+            "held_requests": 1,
+            "loaded_after_release": true
+          }
         }
       ],
       "screenshots": {
         "list": {
           "path": "list.png",
-          "bytes": 65274,
-          "sha256": "31e963a40f30104c0e1fd61e1cf789cfa33706a260fce07de8766649f0833cab"
+          "bytes": 65273,
+          "sha256": "367be20229c911ba03acb0a29e4ed0594ef63ef7d724a9c304c5135c70ea774b"
         },
         "search-dialog": {
           "path": "search-dialog.png",
-          "bytes": 75612,
-          "sha256": "85f70e6f66cca27ced06336b7ba41c86cb43930f5cab5ae3836112e80e53708d"
+          "bytes": 75614,
+          "sha256": "872127b4ea39a9f5d200e01c7cba2ee73e7899e95ac28202bbb6c6b7bc12220f"
         },
         "task-panel": {
           "path": "task-panel.png",
-          "bytes": 116434,
-          "sha256": "6ec53faf6147e6cdf53825e0c7fdb498f7de48de80407983bb93f2debe5037da"
+          "bytes": 116435,
+          "sha256": "d45d5226801614f2047bde835e23144ae925811273f9ea236a785fb4d7761d72"
         },
         "task-panel-after-ac": {
           "path": "task-panel-after-ac.png",
-          "bytes": 116494,
-          "sha256": "204878a5ca8e035f01f2c25c407120cd970d11478c4a24a461a4fa2781717417"
+          "bytes": 116773,
+          "sha256": "f5e6a5d3fd2b02f5cbf40a76781439ddcc52984ede8f1ea36f8516500286bff4"
         },
         "list-after-discard": {
           "path": "list-after-discard.png",
@@ -170,13 +247,13 @@
         },
         "task-page": {
           "path": "task-page.png",
-          "bytes": 128871,
-          "sha256": "4a3ca5261d33459f9b6704dd3e6b3e539296de519dad2d17722b0515682de80c"
+          "bytes": 128941,
+          "sha256": "5c2d970ed8043ad814776bd2321127038a58431ad5019c260ec421c6aaa86ecd"
         },
         "task-page-conflict": {
           "path": "task-page-conflict.png",
-          "bytes": 120352,
-          "sha256": "4f9d08e19552b5fd179e564a05b71701d8df67fbd3a39452ba0965244a0037dc"
+          "bytes": 120377,
+          "sha256": "81ba41943b2dc62ad1c22c4b8257faac641604b39bd111c1a05b115f11377785"
         },
         "invalid-task-link": {
           "path": "invalid-task-link.png",
@@ -215,8 +292,8 @@
         },
         "milestones": {
           "path": "milestones.png",
-          "bytes": 55988,
-          "sha256": "71b6697cb3fa6115276abfff1acc107fb925034a24b96ccd10cbd5cba3c810f2"
+          "bytes": 56026,
+          "sha256": "9ee8012a53778047de0e843457dbeefe8b064a6fda75a611e66223b27aec4984"
         },
         "drafts": {
           "path": "drafts.png",
@@ -237,6 +314,16 @@
           "path": "task-questions.png",
           "bytes": 116711,
           "sha256": "a573b817585f34dceb47b6fbb4904e7ef8809c34b6b4c50474f11c9e808e8d02"
+        },
+        "board-multi-select": {
+          "path": "board-multi-select.png",
+          "bytes": 76075,
+          "sha256": "f03ac473a8f5be2664e76045a56836087b76e111a542fa4fc8af46c60bb07368"
+        },
+        "board-after-intra-reorder": {
+          "path": "board-after-intra-reorder.png",
+          "bytes": 70034,
+          "sha256": "44e8354ca835d4e26b591fd57b07ec8107823679aaac93137f8ca4f0e7d36717"
         }
       },
       "dialogs": [
@@ -272,7 +359,7 @@
         }
       ],
       "external_request_hosts": [],
-      "request_count": 232
+      "request_count": 251
     },
     "candidate": {
       "server": "candidate",
@@ -406,6 +493,83 @@
           "name": "live_external_change",
           "status": "PASS",
           "put_status": 200
+        },
+        {
+          "name": "board_multi_select",
+          "status": "PASS",
+          "toolbar_text": "2 selected | Move selected tasks to | Move to... | To Do | In Progress | Done | Move | Clear",
+          "selected_before_move": 2,
+          "cleared_on_escape": true,
+          "selected_before_batch_move": 2,
+          "task1_status_after": "In Progress",
+          "task12_status_after": "In Progress",
+          "task1_ordinal_after": 3000,
+          "task12_ordinal_after": 4000
+        },
+        {
+          "name": "board_intra_column_reorder",
+          "status": "PASS",
+          "column": "In Progress",
+          "order_before": [
+            "TASK-2",
+            "TASK-1",
+            "TASK-12"
+          ],
+          "order_after": [
+            "TASK-1",
+            "TASK-12",
+            "TASK-2"
+          ],
+          "moved_task": "TASK-2",
+          "ordinal_before": 2000,
+          "ordinal_after": 5000
+        },
+        {
+          "name": "loading_states_isolated",
+          "status": "PASS",
+          "list": {
+            "skeleton_found": true,
+            "pulses": 3,
+            "held_requests": 1,
+            "screenshot": {
+              "path": "loading-list.png",
+              "bytes": 41426,
+              "sha256": "69fff741efce0e2d6cfdb5314a624f30a6aa204551963b76eab48b228029cc03"
+            },
+            "loaded_after_release": true
+          },
+          "board": {
+            "skeleton_found": true,
+            "pulses": 6,
+            "status_text": "Loading tasks",
+            "held_requests": 1,
+            "screenshot": {
+              "path": "loading-board.png",
+              "bytes": 44772,
+              "sha256": "68f3cd3e68e1d14be6f1eecf0a45bf5b98d97b5054a762c49097da9cca5940ab"
+            },
+            "loaded_after_release": true
+          },
+          "task_detail": {
+            "busy_found": true,
+            "aria_label": "TASK-1",
+            "aria_busy": "true",
+            "detail_content_absent_while_loading": true,
+            "held_requests": 2,
+            "screenshot": {
+              "path": "loading-task-detail.png",
+              "bytes": 31904,
+              "sha256": "57eab60d918c077a44a93fe6f5b341e71b1a74a965c1f4522f3924003b262231"
+            },
+            "loaded_after_release": true,
+            "busy_after_release": false
+          },
+          "statistics": {
+            "skeleton_found": true,
+            "status_text": "Loading statistics…",
+            "held_requests": 1,
+            "loaded_after_release": true
+          }
         }
       ],
       "screenshots": {
@@ -421,13 +585,13 @@
         },
         "task-panel": {
           "path": "task-panel.png",
-          "bytes": 116399,
-          "sha256": "91b063f8862070739cf4865ae6b64d88409bd905f8de5cee5944f1178a1c1d96"
+          "bytes": 116404,
+          "sha256": "4c970add7bfe37a411e8c5cfbbb3984fdcc1e68386424c6e92b90029f17d82ca"
         },
         "task-panel-after-ac": {
           "path": "task-panel-after-ac.png",
-          "bytes": 116586,
-          "sha256": "d9b4642c1065c9c2586bc25f42e24081e6f53c065a5d47cdabcc9f9fcb733588"
+          "bytes": 116534,
+          "sha256": "8a1a25c415bb597a88cebadc3d7e1864b18bcf3fef6bf74da1bec798d20745cb"
         },
         "list-after-discard": {
           "path": "list-after-discard.png",
@@ -436,13 +600,13 @@
         },
         "task-page": {
           "path": "task-page.png",
-          "bytes": 128913,
-          "sha256": "28ee7b43fa0f57084c399cbc7a4629be77e0de0ca4fd44a0513976b1979b2217"
+          "bytes": 128716,
+          "sha256": "d4ba98d8f74c267f2ba766128c8fe758a46fa39e28cc23f5ff1ed96a6b50e811"
         },
         "task-page-conflict": {
           "path": "task-page-conflict.png",
-          "bytes": 120417,
-          "sha256": "9d95dc2f614f2fbf1e374830be17c258b359c279865010e390fde68018611566"
+          "bytes": 120192,
+          "sha256": "b303e407183bcaf34b3f0659163dc62b9284dd975f706ea4b807870e246e2187"
         },
         "invalid-task-link": {
           "path": "invalid-task-link.png",
@@ -501,8 +665,18 @@
         },
         "task-questions": {
           "path": "task-questions.png",
-          "bytes": 116691,
-          "sha256": "6cf80fd54dd5b7b8867e809ee2a0ecbaf76f596807ae35f04c53d7e28f1e3d06"
+          "bytes": 116690,
+          "sha256": "abb136ffc103da6e0e4c59e7bb96413421818778d58a4ae51aef926c8e03c2d9"
+        },
+        "board-multi-select": {
+          "path": "board-multi-select.png",
+          "bytes": 76047,
+          "sha256": "76d92c002045775a1c689f0fb582c24749765e0e04c12df5e2c0ddd2b3591cf5"
+        },
+        "board-after-intra-reorder": {
+          "path": "board-after-intra-reorder.png",
+          "bytes": 70009,
+          "sha256": "9a36255e883ba8c0dd4e419d67f584ade66ea3b713f6529923401ee8abce2975"
         }
       },
       "dialogs": [
@@ -526,6 +700,7 @@
         "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
         "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
         "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
+        "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
         "Failed to load resource: the server responded with a status of 409 (Conflict)",
         "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
         "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
@@ -534,10 +709,14 @@
         "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
         "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
         "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "Failed to load resource: the server responded with a status of 501 (Not Implemented)",
-        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+        "Failed to load resource: the server responded with a status of 501 (Not Implemented)"
       ],
       "failed_responses": [
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
         {
           "status": 501,
           "method": "GET",
@@ -757,10 +936,70 @@
           "status": 501,
           "method": "GET",
           "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
+        },
+        {
+          "status": 501,
+          "method": "GET",
+          "url": "/api/tasks/duplicates"
         }
       ],
       "external_request_hosts": [],
-      "request_count": 263
+      "request_count": 294
     }
   },
   "empty": {
@@ -806,6 +1045,28 @@
       ]
     },
     "board-after-dnd": {
+      "classification": "antialiasing-or-timing",
+      "differing_pixels_pct": 0.0226,
+      "max_channel_delta": 158,
+      "diff_bbox": [
+        175,
+        963,
+        227,
+        972
+      ]
+    },
+    "board-after-intra-reorder": {
+      "classification": "antialiasing-or-timing",
+      "differing_pixels_pct": 0.0226,
+      "max_channel_delta": 158,
+      "diff_bbox": [
+        175,
+        963,
+        227,
+        972
+      ]
+    },
+    "board-multi-select": {
       "classification": "antialiasing-or-timing",
       "differing_pixels_pct": 0.0226,
       "max_channel_delta": 158,
@@ -884,12 +1145,12 @@
     },
     "list": {
       "classification": "antialiasing-or-timing",
-      "differing_pixels_pct": 0.025,
+      "differing_pixels_pct": 0.0226,
       "max_channel_delta": 158,
       "diff_bbox": [
         175,
-        8,
-        1432,
+        963,
+        227,
         972
       ]
     },
@@ -906,23 +1167,23 @@
     },
     "milestones": {
       "classification": "antialiasing-or-timing",
-      "differing_pixels_pct": 0.025,
+      "differing_pixels_pct": 0.0226,
       "max_channel_delta": 158,
       "diff_bbox": [
         175,
-        99,
-        1269,
+        963,
+        227,
         972
       ]
     },
     "search-dialog": {
       "classification": "antialiasing-or-timing",
-      "differing_pixels_pct": 0.0243,
+      "differing_pixels_pct": 0.0226,
       "max_channel_delta": 95,
       "diff_bbox": [
         175,
-        8,
-        1432,
+        963,
+        227,
         972
       ]
     },
@@ -950,49 +1211,27 @@
     },
     "task-page": {
       "classification": "antialiasing-or-timing",
-      "differing_pixels_pct": 0.0297,
-      "max_channel_delta": 180,
+      "differing_pixels_pct": 0.0272,
+      "max_channel_delta": 175,
       "diff_bbox": [
         175,
-        8,
-        1432,
-        992
+        435,
+        1308,
+        972
       ]
     },
     "task-page-conflict": {
       "classification": "antialiasing-or-timing",
-      "differing_pixels_pct": 0.0276,
-      "max_channel_delta": 183,
+      "differing_pixels_pct": 0.1094,
+      "max_channel_delta": 180,
       "diff_bbox": [
         175,
-        8,
-        1307,
-        992
+        20,
+        1381,
+        972
       ]
     },
     "task-panel": {
-      "classification": "antialiasing-or-timing",
-      "differing_pixels_pct": 0.024,
-      "max_channel_delta": 158,
-      "diff_bbox": [
-        175,
-        9,
-        1431,
-        992
-      ]
-    },
-    "task-panel-after-ac": {
-      "classification": "antialiasing-or-timing",
-      "differing_pixels_pct": 0.0344,
-      "max_channel_delta": 181,
-      "diff_bbox": [
-        175,
-        9,
-        1432,
-        992
-      ]
-    },
-    "task-questions": {
       "classification": "antialiasing-or-timing",
       "differing_pixels_pct": 0.0226,
       "max_channel_delta": 158,
@@ -1000,6 +1239,28 @@
         175,
         963,
         227,
+        972
+      ]
+    },
+    "task-panel-after-ac": {
+      "classification": "antialiasing-or-timing",
+      "differing_pixels_pct": 0.0323,
+      "max_channel_delta": 181,
+      "diff_bbox": [
+        175,
+        20,
+        1269,
+        972
+      ]
+    },
+    "task-questions": {
+      "classification": "antialiasing-or-timing",
+      "differing_pixels_pct": 0.0233,
+      "max_channel_delta": 158,
+      "diff_bbox": [
+        175,
+        8,
+        1432,
         972
       ]
     },
@@ -1030,7 +1291,8 @@
     "Solo se recorren los flujos de proyecto del inventario (PAR-14); la navegacion workspace multiproyecto es PAR-17 y no se simula como terminada.",
     "Los recorridos de mantenimiento (duplicados, reparacion y cleanup) son PAR-21; sus endpoints responden 501 y el cliente muestra el error sin romper el resto.",
     "Un unico Chromium headless de Playwright, viewport 1440x1000 y tema claro fijado por localStorage; no se acredita otro navegador ni el tema oscuro mas alla del toggle registrado en settings.",
-    "Las capturas comparan oracle y candidato con el mismo fixture, mtimes estampados, viewport, tema y fuentes Geist empaquetadas; las diferencias de pixeles se clasifican por umbral declarado en el recibo."
+    "Las capturas comparan oracle y candidato con el mismo fixture, mtimes estampados, viewport, tema y fuentes Geist empaquetadas; las diferencias de pixeles se clasifican por umbral declarado en el recibo.",
+    "El estado de carga se aisla reteniendo en el driver las respuestas API de datos (/api/search y /api/task/) y se verifica por aserciones DOM ([role=status][aria-label='Loading tasks'], aria-busy del detalle) en ambos servidores; las capturas loading-* se conservan con su sha256 en el paso pero no entran en la comparacion de pixeles porque dependen de la fase de la animacion pulse."
   ],
   "browser": {
     "driver": "playwright",
@@ -1063,7 +1325,10 @@
       "statistics_page": "PASS",
       "settings_page_theme_toggle": "PASS",
       "task_questions_visible": "PASS",
-      "live_external_change": "PASS"
+      "live_external_change": "PASS",
+      "board_multi_select": "PASS",
+      "board_intra_column_reorder": "PASS",
+      "loading_states_isolated": "PASS"
     },
     "candidate_steps": {
       "list_load": "PASS",
@@ -1082,7 +1347,10 @@
       "statistics_page": "PASS",
       "settings_page_theme_toggle": "PASS",
       "task_questions_visible": "PASS",
-      "live_external_change": "PASS"
+      "live_external_change": "PASS",
+      "board_multi_select": "PASS",
+      "board_intra_column_reorder": "PASS",
+      "loading_states_isolated": "PASS"
     },
     "step_status_matches": true,
     "candidate_all_pass": true
