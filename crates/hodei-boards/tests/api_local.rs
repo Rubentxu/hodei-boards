@@ -260,5 +260,16 @@ async fn the_websocket_reports_external_edits_and_survives_a_reconnection() {
     assert!(event.contains("tasks-updated"), "{event}");
     assert_eq!(state.connection_count(), 1);
 
+    let (status, _, body) = request(
+        address,
+        "PUT",
+        "/api/config",
+        Some(r#"{"defaultStatus":"In Progress"}"#),
+        None,
+    );
+    assert_eq!(status, 200, "{body}");
+    let event = next_text(&mut socket).await;
+    assert!(event.contains("config-updated"), "{event}");
+
     std::fs::remove_dir_all(&root).ok();
 }
