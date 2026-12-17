@@ -3,14 +3,14 @@
   "task": "HDB-16",
   "surface": "PAR-13",
   "workspace": {
-    "head": "631110ba55038d91e9c621ee99338cf1fb8dfe81",
+    "head": "141402ca556d76b10ee17658f21e36a99d920fb2",
     "dirty": false
   },
   "fixture": "compat/fixtures/hdb16-populated",
   "candidate": {
-    "binary": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-16fix/release/hodei-boards",
-    "version": "hodei-boards 0.1.0 (revision 631110ba5503, profile release)",
-    "sha256": "745834d2190d899857c6a1804a28f074ec19d1b8a1ceaa50db8ffc14820885e6"
+    "binary": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-16repro/release/hodei-boards",
+    "version": "hodei-boards 0.1.0 (revision 141402ca556d, profile release)",
+    "sha256": "3141ac65f3b7511ce5bd67085f5a44ac76f64b795b35361604399dd5a90c4393"
   },
   "oracle": {
     "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
@@ -21,6 +21,9 @@
     "the version field of /api/version is replaced by <VERSION>: each build reports its own version string",
     "the receipt compares the full canonical JSON body (all keys and list order), the HTTP status and the exact Content-Type; no field, message or list element is excluded",
     "non-JSON bodies (HTML shell, hashed client assets, unknown-route text) are compared byte-for-byte and recorded by SHA-256 digest"
+  ],
+  "limitations": [
+    "Git no versiona los mtimes del fixture: el runner copia el fixture y estampa de forma determinista el instante constante de la grabacion (2026-12-17T13:04:26.276Z, 1797512666276000000 ns) antes de arrancar los servidores, de modo que 'lastModified' es estable entre copias sin normalizarlo."
   ],
   "cases": [
     {
@@ -1279,7 +1282,7 @@
       "get_elapsed_ms": 2.0,
       "create_was_pending_before_release": true,
       "create_status_after_release": 201,
-      "create_body_excerpt": "{\"revision\":\"d675f530f62d1ca9dbcc0f9ed3a6d016a34241e2a07b43bda57df068de877cdd\",\"id\":\"TASK-13\",\"title\":\"Blocked by create lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T13:41:51Z\",",
+      "create_body_excerpt": "{\"revision\":\"5068c374a8e81e29f01e9a7fdf73527b99c25d67dd008de15fe98a28887c7ad3\",\"id\":\"TASK-13\",\"title\":\"Blocked by create lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T13:52:56Z\",",
       "get_body_excerpt": "[{\"revision\":\"316a96b5672272c8a79a3d0de0df8cadc4510fa3be5e683e8fa58b446e0369da\",\"id\":\"TASK-1\",\"title\":\"Alpha\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"reporter\":\"pm\",\"createdDate\":\"2026-01-01T00:00:00Z\",\""
     },
     {
@@ -1287,8 +1290,8 @@
       "channel": "audited",
       "status": "PASS",
       "status_code": 201,
-      "elapsed_ms": 2.1,
-      "body_excerpt": "{\"revision\":\"046498beeea6c33957881740bea6c435e8270c7273190df58f555b627db59e01\",\"id\":\"TASK-14\",\"title\":\"Reclaims the stale lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T13:41:51Z\""
+      "elapsed_ms": 2.3,
+      "body_excerpt": "{\"revision\":\"eb6c1a25256de6b55801dca52aee587a340d92b5b2cc92c5c687d6e7fa63326f\",\"id\":\"TASK-14\",\"title\":\"Reclaims the stale lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T13:52:56Z\""
     },
     {
       "id": "audited:conflict-on-stale-revision",
@@ -1311,11 +1314,7 @@
         "failed": 0,
         "cases": [
           {
-            "name": "a_stale_create_lock_is_reclaimed_after_the_stale_interval",
-            "status": "PASS"
-          },
-          {
-            "name": "rejects_requests_from_an_untrusted_authority",
+            "name": "the_project_file_stays_inside_the_project",
             "status": "PASS"
           },
           {
@@ -1323,7 +1322,11 @@
             "status": "PASS"
           },
           {
-            "name": "the_project_file_stays_inside_the_project",
+            "name": "rejects_requests_from_an_untrusted_authority",
+            "status": "PASS"
+          },
+          {
+            "name": "a_stale_create_lock_is_reclaimed_after_the_stale_interval",
             "status": "PASS"
           },
           {

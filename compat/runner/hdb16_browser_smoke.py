@@ -30,6 +30,9 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = REPO_ROOT / "compat" / "fixtures" / "hdb16-populated"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from hdb16_fixture import RECORDED_FIXTURE_MTIME_ISO, copy_fixture  # noqa: E402
 DEFAULT_OUTPUT = REPO_ROOT / "compat" / "evidence" / "hdb-16" / "browser-smoke.json"
 
 LIMITATIONS = [
@@ -37,6 +40,7 @@ LIMITATIONS = [
     "El servidor Rust sirve un solo proyecto: los manifiestos de workspace multiproyecto pertenecen a PAR-17 y no se recorren aqui.",
     "Las rutas de mantenimiento de PAR-21 siguen respondiendo 501; el cliente las consulta y registra el error sin afectar la conexion ni los flujos basicos.",
     "Se conduce Chromium headless de Playwright; no se acredita un navegador concreto de escritorio ni su render visual.",
+    f"Git no versiona los mtimes del fixture: el runner copia el fixture y estampa de forma determinista el instante constante de la grabacion ({RECORDED_FIXTURE_MTIME_ISO}, 1797512666276000000 ns) antes de arrancar el servidor.",
 ]
 
 
@@ -90,7 +94,7 @@ def main() -> int:
 
     temp_root = Path(tempfile.mkdtemp(prefix="hdb16-browser-"))
     project = temp_root / "project"
-    shutil.copytree(FIXTURE, project)
+    copy_fixture(FIXTURE, project)
     port = free_port()
     address = f"http://127.0.0.1:{port}"
     server_log = temp_root / "server.log"

@@ -35,6 +35,10 @@ REPO = Path(__file__).resolve().parents[2]
 WORKSPACE = REPO.parent
 ORACLE_NAME = "backlog-oracle-236629be"
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from hdb16_fixture import RECORDED_FIXTURE_MTIME_ISO, copy_fixture  # noqa: E402
+
 
 def find_oracle() -> Path | None:
     """Locates the pinned oracle binary from the repository or its workspace."""
@@ -132,6 +136,11 @@ NORMALIZATIONS = [
     "list element is excluded",
     "non-JSON bodies (HTML shell, hashed client assets, unknown-route text) "
     "are compared byte-for-byte and recorded by SHA-256 digest",
+]
+
+LIMITATIONS = [
+    "Git no versiona los mtimes del fixture: el runner copia el fixture y estampa de forma determinista el instante constante de la grabacion "
+    f"({RECORDED_FIXTURE_MTIME_ISO}, 1797512666276000000 ns) antes de arrancar los servidores, de modo que 'lastModified' es estable entre copias sin normalizarlo.",
 ]
 
 
@@ -242,11 +251,6 @@ def diff_values(left: object, right: object, path: str = "$") -> list[str]:
     if left != right:
         return [f"{path}: candidate={left!r} vs oracle={right!r}"]
     return []
-
-
-def copy_fixture(destination: Path) -> Path:
-    shutil.copytree(FIXTURE, destination)
-    return destination
 
 
 def wait_ready(port: int, path: str, process: subprocess.Popen, timeout: float = 60.0) -> bool:
@@ -506,9 +510,9 @@ def main() -> int:
 
     cases: list[dict] = []
     with tempfile.TemporaryDirectory(prefix="hdb16-") as workspace:
-        candidate_root = copy_fixture(Path(workspace) / "candidate")
-        oracle_root = copy_fixture(Path(workspace) / "oracle")
-        audited_root = copy_fixture(Path(workspace) / "audited")
+        candidate_root = copy_fixture(FIXTURE, Path(workspace) / "candidate")
+        oracle_root = copy_fixture(FIXTURE, Path(workspace) / "oracle")
+        audited_root = copy_fixture(FIXTURE, Path(workspace) / "audited")
         candidate_port = free_port()
         oracle_port = free_port()
         audited_port = free_port()
@@ -869,6 +873,7 @@ def main() -> int:
             "sha256": sha256_file(ORACLE) if ORACLE and ORACLE.exists() else "",
         },
         "normalizations": NORMALIZATIONS,
+        "limitations": LIMITATIONS,
         "cases": cases,
         "summary": {
             "total": len(cases),

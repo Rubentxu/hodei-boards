@@ -32,6 +32,9 @@ from typing import Any
 
 RUNNER_DIR = Path(__file__).resolve().parent
 REPO_ROOT = RUNNER_DIR.parents[1]
+sys.path.insert(0, str(RUNNER_DIR))
+
+from hdb16_fixture import RECORDED_FIXTURE_MTIME_ISO, copy_fixture  # noqa: E402
 INPUTS = REPO_ROOT / "compat" / "pilot" / "par13-http-inputs.jsonl"
 VERSIONED_CASES = REPO_ROOT / "compat" / "pilot" / "par13-recorded"
 VERSIONED_RECORD = REPO_ROOT / "compat" / "pilot" / "par13-record.json"
@@ -58,6 +61,7 @@ LIMITATIONS = [
     "La unica normalizacion declarada sustituye los digitos de version semantica en '/api/version' por '[..]'; no toca estados, errores ni el resto del cuerpo.",
     "El replay contra el oraculo solo caracteriza la grabacion: la evidencia Rust la aporta el replay del candidato exacto.",
     "El servidor se ejecuta sobre la copia del fixture en el laboratorio sin '--fresh': los GET del corpus no escriben y las rutas absolutas y 'lastModified' del fixture permanecen estables; el runner verifica que el arbol del proyecto no cambia.",
+    f"Git no versiona los mtimes del fixture: el runner copia el fixture y estampa de forma determinista el instante constante de la grabacion ({RECORDED_FIXTURE_MTIME_ISO}, 1797512666276000000 ns) antes de arrancar los servidores, de modo que 'lastModified' coincide con el corpus sin anadir normalizaciones.",
 ]
 
 
@@ -114,9 +118,7 @@ def tree_digest(root: Path) -> dict[str, str]:
 
 
 def prepare_lab(lab: Path) -> None:
-    if lab.exists():
-        shutil.rmtree(lab)
-    shutil.copytree(FIXTURE, lab)
+    copy_fixture(FIXTURE, lab)
 
 
 def record_command(tool: str, oracle: Path, lab: Path, inputs: Path) -> list[str]:
