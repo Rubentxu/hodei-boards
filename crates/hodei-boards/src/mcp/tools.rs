@@ -623,6 +623,7 @@ fn task_create(project: &ProjectContext, args: &Map<String, Value>) -> Value {
         modified_files: list_arg(args, "modifiedFiles").unwrap_or_default(),
         ordinal: number_arg(args, "ordinal").map(|value| value as i64),
         acceptance_criteria: list_arg(args, "acceptanceCriteria").unwrap_or_default(),
+        acceptance_criteria_items: Vec::new(),
         definition_of_done_add: list_arg(args, "definitionOfDoneAdd").unwrap_or_default(),
         disable_definition_of_done_defaults: bool_arg(args, "disableDefinitionOfDoneDefaults")
             .unwrap_or(false),
@@ -670,14 +671,24 @@ fn task_edit_input(args: &Map<String, Value>) -> EditTaskInput {
         remove_documentation: list_arg(args, "removeDocumentation").unwrap_or_default(),
         modified_files: trimmed_list_arg(args, "modifiedFiles"),
         acceptance_criteria_set: list_arg(args, "acceptanceCriteriaSet"),
+        acceptance_criteria_items_set: None,
         add_acceptance_criteria: list_arg(args, "acceptanceCriteriaAdd").unwrap_or_default(),
         remove_acceptance_criteria: index_list(args, "acceptanceCriteriaRemove"),
         check_acceptance_criteria: index_list(args, "acceptanceCriteriaCheck"),
         uncheck_acceptance_criteria: index_list(args, "acceptanceCriteriaUncheck"),
         add_definition_of_done: list_arg(args, "definitionOfDoneAdd").unwrap_or_default(),
-        remove_definition_of_done: index_list(args, "definitionOfDoneRemove"),
-        check_definition_of_done: index_list(args, "definitionOfDoneCheck"),
-        uncheck_definition_of_done: index_list(args, "definitionOfDoneUncheck"),
+        remove_definition_of_done: index_list(args, "definitionOfDoneRemove")
+            .into_iter()
+            .map(|value| value as i64)
+            .collect(),
+        check_definition_of_done: index_list(args, "definitionOfDoneCheck")
+            .into_iter()
+            .map(|value| value as i64)
+            .collect(),
+        uncheck_definition_of_done: index_list(args, "definitionOfDoneUncheck")
+            .into_iter()
+            .map(|value| value as i64)
+            .collect(),
         implementation_plan: str_arg(args, "planSet")
             .or_else(|| str_arg(args, "implementationPlan")),
         append_implementation_plan: list_arg(args, "planAppend").unwrap_or_default(),

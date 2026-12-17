@@ -1155,8 +1155,13 @@ driver persistente del caso auditado. El corpus grabado se versiona en
     `POST /api/project-file/open-in-editor`.
   - Eventos: upgrade WebSocket en `GET /ws` y en `/`; mensajes `loading`,
     `loaded`, `tasks-updated`, `milestones-updated` y `config-updated`;
-    `ping` responde `pong`. Un único emisor (el watcher) deduplica: cada
-    mutación local produce un solo `tasks-updated`.
+    `ping` responde `pong`. La primera conexión de un servidor fresco recibe
+    `loading` (estado inicial), una segunda `loading` al arrancar los servicios
+    y `loaded` al completarse; las conexiones y reconexiones posteriores reciben
+    solo `loaded`. Un único emisor (el watcher) compara el contenido de los
+    ficheros, de modo que un `touch` o una reescritura idéntica (incluido un
+    `PUT /api/config` idempotente) no emiten eventos espurios y cada mutación
+    local produce un solo `tasks-updated`.
 - **Rutas fuera del alcance certificado (PAR-21).** `GET /api/tasks/cleanup`,
   `POST /api/tasks/cleanup/execute`, `GET /api/tasks/duplicates` y
   `POST /api/tasks/duplicates` pertenecen a la superficie de reparación. Responden
@@ -1183,14 +1188,36 @@ driver persistente del caso auditado. El corpus grabado se versiona en
     se bloquean por un create lock retenido y la creación corre en el pool
     bloqueante, sin parar el runtime async.
   - `/api/tasks`, `/api/drafts` y las tareas de `/api/search` se ordenan por ID
-    numérico de tarea. En `/api/tasks`, `lastModified` aparece solo cuando la
-    petición no lleva query params (cualquier query lo omite, como el oráculo).
+    numérico de tarea. `lastModified` refleja los metadatos del content store del
+    oráculo: se carga una vez con el mtime cacheado de cada tarea activa (no con
+    el mtime actual tras reescribir), las reescrituras locales lo quitan solo de
+    las tareas tocadas y las lecturas que refrescan el corpus local (segunda
+    lista, detalle con servicios ya listos, estadísticas y búsqueda con tareas)
+    lo quitan de todas; una tarea archivada no lo lleva. `crossBranch=false`
+    omite `source` en `/api/tasks`.
   - Los números de `score` en `/api/search` se serializan con el formato de
     `JSON.stringify` (decimal en `[1e-6, 1e21)`, exponente fuera) y el orden de
     claves de `dependencyGraph.nodes` sigue al oráculo (los nodos resueltos
     listan `completed` antes de las profundidades; los no resueltos después).
-  - Contrato de mutaciones: las respuestas de mutación omiten `lastModified`;
-    `promote-answer` devuelve la decisión completa más `sourceQuestion` y
+  - Contrato de mutaciones: `POST /api/tasks` no inicializa el content store y
+    su respuesta omite `lastModified`; `PUT /api/tasks/{id}` mapea los campos del
+    núcleo (`title`, `description`, `status`, `priority`, `type`, `project`,
+    `milestone`, `labels`, `assignee`, `dependencies`, `references`,
+    `modifiedFiles`, `implementationPlan`, `implementationNotes`,
+    `finalSummary`, `acceptanceCriteriaItems` con `checked` explícito,
+    `definitionOfDoneAdd`, `definitionOfDoneRemove/Check/Uncheck`,
+    `commentsAppend`/`commentAuthor`, `askQuestion`/`answerQuestion`, `dueDate`
+    y `expectedRevision`), devuelve el `lastModified` cacheado cuando la tarea lo
+    conservaba antes de mutar y un cuerpo `[]` es un no-op `200`; `POST /api/tasks`
+    mapea `acceptanceCriteriaItems`, `definitionOfDoneAdd` y
+    `disableDefinitionOfDoneDefaults`. Los índices DoD admiten signo y un índice
+    inexistente como `-1` responde `400` con el mensaje del oráculo; un cuerpo
+    nulo o JSON inválido en `PUT/POST /api/tasks` responde `500` `text/plain`
+    `Internal Server Error`, y un método no soportado en una ruta conocida
+    responde `404 Not Found`. `GET /api/tasks` valida `priority` y
+    `excludeStatus`, conserva repetidos por parámetro y resuelve `parent`;
+    `GET /api/search` conserva `type`/`types` repetidos e ignora inválidos si
+    queda alguno válido. `promote-answer` devuelve la decisión completa más `sourceQuestion` y
     `promotionId` (con `path`); archivar un hito devuelve el hito completo y
     `404 {"error":"Milestone not found"}` si no existe; `DELETE` sin cuerpo se
     acepta, un `taskHandling` inválido se rechaza y `clear` limpia las tareas;
@@ -1225,21 +1252,20 @@ driver persistente del caso auditado. El corpus grabado se versiona en
     (`--no-open` en el oráculo), puerto libre por `PORT`/`{port}`, readiness con
     `GET /api/status` (ruta real; no se inventa `health`) y única normalización
     declarada `version=[0-9]+\.[0-9]+\.[0-9]+` sobre `/api/version`; estado,
-    errores y resto del cuerpo se comparan byte a byte. El recibo diferencial
-    El corpus grabado es reubicable: `compat/pilot/par13-recorded/` guarda las
-    rutas del laboratorio como `<LAB>`, `<ORACLE>` y `<WORKSPACE>` y el runner
-    las materializa antes de reproducir; una segunda reproducción en un
-    laboratorio temporal distinto acredita que no depende de la ruta original.
-    El recibo diferencial `compat/runner/hdb16_receipt.py` (esquema
-    `hodei-boards/hdb16-receipt@3`) compara cuerpo JSON canónico completo,
-    estado y `Content-Type` de 62 rutas GET, de 112 peticiones diferenciales de
-    inicialización, assets y mutaciones (tareas, borradores, hitos, decisiones,
-    documentos y ficheros) y de 8 casos de `open-in-editor` (éxito con
-    `EDITOR=true`, editor de terminal `nano` y fallo con `EDITOR=false`/editor
-    ausente), con el árbol de ficheros del proyecto comparado tras cada paso y
-    autocomprobación de que cada `revision` del candidato coincide con el
-    SHA-256 del fichero referido por `filePath`; suma 203 casos con los 21
-    auditados. En el canal mutante solo se normalizan valores generados en la
+    errores y resto del cuerpo se comparan byte a byte. El corpus grabado es
+    reubicable: `compat/pilot/par13-recorded/` guarda las rutas del laboratorio
+    como `<LAB>`, `<ORACLE>` y `<WORKSPACE>` y el runner las materializa antes
+    de reproducir; una segunda reproducción en un laboratorio temporal distinto
+    acredita que no depende de la ruta original. El recibo diferencial
+    `compat/runner/hdb16_receipt.py` (esquema `hodei-boards/hdb16-receipt@3`)
+    compara cuerpo JSON canónico completo, estado y `Content-Type` de 78 rutas
+    GET, de 136 peticiones diferenciales de inicialización, assets y mutaciones
+    (tareas, borradores, hitos, decisiones, documentos y ficheros) y de 8 casos
+    de `open-in-editor` (éxito con `EDITOR=true`, editor de terminal `nano` y
+    fallo con `EDITOR=false`/editor ausente), con el árbol de ficheros del
+    proyecto comparado tras cada paso y autocomprobación de que cada `revision`
+    del candidato coincide con el SHA-256 del fichero referido por `filePath`;
+    suma 245 casos con los 23 auditados. En el canal mutante solo se normalizan valores generados en la
     petición: timestamps dentro de diez minutos (`<TIMESTAMP>`), UUID generados
     (`<UUID>`) y el campo derivado `revision` (`<REVISION>`). Evidencia:
     `compat/evidence/hdb-16/app-record-replay.json` y
@@ -1255,9 +1281,11 @@ driver persistente del caso auditado. El corpus grabado se versiona en
     el recibo diferencial y el smoke de navegador producen el mismo resultado
     en cualquier checkout limpio (aunque se `touch` el fixture) sin añadir
     normalizaciones: `lastModified` se sigue comparando byte a byte.
-  - RA2-02: upgrade, eventos, ping/pong, edición externa, reconexión y emisión
-    única tienen driver propio en `crates/hodei-boards/tests/api_local.rs`; un
-    replay REST verde no cierra esos contratos.
+  - RA2-02: upgrade, secuencia `loading/loading/loaded` de la primera
+    conexión, `loaded` en reconexión, ping/pong, edición externa, reconexión,
+    emisión única y ausencia de eventos ante `touch` o escrituras idempotentes
+    tienen driver propio en `crates/hodei-boards/tests/api_local.rs`; un replay
+    REST verde no cierra esos contratos.
   - AC6: `compat/runner/hdb16_browser_smoke.py` conduce Chromium headless de
     Playwright contra el servidor Rust sirviendo el bundle upstream fijado:
     carga el proyecto, crea una tarea, la edita y observa un cambio externo en

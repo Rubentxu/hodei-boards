@@ -1,14 +1,14 @@
 {
   "schema": "hodei-boards/hdb16-browser@1",
-  "generated_at": "2026-12-17T17:40:23Z",
+  "generated_at": "2026-12-17T18:27:36Z",
   "workspace": {
-    "head": "a41bdaf4ccaede42ce3433bd7fa6546c8550c96b",
+    "head": "9bea4b1c4c76e820055cc804dd4e34d2e1a0e84f",
     "dirty": false
   },
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-main/release/hodei-boards",
-    "sha256": "f12c98d95ddf42565ef2821ce60923ad989992f1bbba9e2884cbd781b0b27492",
-    "version": "hodei-boards 0.1.0 (revision b76e19ac94d2, profile release)"
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards",
+    "sha256": "5b251eaaa7a0149aff547d422f60bac1d45993fc28637458cc1bdd9c98ff148c",
+    "version": "hodei-boards 0.1.0 (revision bfe1f557c546-dirty, profile release)"
   },
   "browser": {
     "driver": "playwright",
@@ -29,7 +29,7 @@
     ],
     "readiness": "GET /api/status",
     "cwd": "copia temporal del fixture",
-    "log_tail": "hodei-boards local API listening on http://127.0.0.1:33173\n"
+    "log_tail": "hodei-boards local API listening on http://127.0.0.1:48601\n"
   },
   "steps": [
     {
@@ -46,7 +46,7 @@
       ],
       "server_disconnected_banner": false,
       "websockets": [
-        "ws://127.0.0.1:33173/"
+        "ws://127.0.0.1:48601/"
       ],
       "workspace": {
         "mode": "single"
@@ -119,7 +119,7 @@
         "after": 1
       },
       "websockets": [
-        "ws://127.0.0.1:33173/"
+        "ws://127.0.0.1:48601/"
       ]
     }
   ],

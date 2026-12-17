@@ -279,6 +279,8 @@ pub struct CreateTaskInput {
     pub ordinal: Option<i64>,
     /// Single-line acceptance criteria to add.
     pub acceptance_criteria: Vec<String>,
+    /// Acceptance criteria items with explicit checked state.
+    pub acceptance_criteria_items: Vec<(String, bool)>,
     /// Definition of Done items to add.
     pub definition_of_done_add: Vec<String>,
     /// Disables configured Definition of Done defaults.
@@ -375,6 +377,8 @@ pub struct EditTaskInput {
     pub modified_files: Option<Vec<String>>,
     /// Replacement acceptance criteria.
     pub acceptance_criteria_set: Option<Vec<String>>,
+    /// Replacement acceptance criteria with explicit checked state.
+    pub acceptance_criteria_items_set: Option<Vec<(String, bool)>>,
     /// Acceptance criteria to add.
     pub add_acceptance_criteria: Vec<String>,
     /// Acceptance criteria indexes to remove (1-based).
@@ -386,11 +390,11 @@ pub struct EditTaskInput {
     /// Definition of Done items to add.
     pub add_definition_of_done: Vec<String>,
     /// Definition of Done indexes to remove.
-    pub remove_definition_of_done: Vec<usize>,
+    pub remove_definition_of_done: Vec<i64>,
     /// Definition of Done indexes to check.
-    pub check_definition_of_done: Vec<usize>,
+    pub check_definition_of_done: Vec<i64>,
     /// Definition of Done indexes to uncheck.
-    pub uncheck_definition_of_done: Vec<usize>,
+    pub uncheck_definition_of_done: Vec<i64>,
     /// Replacement implementation plan.
     pub implementation_plan: Option<String>,
     /// Plan chunks to append.
@@ -2852,11 +2856,17 @@ pub fn create_task(
     let references = normalize_list(&input.references);
     let documentation = normalize_list(&input.documentation);
     let modified_files = normalize_list(&input.modified_files);
-    let mut criteria = Vec::new();
+    let mut criteria: Vec<(String, bool)> = Vec::new();
     for criterion in &input.acceptance_criteria {
         let normalized = normalize_criteria(criterion)?;
         if !normalized.is_empty() {
-            criteria.push(normalized);
+            criteria.push((normalized, false));
+        }
+    }
+    for (criterion, checked) in &input.acceptance_criteria_items {
+        let normalized = normalize_criteria(criterion)?;
+        if !normalized.is_empty() {
+            criteria.push((normalized, *checked));
         }
     }
     let mut dod_items = if input.disable_definition_of_done_defaults {
@@ -2976,7 +2986,15 @@ pub fn create_task(
         comments: Vec::new(),
         questions: Vec::new(),
         question_decision_links: BTreeMap::new(),
-        acceptance_criteria_items: parse_checklist_items(&criteria),
+        acceptance_criteria_items: criteria
+            .into_iter()
+            .enumerate()
+            .map(|(index, (text, checked))| ChecklistItem {
+                index: index as u32 + 1,
+                text,
+                checked,
+            })
+            .collect(),
         definition_of_done_items: parse_checklist_items(&dod_items),
         parent_task_id: parent_id,
         subtasks: Vec::new(),
@@ -3557,6 +3575,28 @@ fn apply_checklist_replacement(
     Ok(changed)
 }
 
+fn apply_checklist_replacement_items(
+    items: &mut Vec<ChecklistItem>,
+    values: &[(String, bool)],
+    kind: ChecklistKind,
+) -> Result<bool, MutationError> {
+    let mut result = Vec::new();
+    for (value, checked) in values {
+        let normalized = normalize_checklist_text(value, kind)?;
+        if normalized.is_empty() {
+            continue;
+        }
+        result.push(ChecklistItem {
+            index: result.len() as u32 + 1,
+            text: normalized,
+            checked: *checked,
+        });
+    }
+    let changed = *items != result;
+    *items = result;
+    Ok(changed)
+}
+
 fn apply_checklist_add(
     items: &mut Vec<ChecklistItem>,
     values: &[String],
@@ -3582,22 +3622,20 @@ fn apply_checklist_add(
 
 fn apply_checklist_remove(
     items: &mut Vec<ChecklistItem>,
-    indexes: &[usize],
+    indexes: &[i64],
     kind: ChecklistKind,
 ) -> Result<bool, MutationError> {
     if indexes.is_empty() {
         return Ok(false);
     }
-    let mut removals: Vec<u32> = Vec::new();
+    let mut removals: Vec<i64> = Vec::new();
     for &index in indexes {
-        if let Ok(value) = u32::try_from(index) {
-            if !removals.contains(&value) {
-                removals.push(value);
-            }
+        if !removals.contains(&index) {
+            removals.push(index);
         }
     }
     let before_len = items.len();
-    items.retain(|item| !removals.contains(&item.index));
+    items.retain(|item| !removals.contains(&i64::from(item.index)));
     if items.len() == before_len {
         let label = removals
             .iter()
@@ -3619,7 +3657,7 @@ fn apply_checklist_remove(
 
 fn apply_checklist_toggle(
     items: &mut [ChecklistItem],
-    indexes: &[usize],
+    indexes: &[i64],
     checked: bool,
     kind: ChecklistKind,
 ) -> Result<bool, MutationError> {
@@ -3627,9 +3665,9 @@ fn apply_checklist_toggle(
         return Ok(false);
     }
     let mut changed = false;
-    let mut missing: Vec<usize> = Vec::new();
+    let mut missing: Vec<i64> = Vec::new();
     for &index in indexes {
-        match items.iter_mut().find(|item| item.index as usize == index) {
+        match items.iter_mut().find(|item| i64::from(item.index) == index) {
             Some(item) => {
                 if item.checked != checked {
                     item.checked = checked;
@@ -3659,13 +3697,18 @@ fn apply_checklist_ops(
     items: &mut Vec<ChecklistItem>,
     kind: ChecklistKind,
     replacement: Option<&Vec<String>>,
+    replacement_items: Option<&Vec<(String, bool)>>,
     add: &[String],
-    remove: &[usize],
-    check: &[usize],
-    uncheck: &[usize],
+    remove: &[i64],
+    check: &[i64],
+    uncheck: &[i64],
 ) -> Result<bool, MutationError> {
     let mut changed = false;
-    if let Some(values) = replacement {
+    if let Some(values) = replacement_items {
+        if apply_checklist_replacement_items(items, values, kind)? {
+            changed = true;
+        }
+    } else if let Some(values) = replacement {
         if apply_checklist_replacement(items, values, kind)? {
             changed = true;
         }
@@ -4122,6 +4165,7 @@ pub(crate) fn edit_record(
     let mut changed_keys: Vec<String> = Vec::new();
     assert_edit_section_inputs(&input)?;
     if input.acceptance_criteria_set.is_some()
+        || input.acceptance_criteria_items_set.is_some()
         || !input.remove_acceptance_criteria.is_empty()
         || !input.check_acceptance_criteria.is_empty()
         || !input.uncheck_acceptance_criteria.is_empty()
@@ -4318,14 +4362,30 @@ pub(crate) fn edit_record(
         }
     }
 
+    let remove_ac: Vec<i64> = input
+        .remove_acceptance_criteria
+        .iter()
+        .map(|value| *value as i64)
+        .collect();
+    let check_ac: Vec<i64> = input
+        .check_acceptance_criteria
+        .iter()
+        .map(|value| *value as i64)
+        .collect();
+    let uncheck_ac: Vec<i64> = input
+        .uncheck_acceptance_criteria
+        .iter()
+        .map(|value| *value as i64)
+        .collect();
     let ac_changed = apply_checklist_ops(
         &mut task.acceptance_criteria_items,
         ChecklistKind::AcceptanceCriteria,
         input.acceptance_criteria_set.as_ref(),
+        input.acceptance_criteria_items_set.as_ref(),
         &input.add_acceptance_criteria,
-        &input.remove_acceptance_criteria,
-        &input.check_acceptance_criteria,
-        &input.uncheck_acceptance_criteria,
+        &remove_ac,
+        &check_ac,
+        &uncheck_ac,
     )?;
     if ac_changed {
         body_changed = true;
@@ -4333,6 +4393,7 @@ pub(crate) fn edit_record(
     let dod_changed = apply_checklist_ops(
         &mut task.definition_of_done_items,
         ChecklistKind::DefinitionOfDone,
+        None,
         None,
         &input.add_definition_of_done,
         &input.remove_definition_of_done,

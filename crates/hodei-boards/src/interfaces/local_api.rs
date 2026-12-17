@@ -20,8 +20,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use crate::interfaces::editor;
 use axum::body::Bytes;
 use axum::extract::{
-    FromRequestParts, OriginalUri, Path as AxPath, Query, RawQuery, Request, State,
-    WebSocketUpgrade,
+    FromRequestParts, OriginalUri, Path as AxPath, RawQuery, Request, State, WebSocketUpgrade,
 };
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::middleware::{self, Next};
@@ -42,7 +41,8 @@ use hodei_boards_backlog::milestones::{
     self, DueDateChange, MilestoneError, RenameMilestoneOptions, TaskHandling,
 };
 use hodei_boards_backlog::mutate::{
-    CreateTaskInput, EditTaskInput, MutationError, LOCAL_TASK_LOOKUP_HINT,
+    AnswerQuestionInput, CreateTaskInput, EditTaskInput, MutationError, QuestionInput,
+    LOCAL_TASK_LOOKUP_HINT,
 };
 use hodei_boards_backlog::project::{ConfigLocation, InitOptions, ProjectContext};
 use hodei_boards_backlog::search::{
@@ -168,9 +168,29 @@ pub struct LocalApiState {
     watcher_signal: Arc<(Mutex<bool>, Condvar)>,
     /// Whether the served project has configuration on disk.
     initialized: Arc<AtomicBool>,
-    /// Set by the first request that loads the task corpus; the oracle
-    /// reports `lastModified` only on that first read.
-    task_corpus_read: Arc<AtomicBool>,
+    /// Cached task metadata and service readiness of the oracle's content store.
+    task_metadata: Arc<Mutex<TaskMetadataState>>,
+    /// Browser loading state broadcast to project WebSocket clients.
+    ws_state: Arc<Mutex<WsState>>,
+}
+
+/// Cached metadata of the oracle content store.
+///
+/// The store loads active tasks with their mtime once; local rewrites drop the
+/// metadata of the tasks they touched, and a refresh of the local corpus drops
+/// it from every active task.
+#[derive(Default)]
+struct TaskMetadataState {
+    store_ready: bool,
+    services_ready: bool,
+    last_modified: HashMap<String, String>,
+}
+
+/// Loading state shared by the project WebSocket connections.
+#[derive(Default)]
+struct WsState {
+    ready: bool,
+    loading_started: bool,
 }
 
 impl std::fmt::Debug for LocalApiState {
@@ -195,7 +215,8 @@ impl LocalApiState {
             connections: Arc::new(AtomicUsize::new(0)),
             watcher_signal: Arc::new((Mutex::new(false), Condvar::new())),
             initialized: Arc::new(AtomicBool::new(true)),
-            task_corpus_read: Arc::new(AtomicBool::new(false)),
+            task_metadata: Arc::new(Mutex::new(TaskMetadataState::default())),
+            ws_state: Arc::new(Mutex::new(WsState::default())),
         }
     }
 
@@ -223,7 +244,8 @@ impl LocalApiState {
             connections: Arc::new(AtomicUsize::new(0)),
             watcher_signal: Arc::new((Mutex::new(false), Condvar::new())),
             initialized: Arc::new(AtomicBool::new(false)),
-            task_corpus_read: Arc::new(AtomicBool::new(false)),
+            task_metadata: Arc::new(Mutex::new(TaskMetadataState::default())),
+            ws_state: Arc::new(Mutex::new(WsState::default())),
         }
     }
 
@@ -232,14 +254,129 @@ impl LocalApiState {
         self.initialized.load(Ordering::SeqCst)
     }
 
-    /// Returns true exactly once, on the first task-corpus read of the process.
-    fn take_first_task_read(&self) -> bool {
-        !self.task_corpus_read.swap(true, Ordering::SeqCst)
+    /// Loads the content store once with every active task carrying metadata.
+    fn ensure_store_metadata(&self, tasks: &[Task]) -> HashMap<String, String> {
+        let mut metadata = self.task_metadata.lock().expect("task metadata lock");
+        if !metadata.store_ready {
+            metadata.store_ready = true;
+            metadata.last_modified.clear();
+            for task in tasks {
+                if !task.archived {
+                    if let Some(modified) = task
+                        .file_path
+                        .as_ref()
+                        .and_then(|path| file_modified_iso(path))
+                    {
+                        metadata.last_modified.insert(task.id.clone(), modified);
+                    }
+                }
+            }
+        }
+        metadata.last_modified.clone()
     }
 
-    /// Marks the task corpus as loaded without returning the first-read flag.
-    fn consume_task_read(&self) {
-        self.task_corpus_read.store(true, Ordering::SeqCst);
+    /// Runs one service-backed read: it reports whether the services were
+    /// already ready before the read, refreshing the local corpus when they
+    /// were, and returns the metadata snapshot used to render the response.
+    fn service_read_metadata(&self, tasks: &[Task]) -> HashMap<String, String> {
+        let mut metadata = self.task_metadata.lock().expect("task metadata lock");
+        if !metadata.store_ready {
+            metadata.store_ready = true;
+            metadata.last_modified.clear();
+            for task in tasks {
+                if !task.archived {
+                    if let Some(modified) = task
+                        .file_path
+                        .as_ref()
+                        .and_then(|path| file_modified_iso(path))
+                    {
+                        metadata.last_modified.insert(task.id.clone(), modified);
+                    }
+                }
+            }
+        }
+        let was_ready = metadata.services_ready;
+        metadata.services_ready = true;
+        if was_ready {
+            metadata.last_modified.clear();
+        }
+        metadata.last_modified.clone()
+    }
+
+    /// Reports the cached metadata of one task and refreshes the local corpus
+    /// after the detail read, the way the oracle's detail loader does.
+    fn detail_read_metadata(&self, tasks: &[Task], task_id: &str) -> Option<String> {
+        let mut metadata = self.task_metadata.lock().expect("task metadata lock");
+        if !metadata.store_ready {
+            metadata.store_ready = true;
+            metadata.last_modified.clear();
+            for task in tasks {
+                if !task.archived {
+                    if let Some(modified) = task
+                        .file_path
+                        .as_ref()
+                        .and_then(|path| file_modified_iso(path))
+                    {
+                        metadata.last_modified.insert(task.id.clone(), modified);
+                    }
+                }
+            }
+        }
+        let was_ready = metadata.services_ready;
+        metadata.services_ready = true;
+        if was_ready {
+            metadata.last_modified.clear();
+        }
+        let included = metadata.last_modified.get(task_id).cloned();
+        metadata.last_modified.clear();
+        included
+    }
+
+    /// Marks the services ready and clears metadata for the searches that
+    /// refresh the local corpus.
+    fn search_read_metadata(&self, tasks: &[Task], includes_task: bool) {
+        let mut metadata = self.task_metadata.lock().expect("task metadata lock");
+        if !metadata.store_ready {
+            metadata.store_ready = true;
+            metadata.last_modified.clear();
+            for task in tasks {
+                if !task.archived {
+                    if let Some(modified) = task
+                        .file_path
+                        .as_ref()
+                        .and_then(|path| file_modified_iso(path))
+                    {
+                        metadata.last_modified.insert(task.id.clone(), modified);
+                    }
+                }
+            }
+        }
+        let was_ready = metadata.services_ready;
+        metadata.services_ready = true;
+        if was_ready && includes_task {
+            metadata.last_modified.clear();
+        }
+    }
+
+    /// Loads the store before a mutation and returns the cached metadata of
+    /// the task before the write.
+    fn mutation_metadata(&self, tasks: &[Task], task_id: &str) -> Option<String> {
+        let snapshot = self.ensure_store_metadata(tasks);
+        snapshot.get(task_id).cloned()
+    }
+
+    /// Drops metadata from the tasks a local rewrite replaced.
+    fn forget_last_modified(&self, ids: &[String]) {
+        if ids.is_empty() {
+            return;
+        }
+        let mut metadata = self.task_metadata.lock().expect("task metadata lock");
+        if !metadata.store_ready {
+            return;
+        }
+        metadata
+            .last_modified
+            .retain(|entry, _| !ids.iter().any(|id| entry.eq_ignore_ascii_case(id)));
     }
 
     /// Number of WebSocket connections currently attached.
@@ -367,6 +504,7 @@ pub fn router(state: LocalApiState) -> Router {
             get(crate::interfaces::web_assets::favicon),
         )
         .route("/assets/{*path}", get(get_asset))
+        .method_not_allowed_fallback(method_not_found)
         .fallback(not_found)
         .layer(middleware::from_fn_with_state(state.clone(), guard_host));
 
@@ -394,12 +532,36 @@ async fn guard_host(
         )
             .into_response();
     }
+    if request.method() == axum::http::Method::HEAD {
+        let mut response = Response::new(axum::body::Body::empty());
+        *response.status_mut() = StatusCode::NOT_FOUND;
+        let headers = response.headers_mut();
+        headers.insert(
+            header::CACHE_CONTROL,
+            "no-store, max-age=0, must-revalidate"
+                .parse()
+                .expect("header"),
+        );
+        headers.insert(header::PRAGMA, "no-cache".parse().expect("header"));
+        headers.insert(header::EXPIRES, "0".parse().expect("header"));
+        return response;
+    }
     next.run(request).await
 }
 
 /// Answers an unknown route like the oracle's HTTP router.
 async fn not_found() -> Response {
     not_found_response()
+}
+
+/// Answers a known route with an unsupported method like the oracle router.
+async fn method_not_found() -> Response {
+    (
+        StatusCode::NOT_FOUND,
+        [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
+        "Not Found",
+    )
+        .into_response()
 }
 
 /// Builds the text/plain 404 answer without crossing an await point.
@@ -576,9 +738,7 @@ async fn init_project(State(state): State<LocalApiState>, body: Bytes) -> Respon
     };
     let object = match &payload {
         Value::Object(map) => Some(map),
-        Value::Null => {
-            return server_error("null is not an object (evaluating 'body.projectName')")
-        }
+        Value::Null => return server_error("null is not an object (evaluating 'X.projectName')"),
         _ => None,
     };
     let field = |key: &str| object.and_then(|map| map.get(key));
@@ -1063,56 +1223,134 @@ fn string_list(value: &Value) -> Option<Vec<String>> {
     Some(list)
 }
 
-fn parse_list_query(query: &std::collections::HashMap<String, String>) -> TaskListQuery {
-    let csv = |names: &[&str]| -> Vec<String> {
-        let mut values = Vec::new();
-        for name in names {
-            if let Some(value) = query.get(*name) {
-                values.extend(
-                    value
-                        .split(',')
-                        .map(str::trim)
-                        .filter(|entry| !entry.is_empty())
-                        .map(str::to_string),
-                );
+/// Decodes the query string preserving repeated parameters like URLSearchParams.
+fn query_pairs(raw_query: Option<&str>) -> Vec<(String, String)> {
+    raw_query
+        .unwrap_or_default()
+        .split('&')
+        .filter(|pair| !pair.is_empty())
+        .map(|pair| {
+            let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+            (
+                decode_query_component(name).unwrap_or_default(),
+                decode_query_component(value).unwrap_or_default(),
+            )
+        })
+        .collect()
+}
+
+/// Returns the first value of a query parameter, like URLSearchParams.get.
+fn query_first(pairs: &[(String, String)], key: &str) -> Option<String> {
+    pairs
+        .iter()
+        .find(|(name, _)| name == key)
+        .map(|(_, value)| value.clone())
+}
+
+/// Returns every value of a query parameter, like URLSearchParams.getAll.
+fn query_all(pairs: &[(String, String)], key: &str) -> Vec<String> {
+    pairs
+        .iter()
+        .filter(|(name, _)| name == key)
+        .map(|(_, value)| value.clone())
+        .collect()
+}
+
+/// Joins every occurrence of the named parameters and splits on commas.
+fn collect_delimited_query(pairs: &[(String, String)], names: &[&str]) -> Vec<String> {
+    let mut values = Vec::new();
+    for name in names {
+        for raw in query_all(pairs, name) {
+            for entry in raw.split(',') {
+                let trimmed = entry.trim();
+                if !trimmed.is_empty() {
+                    values.push(trimmed.to_string());
+                }
             }
         }
-        values
-    };
-    TaskListQuery {
-        status: csv(&["status"]),
-        exclude_status: csv(&[
-            "excludeStatus",
-            "exclude-status",
-            "excludeStatuses",
-            "exclude-statuses",
-        ]),
-        assignee: csv(&["assignee", "assignees"]),
-        priority: csv(&["priority"]),
-        labels: csv(&["label", "labels"]),
-        label_match_all: query.get("labelMatch").is_some_and(|value| value == "all"),
-        parent: query.get("parent").cloned(),
-        filtered: !query.is_empty(),
+    }
+    values
+}
+
+fn normalize_status_key(value: &str) -> String {
+    value
+        .trim()
+        .to_lowercase()
+        .chars()
+        .filter(|ch| !ch.is_whitespace())
+        .collect()
+}
+
+fn configured_statuses(project: &ProjectContext) -> Vec<String> {
+    if project.config.statuses.is_empty() {
+        hodei_boards_backlog::config::DEFAULT_STATUSES
+            .iter()
+            .map(|value| (*value).to_string())
+            .collect()
+    } else {
+        project.config.statuses.clone()
     }
 }
 
-#[derive(Default)]
-struct TaskListQuery {
-    status: Vec<String>,
-    exclude_status: Vec<String>,
-    assignee: Vec<String>,
-    priority: Vec<String>,
-    labels: Vec<String>,
-    label_match_all: bool,
-    parent: Option<String>,
-    filtered: bool,
+fn canonical_status_filters(
+    inputs: &[String],
+    statuses: &[String],
+) -> (Vec<String>, Vec<String>, Vec<String>) {
+    let mut canonical_by_key: Vec<(String, String)> = Vec::new();
+    for status in statuses {
+        let key = normalize_status_key(status);
+        if !canonical_by_key
+            .iter()
+            .any(|(existing, _)| *existing == key)
+        {
+            canonical_by_key.push((key, status.clone()));
+        }
+    }
+    let mut values = Vec::new();
+    let mut invalid = Vec::new();
+    for input in inputs {
+        let raw = input.trim();
+        if raw.is_empty() {
+            continue;
+        }
+        let key = normalize_status_key(raw);
+        match canonical_by_key
+            .iter()
+            .find(|(existing, _)| *existing == key)
+        {
+            Some((_, canonical)) => {
+                if !values.contains(canonical) {
+                    values.push(canonical.clone());
+                }
+            }
+            None => invalid.push(raw.to_string()),
+        }
+    }
+    (
+        values,
+        invalid,
+        canonical_by_key
+            .into_iter()
+            .map(|(_, status)| status)
+            .collect(),
+    )
+}
+
+fn ensure_prefix_like(id: &str) -> String {
+    if id.contains('-')
+        && id.split('-').next().is_some_and(|prefix| {
+            !prefix.is_empty() && prefix.chars().all(|ch| ch.is_ascii_alphabetic())
+        })
+    {
+        id.to_string()
+    } else {
+        format!("task-{id}")
+    }
 }
 
 /// Lists the tasks of the project.
-async fn list_tasks(
-    State(state): State<LocalApiState>,
-    Query(query): Query<std::collections::HashMap<String, String>>,
-) -> Response {
+async fn list_tasks(State(state): State<LocalApiState>, RawQuery(raw_query): RawQuery) -> Response {
+    let pairs = query_pairs(raw_query.as_deref());
     let project = state.project.read().expect("project lock");
     let tasks = match task::load_tasks(&project) {
         Ok(tasks) => tasks,
@@ -1120,91 +1358,205 @@ async fn list_tasks(
     };
     let mut tasks = tasks;
     tasks.sort_by(|left, right| task::compare_task_ids(&left.id, &right.id));
-    let filters = parse_list_query(&query);
-    let matches_any = |values: &[String], candidate: &str| {
-        values.is_empty()
-            || values
+    let status = query_first(&pairs, "status").filter(|value| !value.is_empty());
+    let assignee = query_first(&pairs, "assignee").filter(|value| !value.is_empty());
+    let parent = query_first(&pairs, "parent").filter(|value| !value.is_empty());
+    let priority_param = query_first(&pairs, "priority").filter(|value| !value.is_empty());
+    let cross_branch = query_first(&pairs, "crossBranch").as_deref() != Some("false");
+    let exclude_params = collect_delimited_query(
+        &pairs,
+        &[
+            "excludeStatus",
+            "exclude-status",
+            "excludeStatuses",
+            "exclude-statuses",
+        ],
+    );
+    let mut label_params = query_all(&pairs, "label");
+    label_params.extend(query_all(&pairs, "labels"));
+    if let Some(csv) = query_first(&pairs, "labels") {
+        if !csv.is_empty() {
+            label_params.extend(csv.split(',').map(str::to_string));
+        }
+    }
+    let labels: Vec<String> = label_params
+        .into_iter()
+        .map(|label| label.trim().to_string())
+        .filter(|label| !label.is_empty())
+        .collect();
+
+    let priority_options = hodei_boards_backlog::config::priority_options(&project.config);
+    let valid_priority_labels = priority_options
+        .iter()
+        .map(|(label, _)| label.clone())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let priority = match priority_param {
+        Some(raw) => {
+            let normalized = normalize_priority(&raw);
+            let resolved = priority_options
                 .iter()
-                .any(|value| value.trim().eq_ignore_ascii_case(candidate.trim()))
+                .find(|(_, value)| *value == normalized)
+                .map(|(_, value)| value.clone());
+            match resolved {
+                Some(value) => Some(value),
+                None => {
+                    return error_response(
+                        StatusCode::BAD_REQUEST,
+                        &format!(
+                            "Invalid priority filter. Valid values are: {valid_priority_labels}"
+                        ),
+                    )
+                }
+            }
+        }
+        None => None,
     };
+
+    let statuses = configured_statuses(&project);
+    let exclude_status = if exclude_params.is_empty() {
+        Vec::new()
+    } else {
+        let (values, invalid, valid) = canonical_status_filters(&exclude_params, &statuses);
+        if !invalid.is_empty() {
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                &format!(
+                    "Invalid excludeStatus filter: {}. Valid statuses are: {}",
+                    invalid.join(", "),
+                    valid.join(", ")
+                ),
+            );
+        }
+        values
+    };
+
+    let parent_task_id = match parent.as_deref() {
+        Some(raw) => {
+            let prefix = project.config.task_prefix.as_deref().unwrap_or("task");
+            match tasks
+                .iter()
+                .find(|task| task::task_ids_equal(&task.id, raw, prefix))
+            {
+                Some(task) => Some(task.id.clone()),
+                None => {
+                    return error_response(
+                        StatusCode::NOT_FOUND,
+                        &format!("Parent task {} not found", ensure_prefix_like(raw)),
+                    )
+                }
+            }
+        }
+        None => None,
+    };
+
     let selected: Vec<&Task> = tasks
         .iter()
-        .filter(|task| matches_any(&filters.status, &task.status))
         .filter(|task| {
-            filters.exclude_status.is_empty() || !matches_any(&filters.exclude_status, &task.status)
+            status
+                .as_deref()
+                .is_none_or(|value| task.status.trim().eq_ignore_ascii_case(value.trim()))
         })
         .filter(|task| {
-            filters.assignee.is_empty()
-                || task
-                    .assignee
+            exclude_status.is_empty()
+                || !exclude_status
                     .iter()
-                    .any(|entry| matches_any(&filters.assignee, entry))
+                    .any(|value| task.status.trim().eq_ignore_ascii_case(value.trim()))
         })
         .filter(|task| {
-            filters.priority.is_empty()
-                || task
-                    .priority
+            assignee.as_deref().is_none_or(|value| {
+                task.assignee
+                    .iter()
+                    .any(|entry| entry.trim().eq_ignore_ascii_case(value.trim()))
+            })
+        })
+        .filter(|task| {
+            priority.as_deref().is_none_or(|value| {
+                task.priority
                     .as_deref()
-                    .is_some_and(|value| matches_any(&filters.priority, &normalize_priority(value)))
+                    .is_some_and(|candidate| normalize_priority(candidate) == value)
+            })
         })
         .filter(|task| {
-            if filters.labels.is_empty() {
+            if labels.is_empty() {
                 return true;
             }
             let task_labels: Vec<String> = task
                 .labels
                 .iter()
-                .map(|label| label.to_lowercase())
+                .map(|label| label.trim().to_lowercase())
                 .collect();
-            let required: Vec<String> = filters
-                .labels
+            labels
                 .iter()
-                .map(|label| label.to_lowercase())
-                .collect();
-            if filters.label_match_all {
-                required.iter().all(|label| task_labels.contains(label))
-            } else {
-                required.iter().any(|label| task_labels.contains(label))
-            }
+                .any(|label| task_labels.contains(&label.trim().to_lowercase()))
         })
         .filter(|task| {
-            filters.parent.as_deref().is_none_or(|parent| {
-                task.parent_task_id
-                    .as_deref()
-                    .is_some_and(|value| task::task_ids_equal(value, parent, "task"))
+            parent_task_id.as_deref().is_none_or(|parent| {
+                task.parent_task_id.as_deref().is_some_and(|value| {
+                    task::task_ids_equal(
+                        value,
+                        parent,
+                        project.config.task_prefix.as_deref().unwrap_or("task"),
+                    )
+                })
             })
         })
         .collect();
-    let options = if state.take_first_task_read() {
-        TaskJsonOptions::list()
-    } else {
-        TaskJsonOptions::list_without_last_modified()
-    };
+    let metadata = state.service_read_metadata(&tasks);
+    let source = if cross_branch { Some("local") } else { None };
     let body: Vec<Value> = selected
         .iter()
-        .map(|task| task_json_with(task, options))
+        .map(|task| {
+            let options = TaskJsonOptions {
+                last_modified: false,
+                source,
+            };
+            task_json_with_override(task, options, metadata.get(&task.id).map(String::as_str))
+        })
         .collect();
     json_response(StatusCode::OK, Value::Array(body))
 }
 
 /// Creates one task through the shared write protocol.
 async fn create_task(State(state): State<LocalApiState>, body: Bytes) -> Response {
-    let payload = match parse_body(&body) {
+    let payload = match parse_json_or_internal_error(&body) {
         Ok(value) => value,
         Err(response) => return response,
     };
     let Some(object) = payload.as_object() else {
         return error_response(StatusCode::BAD_REQUEST, "Title is required");
     };
+    if object.get("title").is_none_or(|value| {
+        !value.is_string() || value.as_str().unwrap_or_default().trim().is_empty()
+    }) {
+        return error_response(StatusCode::BAD_REQUEST, "Title is required");
+    }
     let title = object
         .get("title")
         .and_then(Value::as_str)
         .unwrap_or_default()
         .trim()
         .to_string();
-    if title.is_empty() {
-        return error_response(StatusCode::BAD_REQUEST, "Title is required");
+    if let Some(due) = object.get("dueDate") {
+        if !due.is_string() {
+            return error_response(StatusCode::BAD_REQUEST, "Due date must be a string.");
+        }
     }
+    let acceptance_items = object
+        .get("acceptanceCriteriaItems")
+        .map(acceptance_criteria_items_from_value)
+        .unwrap_or_default();
+    let definition_of_done_add: Vec<String> = object
+        .get("definitionOfDoneAdd")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .map(|item| js_optional_string(Some(item)).trim().to_string())
+                .filter(|item| !item.is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
     let input = CreateTaskInput {
         title,
         description: object
@@ -1259,11 +1611,11 @@ async fn create_task(State(state): State<LocalApiState>, body: Bytes) -> Respons
             .unwrap_or_default(),
         ordinal: None,
         acceptance_criteria: Vec::new(),
-        definition_of_done_add: Vec::new(),
-        disable_definition_of_done_defaults: object
-            .get("disableDefinitionOfDoneDefaults")
-            .and_then(Value::as_bool)
-            .unwrap_or(false),
+        acceptance_criteria_items: acceptance_items,
+        definition_of_done_add,
+        disable_definition_of_done_defaults: js_truthy(
+            object.get("disableDefinitionOfDoneDefaults"),
+        ),
         implementation_plan: object
             .get("implementationPlan")
             .and_then(Value::as_str)
@@ -1304,7 +1656,6 @@ async fn create_task(State(state): State<LocalApiState>, body: Bytes) -> Respons
 
 /// Reads one task or draft.
 async fn get_task(State(state): State<LocalApiState>, AxPath(id): AxPath<String>) -> Response {
-    let first_read = state.take_first_task_read();
     let project = state.project.read().expect("project lock");
     let tasks = match task::load_tasks(&project) {
         Ok(tasks) => tasks,
@@ -1318,27 +1669,48 @@ async fn get_task(State(state): State<LocalApiState>, AxPath(id): AxPath<String>
         .iter()
         .find(|task| hodei_boards_backlog::task::task_ids_equal(&task.id, &id, "task"))
     {
+        let include_last_modified = state.detail_read_metadata(&tasks, &task.id);
         return json_response(
             StatusCode::OK,
-            task_detail_json(task, &corpus, &project.config, Some("local"), first_read),
+            task_detail_json(
+                task,
+                &corpus,
+                &project.config,
+                Some("local"),
+                include_last_modified.as_deref(),
+            ),
         );
     }
     if let Some(task) = archived
         .iter()
         .find(|task| hodei_boards_backlog::task::task_ids_equal(&task.id, &id, "task"))
     {
+        let include_last_modified = state.detail_read_metadata(&tasks, &task.id);
         return json_response(
             StatusCode::OK,
-            task_detail_json(task, &corpus, &project.config, Some("archived"), first_read),
+            task_detail_json(
+                task,
+                &corpus,
+                &project.config,
+                Some("archived"),
+                include_last_modified.as_deref(),
+            ),
         );
     }
     if let Some(task) = drafts
         .iter()
         .find(|task| hodei_boards_backlog::task::task_ids_equal(&task.id, &id, "draft"))
     {
+        let include_last_modified = state.detail_read_metadata(&tasks, &task.id);
         return json_response(
             StatusCode::OK,
-            task_detail_json(task, &corpus, &project.config, None, first_read),
+            task_detail_json(
+                task,
+                &corpus,
+                &project.config,
+                None,
+                include_last_modified.as_deref(),
+            ),
         );
     }
     error_response(StatusCode::NOT_FOUND, &format!("Task {id} not found"))
@@ -1350,12 +1722,29 @@ async fn put_task(
     AxPath(id): AxPath<String>,
     body: Bytes,
 ) -> Response {
-    let payload = match parse_body(&body) {
+    let payload = match parse_json_or_internal_error(&body) {
         Ok(value) => value,
         Err(response) => return response,
     };
-    let Some(object) = payload.as_object() else {
-        return error_response(StatusCode::BAD_REQUEST, "Invalid task update");
+    let empty_map = Map::new();
+    let object: &Map<String, Value> = match &payload {
+        Value::Object(map) => map,
+        Value::Array(_) => &empty_map,
+        _ => return internal_server_error(),
+    };
+    let due_date = match object.get("dueDate") {
+        None => None,
+        Some(Value::Null) => Some(None),
+        Some(Value::String(value)) => match task::normalize_due_date(value) {
+            Ok(normalized) => Some(Some(normalized)),
+            Err(message) => return error_response(StatusCode::BAD_REQUEST, &message),
+        },
+        Some(_) => {
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                "Due date must be a string or null.",
+            )
+        }
     };
     if let Some(revision) = object.get("expectedRevision") {
         if !revision.as_str().is_some_and(|value| !value.is_empty()) {
@@ -1365,6 +1754,110 @@ async fn put_task(
             );
         }
     }
+    let parse_dod_field = |field: &str| -> Result<Vec<i64>, Response> {
+        match object.get(field) {
+            None => Ok(Vec::new()),
+            Some(value) => match finite_number_array(value) {
+                Some(values) => Ok(values),
+                None => Err(error_response(
+                    StatusCode::BAD_REQUEST,
+                    &format!("{field} must be an array of finite numbers."),
+                )),
+            },
+        }
+    };
+    let remove_definition_of_done = match parse_dod_field("definitionOfDoneRemove") {
+        Ok(values) => values,
+        Err(response) => return response,
+    };
+    let check_definition_of_done = match parse_dod_field("definitionOfDoneCheck") {
+        Ok(values) => values,
+        Err(response) => return response,
+    };
+    let uncheck_definition_of_done = match parse_dod_field("definitionOfDoneUncheck") {
+        Ok(values) => values,
+        Err(response) => return response,
+    };
+    let acceptance_criteria_items_set = object
+        .get("acceptanceCriteriaItems")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| {
+                    let text = js_optional_string(item.get("text"));
+                    if text.is_empty() {
+                        None
+                    } else {
+                        Some((text, js_truthy(item.get("checked"))))
+                    }
+                })
+                .collect::<Vec<_>>()
+        });
+    let definition_of_done_add: Vec<String> = object
+        .get("definitionOfDoneAdd")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .map(|item| js_optional_string(Some(item)).trim().to_string())
+                .filter(|item| !item.is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
+    let comments_append: Vec<String> = object
+        .get("commentsAppend")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .map(|item| js_optional_string(Some(item)).trim().to_string())
+                .filter(|item| !item.is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
+    let comment_author = object
+        .get("commentAuthor")
+        .and_then(Value::as_str)
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+    let ask_question = if object.contains_key("askQuestion") {
+        let entry = object.get("askQuestion");
+        match question_author(entry) {
+            Ok(author) => Some(QuestionInput {
+                body: entry
+                    .and_then(|value| value.get("body"))
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string(),
+                author,
+            }),
+            Err(response) => return response,
+        }
+    } else {
+        None
+    };
+    let answer_question = if object.contains_key("answerQuestion") {
+        let entry = object.get("answerQuestion");
+        match question_author(entry) {
+            Ok(author) => Some(AnswerQuestionInput {
+                index: entry
+                    .and_then(|value| value.get("index"))
+                    .and_then(Value::as_f64)
+                    .map(|value| value.max(0.0) as u32)
+                    .unwrap_or(0),
+                body: entry
+                    .and_then(|value| value.get("body"))
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string(),
+                author,
+            }),
+            Err(response) => return response,
+        }
+    } else {
+        None
+    };
     let input = EditTaskInput {
         title: object
             .get("title")
@@ -1388,15 +1881,41 @@ async fn put_task(
             .get("type")
             .and_then(Value::as_str)
             .map(str::to_string),
-        project: object
-            .get("project")
-            .and_then(Value::as_str)
-            .map(str::to_string),
-        due_date: match object.get("dueDate") {
+        project: match object.get("project") {
+            Some(Value::String(value)) => Some(value.clone()),
+            Some(Value::Null) => Some(String::new()),
+            _ => None,
+        },
+        milestone: match object.get("milestone") {
             Some(Value::String(value)) => Some(Some(value.clone())),
             Some(Value::Null) => Some(None),
             _ => None,
         },
+        dependencies: object.get("dependencies").and_then(string_list),
+        references: object.get("references").and_then(string_list),
+        modified_files: object.get("modifiedFiles").and_then(string_list),
+        implementation_plan: object
+            .get("implementationPlan")
+            .and_then(Value::as_str)
+            .map(str::to_string),
+        implementation_notes: object
+            .get("implementationNotes")
+            .and_then(Value::as_str)
+            .map(str::to_string),
+        final_summary: object
+            .get("finalSummary")
+            .and_then(Value::as_str)
+            .map(str::to_string),
+        due_date,
+        acceptance_criteria_items_set,
+        add_definition_of_done: definition_of_done_add,
+        remove_definition_of_done,
+        check_definition_of_done,
+        uncheck_definition_of_done,
+        comments_append,
+        comment_author,
+        ask_question,
+        answer_question,
         expected_revision: object
             .get("expectedRevision")
             .and_then(Value::as_str)
@@ -1404,16 +1923,34 @@ async fn put_task(
         ..EditTaskInput::default()
     };
     let project = state.project.read().expect("project lock");
-    let previous = task::load_tasks(&project).ok().and_then(|tasks| {
-        tasks
-            .into_iter()
-            .find(|task| task::task_ids_equal(&task.id, &id, "task"))
-            .map(|task| task.raw_content)
-    });
+    let loaded = task::load_tasks(&project).ok().unwrap_or_default();
+    let previous_task = loaded
+        .iter()
+        .find(|task| task::task_ids_equal(&task.id, &id, "task"));
+    let previous = previous_task.map(|task| task.raw_content.clone());
+    let previous_digest = previous_task
+        .and_then(|task| task.file_path.as_ref())
+        .and_then(|path| std::fs::read(path).ok())
+        .map(|bytes| sha256_hex(&bytes));
+    let canonical_id = previous_task.map(|task| task.id.clone());
+    let had_metadata = canonical_id
+        .as_deref()
+        .and_then(|canonical| state.mutation_metadata(&loaded, canonical));
     match hodei_boards_backlog::mutate::edit_task(&project, &id, input) {
         Ok(updated) => {
+            let current_digest = std::fs::read(&updated.file_path)
+                .ok()
+                .map(|bytes| sha256_hex(&bytes));
+            let changed = previous_digest != current_digest;
+            if changed {
+                state.forget_last_modified(std::slice::from_ref(&updated.task.id));
+            }
             state.request_watch();
-            let mut body = task_json_with(&updated.task, TaskJsonOptions::updated());
+            let options = TaskJsonOptions {
+                last_modified: false,
+                source: Some("local"),
+            };
+            let mut body = task_json_with_override(&updated.task, options, had_metadata.as_deref());
             if let Value::Object(map) = &mut body {
                 if let Some(raw_content) = &previous {
                     map.insert("rawContent".to_string(), json!(raw_content));
@@ -1432,8 +1969,11 @@ async fn put_task(
 /// Archives one task.
 async fn archive_task(State(state): State<LocalApiState>, AxPath(id): AxPath<String>) -> Response {
     let project = state.project.read().expect("project lock");
+    let tasks = task::load_tasks(&project).unwrap_or_default();
+    state.ensure_store_metadata(&tasks);
     match lifecycle::archive_task(&project, &id) {
         Ok(_) => {
+            state.forget_last_modified(std::slice::from_ref(&id));
             state.request_watch();
             json_response(StatusCode::OK, json!({ "success": true }))
         }
@@ -1468,8 +2008,13 @@ async fn archive_task(State(state): State<LocalApiState>, AxPath(id): AxPath<Str
 /// Moves one task back to the drafts.
 async fn demote_task(State(state): State<LocalApiState>, AxPath(id): AxPath<String>) -> Response {
     let project = state.project.read().expect("project lock");
+    let tasks = task::load_tasks(&project).unwrap_or_default();
+    state.ensure_store_metadata(&tasks);
     match lifecycle::demote_task(&project, &id) {
         Ok(outcome) => {
+            let mut changed = outcome.cleaned_task_ids.clone();
+            changed.push(id.clone());
+            state.forget_last_modified(&changed);
             state.request_watch();
             json_response(
                 StatusCode::OK,
@@ -1526,11 +2071,11 @@ async fn promote_draft(State(state): State<LocalApiState>, AxPath(id): AxPath<St
 
 /// Reports the corpus statistics of the project.
 async fn get_statistics(State(state): State<LocalApiState>) -> Response {
-    let first_read = state.take_first_task_read();
     let project = state.project.read().expect("project lock");
     let mut tasks = task::load_tasks(&project).unwrap_or_default();
     tasks.extend(load_archived_tasks(&project).unwrap_or_default());
     tasks.sort_by(|left, right| task::compare_task_ids(&left.id, &right.id));
+    let metadata = state.service_read_metadata(&tasks);
     let drafts = lifecycle::list_drafts(&project);
     let statuses = project.config.statuses.clone();
     let priorities: Vec<String> = hodei_boards_backlog::config::priority_options(&project.config)
@@ -1645,9 +2190,14 @@ async fn get_statistics(State(state): State<LocalApiState>) -> Response {
     } else {
         ((completed as f64 / total as f64) * 100.0).round() as i64
     };
-    let health_options = TaskJsonOptions {
-        last_modified: first_read,
-        source: Some("local"),
+    let health_options_for = |task: &Task| {
+        (
+            TaskJsonOptions {
+                last_modified: false,
+                source: Some("local"),
+            },
+            metadata.get(&task.id).cloned(),
+        )
     };
     json_response(
         StatusCode::OK,
@@ -1676,12 +2226,18 @@ async fn get_statistics(State(state): State<LocalApiState>) -> Response {
                 "staleTasks": stale
                     .iter()
                     .take(5)
-                    .map(|task| task_json_with(task, health_options))
+                    .map(|task| {
+                        let (options, modified) = health_options_for(task);
+                        task_json_with_override(task, options, modified.as_deref())
+                    })
                     .collect::<Vec<_>>(),
                 "blockedTasks": blocked
                     .iter()
                     .take(5)
-                    .map(|task| task_json_with(task, health_options))
+                    .map(|task| {
+                        let (options, modified) = health_options_for(task);
+                        task_json_with_override(task, options, modified.as_deref())
+                    })
                     .collect::<Vec<_>>(),
             },
         }),
@@ -1689,11 +2245,8 @@ async fn get_statistics(State(state): State<LocalApiState>) -> Response {
 }
 
 /// Searches the corpus of the project.
-async fn search(
-    State(state): State<LocalApiState>,
-    Query(query): Query<std::collections::HashMap<String, String>>,
-) -> Response {
-    state.consume_task_read();
+async fn search(State(state): State<LocalApiState>, RawQuery(raw_query): RawQuery) -> Response {
+    let pairs = query_pairs(raw_query.as_deref());
     let project = state.project.read().expect("project lock");
     let mut tasks = task::load_tasks(&project).unwrap_or_default();
     tasks.sort_by(|left, right| task::compare_task_ids(&left.id, &right.id));
@@ -1702,115 +2255,186 @@ async fn search(
     let decisions = DecisionStore::from_project(&project)
         .list_decisions()
         .unwrap_or_default();
-    let term = query.get("query").cloned().unwrap_or_default();
+    let term = query_first(&pairs, "query").unwrap_or_default();
     let mut limit: Option<usize> = None;
-    if let Some(raw) = query.get("limit") {
-        match raw.parse::<usize>() {
-            Ok(value) if value > 0 => limit = Some(value),
+    if let Some(raw) = query_first(&pairs, "limit").filter(|value| !value.is_empty()) {
+        match js_parse_int_prefix(&raw) {
+            Some(value) if value > 0 => limit = Some(value as usize),
             _ => {
                 return error_response(StatusCode::BAD_REQUEST, "limit must be a positive integer")
             }
         }
     }
+    let raw_types: Vec<String> = query_all(&pairs, "type")
+        .into_iter()
+        .chain(query_all(&pairs, "types"))
+        .collect();
     let mut types = SearchTypes {
         task: false,
         document: false,
         decision: false,
     };
-    let raw_types: Vec<String> = ["type", "types"]
-        .iter()
-        .filter_map(|name| query.get(*name))
-        .flat_map(|value| value.split(','))
-        .map(|value| value.trim().to_lowercase())
-        .filter(|value| !value.is_empty())
-        .collect();
+    let includes_task;
     if !raw_types.is_empty() {
+        let mut valid = Vec::new();
         for value in &raw_types {
-            match value.as_str() {
-                "task" => types.task = true,
-                "document" => types.document = true,
-                "decision" => types.decision = true,
-                _ => {
+            match value.to_lowercase().as_str() {
+                "task" => {
+                    types.task = true;
+                    valid.push("task");
+                }
+                "document" => {
+                    types.document = true;
+                    valid.push("document");
+                }
+                "decision" => {
+                    types.decision = true;
+                    valid.push("decision");
+                }
+                _ => {}
+            }
+        }
+        if valid.is_empty() {
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                "type must be task, document, or decision",
+            );
+        }
+        includes_task = valid.contains(&"task");
+    } else {
+        includes_task = true;
+    }
+    let status_params = query_all(&pairs, "status");
+    let exclude_params = collect_delimited_query(
+        &pairs,
+        &[
+            "excludeStatus",
+            "exclude-status",
+            "excludeStatuses",
+            "exclude-statuses",
+        ],
+    );
+    let statuses = configured_statuses(&project);
+    let exclude_status = if exclude_params.is_empty() {
+        Vec::new()
+    } else {
+        let (values, invalid, valid) = canonical_status_filters(&exclude_params, &statuses);
+        if !invalid.is_empty() {
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                &format!(
+                    "Invalid excludeStatus filter: {}. Valid statuses are: {}",
+                    invalid.join(", "),
+                    valid.join(", ")
+                ),
+            );
+        }
+        values
+    };
+    let priority_options = hodei_boards_backlog::config::priority_options(&project.config);
+    let valid_priority_labels = priority_options
+        .iter()
+        .map(|(label, _)| label.clone())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let priority_params = query_all(&pairs, "priority");
+    let mut priorities = Vec::new();
+    for raw in &priority_params {
+        let normalized = normalize_priority(raw);
+        match priority_options
+            .iter()
+            .find(|(_, value)| *value == normalized)
+        {
+            Some((_, value)) => priorities.push(value.clone()),
+            None => {
+                return error_response(
+                    StatusCode::BAD_REQUEST,
+                    &format!("Unsupported priority '{raw}'. Use {valid_priority_labels}."),
+                )
+            }
+        }
+    }
+    let project_params = query_all(&pairs, "project");
+    let mut projects = Vec::new();
+    if !project_params.is_empty() {
+        let configured = hodei_boards_backlog::config::project_values(&project.config);
+        if configured.is_empty() {
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                &format!(
+                    "No projects are configured. Add a 'projects:' list to {}.",
+                    project.config_path.display()
+                ),
+            );
+        }
+        for raw in &project_params {
+            let normalized = raw.trim().to_lowercase();
+            match configured
+                .iter()
+                .find(|candidate| candidate.trim().to_lowercase() == normalized)
+            {
+                Some(canonical) => {
+                    if !projects.contains(canonical) {
+                        projects.push(canonical.clone());
+                    }
+                }
+                None => {
                     return error_response(
                         StatusCode::BAD_REQUEST,
-                        "type must be task, document, or decision",
+                        &format!(
+                            "Unsupported project '{raw}'. Use {}.",
+                            configured.join(", ")
+                        ),
                     )
                 }
             }
         }
     }
+    let mut assignee_params = query_all(&pairs, "assignee");
+    assignee_params.extend(query_all(&pairs, "assignees"));
+    if let Some(csv) = query_first(&pairs, "assignees") {
+        if !csv.is_empty() {
+            assignee_params.extend(csv.split(',').map(str::to_string));
+        }
+    }
+    let assignees: Vec<String> = assignee_params
+        .into_iter()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .collect();
+    let mut label_params = query_all(&pairs, "label");
+    label_params.extend(query_all(&pairs, "labels"));
+    if let Some(csv) = query_first(&pairs, "labels") {
+        if !csv.is_empty() {
+            label_params.extend(csv.split(',').map(str::to_string));
+        }
+    }
+    let labels: Vec<String> = label_params
+        .into_iter()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .collect();
+    let mut modified_params = query_all(&pairs, "modifiedFile");
+    modified_params.extend(query_all(&pairs, "modifiedFiles"));
+    if let Some(csv) = query_first(&pairs, "modifiedFiles") {
+        if !csv.is_empty() {
+            modified_params.extend(csv.split(',').map(str::to_string));
+        }
+    }
+    let modified_files: Vec<String> = modified_params
+        .into_iter()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .collect();
     let mut filters = TaskFilterOptions::default();
-    for name in [
-        "status",
-        "excludeStatus",
-        "exclude-status",
-        "excludeStatuses",
-        "exclude-statuses",
-    ] {
-        if let Some(value) = query.get(name) {
-            for entry in value.split(',') {
-                let entry = entry.trim();
-                if entry.is_empty() {
-                    continue;
-                }
-                if name == "status" {
-                    filters.status.push(entry.to_string());
-                } else {
-                    filters.exclude_status.push(entry.to_string());
-                }
-            }
-        }
-    }
-    for name in ["priority"] {
-        if let Some(value) = query.get(name) {
-            for entry in value.split(',') {
-                let entry = entry.trim();
-                if !entry.is_empty() {
-                    filters.priority.push(entry.to_string());
-                }
-            }
-        }
-    }
-    for name in ["assignee", "assignees"] {
-        if let Some(value) = query.get(name) {
-            for entry in value.split(',') {
-                let entry = entry.trim();
-                if !entry.is_empty() {
-                    filters.assignee.push(entry.to_string());
-                }
-            }
-        }
-    }
-    for name in ["label", "labels"] {
-        if let Some(value) = query.get(name) {
-            for entry in value.split(',') {
-                let entry = entry.trim();
-                if !entry.is_empty() {
-                    filters.labels.push(entry.to_string());
-                }
-            }
-        }
-    }
-    for name in ["project", "projects"] {
-        if let Some(value) = query.get(name) {
-            for entry in value.split(',') {
-                let entry = entry.trim();
-                if !entry.is_empty() {
-                    filters.project.push(entry.to_string());
-                }
-            }
-        }
-    }
-    for name in ["modifiedFile", "modifiedFiles"] {
-        if let Some(value) = query.get(name) {
-            for entry in value.split(',') {
-                let entry = entry.trim();
-                if !entry.is_empty() {
-                    filters.modified_files.push(entry.to_string());
-                }
-            }
-        }
-    }
+    filters.status = status_params;
+    filters.exclude_status = exclude_status;
+    filters.priority = priorities;
+    filters.project = projects;
+    filters.assignee = assignees;
+    filters.labels = labels;
+    filters.modified_files = modified_files;
+    state.search_read_metadata(&tasks, includes_task);
     let corpus = SearchCorpus {
         tasks: &tasks,
         documents: &documents,
@@ -2235,16 +2859,26 @@ fn milestone_title_taken(milestones: &[milestones::Milestone], title: &str) -> b
 
 /// Creates one milestone.
 async fn create_milestone(State(state): State<LocalApiState>, body: Bytes) -> Response {
-    let payload = match parse_body(&body) {
-        Ok(value) => value,
-        Err(response) => return response,
+    let failed = || {
+        json_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            json!({ "error": "Failed to create milestone" }),
+        )
     };
-    let title = payload
-        .get("title")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .trim()
-        .to_string();
+    let payload: Value = match serde_json::from_slice(&body) {
+        Ok(value) => value,
+        Err(_) => return failed(),
+    };
+    if payload.is_null() {
+        return failed();
+    }
+    let title = match payload.get("title") {
+        None | Some(Value::Null) => {
+            return error_response(StatusCode::BAD_REQUEST, "Milestone title is required")
+        }
+        Some(Value::String(value)) => value.trim().to_string(),
+        Some(_) => return failed(),
+    };
     if title.is_empty() {
         return error_response(StatusCode::BAD_REQUEST, "Milestone title is required");
     }
@@ -2437,8 +3071,11 @@ async fn put_milestone(
         due_date,
     };
     let project = state.project.read().expect("project lock");
+    let tasks = task::load_tasks(&project).unwrap_or_default();
+    state.ensure_store_metadata(&tasks);
     match milestones::rename_milestone(&project, &id, &title, &options) {
         Ok(outcome) => {
+            state.forget_last_modified(&outcome.updated_task_ids);
             state.request_watch();
             let milestone = milestones::list_active_milestones(&project)
                 .into_iter()
@@ -2486,8 +3123,11 @@ async fn delete_milestone(
         .and_then(Value::as_str)
         .map(str::to_string);
     let project = state.project.read().expect("project lock");
+    let tasks = task::load_tasks(&project).unwrap_or_default();
+    state.ensure_store_metadata(&tasks);
     match milestones::remove_milestone(&project, &id, handling, reassign_to.as_deref()) {
         Ok(outcome) => {
+            state.forget_last_modified(&outcome.updated_task_ids);
             state.request_watch();
             json_response(
                 StatusCode::OK,
@@ -3395,21 +4035,36 @@ async fn handle_socket(mut socket: axum::extract::ws::WebSocket, state: LocalApi
     state.connections.fetch_add(1, Ordering::SeqCst);
     let loading = json!({ "type": "loading", "message": Value::Null }).to_string();
     let loaded = json!({ "type": "loaded" }).to_string();
+    let initial = {
+        let mut ws = state.ws_state.lock().expect("ws state lock");
+        if ws.ready {
+            0u8
+        } else if !ws.loading_started {
+            ws.loading_started = true;
+            ws.ready = true;
+            1u8
+        } else {
+            2u8
+        }
+    };
+    let first_message = if initial == 0 {
+        loaded.clone()
+    } else {
+        loading.clone()
+    };
     if socket
-        .send(axum::extract::ws::Message::Text(loading.into()))
+        .send(axum::extract::ws::Message::Text(first_message.into()))
         .await
         .is_err()
     {
         state.connections.fetch_sub(1, Ordering::SeqCst);
         return;
     }
-    if socket
-        .send(axum::extract::ws::Message::Text(loaded.into()))
-        .await
-        .is_err()
-    {
-        state.connections.fetch_sub(1, Ordering::SeqCst);
-        return;
+    if initial == 1 {
+        // The oracle publishes the loading state again when the services start
+        // and then reports them loaded to every attached socket.
+        state.emit(&loading);
+        state.emit(&loaded);
     }
     loop {
         tokio::select! {
@@ -3488,8 +4143,7 @@ struct RecordsSignature {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct FileSignature {
     path: String,
-    length: u64,
-    modified: u128,
+    digest: String,
 }
 
 fn records_signature(state: &LocalApiState) -> RecordsSignature {
@@ -3534,20 +4188,12 @@ fn collect_signatures(directory: &Path) -> Vec<FileSignature> {
 }
 
 fn file_signature(path: &Path) -> FileSignature {
-    let metadata = std::fs::metadata(path).ok();
-    let modified = metadata
-        .as_ref()
-        .and_then(|metadata| metadata.modified().ok())
-        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-        .map(|delta| delta.as_nanos())
+    let digest = std::fs::read(path)
+        .map(|bytes| sha256_hex(&bytes))
         .unwrap_or_default();
     FileSignature {
         path: path.display().to_string(),
-        length: metadata
-            .as_ref()
-            .map(|metadata| metadata.len())
-            .unwrap_or_default(),
-        modified,
+        digest,
     }
 }
 
@@ -3559,6 +4205,138 @@ fn parse_body(body: &Bytes) -> Result<Value, Response> {
     }
     serde_json::from_str(text)
         .map_err(|_| error_response(StatusCode::BAD_REQUEST, "Request body must be valid JSON."))
+}
+
+/// Parses a required JSON body; malformed JSON or an empty body is the
+/// oracle's unhandled 500 text/plain response.
+fn parse_json_or_internal_error(body: &Bytes) -> Result<Value, Response> {
+    let text = std::str::from_utf8(body).map_err(|_| internal_server_error())?;
+    if text.trim().is_empty() {
+        return Err(internal_server_error());
+    }
+    serde_json::from_str(text).map_err(|_| internal_server_error())
+}
+
+fn internal_server_error() -> Response {
+    (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
+        "Internal Server Error",
+    )
+        .into_response()
+}
+
+/// Formats a JSON value with JavaScript String() semantics.
+fn js_string_value(value: &Value) -> String {
+    match value {
+        Value::Null => "null".to_string(),
+        Value::Bool(flag) => flag.to_string(),
+        Value::Number(number) => number.to_string(),
+        Value::String(text) => text.clone(),
+        Value::Array(items) => items
+            .iter()
+            .map(|item| match item {
+                Value::Null => String::new(),
+                other => js_string_value(other),
+            })
+            .collect::<Vec<_>>()
+            .join(","),
+        Value::Object(_) => "[object Object]".to_string(),
+    }
+}
+
+/// Formats `String(value ?? "")` like the oracle handlers do.
+fn js_optional_string(value: Option<&Value>) -> String {
+    match value {
+        None | Some(Value::Null) => String::new(),
+        Some(other) => js_string_value(other),
+    }
+}
+
+/// Evaluates JavaScript truthiness of a JSON value.
+fn js_truthy(value: Option<&Value>) -> bool {
+    match value {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(flag)) => *flag,
+        Some(Value::Number(number)) => number.as_f64().is_some_and(|value| value != 0.0),
+        Some(Value::String(text)) => !text.is_empty(),
+        Some(Value::Array(_)) | Some(Value::Object(_)) => true,
+    }
+}
+
+fn acceptance_criteria_items_from_value(value: &Value) -> Vec<(String, bool)> {
+    value
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| {
+                    let text = js_optional_string(item.get("text"));
+                    if text.is_empty() {
+                        None
+                    } else {
+                        Some((text, js_truthy(item.get("checked"))))
+                    }
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Parses a query number the way JavaScript Number.parseInt(_, 10) does.
+fn js_parse_int_prefix(input: &str) -> Option<i64> {
+    let trimmed = input.trim_start();
+    let mut chars = trimmed.chars().peekable();
+    let mut sign: i128 = 1;
+    if let Some(&ch) = chars.peek() {
+        if ch == '-' {
+            sign = -1;
+            chars.next();
+        } else if ch == '+' {
+            chars.next();
+        }
+    }
+    let mut digits = String::new();
+    while let Some(&ch) = chars.peek() {
+        if ch.is_ascii_digit() {
+            digits.push(ch);
+            chars.next();
+        } else {
+            break;
+        }
+    }
+    if digits.is_empty() {
+        return None;
+    }
+    let value: i128 = digits.parse().ok()?;
+    Some((value * sign).clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64)
+}
+
+fn finite_number_array(value: &Value) -> Option<Vec<i64>> {
+    let items = value.as_array()?;
+    let mut numbers = Vec::with_capacity(items.len());
+    for item in items {
+        let number = item.as_f64()?;
+        if !number.is_finite() {
+            return None;
+        }
+        numbers.push(number as i64);
+    }
+    Some(numbers)
+}
+
+fn question_author(entry: Option<&Value>) -> Result<Option<String>, Response> {
+    let Some(Value::Object(map)) = entry else {
+        return Ok(None);
+    };
+    match map.get("author") {
+        None => Ok(None),
+        Some(Value::String(text)) => Ok(Some(text.clone())),
+        Some(_) => Err(error_response(
+            StatusCode::BAD_REQUEST,
+            "The author must be text.",
+        )),
+    }
 }
 
 fn json_response(status: StatusCode, body: Value) -> Response {
@@ -3711,13 +4489,6 @@ impl TaskJsonOptions {
         }
     }
 
-    fn list_without_last_modified() -> Self {
-        Self {
-            last_modified: false,
-            source: Some("local"),
-        }
-    }
-
     fn detail(source: Option<&'static str>) -> Self {
         Self {
             last_modified: false,
@@ -3738,6 +4509,14 @@ fn task_json(task: &Task) -> Value {
 }
 
 fn task_json_with(task: &Task, options: TaskJsonOptions) -> Value {
+    task_json_with_override(task, options, None)
+}
+
+fn task_json_with_override(
+    task: &Task,
+    options: TaskJsonOptions,
+    last_modified_override: Option<&str>,
+) -> Value {
     let mut map = Map::new();
     map.insert("revision".to_string(), json!(task_revision(task)));
     map.insert("id".to_string(), json!(task.id));
@@ -3824,7 +4603,9 @@ fn task_json_with(task: &Task, options: TaskJsonOptions) -> Value {
     }
     if let Some(value) = &task.file_path {
         map.insert("filePath".to_string(), json!(value.display().to_string()));
-        if options.last_modified {
+        if let Some(modified) = last_modified_override {
+            map.insert("lastModified".to_string(), json!(modified));
+        } else if options.last_modified {
             if let Some(modified) = file_modified_iso(Path::new(value)) {
                 map.insert("lastModified".to_string(), json!(modified));
             }
@@ -3842,11 +4623,10 @@ fn task_detail_json(
     corpus: &[Task],
     config: &hodei_boards_backlog::BacklogConfig,
     source: Option<&'static str>,
-    include_last_modified: bool,
+    include_last_modified: Option<&str>,
 ) -> Value {
-    let mut options = TaskJsonOptions::detail(source);
-    options.last_modified = include_last_modified;
-    let mut body = task_json_with(task, options);
+    let options = TaskJsonOptions::detail(source);
+    let mut body = task_json_with_override(task, options, include_last_modified);
     if let Value::Object(map) = &mut body {
         map.insert(
             "dependencyGraph".to_string(),
