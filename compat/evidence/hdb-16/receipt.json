@@ -3,14 +3,14 @@
   "task": "HDB-16",
   "surface": "PAR-13",
   "workspace": {
-    "head": "ae5b1f916cab0b88d01a4e9ed621910e507ce22a",
-    "dirty": true
+    "head": "3f75de4aa37b035417a832f6feb30fb578cfc435",
+    "dirty": false
   },
   "fixture": "compat/fixtures/hdb16-populated",
   "candidate": {
-    "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/main-final/release/hodei-boards",
-    "version": "hodei-boards 0.1.0 (revision ae5b1f916cab, profile release)",
-    "sha256": "0ab9e1caf6d87a6e2c4f8204889580b5930066ed9040f54f7446b010a81c9547"
+    "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-16-fix6/debug/hodei-boards",
+    "version": "hodei-boards 0.1.0 (revision 3f75de4aa37b, profile debug)",
+    "sha256": "abfdf7123cdd50cc9b54fa4a3733c8cc58a0ccb636e373e6ee839171fdf28291"
   },
   "oracle": {
     "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
@@ -1572,10 +1572,10 @@
       "channel": "audited",
       "status": "PASS",
       "get_status": 200,
-      "get_elapsed_ms": 2.3,
+      "get_elapsed_ms": 5.5,
       "create_was_pending_before_release": true,
       "create_status_after_release": 201,
-      "create_body_excerpt": "{\"revision\":\"befa2b85dd08e11b061281c097eebfa1ba4526756b6cb7c7ae80382ca1b266e4\",\"id\":\"TASK-13\",\"title\":\"Blocked by create lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T19:34:08Z\",",
+      "create_body_excerpt": "{\"revision\":\"a7947521766319cbd498885f0dd53496f7f66aca8c5ee396d71e2c82cf618b1e\",\"id\":\"TASK-13\",\"title\":\"Blocked by create lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T20:02:28Z\",",
       "get_body_excerpt": "[{\"revision\":\"316a96b5672272c8a79a3d0de0df8cadc4510fa3be5e683e8fa58b446e0369da\",\"id\":\"TASK-1\",\"title\":\"Alpha\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"reporter\":\"pm\",\"createdDate\":\"2026-01-01T00:00:00Z\",\""
     },
     {
@@ -1583,8 +1583,8 @@
       "channel": "audited",
       "status": "PASS",
       "status_code": 201,
-      "elapsed_ms": 2.2,
-      "body_excerpt": "{\"revision\":\"616a095ce58aa049268213fafe3e7e6366ab5dd4d3e3f495684f71e4bfccbaa5\",\"id\":\"TASK-14\",\"title\":\"Reclaims the stale lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T19:34:08Z\""
+      "elapsed_ms": 7.1,
+      "body_excerpt": "{\"revision\":\"ce4b2d169ca9dc297171a7dd92e0dc6e829207b47aed975e1b01eaa1d539d89e\",\"id\":\"TASK-14\",\"title\":\"Reclaims the stale lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T20:02:28Z\""
     },
     {
       "id": "audited:conflict-on-stale-revision",
@@ -6832,6 +6832,633 @@
       }
     },
     {
+      "id": "cold:detail-control:get-task",
+      "channel": "cold",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "GET",
+      "path": "/api/tasks/task-1",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "cold:put-object-dependency-detail:put-object-dependency",
+      "channel": "cold",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"dependencies\":[{\"id\":\"task-2\"}]}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "cold:put-object-dependency-detail:get-task-after",
+      "channel": "cold",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "GET",
+      "path": "/api/tasks/task-1",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "cold:put-object-dependency-other-detail:put-object-dependency",
+      "channel": "cold",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"dependencies\":[{\"id\":\"task-2\"}]}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "cold:put-object-dependency-other-detail:get-other-task-after",
+      "channel": "cold",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "GET",
+      "path": "/api/tasks/task-2",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "cold:put-object-dependency-list:put-object-dependency",
+      "channel": "cold",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"dependencies\":[{\"id\":\"task-2\"}]}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "cold:put-object-dependency-list:list-tasks-after",
+      "channel": "cold",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "GET",
+      "path": "/api/tasks",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 4
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "cold:put-self-dependency-detail:put-self-dependency",
+      "channel": "cold",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"dependencies\":[\"task-1\"]}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "cold:put-self-dependency-detail:get-task-after",
+      "channel": "cold",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "GET",
+      "path": "/api/tasks/task-1",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "cold:put-stale-revision-detail:put-stale-revision",
+      "channel": "cold",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"title\":\"Stale\",\"expectedRevision\":\"deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef\"}",
+      "candidate": {
+        "status": 409,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 409,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "cold:put-stale-revision-detail:get-task-after",
+      "channel": "cold",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "GET",
+      "path": "/api/tasks/task-1",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "cold:put-missing-dependency-detail:put-missing-dependency",
+      "channel": "cold",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"dependencies\":[\"task-999\"]}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "cold:put-missing-dependency-detail:get-task-after",
+      "channel": "cold",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "GET",
+      "path": "/api/tasks/task-1",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "cold:put-not-found-detail:put-not-found",
+      "channel": "cold",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-404",
+      "request_body": "{\"title\":\"x\"}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "cold:put-not-found-detail:get-task-after",
+      "channel": "cold",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "GET",
+      "path": "/api/tasks/task-1",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "cold:put-archived-detail:put-archived",
+      "channel": "cold",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-3",
+      "request_body": "{\"title\":\"Nope\"}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "cold:put-archived-detail:get-task-after",
+      "channel": "cold",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "GET",
+      "path": "/api/tasks/task-1",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "cold:post-failed-detail:post-empty-title",
+      "channel": "cold",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "POST",
+      "path": "/api/tasks",
+      "request_body": "{\"title\":\"\"}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "cold:post-failed-detail:get-task-after",
+      "channel": "cold",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "GET",
+      "path": "/api/tasks/task-1",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "cold:put-early-revision-detail:put-empty-revision",
+      "channel": "cold",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"expectedRevision\":\"\"}",
+      "candidate": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 0
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "cold:put-early-revision-detail:get-task-after",
+      "channel": "cold",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "GET",
+      "path": "/api/tasks/task-1",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "cold:put-ok-other-detail:put-title",
+      "channel": "cold",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "PUT",
+      "path": "/api/tasks/task-1",
+      "request_body": "{\"title\":\"Renamed\"}",
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [
+          "backlog/tasks/task-1 - Alpha.md",
+          "backlog/tasks/task-1 - Renamed.md"
+        ],
+        "changed_paths_oracle": [
+          "backlog/tasks/task-1 - Alpha.md",
+          "backlog/tasks/task-1 - Renamed.md"
+        ],
+        "files_compared": 21
+      }
+    },
+    {
+      "id": "cold:put-ok-other-detail:get-other-task-after",
+      "channel": "cold",
+      "kind": "mutation",
+      "status": "PASS",
+      "method": "GET",
+      "path": "/api/tasks/task-2",
+      "request_body": null,
+      "candidate": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "oracle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8"
+      },
+      "detail": {
+        "body_equal": true,
+        "revision_checked": 1
+      },
+      "file_effects": {
+        "equal": true,
+        "changed_paths_candidate": [],
+        "changed_paths_oracle": [],
+        "files_compared": 21
+      }
+    },
+    {
       "id": "open-in-editor:terminal:open-project-file-terminal",
       "channel": "open-in-editor",
       "kind": "open-in-editor",
@@ -7055,7 +7682,7 @@
         "instrument": "cargo test --offline -p hodei-boards --test api_local",
         "label": "api_local",
         "exit_code": 0,
-        "passed": 21,
+        "passed": 22,
         "failed": 0,
         "cases": [
           {
@@ -7064,10 +7691,6 @@
           },
           {
             "name": "a_stale_revision_answers_with_a_conflict",
-            "status": "PASS"
-          },
-          {
-            "name": "milestone_mutations_follow_the_oracle_envelopes",
             "status": "PASS"
           },
           {
@@ -7087,6 +7710,14 @@
             "status": "PASS"
           },
           {
+            "name": "a_failed_put_from_cold_omits_cached_last_modified_on_the_next_detail",
+            "status": "PASS"
+          },
+          {
+            "name": "move_orders_the_target_column_by_ordinal",
+            "status": "PASS"
+          },
+          {
             "name": "open_in_editor_validates_the_project_file_boundary",
             "status": "PASS"
           },
@@ -7095,15 +7726,11 @@
             "status": "PASS"
           },
           {
-            "name": "move_orders_the_target_column_by_ordinal",
-            "status": "PASS"
-          },
-          {
-            "name": "rejects_requests_from_an_untrusted_authority",
-            "status": "PASS"
-          },
-          {
             "name": "put_task_rejects_empty_title_and_reports_cached_last_modified",
+            "status": "PASS"
+          },
+          {
+            "name": "milestone_mutations_follow_the_oracle_envelopes",
             "status": "PASS"
           },
           {
@@ -7111,15 +7738,19 @@
             "status": "PASS"
           },
           {
+            "name": "rejects_requests_from_an_untrusted_authority",
+            "status": "PASS"
+          },
+          {
             "name": "the_single_page_fallback_serves_html",
             "status": "PASS"
           },
           {
-            "name": "the_project_file_stays_inside_the_project",
+            "name": "the_project_file_boundary_rejects_escapes_and_reports_missing",
             "status": "PASS"
           },
           {
-            "name": "the_project_file_boundary_rejects_escapes_and_reports_missing",
+            "name": "the_project_file_stays_inside_the_project",
             "status": "PASS"
           },
           {
@@ -7235,8 +7866,8 @@
     }
   ],
   "summary": {
-    "total": 293,
-    "passed": 293,
+    "total": 316,
+    "passed": 316,
     "failed": 0,
     "blocked": 0
   }
