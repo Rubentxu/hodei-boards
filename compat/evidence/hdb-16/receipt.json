@@ -3,7 +3,7 @@
   "task": "HDB-16",
   "surface": "PAR-13",
   "workspace": {
-    "head": "8fcaf35c95d7b9380da770d8eeee3ff772d2fb6f",
+    "head": "be86b1d32791b540934b29e9d2731785e2384607",
     "dirty": false
   },
   "fixture": "compat/fixtures/hdb16-populated",
@@ -1279,10 +1279,10 @@
       "channel": "audited",
       "status": "PASS",
       "get_status": 200,
-      "get_elapsed_ms": 2.1,
+      "get_elapsed_ms": 2.0,
       "create_was_pending_before_release": true,
       "create_status_after_release": 201,
-      "create_body_excerpt": "{\"revision\":\"1b880e8dde72916ce3bc767282aaa404fc4be0aba232b357218b952e99750062\",\"id\":\"TASK-13\",\"title\":\"Blocked by create lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T13:55:04Z\",",
+      "create_body_excerpt": "{\"revision\":\"14f6c688cadd16c1e9eef914fd0eec0782be8a5baee46335eeda1d6d0b7018ea\",\"id\":\"TASK-13\",\"title\":\"Blocked by create lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T14:00:47Z\",",
       "get_body_excerpt": "[{\"revision\":\"316a96b5672272c8a79a3d0de0df8cadc4510fa3be5e683e8fa58b446e0369da\",\"id\":\"TASK-1\",\"title\":\"Alpha\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"reporter\":\"pm\",\"createdDate\":\"2026-01-01T00:00:00Z\",\""
     },
     {
@@ -1290,8 +1290,8 @@
       "channel": "audited",
       "status": "PASS",
       "status_code": 201,
-      "elapsed_ms": 2.2,
-      "body_excerpt": "{\"revision\":\"9032b8c2d8d1f79337006ae61e53a93ed7222f0eeab82c94f296998614d6cb87\",\"id\":\"TASK-14\",\"title\":\"Reclaims the stale lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T13:55:04Z\""
+      "elapsed_ms": 2.1,
+      "body_excerpt": "{\"revision\":\"59fdd4fc827e5c7027ab1d67e4ff96a444fd00e68616e663aa95e1e2e8ef2b01\",\"id\":\"TASK-14\",\"title\":\"Reclaims the stale lock\",\"status\":\"To Do\",\"assignee\":[\"ana\"],\"createdDate\":\"2026-12-17T14:00:47Z\""
     },
     {
       "id": "audited:conflict-on-stale-revision",
@@ -1330,11 +1330,11 @@
             "status": "PASS"
           },
           {
-            "name": "a_stale_revision_answers_with_a_conflict",
+            "name": "a_stale_create_lock_is_reclaimed_after_the_stale_interval",
             "status": "PASS"
           },
           {
-            "name": "a_stale_create_lock_is_reclaimed_after_the_stale_interval",
+            "name": "a_stale_revision_answers_with_a_conflict",
             "status": "PASS"
           },
           {

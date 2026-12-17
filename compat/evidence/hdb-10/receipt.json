@@ -1,9 +1,9 @@
 {
   "schema": "hodei-boards/hdb10-receipt@1",
   "program": "PAR-11/HDB-10",
-  "generated_at": "2026-12-17T12:27:33Z",
+  "generated_at": "2026-12-17T13:57:17Z",
   "workspace": {
-    "head": "a02bd4c81075b97f564e490b20b8f1c55c4a5979",
+    "head": "be86b1d32791b540934b29e9d2731785e2384607",
     "dirty": false
   },
   "lock": {
@@ -26,8 +26,8 @@
   },
   "candidate": {
     "path": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards",
-    "sha256": "265afa2e39a235def21016a74a76ef318153f509f05ab4c5a5cc41329743b1e5",
-    "version": "hodei-boards 0.1.0 (revision a02bd4c81075, profile release)",
+    "sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca",
+    "version": "hodei-boards 0.1.0 (revision 8fcaf35c95d7, profile release)",
     "runtime": "candidate built executable"
   },
   "summary": {
@@ -96,7 +96,7 @@
         "edit-invalid"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "265afa2e39a235def21016a74a76ef318153f509f05ab4c5a5cc41329743b1e5"
+      "candidate_sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca"
     },
     {
       "id": "hdb10-decision-corrupt",
@@ -138,7 +138,7 @@
         "edit-corrupt"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "265afa2e39a235def21016a74a76ef318153f509f05ab4c5a5cc41329743b1e5"
+      "candidate_sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca"
     },
     {
       "id": "hdb10-decision-lifecycle",
@@ -222,7 +222,7 @@
         "list-count-json-error"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "265afa2e39a235def21016a74a76ef318153f509f05ab4c5a5cc41329743b1e5"
+      "candidate_sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca"
     },
     {
       "id": "hdb10-decision-metadata",
@@ -270,7 +270,7 @@
         "edit-archived"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "265afa2e39a235def21016a74a76ef318153f509f05ab4c5a5cc41329743b1e5"
+      "candidate_sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca"
     },
     {
       "id": "hdb10-decision-status-edge",
@@ -325,7 +325,7 @@
         "edit-blank-scalar"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "265afa2e39a235def21016a74a76ef318153f509f05ab4c5a5cc41329743b1e5"
+      "candidate_sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca"
     },
     {
       "id": "hdb10-promotion-recovery",
@@ -365,7 +365,7 @@
       ],
       "failed_steps": [],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "265afa2e39a235def21016a74a76ef318153f509f05ab4c5a5cc41329743b1e5"
+      "candidate_sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca"
     },
     {
       "id": "hdb10-question-promotion",
@@ -544,7 +544,7 @@
       ],
       "failed_steps": [],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "265afa2e39a235def21016a74a76ef318153f509f05ab4c5a5cc41329743b1e5"
+      "candidate_sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca"
     },
     {
       "id": "hdb10-questions",
@@ -607,7 +607,7 @@
         "answer-bad-number"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "265afa2e39a235def21016a74a76ef318153f509f05ab4c5a5cc41329743b1e5"
+      "candidate_sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca"
     },
     {
       "id": "hdb10-reused-ids",
@@ -651,7 +651,7 @@
         "promote-reused-decision"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "265afa2e39a235def21016a74a76ef318153f509f05ab4c5a5cc41329743b1e5"
+      "candidate_sha256": "1d7feb8c037f9395fee7a16b814f6be8a078efd383dfd4e324a9dd5d94e760ca"
     }
   ],
   "cases": [
