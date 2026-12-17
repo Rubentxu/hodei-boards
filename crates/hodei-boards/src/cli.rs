@@ -723,6 +723,12 @@ fn run_workspace(args: &[String]) -> ExitCode {
         }
         "doc" | "docs" => {
             let (explicit, rest) = take_workspace_file(&args[1..]);
+            if matches!(
+                rest.first().map(String::as_str),
+                Some("-h" | "--help" | "help")
+            ) {
+                return print_help(WORKSPACE_DOC_HELP);
+            }
             let manifest = match resolve_records_manifest(explicit.as_deref()) {
                 Ok(path) => path,
                 Err(code) => return code,
@@ -732,6 +738,12 @@ fn run_workspace(args: &[String]) -> ExitCode {
         }
         "decision" | "decisions" => {
             let (explicit, rest) = take_workspace_file(&args[1..]);
+            if matches!(
+                rest.first().map(String::as_str),
+                Some("-h" | "--help" | "help")
+            ) {
+                return print_help(WORKSPACE_DECISION_HELP);
+            }
             let manifest = match resolve_records_manifest(explicit.as_deref()) {
                 Ok(path) => path,
                 Err(code) => return code,
@@ -1248,6 +1260,10 @@ const PROJECT_SELECTION_REQUIRED: &str =
 const WORKSPACE_GUIDE: &str = include_str!("../assets/cli-instructions/workspace.md");
 
 const WORKSPACE_HELP: &str = "Usage: hodei-boards workspace [options] [command]\n\nManage the projects, documents and decisions in a workspace.\n\nCommands:\n  list [--file <path>] [--plain | --json]  List the projects in a workspace and their task counts\n  browse [--file <path>]                   Open workspace documents and decisions in the terminal\n  doc ...                                  Manage documents owned by the workspace\n  decision ...                             Manage decisions owned by the workspace\n  decision promote <project> <decision>    Move a project decision to this workspace\n\nOptions:\n  --workspace-project <key>  Run this command in the project listed under this workspace key\n  --workspace-file <path>    Use this workspace manifest instead of backlog-workspace.yml\n  -h, --help                 Display this help\n";
+
+const WORKSPACE_DOC_HELP: &str = "Usage: hodei-boards workspace doc [options] [command]\n\nOptions:\n  --file <path>             workspace manifest path\n  -h, --help                display help for command\n\nCommands:\n  create [options] <title>\n  update [options] <docId>  update a document\n  archive <docId>           move a document into the archive, keeping its ID\n                            reserved\n  restore <docId>           move an archived document back to the docs folder\n  delete <docId>            permanently delete an archived document, releasing\n                            its ID\n  list [options]\n  search [options] <query>  search documents using the shared fuzzy index\n  view [options] <docId>    view a document\n  help [command]            display help for command\n";
+
+const WORKSPACE_DECISION_HELP: &str = "Usage: hodei-boards workspace decision [options] [command]\n\nOptions:\n  --file <path>                   workspace manifest path\n  -h, --help                      display help for command\n\nCommands:\n  promote <project> <decisionId>  move a project decision to this workspace\n  create [options] <title>        create a decision\n  edit [options] <decisionId>     edit decision content, title, status or\n                                  replacement link\n  view [options] <decisionId>     view an active or archived decision\n  archive <decisionId>            move a decision into the archive, keeping its\n                                  ID reserved\n  restore <decisionId>            move an archived decision back to the\n                                  decisions folder\n  delete <decisionId>             permanently delete an archived decision,\n                                  releasing its ID\n  list [options]                  list decisions\n  help [command]                  display help for command\n";
 
 /// Parses the leading workspace selection options and applies them for
 /// this invocation: `--workspace-project` resolves the named checkout

@@ -561,6 +561,42 @@ def run_mcp_scenarios(binary: Path, root: Path) -> dict[str, Any]:
         doc_list = client.call_tool("workspace_document_list", {})
         obs["ws_document_list"] = normalize(tool_text(doc_list), root)
 
+        def decision_list_snapshot() -> dict[str, Any]:
+            listed_decisions = client.call_tool("workspace_decision_list", {})
+            structured = normalize(listed_decisions.get("structuredContent", {}), root)
+            if isinstance(structured, dict) and isinstance(structured.get("decisions"), list):
+                structured = {
+                    **structured,
+                    "decisions": sorted(structured["decisions"], key=lambda item: item.get("id") or ""),
+                }
+            return {"structured": structured, "text": normalize(tool_text(listed_decisions), root)}
+
+        # CLI promotion (decision-1 from alpha) and the recovered pending
+        # promotion (decision-9 from alpha/decision-7) already happened
+        # before the MCP scenarios: the list must carry their provenance.
+        obs["ws_decision_list_after_cli"] = decision_list_snapshot()
+        view = client.call_tool("workspace_decision_view", {"id": "decision-1"})
+        obs["ws_decision_view_promoted"] = normalize(view.get("structuredContent", {}), root)
+
+        own = client.call_tool("workspace_decision_create", {"title": "Own Choice"})
+        obs["ws_decision_create_own"] = normalize(tool_text(own), root)
+        beta_create = client.call_tool(
+            "workspace_project_call",
+            {"projectId": "beta", "tool": "decision_create", "arguments": {"title": "Mcp Move"}},
+        )
+        obs["beta_decision_create"] = normalize(tool_text(beta_create), root)
+        beta_files = sorted((root / "b/backlog/decisions").glob("*.md"))
+        beta_id = beta_files[-1].name.split(" - ")[0] if beta_files else None
+        promoted_mcp = client.call_tool(
+            "workspace_decision_promote", {"projectId": "beta", "id": beta_id or ""}
+        )
+        obs["ws_decision_promote_mcp"] = {
+            "text": normalize(tool_text(promoted_mcp), root),
+            "beta_id": beta_id,
+            "source_gone": not any((root / "b/backlog/decisions").glob(f"{beta_id}*.md")) if beta_id else None,
+        }
+        obs["ws_decision_list_after_mcp"] = decision_list_snapshot()
+
         # Pipelined parallel calls to two projects over one connection.
         id_alpha = client.send_only(
             "workspace_project_call",
@@ -893,6 +929,9 @@ def main() -> int:
     compare("4", "workspace_project_call task_list", o["mcp"]["project_call_task_list"], c["mcp"]["project_call_task_list"])
     compare("4", "workspace_project_call a proyecto no disponible", o["mcp"]["project_call_gone"], c["mcp"]["project_call_gone"])
     compare("4", "tools de records workspace por MCP", (o["mcp"]["ws_document_create"], o["mcp"]["ws_document_list"]), (c["mcp"]["ws_document_create"], c["mcp"]["ws_document_list"]))
+    compare("3", "workspace_decision_list MCP tras promocion CLI y recuperacion de pendiente (procedencia)", o["mcp"]["ws_decision_list_after_cli"], c["mcp"]["ws_decision_list_after_cli"])
+    compare("3", "workspace_decision_view MCP de la promovida (procedencia)", o["mcp"]["ws_decision_view_promoted"], c["mcp"]["ws_decision_view_promoted"])
+    compare("3", "workspace_decision_list MCP tras promocion por MCP y decision propia (procedencia y ausencia limpia)", (o["mcp"]["ws_decision_promote_mcp"]["beta_id"], o["mcp"]["ws_decision_promote_mcp"]["source_gone"], o["mcp"]["ws_decision_list_after_mcp"]), (c["mcp"]["ws_decision_promote_mcp"]["beta_id"], c["mcp"]["ws_decision_promote_mcp"]["source_gone"], c["mcp"]["ws_decision_list_after_mcp"]))
     compare("4", "GET /api/workspace", o["http"]["workspace_listing"], c["http"]["workspace_listing"])
     compare("4", "overview counts por proyecto", o["http"]["overview_counts"], c["http"]["overview_counts"])
     compare("4", "overview records por proyecto", o["http"]["overview_records"], c["http"]["overview_records"])
