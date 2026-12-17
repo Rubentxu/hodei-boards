@@ -1,8 +1,8 @@
 {
   "schema": "hodei-boards/lock-interop@1",
-  "generated_at": "2026-12-16T23:36:07Z",
+  "generated_at": "2026-12-17T01:18:43Z",
   "workspace": {
-    "head": "9d8eff4d73fe12c2be3f21c654cf22e0fe526215",
+    "head": "bad8c6b482b2a892d62e05a2d6939bd981e2bb9b",
     "dirty": false
   },
   "oracle": {
@@ -13,7 +13,7 @@
   },
   "node": "/var/home/rubentxu/.asdf/installs/nodejs/25.9.0/bin/node",
   "proper_lockfile": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/backlog-md-oracle/node_modules/proper-lockfile",
-  "holder": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/runner/proper_lock_holder.cjs",
+  "holder": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5-fencing/compat/runner/proper_lock_holder.cjs",
   "cases": [
     {
       "id": "oracle-proper-lockfile-blocks-rust-edit",
@@ -32,11 +32,17 @@
       "direction": "rust held 11s -> oracle",
       "outcome": "PASS",
       "detail": "PASS rust_heartbeat_keeps_lock_fresh_beyond_stale_interval hold_ms=11000"
+    },
+    {
+      "id": "oracle-reclaims-stale-rust-lock-and-stale-holder-cannot-delete-new-owner-lock",
+      "direction": "aged rust lock -> oracle reclaim -> new owner",
+      "outcome": "PASS",
+      "detail": "PASS oracle_reclaims_stale_rust_lock_and_stale_holder_cannot_delete_new_owner_lock"
     }
   ],
   "limitations": [
-    "La exclusión cruzada se demuestra para el lock de edición por tarea en backlog/.locks/task-<id> en tres casos: proper-lockfile bloquea a Rust, Rust bloquea al oráculo y un lock Rust retenido 11s (más que stale=10s) sigue bloqueando al oráculo gracias al heartbeat de mtime. No se declara coexistencia simultánea de dos escritores sobre la misma tarea.",
-    "Rust no reclama locks obsoletos dejados por un proceso caído: cualquier directorio existente es contención fail-closed. El oráculo proper-lockfile sí aplica recuperación stale; si un proceso Rust muere, su lock puede requerir limpieza manual o del propio oráculo. Queda limitación explícita pendiente de resolución para la paridad completa.",
+    "La exclusión cruzada se demuestra para el lock de edición por tarea en backlog/.locks/task-<id> en cuatro casos: proper-lockfile bloquea a Rust, Rust bloquea al oráculo, un lock Rust retenido 11s (más que stale=10s) sigue bloqueando al oráculo gracias al heartbeat de mtime y el oráculo reclama un lock Rust envejecido; tras esa recuperación stale el holder obsoleto no borra el lock del nuevo propietario y una edición con expectedRevision obsoleta falla con TaskChanged sin tocar la actualización confirmada. La ventana exacta entre la comprobación previa y el intercambio se cubre con tests unitarios deterministas de mutate/locks (el oráculo no coopera con tokens de fencing).",
+    "Rust no reclama locks obsoletos dejados por un proceso caído: cualquier directorio existente es contención fail-closed. El oráculo proper-lockfile sí aplica recuperación stale; si un proceso Rust muere, su lock puede requerir limpieza manual o del propio oráculo. Queda limitación explícita de paridad (no afecta a la garantía de no pérdida de AC4 porque la escritura por intercambio y la validación de preimagen restauran cualquier actualización confirmada).",
     "El lock de creación (backlog/.locks/create o <git-common-dir>/backlog.md/locks/create) comparte la convención de directorio en ambas implementaciones, pero la contención cruzada con timeout de 30s no se ejecuta como caso cruzado por coste; los escenarios compat cubren la contención de cada implementación por separado."
   ],
   "outcome": "PASS",
@@ -53,11 +59,11 @@
     "--nocapture",
     "--test-threads=1"
   ],
-  "log": "/tmp/hdb5-clean/lock-interop.log",
+  "log": "compat/evidence/hdb-5/lock-interop.log",
   "exit_code": 0,
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/hodei-boards",
-    "sha256": "e92bf158ee8c3048cb1783cd68c1d46c76ed3233f95eb8d39d1c95598d136002",
-    "version": "hodei-boards 0.1.0 (revision 9d8eff4d73fe, profile debug)"
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-5-fencing/debug/hodei-boards",
+    "sha256": "c5e03a5fe5d896be37a75ea5d3769fffbc974a4f64bb2e4876574d5a706054d4",
+    "version": "hodei-boards 0.1.0 (revision bad8c6b482b2, profile debug)"
   }
 }

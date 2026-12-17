@@ -1,14 +1,14 @@
 {
   "schema": "hodei-boards/hdb-5-scenarios@1",
-  "generated_at": "2026-12-16T23:36:46Z",
+  "generated_at": "2026-12-17T01:19:25Z",
   "workspace": {
-    "head": "9d8eff4d73fe12c2be3f21c654cf22e0fe526215",
+    "head": "bad8c6b482b2a892d62e05a2d6939bd981e2bb9b",
     "dirty": false
   },
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/hodei-boards",
-    "sha256": "e92bf158ee8c3048cb1783cd68c1d46c76ed3233f95eb8d39d1c95598d136002",
-    "version": "hodei-boards 0.1.0 (revision 9d8eff4d73fe, profile debug)"
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-5-fencing/debug/hodei-boards",
+    "sha256": "c5e03a5fe5d896be37a75ea5d3769fffbc974a4f64bb2e4876574d5a706054d4",
+    "version": "hodei-boards 0.1.0 (revision bad8c6b482b2, profile debug)"
   },
   "all_ok": true,
   "expected_failure_note": "par03-raw-observer-divergence falla de forma intencional solo en raw_files: el comparador de texto ordinario (files) iguala ambos resultados (AC8).",
@@ -23,13 +23,13 @@
       "differences": [],
       "command": [
         "python3",
-        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/runner/run_compat.py",
+        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5-fencing/compat/runner/run_compat.py",
         "--scenario",
-        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/scenarios/par03-ambiguous-ids.json",
+        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5-fencing/compat/scenarios/par03-ambiguous-ids.json",
         "--candidate-bin",
-        "/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/hodei-boards",
+        "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-5-fencing/debug/hodei-boards",
         "--output",
-        "/tmp/hdb5-scenario-0pf38cu1"
+        "/tmp/hdb5-scenario-i8oxk9dv"
       ]
     },
     {
@@ -42,13 +42,13 @@
       "differences": [],
       "command": [
         "python3",
-        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/runner/run_compat.py",
+        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5-fencing/compat/runner/run_compat.py",
         "--scenario",
-        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/scenarios/par03-anchor-merge-rejection.json",
+        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5-fencing/compat/scenarios/par03-anchor-merge-rejection.json",
         "--candidate-bin",
-        "/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/hodei-boards",
+        "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-5-fencing/debug/hodei-boards",
         "--output",
-        "/tmp/hdb5-scenario-42plrhri"
+        "/tmp/hdb5-scenario-hp09c8k2"
       ]
     },
     {
@@ -61,13 +61,13 @@
       "differences": [],
       "command": [
         "python3",
-        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/runner/run_compat.py",
+        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5-fencing/compat/runner/run_compat.py",
         "--scenario",
-        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/scenarios/par03-create-edit-preserve.json",
+        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5-fencing/compat/scenarios/par03-create-edit-preserve.json",
         "--candidate-bin",
-        "/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/hodei-boards",
+        "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-5-fencing/debug/hodei-boards",
         "--output",
-        "/tmp/hdb5-scenario-n2oqnufp"
+        "/tmp/hdb5-scenario-m8_0yhu7"
       ]
     },
     {
@@ -80,13 +80,13 @@
       "differences": [],
       "command": [
         "python3",
-        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/runner/run_compat.py",
+        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5-fencing/compat/runner/run_compat.py",
         "--scenario",
-        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/scenarios/par03-crlf-semantic.json",
+        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5-fencing/compat/scenarios/par03-crlf-semantic.json",
         "--candidate-bin",
-        "/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/hodei-boards",
+        "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-5-fencing/debug/hodei-boards",
         "--output",
-        "/tmp/hdb5-scenario-m59kgsnz"
+        "/tmp/hdb5-scenario-dq75ix75"
       ]
     },
     {
@@ -99,13 +99,13 @@
       "differences": [],
       "command": [
         "python3",
-        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/runner/run_compat.py",
+        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5-fencing/compat/runner/run_compat.py",
         "--scenario",
-        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/scenarios/par03-id-resolution.json",
+        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5-fencing/compat/scenarios/par03-id-resolution.json",
         "--candidate-bin",
-        "/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/hodei-boards",
+        "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-5-fencing/debug/hodei-boards",
         "--output",
-        "/tmp/hdb5-scenario-dylm7_pi"
+        "/tmp/hdb5-scenario-9qw3tjeu"
       ]
     },
     {
@@ -118,13 +118,13 @@
       "differences": [],
       "command": [
         "python3",
-        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/runner/run_compat.py",
+        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5-fencing/compat/runner/run_compat.py",
         "--scenario",
-        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/scenarios/par03-lock-contention.json",
+        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5-fencing/compat/scenarios/par03-lock-contention.json",
         "--candidate-bin",
-        "/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/hodei-boards",
+        "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-5-fencing/debug/hodei-boards",
         "--output",
-        "/tmp/hdb5-scenario-898mdh3m"
+        "/tmp/hdb5-scenario-p0zlcohq"
       ]
     },
     {
@@ -148,13 +148,13 @@
       ],
       "command": [
         "python3",
-        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/runner/run_compat.py",
+        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5-fencing/compat/runner/run_compat.py",
         "--scenario",
-        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/scenarios/par03-raw-observer-divergence.json",
+        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5-fencing/compat/scenarios/par03-raw-observer-divergence.json",
         "--candidate-bin",
-        "/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/hodei-boards",
+        "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-5-fencing/debug/hodei-boards",
         "--output",
-        "/tmp/hdb5-scenario-2nocxshr"
+        "/tmp/hdb5-scenario-dimiik45"
       ]
     },
     {
@@ -167,13 +167,13 @@
       "differences": [],
       "command": [
         "python3",
-        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/runner/run_compat.py",
+        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5-fencing/compat/runner/run_compat.py",
         "--scenario",
-        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/scenarios/par03-symlink-task.json",
+        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5-fencing/compat/scenarios/par03-symlink-task.json",
         "--candidate-bin",
-        "/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/hodei-boards",
+        "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-5-fencing/debug/hodei-boards",
         "--output",
-        "/tmp/hdb5-scenario-dtx8xf2f"
+        "/tmp/hdb5-scenario-yxemmeax"
       ]
     },
     {
@@ -186,13 +186,13 @@
       "differences": [],
       "command": [
         "python3",
-        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/runner/run_compat.py",
+        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5-fencing/compat/runner/run_compat.py",
         "--scenario",
-        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/scenarios/par03-validation-errors.json",
+        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5-fencing/compat/scenarios/par03-validation-errors.json",
         "--candidate-bin",
-        "/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/hodei-boards",
+        "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-5-fencing/debug/hodei-boards",
         "--output",
-        "/tmp/hdb5-scenario-rf9_ldze"
+        "/tmp/hdb5-scenario-2be_i_r_"
       ]
     },
     {
@@ -205,13 +205,13 @@
       "differences": [],
       "command": [
         "python3",
-        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/runner/run_compat.py",
+        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5-fencing/compat/runner/run_compat.py",
         "--scenario",
-        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/compat/scenarios/create-view-edit.json",
+        "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5-fencing/compat/scenarios/create-view-edit.json",
         "--candidate-bin",
-        "/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/hodei-boards",
+        "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-5-fencing/debug/hodei-boards",
         "--output",
-        "/tmp/hdb5-scenario-unv4hzj7"
+        "/tmp/hdb5-scenario-6vm_h72z"
       ]
     }
   ]
