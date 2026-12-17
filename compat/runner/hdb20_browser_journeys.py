@@ -9,8 +9,11 @@ The REST captures of HDB-16 link to these journeys but do not replace them
 feedback and layout states are observed in the browser itself.
 
 Workspace navigation (PAR-17) and maintenance journeys (PAR-21) are out of
-scope: the maintenance endpoints answer 501 on both servers in this cut and
-the client records that error without breaking the journeys.
+scope: in this cut the oracle already implements GET /api/tasks/duplicates
+(200) and POST /api/tasks/cleanup/execute (400 on validation), while the
+candidate answers 501 on both (pending PAR-21, as declared in the README,
+the receipt and the NOTICE); the client records that error without
+breaking the journeys.
 """
 
 from __future__ import annotations
