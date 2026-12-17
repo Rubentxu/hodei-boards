@@ -1,8 +1,8 @@
 {
   "schema": "hodei-boards/hdb16-app@1",
-  "generated_at": "2026-12-17T16:16:18Z",
+  "generated_at": "2026-12-17T16:20:20Z",
   "workspace": {
-    "head": "9c9eb57956451d75ab0dbcb8e457f2d955128a83",
+    "head": "e7a380f4c53e909120d78d01aefd04e79721c5eb",
     "dirty": false
   },
   "tool": {
@@ -14,17 +14,17 @@
     "checkout": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/rust-anything"
   },
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-16fix2/release/hodei-boards",
-    "sha256": "f140e266fc30da0dddf43336982f98a79e9ccb63836955e7a0c49161244353b5",
-    "version": "hodei-boards 0.1.0 (revision 0aae8c20f241, profile release)"
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-main/release/hodei-boards",
+    "sha256": "d870f91cb7e9dd1279a389230ec8098ceab6e3f5ba8baf11ac0e1f00f394c3ba",
+    "version": "hodei-boards 0.1.0 (revision 1bdfe4f29d52, profile release)"
   },
   "oracle": {
     "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
     "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
   },
   "fixture": "compat/fixtures/hdb16-populated",
-  "lab": "/tmp/hdb16-reloc-check",
-  "corpus": "/tmp/hdb16-reloc-check/rust/app-cases/http",
+  "lab": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb16",
+  "corpus": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb16/rust/app-cases/http",
   "instrument_scope": {
     "proves": [
       "Cada caso REST finito grabado (metodo, ruta, estado, cabeceras no volatiles y cuerpo) responde igual en el oraculo fijado y en el candidato Rust, byte a byte salvo los digitos de la version semantica normalizados en '/api/version'.",
@@ -157,7 +157,7 @@
       "normalizers": {
         "version": "[0-9]+\\.[0-9]+\\.[0-9]+"
       },
-      "candidate_build": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-16fix2/release/hodei-boards browser --port {port} --host 127.0.0.1"
+      "candidate_build": "/var/mnt/DiscoChino2-fast/cargo-targets-main/release/hodei-boards browser --port {port} --host 127.0.0.1"
     },
     "corpus_cases": 56
   },
@@ -188,7 +188,7 @@
       "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
       "app",
       "replay",
-      "/tmp/hdb16-reloc-check",
+      "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb16",
       "--json"
     ],
     "exit_code": 0,
@@ -204,10 +204,10 @@
       "/var/mnt/DiscoChino2-fast/cargo-targets-lab-ra/release/rust-anything",
       "app",
       "replay",
-      "/tmp/hdb16-reloc-check",
+      "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/ra-hdb16",
       "--json",
       "--build",
-      "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-16fix2/release/hodei-boards browser --port {port} --host 127.0.0.1"
+      "/var/mnt/DiscoChino2-fast/cargo-targets-main/release/hodei-boards browser --port {port} --host 127.0.0.1"
     ],
     "exit_code": 0,
     "passed": 56,
