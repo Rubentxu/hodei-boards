@@ -23,7 +23,7 @@ use crossterm::terminal::{
 };
 use crossterm::{execute, ExecutableCommand};
 use hodei_boards_backlog::board_order::{move_tasks_to_status, MoveOutcome};
-use hodei_boards_backlog::config::BacklogConfig;
+use hodei_boards_backlog::config::{priority_options, BacklogConfig};
 use hodei_boards_backlog::lifecycle::archive_task;
 use hodei_boards_backlog::locks::format_utc_seconds;
 use hodei_boards_backlog::mutate::{create_task, CreateTaskInput};
@@ -1737,15 +1737,23 @@ impl App {
                 if let Some((_, _, text)) = &mut self.pending_create {
                     text.pop();
                 }
+                self.refresh_create_title_message();
             }
             KeyCode::Char(c) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
                 if let Some((_, _, text)) = &mut self.pending_create {
                     text.push(c);
                 }
+                self.refresh_create_title_message();
             }
             _ => {}
         }
         Effect::None
+    }
+
+    fn refresh_create_title_message(&mut self) {
+        if let Some((_, _, title)) = &self.pending_create {
+            self.message = Some(format!("Title: {title}  (Enter edits body, Esc cancels)"));
+        }
     }
 
     fn handle_move_confirm_key(&mut self, key: KeyEvent) -> Effect {
@@ -1990,6 +1998,21 @@ impl App {
                         return Effect::ArchiveRecord(item, self.record_family);
                     }
                     self.message = Some(format!("{} is archived (readonly).", item.id));
+                }
+            }
+            KeyCode::Char('w') | KeyCode::Char('W') => {
+                let in_drafts = self.record_family == Some(RecordFamily::Drafts)
+                    || self
+                        .selected_record()
+                        .and_then(|item| item.path.clone())
+                        .is_some_and(|path| {
+                            path.parent()
+                                .and_then(|p| p.file_name())
+                                .is_some_and(|name| name == "drafts")
+                        });
+                if in_drafts {
+                    self.message =
+                        Some("Questions are available on tasks after draft promotion.".into());
                 }
             }
             KeyCode::Char('?') => {
@@ -3425,20 +3448,20 @@ pub fn overview_lines(tasks: &[Task], draft_count: usize, config: &BacklogConfig
     }
     lines.push(String::new());
     lines.push("Priority Breakdown:".to_string());
-    let priorities = config.priorities.clone().unwrap_or_default();
+    let priorities = priority_options(config);
     let mut no_priority = 0usize;
-    for priority in &priorities {
+    for (label, value) in &priorities {
         let count = tasks
             .iter()
             .filter(|t| {
                 t.priority
                     .as_deref()
-                    .is_some_and(|value| value.eq_ignore_ascii_case(priority))
+                    .is_some_and(|task_priority| task_priority.eq_ignore_ascii_case(value))
             })
             .count();
         if count > 0 {
             let pct = if total > 0 { count * 100 / total } else { 0 };
-            lines.push(format!("  {priority}: {count} tasks ({pct}%)"));
+            lines.push(format!("  {label}: {count} tasks ({pct}%)"));
         }
     }
     for task in tasks {
@@ -3476,7 +3499,10 @@ pub fn overview_lines(tasks: &[Task], draft_count: usize, config: &BacklogConfig
         };
         tasks
             .iter()
-            .filter(|task| day_of(task, updated).is_some_and(|day| today.saturating_sub(day) < 7))
+            .filter(|task| {
+                !(updated && task.updated_date.is_none())
+                    && day_of(task, updated).is_some_and(|day| today.saturating_sub(day) < 7)
+            })
             .collect()
     };
     lines.push(String::new());
@@ -4522,6 +4548,80 @@ mod tests {
         assert!(plain.contains("=".repeat(40).as_str()), "{plain}");
         assert!(plain.contains("Status Overview:"), "{plain}");
         assert!(plain.contains("Project Health:"), "{plain}");
+    }
+
+    #[test]
+    fn overview_uses_default_priorities_and_requires_updated_date() {
+        let mut config = config();
+        config.priorities = None;
+        let today = format_utc_seconds(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0),
+        );
+        let mut tasks = vec![task("TASK-1", "Alpha task", "To Do")];
+        tasks[0].priority = Some("high".into());
+        tasks[0].created_date = today.clone();
+        let lines = overview_lines(&tasks, 0, &config);
+        let joined = lines.join("\n");
+        assert!(joined.contains("High: 1 tasks (100%)"), "{joined}");
+        assert!(joined.contains("TASK-1 - Alpha task"), "{joined}");
+        assert!(
+            joined.contains("No tasks updated in the last 7 days"),
+            "{joined}"
+        );
+        tasks[0].updated_date = Some(today);
+        let joined = overview_lines(&tasks, 0, &config).join("\n");
+        assert!(
+            !joined.contains("No tasks updated in the last 7 days"),
+            "{joined}"
+        );
+    }
+
+    #[test]
+    fn create_title_echoes_typed_text() {
+        let config = config();
+        let mut app = App::new(fixture(), &config, &Entry::List { selected_id: None });
+        app.pending_create = Some((
+            RecordFamily::Documents,
+            PathBuf::from("ws.yml"),
+            String::new(),
+        ));
+        app.message = Some("Title: (Enter edits body, Esc cancels)".into());
+        app.handle_key(key(KeyCode::Char('H')), &config);
+        app.handle_key(key(KeyCode::Char('i')), &config);
+        let message = app.message.clone().unwrap_or_default();
+        assert!(message.contains("Title: Hi"), "{message}");
+        app.handle_key(key(KeyCode::Backspace), &config);
+        let message = app.message.clone().unwrap_or_default();
+        assert!(message.contains("Title: H"), "{message}");
+        assert!(!message.contains("Title: Hi"), "{message}");
+    }
+
+    #[test]
+    fn record_detail_w_on_draft_reports_questions_message() {
+        let config = config();
+        let mut app = App::new(fixture(), &config, &Entry::List { selected_id: None });
+        app.set_records(
+            vec![RecordItem {
+                id: "DRAFT-1".into(),
+                title: "Draft idea".into(),
+                meta: String::new(),
+                archived: false,
+                path: Some(PathBuf::from("backlog/drafts/task-1 - Draft idea.md")),
+                source: RecordSource::Project,
+                detail: vec!["Draft idea".into()],
+                menu: None,
+            }],
+            Some(RecordFamily::Drafts),
+        );
+        app.view = View::RecordDetail;
+        app.handle_key(key(KeyCode::Char('w')), &config);
+        assert_eq!(
+            app.message.as_deref(),
+            Some("Questions are available on tasks after draft promotion.")
+        );
     }
 
     #[test]
