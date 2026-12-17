@@ -443,9 +443,9 @@ El inventario versionado está en `compat/parity/`:
   `crates/hodei-boards/tests/doc_mutations.rs` cubren el puerto sin
   `ProjectContext` ni inicialización de proyecto, además del lock antes de la
   resolución de ruta y la preservación CRLF/metadata ajena.
-- **Límites declarados.** `doc search` pertenece a PAR-09/HDB-15; los textos
-  de `--help` mantienen el estilo conciso del producto y no replican la ayuda
-  de commander del oráculo; el parser YAML propio cubre los casos observados
+- **Límites declarados.** `doc search` se entrega en PAR-09/HDB-15; los
+  textos de `--help` mantienen el estilo conciso del producto y no replican la
+  ayuda de commander del oráculo; el parser YAML propio cubre los casos observados
   y las construcciones exóticas no ejercitadas pueden divergir; Rust no
   reclama locks obsoletos (fail-closed) mientras el oráculo reclaima
   directorios con más de 10s; no se declara coexistencia simultánea de dos
