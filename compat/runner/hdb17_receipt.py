@@ -19,8 +19,21 @@ import threading
 import time
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-ORACLE = os.path.join(REPO_ROOT, '..', '..', 'oracle-bin', 'backlog-oracle-236629be')
+ORACLE_NAME = 'backlog-oracle-236629be'
 FIXTURE = os.path.join(REPO_ROOT, 'compat', 'fixtures', 'minimal-project')
+
+
+def find_oracle():
+    """Locate the pinned oracle under lab/oracle-bin above this checkout."""
+    current = os.path.abspath(REPO_ROOT)
+    while True:
+        candidate = os.path.join(current, 'lab', 'oracle-bin', ORACLE_NAME)
+        if os.path.isfile(candidate):
+            return candidate
+        parent = os.path.dirname(current)
+        if parent == current:
+            return None
+        current = parent
 
 
 class Client:
@@ -333,12 +346,20 @@ def run_cases(candidate, oracle):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--candidate', required=True)
+    parser.add_argument('--oracle', default=os.environ.get('HDB17_ORACLE', ''))
     parser.add_argument('--output', required=True)
     parser.add_argument('--head', default='')
     args = parser.parse_args()
 
+    oracle_path = os.path.abspath(args.oracle) if args.oracle else find_oracle()
+    if not oracle_path or not os.path.isfile(oracle_path):
+        print(f"error: pinned oracle '{ORACLE_NAME}' not found under lab/oracle-bin "
+              f"above {REPO_ROOT}; pass --oracle or set HDB17_ORACLE",
+              file=sys.stderr)
+        return 2
+
     candidate = [args.candidate, 'mcp', 'start']
-    oracle = [os.path.abspath(ORACLE), 'mcp', 'start']
+    oracle = [oracle_path, 'mcp', 'start']
     started = time.time()
     cases = run_cases(candidate, oracle)
 
@@ -361,8 +382,8 @@ def main():
         'task': 'HDB-17',
         'slice': 'PAR-12',
         'transport': 'mcp-stdio',
-        'oracle': {'path': os.path.abspath(ORACLE),
-                   'sha256': sha256_file(os.path.abspath(ORACLE))},
+        'oracle': {'path': oracle_path,
+                   'sha256': sha256_file(oracle_path)},
         'candidate': {'version': version, 'sha256': sha256_file(args.candidate)},
         'workspace': {'head': head, 'dirty': dirty},
         'cases': results,
