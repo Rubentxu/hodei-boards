@@ -1481,6 +1481,57 @@ y `agents`.
   compilado en `stderr` y el candidato imprime el título y el mensaje; el
   código de salida (`1`) y ambas líneas coinciden.
 
+## PAR-14 / HDB-20: interfaz React heredada y recorridos de navegador
+
+- **Bundle servido.** El candidato embebe el bundle compilado del cliente
+  original fijado (`crates/hodei-boards/assets/web/`: `index.html`,
+  `chunk-x36h4g4n.js`, `chunk-t03whq8k.css`, `favicon-nj6r3f8v.png`) y lo
+  sirve byte a byte igual que el oráculo en `GET /` y en las rutas SPA de
+  proyecto (lista, tablero, hitos, borradores, documentación, decisiones,
+  estadísticas y ajustes); las rutas workspace son PAR-17. La procedencia,
+  la MIT de Backlog.md y la OFL de las fuentes Geist están en
+  `crates/hodei-boards/assets/web/NOTICE.md`. El frontend es heredado y
+  transitorio: no se anuncia 100 % Rust.
+- **Rebuild offline.** `bun scripts/build.ts` con
+  `BACKLOG_BUILD_OUTDIR` desde el snapshot fijado (Bun 1.3.13, sin red)
+  reproduce CSS y favicon byte a byte; el JS difiere solo en la constante
+  `process.platform === "win32"` que el build compilado del oráculo pliega
+  a `false` y en el hash del nombre de chunk, sin efecto en navegador.
+  Por eso se sirve el artefacto del oráculo, verificado en el recibo.
+- **Evidencia de navegador.** `compat/runner/hdb20_browser_journeys.py
+  --candidate-bin <bin>` ejecuta 17 recorridos con Chromium headless de
+  Playwright contra ambos servidores (mismo fixture con mtimes
+  estampados, viewport 1440x1000, locale `en-US`, tema claro fijado):
+  lista, búsqueda con `Ctrl+K` y foco, panel y página de tarea con
+  deeplinks, edición de criterio AC con guardado, guarda de cambios sin
+  guardar (diálogo «Discard unsaved changes and leave this task?»,
+  descartar se queda y aceptar sale sin escribir), error de concurrencia
+  visible tras escritura externa, cierre con `Escape` y vuelta a la lista,
+  aviso de enlace inválido, DnD de tablero lista→En curso verificado por
+  API, documentación y decisiones con detalle, hitos, borradores,
+  estadísticas, ajustes con toggle de tema, preguntas de tarea y cambio
+  externo en vivo por WebSocket. Salida: `compat/evidence/hdb-20/
+  journeys.json` y capturas en `screenshots/{oracle,candidate,empty-*}/`.
+  Las peticiones del cliente no salen del origen local (266 peticiones,
+  cero hosts externos en el candidato); los `501` repetidos son la sonda
+  de duplicados de PAR-21, clasificada y sin efecto en los recorridos.
+- **Comparación visual.** `compat/runner/hdb20_receipt.py --candidate-bin
+  <bin>` agrega assets, recorridos y diferencias de píxeles por familia en
+  `compat/evidence/hdb-20/receipt.json`, atribuido al HEAD y al SHA-256
+  del candidato. Umbral declarado: idéntica si el delta máximo es 0;
+  antialiasing-o-tiempo si difiere ≤0,5 % de píxeles; estructural por
+  encima. En la ejecución registrada ninguna familia es estructural: la
+  región distinta es el pie `v0.1.0`/`v1.57.4` (la versión propia del
+  candidato frente a la del oráculo), verificada mirando las capturas.
+- **Límites.** La navegación workspace completa es PAR-17 y el
+  mantenimiento (diagnóstico de duplicados, reparación y cleanup) es
+  PAR-21: este corte no los acredita ni los simula como terminados; las
+  familias de mantenimiento quedan pendientes de PAR-21 también en la
+  comparación visual. Un único Chromium/viewport/tema; el tema oscuro solo
+  se ejercita con el toggle de ajustes. Las capturas REST de HDB-16
+  (PAR-13) enlazan estos recorridos pero no sustituyen la evidencia de
+  navegador (AC7).
+
 ## Límites honestos
 
 Nada de esto declara paridad completa del port. `NOT_RUN`, `BLOCKED` o
