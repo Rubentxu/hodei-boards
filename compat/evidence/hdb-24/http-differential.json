@@ -1,18 +1,18 @@
 {
   "schema": "hodei-boards/hdb24-http-differential@1",
-  "generated_at": "2026-12-17T22:30:20Z",
+  "generated_at": "2026-12-17T22:32:42Z",
   "oracle": {
     "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
     "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
   },
   "candidate": {
-    "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-24-work/release/hodei-boards",
-    "sha256": "ff76d2bcfd62e59c4e541544c518351379e3e01b388473c7d6bf32517fb0e364"
+    "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/main-final/release/hodei-boards",
+    "sha256": "6422415906d8d6187d4dd68fa3414fa658c7c9abaf09b6943c947986cb404c11"
   },
   "servers": [
     {
       "kind": "oracle",
-      "project": "/tmp/hdb24-differential-mzdaxavo/project-oracle",
+      "project": "/tmp/hdb24-differential-dn6pdf60/project-oracle",
       "steps": [
         {
           "name": "duplicates_preview_initial",
@@ -1346,7 +1346,7 @@
     },
     {
       "kind": "candidate",
-      "project": "/tmp/hdb24-differential-mzdaxavo/project-candidate",
+      "project": "/tmp/hdb24-differential-dn6pdf60/project-candidate",
       "steps": [
         {
           "name": "duplicates_preview_initial",

@@ -1,6 +1,6 @@
 {
   "schema": "hodei-boards/hdb24-journeys@1",
-  "generated_at": "2026-12-17T22:30:32Z",
+  "generated_at": "2026-12-17T22:32:37Z",
   "browser": {
     "driver": "playwright",
     "engine": "chromium",
