@@ -2,15 +2,19 @@
 //!
 //! The loader reads the committed trees of the local and remote branches
 //! without touching the working copy, so every source other than the working
-//! copy is readonly. Precedence is explicit and stable: the working copy
-//! wins, then the most recently committed local branch, then the most
-//! recently committed remote branch. The index that holds the result can be
-//! rebuilt at any time and reconciled against a previous index to detect
-//! changes a watcher may have missed.
+//! copy is readonly. The current branch is excluded as a branch source because
+//! its files are already read from the working copy. Precedence follows the
+//! upstream resolution strategy `most_progressed`: the status that appears
+//! later in the configured status list wins, equal statuses keep the editable
+//! working copy, branch-only ties use the most recent file modification and
+//! then the record key. The index that holds the result can be rebuilt at any
+//! time and reconciled against a previous index to detect changes a watcher
+//! may have missed.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::task::parse_task;
 
@@ -96,12 +100,24 @@ pub struct BranchTask {
     pub path: String,
     /// Source the task was read from.
     pub source: BranchSource,
+    /// Last modification of the task file in Unix milliseconds.
+    ///
+    /// For a branch task it is the commit time of the last commit that touched
+    /// the file, or zero when that commit is older than the active-branch
+    /// history cutoff. For a working-copy task it is the file modification
+    /// time. It breaks ties between versions with the same status, as upstream
+    /// does.
+    pub last_modified: i64,
 }
 
 /// Window and offline settings that bound the branch read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BranchReadOptions {
-    /// Days a branch stays active; zero or less reads every branch.
+    /// Days a branch stays active.
+    ///
+    /// Zero or less excludes every other branch, matching upstream, whose
+    /// recent-branch query keeps only the current branch and then skips it
+    /// because the working copy already carries it.
     pub active_branch_days: i64,
     /// Whether remote-tracking branches are read.
     pub include_remote: bool,
@@ -131,7 +147,7 @@ impl Default for BranchReadOptions {
 pub struct BranchIndex {
     /// Fingerprint of the branch tips and settings that produced the index.
     pub revision: String,
-    /// Sources ordered by precedence.
+    /// Sources ordered deterministically, with the working copy first when merged.
     pub sources: Vec<BranchSource>,
     /// Winning task per identifier.
     pub tasks: BTreeMap<String, BranchTask>,
@@ -175,17 +191,49 @@ fn git_output(root: &Path, args: &[String]) -> Option<String> {
     Some(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// Branch tips inside the activity window, ordered by precedence.
+/// Milliseconds since the Unix epoch, used for the active-branch cutoff.
+fn now_millis() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|delta| delta.as_millis() as i64)
+        .unwrap_or_default()
+}
+
+/// Seconds since the Unix epoch.
+fn now_seconds() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|delta| delta.as_secs() as i64)
+        .unwrap_or_default()
+}
+
+/// Midnight-anchored history cutoff upstream uses for branch file timestamps.
 ///
-/// Local branches come before remote branches and, inside each family, the most
-/// recently committed branch wins. Ties are broken by name so the order does
-/// not depend on the order Git reports the refs.
+/// Upstream returns no cutoff for a zero window and computes the UTC midnight
+/// of the day `active_branch_days` ago otherwise.
+fn history_cutoff_seconds(active_branch_days: i64) -> Option<i64> {
+    if active_branch_days == 0 {
+        return None;
+    }
+    let second_of_day = 86_400;
+    let now = now_seconds();
+    let midnight = now - now.rem_euclid(second_of_day);
+    Some(midnight - active_branch_days * second_of_day)
+}
+
+/// Branch tips inside the activity window.
+///
+/// The current branch is skipped because the working copy already carries its
+/// files, and the names go through the same filters as upstream. The order is
+/// deterministic (local before remote, newest first, then by name); precedence
+/// is resolved separately by progress, not by this order.
 #[must_use]
 pub fn list_branch_sources(root: &Path, options: &BranchReadOptions) -> Vec<BranchSource> {
-    if options.filesystem_only || !options.check_active_branches {
+    if options.filesystem_only || !options.check_active_branches || options.active_branch_days <= 0
+    {
         return Vec::new();
     }
-    let format = "--format=%(refname:short)|%(objectname)|%(committerdate:unix)";
+    let format = "--format=%(HEAD)|%(refname:short)|%(objectname)|%(committerdate:unix)";
     let mut refs = vec!["refs/heads".to_string()];
     if options.include_remote {
         refs.push("refs/remotes/origin".to_string());
@@ -195,18 +243,11 @@ pub fn list_branch_sources(root: &Path, options: &BranchReadOptions) -> Vec<Bran
     let Some(text) = git_output(root, &arguments) else {
         return Vec::new();
     };
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|delta| delta.as_secs() as i64)
-        .unwrap_or_default();
-    let cutoff = if options.active_branch_days > 0 {
-        Some(now - options.active_branch_days * 86_400)
-    } else {
-        None
-    };
+    let cutoff = now_millis() - options.active_branch_days * 86_400_000;
     let mut sources: Vec<BranchSource> = Vec::new();
     for line in text.lines() {
         let mut fields = line.split('|');
+        let head = fields.next().unwrap_or_default();
         let Some(name) = fields.next() else { continue };
         let Some(commit) = fields.next() else {
             continue;
@@ -215,19 +256,28 @@ pub fn list_branch_sources(root: &Path, options: &BranchReadOptions) -> Vec<Bran
             .next()
             .and_then(|value| value.parse::<i64>().ok())
             .unwrap_or_default();
-        if name.is_empty() || commit.is_empty() || name.ends_with("/HEAD") {
+        if name.is_empty() || commit.is_empty() || head == "*" {
             continue;
         }
-        if let Some(cutoff) = cutoff {
-            if committed_at < cutoff {
+        let kind = if let Some(branch) = name.strip_prefix("origin/") {
+            if branch.is_empty() || branch == "HEAD" || branch == "origin" {
                 continue;
             }
-        }
-        let kind = if name.starts_with("origin/") {
             BranchSourceKind::RemoteBranch
         } else {
+            if name == "HEAD"
+                || name.contains("HEAD")
+                || name == "origin"
+                || name.starts_with("origin/")
+                || name.starts_with("refs/remotes/")
+            {
+                continue;
+            }
             BranchSourceKind::LocalBranch
         };
+        if committed_at * 1000 < cutoff {
+            continue;
+        }
         sources.push(BranchSource {
             kind,
             name: name.to_string(),
@@ -242,6 +292,38 @@ pub fn list_branch_sources(root: &Path, options: &BranchReadOptions) -> Vec<Bran
             .then_with(|| left.name.cmp(&right.name))
     });
     sources
+}
+
+/// Last commit timestamp in milliseconds for every path of a branch under the
+/// backlog directory.
+fn branch_last_modified_map(root: &Path, backlog_dir: &str, commit: &str) -> HashMap<String, i64> {
+    let arguments = vec![
+        "log".to_string(),
+        "--pretty=format:%ct%x00".to_string(),
+        "--name-only".to_string(),
+        "--relative".to_string(),
+        "-z".to_string(),
+        commit.to_string(),
+        "--".to_string(),
+        backlog_dir.to_string(),
+    ];
+    let Some(text) = git_output(root, &arguments) else {
+        return HashMap::new();
+    };
+    let mut timestamps: HashMap<String, i64> = HashMap::new();
+    let mut current: Option<i64> = None;
+    for part in text.split('\0') {
+        let value = part.trim();
+        if value.is_empty() {
+            continue;
+        }
+        if value.bytes().all(|byte| byte.is_ascii_digit()) {
+            current = value.parse::<i64>().ok().map(|seconds| seconds * 1000);
+        } else if let Some(timestamp) = current {
+            timestamps.entry(value.to_string()).or_insert(timestamp);
+        }
+    }
+    timestamps
 }
 
 /// Reads the task files of one branch from its committed tree.
@@ -271,6 +353,7 @@ pub fn read_branch_tasks(root: &Path, backlog_dir: &str, source: &BranchSource) 
             files.push((path.to_string(), kind));
         }
     }
+    let last_modified = branch_last_modified_map(root, backlog_dir, &source.commit);
     let mut tasks = Vec::new();
     for (path, kind) in files {
         let arguments = vec![
@@ -289,11 +372,118 @@ pub fn read_branch_tasks(root: &Path, backlog_dir: &str, source: &BranchSource) 
             title: task.title,
             status: task.status,
             kind,
-            path,
+            path: path.clone(),
             source: source.clone(),
+            last_modified: last_modified.get(&path).copied().unwrap_or_default(),
         });
     }
     tasks
+}
+
+/// Position of a status in the configured status list; unknown statuses rank
+/// with the first one, like upstream's clamped `indexOf`.
+fn status_rank(statuses: &[String], status: &str) -> usize {
+    statuses
+        .iter()
+        .position(|candidate| candidate == status)
+        .unwrap_or(0)
+}
+
+/// Upstream lifecycle order among branch-only records.
+fn lifecycle_rank(kind: BranchTaskKind) -> u8 {
+    match kind {
+        BranchTaskKind::Task => 2,
+        BranchTaskKind::Archived => 1,
+        BranchTaskKind::Draft => 0,
+    }
+}
+
+/// Tie-breaking key of a task record, matching upstream's branch, path, id and
+/// title concatenation.
+fn record_key(task: &BranchTask) -> String {
+    let branch = if task.source.kind == BranchSourceKind::WorkingCopy {
+        "local"
+    } else {
+        task.source.name.as_str()
+    };
+    format!("{branch}\0{}\0{}\0{}", task.path, task.id, task.title)
+}
+
+/// Whether `candidate` wins the `most_progressed` resolution against `current`.
+fn prefer_most_progressed(
+    candidate: &BranchTask,
+    current: &BranchTask,
+    statuses: &[String],
+) -> bool {
+    let candidate_rank = status_rank(statuses, &candidate.status);
+    let current_rank = status_rank(statuses, &current.status);
+    if candidate_rank != current_rank {
+        return candidate_rank > current_rank;
+    }
+    let candidate_working = candidate.source.kind == BranchSourceKind::WorkingCopy;
+    let current_working = current.source.kind == BranchSourceKind::WorkingCopy;
+    if candidate_working != current_working {
+        return candidate_working;
+    }
+    if candidate.last_modified != current.last_modified {
+        return candidate.last_modified > current.last_modified;
+    }
+    record_key(candidate) < record_key(current)
+}
+
+/// Whether `candidate` wins the lifecycle choice among branch-only records.
+fn prefer_lifecycle(candidate: &BranchTask, current: &BranchTask) -> bool {
+    if candidate.last_modified != current.last_modified {
+        return candidate.last_modified > current.last_modified;
+    }
+    let candidate_rank = lifecycle_rank(candidate.kind);
+    let current_rank = lifecycle_rank(current.kind);
+    if candidate_rank != current_rank {
+        return candidate_rank > current_rank;
+    }
+    record_key(candidate) < record_key(current)
+}
+
+/// Resolves all versions of one identifier with the upstream `most_progressed`
+/// strategy: the editable working copy owns the lifecycle first, then the
+/// status order decides and equal statuses keep the working copy, newest file
+/// modification and record key.
+fn resolve_versions(versions: Vec<BranchTask>, statuses: &[String]) -> Option<BranchTask> {
+    if versions.is_empty() {
+        return None;
+    }
+    let working_task = versions.iter().find(|task| {
+        task.source.kind == BranchSourceKind::WorkingCopy && task.kind == BranchTaskKind::Task
+    });
+    let working_archived = versions.iter().find(|task| {
+        task.source.kind == BranchSourceKind::WorkingCopy && task.kind == BranchTaskKind::Archived
+    });
+    let lifecycle_kind = if let Some(task) = working_task {
+        task.kind
+    } else if let Some(task) = working_archived {
+        task.kind
+    } else {
+        versions
+            .iter()
+            .reduce(|current, candidate| {
+                if prefer_lifecycle(candidate, current) {
+                    candidate
+                } else {
+                    current
+                }
+            })?
+            .kind
+    };
+    versions
+        .into_iter()
+        .filter(|task| task.kind == lifecycle_kind)
+        .reduce(|current, candidate| {
+            if prefer_most_progressed(&candidate, &current, statuses) {
+                candidate
+            } else {
+                current
+            }
+        })
 }
 
 /// Builds the branch index for the current repository state.
@@ -305,15 +495,26 @@ pub fn build_branch_index(
     root: &Path,
     backlog_dir: &str,
     options: &BranchReadOptions,
+    statuses: &[String],
 ) -> BranchIndex {
     let sources = list_branch_sources(root, options);
-    let mut tasks: BTreeMap<String, BranchTask> = BTreeMap::new();
+    let cutoff = history_cutoff_seconds(options.active_branch_days).map(|seconds| seconds * 1000);
+    let mut versions: BTreeMap<String, Vec<BranchTask>> = BTreeMap::new();
     for source in &sources {
-        for task in read_branch_tasks(root, backlog_dir, source) {
-            tasks.entry(task.id.clone()).or_insert(task);
+        for mut task in read_branch_tasks(root, backlog_dir, source) {
+            if let Some(cutoff) = cutoff {
+                if task.last_modified < cutoff {
+                    task.last_modified = 0;
+                }
+            }
+            versions.entry(task.id.clone()).or_default().push(task);
         }
     }
-    let revision = revision_fingerprint(&sources, options);
+    let tasks: BTreeMap<String, BranchTask> = versions
+        .into_iter()
+        .filter_map(|(id, entries)| resolve_versions(entries, statuses).map(|task| (id, task)))
+        .collect();
+    let revision = revision_fingerprint(&sources, options, statuses);
     BranchIndex {
         revision,
         sources,
@@ -321,16 +522,31 @@ pub fn build_branch_index(
     }
 }
 
-/// Adds the working copy as the highest precedence source.
-pub fn merge_working_copy(index: &mut BranchIndex, commit: &str, tasks: Vec<BranchTask>) {
+/// Adds the working copy and resolves its precedence against the branch
+/// versions with the upstream `most_progressed` strategy.
+pub fn merge_working_copy(
+    index: &mut BranchIndex,
+    commit: &str,
+    tasks: Vec<BranchTask>,
+    statuses: &[String],
+) {
     let source = BranchSource {
         kind: BranchSourceKind::WorkingCopy,
         name: "working-copy".to_string(),
         commit: commit.to_string(),
         committed_at: 0,
     };
-    for task in tasks {
-        index.tasks.insert(task.id.clone(), task);
+    let mut incoming = tasks;
+    incoming.sort_by_key(record_key);
+    for task in incoming {
+        let id = task.id.clone();
+        let resolved = match index.tasks.get(&id).cloned() {
+            Some(existing) => resolve_versions(vec![existing, task], statuses),
+            None => Some(task),
+        };
+        if let Some(winner) = resolved {
+            index.tasks.insert(id, winner);
+        }
     }
     index.sources.insert(0, source);
 }
@@ -363,13 +579,18 @@ pub fn reconcile(previous: &BranchIndex, current: &BranchIndex) -> BranchReconci
 }
 
 /// Fingerprint of the branch tips and the settings that produced them.
-fn revision_fingerprint(sources: &[BranchSource], options: &BranchReadOptions) -> String {
+fn revision_fingerprint(
+    sources: &[BranchSource],
+    options: &BranchReadOptions,
+    statuses: &[String],
+) -> String {
     let mut revision = format!(
-        "days={};remote={};filesystem={};check={};",
+        "days={};remote={};filesystem={};check={};statuses={};",
         options.active_branch_days,
         options.include_remote,
         options.filesystem_only,
-        options.check_active_branches
+        options.check_active_branches,
+        statuses.join("\u{1f}")
     );
     for source in sources {
         revision.push_str(&format!("{}@{};", source.name, source.commit));

@@ -3,7 +3,8 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::time::{Duration, Instant};
+use std::sync::mpsc;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use hodei_boards_backlog::branch_view::{
     build_branch_index, list_branch_sources, merge_working_copy, reconcile, relative_backlog_dir,
@@ -65,6 +66,43 @@ created_date: '2026-01-01T00:00:00Z'\nlabels: []\ndependencies: []\n---\n\n\
     path
 }
 
+/// Writes one task file under an explicit file name.
+fn write_named_task(root: &Path, id: &str, filename: &str, title: &str, status: &str) -> PathBuf {
+    let path = root.join("backlog/tasks").join(filename);
+    let content = format!(
+        "---\nid: {id}\ntitle: {title}\nstatus: {status}\nassignee: []\n\
+created_date: '2026-01-01T00:00:00Z'\nlabels: []\ndependencies: []\n---\n\n\
+## Description\n\nBody.\n"
+    );
+    std::fs::write(&path, content).expect("task file");
+    path
+}
+
+/// Rewrites a same-length title inside an existing task file.
+fn rewrite_title(path: &Path, old: &str, new: &str) {
+    assert_eq!(old.len(), new.len(), "the rewrite keeps the file size");
+    let content = std::fs::read_to_string(path).expect("task content");
+    assert!(content.contains(old), "the title to replace is present");
+    std::fs::write(path, content.replace(old, new)).expect("rewritten task");
+}
+
+/// Reads one document from the watch stream, failing the test on timeout.
+fn receive_document(receiver: &mpsc::Receiver<Option<String>>, child: &mut Child) -> String {
+    match receiver.recv_timeout(Duration::from_secs(5)) {
+        Ok(Some(document)) => document,
+        Ok(None) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("the watch closed the stream before a document arrived");
+        }
+        Err(error) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("the watch did not emit a document before the deadline: {error}");
+        }
+    }
+}
+
 /// Runs a Git command inside the repository.
 fn git(root: &Path, args: &[&str]) {
     let output = Command::new("git")
@@ -99,6 +137,34 @@ fn git_with_date(root: &Path, args: &[&str], date: &str) {
     );
 }
 
+/// Runs a Git command with a commit date relative to now.
+fn git_seconds_ago(root: &Path, args: &[&str], seconds_ago: u64) {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("clock after epoch")
+        .as_secs();
+    let date = format!("@{} +0000", now.saturating_sub(seconds_ago));
+    let output = Command::new("git")
+        .args(args)
+        .current_dir(root)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_AUTHOR_DATE", &date)
+        .env("GIT_COMMITTER_DATE", &date)
+        .output()
+        .expect("git command");
+    assert!(
+        output.status.success(),
+        "git {args:?} failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+/// Statuses configured by write_config, in board order.
+fn configured_statuses() -> Vec<String> {
+    vec!["To Do".to_string(), "Done".to_string()]
+}
+
 /// Creates a repository with one committed task.
 fn prepare_repository(root: &Path) {
     git(root, &["init", "-q", "-b", "main"]);
@@ -131,7 +197,7 @@ fn read_document(reader: &mut BufReader<std::process::ChildStdout>) -> String {
 }
 
 #[test]
-fn branch_view_reads_local_branches_and_keeps_the_working_copy_first() {
+fn branch_view_excludes_the_current_branch_and_resolves_most_progressed() {
     let scratch = Scratch::new("branches");
     let root = scratch.path();
     prepare_repository(root);
@@ -144,6 +210,7 @@ fn branch_view_reads_local_branches_and_keeps_the_working_copy_first() {
     );
     git(root, &["checkout", "-q", "main"]);
 
+    let statuses = configured_statuses();
     let repository = repository_root(root).expect("repository root");
     let backlog_dir = relative_backlog_dir(&repository, &root.join("backlog"));
     let options = BranchReadOptions {
@@ -158,26 +225,69 @@ fn branch_view_reads_local_branches_and_keeps_the_working_copy_first() {
         "the feature branch is missing from the view: {sources:?}"
     );
     assert!(
+        sources.iter().all(|source| source.name != "main"),
+        "the current branch is not a branch source: {sources:?}"
+    );
+    assert!(
         sources.iter().all(|source| source.is_readonly()),
         "every branch source is readonly"
     );
 
-    let index = build_branch_index(&repository, &backlog_dir, &options);
-    assert_eq!(index.tasks.len(), 2, "both branches contribute tasks");
+    let mut index = build_branch_index(&repository, &backlog_dir, &options, &statuses);
+    assert_eq!(
+        index.tasks.len(),
+        2,
+        "the other branch contributes its tree"
+    );
+    assert!(
+        index.tasks.values().all(|task| task.source.name != "main"),
+        "no task comes from the current branch as a branch source: {index:?}"
+    );
     let feature = index.tasks.get("TASK-2").expect("task of the other branch");
     assert_eq!(feature.source.name, "feature");
     assert_eq!(feature.kind, BranchTaskKind::Task);
     assert_eq!(feature.status, "Done");
 
-    // The working copy wins over the branches for the same identifier.
-    let mut index = index;
+    // The more progressed status wins over the lower status of the working copy.
+    merge_working_copy(
+        &mut index,
+        "",
+        vec![BranchTask {
+            id: "TASK-2".to_string(),
+            title: "Working Copy Loses".to_string(),
+            status: "To Do".to_string(),
+            kind: BranchTaskKind::Task,
+            path: "backlog/tasks/task-2 - Working-Copy-Loses.md".to_string(),
+            source: BranchSource {
+                kind: BranchSourceKind::WorkingCopy,
+                name: "working-copy".to_string(),
+                commit: String::new(),
+                committed_at: 0,
+            },
+            last_modified: 2_000,
+        }],
+        &statuses,
+    );
+    let winner = index.tasks.get("TASK-2").expect("merged task");
+    assert_eq!(
+        winner.title, "Feature",
+        "the branch Done version is more progressed than the working copy To Do"
+    );
+    assert_eq!(winner.source.name, "feature");
+    assert!(winner.source.is_readonly());
+    assert_eq!(
+        index.sources.first().expect("first source").kind,
+        BranchSourceKind::WorkingCopy
+    );
+
+    // An equal status keeps the editable working copy.
     merge_working_copy(
         &mut index,
         "",
         vec![BranchTask {
             id: "TASK-2".to_string(),
             title: "Working Copy Wins".to_string(),
-            status: "To Do".to_string(),
+            status: "Done".to_string(),
             kind: BranchTaskKind::Task,
             path: "backlog/tasks/task-2 - Working-Copy-Wins.md".to_string(),
             source: BranchSource {
@@ -186,16 +296,14 @@ fn branch_view_reads_local_branches_and_keeps_the_working_copy_first() {
                 commit: String::new(),
                 committed_at: 0,
             },
+            last_modified: 1_000,
         }],
+        &statuses,
     );
-    assert_eq!(
-        index.tasks.get("TASK-2").expect("merged task").title,
-        "Working Copy Wins"
-    );
-    assert_eq!(
-        index.sources.first().expect("first source").kind,
-        BranchSourceKind::WorkingCopy
-    );
+    let winner = index.tasks.get("TASK-2").expect("merged task");
+    assert_eq!(winner.title, "Working Copy Wins");
+    assert_eq!(winner.source.kind, BranchSourceKind::WorkingCopy);
+    assert!(!winner.source.is_readonly());
 }
 
 #[test]
@@ -203,8 +311,16 @@ fn branch_view_excludes_branches_outside_the_window_and_disables_remotes() {
     let scratch = Scratch::new("window");
     let root = scratch.path();
     prepare_repository(root);
+    git(root, &["checkout", "-q", "-b", "recent"]);
+    write_task(root, "2", "Recent", "To Do");
+    git(root, &["add", "-A"]);
+    git(
+        root,
+        &["commit", "-q", "--no-verify", "-m", "chore: recent"],
+    );
+    git(root, &["checkout", "-q", "main"]);
     git(root, &["checkout", "-q", "-b", "old"]);
-    write_task(root, "2", "Old", "To Do");
+    write_task(root, "3", "Old", "To Do");
     git(root, &["add", "-A"]);
     // The branch tip is older than the window of thirty days.
     git_with_date(
@@ -212,6 +328,7 @@ fn branch_view_excludes_branches_outside_the_window_and_disables_remotes() {
         &["commit", "-q", "--no-verify", "-m", "chore: old"],
         "2020-01-01T00:00:00Z",
     );
+    git(root, &["checkout", "-q", "main"]);
 
     let repository = repository_root(root).expect("repository root");
     let options = BranchReadOptions {
@@ -226,19 +343,30 @@ fn branch_view_excludes_branches_outside_the_window_and_disables_remotes() {
         "a branch outside the window is not read: {sources:?}"
     );
     assert!(
-        sources.iter().any(|source| source.name == "main"),
-        "the current branch is inside the window: {sources:?}"
+        sources.iter().any(|source| source.name == "recent"),
+        "a recent branch is inside the window: {sources:?}"
+    );
+    assert!(
+        sources.iter().all(|source| source.name != "main"),
+        "the current branch is never a branch source: {sources:?}"
     );
 
-    // Without a window every branch is read.
-    let wide = BranchReadOptions {
+    // A zero window leaves only the current branch, which upstream also skips.
+    let zero = BranchReadOptions {
         active_branch_days: 0,
         ..options
     };
-    let wide_sources = list_branch_sources(&repository, &wide);
     assert!(
-        wide_sources.iter().any(|source| source.name == "old"),
-        "without a window every branch is read: {wide_sources:?}"
+        list_branch_sources(&repository, &zero).is_empty(),
+        "zero active days reads no other branch: {sources:?}"
+    );
+    let negative = BranchReadOptions {
+        active_branch_days: -1,
+        ..options
+    };
+    assert!(
+        list_branch_sources(&repository, &negative).is_empty(),
+        "negative active days reads no other branch"
     );
 
     let offline = BranchReadOptions {
@@ -265,8 +393,9 @@ fn branch_index_rebuilds_and_reconciles_an_external_change() {
         check_active_branches: true,
     };
 
-    let first: BranchIndex = build_branch_index(&repository, &backlog_dir, &options);
-    let rebuilt: BranchIndex = build_branch_index(&repository, &backlog_dir, &options);
+    let statuses = configured_statuses();
+    let first: BranchIndex = build_branch_index(&repository, &backlog_dir, &options, &statuses);
+    let rebuilt: BranchIndex = build_branch_index(&repository, &backlog_dir, &options, &statuses);
     assert_eq!(
         first.tasks, rebuilt.tasks,
         "the index rebuilds to the same tasks"
@@ -285,7 +414,7 @@ fn branch_index_rebuilds_and_reconciles_an_external_change() {
         &["commit", "-q", "--no-verify", "-m", "chore: feature"],
     );
     git(root, &["checkout", "-q", "main"]);
-    let after: BranchIndex = build_branch_index(&repository, &backlog_dir, &options);
+    let after: BranchIndex = build_branch_index(&repository, &backlog_dir, &options, &statuses);
     let reconciliation = reconcile(&first, &after);
     assert!(
         reconciliation.is_changed(),
@@ -319,7 +448,8 @@ fn branch_view_skips_the_branches_when_the_active_branch_check_is_off() {
         filesystem_only: false,
         check_active_branches: true,
     };
-    let index = build_branch_index(&repository, &backlog_dir, &options);
+    let statuses = configured_statuses();
+    let index = build_branch_index(&repository, &backlog_dir, &options, &statuses);
     assert!(
         index.tasks.contains_key("TASK-2"),
         "the branch contributes its task: {index:?}"
@@ -329,7 +459,7 @@ fn branch_view_skips_the_branches_when_the_active_branch_check_is_off() {
         check_active_branches: false,
         ..options
     };
-    let unchecked_index = build_branch_index(&repository, &backlog_dir, &unchecked);
+    let unchecked_index = build_branch_index(&repository, &backlog_dir, &unchecked, &statuses);
     assert!(
         unchecked_index.sources.is_empty(),
         "no branch is read when the check is off: {unchecked_index:?}"
@@ -390,6 +520,58 @@ fn branch_list_reads_only_the_working_copy_when_the_active_branch_check_is_off()
 }
 
 #[test]
+fn branch_view_prefers_the_most_progressed_status_before_recency() {
+    let scratch = Scratch::new("progress");
+    let root = scratch.path();
+    prepare_repository(root);
+    let filename = "task-1 - Main.md";
+    // Older branch with a more progressed status.
+    git(root, &["checkout", "-q", "-b", "done-older"]);
+    write_named_task(root, "1", filename, "Done Old", "Done");
+    git(root, &["add", "-A"]);
+    git_seconds_ago(
+        root,
+        &["commit", "-q", "--no-verify", "-m", "chore: done old"],
+        7_200,
+    );
+    git(root, &["checkout", "-q", "main"]);
+    // Newer branch with the same progressed status: the newest version wins the tie.
+    git(root, &["checkout", "-q", "-b", "done-newer"]);
+    write_named_task(root, "1", filename, "Done New", "Done");
+    git(root, &["add", "-A"]);
+    git_seconds_ago(
+        root,
+        &["commit", "-q", "--no-verify", "-m", "chore: done new"],
+        60,
+    );
+    git(root, &["checkout", "-q", "main"]);
+    // Newest branch with the lowest status: progress still wins over recency.
+    git(root, &["checkout", "-q", "-b", "pending"]);
+    write_named_task(root, "1", filename, "Pending", "To Do");
+    git(root, &["add", "-A"]);
+    git_seconds_ago(
+        root,
+        &["commit", "-q", "--no-verify", "-m", "chore: pending"],
+        10,
+    );
+    git(root, &["checkout", "-q", "main"]);
+
+    let statuses = configured_statuses();
+    let repository = repository_root(root).expect("repository root");
+    let backlog_dir = relative_backlog_dir(&repository, &root.join("backlog"));
+    let options = BranchReadOptions {
+        active_branch_days: 30,
+        include_remote: false,
+        filesystem_only: false,
+        check_active_branches: true,
+    };
+    let index = build_branch_index(&repository, &backlog_dir, &options, &statuses);
+    let winner = index.tasks.get("TASK-1").expect("resolved branch task");
+    assert_eq!(winner.status, "Done");
+    assert_eq!(winner.source.name, "done-newer");
+    assert_eq!(winner.title, "Done New");
+}
+#[test]
 fn watch_emits_documents_only_when_they_change_and_ends_with_the_signal() {
     let scratch = Scratch::new("watch");
     let root = scratch.path();
@@ -433,6 +615,75 @@ fn watch_emits_documents_only_when_they_change_and_ends_with_the_signal() {
         "the watch writes nothing to stderr: {stderr}"
     );
     let _ = extra;
+}
+
+#[test]
+fn watch_emits_same_size_changes_within_the_same_second() {
+    let scratch = Scratch::new("watch-same-second");
+    let root = scratch.path();
+    write_config(root, "");
+    let task = write_task(root, "1", "AAAA", "To Do");
+
+    let mut child = Command::new(BINARY)
+        .args(["task", "list", "--json", "--watch"])
+        .current_dir(root)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("watch process");
+    let stdout = child.stdout.take().expect("watch stdout");
+    let (sender, receiver) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut reader = BufReader::new(stdout);
+        loop {
+            let mut document = String::new();
+            loop {
+                let mut line = String::new();
+                match reader.read_line(&mut line) {
+                    Ok(0) | Err(_) => {
+                        let _ = sender.send(None);
+                        return;
+                    }
+                    Ok(_) => {}
+                }
+                document.push_str(&line);
+                if line.trim_end() == "}" {
+                    break;
+                }
+            }
+            if sender.send(Some(document)).is_err() {
+                return;
+            }
+        }
+    });
+
+    let first = receive_document(&receiver, &mut child);
+    assert!(
+        first.contains("AAAA"),
+        "the first document holds the task: {first}"
+    );
+
+    // Start just after a second boundary so both same-size rewrites share one second.
+    let elapsed = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("clock after epoch");
+    let nanos = u64::from(elapsed.subsec_nanos());
+    std::thread::sleep(Duration::from_nanos(1_000_000_000 - nanos + 10_000_000));
+    rewrite_title(&task, "AAAA", "BBBB");
+    let second = receive_document(&receiver, &mut child);
+    assert!(
+        second.contains("BBBB"),
+        "the first same-size change is emitted: {second}"
+    );
+    rewrite_title(&task, "BBBB", "CCCC");
+    let third = receive_document(&receiver, &mut child);
+    assert!(
+        third.contains("CCCC"),
+        "a same-size change in the same second is emitted: {third}"
+    );
+
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 #[test]

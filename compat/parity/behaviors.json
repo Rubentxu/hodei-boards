@@ -1429,7 +1429,7 @@
     {
       "behavior_id": "COMP-032",
       "family": "CLI watch",
-      "behavior": "--json --watch emite JSON completo pretty concatenado solo cuando cambia, con backpressure y salida al cerrar padre/pipe",
+      "behavior": "--json --watch emite JSON completo pretty concatenado solo cuando cambia (incluido un cambio de igual tamano dentro del mismo segundo), con backpressure y salida al cerrar padre/pipe",
       "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
       "observation_status": "SOURCE_INSPECTED",
       "execution_status": "PASS",
@@ -1535,7 +1535,7 @@
     {
       "behavior_id": "COMP-035",
       "family": "Git",
-      "behavior": "Lectura de ramas distingue local/remote/archived/local-branch, configura ventana y permite offline",
+      "behavior": "Lectura de ramas distingue local/remote/archived/local-branch, excluye la rama actual como fuente, resuelve precedencia most_progressed, configura la ventana (cero o menos no lee otras ramas) y permite offline",
       "baseline_commit": "236629be15381f6c3694026854d6e53441b2280c",
       "observation_status": "SOURCE_INSPECTED",
       "execution_status": "PASS",

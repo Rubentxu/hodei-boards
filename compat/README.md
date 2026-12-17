@@ -237,11 +237,12 @@ El inventario versionado está en `compat/parity/`:
   real COMP-032 (`PASS`/`PASS`, con el escenario `hdb13-watch-stream` y el
   caso auditado del watch), COMP-033 (`PASS`/`PARTIAL_CLI`: las señales y el
   pipe se comparan de forma diferencial, y las superficies TUI enlazadas
-  siguen fuera de alcance) y COMP-035 (`PASS`/`PARTIAL_CLI`): el upstream no
-  expone el cargador cross-branch por CLI, así que la comparación diferencial
-  cubre su consecuencia observable (la tarea de otra rama no se encuentra en
-  `task view`) y el detalle del cargador queda cubierto por evidencia propia
-  del port, no por comparación con el oráculo.
+  siguen fuera de alcance) y COMP-035 (`PASS`/`PARTIAL_CLI`): `task list` y
+  `task view` del upstream leen solo la copia de trabajo, mientras que
+  `board export` sí carga tareas cross-branch; la comparación diferencial
+  cubre el mensaje de `task view` y el estado resuelto de `board export` como
+  oráculo de la precedencia `most_progressed`, y `branch list --json` es una
+  superficie nueva del port que se cubre con escenarios y casos auditados.
 - `derived/`: salidas completas de `rust-anything analyze` y `obligations`
   sobre el snapshot fijado y `derived-index.json`, que enlaza unidades y
   familias de obligaciones con `COMP-*`, propietarios `PAR-*` y tareas
@@ -788,11 +789,21 @@ El inventario versionado está en `compat/parity/`:
   `task list --json`, que es el primer documento del watch),
   `hdb13-watch-stream` (el propio stream de `task list --json --watch`: el
   runner lee el primer documento, termina el proceso con `SIGTERM` y con
-  `SIGINT` y compara documento y código de salida, 143 y 130 en ambos lados) y
-  `hdb13-cross-branch-view` (una tarea que solo existe en otra rama: la
-  superficie de lectura se limita a la copia de trabajo y lo dice, igual que
-  upstream). Canales `exit_code`, `stdout`, `stderr`, `files` y
-  `git_status`, con las normalizaciones honestas de ruta y marcas de tiempo.
+  `SIGINT` y compara documento y código de salida, 143 y 130 en ambos lados;
+  el tercer paso espera al inicio de un segundo, reescribe dos veces el título
+  con el mismo tamaño y comprueba que ambos documentos se emiten dentro del
+  mismo segundo) y `hdb13-cross-branch-view` (una tarea que solo existe en
+  otra rama: la superficie de lectura se limita a la copia de trabajo y lo
+  dice, igual que upstream). Canales `exit_code`, `stdout`, `stderr`,
+  `files` y `git_status`, con las normalizaciones honestas de ruta y marcas
+  de tiempo.
+- **Precedencia `most_progressed`.** La vista de ramas resuelve cada
+  identificador con la estrategia de upstream: orden de `statuses` de la
+  configuración, copia de trabajo en empates, y después modificación más
+  reciente y clave de registro. La rama actual se excluye como fuente porque
+  la copia de trabajo ya la aporta, y `active_branch_days <= 0` no lee otras
+  ramas. El caso auditado `ra2_04_most_progressed_and_active_window` compara
+  el estado resuelto con la salida de `board export` del oráculo fijado.
 - **Opción `check_active_branches`.** La vista de ramas respeta la opción:
   con `false` lee solo la copia de trabajo, como upstream, que no consulta
   las otras ramas; con `true` la lectura de ramas está activa. Es una
@@ -801,9 +812,11 @@ El inventario versionado está en `compat/parity/`:
   producto.
 - **Casos auditados.** El recibo ejecuta además el watch como proceso real:
   documento inicial, documento por cambio, supresión de documentos sin
-  cambio, `SIGTERM` 143, `SIGINT` 130, pipe cerrado sin fallo, consumidor
-  lento sin cola ilimitada y vista de ramas con procedencia, solo lectura,
-  precedencia, reconstrucción del índice y reconciliación.
+  cambio, cambios de igual tamaño dentro del mismo segundo, `SIGTERM` 143,
+  `SIGINT` 130, pipe cerrado sin fallo, consumidor lento sin cola ilimitada,
+  y vista de ramas con procedencia, solo lectura, precedencia
+  `most_progressed` contra el oráculo, rama actual excluida, ventana de
+  actividad, reconstrucción del índice y reconciliación.
 - **Evidencia reproducible.** `python3 -B compat/runner/hdb13_receipt.py
   --candidate-bin <binario> --oracle-bin <oráculo>` deja el recibo en
   `compat/evidence/hdb-13/receipt.json` (esquema
