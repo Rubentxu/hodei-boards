@@ -26,8 +26,8 @@ DEFAULT_OUTPUT = REPO_ROOT / "compat" / "evidence" / "hdb-5" / "lock-interop.jso
 HOLDER = REPO_ROOT / "compat" / "runner" / "proper_lock_holder.cjs"
 
 LIMITATIONS = [
-    "La exclusión cruzada se demuestra para el lock de edición por tarea en backlog/.locks/task-<id> en tres casos: proper-lockfile bloquea a Rust, Rust bloquea al oráculo y un lock Rust retenido 11s (más que stale=10s) sigue bloqueando al oráculo gracias al heartbeat de mtime. No se declara coexistencia simultánea de dos escritores sobre la misma tarea.",
-    "Rust no reclama locks obsoletos dejados por un proceso caído: cualquier directorio existente es contención fail-closed. El oráculo proper-lockfile sí aplica recuperación stale; si un proceso Rust muere, su lock puede requerir limpieza manual o del propio oráculo. Queda limitación explícita pendiente de resolución para la paridad completa.",
+    "La exclusión cruzada se demuestra para el lock de edición por tarea en backlog/.locks/task-<id> en cuatro casos: proper-lockfile bloquea a Rust, Rust bloquea al oráculo, un lock Rust retenido 11s (más que stale=10s) sigue bloqueando al oráculo gracias al heartbeat de mtime y el oráculo reclama un lock Rust envejecido; tras esa recuperación stale el holder obsoleto no borra el lock del nuevo propietario y una edición con expectedRevision obsoleta falla con TaskChanged sin tocar la actualización confirmada. La ventana exacta entre la comprobación previa y el intercambio se cubre con tests unitarios deterministas de mutate/locks (el oráculo no coopera con tokens de fencing).",
+    "Rust no reclama locks obsoletos dejados por un proceso caído: cualquier directorio existente es contención fail-closed. El oráculo proper-lockfile sí aplica recuperación stale; si un proceso Rust muere, su lock puede requerir limpieza manual o del propio oráculo. Queda limitación explícita de paridad (no afecta a la garantía de no pérdida de AC4 porque la escritura por intercambio y la validación de preimagen restauran cualquier actualización confirmada).",
     "El lock de creación (backlog/.locks/create o <git-common-dir>/backlog.md/locks/create) comparte la convención de directorio en ambas implementaciones, pero la contención cruzada con timeout de 30s no se ejecuta como caso cruzado por coste; los escenarios compat cubren la contención de cada implementación por separado.",
 ]
 
@@ -219,6 +219,7 @@ def main() -> int:
     direction_a = parse_field(raw_output, "direction_a=")
     direction_b = parse_field(raw_output, "direction_b=")
     direction_c = parse_field(raw_output, "direction_c=")
+    direction_d = parse_field(raw_output, "direction_d=")
     receipt["cases"] = [
         {
             "id": "oracle-proper-lockfile-blocks-rust-edit",
@@ -238,6 +239,12 @@ def main() -> int:
             "outcome": "PASS" if direction_c and direction_c.startswith("PASS") else "FAIL",
             "detail": direction_c,
         },
+        {
+            "id": "oracle-reclaims-stale-rust-lock-and-stale-holder-cannot-delete-new-owner-lock",
+            "direction": "aged rust lock -> oracle reclaim -> new owner",
+            "outcome": "PASS" if direction_d and direction_d.startswith("PASS") else "FAIL",
+            "detail": direction_d,
+        },
     ]
     if "lock_interop=SKIP" in raw_output:
         receipt["outcome"] = "BLOCKED"
@@ -245,7 +252,7 @@ def main() -> int:
     elif (
         result.returncode == 0
         and all(case["outcome"] == "PASS" for case in receipt["cases"])
-        and len(receipt["cases"]) == 3
+        and len(receipt["cases"]) == 4
     ):
         receipt["outcome"] = "PASS"
     else:

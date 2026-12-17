@@ -225,37 +225,48 @@ El inventario versionado está en `compat/parity/`:
   la opción. Se verifica por proceso en
   `crates/hodei-boards/tests/task_mutations.rs`, incluyendo cambio externo en
   metadata desconocida y la precedencia de la contención sobre la revisión.
+- **Fencing de escritura y liberación segura (AC4).** La escritura de
+  ficheros existentes reemplaza con `renameat2(RENAME_EXCHANGE)`: antes valida
+  propiedad del lock e igualdad SHA-256 con la preimagen; tras el intercambio
+  el contenido desplazado queda en el temporal y solo confirma si conserva el
+  SHA-256 de la preimagen y el lock sigue siendo propio; si no, restaura con
+  otro intercambio atómico y devuelve `TaskChanged`/contención, preservando el
+  contenido desplazado en un fichero `.conflict` si el rollback no se pudiera
+  completar. La liberación del lock captura el directorio con un `rename`
+  atómico a un tombstone validado por inodo y mtime, y restaura con
+  `RENAME_NOREPLACE` cualquier lock ajeno que hubiera capturado; nunca borra un
+  lock ajeno. La creación usa `create_new` y verifica el lock tras escribir,
+  eliminando solo el fichero recién creado si el inodo y los bytes son los
+  propios. La ventana exacta (holder suspendido tras el preflight con lock
+  reclamado y actualización ajena confirmada) se reproduce
+  deterministamente en tests unitarios de `locks.rs` y `mutate.rs`.
 - **Interoperabilidad de locks (AC6).**
   `compat/runner/check_lock_interop.py` ejecuta el test Rust
   `crates/hodei-boards/tests/lock_interop.rs` (activado por variables de
   entorno del laboratorio) contra el ejecutable fijado y el
   `proper-lockfile` del snapshot. El recibo
-  `compat/evidence/hdb-5/lock-interop.json` demuestra en ambas direcciones
-  que el lock `backlog/.locks/task-<id>` bloquea al otro programa con el
-  mensaje de contención del contrato, que al liberar la edición funciona y
-  que un lock Rust retenido 11s (más que `stale=10s`) sigue bloqueando al
-  oráculo por el heartbeat de mtime. La propiedad del lock se sigue por el
-  mtime del directorio (la misma señal que upstream, sin escribir entradas
-  dentro para no romper su `rmdir`): el heartbeat verifica que el mtime sigue
-  siendo el propio y tiene menos de la mitad del intervalo stale antes de
-  refrescar, un guard no borra ni refresca un lock ajeno o vencido y la
-  mutación falla cerrada antes de escribir si la propiedad se perdió; antes de
-  cada `rename` se re-verifica la propiedad y que los bytes del fichero sigan
-  siendo los releídos bajo lock (si no, `TaskChanged`), y un rollback de
-  renombrado solo se ejecuta si la propiedad y la identidad del fichero siguen
-  siendo las propias y el destino está libre. Los movimientos de ruta usan
-  enlace duro atómico sin reemplazo (`hard_link` + retirada del origen) para no
-  pisar un destino creado entre la comprobación y el movimiento; si el sistema
-  de ficheros no admite enlaces duros, falla cerrado. La ventana residual entre
-  comprobar y liberar/escribir es inherente al protocolo de directorios: sin un
-  protocolo cooperativo con fencing entre ambos escritores, un proceso
-  suspendido tras comprobar puede ser superado por la recuperación stale del
-  oráculo; el margen de frescura acota la ventana y el candidato falla cerrado
-  al detectar la pérdida. Limitaciones explícitas registradas en el recibo: no se declara
-  coexistencia simultánea de dos escritores; Rust no reclama locks obsoletos
-  de un proceso caído (el oráculo sí aplica recuperación stale sobre el
-  directorio vacío); la contención cruzada del lock de creación (timeout de
-  30s) no se ejecuta por coste.
+  `compat/evidence/hdb-5/lock-interop.json` demuestra cuatro casos: el lock
+  `backlog/.locks/task-<id>` bloquea al otro programa con el mensaje de
+  contención del contrato en ambas direcciones, un lock Rust retenido 11s (más
+  que `stale=10s`) sigue bloqueando al oráculo por el heartbeat de mtime, y un
+  lock Rust envejecido reclamado por el oráculo deja intacta la actualización
+  confirmada, sin que el holder obsoleto borre el lock del nuevo propietario y
+  rechazando la edición con `expectedRevision` obsoleta. La propiedad se sigue
+  por mtime e inodo del directorio (la misma convención que upstream, sin
+  escribir entradas dentro para no romper su `rmdir`), con margen de frescura
+  de la mitad del intervalo stale. Los movimientos de ruta usan enlace duro
+  atómico sin reemplazo y la escritura final pasa por el intercambio validado.
+  Limitaciones explícitas registradas en el recibo: no se declara coexistencia
+  simultánea de dos escritores; Rust no reclama locks obsoletos de un proceso
+  caído (el oráculo sí aplica recuperación stale sobre el directorio vacío); la
+  contención cruzada del lock de creación (timeout de 30s) no se ejecuta por
+  coste; el oráculo no coopera con tokens de fencing, por lo que si reclama el
+  lock entre el preflight y el intercambio el contenido propio puede quedar
+  visible durante el breve ciclo de dos syscalls hasta la restauración atómica
+  (sin pérdida de la actualización confirmada); en una edición que además
+  cambia el título con pérdida de lock concurrente el contenido confirmado se
+  restaura en la ruta nueva pero la ruta puede quedar renombrada y se devuelve
+  error.
 - **Evidencia de tests atribuible (DoD1).** `compat/runner/check_workspace_tests.py`
   ejecuta `cargo test --offline --workspace` sobre el árbol revisado y guarda
   `compat/evidence/hdb-5/workspace-tests.json` con `workspace.head`, `dirty`

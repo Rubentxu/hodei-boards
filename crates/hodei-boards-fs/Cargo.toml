@@ -1,0 +1,9 @@
+[package]
+name = "hodei-boards-fs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Atomic filesystem primitives for Hodei Boards on Linux"
+
+[lints]
+workspace = true

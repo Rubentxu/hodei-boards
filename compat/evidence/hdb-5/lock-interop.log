@@ -1,15 +1,89 @@
 
 running 1 test
-test lock_interop_task_lock_both_directions ... lock_interop candidate=/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/hodei-boards oracle=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be node=/var/home/rubentxu/.asdf/installs/nodejs/25.9.0/bin/node proper_lockfile=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/backlog-md-oracle/node_modules/proper-lockfile
+test lock_interop_task_lock_both_directions ... lock_interop candidate=/var/mnt/DiscoChino2-fast/cargo-targets-hdb-5-fencing/debug/hodei-boards oracle=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be node=/var/home/rubentxu/.asdf/installs/nodejs/25.9.0/bin/node proper_lockfile=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/backlog-md-oracle/node_modules/proper-lockfile
 direction_a=PASS oracle_proper_lockfile_blocks_rust_edit lock=backlog/.locks/task-task-1
 direction_b=PASS rust_lock_blocks_oracle_edit lock=backlog/.locks/task-task-1
 direction_c=PASS rust_heartbeat_keeps_lock_fresh_beyond_stale_interval hold_ms=11000
+direction_d=PASS oracle_reclaims_stale_rust_lock_and_stale_holder_cannot_delete_new_owner_lock
 ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.92s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.08s
 
 
 --- stderr ---
-   Compiling hodei-boards v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5/crates/hodei-boards)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.77s
-     Running tests/lock_interop.rs (/var/mnt/DiscoChino2-fast/cargo-targets-hdb5/debug/deps/lock_interop-740ed614c70521c2)
+   Compiling hodei-boards v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-5-fencing/crates/hodei-boards)
+warning: function `line_text` is never used
+    --> crates/hodei-boards-backlog/src/mutate.rs:2182:4
+     |
+2182 | fn line_text(line: &str) -> &str {
+     |    ^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `find_section` is never used
+    --> crates/hodei-boards-backlog/src/mutate.rs:2186:4
+     |
+2186 | fn find_section(lines: &[String], titles: &[&str]) -> Option<(usize, usize)> {
+     |    ^^^^^^^^^^^^
+
+warning: function `write_section` is never used
+    --> crates/hodei-boards-backlog/src/mutate.rs:2208:4
+     |
+2208 | fn write_section(
+     |    ^^^^^^^^^^^^^
+
+warning: function `reindex` is never used
+    --> crates/hodei-boards-backlog/src/mutate.rs:2316:4
+     |
+2316 | fn reindex(items: &mut [ChecklistItem]) {
+     |    ^^^^^^^
+
+warning: function `validate_index` is never used
+    --> crates/hodei-boards-backlog/src/mutate.rs:2322:4
+     |
+2322 | fn validate_index(index: usize, len: usize, label: &str) -> Result<(), MutationError> {
+     |    ^^^^^^^^^^^^^^
+
+warning: field `start` is never read
+    --> crates/hodei-boards-backlog/src/structured.rs:1550:5
+     |
+1549 | struct SentinelPair {
+     |        ------------ field in this struct
+1550 |     start: usize,
+     |     ^^^^^
+     |
+     = note: `SentinelPair` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+
+warning: function `extract_marked_or_section` is never used
+   --> crates/hodei-boards-backlog/src/task.rs:708:4
+    |
+708 | fn extract_marked_or_section(body: &str, title: &str, marker: &str) -> Option<String> {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `extract_section_any` is never used
+   --> crates/hodei-boards-backlog/src/task.rs:749:4
+    |
+749 | fn extract_section_any(body: &str, titles: &[&str], marker: &str) -> Option<String> {
+    |    ^^^^^^^^^^^^^^^^^^^
+
+warning: function `strip_checklist_number` is never used
+   --> crates/hodei-boards-backlog/src/task.rs:758:4
+    |
+758 | fn strip_checklist_number(text: &str) -> &str {
+    |    ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `parse_checklist_line` is never used
+   --> crates/hodei-boards-backlog/src/task.rs:772:4
+    |
+772 | fn parse_checklist_line(line: &str, marked: bool) -> Option<(bool, String)> {
+    |    ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `parse_checklist` is never used
+   --> crates/hodei-boards-backlog/src/task.rs:791:4
+    |
+791 | fn parse_checklist(body: &str, titles: &[&str], marker: &str) -> Vec<ChecklistItem> {
+    |    ^^^^^^^^^^^^^^^
+
+warning: `hodei-boards-backlog` (lib) generated 11 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.79s
+     Running tests/lock_interop.rs (/var/mnt/DiscoChino2-fast/cargo-targets-hdb-5-fencing/debug/deps/lock_interop-284370f5eb90b9b4)

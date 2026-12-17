@@ -60,6 +60,7 @@ def main() -> int:
         timeout=900,
         env={**__import__("os").environ, "NO_COLOR": "1"},
     )
+    workspace = git_state()
     log_text = process.stdout + ("\n--- stderr ---\n" + process.stderr if process.stderr else "")
     log_path.parent.mkdir(parents=True, exist_ok=True)
     log_path.write_text(log_text, encoding="utf-8")
@@ -80,7 +81,7 @@ def main() -> int:
     receipt: dict[str, Any] = {
         "schema": "hodei-boards/workspace-tests@1",
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "workspace": git_state(),
+        "workspace": workspace,
         "command": command,
         "exit_code": process.returncode,
         "summary": {

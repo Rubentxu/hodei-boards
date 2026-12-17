@@ -19,6 +19,7 @@ use crate::config::{
 use crate::extension::render_extension_block;
 use crate::locks::{
     acquire_create_lock, acquire_task_lock, sha256_hex, utc_now_timestamp, LockError,
+    CREATE_LOCK_LOST_MESSAGE,
 };
 use crate::project::ProjectContext;
 use crate::structured::{
@@ -29,6 +30,7 @@ use crate::structured::{
 };
 use crate::task::{canonical_task_id, parse_task, task_ids_equal, ChecklistItem, Task, TaskError};
 use hodei_boards_core::extension::{ExtensionDocument, EXTENSION_KEY};
+use hodei_boards_fs::exchange_paths;
 
 /// Hint appended to local task lookup failures.
 pub const LOCAL_TASK_LOOKUP_HINT: &str =
@@ -2805,7 +2807,15 @@ pub fn create_task(
     fs::create_dir_all(&tasks_dir).map_err(|error| io_error(&tasks_dir, error))?;
     let path = tasks_dir.join(file_name);
     guard.ensure_owned()?;
-    write_new_file(&path, &document)?;
+    let verify_owner = || guard.ensure_owned().map_err(MutationError::Lock);
+    if let Err(error) = write_new_file_owned(&path, &document, &verify_owner) {
+        if is_existing_path_collision(&error) {
+            return Err(MutationError::Lock(LockError::Create(
+                CREATE_LOCK_LOST_MESSAGE.to_string(),
+            )));
+        }
+        return Err(error);
+    }
     let mut saved = parse_task(&document, Some(&path))?;
     saved.file_path = Some(path.clone());
     Ok(MutatedTask {
@@ -2946,10 +2956,65 @@ fn temporary_path(target: &Path) -> PathBuf {
     parent.join(format!(".{name}.{}.{stamp}.tmp", std::process::id()))
 }
 
+/// Expected preimage and failure builders for one atomic replacement.
+///
+/// The preimage is the SHA-256 of the exact bytes the new document was
+/// computed from. It is checked before touching the target and again against
+/// the content displaced by the atomic exchange, so a writer whose lock was
+/// reclaimed while suspended detects the foreign update and restores it
+/// instead of overwriting it.
+pub(crate) struct AtomicWrite<'a> {
+    pub(crate) expected_preimage: &'a str,
+    pub(crate) verify_owner: &'a dyn Fn() -> Result<(), MutationError>,
+    pub(crate) changed: &'a dyn Fn() -> MutationError,
+}
+
+impl AtomicWrite<'_> {
+    fn preflight(&self, path: &Path) -> Result<(), MutationError> {
+        (self.verify_owner)()?;
+        let bytes = fs::read(path).map_err(|error| io_error(path, error))?;
+        if sha256_hex(&bytes) != self.expected_preimage {
+            return Err((self.changed)());
+        }
+        Ok(())
+    }
+}
+
+fn conflict_path(real_path: &Path) -> PathBuf {
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0);
+    let name = real_path
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or("task.md");
+    let parent = real_path.parent().unwrap_or_else(|| Path::new("."));
+    parent.join(format!(".{name}.{}.{stamp}.conflict", std::process::id()))
+}
+
+fn preserve_conflict_file(real_path: &Path, temp: &Path) -> PathBuf {
+    let recovery = conflict_path(real_path);
+    if fs::rename(temp, &recovery).is_ok() {
+        recovery
+    } else {
+        temp.to_path_buf()
+    }
+}
+
 fn write_existing_file_atomically(
     real_path: &Path,
     content: &str,
-    verify: &dyn Fn() -> Result<(), MutationError>,
+    spec: &AtomicWrite<'_>,
+) -> Result<(), MutationError> {
+    write_existing_file_atomically_with(real_path, content, spec, &|| {})
+}
+
+fn write_existing_file_atomically_with(
+    real_path: &Path,
+    content: &str,
+    spec: &AtomicWrite<'_>,
+    before_exchange: &dyn Fn(),
 ) -> Result<(), MutationError> {
     let temp = temporary_path(real_path);
     let mut options = OpenOptions::new();
@@ -2966,15 +3031,107 @@ fn write_existing_file_atomically(
     if let Ok(metadata) = fs::metadata(real_path) {
         let _ = fs::set_permissions(&temp, metadata.permissions());
     }
-    if let Err(error) = verify() {
+    if let Err(error) = spec.preflight(real_path) {
         let _ = fs::remove_file(&temp);
         return Err(error);
     }
-    if let Err(error) = fs::rename(&temp, real_path) {
+    before_exchange();
+    // Atomic exchange: the target now holds the new content and the temporary
+    // path holds the exact bytes displaced by the swap, so a concurrent
+    // confirmed update is never unlinked.
+    if let Err(error) = exchange_paths(&temp, real_path) {
         let _ = fs::remove_file(&temp);
         return Err(io_error(real_path, error));
     }
+    let displaced_matches = fs::read(&temp)
+        .ok()
+        .is_some_and(|bytes| sha256_hex(&bytes) == spec.expected_preimage);
+    let ownership = (spec.verify_owner)();
+    if displaced_matches && ownership.is_ok() {
+        // The displaced bytes were exactly the approved preimage and the lock
+        // is still ours: committing replaced nothing that another writer
+        // confirmed.
+        let _ = fs::remove_file(&temp);
+        return Ok(());
+    }
+    // Restore the displaced entry atomically before failing closed.
+    if let Err(restore_error) = exchange_paths(&temp, real_path) {
+        let preserved = preserve_conflict_file(real_path, &temp);
+        return Err(MutationError::Io {
+            path: real_path.display().to_string(),
+            message: format!(
+                "conflicting write could not be rolled back ({restore_error}); displaced content preserved at {}",
+                preserved.display()
+            ),
+        });
+    }
+    let our_hash = sha256_hex(content.as_bytes());
+    let restored_our_own = fs::read(&temp)
+        .ok()
+        .is_some_and(|bytes| sha256_hex(&bytes) == our_hash);
+    if !restored_our_own {
+        let preserved = preserve_conflict_file(real_path, &temp);
+        return Err(MutationError::Io {
+            path: real_path.display().to_string(),
+            message: format!(
+                "a concurrent write was displaced during rollback and preserved at {}",
+                preserved.display()
+            ),
+        });
+    }
+    let _ = fs::remove_file(&temp);
+    if !displaced_matches {
+        return Err((spec.changed)());
+    }
+    match ownership {
+        Err(error) => Err(error),
+        Ok(()) => Err((spec.changed)()),
+    }
+}
+
+/// Writes a brand-new file and proves the create lock is still held after
+/// the write. If the lock was reclaimed while the creator was suspended, the
+/// file just created is removed only when it is still the exact inode and
+/// bytes this call wrote; a duplicate ID cannot be left behind silently.
+pub(crate) fn write_new_file_owned(
+    path: &Path,
+    content: &str,
+    verify_owner: &dyn Fn() -> Result<(), MutationError>,
+) -> Result<(), MutationError> {
+    write_new_file(path, content)?;
+    let identity = path_identity(path);
+    if let Err(error) = verify_owner() {
+        let same_identity = matches!(
+            (identity, path_identity(path)),
+            (Some(expected), Some(current)) if expected == current
+        );
+        let same_bytes = fs::read(path).is_ok_and(|bytes| bytes == content.as_bytes());
+        if same_identity && same_bytes {
+            if let Err(cleanup) = fs::remove_file(path) {
+                return Err(MutationError::Io {
+                    path: path.display().to_string(),
+                    message: format!(
+                        "create lock was lost after writing and the new file could not be removed: {cleanup}"
+                    ),
+                });
+            }
+        } else {
+            return Err(MutationError::Io {
+                path: path.display().to_string(),
+                message: "create lock was lost after writing and the file no longer matches the created content; left in place".to_string(),
+            });
+        }
+        return Err(error);
+    }
     Ok(())
+}
+
+fn is_existing_path_collision(error: &MutationError) -> bool {
+    matches!(
+        error,
+        MutationError::Validation(message)
+            if message.contains("another file already exists at that path")
+    )
 }
 
 type PathIdentity = Option<(u64, u64)>;
@@ -3039,8 +3196,9 @@ pub(crate) fn write_document_atomically(
     old_path: &Path,
     target_path: &Path,
     content: &str,
-    verify: &dyn Fn() -> Result<(), MutationError>,
+    spec: &AtomicWrite<'_>,
 ) -> Result<(), MutationError> {
+    let verify_owner = spec.verify_owner;
     let old_is_symlink = fs::symlink_metadata(old_path)
         .map(|meta| meta.file_type().is_symlink())
         .unwrap_or(false);
@@ -3055,20 +3213,20 @@ pub(crate) fn write_document_atomically(
                     target_path.display()
                 )));
             }
-            if let Err(error) = verify() {
+            if let Err(error) = spec.preflight(old_path) {
                 return Err(error);
             }
             moved_identity = path_identity(old_path);
             move_to_new_path(old_path, target_path)?;
         }
-        let result = write_existing_file_atomically(&real_target, content, verify);
+        let result = write_existing_file_atomically(&real_target, content, spec);
         if result.is_err() && renamed_link {
-            let _ = rollback_renamed_path(target_path, old_path, moved_identity, verify);
+            let _ = rollback_renamed_path(target_path, old_path, moved_identity, verify_owner);
         }
         return result;
     }
     if old_path == target_path {
-        return write_existing_file_atomically(old_path, content, verify);
+        return write_existing_file_atomically(old_path, content, spec);
     }
     if target_path.exists() || fs::symlink_metadata(target_path).is_ok() {
         return Err(MutationError::Validation(format!(
@@ -3076,13 +3234,13 @@ pub(crate) fn write_document_atomically(
             target_path.display()
         )));
     }
-    if let Err(error) = verify() {
+    if let Err(error) = spec.preflight(old_path) {
         return Err(error);
     }
     let moved_identity = path_identity(old_path);
     move_to_new_path(old_path, target_path)?;
-    if let Err(error) = write_existing_file_atomically(target_path, content, verify) {
-        let _ = rollback_renamed_path(target_path, old_path, moved_identity, verify);
+    if let Err(error) = write_existing_file_atomically(target_path, content, spec) {
+        let _ = rollback_renamed_path(target_path, old_path, moved_identity, verify_owner);
         return Err(error);
     }
     Ok(())
@@ -4060,22 +4218,15 @@ pub fn edit_task(
     let document = build_document(&task, &body, &unknown, eol, split.bom);
     let target_path =
         resolve_target_path(&loaded_path, &task, original_body_task.title != task.title)?;
-    let expected_revision = revision.clone();
-    let verify = || -> Result<(), MutationError> {
-        guard.ensure_owned()?;
-        let current_path = if loaded_path.exists() {
-            &loaded_path
-        } else {
-            &target_path
-        };
-        let current_bytes =
-            fs::read(current_path).map_err(|error| io_error(current_path, error))?;
-        if sha256_hex(&current_bytes) != expected_revision {
-            return Err(MutationError::TaskChanged { id: log_id.clone() });
-        }
-        Ok(())
+    let verify_owner =
+        || -> Result<(), MutationError> { guard.ensure_owned().map_err(MutationError::Lock) };
+    let changed = || MutationError::TaskChanged { id: log_id.clone() };
+    let spec = AtomicWrite {
+        expected_preimage: &revision,
+        verify_owner: &verify_owner,
+        changed: &changed,
     };
-    write_document_atomically(&loaded_path, &target_path, &document, &verify)?;
+    write_document_atomically(&loaded_path, &target_path, &document, &spec)?;
     let mut saved = parse_task(&document, Some(&target_path))?;
     saved.file_path = Some(target_path.clone());
     Ok(MutatedTask {
@@ -4260,6 +4411,165 @@ mod rollback_tests {
             PathBuf::from("target.md")
         );
         assert_eq!(fs::read_to_string(&target).expect("read target"), "content");
+        let _ = fs::remove_dir_all(&root);
+    }
+}
+
+#[cfg(test)]
+mod fencing_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    fn temp_root(tag: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        let counter = COUNTER.fetch_add(1, Ordering::SeqCst);
+        let root = std::env::temp_dir().join(format!(
+            "hodei-fencing-{tag}-{}-{nanos}-{counter}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&root).expect("create temp root");
+        root
+    }
+
+    fn entries(root: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(root)
+            .expect("read temp root")
+            .filter_map(Result::ok)
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn suspended_writer_cannot_overwrite_confirmed_foreign_update() {
+        let root = temp_root("foreign-update");
+        let target = root.join("task.md");
+        fs::write(&target, "preimage-bytes").expect("write preimage");
+        let preimage = sha256_hex(b"preimage-bytes");
+        let verify_owner = || Ok(());
+        let changed = || MutationError::TaskChanged {
+            id: "TASK-1".to_string(),
+        };
+        let spec = AtomicWrite {
+            expected_preimage: &preimage,
+            verify_owner: &verify_owner,
+            changed: &changed,
+        };
+        let hook_target = target.clone();
+        let result =
+            write_existing_file_atomically_with(&target, "stale-writer-content", &spec, &|| {
+                // The writer is suspended after its preflight check while the
+                // lock is reclaimed and another writer confirms an update.
+                fs::write(&hook_target, "confirmed-foreign-update")
+                    .expect("foreign confirmed update");
+            });
+        assert!(
+            matches!(&result, Err(MutationError::TaskChanged { id }) if id == "TASK-1"),
+            "stale writer must fail closed: {result:?}"
+        );
+        assert_eq!(
+            fs::read_to_string(&target).expect("read target"),
+            "confirmed-foreign-update",
+            "the confirmed foreign update must be restored at the target"
+        );
+        assert_eq!(entries(&root), vec!["task.md".to_string()]);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn writer_that_lost_ownership_restores_preimage_and_fails_closed() {
+        let root = temp_root("lost-lock");
+        let target = root.join("task.md");
+        fs::write(&target, "approved-preimage").expect("write preimage");
+        let preimage = sha256_hex(b"approved-preimage");
+        let owned = AtomicBool::new(true);
+        let verify_owner = || {
+            if owned.load(Ordering::SeqCst) {
+                Ok(())
+            } else {
+                Err(MutationError::Lock(LockError::TaskContended {
+                    task_id: "TASK-1".to_string(),
+                }))
+            }
+        };
+        let changed = || MutationError::TaskChanged {
+            id: "TASK-1".to_string(),
+        };
+        let spec = AtomicWrite {
+            expected_preimage: &preimage,
+            verify_owner: &verify_owner,
+            changed: &changed,
+        };
+        let result =
+            write_existing_file_atomically_with(&target, "stale-writer-content", &spec, &|| {
+                owned.store(false, Ordering::SeqCst)
+            });
+        assert!(
+            matches!(
+                &result,
+                Err(MutationError::Lock(LockError::TaskContended { .. }))
+            ),
+            "lost ownership must fail closed: {result:?}"
+        );
+        assert_eq!(
+            fs::read_to_string(&target).expect("read target"),
+            "approved-preimage",
+            "unchanged preimage must be restored when ownership is lost"
+        );
+        assert_eq!(entries(&root), vec!["task.md".to_string()]);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn writer_commits_only_when_preimage_and_ownership_still_hold() {
+        let root = temp_root("commit");
+        let target = root.join("task.md");
+        fs::write(&target, "approved-preimage").expect("write preimage");
+        let preimage = sha256_hex(b"approved-preimage");
+        let verify_owner = || Ok(());
+        let changed = || MutationError::TaskChanged {
+            id: "TASK-1".to_string(),
+        };
+        let spec = AtomicWrite {
+            expected_preimage: &preimage,
+            verify_owner: &verify_owner,
+            changed: &changed,
+        };
+        write_existing_file_atomically(&target, "next-content", &spec).expect("commit write");
+        assert_eq!(
+            fs::read_to_string(&target).expect("read target"),
+            "next-content"
+        );
+        assert_eq!(entries(&root), vec!["task.md".to_string()]);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn create_writer_removes_its_file_when_lock_is_lost_after_write() {
+        let root = temp_root("create-lost-lock");
+        let path = root.join("task-9 - Created.md");
+        let verify_owner = || {
+            Err(MutationError::Lock(LockError::Create(
+                "The create lock was lost before the task file could be written; retry when appropriate."
+                    .to_string(),
+            )))
+        };
+        let result = write_new_file_owned(&path, "created-content", &verify_owner);
+        assert!(
+            matches!(&result, Err(MutationError::Lock(LockError::Create(_)))),
+            "lost create lock must fail closed: {result:?}"
+        );
+        assert!(
+            !path.exists(),
+            "the stale creator must remove the file it wrote"
+        );
+        assert!(entries(&root).is_empty(), "no residue may remain");
         let _ = fs::remove_dir_all(&root);
     }
 }
