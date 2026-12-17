@@ -1003,6 +1003,35 @@ fn demote_partial_cleanup_failure_reports_the_created_draft() {
 }
 
 #[test]
+fn promote_does_not_rewrite_incoming_references_to_the_draft_id() {
+    let project = unique_project("promote-incoming-refs", true);
+    write_file(
+        &project,
+        "backlog/drafts/draft-1 - Draft One.md",
+        "---\nid: DRAFT-1\ntitle: Draft One\nstatus: Draft\nassignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nlabels: []\ndependencies: []\n---\n\n## Description\n\nDraft one.\n",
+    );
+    write_file(
+        &project,
+        "backlog/tasks/task-5 - Dependent.md",
+        "---\nid: TASK-5\ntitle: Dependent\nstatus: To Do\nassignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nlabels: []\ndependencies: [DRAFT-1]\n---\n\n## Description\n\nDependent on the draft.\n",
+    );
+    let before = read(&project, "backlog/tasks/task-5 - Dependent.md");
+    let promote = run(&project, &["draft", "promote", "1"]);
+    assert!(promote.status.success(), "stderr: {}", stderr(&promote));
+    assert!(stdout(&promote).contains("Promoted draft DRAFT-1"));
+    assert!(!project
+        .join("backlog/drafts/draft-1 - Draft One.md")
+        .exists());
+    // The oracle promotes the draft itself and leaves incoming references to
+    // the old draft ID untouched.
+    assert_eq!(
+        read(&project, "backlog/tasks/task-5 - Dependent.md"),
+        before
+    );
+    assert!(before.contains("dependencies: [DRAFT-1]"), "{before}");
+}
+
+#[test]
 fn cli_errors_and_json_surfaces_cover_the_lifecycle() {
     let project = unique_project("cli-errors", true);
     write_file(

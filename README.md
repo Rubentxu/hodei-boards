@@ -520,9 +520,12 @@ Ciclo de vida completo de borradores y tareas con enlaces consistentes
   (`<id> - <título saneado>.md`), igual que el oráculo, preservando
   frontmatter desconocido, secciones, metadata de extensión y marcadores.
 - **draft→task→draft.** `draft promote` asigna el siguiente ID de tarea y
-  reescribe las referencias entrantes; `task demote` devuelve la tarea a
-  borrador conservando su estado original y metadata, elimina de la tarea las
-  referencias propias y libera el ID de tarea para reutilización posterior.
+  actualiza `id` y `status` del propio registro; no reescribe las
+  referencias entrantes que apuntan al ID de borrador (una dependencia como
+  `DRAFT-1` permanece igual tras promover, igual que en el oráculo).
+  `task demote` devuelve la tarea a borrador conservando su estado original y
+  metadata, elimina de la tarea las referencias propias y libera el ID de
+  tarea para reutilización posterior.
   Las dependencias de tareas y borradores se reescriben de forma consistente.
 - **Archivo y restauración.** `task archive` mueve la tarea conservando bytes,
   ID y estado, y la marca como registro de solo lectura (la edición falla

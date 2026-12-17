@@ -18,7 +18,7 @@ use crate::mutate::{
     build_document, collect_unknown_frontmatter, extract_task_id_from_filename,
     generate_next_task_id, occupied_ids, occupied_task_records, sanitize_filename, split_document,
     task_prefix, validate_merged_owned_fields, validate_owned_yaml_fields, validate_preserved_yaml,
-    write_document_atomically, write_new_file, AtomicWrite, CreateTaskInput, MutationError,
+    write_document_atomically, write_new_file_owned, AtomicWrite, CreateTaskInput, MutationError,
 };
 use crate::project::ProjectContext;
 use crate::task::{
@@ -283,6 +283,14 @@ pub fn find_task(project: &ProjectContext, requested: &str) -> Result<Task, Life
 ///
 /// The ID stays reserved and no other record is changed.
 pub fn archive_task(project: &ProjectContext, requested: &str) -> Result<Task, LifecycleError> {
+    archive_task_with(project, requested, &|| {})
+}
+
+fn archive_task_with(
+    project: &ProjectContext,
+    requested: &str,
+    before_move: &dyn Fn(),
+) -> Result<Task, LifecycleError> {
     let initial = find_task(project, requested)?;
     if initial.archived {
         return Err(LifecycleError::ArchivedReadOnly { id: initial.id });
@@ -313,13 +321,23 @@ pub fn archive_task(project: &ProjectContext, requested: &str) -> Result<Task, L
         .unwrap_or_default()
         .to_string();
     let target = project.archived_tasks_dir().join(&file_name);
-    guard.ensure_owned()?;
-    create_guard.ensure_owned()?;
-    move_record(&from, &target, || LifecycleError::FileExists {
-        id: current.id.clone(),
-        operation: "archive",
-        file_name: file_name.clone(),
-    })?;
+    let verify_owner = || -> Result<(), LifecycleError> {
+        guard.ensure_owned()?;
+        create_guard.ensure_owned()?;
+        Ok(())
+    };
+    verify_owner()?;
+    before_move();
+    move_record(
+        &from,
+        &target,
+        || LifecycleError::FileExists {
+            id: current.id.clone(),
+            operation: "archive",
+            file_name: file_name.clone(),
+        },
+        &verify_owner,
+    )?;
     current.file_path = Some(target);
     current.archived = true;
     Ok(current)
@@ -327,6 +345,14 @@ pub fn archive_task(project: &ProjectContext, requested: &str) -> Result<Task, L
 
 /// Moves an archived task file back to the board folder without rewriting its bytes.
 pub fn restore_task(project: &ProjectContext, requested: &str) -> Result<Task, LifecycleError> {
+    restore_task_with(project, requested, &|| {})
+}
+
+fn restore_task_with(
+    project: &ProjectContext,
+    requested: &str,
+    before_move: &dyn Fn(),
+) -> Result<Task, LifecycleError> {
     let initial = find_task(project, requested)?;
     if !initial.archived {
         return Err(LifecycleError::NotArchived {
@@ -363,13 +389,23 @@ pub fn restore_task(project: &ProjectContext, requested: &str) -> Result<Task, L
         .unwrap_or_default()
         .to_string();
     let target = project.tasks_dir().join(&file_name);
-    guard.ensure_owned()?;
-    create_guard.ensure_owned()?;
-    move_record(&from, &target, || LifecycleError::FileExists {
-        id: current.id.clone(),
-        operation: "restore",
-        file_name: file_name.clone(),
-    })?;
+    let verify_owner = || -> Result<(), LifecycleError> {
+        guard.ensure_owned()?;
+        create_guard.ensure_owned()?;
+        Ok(())
+    };
+    verify_owner()?;
+    before_move();
+    move_record(
+        &from,
+        &target,
+        || LifecycleError::FileExists {
+            id: current.id.clone(),
+            operation: "restore",
+            file_name: file_name.clone(),
+        },
+        &verify_owner,
+    )?;
     current.file_path = Some(target);
     current.archived = false;
     Ok(current)
@@ -379,6 +415,14 @@ pub fn restore_task(project: &ProjectContext, requested: &str) -> Result<Task, L
 pub fn delete_task(
     project: &ProjectContext,
     requested: &str,
+) -> Result<VacatedOutcome, LifecycleError> {
+    delete_task_with(project, requested, &|| {})
+}
+
+fn delete_task_with(
+    project: &ProjectContext,
+    requested: &str,
+    before_cleanup: &dyn Fn(),
 ) -> Result<VacatedOutcome, LifecycleError> {
     let initial = find_task(project, requested)?;
     if !initial.archived {
@@ -421,22 +465,41 @@ pub fn delete_task(
             subtasks,
         });
     }
-    guard.ensure_owned()?;
-    create_guard.ensure_owned()?;
+    let ensure_current_owned = || -> Result<(), LockError> {
+        guard.ensure_owned()?;
+        create_guard.ensure_owned()?;
+        Ok(())
+    };
+    ensure_current_owned()?;
+    before_cleanup();
     let cleaned = apply_vacated_cleanup(project, &held, &current.id, &prefix)?;
-    if let Err(error) = fs::remove_file(&current_path) {
-        let cleaned_note = if cleaned.is_empty() {
+    let cleaned_note = || {
+        if cleaned.is_empty() {
             "no reference was changed".to_string()
         } else {
             format!(
                 "references were already removed from {}",
                 cleaned.join(", ")
             )
-        };
+        }
+    };
+    // Re-check the current task and create locks before removing the only
+    // copy, so a reclaimed lock never deletes or rewrites under a foreign owner.
+    if let Err(error) = ensure_current_owned() {
         return Err(LifecycleError::Applied {
             message: format!(
-                "Deleting task {} failed: {error}; {cleaned_note}.",
-                current.id
+                "Deleting task {} failed: {error}; {}.",
+                current.id,
+                cleaned_note()
+            ),
+        });
+    }
+    if let Err(error) = fs::remove_file(&current_path) {
+        return Err(LifecycleError::Applied {
+            message: format!(
+                "Deleting task {} failed: {error}; {}.",
+                current.id,
+                cleaned_note()
             ),
         });
     }
@@ -450,6 +513,14 @@ pub fn delete_task(
 pub fn demote_task(
     project: &ProjectContext,
     requested: &str,
+) -> Result<VacatedOutcome, LifecycleError> {
+    demote_task_with(project, requested, &|| {})
+}
+
+fn demote_task_with(
+    project: &ProjectContext,
+    requested: &str,
+    after_guard_check: &dyn Fn(),
 ) -> Result<VacatedOutcome, LifecycleError> {
     let initial = find_task(project, requested)?;
     if initial.archived {
@@ -477,6 +548,7 @@ pub fn demote_task(
         })?;
     guard.ensure_owned()?;
     create_guard.ensure_owned()?;
+    after_guard_check();
 
     let prefix = config_task_prefix(project);
     let held = prepare_vacated_cleanup(project, &current.id, &prefix)?;
@@ -499,10 +571,24 @@ pub fn demote_task(
     if let Some(parent) = draft_file.parent() {
         fs::create_dir_all(parent).map_err(|error| io_error(parent, error))?;
     }
-    write_new_file(&draft_file, &document)?;
+    // The create lock proves no other writer allocated the same draft ID:
+    // if it was reclaimed, the freshly created draft is removed before failing.
+    let verify_create_owner = || create_guard.ensure_owned().map_err(MutationError::Lock);
+    write_new_file_owned(&draft_file, &document, &verify_create_owner)?;
+    if let Err(error) = guard.ensure_owned() {
+        let note = match rollback_created_file(&draft_file, &document) {
+            Ok(()) => "the new draft copy was rolled back".to_string(),
+            Err(rollback_error) => format!(
+                "the new draft copy {} could not be rolled back: {rollback_error}",
+                draft_file.display()
+            ),
+        };
+        return Err(LifecycleError::Applied {
+            message: format!("Demoting task {} failed: {error}; {note}.", current.id),
+        });
+    }
     if let Err(error) = fs::remove_file(&from) {
-        let rollback = fs::remove_file(&draft_file);
-        let note = match rollback {
+        let note = match rollback_created_file(&draft_file, &document) {
             Ok(()) => "the new draft copy was rolled back".to_string(),
             Err(rollback_error) => format!(
                 "the new draft copy {} could not be rolled back: {rollback_error}",
@@ -524,6 +610,27 @@ pub fn demote_task(
             });
         }
     };
+    let ensure_remaining_owned = || -> Result<(), LockError> {
+        guard.ensure_owned()?;
+        create_guard.ensure_owned()?;
+        Ok(())
+    };
+    if let Err(error) = ensure_remaining_owned() {
+        let cleaned_note = if cleaned.is_empty() {
+            "no reference was changed".to_string()
+        } else {
+            format!(
+                "references were already removed from {}",
+                cleaned.join(", ")
+            )
+        };
+        return Err(LifecycleError::Applied {
+            message: format!(
+                "Task {} was demoted to {}, but ownership was lost: {error}; {cleaned_note}.",
+                current.id, draft_id
+            ),
+        });
+    }
     Ok(VacatedOutcome {
         task_id: current.id,
         cleaned_task_ids: cleaned,
@@ -534,6 +641,7 @@ fn move_record(
     from: &Path,
     to: &Path,
     conflict: impl FnOnce() -> LifecycleError,
+    verify_owner: &dyn Fn() -> Result<(), LifecycleError>,
 ) -> Result<(), LifecycleError> {
     if fs::symlink_metadata(to).is_ok() {
         return Err(conflict());
@@ -541,14 +649,54 @@ fn move_record(
     if let Some(parent) = to.parent() {
         fs::create_dir_all(parent).map_err(|error| io_error(parent, error))?;
     }
-    match crate::mutate::move_to_new_path(from, to) {
+    match move_and_verify_owner(from, to, verify_owner) {
         Ok(()) => Ok(()),
-        Err(MutationError::Validation(message))
+        Err(LifecycleError::Mutation(MutationError::Validation(message)))
             if message.contains("another file already exists") =>
         {
             Err(conflict())
         }
-        Err(error) => Err(LifecycleError::Mutation(error)),
+        Err(error) => Err(error),
+    }
+}
+
+/// Moves a record and proves the held locks still own the move, rolling the
+/// move back atomically when ownership was lost; a failed rollback names the
+/// path that already changed so no false success is returned.
+fn move_and_verify_owner(
+    from: &Path,
+    to: &Path,
+    verify_owner: &dyn Fn() -> Result<(), LifecycleError>,
+) -> Result<(), LifecycleError> {
+    verify_owner()?;
+    crate::mutate::move_to_new_path(from, to)?;
+    if let Err(error) = verify_owner() {
+        return match crate::mutate::move_to_new_path(to, from) {
+            Ok(()) => Err(error),
+            Err(rollback_error) => Err(LifecycleError::Applied {
+                message: format!(
+                    "Record was moved from {} to {} but ownership was lost ({error}) and the move could not be rolled back ({rollback_error}).",
+                    from.display(),
+                    to.display()
+                ),
+            }),
+        };
+    }
+    Ok(())
+}
+
+/// Removes a file this call just created only when it still holds the exact
+/// bytes it wrote; any foreign replacement is left in place and reported.
+fn rollback_created_file(path: &Path, content: &str) -> Result<(), String> {
+    match fs::read(path) {
+        Ok(bytes) if bytes == content.as_bytes() => {
+            fs::remove_file(path).map_err(|error| error.to_string())
+        }
+        Ok(_) => {
+            Err("the file no longer matches the created content and was left in place".to_string())
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error.to_string()),
     }
 }
 
@@ -819,6 +967,14 @@ pub fn view_draft(project: &ProjectContext, requested: &str) -> Result<Task, Lif
 
 /// Archives one draft by moving its file to archive/drafts without rewriting it.
 pub fn archive_draft(project: &ProjectContext, requested: &str) -> Result<String, LifecycleError> {
+    archive_draft_with(project, requested, &|| {})
+}
+
+fn archive_draft_with(
+    project: &ProjectContext,
+    requested: &str,
+    before_move: &dyn Fn(),
+) -> Result<String, LifecycleError> {
     let Some((path, canonical_id)) = resolve_draft_path(project, requested)? else {
         return Err(LifecycleError::DraftNotFound {
             id: requested.to_string(),
@@ -840,13 +996,26 @@ pub fn archive_draft(project: &ProjectContext, requested: &str) -> Result<String
     if let Some(parent) = target.parent() {
         fs::create_dir_all(parent).map_err(|error| io_error(parent, error))?;
     }
-    guard.ensure_owned()?;
-    crate::mutate::move_to_new_path(&path, &target)?;
+    let verify_owner = || -> Result<(), LifecycleError> {
+        guard.ensure_owned()?;
+        Ok(())
+    };
+    verify_owner()?;
+    before_move();
+    move_and_verify_owner(&path, &target, &verify_owner)?;
     Ok(canonical_id)
 }
 
 /// Promotes one draft into a task with a fresh task ID, preserving metadata and body.
 pub fn promote_draft(project: &ProjectContext, requested: &str) -> Result<Task, LifecycleError> {
+    promote_draft_with(project, requested, &|| {})
+}
+
+fn promote_draft_with(
+    project: &ProjectContext,
+    requested: &str,
+    after_guard_check: &dyn Fn(),
+) -> Result<Task, LifecycleError> {
     let Some((source_path, canonical_id)) = resolve_draft_path(project, requested)? else {
         return Err(LifecycleError::DraftNotFound {
             id: requested.to_string(),
@@ -861,6 +1030,7 @@ pub fn promote_draft(project: &ProjectContext, requested: &str) -> Result<Task, 
     };
     guard.ensure_owned()?;
     create_guard.ensure_owned()?;
+    after_guard_check();
     let prefix = config_task_prefix(project);
     let occupied = occupied_ids(project)?;
     let parent = draft.parent_task_id.as_deref();
@@ -892,10 +1062,17 @@ pub fn promote_draft(project: &ProjectContext, requested: &str) -> Result<Task, 
     if let Some(parent_dir) = target.parent() {
         fs::create_dir_all(parent_dir).map_err(|error| io_error(parent_dir, error))?;
     }
-    write_new_file(&target, &document)?;
-    if let Err(error) = fs::remove_file(&source_path) {
-        let rollback = fs::remove_file(&target);
-        let note = match rollback {
+    // The create lock proves no other writer allocated the same task ID:
+    // if it was reclaimed, the freshly created task is removed before failing.
+    let verify_create_owner = || create_guard.ensure_owned().map_err(MutationError::Lock);
+    write_new_file_owned(&target, &document, &verify_create_owner)?;
+    let ensure_guards = || -> Result<(), LockError> {
+        guard.ensure_owned()?;
+        create_guard.ensure_owned()?;
+        Ok(())
+    };
+    if let Err(error) = ensure_guards() {
+        let note = match rollback_created_file(&target, &document) {
             Ok(()) => "the new task copy was rolled back".to_string(),
             Err(rollback_error) => format!(
                 "the new task copy {} could not be rolled back: {rollback_error}",
@@ -904,6 +1081,26 @@ pub fn promote_draft(project: &ProjectContext, requested: &str) -> Result<Task, 
         };
         return Err(LifecycleError::Applied {
             message: format!("Promoting draft {} failed: {error}; {note}.", canonical_id),
+        });
+    }
+    if let Err(error) = fs::remove_file(&source_path) {
+        let note = match rollback_created_file(&target, &document) {
+            Ok(()) => "the new task copy was rolled back".to_string(),
+            Err(rollback_error) => format!(
+                "the new task copy {} could not be rolled back: {rollback_error}",
+                target.display()
+            ),
+        };
+        return Err(LifecycleError::Applied {
+            message: format!("Promoting draft {} failed: {error}; {note}.", canonical_id),
+        });
+    }
+    if let Err(error) = ensure_guards() {
+        return Err(LifecycleError::Applied {
+            message: format!(
+                "Draft {} was promoted to {}, but ownership was lost: {error}; the task copy exists and the draft was removed.",
+                canonical_id, new_id
+            ),
         });
     }
     promoted.file_path = Some(target);
@@ -1042,8 +1239,20 @@ struct CleanupCandidate {
 
 struct HeldCleanup {
     candidates: Vec<CleanupCandidate>,
-    _task_guards: Vec<TaskLockGuard>,
-    _draft_guards: Vec<ContentRecordLockGuard>,
+    task_guards: Vec<TaskLockGuard>,
+    draft_guards: Vec<ContentRecordLockGuard>,
+}
+
+impl HeldCleanup {
+    fn ensure_owned(&self) -> Result<(), LockError> {
+        for guard in &self.task_guards {
+            guard.ensure_owned()?;
+        }
+        for guard in &self.draft_guards {
+            guard.ensure_owned()?;
+        }
+        Ok(())
+    }
 }
 
 fn collect_cleanup_candidates(
@@ -1133,8 +1342,8 @@ fn prepare_vacated_cleanup(
         if stable {
             return Ok(HeldCleanup {
                 candidates: refreshed,
-                _task_guards: task_guards,
-                _draft_guards: draft_guards,
+                task_guards,
+                draft_guards,
             });
         }
     }
@@ -1149,12 +1358,26 @@ fn apply_vacated_cleanup(
     vacated_task_id: &str,
     prefix: &str,
 ) -> Result<Vec<String>, LifecycleError> {
+    apply_vacated_cleanup_with(project, held, vacated_task_id, prefix, &|_| {})
+}
+
+fn apply_vacated_cleanup_with(
+    project: &ProjectContext,
+    held: &HeldCleanup,
+    vacated_task_id: &str,
+    prefix: &str,
+    after_candidate: &dyn Fn(&str),
+) -> Result<Vec<String>, LifecycleError> {
+    // Every retained dependent lock must still belong to this process before
+    // the first rewrite; a reclaimed lock fails closed without touching files.
+    held.ensure_owned()?;
     let timestamp = utc_now_timestamp();
     let mut cleaned: Vec<String> = Vec::new();
     let mut applied: Vec<String> = Vec::new();
     for candidate in &held.candidates {
         match rewrite_record_removing_links(
             project,
+            held,
             &candidate.path,
             &candidate.record_id,
             candidate.is_draft,
@@ -1165,6 +1388,7 @@ fn apply_vacated_cleanup(
             Ok(true) => {
                 cleaned.push(candidate.record_id.clone());
                 applied.push(candidate.record_id.clone());
+                after_candidate(&candidate.record_id);
             }
             Ok(false) => {}
             Err(error) => {
@@ -1185,11 +1409,25 @@ fn apply_vacated_cleanup(
             }
         }
     }
+    if let Err(error) = held.ensure_owned() {
+        let note = if cleaned.is_empty() {
+            "no reference was changed".to_string()
+        } else {
+            format!(
+                "references were already removed from {}",
+                cleaned.join(", ")
+            )
+        };
+        return Err(LifecycleError::Applied {
+            message: format!("Cleaning references to {vacated_task_id} failed: {error}; {note}."),
+        });
+    }
     Ok(cleaned)
 }
 
 fn rewrite_record_removing_links(
     project: &ProjectContext,
+    held: &HeldCleanup,
     path: &Path,
     record_id: &str,
     is_draft: bool,
@@ -1234,7 +1472,7 @@ fn rewrite_record_removing_links(
         path.to_path_buf()
     };
     let preimage = sha256_hex(content.as_bytes());
-    let verify_owner = || Ok(());
+    let verify_owner = || held.ensure_owned().map_err(MutationError::Lock);
     let changed = || MutationError::TaskChanged {
         id: updated.id.clone(),
     };
@@ -1251,4 +1489,340 @@ fn rewrite_record_removing_links(
 #[must_use]
 pub fn names_task_exactly(reference: &str, task_id: &str, project: &ProjectContext) -> bool {
     is_exact_task_reference(reference, task_id, &config_task_prefix(project))
+}
+
+#[cfg(test)]
+mod fencing_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    const CONFIG: &str = "project_name: \"Lifecycle Fencing Tests\"\ndefault_status: \"To Do\"\nstatuses: [\"To Do\", \"In Progress\", \"Done\"]\nlabels: []\ndate_format: \"yyyy-mm-dd\"\nmax_column_width: 20\ndefault_editor: \"/usr/bin/msedit\"\nauto_open_browser: true\ndefault_port: 6420\nbrowser_hostname: \"127.0.0.1\"\nremote_operations: false\nauto_commit: false\nfilesystem_only: true\nbypass_git_hooks: false\ncheck_active_branches: false\nactive_branch_days: 30\ntask_prefix: \"task\"\n";
+
+    const ARCHIVED_TARGET: &str = "---\nid: TASK-1\ntitle: Target\nstatus: Done\nassignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nlabels: []\ndependencies: []\n---\n\n## Description\n\nTarget.\n";
+
+    const ACTIVE_TARGET: &str = "---\nid: TASK-1\ntitle: Target\nstatus: To Do\nassignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nlabels: []\ndependencies: []\n---\n\n## Description\n\nTarget.\n";
+
+    const DRAFT: &str = "---\nid: DRAFT-1\ntitle: Draft One\nstatus: Draft\nassignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nlabels: []\ndependencies: []\n---\n\n## Description\n\nDraft one.\n";
+
+    fn dependent(id: u32) -> String {
+        format!(
+            "---\nid: TASK-{id}\ntitle: Dependent {id}\nstatus: To Do\nassignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nlabels: []\ndependencies: [TASK-1]\n---\n\n## Description\n\nDependent {id}.\n"
+        )
+    }
+
+    fn temp_project(tag: &str) -> (PathBuf, ProjectContext) {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        let counter = COUNTER.fetch_add(1, Ordering::SeqCst);
+        let root = std::env::temp_dir().join(format!(
+            "hodei-lifecycle-fencing-{tag}-{}-{nanos}-{counter}",
+            std::process::id()
+        ));
+        for dir in [
+            "backlog/tasks",
+            "backlog/drafts",
+            "backlog/archive/tasks",
+            "backlog/archive/drafts",
+        ] {
+            fs::create_dir_all(root.join(dir)).expect("create project dir");
+        }
+        fs::write(root.join("backlog/config.yml"), CONFIG).expect("write config");
+        let project = ProjectContext::open(&root).expect("open project");
+        (root, project)
+    }
+
+    fn write_fixture(root: &Path, relative: &str, content: &str) {
+        let path = root.join(relative);
+        fs::write(&path, content).expect("write fixture");
+    }
+
+    /// Reclaims a held lock directory the way a stale-lock writer would: the
+    /// original directory is captured under a tombstone and a fresh directory
+    /// (foreign inode) takes its place.
+    fn replace_lock(lock_dir: &Path) {
+        let name = lock_dir
+            .file_name()
+            .and_then(|value| value.to_str())
+            .expect("lock name");
+        let tombstone = lock_dir.with_file_name(format!("{name}.foreign"));
+        let _ = fs::remove_dir_all(&tombstone);
+        fs::rename(lock_dir, &tombstone).expect("capture held lock directory");
+        fs::create_dir(lock_dir).expect("create foreign lock directory");
+    }
+
+    fn markdown_files(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(dir)
+            .expect("read dir")
+            .filter_map(Result::ok)
+            .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "md"))
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn delete_fails_closed_when_dependent_lock_is_replaced_before_cleanup() {
+        let (root, project) = temp_project("delete-held-lock");
+        write_fixture(
+            &root,
+            "backlog/archive/tasks/task-1 - Target.md",
+            ARCHIVED_TARGET,
+        );
+        write_fixture(
+            &root,
+            "backlog/tasks/task-2 - Dependent 2.md",
+            &dependent(2),
+        );
+        let dependent_path = root.join("backlog/tasks/task-2 - Dependent 2.md");
+        let before = fs::read_to_string(&dependent_path).expect("read dependent");
+        let lock_path = root.join("backlog/.locks/task-task-2");
+        let result = delete_task_with(&project, "1", &|| replace_lock(&lock_path));
+        assert!(
+            matches!(result, Err(LifecycleError::Lock(_))),
+            "delete must fail closed on lost ownership: {result:?}"
+        );
+        assert_eq!(
+            fs::read_to_string(&dependent_path).expect("read dependent"),
+            before,
+            "dependent must not be rewritten under a foreign lock"
+        );
+        assert!(
+            root.join("backlog/archive/tasks/task-1 - Target.md")
+                .is_file(),
+            "target must remain the single valid copy"
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn delete_reports_applied_cleanup_when_current_lock_is_lost() {
+        let (root, project) = temp_project("delete-current-lock");
+        write_fixture(
+            &root,
+            "backlog/archive/tasks/task-1 - Target.md",
+            ARCHIVED_TARGET,
+        );
+        write_fixture(
+            &root,
+            "backlog/tasks/task-2 - Dependent 2.md",
+            &dependent(2),
+        );
+        let lock_path = root.join("backlog/.locks/task-task-1");
+        let result = delete_task_with(&project, "1", &|| replace_lock(&lock_path));
+        let Err(LifecycleError::Applied { message }) = result else {
+            panic!("delete must fail closed after losing its own lock: {result:?}");
+        };
+        assert!(
+            message.contains("references were already removed from TASK-2"),
+            "{message}"
+        );
+        assert!(
+            root.join("backlog/archive/tasks/task-1 - Target.md")
+                .is_file(),
+            "target must not be removed under a foreign lock"
+        );
+        let dependent = fs::read_to_string(root.join("backlog/tasks/task-2 - Dependent 2.md"))
+            .expect("read dependent");
+        assert!(!dependent.contains("TASK-1"), "{dependent}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn cleanup_rewrites_fail_closed_when_later_lock_is_replaced_mid_cleanup() {
+        let (root, project) = temp_project("cleanup-mid-lock");
+        write_fixture(
+            &root,
+            "backlog/archive/tasks/task-1 - Target.md",
+            ARCHIVED_TARGET,
+        );
+        write_fixture(
+            &root,
+            "backlog/tasks/task-2 - Dependent 2.md",
+            &dependent(2),
+        );
+        write_fixture(
+            &root,
+            "backlog/tasks/task-3 - Dependent 3.md",
+            &dependent(3),
+        );
+        let held = prepare_vacated_cleanup(&project, "TASK-1", "task").expect("hold locks");
+        let third_path = root.join("backlog/tasks/task-3 - Dependent 3.md");
+        let third_before = fs::read_to_string(&third_path).expect("read TASK-3");
+        let third_lock = root.join("backlog/.locks/task-task-3");
+        let result = apply_vacated_cleanup_with(&project, &held, "TASK-1", "task", &|cleaned| {
+            if cleaned == "TASK-2" {
+                replace_lock(&third_lock);
+            }
+        });
+        let Err(LifecycleError::Applied { message }) = result else {
+            panic!("cleanup must fail closed when a retained lock is lost: {result:?}");
+        };
+        assert!(
+            message.contains("references were already removed from TASK-2"),
+            "{message}"
+        );
+        assert_eq!(
+            fs::read_to_string(&third_path).expect("read TASK-3"),
+            third_before,
+            "the later dependent must not be rewritten under a foreign lock"
+        );
+        let cleaned = fs::read_to_string(root.join("backlog/tasks/task-2 - Dependent 2.md"))
+            .expect("read TASK-2");
+        assert!(!cleaned.contains("TASK-1"), "{cleaned}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn demote_fails_closed_and_removes_draft_when_create_lock_is_replaced() {
+        let (root, project) = temp_project("demote-create-lock");
+        write_fixture(&root, "backlog/tasks/task-1 - Target.md", ACTIVE_TARGET);
+        let task_path = root.join("backlog/tasks/task-1 - Target.md");
+        let before = fs::read_to_string(&task_path).expect("read task");
+        let create_lock = root.join("backlog/.locks/create");
+        let result = demote_task_with(&project, "1", &|| replace_lock(&create_lock));
+        assert!(
+            matches!(
+                result,
+                Err(LifecycleError::Lock(_))
+                    | Err(LifecycleError::Mutation(MutationError::Lock(_)))
+            ),
+            "demote must fail closed on a lost create lock: {result:?}"
+        );
+        assert_eq!(
+            fs::read_to_string(&task_path).expect("read task"),
+            before,
+            "the original task must remain untouched"
+        );
+        assert!(
+            markdown_files(&root.join("backlog/drafts")).is_empty(),
+            "no draft with a duplicate ID may remain"
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn promote_fails_closed_and_removes_task_copy_when_create_lock_is_replaced() {
+        let (root, project) = temp_project("promote-create-lock");
+        write_fixture(&root, "backlog/drafts/draft-1 - Draft One.md", DRAFT);
+        let draft_path = root.join("backlog/drafts/draft-1 - Draft One.md");
+        let before = fs::read_to_string(&draft_path).expect("read draft");
+        let create_lock = root.join("backlog/.locks/create");
+        let result = promote_draft_with(&project, "1", &|| replace_lock(&create_lock));
+        assert!(
+            matches!(
+                result,
+                Err(LifecycleError::Lock(_))
+                    | Err(LifecycleError::Mutation(MutationError::Lock(_)))
+            ),
+            "promote must fail closed on a lost create lock: {result:?}"
+        );
+        assert_eq!(
+            fs::read_to_string(&draft_path).expect("read draft"),
+            before,
+            "the draft must remain the single valid copy"
+        );
+        assert!(
+            markdown_files(&root.join("backlog/tasks")).is_empty(),
+            "no task with a duplicate ID may remain"
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn archive_draft_fails_closed_without_moving_when_lock_is_replaced() {
+        let (root, project) = temp_project("archive-draft-lock");
+        write_fixture(&root, "backlog/drafts/draft-1 - Draft One.md", DRAFT);
+        let lock_path = root.join("backlog/.locks/draft-draft-1");
+        let result = archive_draft_with(&project, "1", &|| replace_lock(&lock_path));
+        assert!(
+            matches!(result, Err(LifecycleError::Lock(_))),
+            "archive draft must fail closed on a lost lock: {result:?}"
+        );
+        assert!(root.join("backlog/drafts/draft-1 - Draft One.md").is_file());
+        assert!(!root
+            .join("backlog/archive/drafts/draft-1 - Draft One.md")
+            .exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn archive_task_fails_closed_without_moving_when_create_lock_is_replaced() {
+        let (root, project) = temp_project("archive-task-lock");
+        write_fixture(&root, "backlog/tasks/task-1 - Target.md", ACTIVE_TARGET);
+        let create_lock = root.join("backlog/.locks/create");
+        let result = archive_task_with(&project, "1", &|| replace_lock(&create_lock));
+        assert!(
+            matches!(result, Err(LifecycleError::Lock(_))),
+            "archive task must fail closed on a lost lock: {result:?}"
+        );
+        assert!(root.join("backlog/tasks/task-1 - Target.md").is_file());
+        assert!(!root
+            .join("backlog/archive/tasks/task-1 - Target.md")
+            .exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn restore_task_fails_closed_without_moving_when_task_lock_is_replaced() {
+        let (root, project) = temp_project("restore-task-lock");
+        write_fixture(
+            &root,
+            "backlog/archive/tasks/task-1 - Target.md",
+            ARCHIVED_TARGET,
+        );
+        let lock_path = root.join("backlog/.locks/task-task-1");
+        let result = restore_task_with(&project, "1", &|| replace_lock(&lock_path));
+        assert!(
+            matches!(result, Err(LifecycleError::Lock(_))),
+            "restore task must fail closed on a lost lock: {result:?}"
+        );
+        assert!(root
+            .join("backlog/archive/tasks/task-1 - Target.md")
+            .is_file());
+        assert!(!root.join("backlog/tasks/task-1 - Target.md").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn move_and_verify_owner_rolls_back_when_ownership_is_lost_after_move() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        let root = std::env::temp_dir().join(format!(
+            "hodei-lifecycle-fencing-move-{}-{nanos}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&root).expect("create temp root");
+        let from = root.join("from.md");
+        let to = root.join("to.md");
+        fs::write(&from, "record-bytes").expect("write source");
+        let verify_owner = || {
+            Err(LifecycleError::Lock(LockError::Create(
+                "The create lock was lost before the task file could be written; retry when appropriate."
+                    .to_string(),
+            )))
+        };
+        let result = move_and_verify_owner(&from, &to, &verify_owner);
+        assert!(
+            matches!(result, Err(LifecycleError::Lock(_))),
+            "moved record must fail closed when ownership is lost: {result:?}"
+        );
+        assert!(
+            from.is_file(),
+            "the moved record must be restored to its source"
+        );
+        assert!(!to.exists(), "no record may remain at the destination");
+        assert_eq!(
+            fs::read_to_string(&from).expect("read source"),
+            "record-bytes"
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
 }
