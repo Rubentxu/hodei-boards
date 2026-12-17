@@ -1,9 +1,9 @@
 {
   "schema": "hodei-boards/hdb11-receipt@1",
   "program": "PAR-06/HDB-11",
-  "generated_at": "2026-12-17T09:47:27Z",
+  "generated_at": "2026-12-17T09:54:30Z",
   "workspace": {
-    "head": "40ee930ee111f7153d2f2b1ab2ed4756750e7024",
+    "head": "89f987c60aba8af12f023e70d1012deae78bdae3",
     "dirty": false
   },
   "lock": {
@@ -26,8 +26,8 @@
   },
   "candidate": {
     "path": "/var/mnt/DiscoChino2-fast/cargo-targets/release/hodei-boards",
-    "sha256": "11fd70fc81a7053fb2e66295ff437236f0cbaa6a805950874253874339f7badb",
-    "version": "hodei-boards 0.1.0 (revision 40ee930ee111, profile release)",
+    "sha256": "bb73673b7ecf94be939c3f2f4df4879101ac6ed8c06e2b57b1a2382ae84b98ee",
+    "version": "hodei-boards 0.1.0 (revision 89f987c60aba, profile release)",
     "runtime": "candidate built executable"
   },
   "summary": {
@@ -82,7 +82,7 @@
         "view-pending-json"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "11fd70fc81a7053fb2e66295ff437236f0cbaa6a805950874253874339f7badb"
+      "candidate_sha256": "bb73673b7ecf94be939c3f2f4df4879101ac6ed8c06e2b57b1a2382ae84b98ee"
     },
     {
       "id": "hdb11-dependencies-ready",
@@ -152,7 +152,7 @@
         "error-window-max-count"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "11fd70fc81a7053fb2e66295ff437236f0cbaa6a805950874253874339f7badb"
+      "candidate_sha256": "bb73673b7ecf94be939c3f2f4df4879101ac6ed8c06e2b57b1a2382ae84b98ee"
     },
     {
       "id": "hdb11-milestones",
@@ -232,7 +232,7 @@
         "error-config-set-milestones"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "11fd70fc81a7053fb2e66295ff437236f0cbaa6a805950874253874339f7badb"
+      "candidate_sha256": "bb73673b7ecf94be939c3f2f4df4879101ac6ed8c06e2b57b1a2382ae84b98ee"
     },
     {
       "id": "hdb11-ordering-i18n",
@@ -287,7 +287,7 @@
         "error-parent-empty"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "11fd70fc81a7053fb2e66295ff437236f0cbaa6a805950874253874339f7badb"
+      "candidate_sha256": "bb73673b7ecf94be939c3f2f4df4879101ac6ed8c06e2b57b1a2382ae84b98ee"
     }
   ],
   "cases": [
