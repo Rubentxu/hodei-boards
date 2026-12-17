@@ -29,7 +29,7 @@ use hodei_boards_backlog::locks::format_utc_seconds;
 use hodei_boards_backlog::mutate::{create_task, CreateTaskInput};
 use hodei_boards_backlog::project::ProjectContext;
 use hodei_boards_backlog::render::sort_for_list;
-use hodei_boards_backlog::task::{load_tasks, Task};
+use hodei_boards_backlog::task::{compare_task_ids, is_terminal_status, load_tasks, Task};
 use ratatui::backend::CrosstermBackend;
 use ratatui::layout::{Alignment, Constraint, Direction, Layout, Rect};
 use ratatui::style::{Modifier, Style};
@@ -173,7 +173,8 @@ fn run_board_export(args: &[String]) -> ExitCode {
         .unwrap_or(&markdown);
     let output = filename.unwrap_or_else(|| "Backlog.md".to_string());
     let path = project.root.join(&output);
-    if let Err(error) = std::fs::write(&path, body) {
+    let body = format!("{}\n", body.trim_end());
+    if let Err(error) = std::fs::write(&path, &body) {
         eprintln!("error: {error}");
         return ExitCode::from(1);
     }
@@ -191,7 +192,46 @@ pub fn render_board_markdown(project: &ProjectContext, tasks: &[Task]) -> String
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let columns = board_columns(tasks, config, false);
+    // The snapshot Markdown export sorts each column by updated/created
+    // date descending with ID descending as secondary (src/board.ts),
+    // unlike the interactive board columns. Mirror that stated order;
+    // with equal second-precision stamps the snapshot's async load makes
+    // its own order unstable, recorded in the HDB-18 receipt.
+    let mut columns: Vec<BoardColumn> = config
+        .statuses
+        .iter()
+        .map(|status| BoardColumn {
+            title: status.clone(),
+            status: status.clone(),
+            tasks: Vec::new(),
+        })
+        .collect();
+    for task in tasks {
+        let index = columns
+            .iter()
+            .position(|c| c.status.eq_ignore_ascii_case(&task.status))
+            .unwrap_or_else(|| {
+                columns.push(BoardColumn {
+                    title: task.status.clone(),
+                    status: task.status.clone(),
+                    tasks: Vec::new(),
+                });
+                columns.len() - 1
+            });
+        columns[index].tasks.push(task.clone());
+    }
+    for column in &mut columns {
+        column.tasks.sort_by(|a, b| {
+            let date_of = |t: &Task| {
+                t.updated_date
+                    .clone()
+                    .unwrap_or_else(|| t.created_date.clone())
+            };
+            date_of(b)
+                .cmp(&date_of(a))
+                .then_with(|| compare_task_ids(&b.id, &a.id))
+        });
+    }
     let mut out = String::new();
     out.push_str("Loading tasks...\n");
     out.push_str("# Kanban Board Export (powered by Backlog.md)\n");
@@ -228,6 +268,24 @@ pub struct BoardColumn {
     pub status: String,
     /// Tasks of the lane in list order.
     pub tasks: Vec<Task>,
+}
+
+/// Column order of the snapshot board: ordinal first (tasks with ordinal
+/// before those without, ascending), ID ascending — descending in
+/// completed lanes.
+fn column_order(tasks: &mut Vec<Task>, completed: bool) {
+    tasks.sort_by(|a, b| match (a.ordinal, b.ordinal) {
+        (Some(x), Some(y)) if x != y => x.cmp(&y),
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        _ => {
+            if completed {
+                compare_task_ids(&b.id, &a.id)
+            } else {
+                compare_task_ids(&a.id, &b.id)
+            }
+        }
+    });
 }
 
 /// Groups tasks into board columns in configured status order, appending
@@ -284,6 +342,10 @@ pub fn board_columns(tasks: &[Task], config: &BacklogConfig, milestones: bool) -
                 columns.len() - 1
             });
         columns[index].tasks.push(task);
+    }
+    for column in &mut columns {
+        let completed = is_terminal_status(&column.status, config);
+        column_order(&mut column.tasks, completed);
     }
     columns
 }
@@ -1832,7 +1894,10 @@ impl Drop for TerminalGuard {
 #[cfg(unix)]
 fn spawn_signal_watcher(flag: Arc<AtomicBool>) {
     std::thread::spawn(move || {
-        let runtime = match tokio::runtime::Builder::new_current_thread().build() {
+        let runtime = match tokio::runtime::Builder::new_current_thread()
+            .enable_io()
+            .build()
+        {
             Ok(runtime) => runtime,
             Err(_) => return,
         };
@@ -1841,19 +1906,20 @@ fn spawn_signal_watcher(flag: Arc<AtomicBool>) {
             let mut interrupt = signal(SignalKind::interrupt()).ok();
             let mut terminate = signal(SignalKind::terminate()).ok();
             loop {
-                let mut fired = false;
-                if let Some(s) = interrupt.as_mut() {
-                    if s.recv().await.is_some() {
-                        fired = true;
-                    }
-                }
-                if !fired {
-                    if let Some(s) = terminate.as_mut() {
-                        if s.recv().await.is_some() {
-                            fired = true;
+                let fired = tokio::select! {
+                    result = async {
+                        match interrupt.as_mut() {
+                            Some(s) => s.recv().await.is_some(),
+                            None => std::future::pending::<bool>().await,
                         }
-                    }
-                }
+                    } => result,
+                    result = async {
+                        match terminate.as_mut() {
+                            Some(s) => s.recv().await.is_some(),
+                            None => std::future::pending::<bool>().await,
+                        }
+                    } => result,
+                };
                 if fired {
                     flag.store(true, Ordering::SeqCst);
                     return;
@@ -1885,11 +1951,14 @@ fn editor_command(config: &BacklogConfig) -> String {
     "vi".to_string()
 }
 
-fn open_external_editor(
-    guard: &TerminalGuard,
-    project: &ProjectContext,
-    task_id: &str,
-) -> Result<(), String> {
+fn restore_terminal() {
+    let _ = disable_raw_mode();
+    let mut stdout = std::io::stdout();
+    let _ = execute!(stdout, event::DisableMouseCapture, LeaveAlternateScreen);
+    let _ = stdout.flush();
+}
+
+fn open_external_editor(project: &ProjectContext, task_id: &str) -> Result<(), String> {
     let tasks = load_tasks(project).map_err(|e| e.to_string())?;
     let task = tasks
         .iter()
@@ -1899,7 +1968,7 @@ fn open_external_editor(
         .file_path
         .clone()
         .ok_or_else(|| format!("Task {task_id} has no file to edit."))?;
-    guard.restore();
+    restore_terminal();
     let command_text = editor_command(&project.config);
     let mut parts = command_text.split_whitespace();
     let program = parts.next().unwrap_or("vi");
@@ -2087,10 +2156,9 @@ fn apply_effect(
             // Suspend: leave alternate screen/raw mode, run the editor on
             // the real terminal, then re-enter and refresh by task id so
             // focus and selection survive the hand-off.
-            let guard = TerminalGuard;
             let selected_before = app.selected;
             let board_col_before = app.board_col;
-            match open_external_editor(&guard, project, &task_id) {
+            match open_external_editor(project, &task_id) {
                 Ok(()) => {
                     enable_raw_mode().map_err(|e| e.to_string())?;
                     let mut stdout = std::io::stdout();
@@ -2224,4 +2292,238 @@ fn ordered_move_ids(app: &App, op: &MoveOp, columns: &[BoardColumn]) -> Vec<Stri
         }
     }
     ordered
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hodei_boards_backlog::task::ChecklistItem;
+
+    fn config() -> BacklogConfig {
+        BacklogConfig {
+            project_name: "Fixture".into(),
+            statuses: vec!["To Do".into(), "In Progress".into(), "Done".into()],
+            priorities: Some(vec!["high".into(), "low".into()]),
+            task_types: Some(vec!["bug".into(), "feature".into()]),
+            ..Default::default()
+        }
+    }
+
+    fn task(id: &str, title: &str, status: &str) -> Task {
+        Task {
+            id: id.into(),
+            title: title.into(),
+            status: status.into(),
+            ordinal: match id {
+                "TASK-1" => Some(1000),
+                "TASK-2" => Some(2000),
+                _ => Some(3000),
+            },
+            ..Default::default()
+        }
+    }
+
+    fn fixture() -> Vec<Task> {
+        vec![
+            task("TASK-1", "Alpha task", "To Do"),
+            task("TASK-2", "Beta 🚀 review", "To Do"),
+            task("TASK-3", "Gamma fix", "In Progress"),
+        ]
+    }
+
+    fn key(code: KeyCode) -> KeyEvent {
+        KeyEvent::new(code, KeyModifiers::NONE)
+    }
+
+    #[test]
+    fn filters_match_search_status_and_unassigned() {
+        let tasks = fixture();
+        let mut tasks = tasks;
+        tasks[0].assignee = vec!["ana".into()];
+        let by_search = TuiFilters {
+            search: "beta review".into(),
+            ..Default::default()
+        };
+        assert_eq!(by_search.apply(&tasks).len(), 1);
+        assert_eq!(by_search.apply(&tasks)[0].id, "TASK-2");
+        let by_status = TuiFilters {
+            status: Some("In Progress".into()),
+            ..Default::default()
+        };
+        assert_eq!(by_status.apply(&tasks)[0].id, "TASK-3");
+        let unassigned = TuiFilters {
+            unassigned: true,
+            ..Default::default()
+        };
+        assert_eq!(unassigned.apply(&tasks).len(), 2);
+    }
+
+    #[test]
+    fn cycle_filter_walks_values_then_unset() {
+        let values = vec!["a".to_string(), "b".to_string()];
+        assert_eq!(cycle_filter(&None, &values).as_deref(), Some("a"));
+        assert_eq!(
+            cycle_filter(&Some("a".into()), &values).as_deref(),
+            Some("b")
+        );
+        assert_eq!(cycle_filter(&Some("b".into()), &values), None);
+        assert_eq!(cycle_filter(&None, &[]), None);
+    }
+
+    #[test]
+    fn recruit_prefers_below_then_above_and_skips_set() {
+        let ids: Vec<String> = ["TASK-1", "TASK-2", "TASK-3"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        assert_eq!(
+            App::recruit_nearest(&["TASK-2".into()], "TASK-2", &ids).as_deref(),
+            Some("TASK-3")
+        );
+        assert_eq!(
+            App::recruit_nearest(&["TASK-2".into(), "TASK-3".into()], "TASK-2", &ids).as_deref(),
+            Some("TASK-1")
+        );
+        assert_eq!(App::recruit_nearest(&ids, "TASK-2", &ids), None);
+    }
+
+    #[test]
+    fn detail_lines_show_progress_and_checks() {
+        let mut item = task("TASK-1", "Alpha", "To Do");
+        item.acceptance_criteria_items = vec![
+            ChecklistItem {
+                index: 1,
+                text: "first".into(),
+                checked: true,
+            },
+            ChecklistItem {
+                index: 2,
+                text: "second".into(),
+                checked: false,
+            },
+        ];
+        item.definition_of_done_items = vec![ChecklistItem {
+            index: 1,
+            text: "ship".into(),
+            checked: true,
+        }];
+        let lines = detail_lines(&item, &config());
+        let joined = lines.join("\n");
+        assert!(joined.contains("Progress:   AC 1/2 · DoD 1/1"), "{joined}");
+        assert!(joined.contains("[x] first"));
+        assert!(joined.contains("[ ] second"));
+    }
+
+    #[test]
+    fn board_columns_follow_configured_status_order() {
+        let columns = board_columns(&fixture(), &config(), false);
+        assert_eq!(columns.len(), 3);
+        assert_eq!(columns[0].tasks.len(), 2);
+        assert_eq!(columns[1].tasks.len(), 1);
+        assert_eq!(columns[2].tasks.len(), 0);
+    }
+
+    #[test]
+    fn list_keys_navigate_search_and_compose() {
+        let config = config();
+        let mut app = App::new(
+            fixture(),
+            &config,
+            &Entry::List {
+                selected_id: Some("TASK-2".into()),
+            },
+        );
+        assert_eq!(app.selected, 1);
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('j')), &config),
+            Effect::None
+        );
+        assert_eq!(app.selected, 2);
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('k')), &config),
+            Effect::None
+        );
+        assert_eq!(app.selected, 1);
+        // Search narrows live.
+        app.handle_key(key(KeyCode::Char('/')), &config);
+        for c in "beta".chars() {
+            app.handle_key(key(KeyCode::Char(c)), &config);
+        }
+        app.handle_key(key(KeyCode::Enter), &config);
+        assert_eq!(app.display_tasks(&config).len(), 1);
+        // Composer submits through the effect seam.
+        app.handle_key(key(KeyCode::Char('n')), &config);
+        for c in "New thing".chars() {
+            app.handle_key(key(KeyCode::Char(c)), &config);
+        }
+        match app.handle_key(key(KeyCode::Enter), &config) {
+            Effect::CreateTask(draft) => assert_eq!(draft.title, "New thing"),
+            other => panic!("expected CreateTask, got {other:?}"),
+        }
+        // Esc cancels the composer back to the list with selection kept.
+        app.handle_key(key(KeyCode::Char('n')), &config);
+        app.handle_key(key(KeyCode::Esc), &config);
+        assert_eq!(app.view, View::List);
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('q')), &config),
+            Effect::Quit
+        );
+    }
+
+    #[test]
+    fn board_move_recruits_and_confirms_set() {
+        let config = config();
+        let mut app = App::new(
+            fixture(),
+            &config,
+            &Entry::Board {
+                layout_vertical: false,
+                milestones: false,
+            },
+        );
+        app.handle_key(key(KeyCode::Char('m')), &config);
+        assert!(app.move_op.is_some());
+        app.handle_key(key(KeyCode::Char('M')), &config);
+        app.handle_key(key(KeyCode::Right), &config);
+        match app.handle_key(key(KeyCode::Enter), &config) {
+            Effect::ConfirmMove(op) => {
+                assert_eq!(op.selected_ids.len(), 2);
+                assert!(op.selected_ids.iter().any(|id| id == "TASK-1"));
+                assert!(op.selected_ids.iter().any(|id| id == "TASK-2"));
+                assert_eq!(op.target_col, 1);
+            }
+            other => panic!("expected ConfirmMove, got {other:?}"),
+        }
+        // Esc cancels a fresh move without effects.
+        app.handle_key(key(KeyCode::Char('m')), &config);
+        app.handle_key(key(KeyCode::Esc), &config);
+        assert!(app.move_op.is_none());
+    }
+
+    #[test]
+    fn markdown_board_has_export_shape() {
+        let project = ProjectContext {
+            root: PathBuf::from("/tmp"),
+            backlog_dir_name: "backlog".into(),
+            backlog_path: PathBuf::from("/tmp/backlog"),
+            config_path: PathBuf::from("/tmp/backlog/config.yml"),
+            config_source: hodei_boards_backlog::project::ConfigLocation::Folder,
+            config: config(),
+            config_written: false,
+        };
+        let markdown = render_board_markdown(&project, &fixture());
+        assert!(markdown.contains("# Kanban Board Export (powered by Backlog.md)"));
+        assert!(markdown.contains("| To Do | In Progress | Done |"));
+        assert!(markdown.contains("**TASK-1** - Alpha task"));
+        assert!(markdown.contains("**TASK-3** - Gamma fix"));
+    }
+
+    #[test]
+    fn osc52_payload_is_base64() {
+        let mut buf: Vec<u8> = Vec::new();
+        copy_osc52(&mut buf, "TASK-1");
+        let text = String::from_utf8(buf).unwrap();
+        assert!(text.starts_with("\x1b]52;c;"), "{text:?}");
+        assert!(text.contains("VEFTSy0x"));
+    }
 }

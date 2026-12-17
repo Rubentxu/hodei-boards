@@ -1487,3 +1487,35 @@ Nada de esto declara paridad completa del port. `NOT_RUN`, `BLOCKED` o
 `STALE` no se presentan como `PASS`. Las filas `DISCOVERED` y las familias
 parciales/desconocidas de `obligations` siguen abiertas hasta que sus
 tareas `PAR-*` las ejecuten contra el oráculo fijado.
+
+## PAR-15: TUI de tareas y tablero (HDB-18)
+
+- **Superficie nueva sobre contratos verificados.** `crates/hodei-boards/src/tui.rs`
+  abre la vista unificada (lista ↔ tablero con Tab, detalle y composer) desde
+  `board`, `task list` y `task view` solo cuando stdin+stdout son TTY; en pipe
+  se conserva la salida previa y `board` imprime el tablero Markdown del
+  snapshot. Mutaciones reutilizadas: `create_task`, `archive_task` y
+  `move_tasks_to_status` (resultados parciales incluidos). Atajos del inventario
+  sin cambiar: `q`/Ctrl-C, Tab, j/k y flechas, `g/G`, PgUp/PgDn, `/`, `f`,
+  `s/p/t/u`, `n`, `e`, `m/M` + Shift+flechas en modo mover, `v`, `y` (OSC 52),
+  `a`, `?`.
+- **Evidencia PTY.** `compat/runner/hdb18_receipt.py` conduce un PTY real con
+  tamaño/teclas/señales controlados (nunca pipes para lo interactivo) y guarda
+  `compat/evidence/hdb-18/receipt.json` más transcripciones: lista-detalle-
+  búsqueda, mover varias al tablero, vertical+resize, handoff de editor
+  externo, SIGTERM/Ctrl-C sin procesos vivos, emoji/ancho y el diferencial de
+  pipe del export sobre el mismo proyecto. Los tests de lógica pura viven en
+  `tui::tests`.
+- **Diferencias registradas (sin réplica del snapshot).** Estilos por defecto
+  de ratatui frente a los temas de blessed; composer reducido a
+  título/estado/prioridad/tipo (resto de campos `NOT_RUN`); mouse limitado a
+  clic/rueda (arrastre `NOT_RUN`); `Shift+H` sin persistencia en config;
+  `board export --readme/--export-version` no implementados. El orden del
+  export con marcas iguales es inestable en el propio oráculo (carrera de su
+  carga asíncrona); el candidato aplica el comparador declarado en
+  `src/board.ts`. Detalle en `compat/evidence/hdb-18/README.md`.
+- **Dependencias offline.** ratatui 0.29 + crossterm 0.28 con dos parches
+  vendorizados en `vendor/`: `unicode-width` (pin exacto `=0.2.0` de ratatui
+  no presente en caché; se publica la 0.2.3 cacheada como 0.2.0) y
+  `signal-hook 0.3.18` (ausente de la caché). `cargo build --offline` pasa en
+  limpio con el `Cargo.lock` versionado.
