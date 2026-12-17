@@ -810,3 +810,197 @@ fn import_fails_closed_over_existing_unknown_extension_block() {
     assert_eq!(before, after);
     assert!(after.contains("future: keepme"));
 }
+
+#[test]
+fn export_never_leaks_secrets_in_valid_yaml_shapes() {
+    let project = unique_project("shapes");
+    let content = format!(
+        "---\nid: TASK-1\ntitle: Shapes\nstatus: To Do\nassignee: []\ncreated_date: '2026-01-01'\nlabels: []\ndependencies: []\n{FOREIGN_BLOCK}approval:\n  token: |\n    LEAKSCALAR\n  state: awaiting\nmultiflow: {{state: ok,\n  state2: ok, token: LEAKMULTIFLOW}}\nsequence:\n  - {{safe: yes, token: LEAKSEQ}}\nsecret_access_key: LEAKSAK\nsession_cookie: LEAKSC\npassword_hash: LEAKPH\npassphrase: LEAKPP\napi_token: LEAKAT\nhodei:\n  schemaVersion: 1\n  identity:\n    account: 'acme'\n    sourceId: 'home-repo'\n    taskId: 'TASK-1'\n    incarnation: 'inc-01'\n---\n\n## Description\n\nOriginal body\n"
+    );
+    write_task(&project, "task-1 - Shapes.md", &content);
+    let output = run(
+        &project,
+        &[
+            "extension",
+            "export",
+            "1",
+            "--account",
+            "acme",
+            "--source-id",
+            "home-repo",
+            "--json",
+        ],
+    );
+    assert!(output.status.success(), "{}", stderr(&output));
+    let text = stdout(&output);
+    for secret in [
+        "LEAKSCALAR",
+        "LEAKMULTIFLOW",
+        "LEAKSEQ",
+        "LEAKSAK",
+        "LEAKSC",
+        "LEAKPH",
+        "LEAKPP",
+        "LEAKAT",
+    ] {
+        assert!(!text.contains(secret), "leaked {secret}: {text}");
+    }
+    let document: Value = serde_json::from_str(&text).expect("export json");
+    let omitted: Vec<String> =
+        serde_json::from_value(document["report"]["omittedByPolicy"].clone())
+            .expect("omitted by policy");
+    for path in [
+        "frontmatter.approval.token",
+        "frontmatter.multiflow.token",
+        "frontmatter.sequence.token",
+        "frontmatter.secret_access_key",
+        "frontmatter.session_cookie",
+        "frontmatter.password_hash",
+        "frontmatter.passphrase",
+        "frontmatter.api_token",
+    ] {
+        assert!(
+            omitted.iter().any(|entry| entry == path),
+            "missing omitted path {path}: {omitted:?}"
+        );
+    }
+}
+
+#[test]
+fn import_fails_closed_on_unknown_schema_and_namespace() {
+    let project = unique_project("schema");
+    let path = write_task(
+        &project,
+        "task-1 - Original.md",
+        &task_with_extension("inc-01"),
+    );
+    let before = fs::read_to_string(&path).expect("read task");
+    let identity = serde_json::json!({
+        "account": "acme",
+        "sourceId": "home-repo",
+        "taskId": "TASK-1",
+        "incarnation": "inc-07"
+    });
+    for (index, document) in [
+        serde_json::json!({
+            "schema": "hodei-boards/extension-export@2",
+            "namespace": {"version": 1},
+            "extension": {"status": "known", "identity": identity, "links": [], "planning": {}}
+        }),
+        serde_json::json!({
+            "schema": "hodei-boards/extension-export@1",
+            "namespace": "v2",
+            "extension": {"status": "known", "identity": identity, "links": [], "planning": {}}
+        }),
+        serde_json::json!({
+            "schema": "hodei-boards/extension-export@1",
+            "namespace": {"version": 2},
+            "extension": {"status": "known", "identity": identity, "links": [], "planning": {}}
+        }),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let input = project.join(format!("schema-{index}.json"));
+        fs::write(&input, document.to_string()).expect("write import");
+        let output = run(
+            &project,
+            &[
+                "extension",
+                "import",
+                "1",
+                "--input",
+                input.to_str().expect("input path"),
+                "--json",
+            ],
+        );
+        assert!(
+            !output.status.success(),
+            "import accepted an unknown schema: {document}"
+        );
+        assert_eq!(
+            fs::read_to_string(&path).expect("read task"),
+            before,
+            "failed import changed the task"
+        );
+    }
+}
+
+#[test]
+fn import_reports_the_extension_fields_it_replaces() {
+    let project = unique_project("replace");
+    let content = "---\nid: TASK-1\ntitle: Original\nstatus: To Do\nassignee: []\ncreated_date: '2026-01-01'\nlabels: []\ndependencies: []\nhodei:\n  schemaVersion: 1\n  identity:\n    account: 'acme'\n    sourceId: 'home-repo'\n    taskId: 'TASK-1'\n    incarnation: 'inc-01'\n  reviewed_by: KEEPME\n  delegate: factory\n---\n\n## Description\n\nOriginal body\n";
+    let path = write_task(&project, "task-1 - Original.md", content);
+    let input = project.join("import.json");
+    fs::write(
+        &input,
+        r#"{"schemaVersion":1,"identity":{"account":"acme","sourceId":"home-repo","taskId":"TASK-1","incarnation":"inc-07"},"links":[],"planning":{}}"#,
+    )
+    .expect("write import");
+    let output = run(
+        &project,
+        &[
+            "extension",
+            "import",
+            "1",
+            "--input",
+            input.to_str().expect("input path"),
+            "--json",
+        ],
+    );
+    assert!(output.status.success(), "{}", stderr(&output));
+    let document: Value = serde_json::from_str(&stdout(&output)).expect("import json");
+    let dropped: Vec<String> =
+        serde_json::from_value(document["report"]["droppedByReplacement"].clone())
+            .expect("dropped by replacement");
+    for path in [
+        "existing.extension.reviewed_by",
+        "existing.extension.delegate",
+    ] {
+        assert!(
+            dropped.iter().any(|entry| entry == path),
+            "missing dropped path {path}: {dropped:?}"
+        );
+    }
+    let written = fs::read_to_string(&path).expect("read task");
+    assert!(written.contains("incarnation: 'inc-07'"), "{written}");
+}
+
+#[test]
+fn import_rejects_an_identity_that_contradicts_the_recorded_one() {
+    let project = unique_project("identity");
+    let path = write_task(
+        &project,
+        "task-1 - Original.md",
+        &task_with_extension("inc-01"),
+    );
+    let before = fs::read_to_string(&path).expect("read task");
+    let input = project.join("import.json");
+    fs::write(
+        &input,
+        r#"{"schemaVersion":1,"identity":{"account":"other","sourceId":"home-repo","taskId":"TASK-1","incarnation":"inc-07"},"links":[],"planning":{}}"#,
+    )
+    .expect("write import");
+    let output = run(
+        &project,
+        &[
+            "extension",
+            "import",
+            "1",
+            "--input",
+            input.to_str().expect("input path"),
+            "--json",
+        ],
+    );
+    assert!(!output.status.success(), "{}", stdout(&output));
+    assert!(
+        stderr(&output).contains("does not match the identity recorded on"),
+        "{}",
+        stderr(&output)
+    );
+    assert_eq!(
+        fs::read_to_string(&path).expect("read task"),
+        before,
+        "failed import changed the task"
+    );
+}

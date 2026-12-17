@@ -51,6 +51,20 @@ SECRET_VALUES = (
     "FLOWSECRET",
     "KNOWNFLOWSECRET",
     "RAWFLOWSECRET",
+    "LEAKSCALAR",
+    "LEAKFOLDED",
+    "LEAKMULTIFLOW",
+    "LEAKSEQ",
+    "LEAKSEQ2",
+    "LEAKSAK",
+    "LEAKAK",
+    "LEAKSC",
+    "LEAKPH",
+    "LEAKPP",
+    "LEAKAT",
+    "LEAKXAK",
+    "LEAKAUTH",
+    "LEAKCR",
 )
 
 
@@ -795,6 +809,109 @@ def case_hardening(root: Path, candidate_bin: str) -> dict[str, Any]:
         }
     )
 
+    schema_project = fresh_fixture(root, "hardening-import-schema")
+    schema_task = write_task(schema_project, base_task())
+    schema_before = schema_task.read_text(encoding="utf-8")
+    schema_documents = [
+        {
+            "schema": "hodei-boards/extension-export@2",
+            "namespace": {"version": 1},
+            "extension": {
+                "status": "known",
+                "identity": identity,
+                "links": [],
+                "planning": {},
+            },
+        },
+        {
+            "schema": "hodei-boards/extension-export@1",
+            "namespace": "v2",
+            "extension": {
+                "status": "known",
+                "identity": identity,
+                "links": [],
+                "planning": {},
+            },
+        },
+        {
+            "schema": "hodei-boards/extension-export@1",
+            "namespace": {"version": 2},
+            "extension": {
+                "status": "known",
+                "identity": identity,
+                "links": [],
+                "planning": {},
+            },
+        },
+    ]
+    schema_ok = True
+    for index, document in enumerate(schema_documents):
+        input_path = schema_project / f"schema-{index}.json"
+        input_path.write_text(json.dumps(document), encoding="utf-8")
+        result = run_prog(
+            candidate_bin,
+            schema_project,
+            ["extension", "import", "1", "--input", str(input_path), "--json"],
+        )
+        if result["exit_code"] == 0 or schema_task.read_text(encoding="utf-8") != schema_before:
+            schema_ok = False
+            break
+    checks.append(
+        {
+            "id": "import-rejects-unknown-schema-and-namespace",
+            "ok": schema_ok,
+        }
+    )
+
+    replace_project = fresh_fixture(root, "hardening-import-replace")
+    replace_task = write_task(
+        replace_project,
+        base_task(
+            "hodei:\n"
+            "  schemaVersion: 1\n"
+            "  identity:\n"
+            "    account: 'acme'\n"
+            "    sourceId: 'home-repo'\n"
+            "    taskId: 'TASK-1'\n"
+            "    incarnation: 'inc-01'\n"
+            "  reviewed_by: KEEPME\n"
+            "  delegate: factory\n"
+        ),
+    )
+    replace_input = replace_project / "replace.json"
+    replace_input.write_text(
+        json.dumps(
+            {
+                "schemaVersion": 1,
+                "identity": {
+                    "account": "acme",
+                    "sourceId": "home-repo",
+                    "taskId": "TASK-1",
+                    "incarnation": "inc-07",
+                },
+                "links": [],
+                "planning": {},
+            }
+        ),
+        encoding="utf-8",
+    )
+    replaced = run_prog(
+        candidate_bin,
+        replace_project,
+        ["extension", "import", "1", "--input", str(replace_input), "--json"],
+    )
+    replace_doc = json.loads(replaced["stdout"]) if replaced["exit_code"] == 0 else {}
+    dropped = replace_doc.get("report", {}).get("droppedByReplacement", [])
+    checks.append(
+        {
+            "id": "import-reports-replaced-extension-fields",
+            "ok": replaced["exit_code"] == 0
+            and "existing.extension.reviewed_by" in dropped
+            and "existing.extension.delegate" in dropped
+            and "incarnation: 'inc-07'" in replace_task.read_text(encoding="utf-8"),
+        }
+    )
+
     unknown_project = fresh_fixture(root, "hardening-import-unknown")
     unknown_task = write_task(
         unknown_project,
@@ -828,6 +945,75 @@ def case_hardening(root: Path, candidate_bin: str) -> dict[str, Any]:
         }
     )
     return {"id": "policy_identity_and_version_hardening", "checks": checks}
+
+
+def case_yaml_shapes(root: Path, candidate_bin: str) -> dict[str, Any]:
+    checks: list[dict[str, Any]] = []
+    project = fresh_fixture(root, "yaml-shapes")
+    write_task(
+        project,
+        base_task(
+            "approval:\n"
+            "  token: |\n"
+            "    LEAKSCALAR\n"
+            "  state: awaiting\n"
+            "folded:\n"
+            "  pass: >\n"
+            "    token: LEAKFOLDED\n"
+            "multiflow: {state: ok,\n"
+            "  state2: ok, token: LEAKMULTIFLOW}\n"
+            "sequence:\n"
+            "  - {safe: yes, token: LEAKSEQ}\n"
+            "foreign:\n"
+            "  - {safe: yes, token: LEAKSEQ2}\n"
+            "secret_access_key: LEAKSAK\n"
+            "access_key: LEAKAK\n"
+            "session_cookie: LEAKSC\n"
+            "password_hash: LEAKPH\n"
+            "passphrase: LEAKPP\n"
+            "api_token: LEAKAT\n"
+            "x-api-key: LEAKXAK\n"
+            "authorization: LEAKAUTH\n"
+            "credentials: LEAKCR\n"
+        ),
+    )
+    exported = run_prog(
+        candidate_bin,
+        project,
+        ["extension", "export", "1", "--account", "acme", "--source-id", "home-repo", "--json"],
+    )
+    doc = json.loads(exported["stdout"]) if exported["exit_code"] == 0 else {}
+    omitted = doc.get("report", {}).get("omittedByPolicy", [])
+    checks.append(
+        {
+            "id": "yaml-shapes-never-export-secret-values",
+            "ok": exported["exit_code"] == 0
+            and all(secret not in exported["stdout"] for secret in SECRET_VALUES),
+        }
+    )
+    expected = [
+        "frontmatter.approval.token",
+        "frontmatter.folded.pass.token",
+        "frontmatter.multiflow.token",
+        "frontmatter.sequence.token",
+        "frontmatter.foreign.token",
+        "frontmatter.secret_access_key",
+        "frontmatter.access_key",
+        "frontmatter.session_cookie",
+        "frontmatter.password_hash",
+        "frontmatter.passphrase",
+        "frontmatter.api_token",
+        "frontmatter.x-api-key",
+        "frontmatter.authorization",
+        "frontmatter.credentials",
+    ]
+    checks.append(
+        {
+            "id": "yaml-shapes-report-every-omitted-field",
+            "ok": all(path in omitted for path in expected),
+        }
+    )
+    return {"id": "yaml_shapes_authority_redaction", "checks": checks}
 
 
 def scenario_case(lock_path: Path, candidate_bin: str, oracle_bin: str | None) -> dict[str, Any]:
@@ -871,6 +1057,7 @@ def main() -> int:
             case_unknown_version(root, candidate_bin, oracle_bin),
             case_policy_and_import(root, candidate_bin),
             case_hardening(root, candidate_bin),
+            case_yaml_shapes(root, candidate_bin),
         ]
     case_results = []
     for case in cases:
@@ -912,9 +1099,10 @@ def main() -> int:
         "outcome": "PASS" if all_ok else "FAIL",
         "limitations": [
             "La preservacion en disco de campos ajenos (incluidos valores con nombre de autoridad) es responsabilidad del baseline Backlog.md; la omision por politica se aplica a los documentos portables de export/import, no borra datos existentes de la tarea.",
-            "La redaccion por politica recorre de forma recursiva el frontmatter ajeno, el bloque extension crudo y los mapeos flow del documento exportado; la tarea en disco conserva el bloque original sin cambios.",
+            "La redaccion por politica recorre el frontmatter ajeno anidado, el bloque extension crudo y las formas YAML que pueden llevar autoridad (escalares de bloque, colecciones flow de varias lineas y mapas flow dentro de secuencias); la tarea en disco conserva el bloque original sin cambios.",
             "La revision de contenido es el SHA-256 de los bytes completos del fichero de tarea; no sustituye a la identidad ni a una generacion operacional.",
             "El import exige una identidad con encarnacion persistente ligada a la cuenta, fuente y taskId destino, versiones enteras exactas iguales a 1 y falla cerrado si la tarea existente lleva un bloque extension de version desconocida o no parseable; la asignacion de una encarnacion nueva a una tarea sin ella queda fuera de esta superficie (la ambiguedad se declara).",
+            "El import sustituye el bloque hodei de la tarea por el del documento importado: los campos que el modelo tipado no gestiona y que ya existian se reportan en report.droppedByReplacement y los que son autoridad en report.omittedByPolicy, de modo que la perdida no queda oculta.",
             "Los escenarios compat solo comparan comandos que el oraculo conoce; los comandos extension export/import son extensiones Hodei verificadas por este recibo, no por el oraculo.",
         ],
     }

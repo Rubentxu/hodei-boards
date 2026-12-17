@@ -27,6 +27,7 @@ use hodei_boards_backlog::lifecycle::{
     archive_draft, archive_task, delete_task, demote_task, edit_draft, find_task, list_drafts,
     promote_draft, resolve_draft_path, restore_task, view_draft, LifecycleError,
 };
+use hodei_boards_backlog::locks::sha256_hex;
 use hodei_boards_backlog::milestone_filter::{MilestoneFilterMatcher, MilestoneFilterResolver};
 use hodei_boards_backlog::milestones::{
     add_milestone, archive_milestone, build_milestone_buckets, format_task_id_summary,
@@ -56,8 +57,8 @@ use hodei_boards_backlog::task::{
     TaskError,
 };
 use hodei_boards_backlog::{
-    build_export_document, extension_import_blocker, prepare_import_for_task,
-    write_agent_instruction_file,
+    build_export_document, existing_extension_fields, extension_import_blocker, parse_extension,
+    prepare_import_for_task, write_agent_instruction_file,
 };
 
 macro_rules! println {
@@ -4849,6 +4850,16 @@ fn extension_import(args: &[String]) -> ExitCode {
         Ok(outcome) => outcome,
         Err(error) => return fail(&error.to_string()),
     };
+    let Some(file_path) = task_before.file_path.clone() else {
+        return fail("Task has no file path");
+    };
+    let before = match fs::read_to_string(&file_path) {
+        Ok(content) => content,
+        Err(error) => return fail(&format!("Cannot read {}: {error}", file_path.display())),
+    };
+    if let Some(reason) = extension_import_blocker(&before) {
+        return fail(&format!("Cannot import into {}: {reason}", task_before.id));
+    }
     if let Some(identity) = &outcome.document.identity {
         if let Some(expected_account) = account.as_deref() {
             if identity.account != expected_account {
@@ -4866,19 +4877,34 @@ fn extension_import(args: &[String]) -> ExitCode {
                 ));
             }
         }
+        // The identity already recorded on the task binds the import even when
+        // the caller does not repeat the account and the source.
+        if let Some(recorded) = parse_extension(&before)
+            .document
+            .and_then(|document| document.identity)
+        {
+            if recorded.account != identity.account || recorded.source_id != identity.source_id {
+                return fail(&format!(
+                    "extension identity {}/{} does not match the identity recorded on {} ({}/{})",
+                    identity.account,
+                    identity.source_id,
+                    task_before.id,
+                    recorded.account,
+                    recorded.source_id
+                ));
+            }
+        }
     }
-    let Some(file_path) = task_before.file_path.clone() else {
-        return fail("Task has no file path");
-    };
-    let before = match fs::read_to_string(&file_path) {
-        Ok(content) => content,
-        Err(error) => return fail(&format!("Cannot read {}: {error}", file_path.display())),
-    };
-    if let Some(reason) = extension_import_blocker(&before) {
-        return fail(&format!("Cannot import into {}: {reason}", task_before.id));
-    }
+    let mut report = outcome.report;
+    let existing = existing_extension_fields(&before);
+    report.dropped_by_replacement = existing.dropped;
+    report.omitted_by_policy.extend(existing.omitted);
+    report.normalize();
     let mut input = empty_edit_input();
     input.extension = Some(outcome.document.clone());
+    // The write is bound to the revision that was inspected, so a concurrent
+    // change of the task cannot slip between the check and the locked write.
+    input.expected_revision = Some(sha256_hex(before.as_bytes()));
     let result = match edit_task(&project, &positionals[0], input) {
         Ok(result) => result,
         Err(error) => return fail(&error.to_string()),
@@ -4906,7 +4932,7 @@ fn extension_import(args: &[String]) -> ExitCode {
         "schema": "hodei-boards/extension-import@1",
         "taskId": result.task.id,
         "status": status,
-        "report": outcome.report,
+        "report": report,
     });
     match serde_json::to_string_pretty(&output) {
         Ok(json) => {

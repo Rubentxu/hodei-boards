@@ -23,6 +23,12 @@ use crate::task::Task;
 /// Schema identifier of the portable export document.
 pub const EXPORT_SCHEMA: &str = "hodei-boards/extension-export@1";
 
+/// Prefix of the export schema identifier; the suffix carries the version.
+const EXPORT_SCHEMA_PREFIX: &str = "hodei-boards/extension-export@";
+
+/// Field names of the extension block that the typed model manages.
+const MANAGED_EXTENSION_KEYS: &[&str] = &["schemaversion", "identity", "links", "planning"];
+
 /// Parsed status of the extension block carried by a task.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ExtensionStatus {
@@ -570,44 +576,207 @@ fn redact_flow_text(text: &str, base_path: &str, omitted: &mut Vec<String>) -> S
     out
 }
 
+/// Splits a sequence item into its dash prefix and the item body.
+fn split_sequence_item(trimmed: &str) -> (&str, &str) {
+    match trimmed.strip_prefix('-') {
+        Some(rest) if rest.is_empty() || rest.starts_with(' ') || rest.starts_with('\t') => {
+            let body = rest.trim_start();
+            (&trimmed[..trimmed.len() - body.len()], body)
+        }
+        _ => ("", trimmed),
+    }
+}
+
+/// Removes a trailing YAML comment from a raw mapping value.
+fn strip_yaml_comment(value: &str) -> &str {
+    match value.find(" #") {
+        Some(index) => &value[..index],
+        None => value,
+    }
+}
+
+/// Returns true when the mapping value opens a YAML block scalar.
+///
+/// The content of a block scalar is literal text, so it never reaches the key
+/// based policy unless the whole block is treated as opaque data.
+fn is_block_scalar_header(value: &str) -> bool {
+    let trimmed = strip_yaml_comment(value).trim();
+    let mut chars = trimmed.chars();
+    let Some(kind) = chars.next() else {
+        return false;
+    };
+    if kind != '|' && kind != '>' {
+        return false;
+    }
+    let mut seen_digit = false;
+    let mut seen_chomp = false;
+    for ch in chars {
+        if !seen_digit && ('1'..='9').contains(&ch) {
+            seen_digit = true;
+            continue;
+        }
+        if !seen_chomp && (ch == '+' || ch == '-') {
+            seen_chomp = true;
+            continue;
+        }
+        return false;
+    }
+    true
+}
+
+/// Returns true when every flow collection opened in the text is closed.
+fn flow_complete(text: &str) -> bool {
+    let chars: Vec<char> = text.chars().collect();
+    let mut stack: Vec<char> = Vec::new();
+    let mut quote: Option<char> = None;
+    let mut index = 0usize;
+    while index < chars.len() {
+        let ch = chars[index];
+        if let Some(active) = quote {
+            match active {
+                '\'' => {
+                    if ch == '\'' {
+                        if chars.get(index + 1) == Some(&'\'') {
+                            index += 2;
+                            continue;
+                        }
+                        quote = None;
+                    }
+                }
+                '"' => {
+                    if ch == '\\' {
+                        index += 2;
+                        continue;
+                    }
+                    if ch == '"' {
+                        quote = None;
+                    }
+                }
+                _ => {}
+            }
+            index += 1;
+            continue;
+        }
+        match ch {
+            '\'' | '"' => quote = Some(ch),
+            '{' | '[' => stack.push(ch),
+            '}' | ']' => {
+                stack.pop();
+            }
+            _ => {}
+        }
+        index += 1;
+    }
+    stack.is_empty() && quote.is_none()
+}
+
+/// Returns the index of the first line that closes the block that starts
+/// below `base_indent`.
+fn block_end(lines: &[&str], start: usize, base_indent: usize) -> usize {
+    let mut cursor = start;
+    while cursor < lines.len() {
+        let line = lines[cursor];
+        if !line.trim().is_empty() && indent_of(line) <= base_indent {
+            break;
+        }
+        cursor += 1;
+    }
+    cursor
+}
+
+/// Returns the authority key paths carried inside a block scalar.
+///
+/// The content of a block scalar is literal text, so the policy looks at the
+/// first token of every line to decide whether the block carries authority.
+fn block_authority_keys(content: &[&str], parent_path: &str) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    for line in content {
+        let Some((_, trimmed)) = line_info(line) else {
+            continue;
+        };
+        let (_, body) = split_sequence_item(trimmed);
+        let Some((raw_key, _)) = body.split_once(':') else {
+            continue;
+        };
+        let key = normalize_key(raw_key);
+        if key.is_empty() || !is_operational_authority_key(&key) {
+            continue;
+        }
+        let path = format!("{parent_path}.{key}");
+        if !found.contains(&path) {
+            found.push(path);
+        }
+    }
+    found
+}
+
+/// Joins the lines of a flow collection that spans several lines.
+fn gather_flow(lines: &[&str], index: usize, first: &str) -> (String, usize) {
+    let mut buffer = first.to_string();
+    let mut cursor = index + 1;
+    while cursor < lines.len() && !flow_complete(&buffer) {
+        buffer.push('\n');
+        buffer.push_str(lines[cursor]);
+        cursor += 1;
+    }
+    (buffer, cursor)
+}
+
+/// Redacts the operational authority carried by a frontmatter block.
+///
+/// The redaction walks the block line by line and covers the YAML shapes that
+/// carry data: mapping entries, block scalars, flow collections that span
+/// several lines and flow collections used as sequence items.
 fn redact_block(
     raw: &str,
     root_path: &str,
     root_container: bool,
     omitted: &mut Vec<String>,
 ) -> String {
+    let lines: Vec<&str> = raw.split('\n').collect();
     let mut out: Vec<String> = Vec::new();
     let mut stack: Vec<(usize, String)> = Vec::new();
-    let mut skip_above: Option<usize> = None;
-    for (line_index, line) in raw.split('\n').enumerate() {
+    let mut index = 0usize;
+    while index < lines.len() {
+        let line = lines[index];
         let indent = indent_of(line);
-        if let Some(limit) = skip_above {
-            if line.trim().is_empty() || indent > limit {
-                continue;
-            }
-            skip_above = None;
-        }
         let Some((_, trimmed)) = line_info(line) else {
             out.push(line.to_string());
+            index += 1;
             continue;
         };
-        let (prefix, body) = match trimmed.strip_prefix('-') {
-            Some(rest) if rest.is_empty() || rest.starts_with(' ') || rest.starts_with('\t') => {
-                let body = rest.trim_start();
-                (&trimmed[..trimmed.len() - body.len()], body)
+        let (prefix, body) = split_sequence_item(trimmed);
+        if body.starts_with('{') || body.starts_with('[') {
+            while stack.last().is_some_and(|(level, _)| *level > indent) {
+                stack.pop();
             }
-            _ => ("", trimmed),
-        };
+            let parent = stack
+                .last()
+                .map(|(_, path)| path.as_str())
+                .unwrap_or(root_path);
+            let (flow_text, next_index) = gather_flow(&lines, index, body);
+            let redacted = if flow_complete(&flow_text) {
+                redact_flow_text(&flow_text, parent, omitted)
+            } else {
+                omitted.push(parent.to_string());
+                "'[REDACTED]'".to_string()
+            };
+            out.push(format!("{}{}{}", " ".repeat(indent), prefix, redacted));
+            index = next_index;
+            continue;
+        }
         let Some((raw_key, raw_value)) = body.split_once(':') else {
             out.push(line.to_string());
+            index += 1;
             continue;
         };
         let key = normalize_key(raw_key);
         if key.is_empty() {
             out.push(line.to_string());
+            index += 1;
             continue;
         }
-        let is_extension_root = root_container && line_index == 0 && key == EXTENSION_KEY;
+        let is_extension_root = root_container && index == 0 && key == EXTENSION_KEY;
         let line_path = if is_extension_root {
             root_path.to_string()
         } else {
@@ -623,42 +792,83 @@ fn redact_block(
         if is_extension_root && raw_value.trim().is_empty() {
             stack.push((indent, root_path.to_string()));
             out.push(line.to_string());
+            index += 1;
             continue;
         }
+        let key_prefix = format!("{}{}{}:", " ".repeat(indent), prefix, raw_key.trim_end());
         if is_operational_authority_key(&key) {
-            omitted.push(line_path);
+            omitted.push(line_path.clone());
+            if is_block_scalar_header(raw_value) {
+                let end = block_end(&lines, index + 1, indent);
+                out.push(format!("{key_prefix} '[REDACTED]'"));
+                index = end;
+                continue;
+            }
+            if raw_value.trim().is_empty() {
+                let end = block_end(&lines, index + 1, indent);
+                out.push(format!("{key_prefix} '[REDACTED]'"));
+                index = end;
+                continue;
+            }
+            if raw_value.contains('{') || raw_value.contains('[') {
+                // The whole value is authority data, so the flow is consumed
+                // without interpreting any of its entries.
+                let (_, next_index) = gather_flow(&lines, index, raw_value);
+                out.push(format!("{key_prefix} '[REDACTED]'"));
+                index = next_index;
+                continue;
+            }
+            out.push(format!("{key_prefix} '[REDACTED]'"));
+            index += 1;
+            continue;
+        }
+        if is_block_scalar_header(raw_value) {
+            let end = block_end(&lines, index + 1, indent);
+            let content = &lines[index + 1..end];
+            let authority = block_authority_keys(content, &line_path);
+            out.push(line.to_string());
+            if authority.is_empty() {
+                out.extend(
+                    content
+                        .iter()
+                        .map(|content_line| (*content_line).to_string()),
+                );
+            } else {
+                omitted.extend(authority);
+                out.push(format!("{}'[REDACTED]'", " ".repeat(indent + 2)));
+            }
+            index = end;
+            continue;
+        }
+        if raw_value.contains('{') || raw_value.contains('[') {
+            let (flow_text, next_index) = gather_flow(&lines, index, raw_value);
+            let redacted = if flow_complete(&flow_text) {
+                redact_flow_text(&flow_text, &line_path, omitted)
+            } else {
+                omitted.push(line_path.clone());
+                "'[REDACTED]'".to_string()
+            };
             out.push(format!(
-                "{}{}{}: '[REDACTED]'",
+                "{}{}{}:{}",
                 " ".repeat(indent),
                 prefix,
-                raw_key.trim_end()
+                &body[..raw_key.len()],
+                redacted
             ));
-            if raw_value.trim().is_empty() {
-                skip_above = Some(indent);
-            }
+            index = next_index;
             continue;
         }
-        let flow_base = if is_extension_root {
-            root_path
-        } else {
-            line_path.as_str()
-        };
-        let redacted_value = if raw_value.contains('{') || raw_value.contains('[') {
-            redact_flow_text(raw_value, flow_base, omitted)
-        } else {
-            raw_value.to_string()
-        };
-        let rendered = format!(
+        out.push(format!(
             "{}{}{}:{}",
             " ".repeat(indent),
             prefix,
             &body[..raw_key.len()],
-            redacted_value
-        );
-        out.push(rendered);
+            raw_value
+        ));
         if raw_value.trim().is_empty() {
             stack.push((indent, line_path));
         }
+        index += 1;
     }
     out.join("\n")
 }
@@ -1289,6 +1499,48 @@ fn scan_unknown_keys(value: &Value, path: &str, allowed: &[&str], report: &mut I
     }
 }
 
+/// Validates the export schema identifier of a portable document.
+///
+/// Only the schema this build produces is interpreted. Any other identifier
+/// fails closed instead of being read as a permission.
+fn validate_export_schema(value: &Value) -> Result<(), ExtensionError> {
+    let Some(schema) = value.as_str() else {
+        return Err(ExtensionError::InvalidField("schema"));
+    };
+    if schema == EXPORT_SCHEMA {
+        return Ok(());
+    }
+    if let Some(version) = schema.strip_prefix(EXPORT_SCHEMA_PREFIX) {
+        if let Ok(version) = version.parse::<u32>() {
+            return Err(ExtensionError::UnsupportedVersion(version));
+        }
+    }
+    Err(ExtensionError::InvalidField("schema"))
+}
+
+/// Validates the namespace descriptor of a portable document.
+///
+/// A namespace that is not a mapping, or that does not carry the version this
+/// build interprets, fails closed.
+fn validate_namespace(value: &Value) -> Result<(), ExtensionError> {
+    let Some(namespace) = value.as_object() else {
+        return Err(ExtensionError::InvalidField("namespace"));
+    };
+    if let Some(name) = namespace.get("name") {
+        let Some(name) = name.as_str() else {
+            return Err(ExtensionError::InvalidField("namespace.name"));
+        };
+        if name != EXTENSION_NAMESPACE {
+            return Err(ExtensionError::InvalidField("namespace.name"));
+        }
+    }
+    let Some(version) = namespace.get("version") else {
+        return Err(ExtensionError::InvalidField("namespace.version"));
+    };
+    strict_schema_version(version, "namespace.version")?;
+    Ok(())
+}
+
 fn strict_schema_version(value: &Value, field: &'static str) -> Result<u32, ExtensionError> {
     let Some(number) = value.as_u64() else {
         return Err(ExtensionError::InvalidField(field));
@@ -1310,10 +1562,11 @@ pub fn prepare_import(value: &Value) -> Result<ImportOutcome, ExtensionError> {
     };
     let mut report = ImportExportReport::new();
 
+    if let Some(schema) = root.get("schema") {
+        validate_export_schema(schema)?;
+    }
     if let Some(namespace) = root.get("namespace") {
-        if let Some(version) = namespace.get("version") {
-            strict_schema_version(version, "namespace.version")?;
-        }
+        validate_namespace(namespace)?;
     }
     if let Some(schema_version) = root.get("schemaVersion") {
         strict_schema_version(schema_version, "schemaVersion")?;
@@ -1468,6 +1721,72 @@ pub fn extension_import_blocker(content: &str) -> Option<String> {
         }
         ExtensionStatus::Absent | ExtensionStatus::Known => None,
     }
+}
+
+/// Fields of an existing extension block that an import would replace.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ExistingExtensionFields {
+    /// Field paths the import replaces without carrying them over.
+    pub dropped: Vec<String>,
+    /// Field paths the import omits because they carry operational authority.
+    pub omitted: Vec<String>,
+}
+
+/// Returns the fields of an existing extension block that an import replaces.
+///
+/// The typed model manages `schemaVersion`, `identity`, `links` and
+/// `planning`. Every other field of the block is either operational authority,
+/// which the policy omits, or a field the typed model cannot carry, which the
+/// import reports instead of losing it silently.
+#[must_use]
+pub fn existing_extension_fields(content: &str) -> ExistingExtensionFields {
+    let mut fields = ExistingExtensionFields::default();
+    let Some(split) = split_document(content) else {
+        return fields;
+    };
+    let Some(raw) = find_extension_block(split.header) else {
+        return fields;
+    };
+    let lines: Vec<&str> = raw.lines().collect();
+    let mut base_indent: Option<usize> = None;
+    for line in lines.iter().skip(1) {
+        if let Some((indent, _)) = line_info(line) {
+            base_indent = Some(base_indent.map_or(indent, |current| current.min(indent)));
+        }
+    }
+    let Some(base_indent) = base_indent else {
+        return fields;
+    };
+    for line in lines.iter().skip(1) {
+        let Some((indent, trimmed)) = line_info(line) else {
+            continue;
+        };
+        if indent != base_indent {
+            continue;
+        }
+        let Some((raw_key, _)) = trimmed.split_once(':') else {
+            continue;
+        };
+        let key = normalize_key(raw_key);
+        if key.is_empty() {
+            continue;
+        }
+        let compacted: String = key
+            .chars()
+            .filter(|ch| ch.is_ascii_alphanumeric())
+            .map(|ch| ch.to_ascii_lowercase())
+            .collect();
+        if MANAGED_EXTENSION_KEYS.contains(&compacted.as_str()) {
+            continue;
+        }
+        let path = format!("existing.extension.{key}");
+        if is_operational_authority_key(&key) {
+            fields.omitted.push(path);
+        } else {
+            fields.dropped.push(path);
+        }
+    }
+    fields
 }
 
 /// Maps an extension-core result into a redacted display representation.
@@ -1771,5 +2090,124 @@ mod tests {
             .is_some_and(|reason| reason.contains("unparseable")));
         assert!(extension_import_blocker(SAMPLE).is_none());
         assert!(extension_import_blocker("---\nid: TASK-1\n---\nBody\n").is_none());
+    }
+
+    #[test]
+    fn scalar_blocks_multiline_flow_and_flow_sequences_never_leak_authority() {
+        let task = Task {
+            id: "TASK-1".to_string(),
+            title: "Sample".to_string(),
+            status: "To Do".to_string(),
+            ..Task::default()
+        };
+        let content = "---\nid: TASK-1\ntitle: Sample\nstatus: To Do\napproval:\n  token: |\n    LEAKSCALAR\n  state: awaiting\nfolded:\n  pass: >\n    token: LEAKFOLDED\nmultiflow: {state: ok,\n  state2: ok, token: LEAKMULTIFLOW}\nsequence:\n  - {safe: yes, token: LEAKSEQ}\nforeign:\n  - {safe: yes, token: LEAKSEQ2}\nhodei:\n  schemaVersion: 2\n  token: |\n    LEAKHODECI\n---\n\n## Description\n\nBody\n";
+        let export = build_export_document(&task, content, "acme", "home-repo").expect("export");
+        let text = serde_json::to_string(&export).expect("json");
+        for secret in [
+            "LEAKSCALAR",
+            "LEAKFOLDED",
+            "LEAKMULTIFLOW",
+            "LEAKSEQ",
+            "LEAKSEQ2",
+            "LEAKHODECI",
+        ] {
+            assert!(!text.contains(secret), "leaked {secret}: {text}");
+        }
+        for path in [
+            "frontmatter.approval.token",
+            "frontmatter.folded.pass.token",
+            "frontmatter.multiflow.token",
+            "frontmatter.sequence.token",
+            "frontmatter.foreign.token",
+            "extension.token",
+        ] {
+            assert!(
+                export.report.omitted_by_policy.contains(&path.to_string()),
+                "missing omitted path {path}: {:?}",
+                export.report.omitted_by_policy
+            );
+        }
+    }
+
+    #[test]
+    fn export_redacts_the_extended_authority_name_policy() {
+        let task = Task {
+            id: "TASK-1".to_string(),
+            title: "Sample".to_string(),
+            status: "To Do".to_string(),
+            ..Task::default()
+        };
+        let content = "---\nid: TASK-1\nsecret_access_key: LEAKSAK\naccess_key: LEAKAK\nsession_cookie: LEAKSC\npassword_hash: LEAKPH\npassphrase: LEAKPP\napi_token: LEAKAT\nx-api-key: LEAKXAK\nauthorization: LEAKAUTH\ncredentials: LEAKCR\n---\nBody\n";
+        let export = build_export_document(&task, content, "acme", "home-repo").expect("export");
+        let text = serde_json::to_string(&export).expect("json");
+        for secret in [
+            "LEAKSAK", "LEAKAK", "LEAKSC", "LEAKPH", "LEAKPP", "LEAKAT", "LEAKXAK", "LEAKAUTH",
+            "LEAKCR",
+        ] {
+            assert!(!text.contains(secret), "leaked {secret}: {text}");
+        }
+        for path in [
+            "frontmatter.secret_access_key",
+            "frontmatter.access_key",
+            "frontmatter.session_cookie",
+            "frontmatter.password_hash",
+            "frontmatter.passphrase",
+            "frontmatter.api_token",
+            "frontmatter.x-api-key",
+            "frontmatter.authorization",
+            "frontmatter.credentials",
+        ] {
+            assert!(
+                export.report.omitted_by_policy.contains(&path.to_string()),
+                "missing omitted path {path}: {:?}",
+                export.report.omitted_by_policy
+            );
+        }
+    }
+
+    #[test]
+    fn import_fails_closed_on_unknown_schema_and_namespace() {
+        let identity =
+            r#"{"account":"acme","sourceId":"home-repo","taskId":"TASK-1","incarnation":"inc-01"}"#;
+        for document in [
+            format!(
+                r#"{{"schema":"hodei-boards/extension-export@2","namespace":{{"version":1}},"extension":{{"status":"known","identity":{identity},"links":[],"planning":{{}}}}}}"#
+            ),
+            format!(
+                r#"{{"schema":"hodei-boards/extension-export@1","namespace":"v2","extension":{{"status":"known","identity":{identity},"links":[],"planning":{{}}}}}}"#
+            ),
+            format!(
+                r#"{{"schema":"other/extension@1","extension":{{"status":"known","identity":{identity},"links":[],"planning":{{}}}}}}"#
+            ),
+            format!(
+                r#"{{"schema":"hodei-boards/extension-export@1","namespace":{{"version":2}},"extension":{{"status":"known","identity":{identity},"links":[],"planning":{{}}}}}}"#
+            ),
+            format!(
+                r#"{{"schema":"hodei-boards/extension-export@1","namespace":{{"name":"other","version":1}},"extension":{{"status":"known","identity":{identity},"links":[],"planning":{{}}}}}}"#
+            ),
+        ] {
+            let value: Value = serde_json::from_str(&document).expect("json");
+            assert!(
+                prepare_import(&value).is_err(),
+                "loose schema accepted: {document}"
+            );
+        }
+    }
+
+    #[test]
+    fn existing_extension_fields_report_dropped_and_omitted() {
+        let content = "---\nid: TASK-1\nhodei:\n  schemaVersion: 1\n  identity:\n    account: 'acme'\n    sourceId: 'home-repo'\n    taskId: 'TASK-1'\n    incarnation: 'inc-01'\n  reviewed_by: KEEPME\n  delegate: factory\n  token: SECRETVALUE\n---\nBody\n";
+        let fields = existing_extension_fields(content);
+        assert_eq!(
+            fields.dropped,
+            vec![
+                "existing.extension.reviewed_by".to_string(),
+                "existing.extension.delegate".to_string()
+            ]
+        );
+        assert_eq!(fields.omitted, vec!["existing.extension.token".to_string()]);
+        assert!(existing_extension_fields("---\nid: TASK-1\n---\nBody\n")
+            .dropped
+            .is_empty());
     }
 }

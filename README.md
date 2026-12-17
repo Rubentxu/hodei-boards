@@ -474,13 +474,24 @@ Hodei conservando identidad y procedencia sin alterar el formato de baseline:
 - **Versiones desconocidas.** Un bloque con `schemaVersion` distinta de 1 se
   preserva en crudo y no se interpreta; nunca se deriva autorización de él. El
   import exige que `schemaVersion` y `namespace.version` (cuando están) sean
-  enteros exactos iguales a 1, sin truncar ni aceptar cadenas o flotantes, y
-  falla cerrado si la tarea destino ya lleva un bloque desconocido o no
-  parseable en lugar de sobrescribirlo.
+  enteros exactos iguales a 1, sin truncar ni aceptar cadenas o flotantes; que
+  el identificador `schema` sea el que produce esta versión
+  (`hodei-boards/extension-export@1`) y que `namespace` sea un objeto con el
+  nombre y la versión esperados. Cualquier otro identificador de versión o de
+  namespace falla cerrado, y también si la tarea destino ya lleva un bloque
+  desconocido o no parseable, en lugar de sobrescribirlo.
 - **Política de portabilidad.** Secretos, tokens, leases, fencing, claims
-  activos y ACL autoritativas se omiten por política de forma recursiva en todo
-  el frontmatter ajeno (incluidas claves anidadas), en el bloque crudo
-  exportado y en los mapeos flow; el informe lista la ruta de cada campo
+  activos y ACL autoritativas se omiten por política en todo el frontmatter
+  ajeno (incluidas claves anidadas), en el bloque crudo exportado y en las
+  formas YAML que también pueden llevarlos: escalares de bloque (`token: |`,
+  `token: >`), colecciones flow repartidas en varias líneas
+  (`approval: {state: ok,` + línea siguiente con `token: …}`) y mapas flow
+  dentro de secuencias (`- {safe: yes, token: …}`). La política de nombres
+  cubre tokens, secretos, credenciales, claves, cookies, passphrases, leases,
+  fencing, claims, permisos, roles y principales, incluidos los compuestos
+  (`secret_access_key`, `access_key`, `session_cookie`, `password_hash`,
+  `passphrase`, `api_token`, `x-api-key`), sin confundirse con palabras que
+  sólo contienen esa raíz (`monkey`). El informe lista la ruta de cada campo
   omitido (`frontmatter.approval.token`, `extension.extra.token`, …) y los
   valores se sustituyen por `'[REDACTED]'`. La tarea en disco conserva sus
   campos ajenos byte a byte (no es una exportación).
@@ -491,20 +502,28 @@ Hodei conservando identidad y procedencia sin alterar el formato de baseline:
   valida el documento, su versión estricta y la identidad ligada a la tarea
   destino, escribe el bloque con la misma mutación preservadora y falla cerrado
   ante versión desconocida, identidad incompleta o bloque previo no
-  reemplazable. Un import repetido no reescribe el fichero.
+  reemplazable. El import sustituye el bloque `hodei:` de la tarea por el del
+  documento importado: los campos que el modelo tipado no gestiona y que ya
+  existían se reportan en `report.droppedByReplacement` (por ejemplo
+  `existing.extension.reviewed_by`) y los que son autoridad en
+  `report.omittedByPolicy`, de modo que la pérdida nunca queda oculta. Un
+  import repetido no reescribe el fichero.
 - **Evidencia.** `compat/scenarios/ext01-extension-task-preserve.json` compara
   oráculo y candidato sobre una tarea con bloque `hodei:`, campos desconocidos
   y sección extra; `compat/runner/hdb8_receipt.py` reúne el escenario y los
-  casos de round-trip, identidad, versión desconocida, política/import y
-  hardening de política recursiva, identidad, versión estricta e import sobre
-  bloque desconocido en `compat/evidence/hdb-8/receipt.json`. Tests:
+  casos de round-trip, identidad, versión desconocida, política/import,
+  hardening (política, identidad, versión estricta, import sobre bloque
+  desconocido) y formas YAML con secretos en
+  `compat/evidence/hdb-8/receipt.json`. Tests:
   `crates/hodei-boards/tests/extension.rs` y las pruebas de
   `hodei-boards-core`/`hodei-boards-backlog`.
 
 Límites explícitos: la asignación de una encarnación nueva a una tarea que no
 la tiene no forma parte de esta superficie (se declara la ambigüedad); la
 omisión por política no borra campos ajenos existentes del fichero de tarea y
-solo redacta el documento portable exportado; la lectura del bloque crudo por
+solo redacta el documento portable exportado; el import sustituye el bloque
+`hodei:` de la tarea y reporta los campos que no puede representar en lugar de
+conservarlos; la lectura del bloque crudo por
 el original depende de que el baseline preserve frontmatter desconocido,
 comportamiento verificado por el escenario.
 
