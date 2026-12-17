@@ -15,6 +15,7 @@ use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::lifecycle::{move_record, LifecycleError};
 use crate::locks::{acquire_create_lock, acquire_task_lock, sha256_hex, LockError};
 use crate::mutate::{write_document_atomically, AtomicWrite, MutationError};
 use crate::project::ProjectContext;
@@ -169,8 +170,10 @@ pub struct RepairPlan {
     pub references: Vec<ReferenceReview>,
     /// Reasons why the repair cannot be applied automatically.
     pub blocked_reasons: Vec<String>,
-    /// Digest of the planned sources, checked before every write.
+    /// Digest of the sources the plan was built from, checked before the repair starts.
     pub fingerprint: String,
+    /// Digest of every source the plan was built from, as (project-relative path, SHA-256).
+    pub source_digests: Vec<(String, String)>,
 }
 
 impl RepairPlan {
@@ -269,7 +272,7 @@ impl fmt::Display for DoctorError {
             }
             Self::Changed { path } => write!(
                 formatter,
-                "Duplicate task files changed after the preview. Run 'hodei-boards doctor' again before repairing. ({path})"
+                "The corpus changed after the preview. Run 'hodei-boards doctor' again before repairing. ({path})"
             ),
             Self::Lock { error } => write!(formatter, "{error}"),
         }
@@ -333,9 +336,12 @@ impl DoctorHandlers {
 
     /// Applies a repair plan.
     ///
+    /// The plan records the digest of every source it was built from, and the
+    /// repair refuses to start when one of them changed after the preview, so
+    /// a record that moved under the plan is left untouched and reported.
     /// Each candidate is written under the same fencing as the rest of the
-    /// product, so a record that changed after the preview is left untouched
-    /// and reported instead of being overwritten.
+    /// product, so a lock held by another writer fails that candidate and
+    /// leaves its bytes untouched.
     ///
     /// # Errors
     ///
@@ -1071,22 +1077,59 @@ pub fn preview_repair(project: &ProjectContext) -> Result<RepairPlan, DoctorErro
     let (moves, blocked) = archived_task_moves(project, &records);
     plan.archived_moves = moves;
     plan.blocked_reasons.extend(blocked);
-    plan.fingerprint = plan_fingerprint(project, &plan);
+    plan.source_digests = plan_source_digests(project, &plan);
+    plan.fingerprint = plan_fingerprint(&plan.source_digests);
     Ok(plan)
 }
 
-/// The digest of the sources a plan touches.
-fn plan_fingerprint(project: &ProjectContext, plan: &RepairPlan) -> String {
-    let mut digest = String::new();
+/// The digest of every source a plan touches, in the order the plan applies them.
+fn plan_source_digests(project: &ProjectContext, plan: &RepairPlan) -> Vec<(String, String)> {
+    let mut digests = Vec::new();
     for change in &plan.changes {
-        let path = project.root.join(&change.source_path);
-        let bytes = fs::read(&path).unwrap_or_default();
-        digest.push_str(&change.source_path);
-        digest.push(':');
-        digest.push_str(&sha256_hex(&bytes));
-        digest.push('\n');
+        digests.push((
+            change.source_path.clone(),
+            file_digest(project, &change.source_path),
+        ));
     }
-    sha256_hex(digest.as_bytes())
+    for movement in &plan.archived_moves {
+        digests.push((
+            movement.source_path.clone(),
+            file_digest(project, &movement.source_path),
+        ));
+    }
+    digests
+}
+
+/// The digest of one corpus file, or of no bytes when the file cannot be read.
+fn file_digest(project: &ProjectContext, relative_path: &str) -> String {
+    let bytes = fs::read(project.root.join(relative_path)).unwrap_or_default();
+    sha256_hex(&bytes)
+}
+
+/// The digest of the sources a plan touches.
+fn plan_fingerprint(digests: &[(String, String)]) -> String {
+    let mut text = String::new();
+    for (path, digest) in digests {
+        text.push_str(path);
+        text.push(':');
+        text.push_str(digest);
+        text.push('\n');
+    }
+    sha256_hex(text.as_bytes())
+}
+
+/// The first source whose bytes are not the ones the plan was built from.
+fn changed_source(recorded: &[(String, String)], current: &[(String, String)]) -> String {
+    for (path, digest) in current {
+        let recorded_digest = recorded
+            .iter()
+            .find(|(recorded_path, _)| recorded_path == path)
+            .map(|(_, recorded_digest)| recorded_digest.as_str());
+        if recorded_digest != Some(digest.as_str()) {
+            return path.clone();
+        }
+    }
+    "<corpus>".to_string()
 }
 /// Applies a repair plan.
 ///
@@ -1098,6 +1141,12 @@ pub fn apply_repair(
     plan: &RepairPlan,
 ) -> Result<RepairOutcome, DoctorError> {
     let prefix = project.config.task_prefix.as_deref().unwrap_or("task");
+    let current_sources = plan_source_digests(project, plan);
+    if current_sources != plan.source_digests {
+        return Err(DoctorError::Changed {
+            path: changed_source(&plan.source_digests, &current_sources),
+        });
+    }
     let create_guard = acquire_create_lock(project).map_err(|error| DoctorError::Lock { error })?;
     let mut outcome = RepairOutcome::default();
     for change in &plan.changes {
@@ -1191,27 +1240,34 @@ pub fn apply_repair(
                 continue;
             }
         };
-        let Ok(text) = String::from_utf8(bytes.clone()) else {
+        if String::from_utf8(bytes).is_err() {
             outcome.failures.push(RepairFailure {
                 path: movement.source_path.clone(),
                 reason: "the file is not valid UTF-8".to_string(),
             });
             continue;
-        };
-        let preimage = sha256_hex(&bytes);
-        let verify_owner = || -> Result<(), MutationError> {
-            guard.ensure_owned().map_err(MutationError::Lock)?;
+        }
+        let verify_owner = || -> Result<(), LifecycleError> {
+            guard.ensure_owned()?;
+            create_guard.ensure_owned()?;
             Ok(())
         };
-        let changed = || MutationError::TaskChanged {
-            id: task_id.clone(),
-        };
-        let spec = AtomicWrite {
-            expected_preimage: &preimage,
-            verify_owner: &verify_owner,
-            changed: &changed,
-        };
-        match write_document_atomically(&source, &target, &text, &spec) {
+        let file_name = movement
+            .target_path
+            .rsplit('/')
+            .next()
+            .unwrap_or_default()
+            .to_string();
+        match move_record(
+            &source,
+            &target,
+            || LifecycleError::FileExists {
+                id: task_id.clone(),
+                operation: "archive",
+                file_name: file_name.clone(),
+            },
+            &verify_owner,
+        ) {
             Ok(()) => outcome.moved.push(movement.clone()),
             Err(error) => outcome.failures.push(RepairFailure {
                 path: movement.source_path.clone(),
