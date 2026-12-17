@@ -11,6 +11,7 @@ use std::fmt;
 use std::fs::{self, OpenOptions};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::config::{
@@ -19,7 +20,7 @@ use crate::config::{
 use crate::extension::render_extension_block;
 use crate::locks::{
     acquire_content_record_lock, acquire_create_lock, acquire_task_lock, sha256_hex,
-    utc_now_timestamp, LockError, CREATE_LOCK_LOST_MESSAGE,
+    utc_now_timestamp, ContentRecordLockGuard, LockError, TaskLockGuard, CREATE_LOCK_LOST_MESSAGE,
 };
 use crate::project::ProjectContext;
 use crate::structured::{
@@ -418,6 +419,25 @@ pub struct EditTaskInput {
     pub expected_revision: Option<String>,
 }
 
+/// Lock held for the record an edit wrote.
+///
+/// The guard stays alive with the result so the caller's commit and status
+/// callback keep the same record ownership the oracle holds for the whole
+/// read-modify-write-commit span.
+#[derive(Debug, Clone)]
+pub(crate) enum RecordLockGuard {
+    Task(Arc<TaskLockGuard>),
+    Draft(Arc<ContentRecordLockGuard>),
+}
+
+fn lock_owner(
+    task: Option<TaskLockGuard>,
+    draft: Option<ContentRecordLockGuard>,
+) -> Option<RecordLockGuard> {
+    task.map(|guard| RecordLockGuard::Task(Arc::new(guard)))
+        .or_else(|| draft.map(|guard| RecordLockGuard::Draft(Arc::new(guard))))
+}
+
 /// Outcome of creating or editing a task.
 #[derive(Debug, Clone)]
 pub struct MutatedTask {
@@ -425,6 +445,8 @@ pub struct MutatedTask {
     pub task: Task,
     /// Absolute path of the relevant task file.
     pub file_path: PathBuf,
+    /// Record lock retained until the caller finishes committing and reporting.
+    pub(crate) lock_guard: Option<RecordLockGuard>,
 }
 
 fn io_error(path: &Path, error: std::io::Error) -> MutationError {
@@ -2896,6 +2918,7 @@ pub fn create_task(
     Ok(MutatedTask {
         task: saved,
         file_path: path,
+        lock_guard: None,
     })
 }
 
@@ -3957,8 +3980,8 @@ pub(crate) fn edit_record(
             validate_merged_owned_fields(&log_id, pre_split.header, &pre_unknown)?;
         }
     }
-    let _task_guard;
-    let _draft_guard;
+    let mut _task_guard;
+    let mut _draft_guard;
     if draft {
         _draft_guard = Some(acquire_content_record_lock(
             &project.backlog_path,
@@ -4333,9 +4356,11 @@ pub(crate) fn edit_record(
                 ),
             });
         }
+        let lock_guard = lock_owner(_task_guard.take(), _draft_guard.take());
         return Ok(MutatedTask {
             task: original_task,
             file_path: loaded_path,
+            lock_guard,
         });
     }
     task.updated_date = Some(utc_now_timestamp());
@@ -4440,27 +4465,31 @@ pub(crate) fn edit_record(
     } else {
         resolve_target_path(&loaded_path, &task, original_body_task.title != task.title)?
     };
-    let verify_owner = || -> Result<(), MutationError> {
-        if let Some(guard) = &_task_guard {
-            guard.ensure_owned()?;
-        }
-        if let Some(guard) = &_draft_guard {
-            guard.ensure_owned()?;
-        }
-        Ok(())
-    };
-    let changed = || MutationError::TaskChanged { id: log_id.clone() };
-    let spec = AtomicWrite {
-        expected_preimage: &revision,
-        verify_owner: &verify_owner,
-        changed: &changed,
-    };
-    write_document_atomically(&loaded_path, &target_path, &document, &spec)?;
+    {
+        let verify_owner = || -> Result<(), MutationError> {
+            if let Some(guard) = &_task_guard {
+                guard.ensure_owned()?;
+            }
+            if let Some(guard) = &_draft_guard {
+                guard.ensure_owned()?;
+            }
+            Ok(())
+        };
+        let changed = || MutationError::TaskChanged { id: log_id.clone() };
+        let spec = AtomicWrite {
+            expected_preimage: &revision,
+            verify_owner: &verify_owner,
+            changed: &changed,
+        };
+        write_document_atomically(&loaded_path, &target_path, &document, &spec)?;
+    }
+    let lock_guard = lock_owner(_task_guard.take(), _draft_guard.take());
     let mut saved = parse_task(&document, Some(&target_path))?;
     saved.file_path = Some(target_path.clone());
     Ok(MutatedTask {
         task: saved,
         file_path: target_path,
+        lock_guard,
     })
 }
 
