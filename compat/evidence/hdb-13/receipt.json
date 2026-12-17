@@ -1,9 +1,9 @@
 {
   "schema": "hodei-boards/hdb13-receipt@1",
   "program": "PAR-08/HDB-13",
-  "generated_at": "2026-12-17T12:04:37Z",
+  "generated_at": "2026-12-17T12:58:04Z",
   "workspace": {
-    "head": "b2659790694cbd9ed6adb51eac67f3019e65ce5f",
+    "head": "0db9187df10a417ddac0409c89280871ee5c4245",
     "dirty": false
   },
   "lock": {
@@ -25,9 +25,9 @@
     "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
   },
   "candidate": {
-    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-13-fix/release/hodei-boards",
-    "sha256": "cea2c621069d40f952c3ea641364994c5750265c2d279410f7eecb3fade476b8",
-    "version": "hodei-boards 0.1.0 (revision 2c7422743164, profile release)",
+    "path": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-13-ra2fix/release/hodei-boards",
+    "sha256": "d41ea5db46a4cd06ea6ac6be1fdfa1117d6abf889c488598b9c08dff8ef4de8b",
+    "version": "hodei-boards 0.1.0 (revision 0db9187df10a, profile release)",
     "runtime": "candidate built executable"
   },
   "summary": {
@@ -46,7 +46,8 @@
     "La opcion check_active_branches se respeta en la vista de ramas: con el valor false 'branch list' lee solo la copia de trabajo, como upstream, que no consulta las otras ramas; con el valor true la lectura de ramas esta activa. El cambio es consciente y queda registrado aqui y en la documentacion del producto.",
     "El instrumento app record/replay de rust-anything captura la CLI finita de PAR-08: el documento de 'task list --json' y el error de 'task view' de una tarea que solo existe en otra rama. No captura el stream de '--watch' (no termina por si solo), ni las senales 130/143, ni el cierre por pipe: esa evidencia sigue viniendo del driver persistente del caso auditado. El recibo app-record-replay.json declara que aporta cada instrumento.",
     "La deteccion de cambios compara el tamano y las tres marcas de tiempo de cada entrada (mtime, btime y ctime). La marca de cambio de inodo si es observable con MetadataExt::ctime() y el port la usa, igual que upstream, de modo que una copia que conserva el mtime sigue detectable.",
-    "El indice de ramas vive en memoria y se reconstruye en cada llamada: no hay un indice persistido en disco que borrar, pero el requisito de no perder tareas al reconstruir queda cubierto."
+    "El indice de ramas vive en memoria y se reconstruye en cada llamada: no hay un indice persistido en disco que borrar, pero el requisito de no perder tareas al reconstruir queda cubierto.",
+    "La atribucion del instrumento app record/replay es por fuente, no por digest de binario: el recibo del instrumento registra la revision embebida por build.rs en '--version' y el runner exige que sea un commit limpio alcanzable desde HEAD, que el arbol fuente no haya cambiado entre esa revision y HEAD en crates, compat/runner, compat/scenarios, compat/fixtures, Cargo.toml, Cargo.lock, README.md y compat/README.md (compat/evidence excluido), y que el binario bajo prueba declare una revision limpia de la misma fuente. Los SHA-256 del candidato registrado y del actual quedan como datos observados, pero no se exige su igualdad: la revision Git y el perfil embebidos hacen que el digest cambie en cada revision aunque el comportamiento no cambie."
   ],
   "scenarios": [
     {
@@ -72,7 +73,7 @@
         "view-task-of-another-branch"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "cea2c621069d40f952c3ea641364994c5750265c2d279410f7eecb3fade476b8"
+      "candidate_sha256": "d41ea5db46a4cd06ea6ac6be1fdfa1117d6abf889c488598b9c08dff8ef4de8b"
     },
     {
       "id": "hdb13-watch-document",
@@ -97,7 +98,7 @@
         "task-list-json"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "cea2c621069d40f952c3ea641364994c5750265c2d279410f7eecb3fade476b8"
+      "candidate_sha256": "d41ea5db46a4cd06ea6ac6be1fdfa1117d6abf889c488598b9c08dff8ef4de8b"
     },
     {
       "id": "hdb13-watch-stream",
@@ -123,7 +124,7 @@
         "watch-stream-sigint"
       ],
       "oracle_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
-      "candidate_sha256": "cea2c621069d40f952c3ea641364994c5750265c2d279410f7eecb3fade476b8"
+      "candidate_sha256": "d41ea5db46a4cd06ea6ac6be1fdfa1117d6abf889c488598b9c08dff8ef4de8b"
     }
   ],
   "cases": [
@@ -221,15 +222,15 @@
           {
             "kind": "local-branch",
             "name": "feature",
-            "commit": "57d4fd0230d86823a641a836c53f8fa5f9f20de8",
-            "committedAt": 1797509076,
+            "commit": "dab5e261fcfb26e8ba04307f0edf8aa08885250a",
+            "committedAt": 1797512283,
             "readonly": true
           },
           {
             "kind": "local-branch",
             "name": "main",
-            "commit": "2bcb9905304409cf3d70086a0cfd6049f7e8c052",
-            "committedAt": 1797509075,
+            "commit": "e89f4c6cc4204d1968d269a922470944559f3221",
+            "committedAt": 1797512283,
             "readonly": true
           }
         ],
@@ -237,8 +238,8 @@
           "TASK-1",
           "TASK-2"
         ],
-        "revision_before": "days=30;remote=false;filesystem=false;check=true;feature@57d4fd0230d86823a641a836c53f8fa5f9f20de8;main@2bcb9905304409cf3d70086a0cfd6049f7e8c052;",
-        "revision_after": "days=30;remote=false;filesystem=false;check=true;feature@57d4fd0230d86823a641a836c53f8fa5f9f20de8;other@d0987a66db6b0c0ca709652301a9194847959dde;main@2bcb9905304409cf3d70086a0cfd6049f7e8c052;",
+        "revision_before": "days=30;remote=false;filesystem=false;check=true;feature@dab5e261fcfb26e8ba04307f0edf8aa08885250a;main@e89f4c6cc4204d1968d269a922470944559f3221;",
+        "revision_after": "days=30;remote=false;filesystem=false;check=true;feature@dab5e261fcfb26e8ba04307f0edf8aa08885250a;main@e89f4c6cc4204d1968d269a922470944559f3221;other@0a1933b3511afd9ab3eb40c50ae719ca9cd55b0a;",
         "lookup_stderr": [
           "Task 2 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches."
         ]
@@ -265,7 +266,11 @@
           "ok": true
         },
         {
-          "id": "the-instrument-observed-the-same-candidate",
+          "id": "the-instrument-revision-is-reachable-from-head",
+          "ok": true
+        },
+        {
+          "id": "the-instrument-observed-the-same-source",
           "ok": true
         }
       ],
@@ -484,7 +489,30 @@
         "classifications": {
           "PASS": 2
         },
-        "candidate_sha256": "cea2c621069d40f952c3ea641364994c5750265c2d279410f7eecb3fade476b8",
+        "recorded_candidate_sha256": "d41ea5db46a4cd06ea6ac6be1fdfa1117d6abf889c488598b9c08dff8ef4de8b",
+        "candidate_sha256": "d41ea5db46a4cd06ea6ac6be1fdfa1117d6abf889c488598b9c08dff8ef4de8b",
+        "candidate_sha256_changed_since_instrument": false,
+        "recorded_build_version": "hodei-boards 0.1.0 (revision 0db9187df10a, profile release)",
+        "recorded_revision": "0db9187df10a",
+        "recorded_revision_commit": "0db9187df10a417ddac0409c89280871ee5c4245",
+        "current_head_revision": "0db9187df10a417ddac0409c89280871ee5c4245",
+        "current_candidate_build_version": "hodei-boards 0.1.0 (revision 0db9187df10a, profile release)",
+        "current_candidate_revision": "0db9187df10a",
+        "current_candidate_revision_commit": "0db9187df10a417ddac0409c89280871ee5c4245",
+        "instrument_revision_reachable_from_head": true,
+        "source_paths": [
+          "crates",
+          "compat/runner",
+          "compat/scenarios",
+          "compat/fixtures",
+          "Cargo.toml",
+          "Cargo.lock",
+          "README.md",
+          "compat/README.md"
+        ],
+        "recorded_source_changes": [],
+        "working_tree_source_changes": [],
+        "current_candidate_source_changes": [],
         "what_the_instrument_proves": {
           "proves": [
             "La salida de la CLI finita de PAR-08 (el documento de 'task list --json' y el error de 'task view' de una tarea que solo existe en otra rama) coincide con la del original grabado.",
@@ -588,7 +616,8 @@
         "La opcion check_active_branches se respeta en la vista de ramas: con el valor false 'branch list' lee solo la copia de trabajo, como upstream, que no consulta las otras ramas; con el valor true la lectura de ramas esta activa. El cambio es consciente y queda registrado aqui y en la documentacion del producto.",
         "El instrumento app record/replay de rust-anything captura la CLI finita de PAR-08: el documento de 'task list --json' y el error de 'task view' de una tarea que solo existe en otra rama. No captura el stream de '--watch' (no termina por si solo), ni las senales 130/143, ni el cierre por pipe: esa evidencia sigue viniendo del driver persistente del caso auditado. El recibo app-record-replay.json declara que aporta cada instrumento.",
         "La deteccion de cambios compara el tamano y las tres marcas de tiempo de cada entrada (mtime, btime y ctime). La marca de cambio de inodo si es observable con MetadataExt::ctime() y el port la usa, igual que upstream, de modo que una copia que conserva el mtime sigue detectable.",
-        "El indice de ramas vive en memoria y se reconstruye en cada llamada: no hay un indice persistido en disco que borrar, pero el requisito de no perder tareas al reconstruir queda cubierto."
+        "El indice de ramas vive en memoria y se reconstruye en cada llamada: no hay un indice persistido en disco que borrar, pero el requisito de no perder tareas al reconstruir queda cubierto.",
+        "La atribucion del instrumento app record/replay es por fuente, no por digest de binario: el recibo del instrumento registra la revision embebida por build.rs en '--version' y el runner exige que sea un commit limpio alcanzable desde HEAD, que el arbol fuente no haya cambiado entre esa revision y HEAD en crates, compat/runner, compat/scenarios, compat/fixtures, Cargo.toml, Cargo.lock, README.md y compat/README.md (compat/evidence excluido), y que el binario bajo prueba declare una revision limpia de la misma fuente. Los SHA-256 del candidato registrado y del actual quedan como datos observados, pero no se exige su igualdad: la revision Git y el perfil embebidos hacen que el digest cambie en cada revision aunque el comportamiento no cambie."
       ]
     },
     {
@@ -731,7 +760,8 @@
         "La opcion check_active_branches se respeta en la vista de ramas: con el valor false 'branch list' lee solo la copia de trabajo, como upstream, que no consulta las otras ramas; con el valor true la lectura de ramas esta activa. El cambio es consciente y queda registrado aqui y en la documentacion del producto.",
         "El instrumento app record/replay de rust-anything captura la CLI finita de PAR-08: el documento de 'task list --json' y el error de 'task view' de una tarea que solo existe en otra rama. No captura el stream de '--watch' (no termina por si solo), ni las senales 130/143, ni el cierre por pipe: esa evidencia sigue viniendo del driver persistente del caso auditado. El recibo app-record-replay.json declara que aporta cada instrumento.",
         "La deteccion de cambios compara el tamano y las tres marcas de tiempo de cada entrada (mtime, btime y ctime). La marca de cambio de inodo si es observable con MetadataExt::ctime() y el port la usa, igual que upstream, de modo que una copia que conserva el mtime sigue detectable.",
-        "El indice de ramas vive en memoria y se reconstruye en cada llamada: no hay un indice persistido en disco que borrar, pero el requisito de no perder tareas al reconstruir queda cubierto."
+        "El indice de ramas vive en memoria y se reconstruye en cada llamada: no hay un indice persistido en disco que borrar, pero el requisito de no perder tareas al reconstruir queda cubierto.",
+        "La atribucion del instrumento app record/replay es por fuente, no por digest de binario: el recibo del instrumento registra la revision embebida por build.rs en '--version' y el runner exige que sea un commit limpio alcanzable desde HEAD, que el arbol fuente no haya cambiado entre esa revision y HEAD en crates, compat/runner, compat/scenarios, compat/fixtures, Cargo.toml, Cargo.lock, README.md y compat/README.md (compat/evidence excluido), y que el binario bajo prueba declare una revision limpia de la misma fuente. Los SHA-256 del candidato registrado y del actual quedan como datos observados, pero no se exige su igualdad: la revision Git y el perfil embebidos hacen que el digest cambie en cada revision aunque el comportamiento no cambie."
       ]
     }
   ]
