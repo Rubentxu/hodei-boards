@@ -10,6 +10,7 @@ pub mod claims;
 pub mod compat;
 pub mod context;
 pub mod evidence;
+pub mod execution;
 pub mod extension;
 pub mod federation;
 pub mod proposal;
@@ -42,6 +43,14 @@ pub use evidence::{
     AcceptanceView, ArtifactState, CriterionGroup, CurrentCriterion, EvaluationVerdict,
     EvidenceError, EvidenceExport, EvidenceRecord, EvidenceReport, ExecutionResult, KnowledgeClass,
     RecordKind, RecordOrigin, SupportDerivedState, SupportView, EVIDENCE_SCHEMA_VERSION,
+};
+pub use execution::{
+    derive_delivery_state, evaluate_receipt, latest_result_receipt, ConsumedRequest,
+    CriterionBinding, CurrentBinding, DeliveryState, ExecutionError, ExecutionLimits,
+    ExecutionReceipt, ExecutionRequest, ExecutionRoute, ReceiptKind, ReceiptRejectionCode,
+    ReceiptVerdict, ReferenceExecutor, RunRef, WorkOrderRef, EXECUTION_ACTION,
+    EXECUTION_RECEIPT_SCHEMA_VERSION, EXECUTION_SCHEMA_VERSION, MAX_DELIVERIES_CAP,
+    MAX_RECEIPT_SEQUENCE, REFERENCE_RUNTIME, WORK_ORDER_AUTHORITY, WORK_ORDER_SPEC_EXCHANGE_NAME,
 };
 pub use extension::{
     ExtensionDocument, ExtensionError, ImportExportReport, LinkRelation, PlanningFields,
