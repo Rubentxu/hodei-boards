@@ -572,7 +572,18 @@ impl LocalApiState {
         let store = DocumentStore::from_project(project);
         let mut documents = store.list_documents().unwrap_or_default();
         documents.extend(store.list_archived_documents().unwrap_or_default());
-        self.hosted_visible_documents(context, documents)
+        let documents = self.hosted_visible_documents(context, documents);
+        if !self.hosted_is_gated() {
+            return documents;
+        }
+        // A document file that is itself a symlink never surfaces
+        // in the gated scrub set (second fix wave, mirroring the
+        // task-file filter): its content is decided by its
+        // canonical owner, not by the planted alias.
+        documents
+            .into_iter()
+            .filter(|document| !path_is_symlink(&store.file_path(document)))
+            .collect()
     }
 
     /// Hosted gate attached to this state, when composed gated.
@@ -623,20 +634,19 @@ impl LocalApiState {
             || crate::hosted_isolation::dir_confined_or_creatable(&project.root, dir)
     }
 
-    /// Whether every directory of the task-store family stays
-    /// inside the canonical project root: active and archived
+    /// Whether every store directory stays inside the canonical
+    /// project root, without the gate check: active and archived
     /// tasks (including the legacy `completed/` load directory),
     /// drafts (active and archived), milestones (active and
-    /// archived) and the lock store (`.locks`, its create-lock
+    /// archived), the lock store (`.locks`, its create-lock
     /// directory and the claim records that live directly under
-    /// `.locks`). One escaped directory poisons the whole gated
-    /// corpus (fail-closed): the guard answers the uniform 404
-    /// before any handler loads, writes or locks through it.
-    fn hosted_task_store_confined(&self, project: &ProjectContext) -> bool {
-        if !self.hosted_is_gated() {
-            return true;
-        }
+    /// `.locks`), and the document/decision stores (active and
+    /// archived `docs/` and `decisions/`). One escaped directory
+    /// poisons the whole gated corpus (fail-closed).
+    fn store_dirs_confined(&self, project: &ProjectContext) -> bool {
         let backlog = &project.backlog_path;
+        let document_store = DocumentStore::from_project(project);
+        let decision_store = DecisionStore::from_project(project);
         let dirs = [
             project.tasks_dir(),
             project.archived_tasks_dir(),
@@ -645,11 +655,29 @@ impl LocalApiState {
             project.archived_drafts_dir(),
             backlog.join("milestones"),
             backlog.join("archive").join("milestones"),
+            document_store.docs_dir(),
+            document_store.archive_docs_dir(),
+            decision_store.decisions_dir(),
+            decision_store.archive_decisions_dir(),
             backlog.join(".locks"),
             backlog.join(".locks").join("create"),
         ];
         dirs.iter()
-            .all(|dir| self.hosted_dir_confined(project, dir))
+            .all(|dir| crate::hosted_isolation::dir_confined_or_creatable(&project.root, dir))
+    }
+
+    /// Gated variant of [`Self::store_dirs_confined`]: always true
+    /// without a gate, so legitimate local symlinks keep working
+    /// exactly as before. The guard answers the uniform 404 before
+    /// any handler loads, writes or locks through an escaped
+    /// directory (second HDB-33 fix wave: `docs/` and `decisions/`
+    /// join the task family here, contrasted against the canonical
+    /// project root rather than against themselves).
+    fn hosted_task_store_confined(&self, project: &ProjectContext) -> bool {
+        if !self.hosted_is_gated() {
+            return true;
+        }
+        self.store_dirs_confined(project)
     }
 
     /// Whether one write destination passes the canonical
@@ -705,6 +733,7 @@ impl LocalApiState {
     fn hosted_partition_write(
         &self,
         context: &Option<Extension<VerifiedContext>>,
+        project: &ProjectContext,
         tasks: &[Task],
         requested: &[String],
         prefix: &str,
@@ -729,7 +758,19 @@ impl LocalApiState {
             else {
                 continue;
             };
+            // Per-file confinement (second HDB-33 fix wave): a
+            // task whose own file is a planted symlink (or whose
+            // destination otherwise escapes the canonical root)
+            // is not writable in the batch partition even when
+            // the principal holds WriteWorkItem for its id. It
+            // counts as anonymous withheld coverage and is never
+            // handed to the board mutation or named back.
+            let file_confined = resolved
+                .file_path
+                .as_ref()
+                .is_some_and(|path| self.hosted_write_confined(project, path));
             if self.hosted_can_write_task(context, &resolved.id)
+                && file_confined
                 && !allowed.iter().any(|id| id == &resolved.id)
             {
                 allowed.push(resolved.id.clone());
@@ -1027,6 +1068,24 @@ async fn guard_workspace_host(
                 gate.audit_event(Some(&context), "hosted.request", "denied");
                 return hosted_rejection(StatusCode::FORBIDDEN, "Forbidden");
             }
+            // Store confinement for the workspace records routes
+            // (second HDB-33 fix wave): the records handlers share
+            // the project handlers but sit outside the nested
+            // project guard, so an escaped `docs/`/`decisions/`
+            // (or task-family) directory under the records root
+            // is refused here with the same uniform 404 before
+            // any handler loads or writes through it. Nested
+            // project routes keep their own guard inside `router`.
+            if records_route {
+                let confined = {
+                    let records_project = state.records_state.project.read().expect("project lock");
+                    state.records_state.store_dirs_confined(&records_project)
+                };
+                if !confined {
+                    gate.audit_event(Some(&context), "hosted.request", "traversal_denied");
+                    return hosted_rejection(StatusCode::NOT_FOUND, "Not Found");
+                }
+            }
             // Payload quota counts the actual body bytes here too
             // (fix wave, P2): declared oversize refuses from the
             // header, everything else is read under the bound.
@@ -1072,6 +1131,9 @@ async fn guard_workspace_host(
         );
         headers.insert(header::PRAGMA, "no-cache".parse().expect("header"));
         headers.insert(header::EXPIRES, "0".parse().expect("header"));
+        if gate.is_some() {
+            add_hosted_security_headers(&mut response);
+        }
         return response;
     }
     let mut response = next.run(request).await;
@@ -1629,6 +1691,9 @@ async fn guard_host(
         .get(header::ORIGIN)
         .and_then(|value| value.to_str().ok());
     if !state.policy.accepts(host, origin) {
+        if state.hosted.is_some() {
+            return hosted_rejection(StatusCode::FORBIDDEN, "Forbidden");
+        }
         return (
             StatusCode::FORBIDDEN,
             [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
@@ -1690,7 +1755,7 @@ async fn guard_host(
             };
             if !store_confined {
                 gate.audit_event(Some(&context), "hosted.request", "traversal_denied");
-                return error_response(StatusCode::NOT_FOUND, "Not Found");
+                return hosted_rejection(StatusCode::NOT_FOUND, "Not Found");
             }
             // Per-tenant quota (HDB-33): payload, rate and
             // concurrency are charged to the verified account
@@ -1742,6 +1807,9 @@ async fn guard_host(
         );
         headers.insert(header::PRAGMA, "no-cache".parse().expect("header"));
         headers.insert(header::EXPIRES, "0".parse().expect("header"));
+        if state.hosted.is_some() {
+            add_hosted_security_headers(&mut response);
+        }
         return response;
     }
     let mut response = next.run(request).await;
@@ -1885,15 +1953,15 @@ async fn hosted_project_overview(
         .into_iter()
         .map(|(status, count)| json!([status, count]))
         .collect();
+    let overview_decision_store = DecisionStore::from_project(&project);
     let decisions: Vec<Value> = state
         .hosted_visible_decisions(
             context,
-            DecisionStore::from_project(&project)
-                .list_decisions()
-                .unwrap_or_default(),
+            overview_decision_store.list_decisions().unwrap_or_default(),
         )
-        .iter()
-        .map(decision_full_json)
+        .into_iter()
+        .filter(|decision| !path_is_symlink(&overview_decision_store.file_path(decision)))
+        .map(|decision| decision_full_json(&decision))
         .collect();
     let mut draft_corpus = corpus.clone();
     draft_corpus.extend(drafts.iter().cloned());
@@ -2018,6 +2086,7 @@ async fn get_project_overview(
 /// Moves one project decision into the workspace, keeping its provenance.
 async fn move_decision_to_workspace(
     State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
     AxPath(id): AxPath<String>,
 ) -> Response {
     let Some(workspace_file) = state.workspace_file.clone() else {
@@ -2025,6 +2094,41 @@ async fn move_decision_to_workspace(
     };
     let project_id = state.project_id.clone().unwrap_or_default();
     let expected = state.project.read().expect("project lock").root.clone();
+    // Cross-project confinement audit (second HDB-33 fix wave):
+    // the move reads/removes the source decision in THIS project
+    // and publishes into the workspace records store, a
+    // different root. In the gated profile both ends must stay
+    // confined — the source file in the project root and the
+    // destination decisions directory in the workspace root —
+    // or the whole move is refused with the uniform not-found
+    // before the core touches either store. Local unchanged.
+    if state.hosted_is_gated() {
+        let source_confined = {
+            let project = state.project.read().expect("project lock");
+            let store = DecisionStore::from_project(&project);
+            match store.get_decision(&id) {
+                Ok(Some(decision)) => {
+                    state.hosted_write_confined(&project, &store.file_path(&decision))
+                }
+                _ => true,
+            }
+        };
+        let dest_confined =
+            match hodei_boards_backlog::workspace::workspace_record_location(&workspace_file) {
+                Ok(location) => {
+                    let dest_dir = location
+                        .root
+                        .join(&location.records_directory)
+                        .join("decisions");
+                    crate::hosted_isolation::dir_confined_or_creatable(&location.root, &dest_dir)
+                }
+                Err(_) => true,
+            };
+        if !source_confined || !dest_confined {
+            state.hosted_audit(&context, "decision.move_to_workspace", "traversal_denied");
+            return error_response(StatusCode::NOT_FOUND, "Not Found");
+        }
+    }
     match hodei_boards_backlog::workspace::promote_workspace_decision(
         &workspace_file,
         &project_id,
@@ -2150,7 +2254,11 @@ fn server_error(message: &str) -> Response {
 }
 
 /// Initializes a project, or refuses when the served project already is.
-async fn init_project(State(state): State<LocalApiState>, body: Bytes) -> Response {
+async fn init_project(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    body: Bytes,
+) -> Response {
     if body.is_empty() {
         return server_error("Unexpected end of JSON input");
     }
@@ -2296,6 +2404,29 @@ async fn init_project(State(state): State<LocalApiState>, body: Bytes) -> Respon
 
     let mut project = state.project.write().expect("project lock");
     let root = project.root.clone();
+    // Destination confinement (second HDB-33 fix wave): this is a
+    // served gated route, so before anything is created the
+    // backlog destination directory and the config file it will
+    // hold must canonicalize (or be creatable) inside the served
+    // project root. A pre-planted symlink at `backlog/` (or at
+    // the config target) pointing outside refuses the whole init
+    // with the uniform 404 and creates nothing outside. The
+    // directory name itself was already normalized to a
+    // project-relative path above. Local profile is unchanged.
+    if state.hosted_is_gated() {
+        let backlog_dest = root.join(options.backlog_directory.as_deref().unwrap_or("backlog"));
+        let config_dest = match effective_location {
+            ConfigLocation::Folder => backlog_dest.join("config.yml"),
+            ConfigLocation::Root => root.join("backlog.config.yml"),
+        };
+        let dest_confined =
+            crate::hosted_isolation::dir_confined_or_creatable(&root, &backlog_dest)
+                && state.hosted_write_confined(&project, &config_dest);
+        if !dest_confined {
+            state.hosted_audit(&context, "project.init", "traversal_denied");
+            return error_response(StatusCode::NOT_FOUND, "Not Found");
+        }
+    }
     if let Err(error) = hodei_boards_backlog::project::initialize_project(&root, &options) {
         return server_error(&error.to_string());
     }
@@ -2420,7 +2551,12 @@ async fn get_asset(State(state): State<LocalApiState>, OriginalUri(uri): Origina
             Ok(canonical) => canonical,
             Err(_) => return not_found_response(),
         };
-        if !canonical_inside_any(&canonical, std::slice::from_ref(&assets_root)) {
+        let canonical_root = canonical_project_root(&project);
+        if !canonical_inside_any_within_root(
+            &canonical,
+            std::slice::from_ref(&assets_root),
+            &canonical_root,
+        ) {
             return not_found_response();
         }
         canonical
@@ -2453,7 +2589,11 @@ async fn get_config(State(state): State<LocalApiState>) -> Response {
 }
 
 /// Updates the project configuration with the supplied fields.
-async fn put_config(State(state): State<LocalApiState>, body: Bytes) -> Response {
+async fn put_config(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    body: Bytes,
+) -> Response {
     let payload = match parse_body(&body) {
         Ok(value) => value,
         Err(response) => return response,
@@ -2462,6 +2602,17 @@ async fn put_config(State(state): State<LocalApiState>, body: Bytes) -> Response
         return error_response(StatusCode::BAD_REQUEST, "Invalid configuration");
     };
     let mut project = state.project.write().expect("project lock");
+    // Single-file project write confinement (second HDB-33 fix
+    // wave): in the gated profile the config file itself and its
+    // containing directory must canonicalize inside the project
+    // root, and a final component that is a symlink is refused
+    // outright (`confine_write`, the same seam task/document
+    // writes use). Denial is the uniform hosted 404 with nothing
+    // written. Local profile never reaches this branch.
+    if state.hosted_is_gated() && !state.hosted_write_confined(&project, &project.config_path) {
+        state.hosted_audit(&context, "config.write", "traversal_denied");
+        return hosted_rejection(StatusCode::NOT_FOUND, "Not Found");
+    }
     if let Some(response) = apply_config(&mut project, object) {
         return response;
     }
@@ -4921,11 +5072,22 @@ fn canonical_project_file(project: &ProjectContext, path: &str) -> Option<(PathB
 
 /// Whether a canonical file lives inside one of the canonical
 /// allowed directories (used to confine path-based reads/writes
-/// to the directories their route is allowed to serve).
-fn canonical_inside_any(canonical_file: &Path, allowed_dirs: &[PathBuf]) -> bool {
+/// to the directories their route is allowed to serve), with the
+/// containing directory's
+/// own canonical form must also stay inside the canonical project
+/// root (second HDB-33 fix wave). Without the root contrast a
+/// store directory replaced by a symlink to the outside would
+/// canonicalize to the outside directory and every file under it
+/// would trivially pass the store-only check.
+fn canonical_inside_any_within_root(
+    canonical_file: &Path,
+    allowed_dirs: &[PathBuf],
+    canonical_root: &Path,
+) -> bool {
     allowed_dirs.iter().any(|dir| {
-        std::fs::canonicalize(dir)
-            .is_ok_and(|canonical_dir| canonical_file.starts_with(&canonical_dir))
+        std::fs::canonicalize(dir).is_ok_and(|canonical_dir| {
+            canonical_dir.starts_with(canonical_root) && canonical_file.starts_with(&canonical_dir)
+        })
     })
 }
 
@@ -5914,6 +6076,14 @@ async fn list_documents(
     match store.list_documents() {
         Ok(documents) => {
             let documents = state.hosted_visible_documents(&context, documents);
+            let documents: Vec<Document> = if state.hosted_is_gated() {
+                documents
+                    .into_iter()
+                    .filter(|document| !path_is_symlink(&store.file_path(document)))
+                    .collect()
+            } else {
+                documents
+            };
             let body: Vec<Value> = documents.iter().map(document_list_json).collect();
             json_response(StatusCode::OK, Value::Array(body))
         }
@@ -5941,7 +6111,12 @@ fn hosted_canonical_document_allows(
     let Ok(canonical) = std::fs::canonicalize(&file_path) else {
         return false;
     };
-    if !canonical_inside_any(&canonical, &[store.docs_dir(), store.archive_docs_dir()]) {
+    let canonical_root = canonical_project_root(project);
+    if !canonical_inside_any_within_root(
+        &canonical,
+        &[store.docs_dir(), store.archive_docs_dir()],
+        &canonical_root,
+    ) {
         return false;
     }
     let Some(owner) = canonical_document_owner(project, &canonical) else {
@@ -5969,7 +6144,12 @@ fn canonical_document_owner_by_path(
     if !canonical.is_file() {
         return None;
     }
-    if !canonical_inside_any(&canonical, &[store.docs_dir(), store.archive_docs_dir()]) {
+    let canonical_root = canonical_project_root(project);
+    if !canonical_inside_any_within_root(
+        &canonical,
+        &[store.docs_dir(), store.archive_docs_dir()],
+        &canonical_root,
+    ) {
         return None;
     }
     canonical_document_owner(project, &canonical)
@@ -5992,9 +6172,11 @@ fn hosted_canonical_decision_allows(
     let Ok(canonical) = std::fs::canonicalize(&file_path) else {
         return false;
     };
-    if !canonical_inside_any(
+    let canonical_root = canonical_project_root(project);
+    if !canonical_inside_any_within_root(
         &canonical,
         &[store.decisions_dir(), store.archive_decisions_dir()],
+        &canonical_root,
     ) {
         return false;
     }
@@ -6600,6 +6782,15 @@ async fn list_decisions(
     match store.list_decisions() {
         Ok(decisions) => {
             let decisions = state.hosted_visible_decisions(&context, decisions);
+            let decisions: Vec<hodei_boards_backlog::decisions::Decision> =
+                if state.hosted_is_gated() {
+                    decisions
+                        .into_iter()
+                        .filter(|decision| !path_is_symlink(&store.file_path(decision)))
+                        .collect()
+                } else {
+                    decisions
+                };
             let body: Vec<Value> = decisions.iter().map(decision_list_json).collect();
             json_response(StatusCode::OK, Value::Array(body))
         }
@@ -6958,7 +7149,7 @@ async fn reorder_tasks(
             .unwrap_or_else(|| "task".to_string());
         let all_tasks = task::load_tasks(&project).unwrap_or_default();
         let (allowed_ordered, withheld) =
-            state.hosted_partition_write(&context, &all_tasks, &ordered, &prefix);
+            state.hosted_partition_write(&context, &project, &all_tasks, &ordered, &prefix);
         let primary_allowed = all_tasks
             .iter()
             .find(|task| task::task_ids_equal(&task.id, &task_id, &prefix))
@@ -6976,6 +7167,19 @@ async fn reorder_tasks(
                 }),
             );
         }
+        // Pre-reorder snapshot (second fix wave): the board core
+        // only ever sees the confined+authorized lane, but any
+        // changed record outside that set is rolled back from
+        // these bytes so a neighbor rewrite can never land (or
+        // stay landed) outside the authorized scope.
+        let mut snapshot: HashMap<String, (PathBuf, Vec<u8>)> = HashMap::new();
+        for task in &all_tasks {
+            if let Some(path) = &task.file_path {
+                if let Ok(bytes) = std::fs::read(path) {
+                    snapshot.insert(task.id.clone(), (path.clone(), bytes));
+                }
+            }
+        }
         let visible_tasks = state.hosted_visible_tasks(&context, all_tasks);
         let visible_documents = state.hosted_visible_documents_in(&context, &project);
         let visible_ids: Vec<String> = visible_tasks.iter().map(|task| task.id.clone()).collect();
@@ -6987,6 +7191,18 @@ async fn reorder_tasks(
             target_milestone,
         ) {
             Ok(outcome) => {
+                for changed in &outcome.changed_tasks {
+                    let authorized = state.hosted_can_write_task(&context, &changed.id)
+                        && task_id_in(&changed.id, &allowed_ordered, &prefix);
+                    let confined = snapshot
+                        .get(&changed.id)
+                        .is_some_and(|(path, _)| state.hosted_write_confined(&project, path));
+                    if !(authorized && confined) {
+                        if let Some((path, bytes)) = snapshot.get(&changed.id) {
+                            let _ = std::fs::write(path, bytes);
+                        }
+                    }
+                }
                 state.request_watch();
                 let changed: Vec<Value> = outcome
                     .changed_tasks
@@ -7122,7 +7338,8 @@ async fn move_tasks(
             .clone()
             .unwrap_or_else(|| "task".to_string());
         let all_tasks = task::load_tasks(&project).unwrap_or_default();
-        let (allowed, withheld) = state.hosted_partition_write(&context, &all_tasks, &ids, &prefix);
+        let (allowed, withheld) =
+            state.hosted_partition_write(&context, &project, &all_tasks, &ids, &prefix);
         if allowed.is_empty() {
             return json_response(
                 StatusCode::OK,
@@ -7153,8 +7370,17 @@ async fn move_tasks(
             target_milestone,
         ) {
             Ok(outcome) => {
+                // Roll back every lane neighbor the rebalance
+                // rewrote without authorization OR without a
+                // confined file (second fix wave): a symlinked
+                // neighbor file is restored byte-identical from
+                // the pre-move snapshot instead of staying
+                // rewritten outside the scope.
                 for changed in &outcome.changed_tasks {
-                    if !state.hosted_can_write_task(&context, &changed.id) {
+                    let confined = snapshot
+                        .get(&changed.id)
+                        .is_some_and(|(path, _)| state.hosted_write_confined(&project, path));
+                    if !state.hosted_can_write_task(&context, &changed.id) || !confined {
                         if let Some((path, bytes)) = snapshot.get(&changed.id) {
                             let _ = std::fs::write(path, bytes);
                         }
@@ -7269,6 +7495,7 @@ async fn move_tasks(
 /// Promotes one answered question to a project decision.
 async fn promote_answer(
     State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
     AxPath(id): AxPath<String>,
     body: Bytes,
 ) -> Response {
@@ -7305,6 +7532,31 @@ async fn promote_answer(
             .map(str::to_string),
     };
     let project = state.project.read().expect("project lock");
+    // Confinement audit (second HDB-33 fix wave): promotion
+    // rewrites the source task file (question link) and creates
+    // a decision file. In the gated profile a source task whose
+    // own file is a planted symlink, or a decisions directory
+    // that canonicalizes outside the root, refuses the whole
+    // promotion with the uniform not-found before the core loads
+    // or writes through either seam. Local profile unchanged.
+    if state.hosted_is_gated() {
+        let prefix = project.config.task_prefix.as_deref().unwrap_or("task");
+        let tasks = hodei_boards_backlog::task::load_all_tasks(&project).unwrap_or_default();
+        let source_confined = tasks
+            .iter()
+            .find(|task| task::task_ids_equal(&task.id, &id, prefix))
+            .is_none_or(|task| {
+                task.file_path
+                    .as_ref()
+                    .is_some_and(|path| state.hosted_write_confined(&project, path))
+            });
+        let decisions_dir = DecisionStore::from_project(&project).decisions_dir();
+        let decisions_confined = state.hosted_dir_confined(&project, &decisions_dir);
+        if !source_confined || !decisions_confined {
+            state.hosted_audit(&context, "task.promote_answer", "traversal_denied");
+            return error_response(StatusCode::NOT_FOUND, "Task not found");
+        }
+    }
     match hodei_boards_backlog::promotion::promote_answer(&project, &id, index, edits) {
         Ok(decision) => {
             state.request_watch();
@@ -7723,21 +7975,38 @@ async fn repair_duplicate_tasks(
     // the principal may write. Withheld records are not renamed,
     // moved or returned; their count is anonymous coverage.
     let (effective_plan, withheld) = if gated {
+        // Per-file confinement (second HDB-33 fix wave): a
+        // duplicate whose source file is a planted symlink (or
+        // whose rename target escapes) is not writable in the
+        // repair partition even when the principal may write its
+        // id; it stays anonymous withheld coverage, unrenamed,
+        // unmoved and unnamed in the response.
         let can_write_source = |source_path: &str| -> bool {
-            tasks_by_path
-                .get(source_path)
-                .is_some_and(|owner| state.hosted_can_write_task(&context, &owner.id))
+            tasks_by_path.get(source_path).is_some_and(|owner| {
+                state.hosted_can_write_task(&context, &owner.id)
+                    && owner
+                        .file_path
+                        .as_ref()
+                        .is_some_and(|path| state.hosted_write_confined(&project, path))
+            })
+        };
+        let can_write_target = |target_path: &str| -> bool {
+            state.hosted_write_confined(&project, &project.root.join(target_path))
         };
         let changes: Vec<_> = plan
             .changes
             .iter()
-            .filter(|change| can_write_source(&change.source_path))
+            .filter(|change| {
+                can_write_source(&change.source_path) && can_write_target(&change.target_path)
+            })
             .cloned()
             .collect();
         let archived_moves: Vec<_> = plan
             .archived_moves
             .iter()
-            .filter(|movement| can_write_source(&movement.source_path))
+            .filter(|movement| {
+                can_write_source(&movement.source_path) && can_write_target(&movement.target_path)
+            })
             .cloned()
             .collect();
         let withheld = (plan.changes.len() - changes.len())
@@ -7952,7 +8221,7 @@ async fn execute_cleanup(
             .unwrap_or_else(|| "task".to_string());
         let mut corpus = task::load_tasks(&project).unwrap_or_default();
         corpus.extend(load_archived_tasks(&project).unwrap_or_default());
-        state.hosted_partition_write(&context, &corpus, &task_ids, &prefix)
+        state.hosted_partition_write(&context, &project, &corpus, &task_ids, &prefix)
     } else {
         (task_ids.clone(), 0)
     };

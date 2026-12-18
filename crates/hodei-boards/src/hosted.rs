@@ -1774,10 +1774,16 @@ impl TrustedCorpusLoader for FilesystemCorpusLoader {
             project.tasks_dir(),
             project.archived_tasks_dir(),
             project.backlog_path.join("completed"),
+            project.drafts_dir(),
+            project.archived_drafts_dir(),
+            project.backlog_path.join("milestones"),
+            project.backlog_path.join("archive").join("milestones"),
             document_store.docs_dir(),
             document_store.archive_docs_dir(),
             decision_store.decisions_dir(),
             decision_store.archive_decisions_dir(),
+            project.backlog_path.join(".locks"),
+            project.backlog_path.join(".locks").join("create"),
         ];
         if store_dirs
             .iter()
@@ -1798,12 +1804,23 @@ impl TrustedCorpusLoader for FilesystemCorpusLoader {
                     .is_ok_and(|metadata| !metadata.file_type().is_symlink())
             })
         });
-        let documents = document_store
+        let mut documents = document_store
             .list_documents()
             .map_err(|_| HostedError::Storage)?;
-        let decisions = decision_store
+        // Same per-file rule as tasks (second fix wave): a
+        // document/decision file that is itself a symlink never
+        // enters a hosted corpus.
+        documents.retain(|document| {
+            !std::fs::symlink_metadata(document_store.file_path(document))
+                .is_ok_and(|metadata| metadata.file_type().is_symlink())
+        });
+        let mut decisions = decision_store
             .list_decisions()
             .map_err(|_| HostedError::Storage)?;
+        decisions.retain(|decision| {
+            !std::fs::symlink_metadata(decision_store.file_path(decision))
+                .is_ok_and(|metadata| metadata.file_type().is_symlink())
+        });
         Ok(HostedCorpus {
             config: project.config.clone(),
             tasks,

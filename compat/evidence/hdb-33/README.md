@@ -97,6 +97,84 @@ que el recibo 29/29 no cubría y una observación menor:
   (sin tocar en esta ola): la cuota de indexación se cobra
   tras la carga del corpus visible y no se persigue aquí.
 
+## Segunda corrección adversarial (primos no cubiertos)
+
+La reverificación focal sobre `94e9ed8` cerró la familia de
+tareas y el chunked, pero reprodujo cuatro escapes y una
+observación menor en primos no cubiertos:
+
+- **P1-1 — Lectura con `docs/`/`decisions/` enlazados.** Con
+  `backlog/docs` o `backlog/decisions` sustituidos por un
+  symlink a un directorio exterior, `GET /api/docs/doc-1` y
+  `GET /api/decisions/decision-1` devolvían 200 con el marcador
+  exterior: `hosted_canonical_document_allows` contrastaba el
+  fichero canónico contra el directorio del store canonicalizado
+  a través del propio symlink. Corrección en dos capas: (1) el
+  guard alojado contrasta también `docs`, `archive/docs`,
+  `decisions` y `archive/decisions` contra la **raíz canónica
+  del proyecto** — si alguno escapa, toda ruta `/api/` alojada
+  de esa fuente responde el 404 uniforme `traversal_denied`
+  antes de handlers, incluidas las rutas de records del
+  workspace que comparten handlers (el guard del workspace
+  aplica el mismo contraste a su records store); (2)
+  `hosted_canonical_document_allows`,
+  `hosted_canonical_decision_allows` y el lector de assets
+  exigen además que el directorio contenedor canónico esté
+  dentro de la raíz. Un documento/decisión cuyo propio fichero
+  es symlink tampoco entra en listados alojados ni en el corpus
+  del loader alojado. Control positivo: docs/decisions dentro
+  del proyecto siguen 200.
+- **P1-2 — Escritura exterior por lotes con fichero enlazado.**
+  Con `task-1 - Alpha.md` como symlink a un fichero exterior y
+  permiso de escritura sobre TASK-1, `POST /api/tasks/move` y
+  `POST /api/tasks/reorder` reescribían el exterior (200):
+  particionaban por autorización sin confinamiento por fichero.
+  Corrección: la partición de lotes (`hosted_partition_write`)
+  trata todo id cuyo fichero no supera `hosted_write_confined`
+  como **no escribible** — no se muta, no se nombra en la
+  respuesta, cobertura anónima como en HDB-27 — en move,
+  reorder y cleanup/execute; la reparación de duplicados aplica
+  la misma regla a origen y destino de cada cambio/movimiento,
+  y el rebalanceo de move/reorder revierte desde snapshot
+  cualquier vecino reescrito sin autorización o sin
+  confinamiento. Superficies auditadas con prueba conductual y
+  centinela exterior: cleanup/execute y duplicados (antes no
+  sondados).
+- **P1-3 — `put_config` con `config.yml` enlazado.** Con
+  `backlog/config.yml` como symlink a un fichero exterior,
+  `PUT /api/config` devolvía 200 y el exterior contenía el
+  valor. Corrección: antes de aplicar y guardar, el handler
+  confina el destino con `confine_write` (canónico del fichero
+  y de su directorio dentro de la raíz; symlink final o
+  directorio enlazado fuera, denegado uniforme sin escribir).
+  `init_project` sí es una ruta alojada servida
+  (`POST /api/init`, WriteSource): su destino (directorio
+  backlog normalizado y fichero de config) se confina igual
+  antes de crear nada. El resto de llamantes de `save_config`
+  (CLI local, MCP stdio, TUI) no son rutas alojadas: corren en
+  el perfil local sin puerta y conservan el comportamiento
+  observado.
+- **Superficies auditadas de la misma familia.** `promote-answer`
+  confina en alojado el fichero de la tarea origen y el
+  directorio de decisiones antes de promover (un origen
+  enlazado no reescribe el exterior ni crea la decisión).
+  `move_decision_to_workspace` (escritura entre proyectos)
+  confina ambos extremos: el fichero origen en la raíz del
+  proyecto y el directorio destino `decisions/` en la raíz del
+  workspace; un destino escapado deniega sin publicar nada
+  fuera y conserva la copia origen. Ambas con control positivo
+  interior.
+- **P3 — 404 del guard sin CSP.** El `traversal_denied` del
+  guard de proyecto salía por `error_response` (JSON sin
+  cabeceras) contra lo declarado. Ahora sale por
+  `hosted_rejection` con CSP, `nosniff` y `referrer-policy`,
+  igual que el resto de rechazos alojados; el rechazo por
+  host/origen alojado y el HEAD del guard también llevan las
+  cabeceras cuando hay puerta.
+- **Local intacto:** el mismo enlazado lee/escribe/crea en el
+  perfil local sin puerta como hoy (casos centinela de tasks,
+  docs y config).
+
 ## Límites declarados
 
 - Sin sandbox remoto genérico dentro de Boards.
