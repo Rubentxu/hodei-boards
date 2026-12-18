@@ -1,10 +1,10 @@
 {
   "task": "HDB-33",
   "milestone": "HST-05",
-  "generatedAt": "2026-12-18T08:19:09.496513+00:00",
-  "head": "adad7ca115f53dd9621f5e514f87ec3f26f2d3a4",
+  "generatedAt": "2026-12-18T08:32:59.777024+00:00",
+  "head": "25c32e90d57ddbd846650ae9d0880f8e41cd46d9",
   "treeDirtyAtGeneration": false,
-  "targetDir": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-33-fix5",
+  "targetDir": "/var/mnt/DiscoChino2-fast/cargo-targets-main",
   "commands": [
     "cargo test -p hodei-boards --lib",
     "cargo test -p hodei-boards --test hosted_isolation",
@@ -33,7 +33,7 @@
     {
       "id": "hosted_isolation_unit_suite",
       "ac": "AC1",
-      "title": "suite hosted_isolation_unit green (56 tests parsed)",
+      "title": "suite hosted_isolation_unit green (60 tests parsed)",
       "status": "PASS"
     },
     {

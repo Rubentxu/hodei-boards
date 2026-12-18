@@ -1,10 +1,10 @@
 {
   "task": "HDB-34",
   "milestone": "AG-04",
-  "generatedAt": "2026-12-18T08:12:23.025631+00:00",
-  "head": "3457714edd98ab93e05a28f9c94eddc3e684723d",
+  "generatedAt": "2026-12-18T08:33:38.029953+00:00",
+  "head": "25c32e90d57ddbd846650ae9d0880f8e41cd46d9",
   "treeDirtyAtGeneration": false,
-  "targetDir": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-34",
+  "targetDir": "/var/mnt/DiscoChino2-fast/cargo-targets-main",
   "commands": [
     "cargo test -p hodei-boards-core proposal",
     "cargo test -p hodei-boards-backlog proposals",

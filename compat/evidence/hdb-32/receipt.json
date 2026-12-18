@@ -1,10 +1,10 @@
 {
   "task": "HDB-32",
   "milestone": "HST-04",
-  "generatedAt": "2026-12-18T08:12:46.561640+00:00",
-  "head": "5f6ee9adb9ddc12679e9fb328c3c9118f76a9955",
+  "generatedAt": "2026-12-18T08:31:58.085231+00:00",
+  "head": "25c32e90d57ddbd846650ae9d0880f8e41cd46d9",
   "treeDirtyAtGeneration": false,
-  "targetDir": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-32",
+  "targetDir": "/var/mnt/DiscoChino2-fast/cargo-targets-main",
   "commands": [
     "cargo test -p hodei-boards-core federation",
     "cargo test -p hodei-boards --lib authz::tests",
