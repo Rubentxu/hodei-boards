@@ -4582,6 +4582,12 @@ fn work_filter_from_params(
         label: params.get("label").cloned(),
         milestone: params.get("milestone").cloned(),
         text: params.get("text").cloned(),
+        team: params.get("team").cloned(),
+        work_type: params.get("workType").cloned(),
+        iteration: params.get("iteration").cloned(),
+        unassigned_iteration_only: params
+            .get("unassigned")
+            .is_some_and(|value| value == "true" || value == "1"),
     }
 }
 
@@ -4606,6 +4612,13 @@ fn work_filter_from_value(value: &Value) -> hodei_boards_core::WorkFilter {
         label: text("label"),
         milestone: text("milestone"),
         text: text("text"),
+        team: text("team"),
+        work_type: text("workType"),
+        iteration: text("iteration"),
+        unassigned_iteration_only: value
+            .get("unassigned")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
     }
 }
 

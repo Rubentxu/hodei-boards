@@ -5364,6 +5364,12 @@ mod tests {
                 },
                 agent_execution: None,
                 roles: roles.iter().map(|role| role.to_string()).collect(),
+                team: None,
+                work_type: None,
+                iteration: None,
+                planning_state: hodei_boards_core::PLANNING_STATE_ABSENT.to_string(),
+                parent_task_id: None,
+                dependencies: Vec::new(),
             },
         }
     }

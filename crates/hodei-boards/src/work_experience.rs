@@ -17,13 +17,19 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use hodei_authz::VerifiedContext;
 use hodei_boards_backlog::claims::FileClaimStore;
-use hodei_boards_backlog::extension::parse_extension;
+use hodei_boards_backlog::extension::{
+    parse_extension, read_planning_fields, PlanningPatch, PlanningRead,
+};
+use hodei_boards_backlog::planning::{assign_planning, PlanningAssignError};
 use hodei_boards_backlog::project::ProjectContext;
 use hodei_boards_backlog::task::{self, Task};
 use hodei_boards_core::{
-    build_my_work, execute_saved_query, project_work_item, BacklogSource, ClaimRecord,
-    ContextCapsule, DeepLink, DeepLinkError, ExperienceScope, PanelMeta, SavedQuery, WorkFilter,
-    WorkItemView, WorkTaskInput, EXPERIENCE_SCHEMA_VERSION,
+    build_hierarchy_view, build_my_work, build_planning_view, execute_saved_query,
+    preview_bulk_iteration_change, project_work_item, BacklogSource, ClaimRecord, ContextCapsule,
+    DeepLink, DeepLinkError, ExperienceScope, HierarchyView, PanelMeta, PlanningError,
+    PlanningFields, PlanningView, SavedQuery, WorkFilter, WorkItemView, WorkTaskInput,
+    EXPERIENCE_SCHEMA_VERSION, PLANNING_SCHEMA_VERSION, PLANNING_STATE_ABSENT,
+    PLANNING_STATE_KNOWN, PLANNING_STATE_UNKNOWN_VERSION, PLANNING_STATE_UNPARSEABLE,
 };
 use serde::Serialize;
 
@@ -68,18 +74,49 @@ pub fn local_scope(project: &ProjectContext) -> ExperienceScope {
 }
 
 /// Adapts an already-authorized task corpus into core inputs.
+///
+/// Planning fields (UX-02) come from the portable extension read
+/// from each task document; a block whose version is not
+/// interpreted or that cannot be parsed declares its state and
+/// contributes no fields, never an invented empty planning.
 #[must_use]
 pub fn work_inputs(tasks: &[Task], scope: &ExperienceScope) -> Vec<WorkTaskInput> {
     tasks
         .iter()
-        .map(|task| WorkTaskInput {
-            id: task.id.clone(),
-            title: task.title.clone(),
-            status: task.status.clone(),
-            assignees: task.assignee.clone(),
-            labels: task.labels.clone(),
-            milestone: task.milestone.clone(),
-            scope: scope.clone(),
+        .map(|task| {
+            let bytes = task_context::task_file_bytes(task);
+            let content = String::from_utf8_lossy(&bytes);
+            let (team, work_type, iteration, planning_state) = match read_planning_fields(&content)
+            {
+                PlanningRead::Known(fields) => (
+                    fields.team,
+                    fields.work_type,
+                    fields.iteration,
+                    PLANNING_STATE_KNOWN.to_string(),
+                ),
+                PlanningRead::Absent => (None, None, None, PLANNING_STATE_ABSENT.to_string()),
+                PlanningRead::UnknownVersion(_) => {
+                    (None, None, None, PLANNING_STATE_UNKNOWN_VERSION.to_string())
+                }
+                PlanningRead::Unparseable => {
+                    (None, None, None, PLANNING_STATE_UNPARSEABLE.to_string())
+                }
+            };
+            WorkTaskInput {
+                id: task.id.clone(),
+                title: task.title.clone(),
+                status: task.status.clone(),
+                assignees: task.assignee.clone(),
+                labels: task.labels.clone(),
+                milestone: task.milestone.clone(),
+                scope: scope.clone(),
+                team,
+                work_type,
+                iteration,
+                planning_state,
+                parent_task_id: task.parent_task_id.clone(),
+                dependencies: task.dependencies.clone(),
+            }
         })
         .collect()
 }
@@ -820,5 +857,193 @@ pub fn shell_local(project: &ProjectContext, actor: &str) -> Result<ShellSnapsho
         saved_queries,
         sources: sources_local(project),
         cached_views: 0,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Planning (HDB-40 / UX-02): iteration and backlog views, native
+// hierarchy, single assignment and bulk iteration change over the
+// same authorized corpus and scope rules as My Work above.
+// ---------------------------------------------------------------------------
+
+fn planning_error(error: PlanningError) -> WorkError {
+    match error {
+        PlanningError::NotFound => WorkError::NotFound,
+        PlanningError::Invalid(message) => WorkError::Invalid(message),
+        PlanningError::Cycle { .. } => WorkError::Invalid(error.to_string()),
+    }
+}
+
+fn configured_statuses(project: &ProjectContext) -> (Vec<String>, Option<String>) {
+    (
+        project.config.statuses.clone(),
+        task::terminal_status(&project.config).map(str::to_string),
+    )
+}
+
+/// Builds the iteration (`Some`) or backlog (`None`) planning
+/// view of the local profile over the active authorized corpus.
+pub fn planning_view_local(
+    project: &ProjectContext,
+    iteration: Option<&str>,
+    filter: &WorkFilter,
+) -> Result<PlanningView, WorkError> {
+    let tasks = task::load_tasks(project).map_err(|error| WorkError::Io(error.to_string()))?;
+    let scope = local_scope(project);
+    let inputs = work_inputs(&tasks, &scope);
+    let (statuses, terminal) = configured_statuses(project);
+    build_planning_view(
+        &inputs,
+        &scope,
+        &statuses,
+        terminal.as_deref(),
+        iteration,
+        filter,
+    )
+    .map_err(planning_error)
+}
+
+/// Builds the native hierarchy view of one task in the local
+/// profile. Hierarchy and dependencies stay separate fields.
+pub fn hierarchy_local(
+    project: &ProjectContext,
+    task_id: &str,
+) -> Result<HierarchyView, WorkError> {
+    let tasks = task::load_tasks(project).map_err(|error| WorkError::Io(error.to_string()))?;
+    let scope = local_scope(project);
+    let inputs = work_inputs(&tasks, &scope);
+    let (_, terminal) = configured_statuses(project);
+    build_hierarchy_view(&inputs, &scope, task_id, terminal.as_deref()).map_err(planning_error)
+}
+
+/// Report of one planning assignment: before/after fields and
+/// whether any byte changed. No server path is exposed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AssignPlanningReport {
+    /// DTO schema version.
+    pub schema_version: u32,
+    /// Canonical task identifier.
+    pub task_id: String,
+    /// Planning fields before the assignment.
+    pub before: PlanningFields,
+    /// Planning fields after the assignment.
+    pub after: PlanningFields,
+    /// Whether the task file bytes changed.
+    pub changed: bool,
+}
+
+/// Assigns planning fields to one task in the local profile.
+/// Only the `hodei.planning` lines change; archived tasks and
+/// refused patches leave the file untouched.
+pub fn assign_planning_local(
+    project: &ProjectContext,
+    task_id: &str,
+    patch: &PlanningPatch,
+) -> Result<AssignPlanningReport, WorkError> {
+    let assignment = assign_planning(project, task_id, patch).map_err(|error| match error {
+        PlanningAssignError::NotFound(_) => WorkError::NotFound,
+        PlanningAssignError::Patch(inner) => WorkError::Invalid(inner.to_string()),
+        PlanningAssignError::Archived(message_id) => WorkError::Invalid(format!(
+            "task {message_id} is archived and read-only; restore it to the board before assigning planning fields"
+        )),
+        PlanningAssignError::Ambiguous(id) => WorkError::Invalid(format!(
+            "task identifier {id} is ambiguous; nothing was written"
+        )),
+        PlanningAssignError::Lock(message) => WorkError::Io(message),
+        PlanningAssignError::Io { message, .. } => WorkError::Io(message),
+    })?;
+    Ok(AssignPlanningReport {
+        schema_version: PLANNING_SCHEMA_VERSION,
+        task_id: assignment.task_id,
+        before: assignment.before,
+        after: assignment.after,
+        changed: assignment.changed,
+    })
+}
+
+/// One per-task entry of a bulk iteration-change report. The
+/// wrapped core entry keeps its preview action (`apply`,
+/// `unchanged`, `conflict`); when applied, `action` becomes
+/// `applied` (bytes changed), stays `unchanged`, or degrades to
+/// `conflict` with the writer's reason — never silently.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BulkEntryOut {
+    /// Shared preview entry.
+    #[serde(flatten)]
+    pub entry: hodei_boards_core::BulkPreviewEntry,
+}
+
+/// Report of a bulk iteration change, preview-only or applied.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BulkIterationReport {
+    /// DTO schema version.
+    pub schema_version: u32,
+    /// Scope the operation ran in.
+    pub scope: ExperienceScope,
+    /// Requested target iteration (trimmed).
+    pub target_iteration: String,
+    /// True when nothing was written (preview).
+    pub preview_only: bool,
+    /// Per-task outcomes sorted by task identifier.
+    pub entries: Vec<BulkEntryOut>,
+}
+
+/// Previews or applies a bulk iteration change in the local
+/// profile. Preview writes nothing. Apply writes only the
+/// `apply` entries, one locked surgical write per task; a
+/// writer failure degrades only that entry to `conflict`.
+/// Re-running after a successful apply reports the moved tasks
+/// as `unchanged` and writes no byte (idempotent).
+pub fn bulk_iteration_local(
+    project: &ProjectContext,
+    requested_ids: &[String],
+    target_iteration: &str,
+    apply: bool,
+) -> Result<BulkIterationReport, WorkError> {
+    let tasks = task::load_tasks(project).map_err(|error| WorkError::Io(error.to_string()))?;
+    let scope = local_scope(project);
+    let inputs = work_inputs(&tasks, &scope);
+    let (_, terminal) = configured_statuses(project);
+    let preview = preview_bulk_iteration_change(
+        &inputs,
+        &scope,
+        requested_ids,
+        target_iteration,
+        terminal.as_deref(),
+    )
+    .map_err(planning_error)?;
+
+    let mut entries: Vec<BulkEntryOut> = Vec::with_capacity(preview.entries.len());
+    for mut entry in preview.entries {
+        if apply && entry.action == "apply" {
+            match assign_planning(
+                project,
+                &entry.task_id,
+                &PlanningPatch::iteration(&entry.to_iteration),
+            ) {
+                Ok(assignment) => {
+                    entry.action = if assignment.changed {
+                        "applied".to_string()
+                    } else {
+                        "unchanged".to_string()
+                    };
+                }
+                Err(error) => {
+                    entry.action = "conflict".to_string();
+                    entry.reason = Some(error.to_string());
+                }
+            }
+        }
+        entries.push(BulkEntryOut { entry });
+    }
+    Ok(BulkIterationReport {
+        schema_version: PLANNING_SCHEMA_VERSION,
+        scope: preview.scope,
+        target_iteration: preview.target_iteration,
+        preview_only: !apply,
+        entries,
     })
 }
