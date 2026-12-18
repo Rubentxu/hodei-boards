@@ -139,6 +139,97 @@ Fuse de rust-anything usa `rayon.par_iter` (todos los núcleos,
 `port.rs:784,805`): esa política NO se importó; los trabajadores propios
 son hilos std acotados por afinidad (≤4 bajo el pin de 4 CPU).
 
+## Continuación: caché reconstruible y vista ligera
+
+La primera entrega dejó AC3 en FAIL por la carga completa por invocación.
+Esta continuación añade un índice/caché de lectura reconstruible fuera del
+árbol canónico y una vía ligera para `task view`, sin tocar corpus
+(digest 10k verificado intacto tras medir: `959138f0…cdf5`), umbrales,
+percentil ni protocolo. Revisión base de esta continuación: `c895554`
+(binario guardado y usado como referencia byte a byte); candidato:
+`cont-10k.json` (SHA-256 del binario en el propio JSON).
+
+Diseño de la caché:
+
+- **Ubicación.** Un fichero binario por directorio de tareas
+  (`tasks-<fnv1a(ruta-del-directorio)>-v1.bin`), siempre fuera de
+  `backlog/tasks`: `$HODEI_BOARDS_CACHE_DIR` si está definida; en su
+  defecto `$XDG_CACHE_HOME/hodei-boards` o `~/.cache/hodei-boards`.
+  `HODEI_BOARDS_NO_CACHE=1` la desactiva. Si no se puede escribir, el CLI
+  degrada en silencio a la lectura directa actual. En estas mediciones se
+  usó `HODEI_BOARDS_CACHE_DIR=lab/perf/hdb21/cache-cont` porque el sandbox
+  no permite escribir en el `$HOME` real (declarado).
+- **Manifiesto.** Cabecera con la ruta del directorio (una colisión de hash
+  nunca sirve tareas de otro proyecto), tabla de offsets por entrada y
+  permutación en orden de id; por fichero: nombre, sello (tamaño, mtime en
+  s+ns, inodo, modo) y el parseo completo (o el «skip» del lector directo).
+- **Invalidación.** Cada carga hace `stat` de todos los ficheros (en
+  paralelo acotado, ≤8 trabajadores y afinidad) y reparsea solo lo que
+  cambió; altas, bajas y renombres se detectan por nombre. Límite
+  declarado: un cambio de contenido que preserve tamaño, mtime, inodo y
+  modo a la vez no se detecta hasta borrar la caché o desactivarla.
+- **Concurrencia.** Escritura a un temporal único por proceso en el
+  directorio de caché y publicación con `rename` atómico: un lector ve
+  siempre un fichero completo (viejo o nuevo) y dos escritores nunca
+  entrelazan bytes (gana el último rename). Decodificación y `stat`
+  también van en paralelo acotado y se solapan con el listado del
+  directorio. Corrupción, borrado o ausencia reconstruyen en silencio.
+- **Vista ligera.** `task view` carga las demás tareas solo con los
+  campos que sus renderizadores leen de terceros (id, título, estado,
+  dependencias, padre, subtareas, ruta, archivado), saltando el resto sin
+  asignar, y reparsea completa la tarea vista desde su fichero. La vía
+  ligera nunca reescribe la caché desde hits ligeros: solo la construye
+  desde cero con parseos completos. El orden por id se calcula con la
+  clave numérica una sola vez por tarea (equivalente a
+  `compare_task_ids`, con test de equivalencia); con la caché totalmente
+  caliente se aplica la permutación guardada sin reordenar. Al salir con
+  éxito, `task view` olvida el grafo de tareas en vez de liberarlo
+  (el SO reclama la memoria al terminar el proceso).
+
+Caché caliente, definida: segunda invocación en adelante tras construir
+la caché (el `cold_first_ms` de `view_plain` en `cont-10k.json`, 295,4 ms,
+es la corrida que la construye con la caché de páginas caliente; declarado
+sin purgar). Mismo protocolo: proceso completo, afinidad 4 CPU, 30 reps,
+5 warmups. Carga del host al inicio de la corrida de esta continuación:
+5,1 / 9,3 / 10,8 (antes/después en el JSON).
+
+| Recorrido (10k) | `c895554` p50/p95 | Continuación p50/p95 | RSS pico `c895554`→cont. |
+| --- | --- | --- | --- |
+| startup (`--version`) | 1,4 / 2,0 ms | 1,4 / 1,4 ms | 3,6→3,1 MiB |
+| `task view --plain` | 308,4 / 392,2 ms | 74,7 / 83,1 ms | 40,6→41,3 MiB |
+| `task view --json` | 255,8 / 363,9 ms | 74,3 / 94,5 ms | 40,6→42,1 MiB |
+| `task list --count` | 385,2 / 503,2 ms | 179,7 / 195,2 ms | 88,3→88,7 MiB |
+| `task list --plain` | 413,2 / 517,5 ms | 211,6 / 235,7 ms | 88,8→88,6 MiB |
+| `task list --json` | 421,8 / 507,0 ms | 245,9 / 275,2 ms | 93,8→95,6 MiB |
+| `search portal --plain` | 576,2 / 673,8 ms | 421,6 / 431,9 ms | 57,3→57,4 MiB |
+
+Fases en caliente (`phases-cont.json`, `HDB21_TIMING=1`): la carga de la
+vista tarda 57–64 ms de pared (resolución contra la caché 17–21 ms;
+`read_ms`/`parse_ms` 0 en hits) y el render 11–12 ms. La construcción en
+frío de la caché (primera invocación) cuesta 295,4 ms de `view_plain`
+(`cold_first_ms`), del orden de la carga directa optimizada anterior.
+
+Semántica: base `c895554` vs candidato 14/14 PASS
+(`semantics-base-vs-cont.json`, diffs=0 en los 14 comandos: view/list/
+search en texto y JSON) y oráculo vs candidato 14/14 PASS
+(`semantics-oracle-vs-cont.json`). Cualquier diferencia habría sido un
+FAIL propio declarado; no hay ninguna.
+
+Caso incremental actualizado (`incremental-cont.json`, corpus 1k +
+`strace`, con una invocación previa de calentamiento): en la base,
+`task view` abre 1000 ficheros Markdown también en caliente; en el
+candidato abre 1 en caliente (el reparseo de la tarea vista) y 2 tras
+mutar una tarea (el fichero cambiado + la vista), ve el título mutado al
+momento y la tarea hermana intacta. Tests de contrato nuevos en las
+suites existentes: frescura/alta/baja/renombre/corrupción/borrado,
+concurrencia de escritores, ida y vuelta del formato con rechazo de
+corrupciones, equivalencia del orden por id, e integración CLI (crear y
+editar con la caché caliente y verificar la lectura posterior, y que la
+caché nunca vive dentro de `backlog/tasks`). Suite completa del workspace
+en verde y `cargo fmt --check` limpio. El caso incremental anterior
+(`incremental.json`, sin caché) queda como registro de la primera
+entrega; `check_incremental.py` se actualizó a la definición caliente.
+
 Veredicto por criterio:
 
 - AC1 PASS — fases separadas (arranque, lectura/parseo, selección/consulta,
@@ -146,30 +237,40 @@ Veredicto por criterio:
   revisiones y comandos publicados.
 - AC2 PASS — mismo corpus y contrato oráculo↔candidato, resultado y
   efectos comparados campo a campo sin omitir campos ni cambiar ranking.
-- AC3 FAIL — lista JSON p95 507 ms ≤ 750 ms PASS; vista p95 392 ms (texto)
-  / 364 ms (JSON) > 100 ms FAIL. Brecha: la carga completa por invocación
-  (pared ~210 ms con 4 trabajadores; parseo 451 ms-trabajador) ya supera
-  la puerta antes de renderizar. Sin fetch remoto ni callbacks (medición
-  local). Este FAIL bloquea el Done; no se declara PASS.
-- AC4 PASS con salvedad declarada — reducción demostrada del cuello
-  (render JSON 7774→74 ms; carga 576→210 ms) sin romper mutaciones,
-  frescura ni semántica (suite completa en verde); ninguna lectura extra
-  por mutación pequeña (mismo conjunto abierto que la base). Salvedad: no
-  hay caché persistente, así que cada invocación sigue cargando el corpus;
-  ese coste residual es el hueco de AC3.
+- AC3 PASS (continuación) — en caliente (segunda invocación en adelante
+  tras construir la caché reconstruible): vista `--plain` p95 83,1 ms y
+  `--json` p95 94,5 ms ≤ 100 ms; lista JSON p95 275,2 ms ≤ 750 ms. Mismo
+  corpus fijado de 10k (digest verificado intacto tras medir), mismo
+  protocolo (proceso completo, afinidad 4 CPU, 30 reps, 5 warmups) y
+  coste frío de construcción declarado: 295,4 ms en la primera
+  invocación de `view_plain` (`cold_first_ms`, sin purgar la caché de
+  páginas). Sin fetch remoto ni callbacks. La medición de la primera
+  entrega (vista p95 392 ms) quedó como FAIL histórico de `c895554`.
+- AC4 PASS — reducción demostrada del cuello sin romper mutaciones,
+  frescura ni semántica: en el caso incremental 1k, las aperturas de
+  Markdown por vista bajan de 1000 (base, también en caliente) a 1 en
+  caliente y 2 tras mutar una tarea (solo se reparsea el fichero cambiado
+  y la tarea vista), con la mutación visible al momento y la hermana
+  intacta; crear/editar por el propio CLI con la caché caliente se ve en
+  la lectura siguiente (test de integración). Salvedad declarada: un
+  cambio de contenido que preserve tamaño+mtime+inodo+modo no se detecta
+  hasta borrar la caché o usar `HODEI_BOARDS_NO_CACHE=1`.
 - AC5 PASS — 100k exploratorio ejecutado con límites declarados (3 reps,
   sin multiplicadores universales ni SLA; lista JSON base 100k NOT_RUN
   declarado).
-- AC6 PASS de proceso — integridad, frescura y equivalencia intactas;
-  ante el FAIL de AC3 se conserva candidato+evidencia y se informa la
-  brecha para decisión del supervisor (continuar con resolución de vista
-  por índice/caché reconstruible o decisión explícita de alcance). Nada
-  se alteró en silencio: hardware (solo afinidad 4 CPU), corpus fijado de
-  10k (digest verificado intacto tras medir), percentil, salida ni umbral.
+- AC6 PASS de proceso — integridad, frescura y equivalencia intactas.
+  La primera entrega conservó candidato+evidencia con el FAIL de AC3
+  declarado y propuso esta continuación (índice/caché reconstruible fuera
+  del árbol canónico), que es la que se entregó encima con el mismo
+  corpus fijado y la misma puerta. Nada se alteró en silencio: hardware
+  (solo afinidad 4 CPU; la ubicación de la caché en medición se declara
+  arriba), corpus fijado de 10k (digest `959138f0…cdf5` verificado intacto
+  también tras la continuación), percentil, salida ni umbral.
 - AC7 NOT_RUN — `profile`/`bench` de rust-anything incompatibles con el
   runtime (sin puente Node; oráculo Bun no perfila como proceso Node),
   registrado con salidas exactas; los p95 solo se acreditaron con el
-  proceso completo, como exige el propio criterio.
+  proceso completo, como exige el propio criterio. Sin cambios en esta
+  continuación: el diagnóstico previo sigue vigente y no se reejecutó.
 - AC8 PASS — consumo declarado: ≤4 trabajadores bajo el pin (tope 8),
   índice en memoria por snapshot reconstruible (RSS 10k lista JSON
   93,8→94,0 MiB); el paralelismo all-cores del demo Fuse no se importó.
@@ -182,4 +283,11 @@ instrumentación y medir fases; optimizar; medir optimizado con el mismo
 protocolo; comparar semántica oráculo↔opt y base↔opt sobre copias;
 `check_incremental.py`; exploratorio 100k (opt completo, base
 vista/count); arranque del oráculo; intentos rust-anything acotados;
-suite del workspace y `cargo fmt --check`.
+suite del workspace y `cargo fmt --check`. Continuación: compilar el
+candidato con la caché y guardar el binario de `c895554` como referencia;
+tests nuevos de contrato; medición oficial con
+`HODEI_BOARDS_CACHE_DIR` limpia apuntando fuera del corpus
+(`cont-10k.json`), fases con `HDB21_TIMING=1` (`phases-cont.json`),
+comparaciones semánticas base↔cont y oráculo↔cont sobre copias 10k del
+mismo corpus, caso incremental actualizado con `strace`
+(`incremental-cont.json`) y reverificación del digest del corpus fijado.
