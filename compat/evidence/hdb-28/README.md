@@ -4,10 +4,11 @@ Esta carpeta cierra la distribución del port del snapshot fijado
 (`236629be15381f6c3694026854d6e53441b2280c`, `backlog.md` 1.57.4) y
 reconcilia el denominador completo del inventario PAR-01 contra el
 candidato exacto. **Veredicto global: ENTREGA PARCIAL ETIQUETADA.**
-El binario es instalable y ejercitado en Linux, pero la matriz final
-conserva 1 FAIL, 2 desviaciones deliberadas y 13 NOT_RUN (más macOS y
-Windows sin evidencia), así que **no** se declara paridad completa del
-snapshot comprometido.
+El binario es instalable y ejercitado en Linux. Tras la continuación
+`hdb-28/fix` (ver abajo) la matriz no conserva ningún FAIL ni NOT_RUN
+de superficies en Linux: quedan 2 desviaciones deliberadas (más macOS
+y Windows sin evidencia), así que **no** se declara paridad completa
+del snapshot comprometido.
 
 ## Artefactos
 
@@ -23,6 +24,9 @@ snapshot comprometido.
 | `pipelinek-run.log` | Recibo durable de PipelineK local (AC6); sin GitHub Actions |
 | `rerun-create-view-edit/` | Diferencial create-view-edit reejecutado en este HEAD (PASS) |
 | `rerun-hdb24-differential.json` | Diferencial HTTP PAR-21 reejecutado: 36/37, mismo único diff conocido |
+| `rerun-hdb24-differential-fix.json` | Diferencial HTTP PAR-21 tras la corrección de texto (`61c88eb`): 37/37 |
+| `workspace-mcp-probe.json` | Sonda MCP workspace de la continuación: 13/13 tools ejercitadas contra el oráculo |
+| `run_workspace_mcp_probe.py` | Runner versionado de la sonda anterior (stdio, patrón HDB-23) |
 | `rust-anything-probes.json` | Sondas de alcance rust-anything @c77173a8 (AC8) |
 | `run_rust_anything_probes.py` | Runner de sondas rust-anything |
 
@@ -88,9 +92,9 @@ Resultados (ver `matrix.json` para la fila a fila):
 
 | Vista | PASS | FAIL | DESVIACION_DELIBERADA | NOT_RUN | STALE/BLOCKED |
 | --- | --- | --- | --- | --- | --- |
-| Superficies (292) | 276 | 1 | 2 | 13 | 0 |
+| Superficies (292) | 290 | 0 | 2 | 0 | 0 |
 | Behaviors (46) | 46 | 0 | 0 | 0 | 0 |
-| Implementado en Rust (271) | 255 | 1 | 2 | 13 | 0 |
+| Implementado en Rust (271) | 269 | 0 | 2 | 0 | 0 |
 | Con cliente React transitorio (21) | 21 | 0 | 0 | 0 | 0 |
 
 Método de vigencia: cada fila hereda el veredicto de su recibo HDB
@@ -102,7 +106,8 @@ HDB-28 se reejecutaron las suites del workspace completas vía PipelineK
 las superficies tocadas por los cortes recientes (caché de lectura
 HDB-21 en `task.rs`, puerta alojada HDB-27 en la API local), los
 diferenciales acotados: create-view-edit (PASS) y el diferencial HTTP
-de HDB-24 (36/37 con el mismo único diff). El recibo HDB-27 está
+de HDB-24 (36/37 con el mismo único diff; 37/37 tras la corrección de
+texto de la continuación). El recibo HDB-27 está
 vigente sin cambios en `crates/` desde su head (`215e4e8..bfd6978`)
 y su suite (`hosted_authorization`) corre dentro de workspace-tests.
 Las limitaciones declaradas de cada recibo de origen siguen visibles
@@ -110,19 +115,72 @@ en los ficheros citados por fila; ninguna se convierte en PASS oculto.
 
 Pendiente explícito (no suma a igualdad):
 
-- **FAIL** `HTTP-POST--api-tasks-duplicates`: con el cuerpo vacío el
-  oráculo devuelve el mensaje del parser JSON de Bun y el candidato la
-  frase de contrato; mismo estado 400 y mismos efectos (reproducido en
-  `rerun-hdb24-differential.json`).
 - **DESVIACION_DELIBERADA** `CLI-cleanup`: el oráculo confirma por
   terminal interactiva; el candidato selecciona por banderas
   `--age/--yes/--dry-run` y sin confirmación no archiva nada.
 - **DESVIACION_DELIBERADA** `CLI-doctor`: ante UTF-8 inválido el
   oráculo sustituye y cuenta sano; el candidato detecta, no escribe y
   reporta (HDB-14).
-- **NOT_RUN** 13 tools MCP de workspace (`MCP-TOOL-WS-*`): observadas
-  solo en fuente en PAR-01; la sonda runtime cubrió las 31 standalone.
 - **NOT_RUN** paquetes macOS/Windows (arriba).
+
+## Continuación `hdb-28/fix` (correcciones acotadas)
+
+Candidato de código de esta continuación: `61c88eb` sobre `b751088`
+(binario release SHA-256 `1ab21d75…`, identidad
+`hodei-boards 0.1.0 (revision 61c88ebb61f8, profile release)`).
+Denominador intacto: 292 superficies + 46 behaviors.
+
+### FAIL de texto en `POST /api/tasks/duplicates` (corregido)
+
+Con el cuerpo vacío el oráculo devuelve `Unexpected end of JSON
+input`: en el snapshot (`src/server/project.ts`,
+`handleRepairDuplicateTasks`) el cuerpo se lee con
+`await req.json()` y cualquier error de parseo cae en el `catch`
+general, que responde 400 con el mensaje del parser de Bun. El
+candidato colapsaba ese caso en la frase de contrato, que sí es la
+respuesta del oráculo cuando el cuerpo es JSON válido pero sin
+`fingerprint` utilizable. La corrección (`61c88eb`) solo cambia el
+texto en el perfil local sin puerta y con cuerpo vacío (solo
+espacios): mismo 400, mismos efectos y misma frase para el JSON sin
+fingerprint. La ruta hermana `POST /api/tasks/cleanup/execute` no
+comparte el patrón: el oráculo captura el parseo
+(`req.json().catch(() => null)`) y responde su frase de contrato, que
+el candidato ya igualaba (pasos `execute_*` del diferencial en PASS
+antes y después). Con puerta alojada el texto no cambia y no se
+reabre ninguna filtración: el mensaje es local y previo a cualquier
+dato de proyecto.
+
+Reejecución: `python3 compat/runner/hdb24_differential.py` contra el
+binario de este HEAD → 37/37 (`rerun-hdb24-differential-fix.json`);
+el paso `duplicates_post_no_body` pasa de `bodyMatch:false` a
+`match:true` con ambos textos `Unexpected end of JSON input`.
+
+### Las 13 tools MCP de workspace (ejercitadas)
+
+Transporte real: MCP por **stdio** (`mcp start` con cwd en la raíz
+de un workspace multiproyecto con `backlog-workspace.yml`), el mismo
+patrón del runner de HDB-23; en ese modo el servidor expone el
+ámbito workspace (13 tools) en vez de las 31 standalone. El oráculo
+fijado sí expone este ámbito (fuente `src/mcp/tools/workspace/` y
+`documents`/`decisions` con prefijo `workspace_`), así que la
+comparación es diferencial contra el oráculo, no solo contra el
+contrato de HDB-23.
+
+La sonda `run_workspace_mcp_probe.py` construye en `/tmp` dos
+workspaces idénticos (alpha/beta/gone), ejecuta una llamada real por
+tool (las de creación alimentan a view/update/list/promote de la
+misma corrida) y compara los resultados normalizando rutas raíz y
+timestamps, además del listado final de ficheros. Resultado:
+**13/13 PASS** con efectos idénticos (`workspace-mcp-probe.json`):
+`workspace_list_projects`, `workspace_project_tools`,
+`workspace_project_call` (incluido el error al proyecto `gone`),
+`workspace_decision_promote` (origen retirado en ambos),
+`get_backlog_instructions` (ámbito workspace), `workspace_document_*`
+(create/list/view/update) y `workspace_decision_*`
+(create/list/view/update). `workspace_document_view`,
+`workspace_document_update` y `workspace_decision_update` no los
+cubría el recibo de HDB-23; quedan cubiertos por esta sonda contra
+el oráculo.
 
 ## Independencia (AC7/RA2-01) y denominadores
 
@@ -138,7 +196,7 @@ del binario). El cliente React permanece declarado aparte: es el
 bundle original embebido y servido por el propio binario, no un
 fallback del backend.
 
-Denominadores publicados por separado en el manifiesto: **255/271**
+Denominadores publicados por separado en el manifiesto: **269/271**
 superficies implementadas en Rust en PASS (backend/CLI/TUI/MCP/HTTP/
 eventos/formatos/flujos no-web) frente a **21/21** con el cliente React
 transitorio. Ningún total con cliente heredado se presenta como
@@ -184,7 +242,7 @@ Detalle y salidas: `rust-anything-probes.json`.
 | AC1 paquetes/instalación | PASS en Linux; NOT_RUN macOS/Windows | `install-exercise.json` (14/14) desde el prefijo limpio |
 | AC2 manifiesto | PASS | `manifest.json` (sin «100% Rust» ni aceleración no medida) |
 | AC3 denominador completo | PASS | 292 superficies + 46 behaviors publicados |
-| AC4 sin ocultos | PASS (reconciliado) | 1 FAIL + 2 desviaciones + 13 NOT_RUN declarados fila a fila |
+| AC4 sin ocultos | PASS (reconciliado) | Tras la continuación: 0 FAIL + 2 desviaciones declaradas fila a fila; las 13 MCP de workspace ejercitadas |
 | AC5 parcial etiquetado | PASS (etiqueta aplicada) | Entrega parcial explícita; no se cierra como paridad completa |
 | AC6 PipelineK | PASS | `pipelinek-run.log`, SUCCESS en 123,12 s |
 | AC7 independencia RA2-01 | PASS (subconjunto declarado) | `independence.json`, fallback cero sin Bun/Node en PATH |
@@ -202,4 +260,21 @@ python3 compat/evidence/hdb-28/run_rust_anything_probes.py --repo-root .
 python3 compat/evidence/hdb-28/build_matrix.py --repo-root . --candidate-bin /tmp/hdb28-install/bin/hodei-boards
 pipelinek validate --compile-only pipeline.kts
 pipelinek run --db /tmp/hdb28-pipelinek/pipeline.db --control-root /tmp/hdb28-pipelinek/control pipeline.kts
+```
+
+Continuación `hdb-28/fix` (candidato `61c88eb`):
+
+```sh
+export CARGO_TARGET_DIR=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-28-fix
+cargo build --offline --release
+python3 compat/runner/hdb24_differential.py \
+  --oracle-bin /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be \
+  --candidate-bin "$CARGO_TARGET_DIR/release/hodei-boards" \
+  --out compat/evidence/hdb-28/rerun-hdb24-differential-fix.json
+python3 compat/evidence/hdb-28/run_workspace_mcp_probe.py \
+  --oracle-bin /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be \
+  --candidate-bin "$CARGO_TARGET_DIR/release/hodei-boards" \
+  --out compat/evidence/hdb-28/workspace-mcp-probe.json
+python3 compat/evidence/hdb-28/build_matrix.py --repo-root . \
+  --candidate-bin "$CARGO_TARGET_DIR/release/hodei-boards" --candidate-ref 61c88eb
 ```

@@ -1,7 +1,7 @@
 {
  "schema": "hodei-boards/release-manifest@1",
  "task": "HDB-28",
- "generated_at": "2026-12-18T04:33:23Z",
+ "generated_at": "2026-12-18T04:41:00Z",
  "verdict": "ENTREGA PARCIAL ETIQUETADA (instalable en Linux; no paridad completa)",
  "upstream": {
   "repository": "https://github.com/MrLesk/Backlog.md",
@@ -13,11 +13,11 @@
   "oracle_binary_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
  },
  "candidate": {
-  "git_sha": "ba72091b0d8b5d4a2f92b77f8ae9df101951b937",
-  "version_line": "hodei-boards 0.1.0 (revision ba72091b0d8b, profile release)",
-  "binary_sha256": "85d8f414f1955c59805d4614b1427c56904e0244b33a518812500a554a52e131",
-  "binary_bytes": 20632688,
-  "build": "CARGO_TARGET_DIR=lab/targets/hdb-28 cargo build --offline --release",
+  "git_sha": "61c88ebb61f8953c4fa8c23440c1fb1fe09c896b",
+  "version_line": "hodei-boards 0.1.0 (revision 61c88ebb61f8, profile release)",
+  "binary_sha256": "1ab21d750f751199acd18fcaac12803c550aab1030d1fa03e5db69d144d07b7c",
+  "binary_bytes": 20632864,
+  "build": "CARGO_TARGET_DIR=lab/targets/hdb-28-fix cargo build --offline --release",
   "install": "sh packaging/install.sh <binario-release> <prefijo> (verificado en /tmp/hdb28-install)"
  },
  "dependencies": {
@@ -1495,7 +1495,7 @@
  "denominators": {
   "surfaces_total": 292,
   "rust_implemented_total": 271,
-  "rust_pass": 255,
+  "rust_pass": 269,
   "with_react_transient_total": 21,
   "with_react_transient_pass": 21,
   "behaviors_total": 46,
@@ -1535,9 +1535,7 @@
   }
  ],
  "pending_scope": [
-  "HTTP-POST--api-tasks-duplicates: texto de error sin cuerpo (FAIL)",
   "CLI-cleanup y CLI-doctor: desviaciones deliberadas publicadas",
-  "13 tools MCP de workspace: sonda runtime pendiente (NOT_RUN)",
   "macOS y Windows: paquetes sin evidencia (NOT_RUN)",
   "__complete sin valores dinamicos de proyecto (limitacion declarada)"
  ]
