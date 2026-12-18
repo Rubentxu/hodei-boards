@@ -1,0 +1,342 @@
+{
+  "task": "HDB-38",
+  "milestone": "INT-02",
+  "generatedAt": "2026-12-18T10:26:12.115171+00:00",
+  "head": "c3252487648fc68500c8bc7ec0e611e8ca1c6aba",
+  "treeDirtyAtGeneration": false,
+  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-38",
+  "protoRevision": "7f9da6bf505add115a3eb386b913135f66fbea59",
+  "hostSearch": {
+    "envFabricNames": [],
+    "envEndpointConfigured": false,
+    "checkoutsFound": [
+      "/home/rubentxu/.claude/projects/-var-home-rubentxu-Proyectos-kotlin-PipelinekFabric",
+      "/home/rubentxu/.claude/projects/-var-home-rubentxu-Proyectos-kotlin-PipelinekFabricBackStage",
+      "/home/rubentxu/.claude/projects/-var-mnt-DiscoAgentic-Proyectos-20-kotlin-pipelinek-fabric",
+      "/home/rubentxu/.claude/projects/-var-mnt-DiscoAgentic-Proyectos-20-kotlin-pipelinek-platform-pipelinek-fabric-e2e",
+      "/home/rubentxu/.cognicode-diagrams/workspaces/PipelinekFabric--e531cacb801d",
+      "/home/rubentxu/.dsh/sessions/--var-home-rubentxu-Proyectos-kotlin-PipelinekFabric--",
+      "/home/rubentxu/.gentle-shell/agent/sessions/--var-home-rubentxu-Proyectos-kotlin-PipelinekFabric--",
+      "/home/rubentxu/.herdr/worktrees/PipelinekFabric",
+      "/home/rubentxu/.local/share/pipelinek-demo/pipelinek-fabric-e2e",
+      "/home/rubentxu/.local/share/pipelinek-demo/pipelinek-fabric-examples",
+      "/home/rubentxu/.local/share/pipelinek-fabric-preservation",
+      "/home/rubentxu/.local/state/goal-compass/pipelinekfabric-e531",
+      "/home/rubentxu/.local/state/pipelinek/PipelinekFabric",
+      "/home/rubentxu/.local/state/pipelinek/PipelinekFabric-round",
+      "/home/rubentxu/.local/state/pipelinek/PipelinekFabric-round-1795285667",
+      "/home/rubentxu/.local/state/pipelinek/pipelinek-fabric",
+      "/var/mnt/DiscoAgentic/Proyectos/10-rust/IkasForge/pipelinek-academy/fabric-run",
+      "/var/mnt/DiscoAgentic/Proyectos/10-rust/IkasForge/wt/ikf-146-fabric-run",
+      "/var/mnt/DiscoAgentic/Proyectos/20-kotlin/PipelineFabrickServer",
+      "/var/mnt/DiscoAgentic/Proyectos/20-kotlin/PipelineFabrickServer/docs/pipelinek-fabric-control-surface-api-evolution-2026-10-05",
+      "/var/mnt/DiscoAgentic/Proyectos/20-kotlin/PipelineFabrickServer/docs/pipelinek-fabric-proposal-2026-10-03",
+      "/var/mnt/DiscoAgentic/Proyectos/20-kotlin/pipelinek-platform/.worktrees/fabric-brand-782",
+      "/var/mnt/DiscoAgentic/Proyectos/20-kotlin/pipelinek-platform/.worktrees/fabric-rel-080",
+      "/var/mnt/DiscoAgentic/Proyectos/20-kotlin/pipelinek-platform/PipelinekFabric",
+      "/var/mnt/DiscoAgentic/Proyectos/20-kotlin/pipelinek-platform/PipelinekStudio/studio-infra-fabric"
+    ],
+    "fabricControlProtoPathsFound": [
+      "/var/mnt/DiscoAgentic/Proyectos/10-rust/IkasForge/ikasforge/.muse/worktrees/subagent-v2-01a254a1-2781-7152-8db6-86eb3ea529c9-01a27f0e-a46d-77c2-a5d8-49d9a964685b/extensions/fabric-lab/vendor/fabric_control.proto",
+      "/var/mnt/DiscoAgentic/Proyectos/20-kotlin/pipelinek-platform/PipelinekFabric/adapters/control-api/proto/src/main/proto/fabric_control.proto"
+    ],
+    "fabricControlProcessesFound": [
+      {
+        "pid": 3189456,
+        "cmdline_head": "/bin/sh -c WT=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-39\necho ===ANCESTOR-FABRIC===\ngit -C $WT merge-base --is-ancestor 913aed7 HEAD && echo \"913aed7 ES ancestro (CONTAM"
+      }
+    ],
+    "listeningTcpPorts": [
+      22,
+      53,
+      631,
+      1716,
+      2321,
+      2322,
+      3000,
+      3333,
+      4226,
+      5355,
+      6420,
+      6421,
+      6422,
+      6423,
+      6424,
+      6425,
+      6426,
+      6427,
+      7720,
+      7721,
+      8080,
+      9224,
+      9232,
+      16443,
+      17662,
+      18001,
+      18002,
+      18765,
+      32000,
+      33665,
+      33799,
+      33907,
+      34427,
+      35117,
+      37147,
+      37195,
+      38231,
+      38725,
+      39551,
+      39619,
+      40133,
+      40921,
+      41093,
+      41397,
+      41737,
+      42605,
+      44467,
+      44595,
+      46135,
+      46723,
+      47762,
+      51749
+    ],
+    "searchRoots": [
+      "/var/mnt/DiscoAgentic/Proyectos",
+      "/home/rubentxu"
+    ],
+    "protoRevisionPinned": "7f9da6bf505add115a3eb386b913135f66fbea59"
+  },
+  "commands": [
+    "cargo test -p hodei-boards-core fabric",
+    "cargo test -p hodei-boards --test fabric_adapter",
+    "cargo test -p hodei-boards --test execution_receipts",
+    "cargo test -p hodei-boards --test hosted_authorization",
+    "cargo test -p hodei-boards --test hosted_isolation",
+    "cargo test -p hodei-boards --test semantic_query",
+    "cargo test -p hodei-boards --test context_capsule",
+    "cargo test -p hodei-boards --test evidence",
+    "cargo build -p hodei-boards",
+    "cargo fmt --all -- --check"
+  ],
+  "exitCodes": {
+    "fabric_core": 0,
+    "fabric_adapter": 0,
+    "execution_receipts": 0,
+    "hosted_authorization": 0,
+    "hosted_isolation": 0,
+    "semantic_query": 0,
+    "context_capsule": 0,
+    "evidence": 0,
+    "cargo_build": 0,
+    "cargo_fmt_check": 0
+  },
+  "cases": [
+    {
+      "id": "fabric_core_suite",
+      "ac": "AC1",
+      "title": "suite fabric_core green (7 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "fabric_adapter_suite",
+      "ac": "AC1",
+      "title": "suite fabric_adapter green (8 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "execution_receipts_suite",
+      "ac": "AC1",
+      "title": "suite execution_receipts green (14 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_authorization_suite",
+      "ac": "AC1",
+      "title": "suite hosted_authorization green (24 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_isolation_suite",
+      "ac": "AC1",
+      "title": "suite hosted_isolation green (41 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "semantic_query_suite",
+      "ac": "AC1",
+      "title": "suite semantic_query green (5 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "context_capsule_suite",
+      "ac": "AC1",
+      "title": "suite context_capsule green (4 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence_suite",
+      "ac": "AC1",
+      "title": "suite evidence green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_observe_without_endpoint_is_not_run",
+      "ac": "AC5",
+      "title": "binary: observe without fixture/endpoint fails honest NOT_RUN, exit 1",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_register_and_link",
+      "ac": "AC3",
+      "title": "binary: mapping registered and run linked as observed; command_id distinct from correlation",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_observe_gap_and_declared_publication",
+      "ac": "AC2/AC4",
+      "title": "binary: fixture observe ingests 5 facts, gap [3] visible partial, publication declared-unverified",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_status_and_custody",
+      "ac": "AC4",
+      "title": "binary: conditional status revision held; full custody seals availability, still accredits nothing",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_start_guards_and_happy_path",
+      "ac": "AC6",
+      "title": "binary: unauthorized and Factory-route starts refused; authorized fixture start links run-9",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_show_readonly_task_untouched",
+      "ac": "AC2",
+      "title": "binary: cross-process show reads stored projection; task file byte-identical",
+      "status": "PASS"
+    },
+    {
+      "id": "fabric::tests::same_text_in_different_identity_slots_never_collapses",
+      "ac": "AC1",
+      "title": "core: command/run/producer/publication/capture/sha256 keys never merge on equal text; digest hygiene",
+      "status": "PASS"
+    },
+    {
+      "id": "fabric::tests::missing_origin_decodes_as_unknown_not_fabric_only",
+      "ac": "AC1",
+      "title": "core: absent origin decodes Unknown, never coerced to FabricOnly",
+      "status": "PASS"
+    },
+    {
+      "id": "fabric::tests::start_request_carries_only_real_proto_fields",
+      "ac": "AC3",
+      "title": "core: StartRunRequest keys are exactly the proto fields; no external_refs, no ListReports surface",
+      "status": "PASS"
+    },
+    {
+      "id": "fabric::tests::start_guards_factory_route_endpoint_and_authorization",
+      "ac": "AC6",
+      "title": "core: Factory route, missing endpoint and missing authorization each refuse start; tolerated form picks its own RPC",
+      "status": "PASS"
+    },
+    {
+      "id": "fabric::tests::cursor_deduplicates_by_origin_and_sequence_and_shows_gaps",
+      "ac": "AC2",
+      "title": "core: dedup by (origin, sequence), out-of-order pages, gap at 3 stays visible, foreign page refused whole",
+      "status": "PASS"
+    },
+    {
+      "id": "fabric::tests::publication_is_declared_until_custody_seals_it_and_never_accredits",
+      "ac": "AC4",
+      "title": "core: declared-unverified without custody, partial custody missing, sealed custody still never accredits; AG-03 record never verified",
+      "status": "PASS"
+    },
+    {
+      "id": "fabric::tests::publication_partial_states_stay_visible",
+      "ac": "AC4",
+      "title": "core: skipped/no-bundle/expired-custody publications stay visible with limitations",
+      "status": "PASS"
+    },
+    {
+      "id": "register_preserves_distinct_references_and_replays_across_instances",
+      "ac": "AC3",
+      "title": "adapter: mapping binds issued INT-01 request keeping requester/actor/delegation/work-order distinct; replay across instances; unknown request NotFound",
+      "status": "PASS"
+    },
+    {
+      "id": "observe_resumes_by_cursor_deduplicates_and_keeps_gap_visible",
+      "ac": "AC2",
+      "title": "adapter: resume from persisted cursor in a fresh instance, page re-delivery deduplicated, gap [3] partial",
+      "status": "PASS"
+    },
+    {
+      "id": "foreign_run_page_is_refused_without_moving_cursor",
+      "ac": "AC1",
+      "title": "adapter: foreign run page refused, no facts, cursor unmoved",
+      "status": "PASS"
+    },
+    {
+      "id": "start_guards_route_endpoint_and_authorization_before_driver",
+      "ac": "AC6",
+      "title": "adapter: factory/no-endpoint/unauthorized refuse before any driver call; accepted start links provider run id",
+      "status": "PASS"
+    },
+    {
+      "id": "tolerated_start_uses_its_own_rpc_and_rejection_stays_unlinked",
+      "ac": "AC6",
+      "title": "adapter: StartReexecutableRun for tolerated form; body rejection journaled and unlinked",
+      "status": "PASS"
+    },
+    {
+      "id": "publication_stays_declared_until_custody_and_never_accredits",
+      "ac": "AC4",
+      "title": "adapter: declared-unverified -> custody-missing (partial) -> custody-sealed, never accredits; driver log holds only real proto verbs, no artifact download",
+      "status": "PASS"
+    },
+    {
+      "id": "observe_refusal_is_visible_and_advances_nothing",
+      "ac": "AC2",
+      "title": "adapter: typed ObserveRun refusal reported, cursor unmoved",
+      "status": "PASS"
+    },
+    {
+      "id": "cli_fabric_flow_never_touches_task_and_reports_not_run_without_endpoint",
+      "ac": "AC5",
+      "title": "cli+fixture: register/link/observe/show over durable store, NOT_RUN without endpoint, task file untouched (fixture half of AC5)",
+      "status": "PASS"
+    },
+    {
+      "id": "cargo_fmt_check",
+      "ac": "DoD",
+      "title": "cargo fmt --check clean",
+      "status": "PASS"
+    },
+    {
+      "id": "live_interop_endpoint",
+      "ac": "AC5",
+      "title": "live Fabric interoperability against a configured endpoint",
+      "status": "NOT_RUN",
+      "detail": "no configured Fabric endpoint found on this host (local PipelinekFabric checkouts exist but no Fabric service is running/listening and no endpoint is configured) and this build ships no wire transport; fixture evidence is not a live receipt",
+      "endpointFound": true
+    }
+  ],
+  "acVerdicts": {
+    "AC1": "PASS",
+    "AC5": "NOT_RUN",
+    "AC3": "PASS",
+    "AC2": "PASS",
+    "AC4": "PASS",
+    "AC6": "PASS",
+    "AC5-fixture": "PASS",
+    "AC5-interop": "NOT_RUN"
+  },
+  "limits": [
+    "Live Fabric interoperability is NOT_RUN: bounded host search (env names, shallow checkouts, process cmdlines, listening ports; see hostSearch) found no configured Fabric Control endpoint, and this build ships no gRPC wire transport. The proto-shaped JSON fixture driver exercises the adapter hermetically; it is not a live receipt and does not close AC5.",
+    "Transport seam is FabricDriver over DTOs mirroring the pinned proto exactly (StartRunRequest has no external_refs; there is no ListReports RPC - publications arrive as ReportPublished facts in ObserveRun). A future wire client must implement that seam against the pinned proto revision; Fabric will not be changed to fit an invented endpoint.",
+    "Boards without any Fabric endpoint keeps working: register/link/show and all local surfaces are endpoint-independent; driver operations fail honest not-run (exit 1) instead of fabricating receipts.",
+    "Publications are declared references only: ReportPublished never accredits a criterion and listing never downloads bytes; availability comes solely from ReadCustody metadata (sealed/held/takes_more/expired preserved). Reports are linked, not copied into the backlog.",
+    "StartRun exists only behind endpoint+authorization guards and never on the Factory route (observe-only there); observing a run grants no start capability. Receipts keep provider identities (command/run/producer/publication/capture/sha256) typed and distinct, with no automatic acceptance.",
+    "Surfaces in this cut: pure core contract, durable library service composing the INT-01 outbox, and local CLI `task fabric`. No MCP/HTTP Fabric surface was added.",
+    "Cursor coverage enumerates sequence gaps inside the observed range up to a 100k span; wider ranges stay partial with bounds stated (gaps_truncated) instead of materializing unbounded lists."
+  ]
+}
