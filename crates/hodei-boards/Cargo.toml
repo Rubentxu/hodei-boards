@@ -15,7 +15,7 @@ hosted-postgres = ["hodei-boards-store/hosted-postgres"]
 # AC5): tonic client generated from the vendored pinned proto.
 # Off by default, like hosted-postgres; without it the CLI keeps
 # reporting an honest not-run when only an endpoint is configured.
-fabric-wire = ["dep:tonic", "dep:prost", "dep:prost-types", "dep:tonic-build"]
+fabric-wire = ["dep:tonic", "dep:prost", "dep:prost-types"]
 
 [lints]
 workspace = true
@@ -45,7 +45,10 @@ prost-types = { version = "=0.13.5", optional = true }
 tonic = { version = "=0.13.1", default-features = false, features = ["channel", "codegen", "prost"], optional = true }
 
 [build-dependencies]
-tonic-build = { version = "=0.13.1", default-features = false, features = ["prost"], optional = true }
+# Always present so build.rs compiles in default builds too; its
+# only call site runs under the fabric-wire feature (checked via
+# CARGO_FEATURE_FABRIC_WIRE at build-script runtime).
+tonic-build = { version = "=0.13.1", default-features = false, features = ["prost"] }
 
 [dev-dependencies]
 async-trait = "0.1"
