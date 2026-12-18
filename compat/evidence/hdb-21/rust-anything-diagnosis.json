@@ -1,0 +1,49 @@
+{
+  "tool": {
+    "argv": [
+      "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/ra-tool/release/rust-anything",
+      "--version"
+    ],
+    "exit": 0,
+    "stdout_tail": "rust-anything 5.2.0\n",
+    "stderr_tail": ""
+  },
+  "bench_without_bridge_crate": {
+    "argv": [
+      "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/ra-tool/release/rust-anything",
+      "bench",
+      "--json",
+      "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-21"
+    ],
+    "exit": 2,
+    "stdout_tail": "{\"schema\":\"rust-anything/error@1\",\"error\":{\"code\":\"not_bridged\",\"message\":\"no rust-anything.json in /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-21 (run `rust-anything bridge` first)\"}}\n",
+    "stderr_tail": "error: no rust-anything.json in /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-21 (run `rust-anything bridge` first)\n"
+  },
+  "profile_oracle_workload": {
+    "argv": [
+      "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/ra-tool/release/rust-anything",
+      "profile",
+      "--lang",
+      "ts",
+      "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/backlog-md-oracle",
+      "--",
+      "sh",
+      "-c",
+      "cd /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/perf/hdb21/corpus-1000 && /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be task view TASK-5 --plain"
+    ],
+    "exit": 2,
+    "stdout_tail": "",
+    "stderr_tail": "File: /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/perf/hdb21/corpus-1000/backlog/tasks/task-5 - Notification Service implementation 5.md\n\nTask TASK-5 - Notification Service implementation 5\n==================================================\n\nStatus: \u25d2 In Progress\nPriority: Low\nType: chore\nAssignee: @fabio\nCreated: 2026-01-06 00:00 (UTC)\nLabels: backend, ui\n\nDescription:\n--------------------------------------------------\nRanking batch payment profile profile profile portal.\n\nAcceptance Criteria:\n--------------------------------------------------\n- [ ] #1 Audit query throughput query latency portal report index notification.\n- [x] #2 Token throughput ranking audit export batch migration throughput report export.\n- [ ] #3 Migration validation indexing indexing filter throughput.\n- [ ] #4 Query latency token report profile search.\n\nDefinition of Done:\n--------------------------------------------------\nNo Definition of Done items defined\n\nModified files: src/report/5.rs\n\nerror: no CPU profile was written: is the workload a node process?\n"
+  },
+  "demo_fuse_parallelism": {
+    "argv": [
+      "grep",
+      "-n",
+      "par_iter\\|rayon",
+      "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/rust-anything/demo/real-world/fuse-rs/src/port.rs"
+    ],
+    "exit": 0,
+    "stdout_tail": "11:use rayon::prelude::*;\n784:            items: items.into_par_iter().map(Item::new).collect(),\n805:            .par_iter()\n",
+    "stderr_tail": ""
+  }
+}

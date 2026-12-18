@@ -1,0 +1,38 @@
+{
+  "binaries": {
+    "base": {
+      "after_other_opens": 1000,
+      "after_self_opens": 1000,
+      "before_other_opens": 1000,
+      "before_self_opens": 1000,
+      "checks": {
+        "mutated_task_fresh": true,
+        "opens_unchanged_by_mutation": true,
+        "other_task_unchanged": true
+      },
+      "distinct_task_files": 1000,
+      "elapsed_ms_after_other": 165.708,
+      "elapsed_ms_before_other": 169.625
+    },
+    "optimized": {
+      "after_other_opens": 1000,
+      "after_self_opens": 1000,
+      "before_other_opens": 1000,
+      "before_self_opens": 1000,
+      "checks": {
+        "mutated_task_fresh": true,
+        "opens_unchanged_by_mutation": true,
+        "other_task_unchanged": true
+      },
+      "distinct_task_files": 1000,
+      "elapsed_ms_after_other": 66.788,
+      "elapsed_ms_before_other": 72.831
+    }
+  },
+  "corpus_1k": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/perf/hdb21/corpus-1000",
+  "verdict": true,
+  "verdicts": {
+    "base": true,
+    "optimized": true
+  }
+}

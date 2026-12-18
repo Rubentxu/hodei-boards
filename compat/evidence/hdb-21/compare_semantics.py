@@ -46,19 +46,29 @@ def normalize(text: str, corpus: str) -> str:
 
 
 def run(binary: str, corpus: str, argv: list[str]) -> dict:
+    # Capture through files, not PIPE: the pinned Bun oracle truncates
+    # plain search output at exactly 64 KiB when stdout is a pipe (observed
+    # 3/3), while file redirection yields the complete byte stream. The
+    # candidate is unaffected either way; file capture compares both fairly.
+    import tempfile
     env = dict(os.environ)
     env.pop("BACKLOG_CWD", None)
     env.pop("HDB21_TIMING", None)
     env["NO_COLOR"] = "1"
     env["TZ"] = "UTC"
-    proc = subprocess.run(
-        [binary, *argv], cwd=corpus, env=env,
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=900,
-    )
+    with tempfile.TemporaryFile() as out_file, tempfile.TemporaryFile() as err_file:
+        proc = subprocess.run(
+            [binary, *argv], cwd=corpus, env=env,
+            stdout=out_file, stderr=err_file, timeout=900,
+        )
+        out_file.seek(0)
+        err_file.seek(0)
+        stdout = out_file.read().decode("utf-8", "replace")
+        stderr = err_file.read().decode("utf-8", "replace")
     return {
         "exit": proc.returncode,
-        "stdout": normalize(proc.stdout.decode("utf-8", "replace"), corpus),
-        "stderr": normalize(proc.stderr.decode("utf-8", "replace"), corpus),
+        "stdout": normalize(stdout, corpus),
+        "stderr": normalize(stderr, corpus),
     }
 
 
