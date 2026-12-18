@@ -1503,6 +1503,17 @@
   "auditoria": "Actor verificado (o unauthenticated), operacion, fuente, revision de politica y resultado enlazados en cada denegacion de cuota/traversal/callback y cancelacion; sin credenciales ni payloads. Eventos del outbox pendientes no cuentan como entregados hasta el drain.",
   "evidencia": "compat/evidence/hdb-33/receipt.json (runner compat/runner/hdb33_receipt.py)"
  },
+ "politica_alojada_hdb32": {
+  "tarea": "HDB-32 (HST-04)",
+  "perfil_local_compatible": "Sin cambios: la federacion es una superficie del perfil alojado HST; no anade comandos CLI, no altera el contrato local compatible ni reabre denominadores de paridad.",
+  "perfil_alojado": "Consulta federada de solo lectura como proyeccion derivada sobre fuentes registradas; la identidad global se cualifica por HRN de fuente y cada mutacion se dirige a su unico propietario (repositorio de planificacion) con conflicto recuperable si el ref o el fichero avanzaron antes de escribir.",
+  "revisiones_cobertura": "Cada fuente conserva su revision o generacion (SHA Git distinto de generacion de proveedor) y su antiguedad; fallo, falta de permiso o limite agotado reportan cobertura parcial o desconocida, nunca ausencia falsa. La respuesta no presenta un snapshot global atomico.",
+  "redaccion_autorizacion": "Cuando la autorizacion deniega la lectura de una fuente, su identidad y elementos se redactan (sourceId/sourceHrn nulos) y la parcialidad se declara de forma anonima en coverage.withheldSources.",
+  "indice_reconstruible": "El indice en memoria se invalida por revision o digest de contenido; borrarlo y reconstruirlo relee fuentes canonicas y registro sin escribir tareas, mover refs ni relanzar agentes o pipelines.",
+  "navegacion": "Distingue repositorio de planificacion editable, repositorio de codigo solo lectura y vista de tablero solo lectura; no publica copias editables como segunda verdad.",
+  "referencias_externas": "Valores opacos del contrato de su producto propietario; no se accede a Dgraph ni se replica catalogo o trabajo como otra autoridad.",
+  "evidencia": "compat/evidence/hdb-32/receipt.json (runner compat/runner/hdb32_receipt.py)"
+ },
  "denominators": {
   "surfaces_total": 292,
   "rust_implemented_total": 271,
