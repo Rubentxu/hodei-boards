@@ -1,0 +1,224 @@
+{
+  "task": "HDB-31",
+  "milestone": "AG-03",
+  "generatedAt": "2026-12-18T05:31:14.000710+00:00",
+  "head": "8fc9008342246ea7f9636c5c1d50dee9244f5dbc",
+  "treeDirtyAtGeneration": true,
+  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-31",
+  "commands": [
+    "cargo test -p hodei-boards-core evidence",
+    "cargo test -p hodei-boards --test evidence",
+    "cargo test -p hodei-boards --test evidence_hosted",
+    "cargo test -p hodei-boards --test claims",
+    "cargo test -p hodei-boards --test api_local",
+    "cargo test -p hodei-boards --test workspace",
+    "cargo test -p hodei-boards --test hosted_authorization",
+    "cargo test -p hodei-boards --test mcp_stdio",
+    "cargo build -p hodei-boards",
+    "cargo fmt --all -- --check"
+  ],
+  "exitCodes": {
+    "evidence_unit": 0,
+    "evidence_local": 0,
+    "evidence_hosted": 0,
+    "claims_local": 0,
+    "api_local": 0,
+    "workspace": 0,
+    "hosted_authorization": 0,
+    "mcp_stdio": 0,
+    "cargo_build": 0,
+    "cargo_fmt_check": 0
+  },
+  "cases": [
+    {
+      "id": "evidence_unit_suite",
+      "ac": "AC1",
+      "title": "suite evidence_unit green (9 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence_local_suite",
+      "ac": "AC1",
+      "title": "suite evidence_local green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence_hosted_suite",
+      "ac": "AC1",
+      "title": "suite evidence_hosted green (1 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "claims_local_suite",
+      "ac": "AC1",
+      "title": "suite claims_local green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "api_local_suite",
+      "ac": "AC1",
+      "title": "suite api_local green (23 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "workspace_suite",
+      "ac": "AC1",
+      "title": "suite workspace green (5 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_authorization_suite",
+      "ac": "AC1",
+      "title": "suite hosted_authorization green (24 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "mcp_stdio_suite",
+      "ac": "AC1",
+      "title": "suite mcp_stdio green (20 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_ac1_renumber",
+      "ac": "AC1",
+      "title": "PASS on #2 keeps hash and fulfilment after renumbering",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_ac2_edit_delete",
+      "ac": "AC2",
+      "title": "edit and delete move evidence to stale history, never reassign",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_ac3_states",
+      "ac": "AC3",
+      "title": "declared/not-run/blocked distinct and never fulfill",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_ac4_no_close",
+      "ac": "AC4",
+      "title": "evidence leaves To Do untouched and never reopens Done",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_ac6_ac7_kinds_acceptance",
+      "ac": "AC6/AC7",
+      "title": "claim vs evaluation vs acceptance; pending/observed/receipt; history kept",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_ac5_export_import",
+      "ac": "AC5",
+      "title": "import revalidates: missing artifact not-available, present only available",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence::tests::sha256_matches_known_vectors",
+      "ac": "AC1",
+      "title": "core: SHA-256 vectors (moved implementation)",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence::tests::criterion_identity_survives_renumbering_not_editing",
+      "ac": "AC1/AC2",
+      "title": "core: identity survives renumbering, not a one-char edit",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence::tests::executed_pass_is_verified_and_fulfills",
+      "ac": "AC1/AC3",
+      "title": "core: executed pass is verified and fulfills",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence::tests::declared_pass_without_execution_never_verifies",
+      "ac": "AC3/AC5",
+      "title": "core: declared/imported pass never verifies from assertion or URL",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence::tests::not_run_blocked_failed_and_stale_never_fulfill",
+      "ac": "AC3",
+      "title": "core: not-run/blocked/failed/stale never fulfill",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence::tests::report_keeps_history_after_edit_and_delete",
+      "ac": "AC2",
+      "title": "core: history kept after edit, delete; renumber keeps fulfilment",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence::tests::acceptance_confirmation_requires_receipt_for_confirmed",
+      "ac": "AC7",
+      "title": "core: confirmed only with canonical receipt; Done observed-external",
+      "status": "PASS"
+    },
+    {
+      "id": "pass_survives_renumbering_but_not_edit_or_delete",
+      "ac": "AC1/AC2",
+      "title": "CLI: PASS on #2 survives renumbering as same hash; edit/delete go stale",
+      "status": "PASS"
+    },
+    {
+      "id": "declared_not_run_blocked_and_missing_artifact_never_fulfill",
+      "ac": "AC3/AC5",
+      "title": "CLI: declared/not-run/blocked/failed distinct; artifact removal degrades verified",
+      "status": "PASS"
+    },
+    {
+      "id": "adding_evidence_never_changes_task_status",
+      "ac": "AC4",
+      "title": "CLI negative: task file byte-identical after evidence; Done not reopened",
+      "status": "PASS"
+    },
+    {
+      "id": "export_import_revalidates_and_never_verifies",
+      "ac": "AC5/AC2",
+      "title": "CLI: export/import revalidates; missing artifact not-available, present only available",
+      "status": "PASS"
+    },
+    {
+      "id": "claim_evaluation_and_acceptance_are_distinct_records",
+      "ac": "AC6/AC7",
+      "title": "CLI: claim/evaluation/acceptance distinct; acceptance pending -> observed-external -> receipt; history preserved",
+      "status": "PASS"
+    },
+    {
+      "id": "same_evidence_across_cli_mcp_and_api",
+      "ac": "AC1/AC3/AC6",
+      "title": "surfaces: CLI, MCP stdio and local API agree; MCP cannot claim observed",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_evidence_list_follows_visibility_without_existence_oracle",
+      "ac": "AC3/AC5",
+      "title": "hosted gate: visible principal reads verified evidence; withheld == missing error; writes unsupported",
+      "status": "PASS"
+    },
+    {
+      "id": "cargo_fmt_check",
+      "ac": "DoD",
+      "title": "cargo fmt --check clean",
+      "status": "PASS"
+    }
+  ],
+  "acVerdicts": {
+    "AC1": "PASS",
+    "AC2": "PASS",
+    "AC3": "PASS",
+    "AC4": "PASS",
+    "AC6": "PASS",
+    "AC7": "PASS",
+    "AC5": "PASS"
+  },
+  "limits": [
+    "No binary artifact store: records point at locators, never copy artifacts.",
+    "No per-byte event sourcing of executions; exit code and command are recorded.",
+    "No productivity scoring; no automatic closure (AC4 is a hard limit).",
+    "Hosted evidence writes are not composed (read-only hosted MCP/API view); local profile writes through the file store.",
+    "Support withdrawal by the owning authority (SEM-01) is represented as derived not-available/stale only."
+  ]
+}
