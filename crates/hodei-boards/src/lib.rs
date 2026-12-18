@@ -43,6 +43,9 @@ pub mod task_changes;
 pub mod task_claims;
 /// Context capsule use cases shared by CLI, MCP, local API and TUI (HDB-30).
 pub mod task_context;
+/// Work dossier composition over native, observed and evidence
+/// planes (HDB-42 / UX-04).
+pub mod task_dossier;
 /// Local-profile criterion-evidence use cases shared by CLI, MCP and the API.
 pub mod task_evidence;
 /// Execution outbox and reference delivery use cases (HDB-35).

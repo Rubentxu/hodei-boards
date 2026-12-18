@@ -35,7 +35,7 @@
 //!   receipts; it creates no reservation and re-executes nothing
 //!   (AC5).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
@@ -1982,6 +1982,8 @@ pub fn build_dossier(input: DossierInput) -> DossierView {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use super::*;
     use crate::claims::{
         ClaimRecord, VerifiedPrincipal, PRINCIPAL_LOCAL, PROVIDER_COMPATIBLE_FILE,

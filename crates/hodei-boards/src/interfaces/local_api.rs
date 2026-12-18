@@ -1533,6 +1533,7 @@ pub fn router(state: LocalApiState) -> Router {
         .route("/api/work/iteration", get(get_work_iteration))
         .route("/api/work/hierarchy/{id}", get(get_work_hierarchy))
         .route("/api/work/tasks/{id}/panels", get(get_work_panels))
+        .route("/api/work/tasks/{id}/dossier", get(get_work_dossier))
         .route("/hodei/changes.js", get(hodei_changes_script))
         .route("/hodei/changes/{token}", get(hodei_change_page))
         .route("/api/tasks/{id}/archive", post(archive_task))
@@ -5517,6 +5518,120 @@ async fn get_work_panels(
             serde_json::to_value(&panels).unwrap_or(Value::Null),
         ),
         Err(error) => work_error_response(error),
+    }
+}
+
+/// Work dossier (HDB-42 / UX-04): the same three-plane read
+/// projection the CLI serves. The local profile composes the
+/// INT-01 journal projections; the hosted gate composes native,
+/// capsule, evidence and the washed claim reading over the
+/// visible corpus and declares executions and decisions unknown
+/// (no provider composed there in this base). Uniform not-found
+/// for withheld, missing and foreign-scope targets alike.
+async fn get_work_dossier(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
+) -> Response {
+    let project = state.project.read().expect("project lock").clone();
+    if let Some(gate) = &state.hosted {
+        let (project, visible, task) = match claim_route_load(&state, &context, &id) {
+            Ok(loaded) => loaded,
+            Err(response) => {
+                if response.status() == StatusCode::NOT_FOUND {
+                    return error_response(StatusCode::NOT_FOUND, "task not found");
+                }
+                return response;
+            }
+        };
+        let _ = &visible;
+        let Some(ctx) = LocalApiState::hosted_context(&context) else {
+            return error_response(StatusCode::NOT_FOUND, "task not found");
+        };
+        let input = match context_authorized_input(&state, &context, &project, &visible, &task) {
+            Ok(input) => input,
+            Err(response) => return response,
+        };
+        let now = crate::task_claims::claim_now();
+        let request = crate::task_context::ContextRequestParams::new(task.id.clone(), now);
+        let capsule = match crate::task_context::build_hosted(input, &request) {
+            Ok(capsule) => Some(capsule),
+            Err(_) => None,
+        };
+        let store = hodei_boards_backlog::evidence::FileEvidenceStore::for_project(&project);
+        if !state.hosted_dir_confined(&project, &project.backlog_path.join(".evidence")) {
+            state.hosted_audit(&context, "task.dossier.read", "traversal_denied");
+            return error_response(StatusCode::NOT_FOUND, "task not found");
+        }
+        let (evidence, evidence_known) = match store.load(&task.id) {
+            Ok(records) => (
+                crate::task_evidence::view_with_records(&task, &records, &project.root),
+                true,
+            ),
+            Err(_) => (
+                hodei_boards_backlog::evidence::report_with(&task, &[], &project.root),
+                false,
+            ),
+        };
+        let principal = ctx.principal().subject().as_str().to_string();
+        let (claims_map, claims_known) = work_claims_map(
+            &state,
+            &context,
+            &project,
+            std::slice::from_ref(&task),
+            &principal,
+        )
+        .await;
+        let scope = work_gate_scope(gate);
+        let identity = crate::task_dossier::hosted_identity(&task, &scope);
+        let view = crate::task_dossier::assemble_dossier(crate::task_dossier::DossierParts {
+            task: crate::task_dossier::task_input_with_identity(&project, &task, identity),
+            capsule,
+            evidence,
+            evidence_known,
+            executions: Vec::new(),
+            executions_known: false,
+            missing_request_count: 0,
+            claim: claims_map.get(&task.id).cloned().flatten(),
+            claim_known: claims_known,
+            questions: crate::task_dossier::question_inputs(&task),
+            decisions: Vec::new(),
+            decisions_known: false,
+            may_request: false,
+            adapter_offers_delivery: false,
+            now_unix: now,
+        });
+        return json_response(
+            StatusCode::OK,
+            serde_json::to_value(&view).unwrap_or(Value::Null),
+        );
+    }
+    let scope = crate::work_experience::local_scope(&project);
+    if work_shell_scope_mismatch(&state, &scope).is_some() {
+        return error_response(StatusCode::NOT_FOUND, "task not found");
+    }
+    let request_ids: Vec<String> = params
+        .get("request")
+        .map(|raw| {
+            raw.split(',')
+                .map(|part| part.trim().to_string())
+                .filter(|part| !part.is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
+    let now = crate::task_claims::claim_now();
+    match crate::task_dossier::dossier_local_async(&project, &id, &request_ids, now).await {
+        Ok(view) => json_response(
+            StatusCode::OK,
+            serde_json::to_value(&view).unwrap_or(Value::Null),
+        ),
+        Err(crate::task_dossier::DossierError::NotFound) => {
+            error_response(StatusCode::NOT_FOUND, "task not found")
+        }
+        Err(crate::task_dossier::DossierError::Io(message)) => {
+            error_response(StatusCode::INTERNAL_SERVER_ERROR, &message)
+        }
     }
 }
 
