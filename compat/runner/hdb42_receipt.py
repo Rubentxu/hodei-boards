@@ -204,6 +204,13 @@ def intervention_codes(view):
     return [f"{entry['kind']}:{entry['causeCode']}" for entry in view["interventions"]]
 
 
+def execution_named(view, request_id):
+    for entry in view["observed"]["executions"]:
+        if entry["requestId"] == request_id:
+            return entry
+    raise AssertionError(f"execution {request_id} missing in {view['observed']['executions']}")
+
+
 class BrowserServer:
     """Ephemeral local API server (the surface that serves work)."""
 
@@ -351,7 +358,7 @@ def scenario(binary):
             view = cli_json(binary, root, [
                 "dossier", "TASK-1", "--json", "--request", "exec-receipt-2",
                 "--now", "1900001020"])
-            execution = view["observed"]["executions"][0]
+            execution = execution_named(view, "exec-receipt-2")
             assert execution["phase"] == "unknown-result", execution
             retry = control_named(view, "retry")
             assert retry["available"] is False and retry["state"] == "blocked-unknown-result", retry
@@ -372,7 +379,7 @@ def scenario(binary):
             view = cli_json(binary, root, [
                 "dossier", "TASK-1", "--json", "--request", "exec-receipt-2",
                 "--now", "1900001040"])
-            assert view["observed"]["executions"][0]["phase"] == "observed-result"
+            assert execution_named(view, "exec-receipt-2")["phase"] == "observed-result"
             assert "unknown-result:result-indeterminate" not in intervention_codes(view)
         case("scenario_unknown_blocks_reconcile", "AC3/AC4",
              "lost response is unknown-result; retry/deliver blocked until reconcile; tray stable",
