@@ -80,9 +80,10 @@ pub use status_callback::{
     execute_status_callback, CallbackProfile, StatusCallbackOptions, StatusCallbackResult,
 };
 pub use task::{
-    initial_status, is_initial_status, is_terminal_status, load_all_tasks, load_archived_tasks,
-    load_tasks, parse_task, resolve_task, resolve_task_for_view, section_tasks, sort_tasks,
-    task_ids_equal, task_readiness, terminal_status, ChecklistItem, Task, TaskError, TaskReadiness,
+    initial_status, is_initial_status, is_terminal_status, load_all_tasks, load_all_tasks_light,
+    load_archived_tasks, load_tasks, parse_task, parse_task_file, resolve_task,
+    resolve_task_for_view, section_tasks, sort_tasks, task_ids_equal, task_readiness,
+    terminal_status, ChecklistItem, Task, TaskError, TaskReadiness,
 };
 pub use workspace::{
     count_tasks_by_status, current_git_branch, find_backlog_context, open_project_readonly,

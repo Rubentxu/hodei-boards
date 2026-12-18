@@ -1,0 +1,137 @@
+{
+  "reference": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-21/hodei-boards-base-0655495",
+  "candidate": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-21/hodei-boards-opt",
+  "reference_corpus": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/perf/hdb21/corpus-10000",
+  "candidate_corpus": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/perf/hdb21/corpus-10000",
+  "float_tolerance": 1e-09,
+  "commands": {
+    "view_plain": {
+      "argv": [
+        "task",
+        "view",
+        "TASK-5000",
+        "--plain"
+      ],
+      "reference_exit": 0,
+      "candidate_exit": 0,
+      "reference_stdout_bytes": 1117,
+      "candidate_stdout_bytes": 1117,
+      "mode": "text-exact",
+      "stderr_equal": true,
+      "diff_count": 0,
+      "diffs": [],
+      "verdict": "PASS"
+    },
+    "view_json": {
+      "argv": [
+        "task",
+        "view",
+        "TASK-5000",
+        "--json"
+      ],
+      "reference_exit": 0,
+      "candidate_exit": 0,
+      "reference_stdout_bytes": 2336,
+      "candidate_stdout_bytes": 2336,
+      "ids_equal": true,
+      "result_count": null,
+      "mode": "json-deep",
+      "stderr_equal": true,
+      "diff_count": 0,
+      "diffs": [],
+      "verdict": "PASS"
+    },
+    "view_dep_json": {
+      "argv": [
+        "task",
+        "view",
+        "TASK-77",
+        "--json"
+      ],
+      "reference_exit": 0,
+      "candidate_exit": 0,
+      "reference_stdout_bytes": 2947,
+      "candidate_stdout_bytes": 2947,
+      "ids_equal": true,
+      "result_count": null,
+      "mode": "json-deep",
+      "stderr_equal": true,
+      "diff_count": 0,
+      "diffs": [],
+      "verdict": "PASS"
+    },
+    "list_json": {
+      "argv": [
+        "task",
+        "list",
+        "--json"
+      ],
+      "reference_exit": 0,
+      "candidate_exit": 0,
+      "reference_stdout_bytes": 7284045,
+      "candidate_stdout_bytes": 7284045,
+      "ids_equal": true,
+      "result_count": 10000,
+      "mode": "json-deep",
+      "stderr_equal": true,
+      "diff_count": 0,
+      "diffs": [],
+      "verdict": "PASS"
+    },
+    "list_plain": {
+      "argv": [
+        "task",
+        "list",
+        "--plain"
+      ],
+      "reference_exit": 0,
+      "candidate_exit": 0,
+      "reference_stdout_bytes": 687150,
+      "candidate_stdout_bytes": 687150,
+      "mode": "text-exact",
+      "stderr_equal": true,
+      "diff_count": 0,
+      "diffs": [],
+      "verdict": "PASS"
+    },
+    "search_filtered": {
+      "argv": [
+        "search",
+        "portal",
+        "--json",
+        "--status",
+        "To Do"
+      ],
+      "reference_exit": 0,
+      "candidate_exit": 0,
+      "reference_stdout_bytes": 4139137,
+      "candidate_stdout_bytes": 4139137,
+      "ids_equal": true,
+      "result_count": 4988,
+      "mode": "json-deep",
+      "stderr_equal": true,
+      "diff_count": 0,
+      "diffs": [],
+      "verdict": "PASS"
+    },
+    "search_json_auth": {
+      "argv": [
+        "search",
+        "authentication",
+        "--json"
+      ],
+      "reference_exit": 0,
+      "candidate_exit": 0,
+      "reference_stdout_bytes": 837364,
+      "candidate_stdout_bytes": 837364,
+      "ids_equal": true,
+      "result_count": 1000,
+      "mode": "json-deep",
+      "stderr_equal": true,
+      "diff_count": 0,
+      "diffs": [],
+      "verdict": "PASS"
+    }
+  },
+  "verdict": "PASS"
+}

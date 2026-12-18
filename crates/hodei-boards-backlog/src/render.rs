@@ -9,7 +9,7 @@ use serde::Serialize;
 use crate::config::BacklogConfig;
 use crate::task::{
     canonical_task_id, compare_task_ids, is_terminal_status, section_tasks, sort_tasks,
-    task_ids_equal, task_readiness, ChecklistItem, Task,
+    task_ids_equal, task_readiness, ChecklistItem, ReadinessIndex, Task,
 };
 
 pub(crate) fn default_task_prefix(config: &BacklogConfig) -> &str {
@@ -303,6 +303,11 @@ fn checklist_counts(items: &[ChecklistItem]) -> (usize, usize) {
 /// task, so every reading surface reports the same facts.
 pub fn summary_of(task: &Task, all_tasks: &[Task], config: &BacklogConfig) -> TaskSummaryJson {
     let readiness = task_readiness(task, all_tasks, config);
+    summary_with_ready(task, readiness.is_ready)
+}
+
+/// Builds the public summary of one task from a precomputed readiness verdict.
+fn summary_with_ready(task: &Task, is_ready: bool) -> TaskSummaryJson {
     let (checked, total) = checklist_counts(&task.acceptance_criteria_items);
     TaskSummaryJson {
         id: task.id.clone(),
@@ -326,9 +331,36 @@ pub fn summary_of(task: &Task, all_tasks: &[Task], config: &BacklogConfig) -> Ta
         created_at: normalize_public_date(Some(task.created_date.as_str())),
         updated_at: normalize_public_date(task.updated_date.as_deref()),
         due_date: normalize_public_date(task.due_date.as_deref()),
-        is_ready: readiness.is_ready,
+        is_ready,
         needs_feedback: crate::questions::needs_feedback(task),
     }
+}
+
+/// Builds one summary using a shared [`ReadinessIndex`] over `all_tasks`.
+#[must_use]
+pub fn summary_with_index(
+    task: &Task,
+    index: &ReadinessIndex<'_>,
+    config: &BacklogConfig,
+) -> TaskSummaryJson {
+    summary_with_ready(task, index.readiness(task, config).is_ready)
+}
+
+/// Builds the summaries of a batch with one shared readiness index, so a
+/// whole-corpus listing resolves every dependency against a hash index
+/// instead of rescanning the corpus per task. Output is identical to
+/// mapping [`summary_of`] over the same slice.
+#[must_use]
+pub fn summaries_of(
+    tasks: &[Task],
+    all_tasks: &[Task],
+    config: &BacklogConfig,
+) -> Vec<TaskSummaryJson> {
+    let index = ReadinessIndex::new(all_tasks, config);
+    tasks
+        .iter()
+        .map(|task| summary_with_index(task, &index, config))
+        .collect()
 }
 
 #[derive(Debug, Clone)]
@@ -1094,10 +1126,7 @@ pub fn render_task_list_json(
     let document = TaskListDocumentJson {
         schema_version: 1,
         kind: "task-list",
-        tasks: tasks
-            .iter()
-            .map(|task| summary_of(task, all_tasks, config))
-            .collect(),
+        tasks: summaries_of(tasks, all_tasks, config),
         total,
         next_skip,
     };

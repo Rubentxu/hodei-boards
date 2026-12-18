@@ -9,6 +9,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::Instant;
 
 use crate::watch::{WatchDriver, WatchError};
 use hodei_boards_backlog::config::{
@@ -52,7 +53,7 @@ use hodei_boards_backlog::project::{
 use hodei_boards_backlog::promotion::{decision_for_view, promote_answer, PromoteAnswerEdits};
 use hodei_boards_backlog::render::{
     normalize_public_date, render_draft_list_json, render_task_list_json, render_task_list_plain,
-    render_task_view_json, render_task_view_plain, sort_for_list, summary_of,
+    render_task_view_json, render_task_view_plain, sort_for_list, summary_of, summary_with_index,
 };
 use hodei_boards_backlog::search::{
     matches_task_filters, search, search_tasks, LabelMatchMode, SearchCorpus, SearchEntity,
@@ -62,8 +63,9 @@ use hodei_boards_backlog::status_callback::{
     execute_status_callback, CallbackProfile, StatusCallbackOptions,
 };
 use hodei_boards_backlog::task::{
-    canonical_task_id, load_all_tasks, load_tasks, resolve_task_for_view, sort_tasks,
-    task_readiness, Task, TaskError,
+    canonical_task_id, load_all_tasks, load_all_tasks_light, load_tasks, parse_task_file,
+    perf_load_split_ms, perf_timing_enabled, resolve_task_for_view, sort_tasks, task_readiness,
+    ReadinessIndex, Task, TaskError,
 };
 use hodei_boards_backlog::{
     build_export_document, existing_extension_fields, extension_import_blocker, parse_extension,
@@ -94,9 +96,27 @@ macro_rules! eprintln {
 
 use crate::build_info::version_line;
 
+/// Prints one env-gated phase line (`HDB21_TIMING=1`) for the HDB-21 report.
+/// `load_before` is the accumulated read/parse split at phase start, so the
+/// line also reports the load split consumed inside the measured window.
+/// Inert by default: no timer output when the variable is unset.
+fn perf_phase(label: &str, start: Instant, load_before: (f64, f64, f64)) {
+    if perf_timing_enabled() {
+        let (read_ms, parse_ms, cache_ms) = perf_load_split_ms();
+        eprintln!(
+            "hdb21-timing phase={} elapsed_ms={:.3} read_ms={:.3} parse_ms={:.3} cache_ms={:.3}",
+            label,
+            start.elapsed().as_secs_f64() * 1e3,
+            read_ms - load_before.0,
+            parse_ms - load_before.1,
+            cache_ms - load_before.2
+        );
+    }
+}
+
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  draft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  draft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -2719,6 +2739,8 @@ fn run_search(args: &[String]) -> ExitCode {
         ..TaskFilterOptions::default()
     };
 
+    let perf_start = Instant::now();
+    let perf_load_before = perf_load_split_ms();
     let tasks = match load_tasks(&project) {
         Ok(tasks) => tasks,
         Err(error) => return fail(&error.to_string()),
@@ -2732,12 +2754,14 @@ fn run_search(args: &[String]) -> ExitCode {
         Err(error) => return fail(&error.to_string()),
     };
 
+    perf_phase("search.load", perf_start, perf_load_before);
     let corpus = SearchCorpus {
         tasks: &tasks,
         documents: &documents,
         decisions: &decisions,
     };
     let results = search(&corpus, &query, types, &filters, limit);
+    perf_phase("search.query_total", perf_start, perf_load_before);
 
     let skip_count = skip.unwrap_or(0);
 
@@ -2752,14 +2776,15 @@ fn run_search(args: &[String]) -> ExitCode {
         let (selected, total, cut, next_skip) =
             select_search_window(&results, skip_count, max_count);
         let page = if cut { Some((total, next_skip)) } else { None };
-        print!(
-            "{}",
-            search_json_document(&selected, &tasks, &config, &project, page)
-        );
+        let render_start = Instant::now();
+        let rendered = search_json_document(&selected, &tasks, &config, &project, page);
+        perf_phase("search.render_json", render_start, perf_load_split_ms());
+        print!("{rendered}");
         return ExitCode::SUCCESS;
     }
 
     // The snapshot groups plain results by type before it cuts the window.
+    let render_start = Instant::now();
     let printed = search_results_in_printed_order(&results);
     let (selected, total, cut, next_skip) = select_search_window(&printed, skip_count, max_count);
     if !selected.is_empty() || total == 0 {
@@ -2778,6 +2803,7 @@ fn run_search(args: &[String]) -> ExitCode {
         }
         println!("{footer}");
     }
+    perf_phase("search.render_plain", render_start, perf_load_split_ms());
     let _ = plain;
     ExitCode::SUCCESS
 }
@@ -2945,6 +2971,7 @@ fn search_json_document(
     page: Option<(usize, Option<usize>)>,
 ) -> String {
     let mut out = String::new();
+    let readiness_index = ReadinessIndex::new(all_tasks, config);
     out.push_str("{\n");
     out.push_str("  \"schemaVersion\": 1,\n");
     out.push_str("  \"kind\": \"search\",\n");
@@ -2959,8 +2986,12 @@ fn search_json_document(
                 out.push_str("      \"type\": \"task\",\n");
                 out.push_str("      \"data\": ");
                 out.push_str(&indent_json_block(
-                    &serde_json::to_string_pretty(&summary_of(task, all_tasks, config))
-                        .unwrap_or_else(|_| "{}".to_string()),
+                    &serde_json::to_string_pretty(&summary_with_index(
+                        task,
+                        &readiness_index,
+                        config,
+                    ))
+                    .unwrap_or_else(|_| "{}".to_string()),
                     6,
                 ));
             }
@@ -3606,10 +3637,10 @@ fn task_list(args: &[String], command_args: &[String]) -> ExitCode {
     }
     if options.json {
         let page = if cut { Some((total, next_skip)) } else { None };
-        print!(
-            "{}",
-            render_task_list_json(&windowed, &all_tasks, config, page)
-        );
+        let render_start = Instant::now();
+        let rendered = render_task_list_json(&windowed, &all_tasks, config, page);
+        perf_phase("task_list.render_json", render_start, perf_load_split_ms());
+        print!("{rendered}");
     } else {
         if !windowed.is_empty() || total == 0 {
             if windowed.is_empty() {
@@ -3619,10 +3650,10 @@ fn task_list(args: &[String], command_args: &[String]) -> ExitCode {
                     print!("No tasks found.\n");
                 }
             } else {
-                print!(
-                    "{}",
-                    render_task_list_plain(&windowed, options.sort.as_deref(), config)
-                );
+                let render_start = Instant::now();
+                let rendered = render_task_list_plain(&windowed, options.sort.as_deref(), config);
+                perf_phase("task_list.render_plain", render_start, perf_load_split_ms());
+                print!("{rendered}");
             }
         }
         if cut {
@@ -3660,6 +3691,8 @@ struct TaskListSelection {
 /// The watch reuses this selection on every pass, so the emitted documents
 /// apply the same filters, sorting and limits as the one-shot listing.
 fn task_list_select(options: &ListOptions) -> Result<TaskListSelection, ExitCode> {
+    let perf_start = Instant::now();
+    let perf_load_before = perf_load_split_ms();
     let project = match project_context() {
         Ok(project) => project,
         Err(code) => return Err(code),
@@ -3668,6 +3701,7 @@ fn task_list_select(options: &ListOptions) -> Result<TaskListSelection, ExitCode
         Ok(tasks) => tasks,
         Err(error) => return Err(fail(&error.to_string())),
     };
+    perf_phase("task_list.load", perf_start, perf_load_before);
     let active_tasks: Vec<Task> = all_tasks
         .iter()
         .filter(|task| !task.archived)
@@ -3790,7 +3824,8 @@ fn task_list_select(options: &ListOptions) -> Result<TaskListSelection, ExitCode
         }
     }
     if options.ready {
-        filtered.retain(|task| task_readiness(task, &all_tasks, config).is_ready);
+        let readiness_index = ReadinessIndex::new(&all_tasks, config);
+        filtered.retain(|task| readiness_index.readiness(task, config).is_ready);
     }
     let sorted = sort_for_list(&filtered, options.sort.as_deref(), config);
     let mut narrowed = sorted;
@@ -3811,6 +3846,7 @@ fn task_list_select(options: &ListOptions) -> Result<TaskListSelection, ExitCode
         .collect();
     let cut = windowed.len() < total;
     let next_skip = if end < total { Some(end) } else { None };
+    perf_phase("task_list.select_total", perf_start, perf_load_before);
     Ok(TaskListSelection {
         windowed,
         total,
@@ -4039,6 +4075,8 @@ fn branch_view_document(project: &ProjectContext) -> Result<serde_json::Value, S
 }
 
 fn task_view(args: &[String]) -> ExitCode {
+    let perf_start = Instant::now();
+    let perf_load_before = perf_load_split_ms();
     let mut plain = false;
     let mut json = false;
     let mut positionals: Vec<String> = Vec::new();
@@ -4071,10 +4109,14 @@ fn task_view(args: &[String]) -> ExitCode {
         Ok(project) => project,
         Err(code) => return code,
     };
-    let all_tasks = match load_all_tasks(&project) {
+    // View renders other tasks only through their identity, title, status,
+    // dependencies and parent links, so load them stripped and re-parse
+    // the viewed task in full below.
+    let all_tasks = match load_all_tasks_light(&project) {
         Ok(tasks) => tasks,
         Err(error) => return fail(&error.to_string()),
     };
+    perf_phase("task_view.load", perf_start, perf_load_before);
     let prefix = project
         .config
         .task_prefix
@@ -4105,6 +4147,17 @@ fn task_view(args: &[String]) -> ExitCode {
             }
         }
     };
+    // Re-parse the viewed task in full (the light load stripped it). If the
+    // file changed underneath and no longer parses, keep the light record
+    // rather than failing a view that just resolved.
+    if let Some(path) = task.file_path.clone() {
+        if let Ok(Some(full)) = parse_task_file(&path) {
+            task = Task {
+                archived: task.archived,
+                ..full
+            };
+        }
+    }
     let decision_store = DecisionStore::from_project(&project);
     let mut decisions = decision_store.list_decisions().unwrap_or_default();
     if let Ok(mut archived) = decision_store.list_archived_decisions() {
@@ -4129,15 +4182,23 @@ fn task_view(args: &[String]) -> ExitCode {
         };
     }
     if json {
-        print!(
-            "{}",
-            render_task_view_json(&task, &all_tasks, &project.config, &project.root)
-        );
+        let render_start = Instant::now();
+        let rendered = render_task_view_json(&task, &all_tasks, &project.config, &project.root);
+        perf_phase("task_view.render_json", render_start, perf_load_split_ms());
+        print!("{rendered}");
     } else {
+        let render_start = Instant::now();
         let rendered =
             render_task_view_plain(&task, &all_tasks, &project.config, &project.root, true);
+        perf_phase("task_view.render_plain", render_start, perf_load_split_ms());
         println!("{rendered}");
     }
+    // Short-lived CLI process: the OS reclaims the whole task graph at
+    // exit, so skip freeing hundreds of thousands of small allocations on
+    // the way out. Output above is already flushed by line-buffered stdout
+    // (both renders end with a newline).
+    std::mem::forget(task);
+    std::mem::forget(all_tasks);
     ExitCode::SUCCESS
 }
 
