@@ -42,7 +42,7 @@ async fn local_file_store_survives_reopen() {
     {
         let store = SqliteOperationStore::open_local(&db_path).expect("open local store");
         store
-            .acquire_writer(&src, common::REF, "writer-a")
+            .acquire_writer(&src, common::REF, "writer-a", None, 0)
             .await
             .expect("acquire");
         store

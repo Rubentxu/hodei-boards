@@ -415,9 +415,16 @@ impl ExecutionService {
         }
         let writer_id = request.effective_actor.subject.clone();
         let ref_name = exec_ref(&request.request_id);
+        // Non-claim journal writers carry no lease expiry (0); the
+        // expected snapshot keeps acquisition conditional so a
+        // concurrent process minting this ref first wins fail-closed.
+        let expected = self
+            .store
+            .current_writer(&self.source_key, &ref_name)
+            .await?;
         let lease = self
             .store
-            .acquire_writer(&self.source_key, &ref_name, &writer_id)
+            .acquire_writer(&self.source_key, &ref_name, &writer_id, expected, 0)
             .await?;
         let payload = request.canonical_json();
         self.store

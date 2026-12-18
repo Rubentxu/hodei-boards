@@ -72,7 +72,7 @@ async fn postgres_restore_recovers_pending_and_receipts() {
 
     if phase == "seed" {
         let lease = store
-            .acquire_writer(SOURCE, REF, "writer-old")
+            .acquire_writer(SOURCE, REF, "writer-old", None, 0)
             .await
             .expect("acquire old writer");
         assert_eq!(lease.generation, 1);
@@ -136,8 +136,9 @@ async fn postgres_restore_recovers_pending_and_receipts() {
         .expect("execution request recovered");
     assert_eq!(stored.detail, "{\"request\":\"exec-pg\"}");
 
+    let expected_new = store.current_writer(SOURCE, REF).await.expect("read lease");
     let err = store
-        .acquire_writer(SOURCE, REF, "writer-new")
+        .acquire_writer(SOURCE, REF, "writer-new", expected_new, 0)
         .await
         .expect_err("new writer refused while pending");
     assert!(
@@ -155,8 +156,9 @@ async fn postgres_restore_recovers_pending_and_receipts() {
         .await
         .expect("reconcile pending");
     assert_eq!(reconciled.state, OperationState::Confirmed);
+    let expected_new = store.current_writer(SOURCE, REF).await.expect("read lease");
     let lease = store
-        .acquire_writer(SOURCE, REF, "writer-new")
+        .acquire_writer(SOURCE, REF, "writer-new", expected_new, 0)
         .await
         .expect("new writer after reconcile");
     assert_eq!(lease.generation, 2);

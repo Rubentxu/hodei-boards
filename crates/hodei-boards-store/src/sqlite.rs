@@ -11,7 +11,7 @@ use std::path::{Component, Path};
 use std::sync::Mutex;
 
 use async_trait::async_trait;
-use rusqlite::{params, Connection, OptionalExtension, Transaction};
+use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
 
 use crate::journal::{
     canonical_source_key, check_prepare_identity, payload_hash, ActorProvenance, AuditOutboxEvent,
@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS writer_leases (
     ref_name TEXT NOT NULL,
     writer_id TEXT NOT NULL,
     generation INTEGER NOT NULL,
+    lease_expires_at_unix INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (source_key, ref_name)
 );
 CREATE TABLE IF NOT EXISTS confirmed_heads (
@@ -137,18 +138,76 @@ impl SqliteOperationStore {
         Self::from_connection(conn)
     }
 
-    fn from_connection(conn: Connection) -> Result<Self, OpStoreError> {
-        conn.pragma_update(None, "journal_mode", "WAL")
+    fn from_connection(mut conn: Connection) -> Result<Self, OpStoreError> {
+        // Cross-process opens and immediate transactions wait for
+        // the holder instead of failing with a locked database.
+        // The busy timeout covers ordinary write contention; the
+        // journal-mode switch on a brand-new file can still answer
+        // "locked" immediately, so schema setup retries briefly.
+        // Every step is idempotent, which makes the retry safe.
+        conn.busy_timeout(std::time::Duration::from_millis(5_000))
             .map_err(backend)?;
-        conn.pragma_update(None, "synchronous", "FULL")
-            .map_err(backend)?;
-        conn.pragma_update(None, "foreign_keys", "ON")
-            .map_err(backend)?;
-        conn.execute_batch(SCHEMA).map_err(backend)?;
+        let mut attempt = 0_u32;
+        loop {
+            attempt += 1;
+            match init_schema(&mut conn) {
+                Ok(()) => break,
+                Err(error) if is_lock_error(&error) && attempt < 100 => {
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+                Err(error) => return Err(error),
+            }
+        }
         Ok(Self {
             conn: Mutex::new(conn),
         })
     }
+}
+
+fn init_schema(conn: &mut Connection) -> Result<(), OpStoreError> {
+    conn.pragma_update(None, "journal_mode", "WAL")
+        .map_err(backend)?;
+    conn.pragma_update(None, "synchronous", "FULL")
+        .map_err(backend)?;
+    conn.pragma_update(None, "foreign_keys", "ON")
+        .map_err(backend)?;
+    // One immediate transaction for the whole schema: a concurrent
+    // opener waits once instead of statement by statement.
+    let tx = conn
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(backend)?;
+    tx.execute_batch(SCHEMA).map_err(backend)?;
+    migrate_writer_leases(&tx)?;
+    tx.commit().map_err(backend)
+}
+
+fn is_lock_error(error: &OpStoreError) -> bool {
+    error.to_string().contains("database is locked")
+        || error.to_string().contains("database table is locked")
+}
+
+/// Adds the durable lease expiry column to databases created
+/// before it existed; pre-existing rows read as unknown expiry (0).
+fn migrate_writer_leases(conn: &Connection) -> Result<(), OpStoreError> {
+    let mut stmt = conn
+        .prepare("PRAGMA table_info(writer_leases)")
+        .map_err(backend)?;
+    let columns = stmt
+        .query_map([], |row| row.get::<_, String>(1))
+        .map_err(backend)?;
+    let has_expiry = columns
+        .filter_map(Result::ok)
+        .any(|name| name == "lease_expires_at_unix");
+    drop(stmt);
+    if !has_expiry {
+        conn.execute(
+            "ALTER TABLE writer_leases ADD COLUMN lease_expires_at_unix \
+             INTEGER NOT NULL DEFAULT 0",
+            [],
+        )
+        .map_err(backend)?;
+    }
+    Ok(())
 }
 
 const RECORD_COLUMNS: &str = "idempotency_key, source_key, ref_name, payload_hash, profile, \
@@ -197,8 +256,8 @@ fn lease_on(
     ref_name: &str,
 ) -> Result<Option<WriterLease>, OpStoreError> {
     conn.query_row(
-        "SELECT source_key, ref_name, writer_id, generation FROM writer_leases \
-         WHERE source_key = ?1 AND ref_name = ?2",
+        "SELECT source_key, ref_name, writer_id, generation, lease_expires_at_unix \
+         FROM writer_leases WHERE source_key = ?1 AND ref_name = ?2",
         params![source_key, ref_name],
         |row| {
             Ok(WriterLease {
@@ -206,6 +265,7 @@ fn lease_on(
                 ref_name: row.get(1)?,
                 writer_id: row.get(2)?,
                 generation: row.get(3)?,
+                lease_expires_at_unix: row.get(4)?,
             })
         },
     )
@@ -697,16 +757,46 @@ impl OperationStore for SqliteOperationStore {
         source_key: &str,
         ref_name: &str,
         writer_id: &str,
+        expected: Option<WriterLease>,
+        lease_expires_at_unix: i64,
     ) -> Result<WriterLease, OpStoreError> {
         let source_key = canonical_source_key(source_key)?;
         crate::journal::check_ref_value(ref_name, "refName")?;
         crate::journal::check_actor(writer_id, "writerId")?;
+        crate::journal::check_expected_lease(&expected, &source_key, ref_name)?;
         let mut conn = self.conn.lock().map_err(|_| poisoned())?;
-        let tx: Transaction<'_> = conn.transaction().map_err(backend)?;
-        if let Some(lease) = lease_on(&tx, &source_key, ref_name)? {
+        // BEGIN IMMEDIATE serializes cross-process acquisition: the
+        // snapshot compare and the update commit atomically, so a
+        // concurrent winner is observed (and refused) inside this
+        // transaction instead of being overwritten.
+        let tx: Transaction<'_> = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(backend)?;
+        let current = lease_on(&tx, &source_key, ref_name)?;
+        if current != expected {
+            return Err(crate::journal::lease_contended(current.as_ref()));
+        }
+        if let Some(lease) = current {
             if lease.writer_id == writer_id {
+                tx.execute(
+                    "UPDATE writer_leases SET lease_expires_at_unix = ?1 \
+                     WHERE source_key = ?2 AND ref_name = ?3 AND writer_id = ?4 \
+                     AND generation = ?5 AND lease_expires_at_unix = ?6",
+                    params![
+                        lease_expires_at_unix,
+                        source_key,
+                        ref_name,
+                        lease.writer_id,
+                        lease.generation,
+                        lease.lease_expires_at_unix
+                    ],
+                )
+                .map_err(backend)?;
                 tx.commit().map_err(backend)?;
-                return Ok(lease);
+                return Ok(WriterLease {
+                    lease_expires_at_unix,
+                    ..lease
+                });
             }
             let count: i64 = tx
                 .query_row(
@@ -722,23 +812,40 @@ impl OperationStore for SqliteOperationStore {
                 });
             }
             let generation = lease.generation + 1;
-            tx.execute(
-                "UPDATE writer_leases SET writer_id = ?1, generation = ?2 \
-                 WHERE source_key = ?3 AND ref_name = ?4",
-                params![writer_id, generation, source_key, ref_name],
-            )
-            .map_err(backend)?;
+            let updated = tx
+                .execute(
+                    "UPDATE writer_leases SET writer_id = ?1, generation = ?2, \
+                     lease_expires_at_unix = ?3 \
+                     WHERE source_key = ?4 AND ref_name = ?5 AND writer_id = ?6 \
+                     AND generation = ?7 AND lease_expires_at_unix = ?8",
+                    params![
+                        writer_id,
+                        generation,
+                        lease_expires_at_unix,
+                        source_key,
+                        ref_name,
+                        lease.writer_id,
+                        lease.generation,
+                        lease.lease_expires_at_unix
+                    ],
+                )
+                .map_err(backend)?;
+            if updated != 1 {
+                return Err(crate::journal::lease_contended(Some(&lease)));
+            }
             tx.commit().map_err(backend)?;
             return Ok(WriterLease {
                 source_key,
                 ref_name: ref_name.to_string(),
                 writer_id: writer_id.to_string(),
                 generation,
+                lease_expires_at_unix,
             });
         }
         tx.execute(
-            "INSERT INTO writer_leases (source_key, ref_name, writer_id, generation) VALUES (?1, ?2, ?3, 1)",
-            params![source_key, ref_name, writer_id],
+            "INSERT INTO writer_leases (source_key, ref_name, writer_id, generation, lease_expires_at_unix) \
+             VALUES (?1, ?2, ?3, 1, ?4)",
+            params![source_key, ref_name, writer_id, lease_expires_at_unix],
         )
         .map_err(backend)?;
         tx.commit().map_err(backend)?;
@@ -747,6 +854,7 @@ impl OperationStore for SqliteOperationStore {
             ref_name: ref_name.to_string(),
             writer_id: writer_id.to_string(),
             generation: 1,
+            lease_expires_at_unix,
         })
     }
 

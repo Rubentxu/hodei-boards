@@ -45,8 +45,10 @@ CREATE TABLE IF NOT EXISTS writer_leases (
     ref_name TEXT NOT NULL,
     writer_id TEXT NOT NULL,
     generation BIGINT NOT NULL,
+    lease_expires_at_unix BIGINT NOT NULL DEFAULT 0,
     PRIMARY KEY (source_key, ref_name)
 );
+ALTER TABLE writer_leases ADD COLUMN IF NOT EXISTS lease_expires_at_unix BIGINT NOT NULL DEFAULT 0;
 CREATE TABLE IF NOT EXISTS confirmed_heads (
     source_key TEXT NOT NULL,
     ref_name TEXT NOT NULL,
@@ -192,9 +194,9 @@ async fn lease_on(
     for_update: bool,
 ) -> Result<Option<WriterLease>, OpStoreError> {
     let sql = if for_update {
-        format!("SELECT source_key, ref_name, writer_id, generation FROM writer_leases WHERE source_key = $1 AND ref_name = $2 FOR UPDATE")
+        format!("SELECT source_key, ref_name, writer_id, generation, lease_expires_at_unix FROM writer_leases WHERE source_key = $1 AND ref_name = $2 FOR UPDATE")
     } else {
-        "SELECT source_key, ref_name, writer_id, generation FROM writer_leases WHERE source_key = $1 AND ref_name = $2".to_string()
+        "SELECT source_key, ref_name, writer_id, generation, lease_expires_at_unix FROM writer_leases WHERE source_key = $1 AND ref_name = $2".to_string()
     };
     let row = sqlx::query(&sql)
         .bind(source_key)
@@ -207,6 +209,7 @@ async fn lease_on(
         ref_name: r.get("ref_name"),
         writer_id: r.get("writer_id"),
         generation: r.get("generation"),
+        lease_expires_at_unix: r.get("lease_expires_at_unix"),
     }))
 }
 
@@ -722,20 +725,49 @@ impl OperationStore for PgOperationStore {
         source_key: &str,
         ref_name: &str,
         writer_id: &str,
+        expected: Option<WriterLease>,
+        lease_expires_at_unix: i64,
     ) -> Result<WriterLease, OpStoreError> {
         let source_key = canonical_source_key(source_key)?;
         check_ref_value(ref_name, "refName")?;
         check_actor(writer_id, "writerId")?;
+        crate::journal::check_expected_lease(&expected, &source_key, ref_name)?;
         let mut tx = self.pool.begin().await.map_err(backend)?;
-        sqlx::query("INSERT INTO writer_leases (source_key, ref_name, writer_id, generation) VALUES ($1, $2, $3, 1) ON CONFLICT (source_key, ref_name) DO NOTHING")
-            .bind(&source_key).bind(ref_name).bind(writer_id)
-            .execute(&mut *tx).await.map_err(backend)?;
-        let lease = lease_on(&mut tx, &source_key, ref_name, true)
-            .await?
-            .ok_or_else(|| OpStoreError::Backend("lease vanished".to_string()))?;
+        // The lease row lock (FOR UPDATE) plus the snapshot compare
+        // below make acquisition a CAS across processes: a loser
+        // observes the winner's committed row and mints nothing.
+        if expected.is_none() {
+            let inserted = sqlx::query("INSERT INTO writer_leases (source_key, ref_name, writer_id, generation, lease_expires_at_unix) VALUES ($1, $2, $3, 1, $4) ON CONFLICT (source_key, ref_name) DO NOTHING")
+                .bind(&source_key).bind(ref_name).bind(writer_id).bind(lease_expires_at_unix)
+                .execute(&mut *tx).await.map_err(backend)?;
+            if inserted.rows_affected() == 1 {
+                tx.commit().await.map_err(backend)?;
+                return Ok(WriterLease {
+                    source_key,
+                    ref_name: ref_name.to_string(),
+                    writer_id: writer_id.to_string(),
+                    generation: 1,
+                    lease_expires_at_unix,
+                });
+            }
+            let current = lease_on(&mut tx, &source_key, ref_name, true).await?;
+            return Err(crate::journal::lease_contended(current.as_ref()));
+        }
+        let lease = lease_on(&mut tx, &source_key, ref_name, true).await?;
+        if lease != expected {
+            return Err(crate::journal::lease_contended(lease.as_ref()));
+        }
+        let lease = lease.expect("snapshot matched a current lease");
         if lease.writer_id == writer_id {
+            sqlx::query("UPDATE writer_leases SET lease_expires_at_unix = $1 WHERE source_key = $2 AND ref_name = $3 AND writer_id = $4 AND generation = $5 AND lease_expires_at_unix = $6")
+                .bind(lease_expires_at_unix).bind(&source_key).bind(ref_name)
+                .bind(&lease.writer_id).bind(lease.generation).bind(lease.lease_expires_at_unix)
+                .execute(&mut *tx).await.map_err(backend)?;
             tx.commit().await.map_err(backend)?;
-            return Ok(lease);
+            return Ok(WriterLease {
+                lease_expires_at_unix,
+                ..lease
+            });
         }
         let row = sqlx::query("SELECT COUNT(*) AS n FROM operations WHERE source_key = $1 AND ref_name = $2 AND state IN ('prepared', 'indeterminate')")
             .bind(&source_key).bind(ref_name).fetch_one(&mut *tx).await.map_err(backend)?;
@@ -746,15 +778,21 @@ impl OperationStore for PgOperationStore {
             });
         }
         let generation = lease.generation + 1;
-        sqlx::query("UPDATE writer_leases SET writer_id = $1, generation = $2 WHERE source_key = $3 AND ref_name = $4")
-            .bind(writer_id).bind(generation).bind(&source_key).bind(ref_name)
+        let updated = sqlx::query("UPDATE writer_leases SET writer_id = $1, generation = $2, lease_expires_at_unix = $3 WHERE source_key = $4 AND ref_name = $5 AND writer_id = $6 AND generation = $7 AND lease_expires_at_unix = $8")
+            .bind(writer_id).bind(generation).bind(lease_expires_at_unix)
+            .bind(&source_key).bind(ref_name)
+            .bind(&lease.writer_id).bind(lease.generation).bind(lease.lease_expires_at_unix)
             .execute(&mut *tx).await.map_err(backend)?;
+        if updated.rows_affected() != 1 {
+            return Err(crate::journal::lease_contended(Some(&lease)));
+        }
         tx.commit().await.map_err(backend)?;
         Ok(WriterLease {
             source_key,
             ref_name: ref_name.to_string(),
             writer_id: writer_id.to_string(),
             generation,
+            lease_expires_at_unix,
         })
     }
 

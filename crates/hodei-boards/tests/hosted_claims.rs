@@ -300,11 +300,17 @@ async fn hosted_expired_lease_with_indeterminate_stays_quarantined_until_reconci
     );
     // And the journal itself refuses a successor lease.
     let bob_principal = claim_principal(&bob).expect("bob principal");
+    let expected_bob = store
+        .current_writer(&source_hrn().canonical(), &claim_ref("HDB-1"))
+        .await
+        .expect("read lease");
     let journal_error = store
         .acquire_writer(
             &source_hrn().canonical(),
             &claim_ref("HDB-1"),
             &bob_principal.subject,
+            expected_bob,
+            0,
         )
         .await
         .expect_err("journal refuses succession with unresolved effects");

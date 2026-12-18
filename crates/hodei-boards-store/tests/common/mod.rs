@@ -112,12 +112,12 @@ pub async fn run_contract_suite(store: Arc<dyn OperationStore>) {
 
     // AC1/AC4: first writer takes generation 1.
     let lease = store
-        .acquire_writer(&src, REF, "writer-a")
+        .acquire_writer(&src, REF, "writer-a", None, 0)
         .await
         .expect("acquire");
     assert_eq!(lease.generation, 1);
     let lease_again = store
-        .acquire_writer(&src, REF, "writer-a")
+        .acquire_writer(&src, REF, "writer-a", Some(lease.clone()), 0)
         .await
         .expect("re-acquire");
     assert_eq!(lease_again.generation, 1, "same holder keeps generation");
@@ -495,8 +495,9 @@ pub async fn run_contract_suite(store: Arc<dyn OperationStore>) {
         .await
         .expect("mark indeterminate op-4");
     assert_eq!(ind.state, OperationState::Indeterminate);
+    let expected_b = store.current_writer(&src, REF).await.expect("read lease");
     let err = store
-        .acquire_writer(&src, REF, "writer-b")
+        .acquire_writer(&src, REF, "writer-b", expected_b, 0)
         .await
         .expect_err("successor must be blocked by indeterminate effect");
     assert!(
@@ -522,8 +523,9 @@ pub async fn run_contract_suite(store: Arc<dyn OperationStore>) {
 
     // AC4: after recovery the successor takes generation 2 and the
     // previous writer is fenced out.
+    let expected_b = store.current_writer(&src, REF).await.expect("read lease");
     let lease2 = store
-        .acquire_writer(&src, REF, "writer-b")
+        .acquire_writer(&src, REF, "writer-b", expected_b, 0)
         .await
         .expect("successor acquire");
     assert_eq!(lease2.generation, 2);
@@ -735,7 +737,7 @@ pub async fn run_contract_suite(store: Arc<dyn OperationStore>) {
     // AC2: service-managed profile confirms on the durable service ref;
     // external publication is a separate, later step.
     let lease_s = store
-        .acquire_writer(&src2, REF, "svc-writer")
+        .acquire_writer(&src2, REF, "svc-writer", None, 0)
         .await
         .expect("acquire svc");
     assert_eq!(lease_s.generation, 1);
@@ -869,7 +871,7 @@ pub async fn run_concurrent_prepare_suite(
 ) {
     let src = source("conc-repo-hdb");
     let lease = store_a
-        .acquire_writer(&src, REF, "writer-conc")
+        .acquire_writer(&src, REF, "writer-conc", None, 0)
         .await
         .expect("acquire conc writer");
     assert_eq!(lease.generation, 1);

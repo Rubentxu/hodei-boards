@@ -165,6 +165,18 @@ pub enum OpStoreError {
         /// Unresolved operations blocking succession.
         count: usize,
     },
+    /// The expected lease snapshot no longer matches the durable
+    /// lease: another writer acquired or renewed it first. The
+    /// acquisition loses fail-closed instead of minting a second
+    /// live generation.
+    LeaseContended {
+        /// Holder of the current lease, when one exists.
+        holder_subject: Option<String>,
+        /// Generation of the current lease (0 when none exists).
+        generation: i64,
+        /// Durable lease expiry of the current lease (0 when unknown).
+        lease_expires_at_unix: i64,
+    },
     /// The expected old ref value does not match the confirmed head.
     StaleRef {
         /// Confirmed head observed by the store, when one exists.
@@ -202,6 +214,14 @@ impl fmt::Display for OpStoreError {
             Self::UnresolvedEffects { count } => {
                 write!(f, "{count} unresolved operation(s) block writer succession")
             }
+            Self::LeaseContended {
+                generation,
+                lease_expires_at_unix,
+                ..
+            } => write!(
+                f,
+                "writer lease moved first (generation {generation}, lease expires at {lease_expires_at_unix})"
+            ),
             Self::StaleRef { current } => {
                 write!(
                     f,
@@ -284,6 +304,42 @@ pub struct WriterLease {
     pub writer_id: String,
     /// Fencing generation of this lease.
     pub generation: i64,
+    /// Durable lease expiry (Unix seconds) persisted with the lease
+    /// row, so any process can decide succession after a holder
+    /// crash. Zero means unknown: leases written before this column
+    /// existed, and non-claim journal writers that carry no expiry.
+    pub lease_expires_at_unix: i64,
+}
+
+/// Builds the fail-closed error for a lost lease acquisition race
+/// from the lease that won instead.
+pub(crate) fn lease_contended(current: Option<&WriterLease>) -> OpStoreError {
+    match current {
+        Some(lease) => OpStoreError::LeaseContended {
+            holder_subject: Some(lease.writer_id.clone()),
+            generation: lease.generation,
+            lease_expires_at_unix: lease.lease_expires_at_unix,
+        },
+        None => OpStoreError::LeaseContended {
+            holder_subject: None,
+            generation: 0,
+            lease_expires_at_unix: 0,
+        },
+    }
+}
+
+/// Validates that an expected lease snapshot names this scope/ref.
+pub(crate) fn check_expected_lease(
+    expected: &Option<WriterLease>,
+    source_key: &str,
+    ref_name: &str,
+) -> Result<(), OpStoreError> {
+    if let Some(expected) = expected {
+        if expected.source_key != source_key || expected.ref_name != ref_name {
+            return Err(invalid("expectedLease"));
+        }
+    }
+    Ok(())
 }
 
 /// Request to journal a new operation (or replay an existing identity).
@@ -737,17 +793,32 @@ pub trait OperationStore: Send + Sync {
         observed: ObservedOutcome,
     ) -> Result<OperationRecord, OpStoreError>;
 
-    /// Acquires or takes over the writer lease for a source and ref.
+    /// Acquires or takes over the writer lease for a source and ref,
+    /// conditionally on the caller's expected snapshot (CAS).
     ///
-    /// The current holder re-acquiring keeps its generation. A different
-    /// writer is refused with `UnresolvedEffects` while any operation for
-    /// the source and ref is prepared or indeterminate; otherwise it
-    /// receives the next generation, fencing the previous writer.
+    /// `expected` is the lease the caller observed when it decided
+    /// to acquire (`None` when it observed no lease). Inside one
+    /// transaction the current row must still match it exactly
+    /// (holder, generation and durable expiry); otherwise the call
+    /// loses with `LeaseContended` and mints nothing, so two
+    /// processes that both read an empty or expired scope cannot
+    /// both hold live generations. The current holder re-acquiring
+    /// keeps its generation and updates the durable expiry to
+    /// `lease_expires_at_unix`. A different writer is refused with
+    /// `UnresolvedEffects` while any operation for the source and
+    /// ref is prepared or indeterminate; otherwise it receives the
+    /// next generation, fencing the previous writer. Whether a
+    /// live or expired lease may be succeeded is the caller's
+    /// decision, encoded in the snapshot it presents; this method
+    /// guarantees that decision was taken against the lease that
+    /// is still current at commit time.
     async fn acquire_writer(
         &self,
         source_key: &str,
         ref_name: &str,
         writer_id: &str,
+        expected: Option<WriterLease>,
+        lease_expires_at_unix: i64,
     ) -> Result<WriterLease, OpStoreError>;
 
     /// Returns the current writer lease, when one exists.

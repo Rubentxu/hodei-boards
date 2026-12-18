@@ -102,7 +102,7 @@ async fn restore_recovers_pending_and_fences_old_writer() {
     {
         let store = SqliteOperationStore::open_local(&db_path).expect("open store");
         let lease = store
-            .acquire_writer(SOURCE, REF, "writer-old")
+            .acquire_writer(SOURCE, REF, "writer-old", None, 0)
             .await
             .expect("acquire old writer");
         assert_eq!(lease.generation, 1);
@@ -171,8 +171,9 @@ async fn restore_recovers_pending_and_fences_old_writer() {
 
     // AC3: no new writer is accepted while the restored operation is
     // unresolved; reconciliation happens before writers.
+    let expected_new = store.current_writer(SOURCE, REF).await.expect("read lease");
     let err = store
-        .acquire_writer(SOURCE, REF, "writer-new")
+        .acquire_writer(SOURCE, REF, "writer-new", expected_new, 0)
         .await
         .expect_err("new writer refused while pending");
     assert!(
@@ -191,8 +192,9 @@ async fn restore_recovers_pending_and_fences_old_writer() {
         .expect("reconcile pending");
     assert_eq!(reconciled.state, OperationState::Confirmed);
 
+    let expected_new = store.current_writer(SOURCE, REF).await.expect("read lease");
     let lease = store
-        .acquire_writer(SOURCE, REF, "writer-new")
+        .acquire_writer(SOURCE, REF, "writer-new", expected_new, 0)
         .await
         .expect("new writer after reconcile");
     assert_eq!(lease.generation, 2, "successor fences the old writer");
