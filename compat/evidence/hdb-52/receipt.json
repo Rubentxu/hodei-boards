@@ -1,0 +1,1178 @@
+{
+  "task": "HDB-52 [Agent Skills][A11] Aceptar integración consumible y regresiones",
+  "milestone": "Agent Skills A11 (aceptación integral del evolutivo)",
+  "generatedAt": "2026-12-18T17:40:35.310154+00:00",
+  "head": "62f3e4a4210eb8fadb165e980177e5fe76f98cc6",
+  "treeDirtyAtGeneration": true,
+  "duration_seconds": 85.0,
+  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb52/target",
+  "tmp_root": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb52/tmp/hdb52-6rjh_sq3",
+  "candidate": {
+    "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb52/target/debug/hodei-boards",
+    "sha256": "2ba5eacd10a3d1fef45e79d69edb3634851e453d4ccbb73910ae9556e08c8a06",
+    "version": "hodei-boards 0.1.0 (revision 62f3e4a4210e-dirty, profile debug)"
+  },
+  "oracle": {
+    "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
+    "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b",
+    "lock_commit": "236629be15381f6c3694026854d6e53441b2280c"
+  },
+  "journey": {
+    "discovery": {
+      "protocolVersion": "2025-06-18",
+      "serverInfo": {
+        "name": "backlog.md",
+        "version": "1.57.4"
+      },
+      "capabilities": [
+        "logging",
+        "prompts",
+        "resources",
+        "tools"
+      ],
+      "announced_count": 45,
+      "baseline_announced": [
+        "decision_create",
+        "decision_list",
+        "decision_update",
+        "decision_view",
+        "definition_of_done_defaults_get",
+        "definition_of_done_defaults_upsert",
+        "document_archive",
+        "document_create",
+        "document_delete",
+        "document_list",
+        "document_restore",
+        "document_search",
+        "document_update",
+        "document_view",
+        "get_backlog_instructions",
+        "milestone_add",
+        "milestone_archive",
+        "milestone_list",
+        "milestone_remove",
+        "milestone_rename",
+        "task_answer",
+        "task_archive",
+        "task_ask",
+        "task_create",
+        "task_delete",
+        "task_edit",
+        "task_list",
+        "task_promote_answer",
+        "task_restore",
+        "task_search",
+        "task_view"
+      ],
+      "extensions_announced": [
+        "task_change_apply",
+        "task_change_draft",
+        "task_change_preview",
+        "task_change_redo",
+        "task_change_view",
+        "task_claim",
+        "task_context_capsule",
+        "task_evidence_accept",
+        "task_evidence_add",
+        "task_evidence_list",
+        "task_explain_eligibility",
+        "task_release",
+        "task_renew",
+        "task_semantic_explain"
+      ],
+      "unknown_announced": []
+    },
+    "create": {
+      "isError": null,
+      "file": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb52/tmp/hdb52-6rjh_sq3/journey/backlog/tasks/task-1 - Acceptance-journey-task.md"
+    },
+    "capsule": {
+      "isError": null,
+      "schemaVersion": "hodei-boards/context-capsule@1",
+      "taskId": "TASK-1",
+      "identityResolution": "declared-ambiguous",
+      "scope_sourceHrn_present": true,
+      "scope_projectHrn_present": true,
+      "manifest_task_revision": "sha256:91f2d4d7903a7677933f31c57226088a4e4c80d9d00485bd8e91433295ae462f",
+      "expected_task_revision": "sha256:91f2d4d7903a7677933f31c57226088a4e4c80d9d00485bd8e91433295ae462f",
+      "omissions": [],
+      "blockers": {
+        "decisive": [],
+        "withheld": 0
+      },
+      "budget": {
+        "unit": "bytes",
+        "counter": "canonical-json-bytes",
+        "limit": 16384,
+        "used": 3171,
+        "mandatoryMinimum": 3120
+      },
+      "writes_nothing": true
+    },
+    "claim": {
+      "alice_generation": 1,
+      "alice_provider": "compatible-file",
+      "bob_claim_isError": true,
+      "bob_claim_text": "scope is held by another actor (generation 1, lease expires at 1797619152)",
+      "bob_eligible": false,
+      "bob_claimState": "held-by-other",
+      "alice_eligible": true,
+      "alice_claimState": "held-by-you"
+    },
+    "evidence_initial": {
+      "pass_result": "pass",
+      "pass_exitCode": 0,
+      "fail_result": "fail",
+      "fail_exitCode": 1,
+      "states": [
+        {
+          "fulfilled": true,
+          "states": [
+            "verified"
+          ],
+          "support_ids": [
+            "ev-ee9c6abf9633a40d1b5561df3003cf20"
+          ]
+        },
+        {
+          "fulfilled": false,
+          "states": [
+            "failed"
+          ],
+          "support_ids": [
+            "ev-c5e561bd858e6d733be7962894d0d177"
+          ]
+        },
+        {
+          "fulfilled": false,
+          "states": [
+            "not-run"
+          ],
+          "support_ids": [
+            "ev-033d4b0a0747e8cb2ef05340c40fc62b"
+          ]
+        }
+      ],
+      "notrun_id": "ev-033d4b0a0747e8cb2ef05340c40fc62b",
+      "taskStatus": "To Do",
+      "task_bytes_unchanged": true
+    },
+    "receipt": {
+      "request_returncode": 0,
+      "deliver_returncode": 0,
+      "projection_state": "admitted",
+      "currentResult": {
+        "schemaVersion": "hodei-boards/execution-receipt@1",
+        "receiptId": "hdb52-exec-1:receipt:2",
+        "requestId": "hdb52-exec-1",
+        "sequence": 2,
+        "kind": "result",
+        "identity": {
+          "account": "local",
+          "sourceId": "Compat-Fixture",
+          "taskId": "TASK-1"
+        },
+        "taskRevision": "91f2d4d7903a7677933f31c57226088a4e4c80d9d00485bd8e91433295ae462f",
+        "criterionHash": "7066e9c86706c65f53a0186ea658916b45d63c3e5060cc09a6f49b55c503e9f3",
+        "requester": {
+          "subject": "alice",
+          "kind": "local"
+        },
+        "issuer": {
+          "subject": "alice",
+          "kind": "local"
+        },
+        "runRef": {
+          "runId": "run:reference:b25151956b964613df4fa842",
+          "runtime": "reference-harness"
+        },
+        "result": "pass",
+        "deliveryAttempt": 1,
+        "issuedAtUnix": 1900000120
+      },
+      "criteria_after_receipt": [
+        {
+          "fulfilled": true,
+          "states": [
+            "verified"
+          ],
+          "support_ids": [
+            "ev-ee9c6abf9633a40d1b5561df3003cf20"
+          ]
+        },
+        {
+          "fulfilled": false,
+          "states": [
+            "failed"
+          ],
+          "support_ids": [
+            "ev-c5e561bd858e6d733be7962894d0d177"
+          ]
+        },
+        {
+          "fulfilled": false,
+          "states": [
+            "not-run"
+          ],
+          "support_ids": [
+            "ev-033d4b0a0747e8cb2ef05340c40fc62b"
+          ]
+        }
+      ],
+      "taskStatus": "To Do",
+      "task_bytes_unchanged": true
+    },
+    "delta_after_edit": {
+      "edit_returncode": 0,
+      "states": [
+        {
+          "fulfilled": true,
+          "states": [
+            "verified"
+          ],
+          "support_ids": [
+            "ev-ee9c6abf9633a40d1b5561df3003cf20"
+          ]
+        },
+        {
+          "fulfilled": false,
+          "states": [],
+          "support_ids": []
+        },
+        {
+          "fulfilled": false,
+          "states": [
+            "not-run"
+          ],
+          "support_ids": [
+            "ev-033d4b0a0747e8cb2ef05340c40fc62b"
+          ]
+        }
+      ],
+      "historical_states": [
+        "stale"
+      ],
+      "reused_c1_id": [
+        "ev-ee9c6abf9633a40d1b5561df3003cf20"
+      ],
+      "original_c1_id": "ev-ee9c6abf9633a40d1b5561df3003cf20",
+      "taskRevision_moved": true
+    },
+    "delta_fresh": {
+      "fresh2_id": "ev-33dccc0972bebc0efda338eed8e1a954",
+      "fresh3_id": "ev-6a6f9470ee43a20abc6c402233a5613e",
+      "states": [
+        {
+          "fulfilled": true,
+          "states": [
+            "verified"
+          ],
+          "support_ids": [
+            "ev-ee9c6abf9633a40d1b5561df3003cf20"
+          ]
+        },
+        {
+          "fulfilled": true,
+          "states": [
+            "verified"
+          ],
+          "support_ids": [
+            "ev-33dccc0972bebc0efda338eed8e1a954"
+          ]
+        },
+        {
+          "fulfilled": true,
+          "states": [
+            "not-run",
+            "verified"
+          ],
+          "support_ids": [
+            "ev-033d4b0a0747e8cb2ef05340c40fc62b",
+            "ev-6a6f9470ee43a20abc6c402233a5613e"
+          ]
+        }
+      ],
+      "c1_reused_id": [
+        "ev-ee9c6abf9633a40d1b5561df3003cf20"
+      ],
+      "original_c1_id": "ev-ee9c6abf9633a40d1b5561df3003cf20",
+      "c3_notrun_reused_id": "ev-033d4b0a0747e8cb2ef05340c40fc62b",
+      "original_notrun_id": "ev-033d4b0a0747e8cb2ef05340c40fc62b"
+    },
+    "acceptance": {
+      "returncode": 0,
+      "confirmation": "recorded-pending",
+      "taskStatus": "To Do"
+    },
+    "closure": {
+      "fulfilled_before_close": [
+        true,
+        true,
+        true
+      ],
+      "close_returncode": 0,
+      "semantics": {
+        "view_returncode": 0,
+        "status": "Done",
+        "criteria": [
+          {
+            "text": "Acceptance journey criterion one holds",
+            "checked": true
+          },
+          {
+            "text": "Acceptance journey criterion two renders!",
+            "checked": true
+          },
+          {
+            "text": "Acceptance journey criterion three persists",
+            "checked": true
+          }
+        ],
+        "finalSummary": "Closed by the HDB-52 acceptance journey"
+      }
+    },
+    "release": {
+      "returncode": 0,
+      "status": "released",
+      "generation": 1
+    },
+    "dossier": {
+      "returncode": 0,
+      "native_status": "Done",
+      "createsCostLedger": false,
+      "executions_status": "present",
+      "executionCount": 1,
+      "wallClockSeconds": {
+        "status": "known",
+        "seconds": 120
+      },
+      "waitingSeconds": {
+        "status": "known",
+        "seconds": 120
+      },
+      "accumulatedObservedSeconds": {
+        "status": "known",
+        "seconds": 0
+      },
+      "recordedDurationSeconds": {
+        "status": "unknown",
+        "cause": "execution receipts record issuance instants only; no executed duration is recorded by any source in this base"
+      },
+      "evidence_status": "present",
+      "evidence_supportCount": 5,
+      "evidence_accumulatedSeconds": {
+        "status": "unknown",
+        "cause": "evidence records store a single recorded_at instant and no executed duration"
+      },
+      "operationJournal_status": "unknown",
+      "coverage_operationalCostStatus": "present",
+      "criteria_fulfilled": [
+        true,
+        true,
+        true
+      ],
+      "read_writes_nothing": true,
+      "cost_files": []
+    }
+  },
+  "recovery": {
+    "adoption": {
+      "create_ok": true,
+      "first_generation": 1,
+      "bob_claim_while_live_returncode": 1,
+      "renewed_generation": 1,
+      "release_returncode": 0,
+      "bob_generation_after_release": 2,
+      "stale_renew_returncode": 1,
+      "stale_renew_stderr_excerpt": "stale claim generation: current 2, presented 1\n",
+      "suites": [
+        "same_actor_new_instance_adopts_claim_and_live_operation",
+        "hosted_recovery_adopts_operation_without_duplicating_effects",
+        "cli_claim_race_renew_release_and_stale_generation"
+      ]
+    },
+    "reopen": {
+      "close_returncode": 0,
+      "closed_status": "Done",
+      "reopen_returncode": 0,
+      "reopened_status": "In Progress",
+      "criterion_still_checked": true
+    }
+  },
+  "ac2_contrast": {
+    "oracle": {
+      "announced_count": 31,
+      "journey_ok": true,
+      "semantics": {
+        "view_returncode": 0,
+        "status": "Done",
+        "criteria": [
+          {
+            "text": "Conventional criterion holds",
+            "checked": true
+          }
+        ],
+        "finalSummary": "Closed conventionally"
+      },
+      "has_hodei_block": false
+    },
+    "candidate": {
+      "announced_count": 45,
+      "semantics": {
+        "view_returncode": 0,
+        "status": "Done",
+        "criteria": [
+          {
+            "text": "Conventional criterion holds",
+            "checked": true
+          }
+        ],
+        "finalSummary": "Closed conventionally"
+      },
+      "has_hodei_block": false,
+      "extension_status": "absent",
+      "identity_status": "ambiguous",
+      "file_unchanged_by_export": true,
+      "mismatched_baseline_entries": [],
+      "baseline_order_preserved": true,
+      "semantics_equal_to_oracle": true
+    }
+  },
+  "workspace": {
+    "mode": "full",
+    "command": "cargo test --offline --workspace",
+    "exit_code": 0,
+    "passed": 778,
+    "failed": 0,
+    "failed_tests": [],
+    "concurrent_edits_flake_signature": null,
+    "named_suites": {
+      "same_actor_new_instance_adopts_claim_and_live_operation": "PASS",
+      "hosted_recovery_adopts_operation_without_duplicating_effects": "PASS",
+      "cli_claim_race_renew_release_and_stale_generation": "PASS",
+      "verdicts_stay_distinct_stale_stales_and_delta_runs_only_pending": "PASS"
+    },
+    "output_tail": "     Running unittests src/lib.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb52/target/debug/deps/hodei_boards_core-3a22ed5c3beb5e9d)\n     Running unittests src/lib.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb52/target/debug/deps/hodei_boards_fs-b42b87d7a4684623)\n     Running unittests src/lib.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb52/target/debug/deps/hodei_boards_store-2771395988d49f90)\n     Running tests/contract.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb52/target/debug/deps/contract-9335e79a8556dbba)\n     Running tests/postgres_contract.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb52/target/debug/deps/postgres_contract-6c314bcc22d82800)\n   Doc-tests hodei_boards\n   Doc-tests hodei_boards_backlog\nwarning: unnecessary parentheses around pattern\n    --> crates/hodei-boards-backlog/src/extension.rs:2417:13\n     |\n2417 |         for (line_indexes) in existing.values() {\n     |             ^            ^\n     |\n     = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default\nhelp: remove these parentheses\n     |\n2417 -         for (line_indexes) in existing.values() {\n2417 +         for line_indexes in existing.values() {\n     |\n\nwarning: 1 warning emitted\n\n   Doc-tests hodei_boards_core\n   Doc-tests hodei_boards_fs\n   Doc-tests hodei_boards_store"
+  },
+  "cases": [
+    {
+      "case": "build: candidato compilado en el target asignado",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": {
+        "returncode": 0,
+        "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb52/target/debug/hodei-boards",
+        "stderr_tail": "     |\n1520 | pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {\n     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n     |\n     = note: requested on the command line with `-W missing-docs`\n\nwarning: `hodei-boards` (lib) generated 14 warnings (run `cargo fix --lib -p hodei-boards` to apply 7 suggestions)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.06s"
+      }
+    },
+    {
+      "case": "discovery: initialize + tools/list announces 31 baseline + 14 extensions",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": {
+        "protocolVersion": "2025-06-18",
+        "serverInfo": {
+          "name": "backlog.md",
+          "version": "1.57.4"
+        },
+        "capabilities": [
+          "logging",
+          "prompts",
+          "resources",
+          "tools"
+        ],
+        "announced_count": 45,
+        "baseline_announced": [
+          "decision_create",
+          "decision_list",
+          "decision_update",
+          "decision_view",
+          "definition_of_done_defaults_get",
+          "definition_of_done_defaults_upsert",
+          "document_archive",
+          "document_create",
+          "document_delete",
+          "document_list",
+          "document_restore",
+          "document_search",
+          "document_update",
+          "document_view",
+          "get_backlog_instructions",
+          "milestone_add",
+          "milestone_archive",
+          "milestone_list",
+          "milestone_remove",
+          "milestone_rename",
+          "task_answer",
+          "task_archive",
+          "task_ask",
+          "task_create",
+          "task_delete",
+          "task_edit",
+          "task_list",
+          "task_promote_answer",
+          "task_restore",
+          "task_search",
+          "task_view"
+        ],
+        "extensions_announced": [
+          "task_change_apply",
+          "task_change_draft",
+          "task_change_preview",
+          "task_change_redo",
+          "task_change_view",
+          "task_claim",
+          "task_context_capsule",
+          "task_evidence_accept",
+          "task_evidence_add",
+          "task_evidence_list",
+          "task_explain_eligibility",
+          "task_release",
+          "task_renew",
+          "task_semantic_explain"
+        ],
+        "unknown_announced": []
+      }
+    },
+    {
+      "case": "create: journey task created by the provider",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": {
+        "isError": null,
+        "file": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb52/tmp/hdb52-6rjh_sq3/journey/backlog/tasks/task-1 - Acceptance-journey-task.md"
+      }
+    },
+    {
+      "case": "context: capsule carries current refs, authorized scope and declared gaps, writing nothing",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": {
+        "isError": null,
+        "schemaVersion": "hodei-boards/context-capsule@1",
+        "taskId": "TASK-1",
+        "identityResolution": "declared-ambiguous",
+        "scope_sourceHrn_present": true,
+        "scope_projectHrn_present": true,
+        "manifest_task_revision": "sha256:91f2d4d7903a7677933f31c57226088a4e4c80d9d00485bd8e91433295ae462f",
+        "expected_task_revision": "sha256:91f2d4d7903a7677933f31c57226088a4e4c80d9d00485bd8e91433295ae462f",
+        "omissions": [],
+        "blockers": {
+          "decisive": [],
+          "withheld": 0
+        },
+        "budget": {
+          "unit": "bytes",
+          "counter": "canonical-json-bytes",
+          "limit": 16384,
+          "used": 3171,
+          "mandatoryMinimum": 3120
+        },
+        "writes_nothing": true
+      }
+    },
+    {
+      "case": "claim: native claim held by alice; incompatible second writer contended and explained",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": {
+        "alice_generation": 1,
+        "alice_provider": "compatible-file",
+        "bob_claim_isError": true,
+        "bob_claim_text": "scope is held by another actor (generation 1, lease expires at 1797619152)",
+        "bob_eligible": false,
+        "bob_claimState": "held-by-other",
+        "alice_eligible": true,
+        "alice_claimState": "held-by-you"
+      }
+    },
+    {
+      "case": "evidence: really-executed PASS/FAIL and declared NOT_RUN stay distinct; adds never move the task",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": {
+        "pass_result": "pass",
+        "pass_exitCode": 0,
+        "fail_result": "fail",
+        "fail_exitCode": 1,
+        "states": [
+          {
+            "fulfilled": true,
+            "states": [
+              "verified"
+            ],
+            "support_ids": [
+              "ev-ee9c6abf9633a40d1b5561df3003cf20"
+            ]
+          },
+          {
+            "fulfilled": false,
+            "states": [
+              "failed"
+            ],
+            "support_ids": [
+              "ev-c5e561bd858e6d733be7962894d0d177"
+            ]
+          },
+          {
+            "fulfilled": false,
+            "states": [
+              "not-run"
+            ],
+            "support_ids": [
+              "ev-033d4b0a0747e8cb2ef05340c40fc62b"
+            ]
+          }
+        ],
+        "notrun_id": "ev-033d4b0a0747e8cb2ef05340c40fc62b",
+        "taskStatus": "To Do",
+        "task_bytes_unchanged": true
+      }
+    },
+    {
+      "case": "receipt: PASS execution receipt accredits nothing and closes nothing by itself",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": {
+        "request_returncode": 0,
+        "deliver_returncode": 0,
+        "projection_state": "admitted",
+        "currentResult": {
+          "schemaVersion": "hodei-boards/execution-receipt@1",
+          "receiptId": "hdb52-exec-1:receipt:2",
+          "requestId": "hdb52-exec-1",
+          "sequence": 2,
+          "kind": "result",
+          "identity": {
+            "account": "local",
+            "sourceId": "Compat-Fixture",
+            "taskId": "TASK-1"
+          },
+          "taskRevision": "91f2d4d7903a7677933f31c57226088a4e4c80d9d00485bd8e91433295ae462f",
+          "criterionHash": "7066e9c86706c65f53a0186ea658916b45d63c3e5060cc09a6f49b55c503e9f3",
+          "requester": {
+            "subject": "alice",
+            "kind": "local"
+          },
+          "issuer": {
+            "subject": "alice",
+            "kind": "local"
+          },
+          "runRef": {
+            "runId": "run:reference:b25151956b964613df4fa842",
+            "runtime": "reference-harness"
+          },
+          "result": "pass",
+          "deliveryAttempt": 1,
+          "issuedAtUnix": 1900000120
+        },
+        "criteria_after_receipt": [
+          {
+            "fulfilled": true,
+            "states": [
+              "verified"
+            ],
+            "support_ids": [
+              "ev-ee9c6abf9633a40d1b5561df3003cf20"
+            ]
+          },
+          {
+            "fulfilled": false,
+            "states": [
+              "failed"
+            ],
+            "support_ids": [
+              "ev-c5e561bd858e6d733be7962894d0d177"
+            ]
+          },
+          {
+            "fulfilled": false,
+            "states": [
+              "not-run"
+            ],
+            "support_ids": [
+              "ev-033d4b0a0747e8cb2ef05340c40fc62b"
+            ]
+          }
+        ],
+        "taskStatus": "To Do",
+        "task_bytes_unchanged": true
+      }
+    },
+    {
+      "case": "delta: criterion edit stales only its binding; current verified evidence reused verbatim",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": {
+        "edit_returncode": 0,
+        "states": [
+          {
+            "fulfilled": true,
+            "states": [
+              "verified"
+            ],
+            "support_ids": [
+              "ev-ee9c6abf9633a40d1b5561df3003cf20"
+            ]
+          },
+          {
+            "fulfilled": false,
+            "states": [],
+            "support_ids": []
+          },
+          {
+            "fulfilled": false,
+            "states": [
+              "not-run"
+            ],
+            "support_ids": [
+              "ev-033d4b0a0747e8cb2ef05340c40fc62b"
+            ]
+          }
+        ],
+        "historical_states": [
+          "stale"
+        ],
+        "reused_c1_id": [
+          "ev-ee9c6abf9633a40d1b5561df3003cf20"
+        ],
+        "original_c1_id": "ev-ee9c6abf9633a40d1b5561df3003cf20",
+        "taskRevision_moved": true
+      }
+    },
+    {
+      "case": "delta: only pending criteria run fresh; reused records keep their original ids",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": {
+        "fresh2_id": "ev-33dccc0972bebc0efda338eed8e1a954",
+        "fresh3_id": "ev-6a6f9470ee43a20abc6c402233a5613e",
+        "states": [
+          {
+            "fulfilled": true,
+            "states": [
+              "verified"
+            ],
+            "support_ids": [
+              "ev-ee9c6abf9633a40d1b5561df3003cf20"
+            ]
+          },
+          {
+            "fulfilled": true,
+            "states": [
+              "verified"
+            ],
+            "support_ids": [
+              "ev-33dccc0972bebc0efda338eed8e1a954"
+            ]
+          },
+          {
+            "fulfilled": true,
+            "states": [
+              "not-run",
+              "verified"
+            ],
+            "support_ids": [
+              "ev-033d4b0a0747e8cb2ef05340c40fc62b",
+              "ev-6a6f9470ee43a20abc6c402233a5613e"
+            ]
+          }
+        ],
+        "c1_reused_id": [
+          "ev-ee9c6abf9633a40d1b5561df3003cf20"
+        ],
+        "original_c1_id": "ev-ee9c6abf9633a40d1b5561df3003cf20",
+        "c3_notrun_reused_id": "ev-033d4b0a0747e8cb2ef05340c40fc62b",
+        "original_notrun_id": "ev-033d4b0a0747e8cb2ef05340c40fc62b"
+      }
+    },
+    {
+      "case": "acceptance: recorded after verification, still pending without a bound receipt, closes nothing",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": {
+        "returncode": 0,
+        "confirmation": "recorded-pending",
+        "taskStatus": "To Do"
+      }
+    },
+    {
+      "case": "closure: Done only after every criterion is fulfilled by verified evidence",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": {
+        "fulfilled_before_close": [
+          true,
+          true,
+          true
+        ],
+        "close_returncode": 0,
+        "semantics": {
+          "view_returncode": 0,
+          "status": "Done",
+          "criteria": [
+            {
+              "text": "Acceptance journey criterion one holds",
+              "checked": true
+            },
+            {
+              "text": "Acceptance journey criterion two renders!",
+              "checked": true
+            },
+            {
+              "text": "Acceptance journey criterion three persists",
+              "checked": true
+            }
+          ],
+          "finalSummary": "Closed by the HDB-52 acceptance journey"
+        }
+      }
+    },
+    {
+      "case": "release: claim owner releases generation 1 after closure",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": {
+        "returncode": 0,
+        "status": "released",
+        "generation": 1
+      }
+    },
+    {
+      "case": "dossier: derived operational cost with declared unknowns; reading creates no ledger",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": {
+        "returncode": 0,
+        "native_status": "Done",
+        "createsCostLedger": false,
+        "executions_status": "present",
+        "executionCount": 1,
+        "wallClockSeconds": {
+          "status": "known",
+          "seconds": 120
+        },
+        "waitingSeconds": {
+          "status": "known",
+          "seconds": 120
+        },
+        "accumulatedObservedSeconds": {
+          "status": "known",
+          "seconds": 0
+        },
+        "recordedDurationSeconds": {
+          "status": "unknown",
+          "cause": "execution receipts record issuance instants only; no executed duration is recorded by any source in this base"
+        },
+        "evidence_status": "present",
+        "evidence_supportCount": 5,
+        "evidence_accumulatedSeconds": {
+          "status": "unknown",
+          "cause": "evidence records store a single recorded_at instant and no executed duration"
+        },
+        "operationJournal_status": "unknown",
+        "coverage_operationalCostStatus": "present",
+        "criteria_fulfilled": [
+          true,
+          true,
+          true
+        ],
+        "read_writes_nothing": true,
+        "cost_files": []
+      }
+    },
+    {
+      "case": "recovery: abandoned live claim adopted by its owner in a fresh process; successor fences the old generation",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": {
+        "create_ok": true,
+        "first_generation": 1,
+        "bob_claim_while_live_returncode": 1,
+        "renewed_generation": 1,
+        "release_returncode": 0,
+        "bob_generation_after_release": 2,
+        "stale_renew_returncode": 1,
+        "stale_renew_stderr_excerpt": "stale claim generation: current 2, presented 1\n",
+        "suites": [
+          "same_actor_new_instance_adopts_claim_and_live_operation",
+          "hosted_recovery_adopts_operation_without_duplicating_effects",
+          "cli_claim_race_renew_release_and_stale_generation"
+        ]
+      }
+    },
+    {
+      "case": "recovery: claim owner reopens a closed task keeping criterion check state",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": {
+        "close_returncode": 0,
+        "closed_status": "Done",
+        "reopen_returncode": 0,
+        "reopened_status": "In Progress",
+        "criterion_still_checked": true
+      }
+    },
+    {
+      "case": "oracle: conventional create-view-edit-close on the pinned Backlog.md",
+      "ac": "AC2",
+      "status": "PASS",
+      "detail": {
+        "announced_count": 31,
+        "journey_ok": true,
+        "semantics": {
+          "view_returncode": 0,
+          "status": "Done",
+          "criteria": [
+            {
+              "text": "Conventional criterion holds",
+              "checked": true
+            }
+          ],
+          "finalSummary": "Closed conventionally"
+        },
+        "has_hodei_block": false
+      }
+    },
+    {
+      "case": "candidate conventional task without hodei block: same semantics, baseline entries identical",
+      "ac": "AC2",
+      "status": "PASS",
+      "detail": {
+        "announced_count": 45,
+        "semantics": {
+          "view_returncode": 0,
+          "status": "Done",
+          "criteria": [
+            {
+              "text": "Conventional criterion holds",
+              "checked": true
+            }
+          ],
+          "finalSummary": "Closed conventionally"
+        },
+        "has_hodei_block": false,
+        "extension_status": "absent",
+        "identity_status": "ambiguous",
+        "file_unchanged_by_export": true,
+        "mismatched_baseline_entries": [],
+        "baseline_order_preserved": true,
+        "semantics_equal_to_oracle": true
+      }
+    },
+    {
+      "case": "documentación mínima: README con ejecución, recuperación y NOT_RUN",
+      "ac": "AC4",
+      "status": "PASS",
+      "detail": {
+        "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-52/compat/evidence/hdb-52/README.md",
+        "exists": true,
+        "bytes": 5384
+      }
+    },
+    {
+      "case": "recuperación documentada con referencia exacta a las suites que la prueban",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": {
+        "suites": [
+          "same_actor_new_instance_adopts_claim_and_live_operation",
+          "hosted_recovery_adopts_operation_without_duplicating_effects",
+          "cli_claim_race_renew_release_and_stale_generation",
+          "verdicts_stay_distinct_stale_stales_and_delta_runs_only_pending"
+        ],
+        "procedure": "README §«Cómo recuperarse de los estados intermedios» + tramo vivo leg_recovery"
+      }
+    },
+    {
+      "case": "registro NOT_RUN explícito y completo heredado de HDB-36/43..54",
+      "ac": "AC3",
+      "status": "PASS",
+      "detail": {
+        "entries": 13,
+        "cases": [
+          "viajes visuales de navegador (capturas, flujos de página)",
+          "TUI interactiva por PTY (ratón, redimensionado, señales)",
+          "servidor HTTP alojado standalone (entrada de binario independiente)",
+          "publicación en registry/marketplace (podman push, helm push oci://)",
+          "install en kind del chart OCI",
+          "plataformas macOS y Windows",
+          "carrera multiproceso a nivel de SO contra PostgreSQL real",
+          "expediente alojado extremo a extremo (dossier vía puerta HTTP alojada)",
+          "tramo vivo Fabric con servidor real y JVM",
+          "observaciones vivas de Guard (scan cognicode-guard)",
+          "tramo vivo AgentChanges (binario agc)",
+          "consumo vivo de CogniCode dentro de este recorrido",
+          "recorrido solo-oráculo dentro de la capa cargo"
+        ]
+      }
+    },
+    {
+      "case": "regresión integral: suite completa del workspace en verde (una sola corrida)",
+      "ac": "AC2",
+      "status": "PASS",
+      "detail": {
+        "mode": "full",
+        "command": "cargo test --offline --workspace",
+        "exit_code": 0,
+        "passed": 778,
+        "failed": 0,
+        "failed_tests": [],
+        "concurrent_edits_flake_signature": null,
+        "named_suites": {
+          "same_actor_new_instance_adopts_claim_and_live_operation": "PASS",
+          "hosted_recovery_adopts_operation_without_duplicating_effects": "PASS",
+          "cli_claim_race_renew_release_and_stale_generation": "PASS",
+          "verdicts_stay_distinct_stale_stales_and_delta_runs_only_pending": "PASS"
+        },
+        "output_tail": "     Running unittests src/lib.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb52/target/debug/deps/hodei_boards_core-3a22ed5c3beb5e9d)\n     Running unittests src/lib.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb52/target/debug/deps/hodei_boards_fs-b42b87d7a4684623)\n     Running unittests src/lib.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb52/target/debug/deps/hodei_boards_store-2771395988d49f90)\n     Running tests/contract.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb52/target/debug/deps/contract-9335e79a8556dbba)\n     Running tests/postgres_contract.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb52/target/debug/deps/postgres_contract-6c314bcc22d82800)\n   Doc-tests hodei_boards\n   Doc-tests hodei_boards_backlog\nwarning: unnecessary parentheses around pattern\n    --> crates/hodei-boards-backlog/src/extension.rs:2417:13\n     |\n2417 |         for (line_indexes) in existing.values() {\n     |             ^            ^\n     |\n     = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default\nhelp: remove these parentheses\n     |\n2417 -         for (line_indexes) in existing.values() {\n2417 +         for line_indexes in existing.values() {\n     |\n\nwarning: 1 warning emitted\n\n   Doc-tests hodei_boards_core\n   Doc-tests hodei_boards_fs\n   Doc-tests hodei_boards_store"
+      }
+    },
+    {
+      "case": "cargo fmt --all -- --check limpio",
+      "ac": "DoD",
+      "status": "PASS",
+      "detail": {
+        "returncode": 0
+      }
+    }
+  ],
+  "ac_verdicts": {
+    "AC1": "PASS",
+    "AC2": "PASS",
+    "AC4": "PASS",
+    "AC3": "PASS"
+  },
+  "counts": {
+    "PASS": 22,
+    "FAIL": 0,
+    "NOT_RUN": 0
+  },
+  "not_run": [
+    {
+      "case": "viajes visuales de navegador (capturas, flujos de página)",
+      "cause": "sin binario de navegador en PATH en este entorno (chromium=ausente, chromium-browser=ausente, google-chrome=ausente, firefox=ausente); las funciones servidas por la API sí están frescas en la suite del workspace.",
+      "inherited_from": "HDB-43 NOT_RUN-3 / HDB-44 / HDB-50",
+      "status": "NOT_RUN"
+    },
+    {
+      "case": "TUI interactiva por PTY (ratón, redimensionado, señales)",
+      "cause": "sin harness PTY interactivo verificado en este sandbox; las rutas no interactivas (pipe) están cubiertas por las suites.",
+      "inherited_from": "HDB-43 NOT_RUN-4 / HDB-44 / HDB-50",
+      "status": "NOT_RUN"
+    },
+    {
+      "case": "servidor HTTP alojado standalone (entrada de binario independiente)",
+      "cause": "no existe por diseño: el router HST-03 se compone en proceso y lo ejercita la suite hosted_authorization.",
+      "inherited_from": "HDB-36 NOT_RUN-1 / HDB-43 NOT_RUN-1",
+      "status": "NOT_RUN"
+    },
+    {
+      "case": "publicación en registry/marketplace (podman push, helm push oci://)",
+      "cause": "prohibida sin destino autorizado por el operador; paso documentado en deploy/oci/README.md.",
+      "inherited_from": "HDB-36 NOT_RUN-2 / HDB-43 NOT_RUN-2",
+      "status": "NOT_RUN"
+    },
+    {
+      "case": "install en kind del chart OCI",
+      "cause": "este recorrido no crea clúster kind; helm lint/template quedan cubiertos por la puerta PipelineK, no por este recibo.",
+      "inherited_from": "HDB-36 (AC5)",
+      "status": "NOT_RUN"
+    },
+    {
+      "case": "plataformas macOS y Windows",
+      "cause": "sin evidencia en ningún recibo; HDB-28 declara entrega parcial etiquetada solo para Linux.",
+      "inherited_from": "HDB-43 NOT_RUN-5",
+      "status": "NOT_RUN"
+    },
+    {
+      "case": "carrera multiproceso a nivel de SO contra PostgreSQL real",
+      "cause": "sin clúster PostgreSQL en este recorrido; el CAS durable se ejercita sobre el journal SQLite y las suites hosted, y el tramo PG queda como en HDB-45.",
+      "inherited_from": "HDB-45 (README: tramo PG NOT_RUN sin clúster local)",
+      "status": "NOT_RUN"
+    },
+    {
+      "case": "expediente alojado extremo a extremo (dossier vía puerta HTTP alojada)",
+      "cause": "el dossier se ejerce por CLI local; la visibilidad alojada del journal de ejecución se declara not-visible y la cubren las suites, sin servidor alojado vivo en este recorrido.",
+      "inherited_from": "HDB-51 (superficies/límites)",
+      "status": "NOT_RUN"
+    },
+    {
+      "case": "tramo vivo Fabric con servidor real y JVM",
+      "cause": "no ejecutado en este recorrido (sin servidor Fabric/JVM); la suite fabric_adapter corre fresca dentro de la suite del workspace.",
+      "inherited_from": "HDB-47 (FABRIC LIVE adoptado de HDB-38, no re-ejecutado)",
+      "status": "NOT_RUN"
+    },
+    {
+      "case": "observaciones vivas de Guard (scan cognicode-guard)",
+      "cause": "heredado tal cual de HDB-48: con aplicabilidad vacía el scan completa sin observaciones y el caso vivo es NOT_RUN; el analizador se demuestra contra fixture sintética etiquetada.",
+      "inherited_from": "HDB-48 (guard_live_observations)",
+      "status": "NOT_RUN"
+    },
+    {
+      "case": "tramo vivo AgentChanges (binario agc)",
+      "cause": "command -v agc: ausente; el almacén local del usuario es privado por diseño y nunca se lee ni se importa.",
+      "inherited_from": "HDB-48 (agentchanges_live)",
+      "status": "NOT_RUN"
+    },
+    {
+      "case": "consumo vivo de CogniCode dentro de este recorrido",
+      "cause": "no ejercitado en el recorrido HDB-52 (cognicode en PATH: /home/rubentxu/.cognicode/shims/cognicode); HDB-46 lo cubrió cuando está presente.",
+      "inherited_from": "HDB-46 (cogniCodeVerdictBasis)",
+      "status": "NOT_RUN"
+    },
+    {
+      "case": "recorrido solo-oráculo dentro de la capa cargo",
+      "cause": "las suites cargo no invocan el oráculo; el contraste con el oráculo vive en este runner (tramo AC2), no en la suite del workspace.",
+      "inherited_from": "HDB-50",
+      "status": "NOT_RUN"
+    }
+  ],
+  "adopted_evidence": [
+    "HDB-44 (recibo 3708c0cdc1b9b4ec1879a49189bf4efbe4f2d1a8): NO adoptado; crates/ cambió desde ese HEAD (33 ficheros, p. ej. ['crates/hodei-boards-backlog/src/decisions.rs', 'crates/hodei-boards-backlog/src/evidence.rs', 'crates/hodei-boards-backlog/src/lib.rs']); el núcleo crear-consultar-editar-cerrar se re-ejecuta fresco en el tramo AC2.",
+    "HDB-50 (HEAD de candidato 35e7f90b45c47a774d1af697b0d4d2022b6413fc): superficie de descubrimiento sin cambios desde ese HEAD; su anuncio 31+14 se corrobora por identidad y aun así se re-ejecuta fresco aquí.",
+    "HDB-32 (caza del escape federado) y HDB-22/27/33: evidencia adoptada de la dependencia A08 del intake; no re-ejecutada salvo el ejercicio de paso del recorrido.",
+    "HDB-28 (oráculo/distribución) y HDB-42 (expediente): referencias adoptadas sin tarea nueva; el expediente del recorrido es fresco sobre esta base.",
+    "HDB-43 (matriz compat/agent-skills-matrix.md): adoptada como inventario de operaciones; ningún veredicto se hereda sin caso fresco o suite en esta base."
+  ],
+  "identity": {
+    "hdb44_receipt_head": "3708c0cdc1b9b4ec1879a49189bf4efbe4f2d1a8",
+    "crates_changed_since_hdb44": [
+      "crates/hodei-boards-backlog/src/decisions.rs",
+      "crates/hodei-boards-backlog/src/evidence.rs",
+      "crates/hodei-boards-backlog/src/lib.rs",
+      "crates/hodei-boards-backlog/src/mutate.rs",
+      "crates/hodei-boards-core/src/dossier.rs",
+      "crates/hodei-boards-core/src/evidence.rs",
+      "crates/hodei-boards-core/src/lib.rs",
+      "crates/hodei-boards-store/src/journal.rs",
+      "crates/hodei-boards-store/src/postgres.rs",
+      "crates/hodei-boards-store/src/sqlite.rs",
+      "crates/hodei-boards-store/tests/common/mod.rs",
+      "crates/hodei-boards-store/tests/contract.rs",
+      "crates/hodei-boards/src/cli.rs",
+      "crates/hodei-boards/src/external_findings.rs",
+      "crates/hodei-boards/src/hosted_claims.rs",
+      "crates/hodei-boards/src/interfaces/local_api.rs",
+      "crates/hodei-boards/src/lib.rs",
+      "crates/hodei-boards/src/mcp/tools.rs",
+      "crates/hodei-boards/src/semantic_query.rs",
+      "crates/hodei-boards/src/task_dossier.rs",
+      "crates/hodei-boards/src/task_evidence.rs",
+      "crates/hodei-boards/src/task_execution.rs",
+      "crates/hodei-boards/tests/context_consumption.rs",
+      "crates/hodei-boards/tests/cross_harness_claims.rs",
+      "crates/hodei-boards/tests/dossier_work.rs",
+      "crates/hodei-boards/tests/evidence_freshness.rs",
+      "crates/hodei-boards/tests/external_findings.rs",
+      "crates/hodei-boards/tests/hosted_claims.rs",
+      "crates/hodei-boards/tests/mcp_stdio.rs",
+      "crates/hodei-boards/tests/operational_cost.rs",
+      "crates/hodei-boards/tests/ops_recovery.rs",
+      "crates/hodei-boards/tests/ops_recovery_postgres.rs",
+      "crates/hodei-boards/tests/progressive_discovery.rs"
+    ],
+    "hdb50_candidate_head": "35e7f90b45c47a774d1af697b0d4d2022b6413fc",
+    "discovery_changed_since_hdb50": []
+  }
+}
