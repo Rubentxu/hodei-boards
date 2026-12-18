@@ -824,3 +824,142 @@ async fn ac1_http_hosted_surfaces_never_cross_tenants() {
     let (status, _) = http_call(app, None, "/sources/acme/src-main/tasks").await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
+
+const LOCAL_GATE_POLICY: &str = r#"
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadSource", resource == Boards::BacklogSource::"hrn:hodei:boards:global:acme:BacklogSource/src-main");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/TASK-1");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadDocument", resource == Boards::Document::"hrn:hodei:boards:global:acme:Document/doc-1");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadDecision", resource == Boards::Decision::"hrn:hodei:boards:global:acme:Decision/decision-1");
+"#;
+
+fn copy_fixture(label: &str) -> PathBuf {
+    let source =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../compat/fixtures/hdb16-populated");
+    let unique = format!(
+        "hdb27-localapi-{label}-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    );
+    let dest = std::env::temp_dir().join(unique);
+    fn copy_dir(from: &std::path::Path, to: &std::path::Path) {
+        std::fs::create_dir_all(to).expect("mkdir");
+        for entry in std::fs::read_dir(from).expect("read_dir") {
+            let entry = entry.expect("entry");
+            let target = to.join(entry.file_name());
+            if entry.path().is_dir() {
+                copy_dir(&entry.path(), &target);
+            } else {
+                std::fs::copy(entry.path(), target).expect("copy file");
+            }
+        }
+    }
+    copy_dir(&source, &dest);
+    dest
+}
+
+async fn local_call(
+    app: axum::Router,
+    method: &str,
+    token: Option<&str>,
+    uri: &str,
+) -> (StatusCode, String) {
+    let mut builder = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("host", "127.0.0.1:6420");
+    if let Some(token) = token {
+        builder = builder.header("authorization", format!("Bearer {token}"));
+    }
+    let response = app
+        .oneshot(builder.body(Body::empty()).expect("request"))
+        .await
+        .expect("response");
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    (status, String::from_utf8_lossy(&bytes).to_string())
+}
+
+#[tokio::test]
+async fn ac1_ac2_local_api_hosted_gate_filters_compat_routes() {
+    use hodei_boards::hosted::{HostedGate, TrustedScope};
+    use hodei_boards::interfaces::local_api::{router as local_router, LocalApiState};
+    use std::net::IpAddr;
+
+    let root = copy_fixture("gate");
+    let project = ProjectContext::open(&root).expect("fixture project copy");
+    let scope =
+        TrustedScope::new("acme", None, source_hrn("acme", "src-main")).expect("trusted scope");
+    let authorizer = Arc::new(HostedAuthorizer::new(effective(
+        "local-rev1",
+        LOCAL_GATE_POLICY,
+    )));
+    let gate = Arc::new(HostedGate::new(
+        Arc::new(TestAuthenticator),
+        authorizer,
+        scope,
+    ));
+    let state = LocalApiState::new(project, "127.0.0.1", IpAddr::from([127, 0, 0, 1]))
+        .with_hosted_gate(gate);
+    let app = local_router(state);
+
+    // No credentials: fail-closed before any handler.
+    let (status, _) = local_call(app.clone(), "GET", None, "/api/tasks").await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    // Alice sees only TASK-1; Beta and everything else stay hidden.
+    let (status, body) = local_call(app.clone(), "GET", Some("alice"), "/api/tasks").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("TASK-1"), "{body}");
+    assert!(!body.contains("TASK-2"), "{body}");
+    assert!(!body.contains("Beta"), "{body}");
+
+    // The route target denies every non-permitted id uniformly
+    // (403), including absent ones, so existence is not revealed.
+    let (status, body) = local_call(app.clone(), "GET", Some("alice"), "/api/tasks/TASK-2").await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert!(!body.contains("Beta"), "{body}");
+
+    // Middleware denies bob at the collection level only for write;
+    // read of a specific withheld task is denied per-record (403 from
+    // the route target) and never returns its content.
+    let (status, body) = local_call(app.clone(), "GET", Some("bob"), "/api/tasks/TASK-1").await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert!(!body.contains("Alpha"), "{body}");
+
+    // Cross-account principal: uniform 404, no existence hint.
+    let (status, body) = local_call(app.clone(), "GET", Some("carol"), "/api/tasks").await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+
+    // Search runs over the filtered corpus: snippets only from visible.
+    let (status, body) =
+        local_call(app.clone(), "GET", Some("alice"), "/api/search?query=Beta").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(!body.contains("Beta"), "{body}");
+
+    let (status, body) =
+        local_call(app.clone(), "GET", Some("alice"), "/api/search?query=Alpha").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("Alpha"), "{body}");
+
+    // Statistics count only the visible subset.
+    let (status, body) = local_call(app.clone(), "GET", Some("alice"), "/api/statistics").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let stats: serde_json::Value = serde_json::from_str(&body).expect("stats json");
+    assert_eq!(stats["totalTasks"], serde_json::json!(1), "{body}");
+
+    // Documents and decisions filter per record as well.
+    let (status, body) = local_call(app.clone(), "GET", Some("alice"), "/api/docs").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("Architecture"), "{body}");
+    assert!(!body.contains("Plain Note"), "{body}");
+
+    let (status, _) = local_call(app.clone(), "GET", Some("alice"), "/api/docs/doc-5").await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let _ = std::fs::remove_dir_all(&root);
+}
