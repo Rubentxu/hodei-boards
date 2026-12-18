@@ -11,6 +11,7 @@ pub mod compat;
 pub mod context;
 pub mod evidence;
 pub mod execution;
+pub mod experience;
 pub mod extension;
 pub mod federation;
 pub mod proposal;
@@ -51,6 +52,12 @@ pub use execution::{
     ReceiptVerdict, ReferenceExecutor, RunRef, WorkOrderRef, EXECUTION_ACTION,
     EXECUTION_RECEIPT_SCHEMA_VERSION, EXECUTION_SCHEMA_VERSION, MAX_DELIVERIES_CAP,
     MAX_RECEIPT_SEQUENCE, REFERENCE_RUNTIME, WORK_ORDER_AUTHORITY, WORK_ORDER_SPEC_EXCHANGE_NAME,
+};
+pub use experience::{
+    build_my_work, claim_role_view, execute_saved_query, normalize_principal, project_work_item,
+    AgentExecutionRef, ClaimRoleView, DeepLink, DeepLinkError, ExperienceScope, FocusList,
+    NavState, PanelMeta, SavedQuery, ShellState, WorkFilter, WorkItemView, WorkTaskInput,
+    DEEP_LINK_SCHEME, EXPERIENCE_SCHEMA_VERSION,
 };
 pub use extension::{
     ExtensionDocument, ExtensionError, ImportExportReport, LinkRelation, PlanningFields,

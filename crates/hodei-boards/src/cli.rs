@@ -116,7 +116,7 @@ fn perf_phase(label: &str, start: Instant, load_before: (f64, f64, f64)) {
 
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n  draft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id> [options]         Build a deterministic context capsule (HDB-30)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n  draft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id> [options]         Build a deterministic context capsule (HDB-30)\n  work my-work|saved-queries|open|panels|sources|shell Work experience: own work, saved queries, deep links, panels (HDB-39)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -1555,6 +1555,7 @@ pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
         "milestone" | "milestones" => return run_milestone(first, &args[1..]),
         "extension" => return run_extension(&args[1..]),
         "context" => return run_context(&args[1..]),
+        "work" => return run_work(&args[1..]),
         "board" => return crate::tui::run_board_command(&args[1..]),
         "overview" => return run_overview_cmd(&args[1..]),
         "browser" => {
@@ -8341,6 +8342,393 @@ fn run_context(args: &[String]) -> ExitCode {
         print!("{}", crate::task_context::render_plain(&capsule));
     }
     ExitCode::SUCCESS
+}
+
+const WORK_HELP: &str = "Usage: hodei-boards work <command> [options]\\n\\nWork experience (HDB-39): your own work with tenant/project/source\\nclear, saved queries, authorized deep links and the context,\\nevidence and eligibility panels — the same services agents use.\\n\\nCommands:\\n  my-work --actor <name> [filters]  Tasks assigned to the actor or claimed by them\\n  saved-queries save <id> --actor <name> --title <text> [filters]\\n                                    Save a query with its filters and current scope\\n  saved-queries list              List saved query definitions\\n  saved-queries execute <id> --actor <name>\\n                                    Run a saved query over authorized data only\\n  saved-queries delete <id>       Delete a saved query definition\\n  open <deep-link> --actor <name> Authorize and open a boards:// link at open time\\n  panels <id> [--actor <name>]    Context, eligibility and evidence panels\\n  sources                         Visible sources and their sync state\\n  shell --actor <name>            Scope, counts, saved queries and sources\\n\\nFilters: --status <s> (repeatable), --assignee <n>, --label <l>,\\n--milestone <m>, --text <t>. Use --plain or --json for output.\\n";
+
+#[derive(Debug, Default)]
+struct WorkOptions {
+    actor: Option<String>,
+    title: Option<String>,
+    status: Vec<String>,
+    assignee: Option<String>,
+    label: Option<String>,
+    milestone: Option<String>,
+    text: Option<String>,
+    json: bool,
+    positionals: Vec<String>,
+}
+
+fn parse_work_options(args: &[String]) -> Result<WorkOptions, String> {
+    let mut options = WorkOptions::default();
+    let mut index = 0usize;
+    while index < args.len() {
+        let arg = &args[index];
+        let (name, inline) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
+            _ => (arg.as_str(), None),
+        };
+        let mut take = |label: &str, index: &mut usize| -> Result<String, String> {
+            if let Some(value) = &inline {
+                return Ok(value.clone());
+            }
+            *index += 1;
+            args.get(*index)
+                .cloned()
+                .ok_or_else(|| format!("error: option '{label}' argument missing"))
+        };
+        match name {
+            "--json" => options.json = true,
+            "--plain" => options.json = false,
+            "--actor" => options.actor = Some(take("--actor", &mut index)?),
+            "--title" => options.title = Some(take("--title", &mut index)?),
+            "--status" => options.status.push(take("--status", &mut index)?),
+            "--assignee" => options.assignee = Some(take("--assignee", &mut index)?),
+            "--label" => options.label = Some(take("--label", &mut index)?),
+            "--milestone" => options.milestone = Some(take("--milestone", &mut index)?),
+            "--text" => options.text = Some(take("--text", &mut index)?),
+            other if other.starts_with('-') => {
+                return Err(format!("error: unknown option '{other}'"));
+            }
+            positional => options.positionals.push(positional.to_string()),
+        }
+        index += 1;
+    }
+    Ok(options)
+}
+
+fn work_filter(options: &WorkOptions) -> hodei_boards_core::WorkFilter {
+    hodei_boards_core::WorkFilter {
+        statuses: options.status.clone(),
+        assignee: options.assignee.clone(),
+        label: options.label.clone(),
+        milestone: options.milestone.clone(),
+        text: options.text.clone(),
+    }
+}
+
+fn work_error_exit(error: crate::work_experience::WorkError) -> ExitCode {
+    match error {
+        crate::work_experience::WorkError::NotFound => fail("error: task not found"),
+        other => fail(&format!("error: {other}")),
+    }
+}
+
+fn print_work_json<T: serde::Serialize>(value: &T) -> ExitCode {
+    match serde_json::to_string_pretty(value) {
+        Ok(json) => {
+            println!("{json}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => fail(&format!("error: cannot serialize work output: {error}")),
+    }
+}
+
+fn render_work_items_plain(items: &[crate::work_experience::WorkItemOut]) -> String {
+    let mut out = String::new();
+    if items.is_empty() {
+        out.push_str("No items.\n");
+        return out;
+    }
+    for entry in items {
+        let item = &entry.item;
+        out.push_str(&format!(
+            "- {} [{}] {} claim:{}",
+            item.task_id,
+            item.roles.join(", "),
+            item.title,
+            item.claim_role.state
+        ));
+        if let Some(holder) = &item.claim_role.holder_subject {
+            out.push_str(&format!(" ({holder})"));
+        }
+        if let Some(agent) = &item.agent_execution {
+            out.push_str(&format!(" agent-execution:{}", agent.reference));
+        }
+        out.push_str(&format!("\n  link: {}\n", entry.deep_link));
+    }
+    out
+}
+
+fn require_actor(options: &WorkOptions) -> Result<String, ExitCode> {
+    options
+        .actor
+        .clone()
+        .filter(|actor| !actor.trim().is_empty())
+        .ok_or_else(|| fail("error: --actor <name> is required for this work command"))
+}
+
+fn run_work(args: &[String]) -> ExitCode {
+    let Some(command) = args.first() else {
+        return print_help(WORK_HELP);
+    };
+    if matches!(command.as_str(), "-h" | "--help") {
+        return print_help(WORK_HELP);
+    }
+    let rest = &args[1..];
+    let options = match parse_work_options(rest) {
+        Ok(options) => options,
+        Err(message) => return fail(&message),
+    };
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    match command.as_str() {
+        "my-work" => {
+            let actor = match require_actor(&options) {
+                Ok(actor) => actor,
+                Err(code) => return code,
+            };
+            match crate::work_experience::my_work_local(&project, &actor, &work_filter(&options)) {
+                Ok(report) => {
+                    if options.json {
+                        print_work_json(&report)
+                    } else {
+                        print!("{}", crate::work_experience::render_my_work_plain(&report));
+                        ExitCode::SUCCESS
+                    }
+                }
+                Err(error) => work_error_exit(error),
+            }
+        }
+        "saved-queries" => run_work_saved_queries(&project, &options),
+        "open" => {
+            let Some(link) = options.positionals.first() else {
+                return fail("error: missing required argument 'deepLink'");
+            };
+            let actor = match require_actor(&options) {
+                Ok(actor) => actor,
+                Err(code) => return code,
+            };
+            match crate::work_experience::open_deep_link_local(&project, link, &actor) {
+                Ok(opened) => {
+                    if options.json {
+                        print_work_json(&opened)
+                    } else {
+                        println!("link: {}", opened.link.format());
+                        print!(
+                            "{}",
+                            render_work_items_plain(std::slice::from_ref(&opened.item))
+                        );
+                        ExitCode::SUCCESS
+                    }
+                }
+                Err(error) => work_error_exit(error),
+            }
+        }
+        "panels" => {
+            let Some(task_id) = options.positionals.first() else {
+                return fail("error: missing required argument 'taskId'");
+            };
+            match crate::work_experience::panels_local(&project, task_id, options.actor.as_deref())
+            {
+                Ok(panels) => {
+                    if options.json {
+                        print_work_json(&panels)
+                    } else {
+                        println!(
+                            "Task {} scope {}/{}/{}",
+                            panels.task_id,
+                            panels.scope.account,
+                            panels.scope.project_id.as_deref().unwrap_or("-"),
+                            panels.scope.source_id
+                        );
+                        for (label, meta) in [
+                            ("context", &panels.context.meta),
+                            ("eligibility", &panels.eligibility.meta),
+                            ("evidence", &panels.evidence.meta),
+                        ] {
+                            println!(
+                                "{label}: source={} status={} revision={} ({})",
+                                meta.source,
+                                meta.status,
+                                meta.revision.as_deref().unwrap_or("-"),
+                                meta.coverage
+                            );
+                        }
+                        println!(
+                            "eligibility: {} freshness={} causes={}",
+                            panels.eligibility.section.verdict,
+                            panels.eligibility.section.freshness,
+                            panels.eligibility.section.causes.len()
+                        );
+                        println!(
+                            "evidence criteria: {} (historical {})",
+                            panels.evidence.section.criteria.len(),
+                            panels.evidence.section.historical.len()
+                        );
+                        ExitCode::SUCCESS
+                    }
+                }
+                Err(error) => work_error_exit(error),
+            }
+        }
+        "sources" => {
+            let sources = crate::work_experience::sources_local(&project);
+            if options.json {
+                print_work_json(&serde_json::json!({ "sources": sources }))
+            } else {
+                for source in &sources {
+                    println!(
+                        "{} visible={} manageable={} editable={} sync={} revision={}",
+                        source.source_id,
+                        source.visible,
+                        source.manageable,
+                        source.editable,
+                        source.sync.status,
+                        source.sync.revision.as_deref().unwrap_or("-")
+                    );
+                }
+                ExitCode::SUCCESS
+            }
+        }
+        "shell" => {
+            let actor = match require_actor(&options) {
+                Ok(actor) => actor,
+                Err(code) => return code,
+            };
+            match crate::work_experience::shell_local(&project, &actor) {
+                Ok(snapshot) => {
+                    if options.json {
+                        print_work_json(&snapshot)
+                    } else {
+                        println!(
+                            "scope {}/{}/{} principal={} state={} myWork={} claims={}",
+                            snapshot.scope.account,
+                            snapshot.scope.project_id.as_deref().unwrap_or("-"),
+                            snapshot.scope.source_id,
+                            snapshot.principal,
+                            snapshot.ui_state,
+                            snapshot.my_work_count,
+                            snapshot.claims_status
+                        );
+                        for query in &snapshot.saved_queries {
+                            println!("saved-query: {} ({})", query.id, query.title);
+                        }
+                        for source in &snapshot.sources {
+                            println!(
+                                "source: {} visible={} manageable={} sync={}",
+                                source.source_id,
+                                source.visible,
+                                source.manageable,
+                                source.sync.status
+                            );
+                        }
+                        ExitCode::SUCCESS
+                    }
+                }
+                Err(error) => work_error_exit(error),
+            }
+        }
+        other => fail(&format!(
+            "error: unknown work command '{other}'\n{WORK_HELP}"
+        )),
+    }
+}
+
+fn run_work_saved_queries(project: &ProjectContext, options: &WorkOptions) -> ExitCode {
+    let Some(subcommand) = options.positionals.first() else {
+        return print_help(WORK_HELP);
+    };
+    match subcommand.as_str() {
+        "save" => {
+            let Some(id) = options.positionals.get(1) else {
+                return fail("error: missing required argument 'id'");
+            };
+            let actor = match require_actor(options) {
+                Ok(actor) => actor,
+                Err(code) => return code,
+            };
+            let title = options.title.clone().unwrap_or_else(|| id.clone());
+            match crate::work_experience::save_query_local(
+                project,
+                id,
+                &title,
+                &actor,
+                work_filter(options),
+            ) {
+                Ok(query) => {
+                    if options.json {
+                        print_work_json(&query)
+                    } else {
+                        println!(
+                            "saved {} ({}) scope {}/{}/{}",
+                            query.id,
+                            query.title,
+                            query.scope.account,
+                            query.scope.project_id.as_deref().unwrap_or("-"),
+                            query.scope.source_id
+                        );
+                        ExitCode::SUCCESS
+                    }
+                }
+                Err(error) => work_error_exit(error),
+            }
+        }
+        "list" => match crate::work_experience::list_saved_queries_local(project) {
+            Ok(queries) => {
+                if options.json {
+                    print_work_json(&serde_json::json!({ "savedQueries": queries }))
+                } else {
+                    if queries.is_empty() {
+                        println!("No saved queries.");
+                    }
+                    for query in &queries {
+                        println!(
+                            "{} owner={} scope={}/{}/{} title={}",
+                            query.id,
+                            query.owner,
+                            query.scope.account,
+                            query.scope.project_id.as_deref().unwrap_or("-"),
+                            query.scope.source_id,
+                            query.title
+                        );
+                    }
+                    ExitCode::SUCCESS
+                }
+            }
+            Err(error) => work_error_exit(error),
+        },
+        "execute" => {
+            let Some(id) = options.positionals.get(1) else {
+                return fail("error: missing required argument 'id'");
+            };
+            let actor = match require_actor(options) {
+                Ok(actor) => actor,
+                Err(code) => return code,
+            };
+            match crate::work_experience::execute_saved_query_local(project, id, &actor) {
+                Ok(execution) => {
+                    if options.json {
+                        print_work_json(&execution)
+                    } else {
+                        println!(
+                            "query {} scopeMatches={} claims={}",
+                            execution.query.id, execution.scope_matches, execution.claims_status
+                        );
+                        print!("{}", render_work_items_plain(&execution.items));
+                        ExitCode::SUCCESS
+                    }
+                }
+                Err(error) => work_error_exit(error),
+            }
+        }
+        "delete" => {
+            let Some(id) = options.positionals.get(1) else {
+                return fail("error: missing required argument 'id'");
+            };
+            match crate::work_experience::SavedQueryStore::for_project(project).delete(id) {
+                Ok(true) => {
+                    println!("deleted {id}");
+                    ExitCode::SUCCESS
+                }
+                Ok(false) => fail("error: task not found"),
+                Err(error) => work_error_exit(error),
+            }
+        }
+        other => fail(&format!("error: unknown saved-queries command '{other}'")),
+    }
 }
 
 fn resolve_task_local(project: &ProjectContext, id: &str) -> Result<Task, String> {

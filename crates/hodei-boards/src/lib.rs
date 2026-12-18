@@ -43,3 +43,5 @@ pub mod task_execution;
 pub mod tui;
 /// Persistent driver for JSON watch streams.
 pub mod watch;
+/// Work-experience use cases shared by CLI, local API and TUI (HDB-39).
+pub mod work_experience;
