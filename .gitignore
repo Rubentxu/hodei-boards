@@ -6,3 +6,4 @@
 !.env.example
 __pycache__/
 compat/evidence/hdb-41/receipt.json
+compat/evidence/hdb-42/receipt.json

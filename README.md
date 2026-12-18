@@ -1569,6 +1569,94 @@ Evidencia reproducible: `python3 compat/runner/hdb41_receipt.py`
 (escribe `compat/evidence/hdb-41/receipt.json` con veredicto por
 AC y escenarios multiproyecto end-to-end).
 
+## Expediente del trabajo e intervenciones UX-04 (HDB-42, 2026-12-18)
+
+Una persona abre el expediente de una tarea y ve tres planos
+distintos, cada uno con su fuente y su revisión, sin que el
+expediente duplique el estado de ninguno: (a) el estado nativo
+del trabajo, la tarea tal cual está escrita; (b) la ejecución y
+coordinación observadas —solicitudes, recibos y claim— como
+referencias observadas, nunca como estado propio; y (c) la
+evidencia y la aceptación por criterio, con el informe AG-03
+reutilizado tal cual. Un `Done` externo sigue visible como
+`Done` aunque falte un recibo de aceptación: no se inventa
+ninguna aprobación y la tarea no se reabre automáticamente.
+Por criterio se muestra el candidato (el resultado de ejecución
+aún vigente y/o el soporte más reciente, explícitamente
+distintos), la evidencia pertinente, la explicación de las
+carencias con su próxima comprobación y las decisiones de
+revisión (evaluaciones y aceptaciones) de esa identidad.
+Modificar o renumerar un criterio conserva su historial: la
+renumeración mantiene la identidad y el cumplimiento, y la
+edición deja la evidencia anterior como historial de su propio
+hash, sin acreditar automáticamente el texto nuevo.
+
+La cronología proyecta cambios y resultados materiales desde
+las fuentes (revisión de la tarea, registros de evidencia,
+solicitud y recibos de ejecución, preguntas y decisiones del
+proyecto), una proyección de lectura sin almacén nuevo. La
+bandeja de intervenciones lleva cada causa material —conflicto,
+evidencia pendiente u obsoleta, resultado indeterminado,
+pregunta abierta— a su próxima acción dentro del flujo de
+resolución existente (evidencia, ejecución/reconciliación,
+claim o preguntas), conservando la causa. La identidad de cada
+entrada digiere causa, referencia y revisión observada, así que
+la misma causa sobre la misma revisión no duplica entradas al
+reconstruir el expediente; una espera normal o una
+recomendación no crean aprobación obligatoria ni otra tarea.
+
+Los controles aparecen solo si el adaptador y los permisos los
+ofrecen de verdad en esta base: orientar sobre la cápsula
+compartida, registrar una solicitud, entregar y reconciliar
+existen en el ejecutor de referencia INT-01, y cada ejecución
+distingue solicitud registrada, acuse y estado observado.
+Pausar, cancelar o adoptar no existen en ese adaptador y se
+declaran no disponibles: una pausa pedida o una lease vencida
+nunca se presenta como proceso detenido, y un resultado
+desconocido no se reintenta a ciegas —bloquea entrega y
+reintento hasta reconciliar por lookup, como dice la propia
+intervención—. El relevo conserva desde el checkpoint de la
+cápsula y los recibos existentes el candidato, las operaciones
+pendientes, la evidencia que cumple y la próxima comprobación;
+la UI reconcilia antes de un sucesor o un nuevo intento, y
+cambiar de sesión no crea otra reserva ni reejecuta trabajo.
+Los enlaces, la cronología y las intervenciones respetan los
+permisos al abrirse (sin oráculo entre scopes, como en UX-01) y
+la bandeja es una lista ordenada consumible por la lista de
+foco/teclado de UX-01; bajo el mismo contexto autorizado, la
+cápsula AG-02 va verbatim —la misma que consume MCP— sin
+resumen editorial independiente.
+
+Superficies:
+
+- `hodei-boards dossier <id> [--request <id>]... [--now <ts>]`: el
+  expediente en texto plano o `--json` (los tres planos, criterios,
+  cronología, intervenciones, controles, relevo y cápsula).
+- API local: `GET /api/work/tasks/{id}/dossier` (la misma vista;
+  `?request=id1,id2` nombra ejecuciones concretas). En el perfil
+  alojado compone nativo, cápsula, evidencia y claim lavado, y
+  declara ejecuciones y decisiones como desconocidas por no
+  componer esos proveedores tras la puerta.
+
+Límites declarados: el journal INT-01 no ofrece un listado por
+tarea, así que las ejecuciones observadas son los ids nombrados
+con `--request`, los deterministas de los criterios actuales ya
+emitidos y los pendientes del outbox de la tarea; una entrega de
+una revisión superada solo entra si se nombra explícitamente. No
+hay herramienta MCP nueva ni superficie de expediente en la TUI:
+CLI y API consumen el mismo motor puro y la cápsula compartida
+con MCP viaja verbatim. Pausa, cancelación y adopción no existen
+en el adaptador de referencia y no se simulan; sin Factory ni
+Fabric real el expediente funciona con INT-01, como pide el
+límite literal de la tarea. Abrir el expediente abre el journal
+SQLite local (puede crear `.hodei-boards/operational-state` si
+no existe, como la superficie de estado de ejecución) pero no
+escribe ningún byte de tarea ni registro nuevo.
+
+Evidencia reproducible: `python3 compat/runner/hdb42_receipt.py`
+(escribe `compat/evidence/hdb-42/receipt.json` con veredicto por
+AC, escenarios CLI/API end-to-end y suites de regresión).
+
 ## Herramienta de porting (rust-anything)
 
 `compat/locks/rust-anything.lock` fija la identidad observada de
