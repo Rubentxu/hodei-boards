@@ -1,10 +1,10 @@
 {
   "task": "HDB-41",
   "milestone": "UX-03",
-  "generatedAt": "2026-12-18T11:32:09.055407+00:00",
-  "head": "b29bf0597080e37448308d7061ccfe9697505ff7",
+  "generatedAt": "2026-12-18T15:01:45.167037+00:00",
+  "head": "eebeecdbe867f3dc053c51a0b89eed2eddf4b174",
   "treeDirtyAtGeneration": false,
-  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-41",
+  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-42",
   "commands": [
     "cargo test -p hodei-boards --test portfolio_work",
     "cargo test -p hodei-boards-core portfolio::",
@@ -81,7 +81,7 @@
     {
       "id": "federation_suite",
       "ac": "AC1",
-      "title": "suite federation green (8 tests parsed)",
+      "title": "suite federation green (11 tests parsed)",
       "status": "PASS"
     },
     {
