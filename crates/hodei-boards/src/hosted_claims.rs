@@ -129,7 +129,11 @@ pub fn claim_principal(context: &VerifiedContext) -> Result<ClaimPrincipal, Host
     let kind = match parsed.resource_type() {
         "User" => PRINCIPAL_USER,
         "ServiceAccount" => PRINCIPAL_SERVICE_ACCOUNT,
-        _ => return Err(HostedClaimError::Claim(ClaimError::InvalidInput("principal kind"))),
+        _ => {
+            return Err(HostedClaimError::Claim(ClaimError::InvalidInput(
+                "principal kind",
+            )))
+        }
     };
     ClaimPrincipal::new(
         subject,
@@ -261,7 +265,10 @@ impl HostedClaimService {
             None => self.journal_record(&source_key, task_id).await?,
         };
         let record = match record {
-            Some(record) => Some(self.refresh_quarantine(&source_key, task_id, record).await?),
+            Some(record) => Some(
+                self.refresh_quarantine(&source_key, task_id, record)
+                    .await?,
+            ),
             None => None,
         };
         if let Some(file_store) = &self.file_store {
@@ -271,7 +278,9 @@ impl HostedClaimService {
             if let Some(file_record) = file_record {
                 let now = now_unix;
                 if file_record.provider == PROVIDER_COMPATIBLE_FILE
-                    && (record.is_none() || file_record.generation >= record.as_ref().map(|r| r.generation).unwrap_or(0))
+                    && (record.is_none()
+                        || file_record.generation
+                            >= record.as_ref().map(|r| r.generation).unwrap_or(0))
                     && file_record.blocks_succession_at(now)
                 {
                     // The effective record is the file one while it
@@ -327,7 +336,9 @@ impl HostedClaimService {
                         reason: "delegator does not match the grant",
                     }));
                 }
-                let may = self.authorizer.can_write_task(delegator_context, scope, task_id);
+                let may = self
+                    .authorizer
+                    .can_write_task(delegator_context, scope, task_id);
                 // verify_delegation inside decide_claim enforces the
                 // grant bounds; surface its verdict before any lease.
                 verify_delegation(grant, &principal, may, "claim", task_id, now_unix)?;
@@ -394,7 +405,8 @@ impl HostedClaimService {
             .current_writer(&source_key, &Self::claim_ref(task_id))
             .await?
             .ok_or(HostedClaimError::Claim(ClaimError::NotHeld))?;
-        if lease.generation.max(0) as u64 != token.generation || lease.writer_id != principal.subject
+        if lease.generation.max(0) as u64 != token.generation
+            || lease.writer_id != principal.subject
         {
             return Err(HostedClaimError::Claim(ClaimError::StaleGeneration {
                 current: lease.generation.max(0) as u64,

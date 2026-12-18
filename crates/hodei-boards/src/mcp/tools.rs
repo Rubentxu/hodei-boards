@@ -409,10 +409,14 @@ fn i64_arg(args: &Map<String, Value>, name: &str) -> Option<i64> {
 /// Resolves one task for claim use cases through the shared finder.
 fn claim_task_target(project: &ProjectContext, requested: &str) -> Result<task::Task, Value> {
     let all = task::load_all_tasks(project).unwrap_or_default();
-    crate::task_claims::find_task_in(&all, requested, project)
-        .ok_or_else(|| lifecycle_error(&lifecycle::LifecycleError::TaskNotFound {
-            id: requested.to_string(),
-        }, requested))
+    crate::task_claims::find_task_in(&all, requested, project).ok_or_else(|| {
+        lifecycle_error(
+            &lifecycle::LifecycleError::TaskNotFound {
+                id: requested.to_string(),
+            },
+            requested,
+        )
+    })
 }
 
 /// Shared eligibility explanation (HDB-29): same use case as CLI/API.
@@ -449,7 +453,8 @@ fn task_claim(project: &ProjectContext, args: &Map<String, Value>) -> Value {
         Ok(task) => task,
         Err(error) => return error,
     };
-    let ttl = i64_arg(args, "leaseTtlSeconds").unwrap_or(crate::task_claims::DEFAULT_CLAIM_TTL_SECS);
+    let ttl =
+        i64_arg(args, "leaseTtlSeconds").unwrap_or(crate::task_claims::DEFAULT_CLAIM_TTL_SECS);
     match crate::task_claims::claim_task(
         project,
         &task,
@@ -490,8 +495,8 @@ fn task_renew_release(project: &ProjectContext, args: &Map<String, Value>, renew
         Err(error) => return error,
     };
     let result = if renew {
-        let ttl = i64_arg(args, "leaseTtlSeconds")
-            .unwrap_or(crate::task_claims::DEFAULT_CLAIM_TTL_SECS);
+        let ttl =
+            i64_arg(args, "leaseTtlSeconds").unwrap_or(crate::task_claims::DEFAULT_CLAIM_TTL_SECS);
         crate::task_claims::renew_task(
             project,
             &task.id,
@@ -524,11 +529,15 @@ fn claim_tool_error(error: &hodei_boards_backlog::claims::ClaimStoreError) -> Va
     use hodei_boards_core::ClaimError;
     let code = match error {
         hodei_boards_backlog::claims::ClaimStoreError::Claim(ClaimError::Contended { .. })
-        | hodei_boards_backlog::claims::ClaimStoreError::Claim(ClaimError::Quarantined { .. })
-        | hodei_boards_backlog::claims::ClaimStoreError::Claim(ClaimError::StaleGeneration { .. })
-        | hodei_boards_backlog::claims::ClaimStoreError::Claim(ClaimError::ProviderMismatch { .. }) => {
-            "CLAIM_CONFLICT"
-        }
+        | hodei_boards_backlog::claims::ClaimStoreError::Claim(ClaimError::Quarantined {
+            ..
+        })
+        | hodei_boards_backlog::claims::ClaimStoreError::Claim(ClaimError::StaleGeneration {
+            ..
+        })
+        | hodei_boards_backlog::claims::ClaimStoreError::Claim(ClaimError::ProviderMismatch {
+            ..
+        }) => "CLAIM_CONFLICT",
         _ => "VALIDATION_ERROR",
     };
     error_result(code, &error.to_string(), None)

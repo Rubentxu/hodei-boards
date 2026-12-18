@@ -4283,14 +4283,18 @@ fn parse_task_claim_args(
                     .map_err(|_| fail("--ttl must be a positive integer (seconds)"))?;
             }
             other if other.starts_with('-') => {
-                return Err(task_usage_error(&format!("error: unknown option '{other}'")));
+                return Err(task_usage_error(&format!(
+                    "error: unknown option '{other}'"
+                )));
             }
             positional => positionals.push(positional.to_string()),
         }
         index += 1;
     }
     if positionals.is_empty() {
-        return Err(task_usage_error("error: missing required argument 'taskId'"));
+        return Err(task_usage_error(
+            "error: missing required argument 'taskId'",
+        ));
     }
     if positionals.len() > 1 {
         return Err(task_usage_error(&format!(
@@ -4364,8 +4368,7 @@ fn task_explain(args: &[String]) -> ExitCode {
         Err(error) => return fail(&error.to_string()),
     };
     if parsed.json {
-        let value =
-            hodei_boards_backlog::claims::eligibility_json(&report);
+        let value = hodei_boards_backlog::claims::eligibility_json(&report);
         println!(
             "{}",
             serde_json::to_string_pretty(&value).unwrap_or_else(|_| value.to_string())
@@ -4385,7 +4388,11 @@ fn task_claim_cmd(args: &[String], operation: &str) -> ExitCode {
         Ok(parsed) => parsed,
         Err(code) => return code,
     };
-    let Some(actor) = parsed.actor.as_deref().filter(|actor| !actor.trim().is_empty()) else {
+    let Some(actor) = parsed
+        .actor
+        .as_deref()
+        .filter(|actor| !actor.trim().is_empty())
+    else {
         return fail(
             "error: --actor is required; assignee, session and claim references do not substitute the acting principal",
         );

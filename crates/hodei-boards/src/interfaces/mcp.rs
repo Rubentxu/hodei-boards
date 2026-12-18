@@ -102,18 +102,14 @@ impl From<HostedError> for HostedToolError {
     }
 }
 
-fn hosted_claim_tool_error(
-    error: crate::hosted_claims::HostedClaimError,
-) -> HostedToolError {
+fn hosted_claim_tool_error(error: crate::hosted_claims::HostedClaimError) -> HostedToolError {
     use crate::hosted_claims::HostedClaimError;
     match error {
         HostedClaimError::NotFound | HostedClaimError::NotAuthorized => {
             HostedToolError::Hosted(HostedError::NotFound)
         }
         HostedClaimError::Storage => HostedToolError::UnsupportedTool,
-        HostedClaimError::Claim(claim_error) => {
-            HostedToolError::Claim(claim_error.to_string())
-        }
+        HostedClaimError::Claim(claim_error) => HostedToolError::Claim(claim_error.to_string()),
         HostedClaimError::Hosted(hosted) => HostedToolError::Hosted(hosted),
     }
 }
@@ -273,7 +269,9 @@ pub async fn call_hosted_tool(
                             .renew_task(&context, &scope, &task.id, &token, ttl, now)
                             .await
                     } else {
-                        service.release_task(&context, &scope, &task.id, &token).await
+                        service
+                            .release_task(&context, &scope, &task.id, &token)
+                            .await
                     }
                 }
             }

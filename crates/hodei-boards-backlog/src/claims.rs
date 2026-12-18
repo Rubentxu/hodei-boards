@@ -174,7 +174,8 @@ impl FileClaimStore {
     }
 
     fn record_path(&self, scope: &str) -> PathBuf {
-        self.locks_dir().join(format!("{}.json", Self::record_name(scope)))
+        self.locks_dir()
+            .join(format!("{}.json", Self::record_name(scope)))
     }
 
     fn mutex_path(&self, scope: &str) -> PathBuf {
@@ -206,8 +207,7 @@ impl FileClaimStore {
             std::process::id(),
             now_unix()
         ));
-        let content =
-            serde_json::to_string_pretty(record).map_err(|error| io(&path, error))?;
+        let content = serde_json::to_string_pretty(record).map_err(|error| io(&path, error))?;
         fs::write(&tmp, content).map_err(|error| io(&tmp, error))?;
         fs::rename(&tmp, &path).map_err(|error| {
             let _ = fs::remove_file(&tmp);
@@ -490,9 +490,8 @@ pub fn explain_eligibility(input: EligibilityInput<'_>) -> EligibilityReport {
         }
     }
     let is_blocked = !visible_blocking.is_empty() || hidden_or_missing > 0;
-    let is_ready = !terminal_or_archived
-        && !is_blocked
-        && task::is_initial_status(&task.status, config);
+    let is_ready =
+        !terminal_or_archived && !is_blocked && task::is_initial_status(&task.status, config);
 
     let (claim_state, claim_generation, lease_expires_at_unix, claim_holder_subject, freshness) =
         match &input.claim {
@@ -503,13 +502,9 @@ pub fn explain_eligibility(input: EligibilityInput<'_>) -> EligibilityReport {
                 None,
                 "unknown".to_string(),
             ),
-            ClaimLookup::Known(None) => (
-                "free".to_string(),
-                None,
-                None,
-                None,
-                "unknown".to_string(),
-            ),
+            ClaimLookup::Known(None) => {
+                ("free".to_string(), None, None, None, "unknown".to_string())
+            }
             ClaimLookup::Known(Some(record)) => {
                 let holder = if input.expose_holder {
                     record.holder_subject.clone()
@@ -810,18 +805,25 @@ mod tests {
     fn file_store_race_succession_and_stale_confirmation() {
         let root = scratch("race");
         let store = FileClaimStore::new(root.join("backlog"));
-        let first = store.claim(claim_request("alice", 100)).expect("alice claims");
+        let first = store
+            .claim(claim_request("alice", 100))
+            .expect("alice claims");
         assert_eq!(first.generation, 1);
         let error = store
             .claim(claim_request("bob", 110))
             .expect_err("bob contends with the live lease");
         assert!(
-            matches!(error, ClaimStoreError::Claim(CoreClaimError::Contended { .. })),
+            matches!(
+                error,
+                ClaimStoreError::Claim(CoreClaimError::Contended { .. })
+            ),
             "{error:?}"
         );
         let old_token = first.token().expect("token");
         // Successor after expiry; the old token must never confirm.
-        let second = store.claim(claim_request("bob", 1_000)).expect("bob succeeds");
+        let second = store
+            .claim(claim_request("bob", 1_000))
+            .expect("bob succeeds");
         assert_eq!(second.generation, 2);
         let marker = root.join("mutated.txt");
         let error = store
@@ -851,7 +853,9 @@ mod tests {
     fn expired_lease_plus_indeterminate_stays_quarantined_until_reconciled() {
         let root = scratch("quarantine");
         let store = FileClaimStore::new(root.join("backlog"));
-        store.claim(claim_request("alice", 100)).expect("alice claims");
+        store
+            .claim(claim_request("alice", 100))
+            .expect("alice claims");
         store
             .reconcile_unresolved("TASK-1", 1)
             .expect("record indeterminate operation");
@@ -859,7 +863,10 @@ mod tests {
             .claim(claim_request("bob", 1_000_000))
             .expect_err("expired lease does not free a quarantined scope");
         assert!(
-            matches!(error, ClaimStoreError::Claim(CoreClaimError::Quarantined { .. })),
+            matches!(
+                error,
+                ClaimStoreError::Claim(CoreClaimError::Quarantined { .. })
+            ),
             "{error:?}"
         );
         store

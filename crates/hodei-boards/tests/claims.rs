@@ -18,7 +18,9 @@ use hodei_boards::interfaces::local_api::{router as local_router, LocalApiState}
 use hodei_boards_backlog::claims::{file_revision, FileClaimStore};
 use hodei_boards_backlog::mutate::{edit_task, EditTaskInput};
 use hodei_boards_backlog::project::ProjectContext;
-use hodei_boards_core::{ClaimError, ClaimToken, VerifiedPrincipal, PRINCIPAL_LOCAL, PROVIDER_COMPATIBLE_FILE};
+use hodei_boards_core::{
+    ClaimError, ClaimToken, VerifiedPrincipal, PRINCIPAL_LOCAL, PROVIDER_COMPATIBLE_FILE,
+};
 use serde_json::{json, Value};
 use tower::ServiceExt;
 
@@ -102,9 +104,18 @@ fn cli_claim_race_renew_release_and_stale_generation() {
     // Assignee (alice in frontmatter) never substitutes the actor.
     let no_actor = run(&root, &["task", "claim", "TASK-1", "--json"]);
     assert!(!no_actor.status.success(), "{}", stderr(&no_actor));
-    assert!(stderr(&no_actor).contains("--actor is required"), "{}", stderr(&no_actor));
+    assert!(
+        stderr(&no_actor).contains("--actor is required"),
+        "{}",
+        stderr(&no_actor)
+    );
 
-    let claimed = run(&root, &["task", "claim", "TASK-1", "--actor", "alice", "--ttl", "3600", "--json"]);
+    let claimed = run(
+        &root,
+        &[
+            "task", "claim", "TASK-1", "--actor", "alice", "--ttl", "3600", "--json",
+        ],
+    );
     assert!(claimed.status.success(), "{}", stderr(&claimed));
     let record = parse_json(&claimed);
     assert_eq!(record["generation"], json!(1), "{record}");
@@ -112,9 +123,19 @@ fn cli_claim_race_renew_release_and_stale_generation() {
     assert_eq!(record["delegationSupported"], json!(false));
 
     // Competing actor contends; readiness is not free.
-    let contended = run(&root, &["task", "claim", "TASK-1", "--actor", "bob", "--json"]);
-    assert!(!contended.status.success(), "bob must not claim: {}", stdout(&contended));
-    let explained_bob = run(&root, &["task", "explain", "TASK-1", "--actor", "bob", "--json"]);
+    let contended = run(
+        &root,
+        &["task", "claim", "TASK-1", "--actor", "bob", "--json"],
+    );
+    assert!(
+        !contended.status.success(),
+        "bob must not claim: {}",
+        stdout(&contended)
+    );
+    let explained_bob = run(
+        &root,
+        &["task", "explain", "TASK-1", "--actor", "bob", "--json"],
+    );
     let report_bob = parse_json(&explained_bob);
     assert_eq!(report_bob["isReady"], json!(true), "{report_bob}");
     assert_eq!(report_bob["eligible"], json!(false), "{report_bob}");
@@ -125,26 +146,88 @@ fn cli_claim_race_renew_release_and_stale_generation() {
         .iter()
         .any(|reason| reason == "held-by-other"));
 
-    let explained_alice = run(&root, &["task", "explain", "TASK-1", "--actor", "alice", "--json"]);
+    let explained_alice = run(
+        &root,
+        &["task", "explain", "TASK-1", "--actor", "alice", "--json"],
+    );
     let report_alice = parse_json(&explained_alice);
     assert_eq!(report_alice["claimState"], json!("held-by-you"));
     assert_eq!(report_alice["eligible"], json!(true));
 
     // Renew requires the held generation.
-    let wrong_gen = run(&root, &["task", "renew", "TASK-1", "--actor", "alice", "--generation", "9", "--json"]);
+    let wrong_gen = run(
+        &root,
+        &[
+            "task",
+            "renew",
+            "TASK-1",
+            "--actor",
+            "alice",
+            "--generation",
+            "9",
+            "--json",
+        ],
+    );
     assert!(!wrong_gen.status.success(), "{}", stdout(&wrong_gen));
-    let renewed = run(&root, &["task", "renew", "TASK-1", "--actor", "alice", "--generation", "1", "--ttl", "3600", "--json"]);
+    let renewed = run(
+        &root,
+        &[
+            "task",
+            "renew",
+            "TASK-1",
+            "--actor",
+            "alice",
+            "--generation",
+            "1",
+            "--ttl",
+            "3600",
+            "--json",
+        ],
+    );
     assert!(renewed.status.success(), "{}", stderr(&renewed));
     assert_eq!(parse_json(&renewed)["generation"], json!(1));
 
     // Release then succession: generation 2 fences token 1 forever.
-    let released = run(&root, &["task", "release", "TASK-1", "--actor", "alice", "--generation", "1", "--json"]);
+    let released = run(
+        &root,
+        &[
+            "task",
+            "release",
+            "TASK-1",
+            "--actor",
+            "alice",
+            "--generation",
+            "1",
+            "--json",
+        ],
+    );
     assert!(released.status.success(), "{}", stderr(&released));
-    let bob_claim = run(&root, &["task", "claim", "TASK-1", "--actor", "bob", "--ttl", "3600", "--json"]);
+    let bob_claim = run(
+        &root,
+        &[
+            "task", "claim", "TASK-1", "--actor", "bob", "--ttl", "3600", "--json",
+        ],
+    );
     assert_eq!(parse_json(&bob_claim)["generation"], json!(2));
-    let stale_renew = run(&root, &["task", "renew", "TASK-1", "--actor", "alice", "--generation", "1", "--json"]);
+    let stale_renew = run(
+        &root,
+        &[
+            "task",
+            "renew",
+            "TASK-1",
+            "--actor",
+            "alice",
+            "--generation",
+            "1",
+            "--json",
+        ],
+    );
     assert!(!stale_renew.status.success());
-    assert!(stderr(&stale_renew).contains("stale claim generation"), "{}", stderr(&stale_renew));
+    assert!(
+        stderr(&stale_renew).contains("stale claim generation"),
+        "{}",
+        stderr(&stale_renew)
+    );
 }
 
 #[test]
@@ -188,12 +271,16 @@ fn stale_token_never_confirms_a_real_edit_task_mutation() {
     // Stale holder attempts a real mutation inside the confirmation
     // point: it must be refused and the file must stay byte-identical.
     let error = store
-        .confirm_mutation(&old_token, 1_300, file_revision(&path).as_deref(), || edit("STALE-WRITE"))
+        .confirm_mutation(&old_token, 1_300, file_revision(&path).as_deref(), || {
+            edit("STALE-WRITE")
+        })
         .expect_err("stale generation must not confirm");
     assert!(
         matches!(
             error,
-            hodei_boards_backlog::claims::ClaimStoreError::Claim(ClaimError::StaleGeneration { .. })
+            hodei_boards_backlog::claims::ClaimStoreError::Claim(
+                ClaimError::StaleGeneration { .. }
+            )
         ),
         "{error:?}"
     );
@@ -202,7 +289,9 @@ fn stale_token_never_confirms_a_real_edit_task_mutation() {
     // The current holder confirms the same real mutation fine.
     let now_revision = file_revision(&path);
     let result = store
-        .confirm_mutation(&bob_token, 1_300, now_revision.as_deref(), || edit("BOB-WRITE"))
+        .confirm_mutation(&bob_token, 1_300, now_revision.as_deref(), || {
+            edit("BOB-WRITE")
+        })
         .expect("current holder confirms");
     result.expect("edit task applies");
     assert!(fs::read_to_string(&path)
@@ -232,10 +321,15 @@ fn expired_lease_plus_indeterminate_quarantines_until_reconciled() {
         delegator_may: false,
     };
     store.claim(request("alice", 100)).expect("alice claim");
-    store.reconcile_unresolved("TASK-1", 1).expect("one indeterminate");
+    store
+        .reconcile_unresolved("TASK-1", 1)
+        .expect("one indeterminate");
 
     // CLI sees the quarantine.
-    let explained = run(&root, &["task", "explain", "TASK-1", "--actor", "bob", "--json"]);
+    let explained = run(
+        &root,
+        &["task", "explain", "TASK-1", "--actor", "bob", "--json"],
+    );
     let report = parse_json(&explained);
     assert_eq!(report["claimState"], json!("quarantined"), "{report}");
     assert_eq!(report["eligible"], json!(false));
@@ -251,7 +345,9 @@ fn expired_lease_plus_indeterminate_quarantines_until_reconciled() {
 
     // Explicit reconciliation frees the scope with the next generation.
     store.reconcile_unresolved("TASK-1", 0).expect("reconciled");
-    let second = store.claim(request("bob", 1_000_000)).expect("bob succeeds");
+    let second = store
+        .claim(request("bob", 1_000_000))
+        .expect("bob succeeds");
     assert_eq!(second.generation, 2);
 }
 
@@ -259,16 +355,26 @@ fn expired_lease_plus_indeterminate_quarantines_until_reconciled() {
 fn external_writer_revision_move_is_detected_and_not_fenced() {
     let root = unique_project("external");
     let path = write_task(&root, "TASK-1", &[], "To Do");
-    let claimed = run(&root, &["task", "claim", "TASK-1", "--actor", "alice", "--ttl", "3600", "--json"]);
+    let claimed = run(
+        &root,
+        &[
+            "task", "claim", "TASK-1", "--actor", "alice", "--ttl", "3600", "--json",
+        ],
+    );
     assert!(claimed.status.success(), "{}", stderr(&claimed));
-    let generation = parse_json(&claimed)["generation"].as_u64().expect("generation");
+    let generation = parse_json(&claimed)["generation"]
+        .as_u64()
+        .expect("generation");
 
     // External writer outside the protocol edits the file directly.
     let mut content = fs::read_to_string(&path).expect("read");
     content.push_str("\nExternal edit outside the protocol.\n");
     fs::write(&path, &content).expect("external write");
 
-    let explained = run(&root, &["task", "explain", "TASK-1", "--actor", "alice", "--json"]);
+    let explained = run(
+        &root,
+        &["task", "explain", "TASK-1", "--actor", "alice", "--json"],
+    );
     let report = parse_json(&explained);
     assert_eq!(report["freshness"], json!("stale"), "{report}");
     assert_eq!(report["eligible"], json!(false), "{report}");
@@ -288,9 +394,12 @@ fn external_writer_revision_move_is_detected_and_not_fenced() {
     );
     let marker = root.join("should-not-exist.txt");
     let error = store
-        .confirm_mutation(&token, hodei_boards_backlog::claims::now_unix(), file_revision(&path).as_deref(), || {
-            fs::write(&marker, "holder").expect("marker")
-        })
+        .confirm_mutation(
+            &token,
+            hodei_boards_backlog::claims::now_unix(),
+            file_revision(&path).as_deref(),
+            || fs::write(&marker, "holder").expect("marker"),
+        )
         .expect_err("moved revision must fail closed");
     assert!(matches!(
         error,
@@ -319,14 +428,22 @@ fn diamond_impact_deduplicates_and_pending_branch_stays_not_ready() {
     let leaf = parse_json(&run(&root, &["task", "explain", "TASK-4", "--json"]));
     assert_eq!(leaf["isReady"], json!(false), "{leaf}");
     assert_eq!(leaf["eligible"], json!(false), "{leaf}");
-    assert_eq!(leaf["visibleBlockingDependencies"], json!(["TASK-2"]), "{leaf}");
+    assert_eq!(
+        leaf["visibleBlockingDependencies"],
+        json!(["TASK-2"]),
+        "{leaf}"
+    );
 
     // Hidden/missing dependency: counted, never named in the output.
     let explained = run(&root, &["task", "explain", "TASK-5", "--json"]);
     let hidden = parse_json(&explained);
     assert_eq!(hidden["hiddenOrMissingDependencies"], json!(1), "{hidden}");
     assert_eq!(hidden["isReady"], json!(false));
-    assert!(!stdout(&explained).contains("TASK-9"), "{}", stdout(&explained));
+    assert!(
+        !stdout(&explained).contains("TASK-9"),
+        "{}",
+        stdout(&explained)
+    );
 }
 
 // --- Minimal MCP stdio client (same handshake as mcp_stdio tests) ---
@@ -389,7 +506,9 @@ impl Session {
             };
             if message.get("method").is_some() {
                 if let Some(request_id) = message.get("id").cloned() {
-                    self.send(&json!({"jsonrpc": "2.0", "id": request_id, "result": {"roots": []}}));
+                    self.send(
+                        &json!({"jsonrpc": "2.0", "id": request_id, "result": {"roots": []}}),
+                    );
                 }
                 continue;
             }
@@ -420,7 +539,12 @@ impl Drop for Session {
     }
 }
 
-async fn api_call(app: axum::Router, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
+async fn api_call(
+    app: axum::Router,
+    method: &str,
+    uri: &str,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
     let builder = Request::builder()
         .method(method)
         .uri(uri)
@@ -447,9 +571,17 @@ async fn same_claim_and_eligibility_query_across_cli_mcp_and_api() {
     write_task(&root, "TASK-1", &[], "To Do");
 
     // Claim through the CLI once; all surfaces must then agree.
-    let claimed = run(&root, &["task", "claim", "TASK-1", "--actor", "alice", "--ttl", "3600", "--json"]);
+    let claimed = run(
+        &root,
+        &[
+            "task", "claim", "TASK-1", "--actor", "alice", "--ttl", "3600", "--json",
+        ],
+    );
     assert!(claimed.status.success(), "{}", stderr(&claimed));
-    let cli_report = parse_json(&run(&root, &["task", "explain", "TASK-1", "--actor", "alice", "--json"]));
+    let cli_report = parse_json(&run(
+        &root,
+        &["task", "explain", "TASK-1", "--actor", "alice", "--json"],
+    ));
 
     // MCP stdio answers the same use case.
     let mut session = Session::start(&root);
@@ -461,8 +593,16 @@ async fn same_claim_and_eligibility_query_across_cli_mcp_and_api() {
         .iter()
         .filter_map(|tool| tool["name"].as_str())
         .collect();
-    for expected in ["task_explain_eligibility", "task_claim", "task_renew", "task_release"] {
-        assert!(names.contains(&expected), "tools/list must announce {expected}: {names:?}");
+    for expected in [
+        "task_explain_eligibility",
+        "task_claim",
+        "task_renew",
+        "task_release",
+    ] {
+        assert!(
+            names.contains(&expected),
+            "tools/list must announce {expected}: {names:?}"
+        );
     }
     let mcp_message = session.call_tool(
         "task_explain_eligibility",
@@ -520,8 +660,14 @@ async fn same_claim_and_eligibility_query_across_cli_mcp_and_api() {
         "delegationSupported",
         "suggestionDoesNotReserve",
     ] {
-        assert_eq!(cli_report[field], mcp_report[field], "CLI vs MCP field {field}");
-        assert_eq!(cli_report[field], api_report[field], "CLI vs API field {field}");
+        assert_eq!(
+            cli_report[field], mcp_report[field],
+            "CLI vs MCP field {field}"
+        );
+        assert_eq!(
+            cli_report[field], api_report[field],
+            "CLI vs API field {field}"
+        );
     }
     assert_eq!(cli_report["claimState"], json!("held-by-you"));
     assert_eq!(cli_report["provider"], json!("compatible-file"));

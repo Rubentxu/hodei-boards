@@ -3094,7 +3094,14 @@ fn claim_route_load(
     state: &LocalApiState,
     context: &Option<Extension<VerifiedContext>>,
     id: &str,
-) -> Result<(hodei_boards_backlog::project::ProjectContext, Vec<Task>, Task), Response> {
+) -> Result<
+    (
+        hodei_boards_backlog::project::ProjectContext,
+        Vec<Task>,
+        Task,
+    ),
+    Response,
+> {
     let project = state.project.read().expect("project lock").clone();
     let tasks = task::load_tasks(&project)
         .map_err(|error| error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()))?;
@@ -3146,12 +3153,11 @@ async fn get_task_eligibility(
                     .await
             }
             None => {
-                let authorization =
-                    if gate.can_write_task(ctx, &task.id) {
-                        hodei_boards_backlog::claims::AuthorizationVerdict::Allowed
-                    } else {
-                        hodei_boards_backlog::claims::AuthorizationVerdict::Denied
-                    };
+                let authorization = if gate.can_write_task(ctx, &task.id) {
+                    hodei_boards_backlog::claims::AuthorizationVerdict::Allowed
+                } else {
+                    hodei_boards_backlog::claims::AuthorizationVerdict::Denied
+                };
                 crate::hosted_claims::HostedClaimService::explain_without_service(
                     ctx,
                     &task,
@@ -3182,9 +3188,7 @@ async fn get_task_eligibility(
             StatusCode::OK,
             hodei_boards_backlog::claims::eligibility_json(&report),
         ),
-        Err(error) => {
-            error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string())
-        }
+        Err(error) => error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
     }
 }
 
@@ -3239,7 +3243,10 @@ async fn post_task_claim(
             Err(error) => hosted_claim_error_response(error),
         };
     }
-    let actor = body_value.get("actor").and_then(Value::as_str).unwrap_or("");
+    let actor = body_value
+        .get("actor")
+        .and_then(Value::as_str)
+        .unwrap_or("");
     if actor.trim().is_empty() {
         return error_response(
             StatusCode::BAD_REQUEST,
@@ -3356,7 +3363,10 @@ async fn claim_renew_release(
             Err(error) => hosted_claim_error_response(error),
         };
     }
-    let actor = body_value.get("actor").and_then(Value::as_str).unwrap_or("");
+    let actor = body_value
+        .get("actor")
+        .and_then(Value::as_str)
+        .unwrap_or("");
     if actor.trim().is_empty() {
         return error_response(
             StatusCode::BAD_REQUEST,

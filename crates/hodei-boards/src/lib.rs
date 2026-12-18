@@ -23,9 +23,9 @@ pub mod interfaces;
 /// MCP stdio server for the project surface.
 pub mod mcp;
 pub mod registry;
+/// Local-profile claim use cases shared by CLI, MCP and the API.
+pub mod task_claims;
 /// Interactive terminal UI for tasks and the kanban board.
 pub mod tui;
 /// Persistent driver for JSON watch streams.
 pub mod watch;
-/// Local-profile claim use cases shared by CLI, MCP and the API.
-pub mod task_claims;

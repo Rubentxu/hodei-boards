@@ -12,9 +12,9 @@
 
 pub mod board_order;
 pub mod branch_view;
+pub mod browser_host;
 /// Native claim reservations and eligibility explanation.
 pub mod claims;
-pub mod browser_host;
 pub mod config;
 pub mod decisions;
 mod decisions_sections;

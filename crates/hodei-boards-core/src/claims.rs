@@ -68,7 +68,10 @@ pub fn provider_supports_verified_delegation(provider: &str) -> bool {
 /// Whether `kind` is a declared principal kind.
 #[must_use]
 pub fn is_principal_kind(kind: &str) -> bool {
-    matches!(kind, PRINCIPAL_USER | PRINCIPAL_SERVICE_ACCOUNT | PRINCIPAL_LOCAL)
+    matches!(
+        kind,
+        PRINCIPAL_USER | PRINCIPAL_SERVICE_ACCOUNT | PRINCIPAL_LOCAL
+    )
 }
 
 /// An actor identity as presented to the claim contract.
@@ -447,9 +450,14 @@ pub fn verify_delegation(
         return Err(denied("executor does not match the verified principal"));
     }
     if grant.executor_account != executor.account {
-        return Err(denied("executor account does not match the verified principal"));
+        return Err(denied(
+            "executor account does not match the verified principal",
+        ));
     }
-    if !matches!(grant.delegator_kind.as_str(), PRINCIPAL_USER | PRINCIPAL_SERVICE_ACCOUNT) {
+    if !matches!(
+        grant.delegator_kind.as_str(),
+        PRINCIPAL_USER | PRINCIPAL_SERVICE_ACCOUNT
+    ) {
         return Err(denied("delegator is not a verified principal"));
     }
     if grant.delegator_subject.is_empty() || grant.delegator_subject == grant.executor_subject {
@@ -468,7 +476,11 @@ pub fn verify_delegation(
     if !grant.actions.iter().any(|candidate| candidate == action) {
         return Err(denied("action not granted"));
     }
-    if !grant.resources.iter().any(|candidate| candidate == resource_scope) {
+    if !grant
+        .resources
+        .iter()
+        .any(|candidate| candidate == resource_scope)
+    {
         return Err(denied("resource not granted"));
     }
     if !delegator_may {
@@ -741,11 +753,7 @@ mod tests {
         }
     }
 
-    fn request(
-        principal: VerifiedPrincipal,
-        provider: &str,
-        now: i64,
-    ) -> ClaimRequest {
+    fn request(principal: VerifiedPrincipal, provider: &str, now: i64) -> ClaimRequest {
         ClaimRequest {
             scope: "TASK-1".to_string(),
             provider: provider.to_string(),
@@ -760,8 +768,11 @@ mod tests {
 
     #[test]
     fn competing_claims_never_hold_valid_property_at_once() {
-        let first = decide_claim(None, &request(local("alice"), PROVIDER_COMPATIBLE_FILE, 100))
-            .expect("first claim");
+        let first = decide_claim(
+            None,
+            &request(local("alice"), PROVIDER_COMPATIBLE_FILE, 100),
+        )
+        .expect("first claim");
         assert_eq!(first.generation, 1);
         let error = decide_claim(
             Some(&first),
@@ -781,8 +792,11 @@ mod tests {
 
     #[test]
     fn stale_token_never_confirms_after_succession() {
-        let first = decide_claim(None, &request(local("alice"), PROVIDER_COMPATIBLE_FILE, 100))
-            .expect("first claim");
+        let first = decide_claim(
+            None,
+            &request(local("alice"), PROVIDER_COMPATIBLE_FILE, 100),
+        )
+        .expect("first claim");
         let old_token = first.token().expect("token");
         let second = decide_claim(
             Some(&first),
@@ -792,17 +806,26 @@ mod tests {
         assert_eq!(second.generation, 2);
         let error = check_confirmation(Some(&second), &old_token, 1_010, None)
             .expect_err("old token is fenced");
-        assert!(matches!(error, ClaimError::StaleGeneration { .. }), "{error:?}");
+        assert!(
+            matches!(error, ClaimError::StaleGeneration { .. }),
+            "{error:?}"
+        );
         // Renewing with the old token is fenced the same way.
-        let error = decide_renew(Some(&second), &old_token, 60, 1_010)
-            .expect_err("old token cannot renew");
-        assert!(matches!(error, ClaimError::StaleGeneration { .. }), "{error:?}");
+        let error =
+            decide_renew(Some(&second), &old_token, 60, 1_010).expect_err("old token cannot renew");
+        assert!(
+            matches!(error, ClaimError::StaleGeneration { .. }),
+            "{error:?}"
+        );
     }
 
     #[test]
     fn expired_lease_with_unresolved_operations_stays_quarantined() {
-        let first = decide_claim(None, &request(local("alice"), PROVIDER_COMPATIBLE_FILE, 100))
-            .expect("first claim");
+        let first = decide_claim(
+            None,
+            &request(local("alice"), PROVIDER_COMPATIBLE_FILE, 100),
+        )
+        .expect("first claim");
         let quarantined = with_unresolved(first, 1);
         // Lease expired long ago, but an indeterminate operation lives:
         // silence and the clock never free the scope.
@@ -824,8 +847,11 @@ mod tests {
 
     #[test]
     fn provider_change_never_creates_two_independent_reservations() {
-        let file = decide_claim(None, &request(local("alice"), PROVIDER_COMPATIBLE_FILE, 100))
-            .expect("file claim");
+        let file = decide_claim(
+            None,
+            &request(local("alice"), PROVIDER_COMPATIBLE_FILE, 100),
+        )
+        .expect("file claim");
         let error = decide_claim(
             Some(&file),
             &request(
@@ -898,24 +924,39 @@ mod tests {
         // Delegator without authority: denied.
         let error = verify_delegation(&grant(), &executor, false, "claim", "TASK-1", 500)
             .expect_err("delegator must hold authority");
-        assert!(matches!(error, ClaimError::DelegationDenied { .. }), "{error:?}");
+        assert!(
+            matches!(error, ClaimError::DelegationDenied { .. }),
+            "{error:?}"
+        );
         // Action outside the grant: denied.
         let error = verify_delegation(&grant(), &executor, true, "write", "TASK-1", 500)
             .expect_err("action outside grant");
-        assert!(matches!(error, ClaimError::DelegationDenied { .. }), "{error:?}");
+        assert!(
+            matches!(error, ClaimError::DelegationDenied { .. }),
+            "{error:?}"
+        );
         // Resource outside the grant: denied.
         let error = verify_delegation(&grant(), &executor, true, "claim", "TASK-9", 500)
             .expect_err("resource outside grant");
-        assert!(matches!(error, ClaimError::DelegationDenied { .. }), "{error:?}");
+        assert!(
+            matches!(error, ClaimError::DelegationDenied { .. }),
+            "{error:?}"
+        );
         // Expired grant: denied.
         let error = verify_delegation(&grant(), &executor, true, "claim", "TASK-1", 1_000)
             .expect_err("expired grant");
-        assert!(matches!(error, ClaimError::DelegationDenied { .. }), "{error:?}");
+        assert!(
+            matches!(error, ClaimError::DelegationDenied { .. }),
+            "{error:?}"
+        );
         // A different verified executor than the grant names: denied.
         let other = hosted("hrn:example:mallory", PRINCIPAL_SERVICE_ACCOUNT);
         let error = verify_delegation(&grant(), &other, true, "claim", "TASK-1", 500)
             .expect_err("executor mismatch");
-        assert!(matches!(error, ClaimError::DelegationDenied { .. }), "{error:?}");
+        assert!(
+            matches!(error, ClaimError::DelegationDenied { .. }),
+            "{error:?}"
+        );
     }
 
     #[test]
@@ -935,8 +976,11 @@ mod tests {
 
     #[test]
     fn wrong_holder_and_expired_renewal_fail_closed() {
-        let record = decide_claim(None, &request(local("alice"), PROVIDER_COMPATIBLE_FILE, 100))
-            .expect("claim");
+        let record = decide_claim(
+            None,
+            &request(local("alice"), PROVIDER_COMPATIBLE_FILE, 100),
+        )
+        .expect("claim");
         let mallory = ClaimToken::new("TASK-1", PROVIDER_COMPATIBLE_FILE, &local("mallory"), 1);
         let error = decide_renew(Some(&record), &mallory, 60, 110).expect_err("wrong holder");
         assert!(matches!(error, ClaimError::WrongHolder), "{error:?}");

@@ -1820,10 +1820,7 @@ impl HostedQueryService {
     /// eligibility reports keep the claim dimension `unknown` and
     /// refuse eligibility instead of guessing a free scope.
     #[must_use]
-    pub fn with_claims(
-        mut self,
-        claims: Arc<crate::hosted_claims::HostedClaimService>,
-    ) -> Self {
+    pub fn with_claims(mut self, claims: Arc<crate::hosted_claims::HostedClaimService>) -> Self {
         self.claims = Some(claims);
         self
     }
@@ -1975,8 +1972,10 @@ impl HostedQueryService {
         task_id: &str,
         now_unix: i64,
         current_revision: Option<String>,
-    ) -> Result<hodei_boards_backlog::claims::EligibilityReport, crate::hosted_claims::HostedClaimError>
-    {
+    ) -> Result<
+        hodei_boards_backlog::claims::EligibilityReport,
+        crate::hosted_claims::HostedClaimError,
+    > {
         use crate::hosted_claims::{HostedClaimError, HostedClaimService};
         if !self.authorizer.can_read_task(context, scope, task_id) {
             return Err(HostedClaimError::NotFound);
@@ -2010,12 +2009,11 @@ impl HostedQueryService {
                     .await
             }
             None => {
-                let authorization =
-                    if self.authorizer.can_write_task(context, scope, &task.id) {
-                        hodei_boards_backlog::claims::AuthorizationVerdict::Allowed
-                    } else {
-                        hodei_boards_backlog::claims::AuthorizationVerdict::Denied
-                    };
+                let authorization = if self.authorizer.can_write_task(context, scope, &task.id) {
+                    hodei_boards_backlog::claims::AuthorizationVerdict::Allowed
+                } else {
+                    hodei_boards_backlog::claims::AuthorizationVerdict::Denied
+                };
                 HostedClaimService::explain_without_service(
                     context,
                     task,
@@ -2044,7 +2042,15 @@ impl HostedQueryService {
             .clone()
             .ok_or(crate::hosted_claims::HostedClaimError::Storage)?;
         claims
-            .claim(context, scope, task_id, lease_ttl_secs, now_unix, None, None)
+            .claim(
+                context,
+                scope,
+                task_id,
+                lease_ttl_secs,
+                now_unix,
+                None,
+                None,
+            )
             .await
     }
 
@@ -2212,10 +2218,7 @@ impl HostedGate {
     /// gated compat API reports claim state `unknown` and refuses
     /// hosted claims instead of falling back to the file provider.
     #[must_use]
-    pub fn with_claims(
-        mut self,
-        claims: Arc<crate::hosted_claims::HostedClaimService>,
-    ) -> Self {
+    pub fn with_claims(mut self, claims: Arc<crate::hosted_claims::HostedClaimService>) -> Self {
         self.claims = Some(claims);
         self
     }

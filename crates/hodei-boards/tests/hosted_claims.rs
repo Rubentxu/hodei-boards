@@ -35,8 +35,8 @@ use hodei_boards_core::{
     PRINCIPAL_SERVICE_ACCOUNT, PRINCIPAL_USER, PROVIDER_COMPATIBLE_FILE, PROVIDER_HOSTED_SQL,
 };
 use hodei_boards_store::{
-    ObservedOutcome, OpStoreError, OperationState, OperationStore, PrepareOperation,
-    SourceProfile, SqliteOperationStore,
+    ObservedOutcome, OpStoreError, OperationState, OperationStore, PrepareOperation, SourceProfile,
+    SqliteOperationStore,
 };
 use hodei_hrn::Hrn;
 use serde_json::{json, Value};
@@ -155,7 +155,8 @@ fn prepare(key: &str, writer: &str, generation: i64) -> PrepareOperation {
 
 #[tokio::test]
 async fn hosted_race_succession_fences_old_token_at_journal_confirmation() {
-    let store: Arc<dyn OperationStore> = Arc::new(SqliteOperationStore::in_memory().expect("store"));
+    let store: Arc<dyn OperationStore> =
+        Arc::new(SqliteOperationStore::in_memory().expect("store"));
     let service = HostedClaimService::new(store.clone(), authorizer());
     let alice = context_for("alice").await;
     let bob = context_for("bob").await;
@@ -189,21 +190,21 @@ async fn hosted_race_succession_fences_old_token_at_journal_confirmation() {
     assert_eq!(second.generation, 2);
     let bob_principal = claim_principal(&bob).expect("bob principal");
     let fenced = store
-        .prepare_and_enqueue_audit(
-            prepare("op-old", &alice_principal.subject, 1),
-            None,
-        )
+        .prepare_and_enqueue_audit(prepare("op-old", &alice_principal.subject, 1), None)
         .await
         .expect_err("old generation must not prepare after succession");
     assert!(
-        matches!(fenced, OpStoreError::StaleGeneration { current: 2, presented: 1 }),
+        matches!(
+            fenced,
+            OpStoreError::StaleGeneration {
+                current: 2,
+                presented: 1
+            }
+        ),
         "{fenced:?}"
     );
     let prepared = store
-        .prepare_and_enqueue_audit(
-            prepare("op-new", &bob_principal.subject, 2),
-            None,
-        )
+        .prepare_and_enqueue_audit(prepare("op-new", &bob_principal.subject, 2), None)
         .await
         .expect("successor prepares");
     assert_eq!(prepared.state, OperationState::Prepared);
@@ -229,7 +230,10 @@ async fn hosted_race_succession_fences_old_token_at_journal_confirmation() {
         .await
         .expect_err("old token fenced at claim layer too");
     assert!(
-        matches!(error, HostedClaimError::Claim(ClaimError::StaleGeneration { .. })),
+        matches!(
+            error,
+            HostedClaimError::Claim(ClaimError::StaleGeneration { .. })
+        ),
         "{error:?}"
     );
 
@@ -239,14 +243,18 @@ async fn hosted_race_succession_fences_old_token_at_journal_confirmation() {
         .await
         .expect_err("old token cannot renew");
     assert!(
-        matches!(error, HostedClaimError::Claim(ClaimError::StaleGeneration { .. })),
+        matches!(
+            error,
+            HostedClaimError::Claim(ClaimError::StaleGeneration { .. })
+        ),
         "{error:?}"
     );
 }
 
 #[tokio::test]
 async fn hosted_expired_lease_with_indeterminate_stays_quarantined_until_reconcile() {
-    let store: Arc<dyn OperationStore> = Arc::new(SqliteOperationStore::in_memory().expect("store"));
+    let store: Arc<dyn OperationStore> =
+        Arc::new(SqliteOperationStore::in_memory().expect("store"));
     let service = HostedClaimService::new(store.clone(), authorizer());
     let alice = context_for("alice").await;
     let bob = context_for("bob").await;
@@ -264,7 +272,12 @@ async fn hosted_expired_lease_with_indeterminate_stays_quarantined_until_reconci
         .await
         .expect("alice prepares");
     store
-        .mark_indeterminate("op-indeterminate", &alice_principal.subject, 1, "crash window")
+        .mark_indeterminate(
+            "op-indeterminate",
+            &alice_principal.subject,
+            1,
+            "crash window",
+        )
         .await
         .expect("operation becomes indeterminate");
 
@@ -275,7 +288,10 @@ async fn hosted_expired_lease_with_indeterminate_stays_quarantined_until_reconci
         .await
         .expect_err("quarantine blocks succession");
     assert!(
-        matches!(error, HostedClaimError::Claim(ClaimError::Quarantined { .. })),
+        matches!(
+            error,
+            HostedClaimError::Claim(ClaimError::Quarantined { .. })
+        ),
         "{error:?}"
     );
     // And the journal itself refuses a successor lease.
@@ -324,7 +340,8 @@ fn grant_for(resources: &[&str], expires: i64) -> DelegationGrant {
 
 #[tokio::test]
 async fn hosted_delegation_verifies_and_never_exceeds_grant_or_authorities() {
-    let store: Arc<dyn OperationStore> = Arc::new(SqliteOperationStore::in_memory().expect("store"));
+    let store: Arc<dyn OperationStore> =
+        Arc::new(SqliteOperationStore::in_memory().expect("store"));
     let service = HostedClaimService::new(store, authorizer());
     let alice = context_for("alice").await;
     let bob = context_for("bob").await;
@@ -337,7 +354,10 @@ async fn hosted_delegation_verifies_and_never_exceeds_grant_or_authorities() {
         .claim(&ingest, &scope(), "HDB-1", 60, 1_000, None, None)
         .await
         .expect_err("read-only service account cannot claim directly");
-    assert!(matches!(error, HostedClaimError::NotAuthorized), "{error:?}");
+    assert!(
+        matches!(error, HostedClaimError::NotAuthorized),
+        "{error:?}"
+    );
 
     // Verified delegation from Alice (who may write) works.
     let record = service
@@ -352,7 +372,10 @@ async fn hosted_delegation_verifies_and_never_exceeds_grant_or_authorities() {
         )
         .await
         .expect("delegated claim verifies");
-    assert_eq!(record.holder_subject.as_deref(), Some(ingest_principal.subject.as_str()));
+    assert_eq!(
+        record.holder_subject.as_deref(),
+        Some(ingest_principal.subject.as_str())
+    );
 
     // Grant naming another resource: denied even with delegator alt.
     let service2 = HostedClaimService::new(
@@ -372,7 +395,10 @@ async fn hosted_delegation_verifies_and_never_exceeds_grant_or_authorities() {
         .await
         .expect_err("resource outside the grant");
     assert!(
-        matches!(error, HostedClaimError::Claim(ClaimError::DelegationDenied { .. })),
+        matches!(
+            error,
+            HostedClaimError::Claim(ClaimError::DelegationDenied { .. })
+        ),
         "{error:?}"
     );
 
@@ -390,7 +416,10 @@ async fn hosted_delegation_verifies_and_never_exceeds_grant_or_authorities() {
         .await
         .expect_err("delegator context mismatch");
     assert!(
-        matches!(error, HostedClaimError::Claim(ClaimError::DelegationDenied { .. })),
+        matches!(
+            error,
+            HostedClaimError::Claim(ClaimError::DelegationDenied { .. })
+        ),
         "{error:?}"
     );
 
@@ -408,7 +437,10 @@ async fn hosted_delegation_verifies_and_never_exceeds_grant_or_authorities() {
         .await
         .expect_err("expired grant");
     assert!(
-        matches!(error, HostedClaimError::Claim(ClaimError::DelegationDenied { .. })),
+        matches!(
+            error,
+            HostedClaimError::Claim(ClaimError::DelegationDenied { .. })
+        ),
         "{error:?}"
     );
 
@@ -439,7 +471,9 @@ async fn hosted_eligibility_washes_hidden_dependencies_and_declares_provider() {
     // Registry binding lets scope_for_source resolve the same source.
     register_source(&registry, &alice);
     let service = HostedQueryService::new(authorizer(), registry, loader);
-    let scope = service.scope_for_source(&alice, &source_hrn()).expect("scope");
+    let scope = service
+        .scope_for_source(&alice, &source_hrn())
+        .expect("scope");
 
     // Uncomposed claim service: claim dimension unknown, fail-closed.
     let report = service
@@ -450,10 +484,19 @@ async fn hosted_eligibility_washes_hidden_dependencies_and_declares_provider() {
     assert_eq!(report.claim_state, "unknown");
     assert!(!report.eligible, "uncomposed provider must not guess free");
     assert_eq!(report.hidden_or_missing_dependencies, 1);
-    assert!(report.delegation_supported, "hosted provider offers verified delegation");
+    assert!(
+        report.delegation_supported,
+        "hosted provider offers verified delegation"
+    );
     let rendered = format!("{:?}", report);
-    assert!(!rendered.contains("HDB-9"), "hidden dependency id leaked: {rendered}");
-    assert!(!rendered.contains("Secret Dependency"), "hidden title leaked: {rendered}");
+    assert!(
+        !rendered.contains("HDB-9"),
+        "hidden dependency id leaked: {rendered}"
+    );
+    assert!(
+        !rendered.contains("Secret Dependency"),
+        "hidden title leaked: {rendered}"
+    );
 
     // Withheld task itself is NotFound, exactly like get_task.
     let error = service
@@ -463,7 +506,10 @@ async fn hosted_eligibility_washes_hidden_dependencies_and_declares_provider() {
     assert!(matches!(error, HostedClaimError::NotFound), "{error:?}");
 }
 
-fn register_source(registry: &Arc<hodei_boards::registry::RegistryService>, context: &VerifiedContext) {
+fn register_source(
+    registry: &Arc<hodei_boards::registry::RegistryService>,
+    context: &VerifiedContext,
+) {
     use hodei_boards::registry::{RegisterProject, RegisterSource};
     use hodei_boards_core::{AuthorityMode, CanonicalLocation, SourceCapabilities, SourceId};
     let source_id = SourceId::new("src-main").expect("source id");
@@ -498,7 +544,8 @@ fn register_source(registry: &Arc<hodei_boards::registry::RegistryService>, cont
 
 #[tokio::test]
 async fn hosted_mcp_tools_share_the_claim_use_cases() {
-    let store: Arc<dyn OperationStore> = Arc::new(SqliteOperationStore::in_memory().expect("store"));
+    let store: Arc<dyn OperationStore> =
+        Arc::new(SqliteOperationStore::in_memory().expect("store"));
     let claims = Arc::new(HostedClaimService::new(store, authorizer()));
     let loader = Arc::new(InMemoryCorpusLoader::new());
     let mut corpus = HostedCorpus::default();
@@ -526,7 +573,11 @@ async fn hosted_mcp_tools_share_the_claim_use_cases() {
     )
     .await
     .expect("hosted MCP explains");
-    assert_eq!(explained["provider"], json!(PROVIDER_HOSTED_SQL), "{explained}");
+    assert_eq!(
+        explained["provider"],
+        json!(PROVIDER_HOSTED_SQL),
+        "{explained}"
+    );
     assert_eq!(explained["eligible"], json!(true), "{explained}");
 
     let claimed = call_hosted_tool(
@@ -556,7 +607,10 @@ async fn hosted_mcp_tools_share_the_claim_use_cases() {
     )
     .await
     .expect_err("bob contends through hosted MCP");
-    assert!(contended.to_string().contains("held by another actor"), "{contended}");
+    assert!(
+        contended.to_string().contains("held by another actor"),
+        "{contended}"
+    );
 }
 
 fn scratch_project() -> PathBuf {
@@ -564,11 +618,13 @@ fn scratch_project() -> PathBuf {
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_nanos())
         .unwrap_or(0);
-    let root = std::env::temp_dir().join(format!(
-        "hdb29-gate-{}-{nanos}",
-        std::process::id()
-    ));
-    for dir in ["backlog/tasks", "backlog/drafts", "backlog/docs", "backlog/decisions"] {
+    let root = std::env::temp_dir().join(format!("hdb29-gate-{}-{nanos}", std::process::id()));
+    for dir in [
+        "backlog/tasks",
+        "backlog/drafts",
+        "backlog/docs",
+        "backlog/decisions",
+    ] {
         fs::create_dir_all(root.join(dir)).expect("dirs");
     }
     fs::write(
@@ -584,18 +640,34 @@ fn scratch_project() -> PathBuf {
     root
 }
 
-async fn gated_call(app: axum::Router, method: &str, uri: &str, token: &str, body: Option<Value>) -> (StatusCode, Value) {
+async fn gated_call(
+    app: axum::Router,
+    method: &str,
+    uri: &str,
+    token: &str,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
     let builder = Request::builder()
         .method(method)
         .uri(uri)
         .header("host", "127.0.0.1:6420")
         .header("authorization", format!("Bearer {token}"))
         .header("content-type", "application/json");
-    let payload = body.map(|value| Body::from(value.to_string())).unwrap_or_else(Body::empty);
-    let response = app.oneshot(builder.body(payload).expect("request")).await.expect("response");
+    let payload = body
+        .map(|value| Body::from(value.to_string()))
+        .unwrap_or_else(Body::empty);
+    let response = app
+        .oneshot(builder.body(payload).expect("request"))
+        .await
+        .expect("response");
     let status = response.status();
-    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await.expect("body");
-    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
 }
 
 #[tokio::test]
@@ -622,15 +694,24 @@ permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action ==
             .publish()
             .expect("gate bundle"),
     ));
-    let gate = Arc::new(
-        HostedGate::new(Arc::new(TestAuthenticator), gate_authorizer.clone(), scope()),
-    );
+    let gate = Arc::new(HostedGate::new(
+        Arc::new(TestAuthenticator),
+        gate_authorizer.clone(),
+        scope(),
+    ));
     let state = LocalApiState::new(project, "127.0.0.1", IpAddr::from([127, 0, 0, 1]))
         .with_hosted_gate(gate);
     let app = local_router(state);
 
     // Eligibility without a composed claim service: unknown, refused.
-    let (status, explained) = gated_call(app.clone(), "GET", "/api/tasks/TASK-1/eligibility", "alice", None).await;
+    let (status, explained) = gated_call(
+        app.clone(),
+        "GET",
+        "/api/tasks/TASK-1/eligibility",
+        "alice",
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{explained}");
     assert_eq!(explained["provider"], json!(PROVIDER_HOSTED_SQL));
     assert_eq!(explained["claimState"], json!("unknown"), "{explained}");
@@ -648,7 +729,8 @@ permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action ==
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
 
     // With the journal-backed service attached, the same routes work.
-    let store: Arc<dyn OperationStore> = Arc::new(SqliteOperationStore::in_memory().expect("store"));
+    let store: Arc<dyn OperationStore> =
+        Arc::new(SqliteOperationStore::in_memory().expect("store"));
     let claims = Arc::new(HostedClaimService::new(store, gate_authorizer.clone()));
     let gate = Arc::new(
         HostedGate::new(Arc::new(TestAuthenticator), gate_authorizer, scope()).with_claims(claims),
@@ -668,7 +750,14 @@ permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action ==
     assert_eq!(status, StatusCode::OK, "{claimed}");
     assert_eq!(claimed["provider"], json!(PROVIDER_HOSTED_SQL));
     assert_eq!(claimed["generation"], json!(1));
-    let (status, explained) = gated_call(app.clone(), "GET", "/api/tasks/TASK-1/eligibility", "alice", None).await;
+    let (status, explained) = gated_call(
+        app.clone(),
+        "GET",
+        "/api/tasks/TASK-1/eligibility",
+        "alice",
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{explained}");
     assert_eq!(explained["claimState"], json!("held-by-you"), "{explained}");
     assert_eq!(explained["eligible"], json!(true), "{explained}");
