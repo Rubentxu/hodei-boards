@@ -990,8 +990,8 @@ fn gated_local_app(root: &std::path::Path, policy: &str, revision: &str) -> axum
         authorizer,
         scope,
     ));
-    let state =
-        LocalApiState::new(project, "127.0.0.1", IpAddr::from([127, 0, 0, 1])).with_hosted_gate(gate);
+    let state = LocalApiState::new(project, "127.0.0.1", IpAddr::from([127, 0, 0, 1]))
+        .with_hosted_gate(gate);
     local_router(state)
 }
 
@@ -1041,13 +1041,8 @@ async fn local_api_cleanup_preview_filters_per_record_and_execute_is_partial() {
     let app = gated_local_app(&root, LOCAL_GATE_POLICY_V2, "cleanup-v2");
 
     // Bob holds ReadSource only: the preview counts and shows nothing.
-    let (status, body) = local_call(
-        app.clone(),
-        "GET",
-        Some("bob"),
-        "/api/tasks/cleanup?age=0",
-    )
-    .await;
+    let (status, body) =
+        local_call(app.clone(), "GET", Some("bob"), "/api/tasks/cleanup?age=0").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let preview: serde_json::Value = serde_json::from_str(&body).expect("preview json");
     assert_eq!(preview["count"], serde_json::json!(0), "{body}");
@@ -1086,7 +1081,11 @@ async fn local_api_cleanup_preview_filters_per_record_and_execute_is_partial() {
     assert_eq!(status, StatusCode::OK, "{body}");
     let preview: serde_json::Value = serde_json::from_str(&body).expect("preview json");
     assert_eq!(preview["count"], serde_json::json!(1), "{body}");
-    assert_eq!(preview["tasks"][0]["id"], serde_json::json!("TASK-1"), "{body}");
+    assert_eq!(
+        preview["tasks"][0]["id"],
+        serde_json::json!("TASK-1"),
+        "{body}"
+    );
 
     let (status, body) = local_call_body(
         app.clone(),
@@ -1100,7 +1099,11 @@ async fn local_api_cleanup_preview_filters_per_record_and_execute_is_partial() {
     let result: serde_json::Value = serde_json::from_str(&body).expect("execute json");
     assert_eq!(result["movedCount"], serde_json::json!(1), "{body}");
     assert_eq!(result["totalCount"], serde_json::json!(2), "{body}");
-    assert_eq!(result["coverage"]["partial"], serde_json::json!(true), "{body}");
+    assert_eq!(
+        result["coverage"]["partial"],
+        serde_json::json!(true),
+        "{body}"
+    );
     assert_eq!(
         result["coverage"]["withheld"]["tasks"],
         serde_json::json!(1),
@@ -1216,21 +1219,29 @@ async fn local_api_batch_move_reorder_partial_with_anonymous_coverage() {
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let result: serde_json::Value = serde_json::from_str(&body).expect("move json");
-    assert_eq!(result["tasks"].as_array().expect("tasks").len(), 1, "{body}");
-    assert_eq!(result["tasks"][0]["id"], serde_json::json!("TASK-1"), "{body}");
-    assert_eq!(result["coverage"]["partial"], serde_json::json!(true), "{body}");
+    assert_eq!(
+        result["tasks"].as_array().expect("tasks").len(),
+        1,
+        "{body}"
+    );
+    assert_eq!(
+        result["tasks"][0]["id"],
+        serde_json::json!("TASK-1"),
+        "{body}"
+    );
+    assert_eq!(
+        result["coverage"]["partial"],
+        serde_json::json!(true),
+        "{body}"
+    );
     assert!(!body.contains("TASK-2"), "{body}");
     assert!(!body.contains("Beta"), "{body}");
-    assert!(
-        std::fs::read_to_string(&alpha)
-            .expect("alpha file")
-            .contains("status: Done")
-    );
-    assert!(
-        std::fs::read_to_string(&beta)
-            .expect("beta file")
-            .contains("status: In Progress")
-    );
+    assert!(std::fs::read_to_string(&alpha)
+        .expect("alpha file")
+        .contains("status: Done"));
+    assert!(std::fs::read_to_string(&beta)
+        .expect("beta file")
+        .contains("status: In Progress"));
     let _ = std::fs::remove_dir_all(&root);
 
     // Reorder with a withheld primary moves nothing; with a visible
@@ -1246,9 +1257,7 @@ async fn local_api_batch_move_reorder_partial_with_anonymous_coverage() {
         "POST",
         Some("alice"),
         "/api/tasks/reorder",
-        Some(
-            r#"{"taskId":"TASK-2","targetStatus":"To Do","orderedTaskIds":["TASK-2","TASK-1"]}"#,
-        ),
+        Some(r#"{"taskId":"TASK-2","targetStatus":"To Do","orderedTaskIds":["TASK-2","TASK-1"]}"#),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -1257,11 +1266,9 @@ async fn local_api_batch_move_reorder_partial_with_anonymous_coverage() {
     assert_eq!(result["changedTasks"], serde_json::json!([]), "{body}");
     assert!(!body.contains("TASK-2"), "{body}");
     assert!(!body.contains("Beta"), "{body}");
-    assert!(
-        std::fs::read_to_string(&beta)
-            .expect("beta file")
-            .contains("status: In Progress")
-    );
+    assert!(std::fs::read_to_string(&beta)
+        .expect("beta file")
+        .contains("status: In Progress"));
 
     let (status, body) = local_call_body(
         app.clone(),
@@ -1284,11 +1291,9 @@ async fn local_api_batch_move_reorder_partial_with_anonymous_coverage() {
     assert!(!body.contains("TASK-10"), "{body}");
     assert!(!body.contains("Gamma"), "{body}");
     assert!(!body.contains("TASK-2"), "{body}");
-    assert!(
-        std::fs::read_to_string(&alpha)
-            .expect("alpha file")
-            .contains("status: In Progress")
-    );
+    assert!(std::fs::read_to_string(&alpha)
+        .expect("alpha file")
+        .contains("status: In Progress"));
     assert_eq!(
         std::fs::read_to_string(&gamma).expect("gamma file"),
         gamma_before,
@@ -1325,11 +1330,20 @@ async fn local_api_duplicates_preview_and_repair_are_per_record_partial() {
 
     // Alice previews only the TASK-1 group; the TASK-9 group and its
     // changes never appear.
-    let (status, body) = local_call(app.clone(), "GET", Some("alice"), "/api/tasks/duplicates").await;
+    let (status, body) =
+        local_call(app.clone(), "GET", Some("alice"), "/api/tasks/duplicates").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let plan: serde_json::Value = serde_json::from_str(&body).expect("alice plan");
-    assert_eq!(plan["groups"].as_array().expect("groups").len(), 1, "{body}");
-    assert_eq!(plan["groups"][0]["id"], serde_json::json!("TASK-1"), "{body}");
+    assert_eq!(
+        plan["groups"].as_array().expect("groups").len(),
+        1,
+        "{body}"
+    );
+    assert_eq!(
+        plan["groups"][0]["id"],
+        serde_json::json!("TASK-1"),
+        "{body}"
+    );
     assert_eq!(
         plan["changes"].as_array().expect("changes").len(),
         1,
@@ -1337,7 +1351,10 @@ async fn local_api_duplicates_preview_and_repair_are_per_record_partial() {
     );
     assert!(!body.contains("TASK-9"), "{body}");
     assert!(!body.contains("Hidden Secret"), "{body}");
-    let fingerprint = plan["fingerprint"].as_str().expect("fingerprint").to_string();
+    let fingerprint = plan["fingerprint"]
+        .as_str()
+        .expect("fingerprint")
+        .to_string();
     let target_path = plan["changes"][0]["targetPath"]
         .as_str()
         .expect("target path")
@@ -1394,15 +1411,15 @@ async fn local_api_detail_list_search_overview_scrub_hidden_references_and_readi
             .expect("trusted scope");
     let gate = Arc::new(hodei_boards::hosted::HostedGate::new(
         Arc::new(TestAuthenticator),
-        Arc::new(HostedAuthorizer::new(effective("scrub-v2", LOCAL_GATE_POLICY_V2))),
+        Arc::new(HostedAuthorizer::new(effective(
+            "scrub-v2",
+            LOCAL_GATE_POLICY_V2,
+        ))),
         scope,
     ));
-    let mut state =
-        LocalApiState::new(project, "127.0.0.1", IpAddr::from([127, 0, 0, 1])).with_hosted_gate(gate);
-    state.mark_workspace_project(
-        "alpha".to_string(),
-        root.join("backlog-workspace.yml"),
-    );
+    let mut state = LocalApiState::new(project, "127.0.0.1", IpAddr::from([127, 0, 0, 1]))
+        .with_hosted_gate(gate);
+    state.mark_workspace_project("alpha".to_string(), root.join("backlog-workspace.yml"));
     let app = local_router(state);
 
     // Detail: dependencies washed, readiness blocked but anonymous,
@@ -1411,8 +1428,16 @@ async fn local_api_detail_list_search_overview_scrub_hidden_references_and_readi
     assert_eq!(status, StatusCode::OK, "{body}");
     let detail: serde_json::Value = serde_json::from_str(&body).expect("detail json");
     assert_eq!(detail["dependencies"], serde_json::json!([]), "{body}");
-    assert_eq!(detail["readiness"]["isBlocked"], serde_json::json!(true), "{body}");
-    assert_eq!(detail["readiness"]["isReady"], serde_json::json!(false), "{body}");
+    assert_eq!(
+        detail["readiness"]["isBlocked"],
+        serde_json::json!(true),
+        "{body}"
+    );
+    assert_eq!(
+        detail["readiness"]["isReady"],
+        serde_json::json!(false),
+        "{body}"
+    );
     assert_eq!(
         detail["readiness"]["missingDependencies"],
         serde_json::json!([]),
@@ -1446,13 +1471,8 @@ async fn local_api_detail_list_search_overview_scrub_hidden_references_and_readi
         .expect("TASK-1 listed");
     assert_eq!(listed["dependencies"], serde_json::json!([]), "{body}");
 
-    let (status, body) = local_call(
-        app.clone(),
-        "GET",
-        Some("alice"),
-        "/api/search?query=Alpha",
-    )
-    .await;
+    let (status, body) =
+        local_call(app.clone(), "GET", Some("alice"), "/api/search?query=Alpha").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(!body.contains("TASK-2"), "{body}");
     assert!(!body.contains("Beta"), "{body}");
@@ -1521,11 +1541,11 @@ async fn mcp_hosted_get_task_scrubs_hidden_dependencies() {
 
 #[tokio::test]
 async fn workspace_router_gated_composition_filters_own_routes() {
-    use hodei_boards::interfaces::local_api::{
-        workspace_router, LocalApiState, WorkspaceApiState,
-    };
+    use hodei_boards::interfaces::local_api::{workspace_router, LocalApiState, WorkspaceApiState};
     use hodei_boards_backlog::config::BacklogConfig;
-    use hodei_boards_backlog::project::{ConfigLocation, ProjectContext as WorkspaceProjectContext};
+    use hodei_boards_backlog::project::{
+        ConfigLocation, ProjectContext as WorkspaceProjectContext,
+    };
     use hodei_boards_backlog::workspace::WorkspaceProject;
     use std::collections::HashMap;
     use std::net::IpAddr;

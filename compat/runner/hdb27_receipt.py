@@ -3,9 +3,9 @@
 
 Runs the Rust integration suite for the hosted profile
 (`hosted_authorization`) plus the local compat API suite
-(`api_local`, proving the local profile is unchanged without a
-gate), checks formatting, and writes
-`compat/evidence/hdb-27/receipt.json` with a per-AC verdict.
+(`api_local`) and the workspace suite (`workspace`), proving the
+local profile is unchanged without a gate, checks formatting, and
+writes `compat/evidence/hdb-27/receipt.json` with a per-AC verdict.
 No test result is ever reported as PASS unless cargo ran it here.
 
 Usage: python3 compat/runner/hdb27_receipt.py
@@ -46,6 +46,20 @@ CASES = [
      "AC6", "schema declares Project/Source/Task + Iam::User/ServiceAccount; text/assignee/relations grant nothing"),
     ("ac7_bundle_diagnostic_no_policy_content_and_action_conversion",
      "AC7", "effective bundle diagnostic exposes revision/schema/account without policy content; ActionId conversion"),
+    ("local_api_cleanup_preview_filters_per_record_and_execute_is_partial",
+     "AC1/AC2", "gated cleanup preview filters per record (no counts of withheld); execute is partial with anonymous coverage"),
+    ("local_api_project_file_requires_owner_read_decision",
+     "AC2", "gated project-file requires the owner record read decision before serving content; denial is a uniform not-found"),
+    ("local_api_batch_move_reorder_partial_with_anonymous_coverage",
+     "AC2/AC4", "gated move/reorder mutate and return only write-authorized records; withheld coverage is anonymous"),
+    ("local_api_duplicates_preview_and_repair_are_per_record_partial",
+     "AC2", "gated duplicates preview/repair filter per record; repair applies only write-authorized renames"),
+    ("local_api_detail_list_search_overview_scrub_hidden_references_and_readiness",
+     "AC2/AC5", "gated local list/detail/search/overview/statistics scrub hidden dependencies; readiness blocked but anonymous, graph without the missing node"),
+    ("mcp_hosted_get_task_scrubs_hidden_dependencies",
+     "AC2/AC5", "hosted MCP get_task scrubs dependencies to withheld records"),
+    ("workspace_router_gated_composition_filters_own_routes",
+     "AC2", "workspace router composed gated closes its own routes (record-index, records docs, listing) over the effective gate"),
 ]
 
 
@@ -54,9 +68,10 @@ def target_dir():
     if env:
         return Path(env)
     for ancestor in [REPO, *REPO.parents]:
-        candidate = ancestor / "lab" / "targets" / "hdb-27"
-        if candidate.is_dir():
-            return candidate
+        for name in ["hdb-27-fix", "hdb-27"]:
+            candidate = ancestor / "lab" / "targets" / name
+            if candidate.is_dir():
+                return candidate
     return REPO / "target"
 
 
@@ -94,6 +109,13 @@ def main():
     local_results = parse_tests(out_local)
     test_results.update(local_results)
 
+    workspace_args = ["cargo", "test", "-p", "hodei-boards", "--test", "workspace"]
+    commands.append(" ".join(workspace_args))
+    code, out_workspace = run_cargo(workspace_args, env)
+    workspace_exit = code
+    workspace_results = parse_tests(out_workspace)
+    test_results.update(workspace_results)
+
     fmt_args = ["cargo", "fmt", "--all", "--", "--check"]
     commands.append(" ".join(fmt_args))
     fmt_code, _fmt_out = run_cargo(fmt_args, env)
@@ -111,6 +133,16 @@ def main():
         "ac": "AC2",
         "title": "local compat API parity without hosted gate (api_local suite)",
         "status": local_parity,
+    })
+    workspace_parity = (
+        "PASS" if workspace_exit == 0 and workspace_results and all(v == "PASS" for v in workspace_results.values())
+        else "FAIL" if workspace_results else "NOT_RUN"
+    )
+    cases.append({
+        "id": "workspace_suite",
+        "ac": "AC2",
+        "title": "local workspace parity without hosted gate (workspace suite)",
+        "status": workspace_parity,
     })
     cases.append({
         "id": "cargo_fmt_check",
@@ -149,6 +181,7 @@ def main():
         "exitCodes": {
             "hosted_authorization": hosted_exit,
             "api_local": local_exit,
+            "workspace": workspace_exit,
             "cargo_fmt_check": fmt_code,
         },
         "cases": cases,

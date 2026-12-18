@@ -783,11 +783,7 @@ pub fn scrub_task_references(value: &mut Value, visible_ids: &[String], prefix: 
             .any(|visible| task::task_ids_equal(candidate, visible, prefix))
     };
     let retain_visible = |entries: &mut Vec<Value>| {
-        entries.retain(|entry| {
-            entry
-                .as_str()
-                .is_some_and(|id| is_visible(id))
-        });
+        entries.retain(|entry| entry.as_str().is_some_and(|id| is_visible(id)));
     };
     let Value::Object(map) = value else {
         return;
@@ -818,9 +814,9 @@ pub fn scrub_task_references(value: &mut Value, visible_ids: &[String], prefix: 
             .map(str::to_string);
         let keep = |candidate: &str| -> bool {
             is_visible(candidate)
-                || root_id.as_deref().is_some_and(|root| {
-                    task::task_ids_equal(candidate, root, prefix)
-                })
+                || root_id
+                    .as_deref()
+                    .is_some_and(|root| task::task_ids_equal(candidate, root, prefix))
         };
         if let Some(Value::Array(nodes)) = graph.get_mut("nodes") {
             nodes.retain(|node| {
@@ -1977,7 +1973,8 @@ impl HostedGate {
     /// write permit alone never mutates a withheld record.
     #[must_use]
     pub fn can_write_task(&self, context: &VerifiedContext, task_id: &str) -> bool {
-        self.authorizer.can_write_task(context, &self.scope, task_id)
+        self.authorizer
+            .can_write_task(context, &self.scope, task_id)
     }
 
     /// Whether the principal may read the gated source.

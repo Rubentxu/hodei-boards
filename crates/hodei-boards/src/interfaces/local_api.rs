@@ -529,12 +529,7 @@ impl LocalApiState {
     /// value in the gated profile (reopening criteria 4-5). A no-op
     /// without a gate, so local output stays byte-identical.
     /// `visible_tasks` must be the already-filtered visible corpus.
-    fn hosted_scrub_task_value(
-        &self,
-        value: &mut Value,
-        visible_tasks: &[Task],
-        prefix: &str,
-    ) {
+    fn hosted_scrub_task_value(&self, value: &mut Value, visible_tasks: &[Task], prefix: &str) {
         if self.hosted.is_none() {
             return;
         }
@@ -1025,9 +1020,12 @@ async fn workspace_record_index(
     let all_docs = documents.list_documents().unwrap_or_default();
     let visible_docs = match state.hosted_gate_effective() {
         Some(gate) => match context.as_ref().map(|extension| &extension.0) {
-            Some(ctx) => {
-                crate::hosted::visible_documents(gate.authorizer().as_ref(), ctx, gate.scope(), &all_docs)
-            }
+            Some(ctx) => crate::hosted::visible_documents(
+                gate.authorizer().as_ref(),
+                ctx,
+                gate.scope(),
+                &all_docs,
+            ),
             None => Vec::new(),
         },
         None => all_docs,
@@ -1049,9 +1047,12 @@ async fn workspace_record_index(
     let all_decisions = decisions_store.list_decisions().unwrap_or_default();
     let visible_decisions = match state.hosted_gate_effective() {
         Some(gate) => match context.as_ref().map(|extension| &extension.0) {
-            Some(ctx) => {
-                crate::hosted::visible_decisions(gate.authorizer().as_ref(), ctx, gate.scope(), &all_decisions)
-            }
+            Some(ctx) => crate::hosted::visible_decisions(
+                gate.authorizer().as_ref(),
+                ctx,
+                gate.scope(),
+                &all_decisions,
+            ),
             None => Vec::new(),
         },
         None => all_decisions,
@@ -3277,10 +3278,8 @@ async fn list_drafts(
     let mut drafts = lifecycle::list_drafts(&project);
     drafts.sort_by(|left, right| task::compare_task_ids(&left.id, &right.id));
     let drafts = state.hosted_visible_tasks(&context, drafts);
-    let mut scrub_corpus = state.hosted_visible_tasks(
-        &context,
-        task::load_tasks(&project).unwrap_or_default(),
-    );
+    let mut scrub_corpus =
+        state.hosted_visible_tasks(&context, task::load_tasks(&project).unwrap_or_default());
     scrub_corpus.extend(drafts.iter().cloned());
     let prefix = project
         .config
@@ -3951,7 +3950,10 @@ async fn read_project_file(
     }
     match read_project_text(&project, &path) {
         Ok(content) => json_response(StatusCode::OK, json!({ "path": path, "content": content })),
-        Err(error) if state.hosted_is_gated() && matches!(error.status, StatusCode::NOT_FOUND | StatusCode::FORBIDDEN) => {
+        Err(error)
+            if state.hosted_is_gated()
+                && matches!(error.status, StatusCode::NOT_FOUND | StatusCode::FORBIDDEN) =>
+        {
             not_found_response()
         }
         Err(error) => error_response(error.status, &error.message),
@@ -4091,7 +4093,10 @@ async fn open_project_file_in_editor(
     }
     match resolve_project_file_path(&project, &path) {
         Ok((resolved, _)) => open_in_editor_response(&project, &resolved, &path),
-        Err(error) if state.hosted_is_gated() && matches!(error.status, StatusCode::NOT_FOUND | StatusCode::FORBIDDEN) => {
+        Err(error)
+            if state.hosted_is_gated()
+                && matches!(error.status, StatusCode::NOT_FOUND | StatusCode::FORBIDDEN) =>
+        {
             not_found_response()
         }
         Err(error) => project_file_error_with_path(&error, &path),
@@ -5357,7 +5362,8 @@ async fn reorder_tasks(
                 use hodei_boards_backlog::board_order::BoardOrderError;
                 match error {
                     BoardOrderError::Validation(message)
-                        if !(message.contains("not found") || message.contains("Missing required")) =>
+                        if !(message.contains("not found")
+                            || message.contains("Missing required")) =>
                     {
                         error_response(StatusCode::INTERNAL_SERVER_ERROR, &message)
                     }
@@ -5449,8 +5455,7 @@ async fn move_tasks(
             .clone()
             .unwrap_or_else(|| "task".to_string());
         let all_tasks = task::load_tasks(&project).unwrap_or_default();
-        let (allowed, withheld) =
-            state.hosted_partition_write(&context, &all_tasks, &ids, &prefix);
+        let (allowed, withheld) = state.hosted_partition_write(&context, &all_tasks, &ids, &prefix);
         if allowed.is_empty() {
             return json_response(
                 StatusCode::OK,
@@ -5516,9 +5521,7 @@ async fn move_tasks(
                     .failures
                     .iter()
                     .filter(|failure| task_id_in(&failure.task_id, &allowed, &prefix))
-                    .map(|failure| {
-                        json!({ "taskId": failure.task_id, "reason": failure.reason })
-                    })
+                    .map(|failure| json!({ "taskId": failure.task_id, "reason": failure.reason }))
                     .collect();
                 json_response(
                     StatusCode::OK,
@@ -5780,10 +5783,7 @@ fn duplicate_visible_tasks_by_path(
     if !state.hosted_is_gated() {
         return all;
     }
-    let visible = state.hosted_visible_tasks(
-        context,
-        all.values().cloned().collect::<Vec<Task>>(),
-    );
+    let visible = state.hosted_visible_tasks(context, all.values().cloned().collect::<Vec<Task>>());
     let mut filtered = HashMap::new();
     for task in visible {
         if let Some(path) = &task.file_path {
@@ -5968,9 +5968,9 @@ async fn repair_duplicate_tasks(
     // moved or returned; their count is anonymous coverage.
     let (effective_plan, withheld) = if gated {
         let can_write_source = |source_path: &str| -> bool {
-            tasks_by_path.get(source_path).is_some_and(|owner| {
-                state.hosted_can_write_task(&context, &owner.id)
-            })
+            tasks_by_path
+                .get(source_path)
+                .is_some_and(|owner| state.hosted_can_write_task(&context, &owner.id))
         };
         let changes: Vec<_> = plan
             .changes
@@ -6015,7 +6015,11 @@ async fn repair_duplicate_tasks(
     } else {
         (plan.clone(), 0)
     };
-    let response_by_path = if gated { &visible_by_path } else { &tasks_by_path };
+    let response_by_path = if gated {
+        &visible_by_path
+    } else {
+        &tasks_by_path
+    };
     let changes_by_source: HashMap<String, Value> = effective_plan
         .changes
         .iter()
@@ -6031,8 +6035,10 @@ async fn repair_duplicate_tasks(
             state.request_watch();
             let remaining = duplicate_groups_json(&project, response_by_path, gated)
                 .unwrap_or(Value::Array(Vec::new()));
-            let visible_ids: Vec<String> =
-                response_by_path.values().map(|task| task.id.clone()).collect();
+            let visible_ids: Vec<String> = response_by_path
+                .values()
+                .map(|task| task.id.clone())
+                .collect();
             let references = if gated {
                 duplicate_references_json(
                     &effective_plan.references,
@@ -6061,10 +6067,7 @@ async fn repair_duplicate_tasks(
             });
             if gated {
                 if let Value::Object(map) = &mut body {
-                    map.insert(
-                        "coverage".to_string(),
-                        hosted_batch_coverage(withheld),
-                    );
+                    map.insert("coverage".to_string(), hosted_batch_coverage(withheld));
                 }
             }
             json_response(StatusCode::OK, body)
@@ -6231,10 +6234,7 @@ async fn execute_cleanup(
     });
     if state.hosted_is_gated() {
         if let Value::Object(map) = &mut body {
-            map.insert(
-                "coverage".to_string(),
-                hosted_batch_coverage(withheld),
-            );
+            map.insert("coverage".to_string(), hosted_batch_coverage(withheld));
         }
     }
     if !outcome.failed.is_empty() {

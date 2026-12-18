@@ -11,9 +11,14 @@ python3 compat/runner/hdb27_receipt.py
 ```
 
 El runner ejecuta `cargo test -p hodei-boards --test
-hosted_authorization`, la suite `api_local` (paridad local sin puerta)
-y `cargo fmt --check`, y escribe `receipt.json` con el veredicto por
-AC. Ningún caso se marca PASS sin haberlo ejecutado el propio runner.
+hosted_authorization`, las suites `api_local` y `workspace`
+(paridad local sin puerta) y `cargo fmt --check`, y escribe
+`receipt.json` con el veredicto por AC. Ningún caso se marca PASS
+sin haberlo ejecutado el propio runner. La corrección de reapertura
+de la verificación independiente (criterios 1-6) cubre además
+cleanup, project-file, lotes move/reorder/duplicados, lavado de
+referencias en MCP alojado y la composición gated del router
+workspace, cada ruta con su caso en la suite.
 
 ## Inventario de superficies (antes → después)
 
@@ -22,9 +27,10 @@ AC. Ningún caso se marca PASS sin haberlo ejecutado el propio runner.
 | HTTP alojado de registro (`/work-items`, `/projects`, `/sources`) | Middleware Authz + cuenta verificada (HDB-19) | Sin cambios; el evaluador del middleware pasa a ser el bundle efectivo compartido |
 | HTTP alojado de consultas (`/sources/{acc}/{src}/tasks|search|export|events|diagnostics`) | No existía | Nueva: filtro por registro antes de serializar; cursores opacos; SSE revalidado por revisión |
 | Vista de tarea única alojada (`/work-items/{acc}/{id}`) | Solo resolvía el HRN | Con servicio alojado: contenido filtrado y referencias a retenidas lavadas |
-| API local de compatibilidad (`/api/*`, WebSocket) | Sin identidad (perfil local mono-principal) | Puerta alojada opcional `with_hosted_gate`: Bearer verificado, cuenta del scope, decisión por ruta y filtro por registro en listados, búsqueda, estadísticas, overview, documentos y decisiones; WebSocket revalidado al entregar y por tick. Sin puerta: comportamiento idéntico (suite `api_local` en verde) |
+| API local de compatibilidad (`/api/*`, WebSocket) | Sin identidad (perfil local mono-principal) | Puerta alojada opcional `with_hosted_gate`: Bearer verificado, cuenta del scope, decisión por ruta y filtro por registro en listados, búsqueda, estadísticas, overview, documentos y decisiones; WebSocket revalidado al entregar y por tick. Corrección de reapertura: cleanup preview filtrado por registro (sin conteos de retenidas), `project-file` con decisión del registro dueño antes de leer, lotes (cleanup/execute, move, reorder, duplicados) parciales con cobertura anónima y lavado de referencias/readiness/grafo. Sin puerta: comportamiento idéntico (suites `api_local` y `workspace` en verde) |
+| Router workspace (`/workspace/api/*`, `/api/workspace`, `/projects/{id}/...`) | Perfil local sin puerta en composición de librería | Si algún estado se compone gated, la composición cierra todos los estados sin puerta sobre la puerta efectiva y las rutas propias exigen autenticación y decisión por ruta/registro; con `HODEI_BOARDS_HOSTED_MODE` sin autorzador fallan cerradas. Sin puerta ni variable: comportamiento local intacto |
 | MCP stdio de proyecto | Sin identidad (local) | En modo alojado (`HODEI_BOARDS_HOSTED_MODE`) se niega fail-closed; el MCP alojado es `interfaces::mcp::call_hosted_tool` |
-| MCP alojado de entrada (scope) | Solo resolución de scope | Lecturas (`task_search`, `document_search`, `get_task`, `counts`, `diagnostics`) sobre el servicio compartido; escrituras autorizadas y denegadas como no compuestas en esta entrada |
+| MCP alojado de entrada (scope) | Solo resolución de scope | Lecturas (`task_search`, `document_search`, `get_task`, `counts`, `diagnostics`) sobre el servicio compartido, con `get_task` lavado de referencias a retenidas; escrituras autorizadas y denegadas como no compuestas en esta entrada |
 | Exportación estática local (`browser export`) | Sin identidad (local) | En modo alojado se niega fail-closed; la exportación alojada es la ruta `.../export` con cobertura anónima |
 | CLI local y TUI | Sin identidad (local, propietario del FS) | En modo alojado el binario se niega fail-closed salvo `--help`/`--version`; la TUI consume archivos locales solo en perfil local |
 | React/Web del cliente original | Consume la API local | En perfil alojado consume la API local con puerta: el filtro vive en el servidor, nunca en la UI |
@@ -59,6 +65,37 @@ AC. Ningún caso se marca PASS sin haberlo ejecutado el propio runner.
 - **Readiness:** se calcula sobre el corpus visible. Una dependencia
   no visible nunca cuenta como resuelta y su ID/título no aparece en
   la explicación (solo un conteo anónimo).
+- **Semántica de lotes gated (parcial):** cleanup/execute, move,
+  reorder y reparación de duplicados mutan y devuelven solo los
+  registros con decisión Write por registro; los demás no se mutan
+  ni se nombran, y la respuesta declara `coverage` anónimo
+  (`partial` + conteo retenido por tipo, estilo AC4). En reorder un
+  primario retenido no mueve nada; en duplicados la huella sigue
+  ligando el corpus completo del preview y el plan aplicado se
+  reduce a los renombres/movimientos autorizados. El rebalanceo de
+  columna de move revierte cualquier escritura colateral sobre
+  registros no autorizados desde la foto previa.
+- **Project-file:** antes de leer contenido se resuelve el registro
+  dueño por ruta relativa (tarea, documento o decisión) y se exige
+  su decisión de lectura; sin dueño bajo un directorio de registros
+  se falla cerrado y la denegación es un 404 uniforme que no
+  confirma existencia ni ruta. La confinación al checkout se
+  mantiene después de la decisión.
+- **Referencias lavadas:** el lavado común
+  (`hosted::scrub_task_references`) quita dependencias/subtareas,
+  padre, `missingDependencies`/`blockingDependencies` y nodos/aristas
+  del grafo que nombran registros retenidos, en HTTP alojado, MCP
+  alojado, exportación y API local gated (lista, detalle, búsqueda,
+  overview, estadísticas, borradores y mutaciones de lote). La
+  tarea no se da por resuelta: `isBlocked` sigue saliendo del corpus
+  visible.
+- **Composición workspace:** `workspace_router` deriva la puerta
+  efectiva (explícita, del estado de registros o de un estado de
+  proyecto) y la adjunta a todo estado compuesto sin puerta; sus
+  rutas propias autentican y deciden como el router de proyecto, y
+  `record-index` filtra antes de serializar (rawContent incluido).
+  Con `HODEI_BOARDS_HOSTED_MODE` y sin autorzador, las rutas de
+  registros/listado/proyectos fallan cerradas.
 - **Caché HDB-21:** sin `HODEI_BOARDS_HOSTED_MODE` la puerta PERF
   local y su evidencia siguen intactas; con la variable, el proceso
   alojado nunca lee la caché en disco por directorio.
@@ -72,11 +109,9 @@ AC. Ningún caso se marca PASS sin haberlo ejecutado el propio runner.
 
 ## Límites declarados
 
-- El router workspace (`/projects/{id}/...` con SSE de registros) y
-  el snapshot de overview sin registros en modo workspace conservan
-  el perfil local: la puerta alojada cubre el router de proyecto
-  único. Componer la puerta en modo workspace queda para una
-  continuación, no se filtra en silencio.
+- El SSE de eventos de registros del workspace anuncia solo
+  `changed` (sin registros) y se gobierna a nivel de fuente; su
+  reconexión reautentica por la guardia del router workspace.
 - Los adjuntos bajo `/assets/` y los hitos se gobiernan a nivel de
   fuente (ReadSource/WriteSource), no por registro: no existe tipo
   HRN de hito ni de adjunto en el esquema declarado.
