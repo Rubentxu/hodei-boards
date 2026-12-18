@@ -1,15 +1,15 @@
 {
   "task": "HDB-22",
-  "generated_at": "2026-12-18T01:38:37Z",
+  "generated_at": "2026-12-18T01:39:21Z",
   "candidate": {
-    "git_head": "a98ad527232b100d9447ae41bcfdd4ce6bb6ae4c",
+    "git_head": "5eda2663e942de3c0deea484f367ac87761aa899",
     "git_dirty_at_run": false,
-    "cargo_target_dir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-22-fix"
+    "cargo_target_dir": "default"
   },
   "postgres": {
     "version": "18.3",
     "error": null,
-    "ephemeral_port": 43599,
+    "ephemeral_port": 53417,
     "stopped": true,
     "residual_processes": [],
     "temp_dirs_removed": true
@@ -22,10 +22,10 @@
       "passed": 7,
       "failed": 0,
       "tail": [
-        "    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.27s",
-        "     Running unittests src/lib.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-22-fix/debug/deps/hodei_boards_store-da6ec4ca44af188b)",
-        "     Running tests/contract.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-22-fix/debug/deps/contract-a69a2ebf89c287e1)",
-        "     Running tests/postgres_contract.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-22-fix/debug/deps/postgres_contract-50b9daca678598e9)",
+        "    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.05s",
+        "     Running unittests src/lib.rs (/var/mnt/DiscoChino2-fast/cargo-targets/debug/deps/hodei_boards_store-da6ec4ca44af188b)",
+        "     Running tests/contract.rs (/var/mnt/DiscoChino2-fast/cargo-targets/debug/deps/contract-a69a2ebf89c287e1)",
+        "     Running tests/postgres_contract.rs (/var/mnt/DiscoChino2-fast/cargo-targets/debug/deps/postgres_contract-50b9daca678598e9)",
         "   Doc-tests hodei_boards_store"
       ]
     },
@@ -39,8 +39,8 @@
         "     = note: requested on the command line with `-W missing-docs`",
         "",
         "warning: `hodei-boards` (lib test) generated 7 warnings",
-        "    Finished `test` profile [unoptimized + debuginfo] target(s) in 42.68s",
-        "     Running unittests src/lib.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-22-fix/debug/deps/hodei_boards-6f341ae85dd3b244)"
+        "    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.32s",
+        "     Running unittests src/lib.rs (/var/mnt/DiscoChino2-fast/cargo-targets/debug/deps/hodei_boards-6f341ae85dd3b244)"
       ]
     },
     {
@@ -60,9 +60,9 @@
       "tail": [
         "",
         "warning: `fallible-iterator` (lib) generated 2 warnings",
-        "   Compiling hodei-boards-store v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-22-fix/crates/hodei-boards-store)",
-        "    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.36s",
-        "     Running tests/postgres_contract.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-22-fix/debug/deps/postgres_contract-323d2472d4abc266)"
+        "   Compiling hodei-boards-store v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/crates/hodei-boards-store)",
+        "    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.59s",
+        "     Running tests/postgres_contract.rs (/var/mnt/DiscoChino2-fast/cargo-targets/debug/deps/postgres_contract-323d2472d4abc266)"
       ]
     }
   ],
