@@ -1477,6 +1477,83 @@ Evidencia reproducible: `python3 compat/runner/hdb40_receipt.py`
 (escribe `compat/evidence/hdb-40/receipt.json` con veredicto por AC,
 escenarios CLI/API end-to-end e ida/vuelta con el oráculo fijado).
 
+## Cartera y desbloqueos entre proyectos UX-03 (HDB-41, 2026-12-18)
+
+Un responsable puede ver, en una sola lista, los bloqueos y los
+resultados desbloqueables entre sus proyectos autorizados sin que
+el trabajo se duplique ni se copie. La cartera es una proyección
+de lectura sobre las fuentes propietarias: no hay copias
+editables en el panel, no hay base de datos de grafos obligatoria
+(el índice derivado en memoria basta) y no hay ningún planificador
+global que resecuencie trabajo entre proyectos.
+
+La identidad es siempre la clave completa
+`cuenta/fuente/proyecto/tarea[@encarnación]`, nunca el id pelado:
+dos proyectos que reutilizan el mismo id conservan tareas
+distintas en toda la cartera, y un enlace portable global (la
+clave canónica, un deep link `boards://` o un id HRN) cruza
+únicamente al propietario correcto, con autorización al abrir
+como en UX-01: destino inexistente, retenido, de otra fuente o
+con otra encarnación responden lo mismo, sin oráculo. Las
+dependencias peladas se resuelven solo dentro de su proyecto;
+las referencias globales nombran a su fuente dueña y se resuelven
+solo contra ella, reutilizando la semántica de readiness nativa
+y los campos `hodei.planning` de UX-02 cuando clasifican.
+
+Los bloqueos transitivos son un conjunto por clave: un
+descendiente compartido, alcanzable por varios caminos o por
+varios proyectos, se cuenta una vez (en cada entrada y en el
+total de bloqueantes únicos), y la cartera enumera qué se
+desbloquearía completando cada bloqueante único restante. Lo que
+no se puede conocer nunca cuenta como resuelto: una dependencia
+ausente, retenida o en una fuente caída o desactualizada se
+muestra como desconocida (`unknown` / `blocked-unknown`, nunca
+lista ni desbloqueada). La caída o la antigüedad de una fuente se
+reflejan como cobertura parcial con la revisión efectivamente
+servida (SHA de Git o generación del proveedor, distintos como
+en la federación HST-04), manteniendo útiles los resultados de
+las demás fuentes; recrear el índice rederiva todo desde las
+fuentes y no altera ningún fichero de tarea. Editar desde la
+cartera pasa por el mismo servicio de edición de la fuente
+propietaria (escritura confirmada con revisión esperada) y
+devuelve su recibo y su revisión resultante; no hay mutación
+silenciosa ni estado paralelo propio. Los datos se consultan por
+CLI y por API con el mismo motor puro y la misma autorización
+por fuente, así que ambos dan el mismo resultado autorizado para
+el mismo principal.
+
+Superficies:
+
+- `hodei-boards portfolio list [--source <ruta>]...`: lista o
+  tabla de la cartera multiproyecto con bloqueos, desconocidos,
+  conteos sin duplicar y cobertura por fuente. Sin `--source`,
+  el proyecto actual es la única fuente.
+- `hodei-boards portfolio open <enlace-portable>`: autoriza y
+  abre la tarea en el momento de abrirla y responde no-encontrado
+  uniforme ante cualquier destino no visible.
+- `hodei-boards portfolio edit <enlace-portable> [--title|--status]
+  [--expected-revision <sha256>]`: edita solo a través del
+  servicio de la fuente propietaria y devuelve su recibo/revisión.
+- `hodei-boards portfolio rebuild`: recrea el índice derivado
+  desde las fuentes canónicas sin tocar ningún byte.
+- API local: `GET /api/work/portfolio` (la misma vista, con los
+  filtros de trabajo de UX-02) y `POST /api/work/portfolio/edit`
+  en el perfil local; en el perfil alojado la edición sigue
+  siendo la ruta de federación por fuente propietaria.
+
+Límites declarados: las vistas leen el corpus activo de cada
+fuente (las tareas archivadas quedan fuera, como en UX-01/UX-02);
+la superficie multiproyecto es la CLI, mientras que la API local
+sirve el proyecto abierto como su única fuente (en alojado, el
+corpus visible del principal tras la puerta de autorización); no
+hay superficie de cartera en la TUI (CLI y API consumen el mismo
+motor puro); no se ofrece ningún grafo interactivo, solo la lista
+con sus bloqueantes y desbloqueos derivados de los mismos datos.
+
+Evidencia reproducible: `python3 compat/runner/hdb41_receipt.py`
+(escribe `compat/evidence/hdb-41/receipt.json` con veredicto por
+AC y escenarios multiproyecto end-to-end).
+
 ## Herramienta de porting (rust-anything)
 
 `compat/locks/rust-anything.lock` fija la identidad observada de
