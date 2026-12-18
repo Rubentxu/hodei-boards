@@ -945,6 +945,161 @@
     ],
     "additionalProperties": false
    }
+  },
+  {
+   "name": "task_evidence_list",
+   "description": "Show evidence bound to a task's acceptance criteria: current verified/declared/available states plus historical identities no longer in the text. Evidence never changes task status.",
+   "annotations": {
+    "title": "List Task Evidence",
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 50
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "task_evidence_add",
+   "description": "Record declared support evidence for one acceptance criterion, bound by the hash of its current text. Declared results never claim observed execution; use the CLI --run path for executed evidence. The task status is unchanged.",
+   "annotations": {
+    "title": "Add Task Evidence",
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 50
+     },
+     "criterionIndex": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "criterionHash": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64
+     },
+     "producer": {
+      "type": "string",
+      "minLength": 1
+     },
+     "method": {
+      "type": "string",
+      "minLength": 1
+     },
+     "result": {
+      "type": "string",
+      "enum": [
+       "pass",
+       "fail",
+       "not-run",
+       "blocked"
+      ]
+     },
+     "knowledgeClass": {
+      "type": "string",
+      "enum": [
+       "declared",
+       "derived",
+       "proposed"
+      ]
+     },
+     "codeRevision": {
+      "type": "string"
+     },
+     "artifacts": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "note": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "producer",
+     "method",
+     "result"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "task_evidence_accept",
+   "description": "Record an acceptance decision bound to the observed criterion incarnation, with scope, policy and evidence references. Recording alone never confirms or closes: confirmation needs a canonical receipt.",
+   "annotations": {
+    "title": "Accept Task Criterion",
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 50
+     },
+     "criterionIndex": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "criterionHash": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64
+     },
+     "acceptBy": {
+      "type": "string",
+      "minLength": 1
+     },
+     "method": {
+      "type": "string",
+      "minLength": 1
+     },
+     "scope": {
+      "type": "string"
+     },
+     "policy": {
+      "type": "string"
+     },
+     "targetStatus": {
+      "type": "string"
+     },
+     "receipt": {
+      "type": "string"
+     },
+     "supports": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Referenced support record ids."
+     },
+     "note": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "acceptBy"
+    ],
+    "additionalProperties": false
+   }
   }
  ]
 }

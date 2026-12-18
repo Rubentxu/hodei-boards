@@ -270,6 +270,9 @@ fn dispatch(
         "task_claim" => Ok(task_claim(project, args)),
         "task_renew" => Ok(task_renew_release(project, args, true)),
         "task_release" => Ok(task_renew_release(project, args, false)),
+        "task_evidence_list" => Ok(task_evidence_list(project, args)),
+        "task_evidence_add" => Ok(task_evidence_add(project, args)),
+        "task_evidence_accept" => Ok(task_evidence_accept(project, args)),
         "milestone_list" => Ok(milestone_list(project)),
         "milestone_add" => Ok(milestone_add(project, args)),
         "milestone_rename" => Ok(milestone_rename(project, args)),
@@ -420,6 +423,166 @@ fn claim_task_target(project: &ProjectContext, requested: &str) -> Result<task::
 }
 
 /// Shared eligibility explanation (HDB-29): same use case as CLI/API.
+
+fn evidence_selector(
+    args: &Map<String, Value>,
+) -> Result<crate::task_evidence::CriterionSelector, Value> {
+    if let Some(hash) = str_arg(args, "criterionHash") {
+        if hodei_boards_core::is_sha256_hex(&hash) {
+            return Ok(crate::task_evidence::CriterionSelector::Hash(hash));
+        }
+        return Err(error_result(
+            "VALIDATION_ERROR",
+            "criterionHash must be 64 lowercase hex chars",
+            None,
+        ));
+    }
+    match i64_arg(args, "criterionIndex") {
+        Some(index) if index >= 1 => {
+            Ok(crate::task_evidence::CriterionSelector::Index(index as u32))
+        }
+        _ => Err(error_result(
+            "VALIDATION_ERROR",
+            "criterionIndex (1-based) or criterionHash is required",
+            None,
+        )),
+    }
+}
+
+fn evidence_string_array(args: &Map<String, Value>, name: &str) -> Vec<String> {
+    args.get(name)
+        .and_then(Value::as_array)
+        .map(|values| {
+            values
+                .iter()
+                .filter_map(Value::as_str)
+                .map(ToString::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn evidence_tool_error(error: &hodei_boards_backlog::evidence::EvidenceStoreError) -> Value {
+    error_result("VALIDATION_ERROR", &error.to_string(), None)
+}
+
+/// Criterion evidence view (HDB-31): same shared use case as CLI/API.
+fn task_evidence_list(project: &ProjectContext, args: &Map<String, Value>) -> Value {
+    let requested = str_arg(args, "id").unwrap_or_default();
+    let task = match claim_task_target(project, &requested) {
+        Ok(task) => task,
+        Err(error) => return error,
+    };
+    match crate::task_evidence::view(project, &task) {
+        Ok(report) => {
+            let text = hodei_boards_backlog::evidence::render_report_plain(&report);
+            let value = serde_json::to_value(&report).unwrap_or(Value::Null);
+            structured_result(text, value)
+        }
+        Err(error) => evidence_tool_error(&error),
+    }
+}
+
+/// Declared support evidence (HDB-31). The stdio surface never
+/// executes commands: executed evidence goes through the CLI --run
+/// path, so MCP records stay honestly `declared`.
+fn task_evidence_add(project: &ProjectContext, args: &Map<String, Value>) -> Value {
+    use hodei_boards_core::{ExecutionResult, KnowledgeClass};
+    let requested = str_arg(args, "id").unwrap_or_default();
+    let task = match claim_task_target(project, &requested) {
+        Ok(task) => task,
+        Err(error) => return error,
+    };
+    let selector = match evidence_selector(args) {
+        Ok(selector) => selector,
+        Err(error) => return error,
+    };
+    let Some(result) = str_arg(args, "result").and_then(|raw| ExecutionResult::parse(&raw)) else {
+        return error_result("VALIDATION_ERROR", "result is required", None);
+    };
+    let knowledge = match str_arg(args, "knowledgeClass") {
+        Some(raw) => match KnowledgeClass::parse(&raw) {
+            Some(KnowledgeClass::Observed) | None => {
+                return error_result(
+                    "VALIDATION_ERROR",
+                    "knowledgeClass observed is reserved for executed evidence",
+                    None,
+                )
+            }
+            Some(class) => class,
+        },
+        None => KnowledgeClass::Declared,
+    };
+    let input = crate::task_evidence::AddSupportInput {
+        criterion: selector,
+        producer: str_arg(args, "producer").unwrap_or_default(),
+        method: str_arg(args, "method").unwrap_or_default(),
+        knowledge_class: knowledge,
+        result: Some(result),
+        run_command: None,
+        code_revision: str_arg(args, "codeRevision"),
+        artifacts: evidence_string_array(args, "artifacts"),
+        note: str_arg(args, "note"),
+        recorded_at: crate::task_claims::claim_now(),
+    };
+    match crate::task_evidence::add_support(project, &task, input) {
+        Ok(record) => {
+            let value = serde_json::to_value(&record).unwrap_or(Value::Null);
+            structured_result(
+                format!(
+                    "Recorded support {} for criterion [{}]; task status unchanged",
+                    record.id, record.criterion_hash
+                ),
+                value,
+            )
+        }
+        Err(error) => evidence_tool_error(&error),
+    }
+}
+
+/// Acceptance decision (HDB-31): bound to the observed incarnation,
+/// recorded-pending without a canonical receipt; never closes.
+fn task_evidence_accept(project: &ProjectContext, args: &Map<String, Value>) -> Value {
+    let requested = str_arg(args, "id").unwrap_or_default();
+    let task = match claim_task_target(project, &requested) {
+        Ok(task) => task,
+        Err(error) => return error,
+    };
+    let selector = match evidence_selector(args) {
+        Ok(selector) => selector,
+        Err(error) => return error,
+    };
+    let accept_by = str_arg(args, "acceptBy").unwrap_or_default();
+    let method = str_arg(args, "method").unwrap_or_else(|| "acceptance".to_string());
+    match crate::task_evidence::accept(
+        project,
+        &task,
+        &selector,
+        &accept_by,
+        &method,
+        str_arg(args, "scope"),
+        str_arg(args, "policy"),
+        str_arg(args, "targetStatus"),
+        evidence_string_array(args, "supports"),
+        str_arg(args, "receipt"),
+        str_arg(args, "note"),
+        crate::task_claims::claim_now(),
+    ) {
+        Ok(record) => {
+            let value = serde_json::to_value(&record).unwrap_or(Value::Null);
+            structured_result(
+                format!(
+                    "Recorded acceptance {} by {}; confirmation requires a canonical receipt, task status unchanged",
+                    record.id,
+                    accept_by
+                ),
+                value,
+            )
+        }
+        Err(error) => evidence_tool_error(&error),
+    }
+}
+
 fn task_explain_eligibility(project: &ProjectContext, args: &Map<String, Value>) -> Value {
     let requested = str_arg(args, "id").unwrap_or_default();
     let task = match claim_task_target(project, &requested) {
