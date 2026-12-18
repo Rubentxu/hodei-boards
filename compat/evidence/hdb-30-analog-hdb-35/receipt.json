@@ -1,8 +1,8 @@
 {
   "task": "HDB-35",
   "milestone": "INT-01",
-  "generatedAt": "2026-12-18T08:35:09.992928+00:00",
-  "head": "324fbb97c1fdeda297ce6bf5ca8c2cb028ba56ce",
+  "generatedAt": "2026-12-18T08:40:08.804199+00:00",
+  "head": "961e9aefa2475985bd65c4ba24230aeda03e395b",
   "treeDirtyAtGeneration": false,
   "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-35",
   "commands": [
@@ -51,7 +51,7 @@
     {
       "id": "hosted_isolation_suite",
       "ac": "AC1",
-      "title": "suite hosted_isolation green (38 tests parsed)",
+      "title": "suite hosted_isolation green (41 tests parsed)",
       "status": "PASS"
     },
     {
