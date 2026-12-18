@@ -53,7 +53,7 @@ use hodei_boards_backlog::project::{
 use hodei_boards_backlog::promotion::{decision_for_view, promote_answer, PromoteAnswerEdits};
 use hodei_boards_backlog::render::{
     normalize_public_date, render_draft_list_json, render_task_list_json, render_task_list_plain,
-    render_task_view_json, render_task_view_plain, sort_for_list, summary_of,
+    render_task_view_json, render_task_view_plain, sort_for_list, summary_of, summary_with_index,
 };
 use hodei_boards_backlog::search::{
     matches_task_filters, search, search_tasks, LabelMatchMode, SearchCorpus, SearchEntity,
@@ -64,7 +64,7 @@ use hodei_boards_backlog::status_callback::{
 };
 use hodei_boards_backlog::task::{
     canonical_task_id, load_all_tasks, load_tasks, perf_load_split_ms, perf_timing_enabled,
-    resolve_task_for_view, sort_tasks, task_readiness, Task, TaskError,
+    resolve_task_for_view, sort_tasks, task_readiness, ReadinessIndex, Task, TaskError,
 };
 use hodei_boards_backlog::{
     build_export_document, existing_extension_fields, extension_import_blocker, parse_extension,
@@ -2969,6 +2969,7 @@ fn search_json_document(
     page: Option<(usize, Option<usize>)>,
 ) -> String {
     let mut out = String::new();
+    let readiness_index = ReadinessIndex::new(all_tasks, config);
     out.push_str("{\n");
     out.push_str("  \"schemaVersion\": 1,\n");
     out.push_str("  \"kind\": \"search\",\n");
@@ -2983,8 +2984,12 @@ fn search_json_document(
                 out.push_str("      \"type\": \"task\",\n");
                 out.push_str("      \"data\": ");
                 out.push_str(&indent_json_block(
-                    &serde_json::to_string_pretty(&summary_of(task, all_tasks, config))
-                        .unwrap_or_else(|_| "{}".to_string()),
+                    &serde_json::to_string_pretty(&summary_with_index(
+                        task,
+                        &readiness_index,
+                        config,
+                    ))
+                    .unwrap_or_else(|_| "{}".to_string()),
                     6,
                 ));
             }
@@ -3644,8 +3649,7 @@ fn task_list(args: &[String], command_args: &[String]) -> ExitCode {
                 }
             } else {
                 let render_start = Instant::now();
-                let rendered =
-                    render_task_list_plain(&windowed, options.sort.as_deref(), config);
+                let rendered = render_task_list_plain(&windowed, options.sort.as_deref(), config);
                 perf_phase("task_list.render_plain", render_start, perf_load_split_ms());
                 print!("{rendered}");
             }
@@ -3818,7 +3822,8 @@ fn task_list_select(options: &ListOptions) -> Result<TaskListSelection, ExitCode
         }
     }
     if options.ready {
-        filtered.retain(|task| task_readiness(task, &all_tasks, config).is_ready);
+        let readiness_index = ReadinessIndex::new(&all_tasks, config);
+        filtered.retain(|task| readiness_index.readiness(task, config).is_ready);
     }
     let sorted = sort_for_list(&filtered, options.sort.as_deref(), config);
     let mut narrowed = sorted;
@@ -4162,8 +4167,7 @@ fn task_view(args: &[String]) -> ExitCode {
     }
     if json {
         let render_start = Instant::now();
-        let rendered =
-            render_task_view_json(&task, &all_tasks, &project.config, &project.root);
+        let rendered = render_task_view_json(&task, &all_tasks, &project.config, &project.root);
         perf_phase("task_view.render_json", render_start, perf_load_split_ms());
         print!("{rendered}");
     } else {

@@ -1,0 +1,105 @@
+{
+  "candidate": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-21/hodei-boards-opt",
+  "candidate_sha256": "53cd3419d9c89412dc4af545a5f8cce28ab279fedbef8f4d95610b3c2d7d69f5",
+  "candidate_version": "hodei-boards 0.1.0 (revision 99d3e8df8fa1-dirty, profile release)",
+  "commands": {
+    "list_json": {
+      "argv": [
+        "hodei-boards-opt",
+        "task",
+        "list",
+        "--json"
+      ],
+      "cold_first_exit": 0,
+      "cold_first_ms": 415.349,
+      "exits": [
+        0
+      ],
+      "last_stderr_tail": "hdb21-timing phase=task_list.load elapsed_ms=227.582 read_ms=123.918 parse_ms=468.178\nhdb21-timing phase=task_list.select_total elapsed_ms=328.081 read_ms=123.918 parse_ms=468.178\nhdb21-timing phase=task_list.render_json elapsed_ms=74.484 read_ms=0.000 parse_ms=0.000\n",
+      "max_ms": 454.864,
+      "mean_ms": 431.939,
+      "min_ms": 405.88,
+      "n": 3,
+      "p50_ms": 435.072,
+      "p95_ms": 454.864,
+      "rss_peak_kb": 96692,
+      "stdev_ms": 20.12,
+      "stdout_bytes": 7284045
+    },
+    "search_plain": {
+      "argv": [
+        "hodei-boards-opt",
+        "search",
+        "portal",
+        "--plain"
+      ],
+      "cold_first_exit": 0,
+      "cold_first_ms": 720.064,
+      "exits": [
+        0
+      ],
+      "last_stderr_tail": "hdb21-timing phase=search.load elapsed_ms=303.465 read_ms=136.362 parse_ms=523.585\nhdb21-timing phase=search.query_total elapsed_ms=630.792 read_ms=136.362 parse_ms=523.585\nhdb21-timing phase=search.render_plain elapsed_ms=25.578 read_ms=0.000 parse_ms=0.000\n",
+      "max_ms": 692.053,
+      "mean_ms": 673.139,
+      "min_ms": 640.454,
+      "n": 3,
+      "p50_ms": 686.911,
+      "p95_ms": 692.053,
+      "rss_peak_kb": 58576,
+      "stdev_ms": 23.207,
+      "stdout_bytes": 740458
+    },
+    "view_plain": {
+      "argv": [
+        "hodei-boards-opt",
+        "task",
+        "view",
+        "TASK-5000",
+        "--plain"
+      ],
+      "cold_first_exit": 0,
+      "cold_first_ms": 309.49,
+      "exits": [
+        0
+      ],
+      "last_stderr_tail": "hdb21-timing phase=task_view.load elapsed_ms=209.524 read_ms=114.800 parse_ms=451.152\nhdb21-timing phase=task_view.render_plain elapsed_ms=13.258 read_ms=0.000 parse_ms=0.000\n",
+      "max_ms": 303.196,
+      "mean_ms": 266.594,
+      "min_ms": 245.745,
+      "n": 3,
+      "p50_ms": 250.841,
+      "p95_ms": 303.196,
+      "rss_peak_kb": 41244,
+      "stdev_ms": 25.965,
+      "stdout_bytes": 1189
+    }
+  },
+  "corpus": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/perf/hdb21/corpus-10000",
+  "cpus_affinity": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "host": {
+    "cpu_count": 64,
+    "machine": "x86_64",
+    "platform": "Linux-7.3.6-ogc4.1.fc45.x86_64-x86_64-with-glibc2.44"
+  },
+  "label": "phases-opt",
+  "loadavg_after": [
+    13.298828125,
+    13.56640625,
+    12.537109375
+  ],
+  "loadavg_before": [
+    13.7890625,
+    13.67041015625,
+    12.55908203125
+  ],
+  "percentile_method": "nearest-rank",
+  "reps": 3,
+  "rss_reps": 1,
+  "timing_env": true,
+  "warmups_discarded": 1
+}

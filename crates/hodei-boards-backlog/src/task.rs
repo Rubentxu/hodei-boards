@@ -176,8 +176,7 @@ fn split_comment(raw: &str) -> String {
     let mut quote: Option<char> = None;
     let mut escaped = false;
     let mut previous_ws = true;
-    let chars: Vec<(usize, char)> = raw.char_indices().collect();
-    for &(index, ch) in &chars {
+    for (index, ch) in raw.char_indices() {
         if let Some(active) = quote {
             if active == '"' && escaped {
                 escaped = false;
@@ -1195,6 +1194,84 @@ fn perf_add(slot: &AtomicU64, start: Instant) {
     slot.fetch_add(start.elapsed().as_nanos() as u64, Ordering::Relaxed);
 }
 
+/// Outcome of reading one task file, aligned with the sorted entry order.
+enum TaskReadOutcome {
+    Loaded(Task),
+    /// Parse failure the sequential reader silently skips.
+    Skip,
+    Io(TaskError),
+}
+
+fn read_one_task(path: &Path) -> TaskReadOutcome {
+    let timing = perf_timing_enabled();
+    let read_start = timing.then(Instant::now);
+    let content = match fs::read_to_string(path) {
+        Ok(content) => content,
+        Err(error) => {
+            if let Some(start) = read_start {
+                perf_add(&PERF_READ_NS, start);
+            }
+            return TaskReadOutcome::Io(TaskError::Io {
+                path: path.display().to_string(),
+                message: error.to_string(),
+            });
+        }
+    };
+    if let Some(start) = read_start {
+        perf_add(&PERF_READ_NS, start);
+    }
+    let parse_start = timing.then(Instant::now);
+    let parsed = parse_task(&content, Some(path));
+    if let Some(start) = parse_start {
+        perf_add(&PERF_PARSE_NS, start);
+    }
+    match parsed {
+        Ok(task) => TaskReadOutcome::Loaded(task),
+        Err(TaskError::Io { .. }) => TaskReadOutcome::Io(TaskError::Io {
+            path: path.display().to_string(),
+            message: "failed to read task".to_string(),
+        }),
+        Err(_) => TaskReadOutcome::Skip,
+    }
+}
+
+/// Reads every entry, preserving sorted order. Large directories fan out to
+/// scoped workers capped at 8 and at the affinity-aware parallelism of the
+/// process (so a 4-CPU pin yields at most 4 workers); small directories stay
+/// sequential. Worker count never changes results: chunks are contiguous
+/// slices of the sorted entries and outcomes are merged in entry order.
+fn read_task_entries(entries: &[PathBuf]) -> Vec<TaskReadOutcome> {
+    const MAX_WORKERS: usize = 8;
+    const PARALLEL_MIN_ENTRIES: usize = 64;
+    let workers = std::thread::available_parallelism()
+        .map(|count| count.get())
+        .unwrap_or(1)
+        .min(MAX_WORKERS);
+    if workers <= 1 || entries.len() < PARALLEL_MIN_ENTRIES {
+        return entries.iter().map(|path| read_one_task(path)).collect();
+    }
+    let chunk_size = entries.len().div_ceil(workers);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = entries
+            .chunks(chunk_size)
+            .map(|chunk| {
+                scope.spawn(move || {
+                    chunk
+                        .iter()
+                        .map(|path| read_one_task(path))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        let mut outcomes = Vec::with_capacity(entries.len());
+        for handle in handles {
+            let mut part = handle.join().expect("task reader worker panicked");
+            outcomes.append(&mut part);
+        }
+        outcomes
+    })
+}
+
 fn read_task_dir(directory: &Path, archived: bool) -> Result<Vec<Task>, TaskError> {
     if !directory.is_dir() {
         return Ok(Vec::new());
@@ -1209,42 +1286,15 @@ fn read_task_dir(directory: &Path, archived: bool) -> Result<Vec<Task>, TaskErro
         .filter(|path| path.extension().is_some_and(|ext| ext == "md"))
         .collect();
     entries.sort();
-    let timing = perf_timing_enabled();
     let mut tasks = Vec::new();
-    for path in entries {
-        let read_start = timing.then(Instant::now);
-        let content = match fs::read_to_string(&path) {
-            Ok(content) => content,
-            Err(error) => {
-                if let Some(start) = read_start {
-                    perf_add(&PERF_READ_NS, start);
-                }
-                return Err(TaskError::Io {
-                    path: path.display().to_string(),
-                    message: error.to_string(),
-                });
-            }
-        };
-        if let Some(start) = read_start {
-            perf_add(&PERF_READ_NS, start);
-        }
-        let parse_start = timing.then(Instant::now);
-        let parsed = parse_task(&content, Some(&path));
-        if let Some(start) = parse_start {
-            perf_add(&PERF_PARSE_NS, start);
-        }
-        match parsed {
-            Ok(mut task) => {
+    for outcome in read_task_entries(&entries) {
+        match outcome {
+            TaskReadOutcome::Loaded(mut task) => {
                 task.archived = archived;
                 tasks.push(task);
             }
-            Err(TaskError::Io { .. }) => {
-                return Err(TaskError::Io {
-                    path: path.display().to_string(),
-                    message: "failed to read task".to_string(),
-                });
-            }
-            Err(_) => {}
+            TaskReadOutcome::Skip => {}
+            TaskReadOutcome::Io(error) => return Err(error),
         }
     }
     tasks.sort_by(|left, right| compare_task_ids(&left.id, &right.id));
@@ -1626,6 +1676,122 @@ pub fn task_readiness(task: &Task, all_tasks: &[Task], config: &BacklogConfig) -
     }
 }
 
+/// Bare canonical numeric body of an identifier (`TASK-01.2` -> `1.2`), when
+/// the identifier is numeric-bodied under its own prefix. This is the key the
+/// numeric branch of [`task_ids_equal`] effectively compares.
+fn numeric_body_key(id: &str) -> Option<String> {
+    let body = numeric_task_body(id, extract_prefix(id))?;
+    Some(
+        body.split('.')
+            .map(canonical_segment)
+            .collect::<Vec<String>>()
+            .join("."),
+    )
+}
+
+/// Fallback normalized form of an identifier, mirroring the string branch of
+/// [`task_ids_equal`].
+fn fallback_id_norm(id: &str, default_prefix: &str) -> String {
+    if extract_prefix(id).is_some() {
+        id.trim().to_uppercase()
+    } else {
+        format!("{}-{}", default_prefix.to_uppercase(), id.trim()).to_uppercase()
+    }
+}
+
+/// Hash index over a corpus that answers dependency lookups for readiness
+/// without scanning every task per dependency.
+///
+/// Equivalence with [`task_readiness`] is exact by construction: every task
+/// is filed under both keys a truly equal identifier can share (its bare
+/// numeric body and its fallback normalized form), candidate buckets are
+/// merged, and every candidate is still confirmed with [`task_ids_equal`].
+/// The index is derived in memory per snapshot and rebuildable at will; it
+/// changes no ranking, order or error behaviour.
+pub struct ReadinessIndex<'a> {
+    tasks: &'a [Task],
+    prefix: String,
+    by_key: HashMap<String, Vec<usize>>,
+}
+
+impl<'a> ReadinessIndex<'a> {
+    /// Builds the index over `tasks` (the same corpus `task_readiness`
+    /// would scan linearly).
+    #[must_use]
+    pub fn new(tasks: &'a [Task], config: &BacklogConfig) -> Self {
+        let prefix = config
+            .task_prefix
+            .clone()
+            .unwrap_or_else(|| "task".to_string());
+        let mut by_key: HashMap<String, Vec<usize>> = HashMap::new();
+        for (position, task) in tasks.iter().enumerate() {
+            if let Some(body) = numeric_body_key(&task.id) {
+                by_key.entry(format!("#{body}")).or_default().push(position);
+            }
+            by_key
+                .entry(format!("${}", fallback_id_norm(&task.id, &prefix)))
+                .or_default()
+                .push(position);
+        }
+        Self {
+            tasks,
+            prefix,
+            by_key,
+        }
+    }
+
+    /// Computes readiness with exactly the semantics of [`task_readiness`].
+    #[must_use]
+    pub fn readiness(&self, task: &Task, config: &BacklogConfig) -> TaskReadiness {
+        let empty = TaskReadiness {
+            is_ready: false,
+            is_blocked: false,
+            blocking_dependencies: Vec::new(),
+            missing_dependencies: Vec::new(),
+        };
+        if task.archived || is_terminal_status(&task.status, config) {
+            return empty;
+        }
+        let mut blocking = Vec::new();
+        let mut missing = Vec::new();
+        for dependency in &task.dependencies {
+            let mut candidates: Vec<usize> = Vec::new();
+            if let Some(body) = numeric_body_key(dependency) {
+                if let Some(bucket) = self.by_key.get(&format!("#{body}")) {
+                    candidates.extend(bucket.iter().copied());
+                }
+            }
+            if let Some(bucket) = self
+                .by_key
+                .get(&format!("${}", fallback_id_norm(dependency, &self.prefix)))
+            {
+                for &position in bucket {
+                    if !candidates.contains(&position) {
+                        candidates.push(position);
+                    }
+                }
+            }
+            let matches: Vec<&Task> = candidates
+                .iter()
+                .map(|&position| &self.tasks[position])
+                .filter(|candidate| task_ids_equal(dependency, &candidate.id, &self.prefix))
+                .collect();
+            if matches.len() != 1 {
+                missing.push(dependency.clone());
+            } else if !is_terminal_status(&matches[0].status, config) {
+                blocking.push(matches[0].id.clone());
+            }
+        }
+        let is_blocked = !blocking.is_empty() || !missing.is_empty();
+        TaskReadiness {
+            is_ready: !is_blocked && is_initial_status(&task.status, config),
+            is_blocked,
+            blocking_dependencies: blocking,
+            missing_dependencies: missing,
+        }
+    }
+}
+
 fn priority_rank(priority: Option<&str>, config: &BacklogConfig) -> usize {
     let Some(priority) = priority else {
         return 0;
@@ -1824,48 +1990,57 @@ pub fn compare_task_ids(left: &str, right: &str) -> std::cmp::Ordering {
 /// Sorts tasks according to the oracle's named orders.
 #[must_use]
 pub fn sort_tasks(tasks: &[Task], sort_field: Option<&str>, config: &BacklogConfig) -> Vec<Task> {
-    let mut sorted = tasks.to_vec();
+    let sorted = tasks.to_vec();
     let field = sort_field.map(|value| value.to_lowercase());
-    sorted.sort_by(|left, right| match field.as_deref() {
-        Some("id") => compare_task_ids(&left.id, &right.id),
-        Some("priority") => {
-            let left_weight = priority_rank(left.priority.as_deref(), config);
-            let right_weight = priority_rank(right.priority.as_deref(), config);
-            right_weight
-                .cmp(&left_weight)
-                .then_with(|| compare_task_ids(&left.id, &right.id))
-        }
-        Some("ordinal") => match (left.ordinal, right.ordinal) {
-            (Some(left_ordinal), Some(right_ordinal)) => left_ordinal
-                .cmp(&right_ordinal)
+    // Priority rank depends only on (priority, config): precompute it once
+    // per task instead of rebuilding the configured options on every
+    // comparison. Rank values are identical, so ordering is unchanged.
+    let mut rank_cache: HashMap<Option<String>, usize> = HashMap::new();
+    let mut decorated: Vec<(usize, Task)> = Vec::with_capacity(sorted.len());
+    for task in sorted {
+        let key = task.priority.clone();
+        let rank = match rank_cache.get(&key) {
+            Some(rank) => *rank,
+            None => {
+                let rank = priority_rank(task.priority.as_deref(), config);
+                rank_cache.insert(key, rank);
+                rank
+            }
+        };
+        decorated.push((rank, task));
+    }
+    decorated.sort_by(
+        |(left_weight, left), (right_weight, right)| match field.as_deref() {
+            Some("id") => compare_task_ids(&left.id, &right.id),
+            Some("priority") => right_weight
+                .cmp(left_weight)
                 .then_with(|| compare_task_ids(&left.id, &right.id)),
-            (Some(_), None) => std::cmp::Ordering::Less,
-            (None, Some(_)) => std::cmp::Ordering::Greater,
-            (None, None) => compare_task_ids(&left.id, &right.id),
-        },
-        _ => match (left.ordinal, right.ordinal) {
-            (Some(left_ordinal), Some(right_ordinal)) => {
-                if left_ordinal != right_ordinal {
-                    return left_ordinal.cmp(&right_ordinal);
+            Some("ordinal") => match (left.ordinal, right.ordinal) {
+                (Some(left_ordinal), Some(right_ordinal)) => left_ordinal
+                    .cmp(&right_ordinal)
+                    .then_with(|| compare_task_ids(&left.id, &right.id)),
+                (Some(_), None) => std::cmp::Ordering::Less,
+                (None, Some(_)) => std::cmp::Ordering::Greater,
+                (None, None) => compare_task_ids(&left.id, &right.id),
+            },
+            _ => match (left.ordinal, right.ordinal) {
+                (Some(left_ordinal), Some(right_ordinal)) => {
+                    if left_ordinal != right_ordinal {
+                        return left_ordinal.cmp(&right_ordinal);
+                    }
+                    right_weight
+                        .cmp(left_weight)
+                        .then_with(|| compare_task_ids(&left.id, &right.id))
                 }
-                let left_weight = priority_rank(left.priority.as_deref(), config);
-                let right_weight = priority_rank(right.priority.as_deref(), config);
-                right_weight
-                    .cmp(&left_weight)
-                    .then_with(|| compare_task_ids(&left.id, &right.id))
-            }
-            (Some(_), None) => std::cmp::Ordering::Less,
-            (None, Some(_)) => std::cmp::Ordering::Greater,
-            (None, None) => {
-                let left_weight = priority_rank(left.priority.as_deref(), config);
-                let right_weight = priority_rank(right.priority.as_deref(), config);
-                right_weight
-                    .cmp(&left_weight)
-                    .then_with(|| compare_task_ids(&left.id, &right.id))
-            }
+                (Some(_), None) => std::cmp::Ordering::Less,
+                (None, Some(_)) => std::cmp::Ordering::Greater,
+                (None, None) => right_weight
+                    .cmp(left_weight)
+                    .then_with(|| compare_task_ids(&left.id, &right.id)),
+            },
         },
-    });
-    sorted
+    );
+    decorated.into_iter().map(|(_, task)| task).collect()
 }
 
 #[allow(dead_code)]
@@ -1953,6 +2128,56 @@ mod tests {
         assert!(task_ids_equal("task-1", "TASK-01", "task"));
         assert!(task_ids_equal("1", "JIRA-1", "task"));
         assert!(!task_ids_equal("2", "TASK-1", "task"));
+    }
+
+    #[test]
+    fn readiness_index_matches_linear_readiness_on_tricky_ids() {
+        fn task(id: &str, status: &str, dependencies: &[&str]) -> Task {
+            Task {
+                id: id.into(),
+                status: status.into(),
+                dependencies: dependencies.iter().map(|value| (*value).into()).collect(),
+                ..Task::default()
+            }
+        }
+        let mut config = BacklogConfig::default();
+        config.statuses = vec!["To Do".into(), "In Progress".into(), "Done".into()];
+        config.task_prefix = Some("task".into());
+        let corpus = vec![
+            task("TASK-1", "Done", &[]),
+            task("FOO-2", "To Do", &[]),
+            task("TASK-2", "Done", &[]),
+            task("custom", "In Progress", &[]),
+            task(
+                "TASK-3",
+                "To Do",
+                &[
+                    "1",
+                    "TASK-01",
+                    "2",
+                    "FOO-2",
+                    "missing-9",
+                    "custom",
+                    "CUSTOM",
+                ],
+            ),
+            task("TASK-4", "To Do", &["3"]),
+            task("TASK-5", "Done", &["3"]),
+        ];
+        let index = ReadinessIndex::new(&corpus, &config);
+        for candidate in &corpus {
+            assert_eq!(
+                index.readiness(candidate, &config),
+                task_readiness(candidate, &corpus, &config),
+                "readiness mismatch for {}",
+                candidate.id
+            );
+        }
+        // "2" matches both FOO-2 and TASK-2 (prefix-agnostic numeric branch),
+        // so it is missing, exactly like the linear scan.
+        let third = index.readiness(&corpus[4], &config);
+        assert!(third.missing_dependencies.contains(&"2".to_string()));
+        assert!(third.blocking_dependencies.contains(&"custom".to_string()));
     }
 
     #[test]
