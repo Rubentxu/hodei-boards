@@ -736,7 +736,10 @@ impl ExecutionService {
                 verdict,
             });
         }
-        let delivery_state = derive_delivery_state(&current_receipts);
+        // Delivery state describes what was observed, historical
+        // or not; only association (current_result and the linked
+        // references) is restricted to still-current receipts.
+        let delivery_state = derive_delivery_state(&stored);
         let unknown_result = attempts > 0 && stored.is_empty();
         let current_result = latest_result_receipt(&current_receipts).cloned();
         let work_order_ref = current_receipts
