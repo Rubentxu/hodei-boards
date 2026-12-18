@@ -1,0 +1,264 @@
+{
+  "task": "HDB-41",
+  "milestone": "UX-03",
+  "generatedAt": "2026-12-18T11:17:02.072983+00:00",
+  "head": "40e7a86f01536e4a848944c310224892275b93c7",
+  "treeDirtyAtGeneration": false,
+  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-41",
+  "commands": [
+    "cargo test -p hodei-boards --test portfolio_work",
+    "cargo test -p hodei-boards-core portfolio::",
+    "cargo test -p hodei-boards --test planning_work",
+    "cargo test -p hodei-boards --test work_experience",
+    "cargo test -p hodei-boards --test planning",
+    "cargo test -p hodei-boards --test api_local",
+    "cargo test -p hodei-boards --test federation",
+    "cargo test -p hodei-boards --test execution_receipts",
+    "cargo test -p hodei-boards --test ops_recovery",
+    "cargo test -p hodei-boards --test hosted_authorization",
+    "cargo test -p hodei-boards --test hosted_claims",
+    "cargo test -p hodei-boards --test hosted_isolation",
+    "cargo test -p hodei-boards --test semantic_query",
+    "cargo test -p hodei-boards --test context_capsule",
+    "cargo build -p hodei-boards",
+    "cargo fmt --all -- --check"
+  ],
+  "exitCodes": {
+    "portfolio_work": 0,
+    "portfolio_core": 0,
+    "planning_work": 0,
+    "work_experience": 0,
+    "planning_hdb11": 0,
+    "api_local": 0,
+    "federation": 0,
+    "execution_receipts": 0,
+    "ops_recovery": 0,
+    "hosted_authorization": 0,
+    "hosted_claims": 0,
+    "hosted_isolation": 0,
+    "semantic_query": 0,
+    "context_capsule": 0,
+    "cargo_build": 0,
+    "cargo_fmt_check": 0
+  },
+  "cases": [
+    {
+      "id": "portfolio_work_suite",
+      "ac": "AC1",
+      "title": "suite portfolio_work green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "portfolio_core_suite",
+      "ac": "AC1",
+      "title": "suite portfolio_core green (7 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "planning_work_suite",
+      "ac": "AC1",
+      "title": "suite planning_work green (9 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "work_experience_suite",
+      "ac": "AC1",
+      "title": "suite work_experience green (9 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "planning_hdb11_suite",
+      "ac": "AC1",
+      "title": "suite planning_hdb11 green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "api_local_suite",
+      "ac": "AC1",
+      "title": "suite api_local green (23 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "federation_suite",
+      "ac": "AC1",
+      "title": "suite federation green (8 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "execution_receipts_suite",
+      "ac": "AC1",
+      "title": "suite execution_receipts green (14 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "ops_recovery_suite",
+      "ac": "AC1",
+      "title": "suite ops_recovery green (2 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_authorization_suite",
+      "ac": "AC1",
+      "title": "suite hosted_authorization green (24 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_claims_suite",
+      "ac": "AC1",
+      "title": "suite hosted_claims green (8 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_isolation_suite",
+      "ac": "AC1",
+      "title": "suite hosted_isolation green (41 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "semantic_query_suite",
+      "ac": "AC1",
+      "title": "suite semantic_query green (5 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "context_capsule_suite",
+      "ac": "AC1",
+      "title": "suite context_capsule green (4 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_same_id_distinct_links_no_oracle",
+      "ac": "AC1",
+      "title": "same TASK-1 in both projects stays distinct; links cross only to the owner; foreign/wrong/missing are uniform",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_shared_once_unknown_parent",
+      "ac": "AC2",
+      "title": "shared descendant counted once; sole-blocker unlocks listed; unknown never unblocked; parent is not a blocker",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_down_partial_rebuild_bytes",
+      "ac": "AC3/AC4",
+      "title": "down source is partial with the rest useful; rebuild leaves every task byte identical",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_edit_owner_receipt",
+      "ac": "AC4",
+      "title": "portfolio edit returns the owning source receipt/revision; stale and foreign edits write nothing",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_api_cli_parity_scope",
+      "ac": "AC5",
+      "title": "browser API portfolio equals CLI (modulo clock fields); API edit receipt matches CLI state; foreign scope answers empty unknown",
+      "status": "PASS"
+    },
+    {
+      "id": "portfolio::tests::same_visible_id_in_two_sources_stays_distinct_and_global_link_crosses_to_owner",
+      "ac": "AC1",
+      "title": "unit: same visible id in two sources stays distinct; portable links cross to the owner",
+      "status": "PASS"
+    },
+    {
+      "id": "portfolio::tests::open_link_to_foreign_or_missing_owner_is_one_uniform_not_found",
+      "ac": "AC1",
+      "title": "unit: foreign owner, wrong incarnation and missing task answer one uniform not-found",
+      "status": "PASS"
+    },
+    {
+      "id": "portfolio::tests::shared_descendant_is_counted_once_and_unlockable_names_sole_blocker",
+      "ac": "AC2",
+      "title": "unit: shared descendant counted once; unlockable names the sole remaining blocker",
+      "status": "PASS"
+    },
+    {
+      "id": "portfolio::tests::unknown_dependency_is_never_ready_or_unblocked",
+      "ac": "AC2",
+      "title": "unit: unknown dependency is never ready or unblocked and never unlocks",
+      "status": "PASS"
+    },
+    {
+      "id": "portfolio::tests::down_or_stale_source_is_partial_with_served_revision_and_others_stay_useful",
+      "ac": "AC3",
+      "title": "unit: down and stale sources are partial with served revision; other sources stay useful",
+      "status": "PASS"
+    },
+    {
+      "id": "portfolio::tests::denied_source_is_redacted_and_all_down_is_unknown_coverage",
+      "ac": "AC3",
+      "title": "unit: denied source is redacted; no servable source is unknown coverage",
+      "status": "PASS"
+    },
+    {
+      "id": "portfolio::tests::portfolio_key_round_trips_and_identity_converts",
+      "ac": "AC1",
+      "title": "unit: complete global key round-trips and converts with the EXT-01 identity",
+      "status": "PASS"
+    },
+    {
+      "id": "same_id_in_two_projects_stays_distinct_and_link_crosses_to_owner",
+      "ac": "AC1",
+      "title": "cli: two projects with TASK-1 keep distinct tasks; opens reach only the owner; foreign/wrong/missing are uniform",
+      "status": "PASS"
+    },
+    {
+      "id": "shared_descendant_counted_once_unknown_never_unblocked_parent_not_blocker",
+      "ac": "AC2",
+      "title": "cli: shared descendant counted once across paths/projects; unknown never unblocked; parent is not a blocker",
+      "status": "PASS"
+    },
+    {
+      "id": "down_source_is_partial_useful_and_rebuild_writes_no_byte",
+      "ac": "AC3/AC4",
+      "title": "cli: down source is partial and useful; rebuild re-derives with every task byte identical",
+      "status": "PASS"
+    },
+    {
+      "id": "stale_source_keeps_served_revision_and_dependents_stay_unknown",
+      "ac": "AC3",
+      "title": "adapter: stale source keeps its served git revision; dependents into it stay unknown",
+      "status": "PASS"
+    },
+    {
+      "id": "edit_through_portfolio_uses_owner_service_and_returns_receipt",
+      "ac": "AC4",
+      "title": "cli: portfolio edit goes through the owning source, returns receipt/revision; stale and foreign edits write nothing",
+      "status": "PASS"
+    },
+    {
+      "id": "api_and_cli_return_the_same_authorized_portfolio",
+      "ac": "AC5",
+      "title": "api/cli: same authorized portfolio (modulo clock fields), API edit receipt, foreign shell scope answers empty unknown",
+      "status": "PASS"
+    },
+    {
+      "id": "cargo_fmt_check",
+      "ac": "DoD",
+      "title": "cargo fmt --all -- --check clean",
+      "status": "PASS"
+    }
+  ],
+  "acVerdicts": {
+    "AC1": "PASS",
+    "AC2": "PASS",
+    "AC3": "PASS",
+    "AC4": "PASS",
+    "AC5": "PASS"
+  },
+  "residualsAfterStop": [
+    {
+      "serverExit": 0
+    }
+  ],
+  "limits": [
+    "CORPUS: las vistas leen el corpus activo de cada fuente (las archivadas quedan fuera, como en UX-01/UX-02); una dependencia a una tarea archivada o no incluida en la fuente pedida es desconocida, nunca resuelta.",
+    "SUPERFICIES: la cartera multiproyecto es la CLI (--source repetible); la API local sirve el proyecto abierto como unica fuente y en el perfil alojado el corpus visible del principal (la edicion alojada sigue la ruta de federacion por fuente propietaria, no duplicada aqui).",
+    "SIN TUI NI GRAFO INTERACTIVO: no hay superficie de cartera en la TUI ni grafo visual; CLI y API consumen el mismo motor puro y la lista/tabla es la proyeccion unica (sin BD de grafos y sin scheduler global de cartera).",
+    "IDENTIDAD: la cuenta/fuente de la clave sale de la identidad portable EXT-01 valida de cada tarea (o del scope local si no hay identidad); una fuente local se nombra en cobertura por su identidad dominante cuando todas las identidades de la fuente coinciden.",
+    "READINESS: la cartera reutiliza la semantica de dependencias directas por fuente propietaria (terminal/inicial configurados de cada proyecto); ready exige ademas el estado inicial configurado, y lo desconocido/stale/caido nunca se presenta como desbloqueado.",
+    "TEMPORALES: los proyectos del escenario viven bajo $TMPDIR (lab/tmp-hdb41 en esta corrida) porque /tmp estaba al 99%; el runner respeta TMPDIR cuando esta definido y borra sus proyectos al terminar."
+  ]
+}
