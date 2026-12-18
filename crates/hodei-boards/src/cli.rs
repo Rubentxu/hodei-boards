@@ -9,7 +9,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::watch::{WatchDriver, WatchError};
 use hodei_boards_backlog::config::{
@@ -6103,31 +6103,50 @@ fn task_edit_with_mode(args: &[String], draft_mode: bool) -> ExitCode {
             }
         }
     } else {
-        let all_tasks = match load_all_tasks(&project) {
-            Ok(tasks) => tasks,
-            Err(error) => return edit_fail_output(&error.to_string()),
-        };
-        let mut resolved_tasks: Vec<Task> = Vec::new();
-        let mut edit_failures: Vec<(String, String)> = Vec::new();
-        for requested in &task_ids {
-            match resolve_edit_target(&project, &all_tasks, requested) {
-                Ok(task) => {
-                    if resolved_tasks.iter().any(|seen| seen.id == task.id) {
-                        continue;
+        // This scan runs before the edit lock is taken. A concurrent
+        // commit replaces the task file by rename, and some filesystems
+        // transiently expose neither entry during that rename, so an
+        // existing task can briefly look missing. Re-load and
+        // re-resolve a bounded number of times when every requested id
+        // missed with a not-found error; a genuinely missing task still
+        // fails below with the same messages once the budget expires.
+        let mut resolution_attempt = 0usize;
+        loop {
+            let all_tasks = match load_all_tasks(&project) {
+                Ok(tasks) => tasks,
+                Err(error) => return edit_fail_output(&error.to_string()),
+            };
+            let mut resolved_tasks: Vec<Task> = Vec::new();
+            let mut edit_failures: Vec<(String, String)> = Vec::new();
+            for requested in &task_ids {
+                match resolve_edit_target(&project, &all_tasks, requested) {
+                    Ok(task) => {
+                        if resolved_tasks.iter().any(|seen| seen.id == task.id) {
+                            continue;
+                        }
+                        resolved_tasks.push(task);
                     }
-                    resolved_tasks.push(task);
+                    Err(message) => edit_failures.push((requested.clone(), message)),
                 }
-                Err(message) => edit_failures.push((requested.clone(), message)),
             }
+            let exhausted = resolution_attempt + 1 >= 25;
+            let all_transiently_missing = !edit_failures.is_empty()
+                && edit_failures
+                    .iter()
+                    .all(|(_, message)| message.contains(" not found"));
+            if !resolved_tasks.is_empty() || exhausted || !all_transiently_missing {
+                let Some(existing_task) = resolved_tasks.first().cloned() else {
+                    for (_, message) in &edit_failures {
+                        eprintln!("{message}");
+                    }
+                    eprintln!("No changes were applied.");
+                    return ExitCode::from(1);
+                };
+                break (existing_task, resolved_tasks, edit_failures);
+            }
+            resolution_attempt += 1;
+            std::thread::sleep(Duration::from_millis(10));
         }
-        let Some(existing_task) = resolved_tasks.first().cloned() else {
-            for (_, message) in &edit_failures {
-                eprintln!("{message}");
-            }
-            eprintln!("No changes were applied.");
-            return ExitCode::from(1);
-        };
-        (existing_task, resolved_tasks, edit_failures)
     };
     let parse_index_flag = |raw: &[String]| -> Result<Vec<usize>, ExitCode> {
         parse_positive_index_list(raw).map_err(|message| {

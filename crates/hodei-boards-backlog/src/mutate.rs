@@ -12,7 +12,7 @@ use std::fs::{self, OpenOptions};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::config::{
     priority_options, project_values, task_type_values, BacklogConfig, ConfigNumber,
@@ -4046,14 +4046,73 @@ pub fn edit_task(
     edit_task_with_visible_ids(project, task_id, input, None)
 }
 
-/// Edits a task, optionally restricting dependency validation to a
-/// caller-visible task-id set (hosted gate). With `Some(ids)`, a
-/// requested or added dependency outside the set fails exactly like
-/// a missing one, and cycle checks see the visible corpus only.
-/// `None` is the local profile.
+/// Bounded re-scan budget for edit-target resolution and task-lock
+/// acquisition. An atomic commit by another process replaces the task
+/// file by renaming a fully written temporary over it; on some
+/// filesystems a concurrent directory scan can transiently observe
+/// neither the old nor the new entry while that rename is in flight,
+/// so a task that exists immediately before and after the commit can
+/// look missing for a few microseconds. Re-scanning briefly turns
+/// that transient into the lock-contention outcome the edit contract
+/// already specifies, while a genuinely missing or moved task still
+/// fails closed with the same error once the budget is exhausted.
+const RESOLVE_RETRY_ATTEMPTS: usize = 25;
+const RESOLVE_RETRY_DELAY: Duration = Duration::from_millis(10);
+
+/// Re-runs `attempt` while it reports a transiently missing task,
+/// up to `attempts` invocations spaced by `delay`. Every other
+/// outcome (success or any other error) is returned immediately.
+fn retry_transient_not_found<T>(
+    attempts: usize,
+    delay: Duration,
+    mut attempt: impl FnMut() -> Result<T, MutationError>,
+) -> Result<T, MutationError> {
+    let mut tries = 0usize;
+    loop {
+        match attempt() {
+            Err(MutationError::NotFound { .. }) if tries + 1 < attempts => {
+                tries += 1;
+                std::thread::sleep(delay);
+            }
+            result => return result,
+        }
+    }
+}
+
+/// Acquires the task lock, briefly re-checking while the task file is
+/// transiently absent for the same rename-observability reason as
+/// [`retry_transient_not_found`]. A file that stays absent (genuinely
+/// moved or removed) still yields the moved-or-removed error, and an
+/// existing lock directory still yields contention on the first try.
+fn acquire_task_lock_with_transient_retry(
+    project: &ProjectContext,
+    task_id: &str,
+    file_path: &Path,
+) -> Result<TaskLockGuard, MutationError> {
+    let mut tries = 0usize;
+    loop {
+        match acquire_task_lock(project, task_id, file_path) {
+            Err(LockError::TaskMoved { .. }) if tries + 1 < RESOLVE_RETRY_ATTEMPTS => {
+                tries += 1;
+                std::thread::sleep(RESOLVE_RETRY_DELAY);
+            }
+            result => return result.map_err(MutationError::from),
+        }
+    }
+}
+
 /// Resolves one editable task and the corpus used for dependency
 /// validation, rejecting archived targets exactly like apply.
 fn resolve_edit_target(
+    project: &ProjectContext,
+    task_id: &str,
+) -> Result<(Task, Vec<Task>, PathBuf), MutationError> {
+    retry_transient_not_found(RESOLVE_RETRY_ATTEMPTS, RESOLVE_RETRY_DELAY, || {
+        resolve_edit_target_once(project, task_id)
+    })
+}
+
+fn resolve_edit_target_once(
     project: &ProjectContext,
     task_id: &str,
 ) -> Result<(Task, Vec<Task>, PathBuf), MutationError> {
@@ -4306,7 +4365,11 @@ pub(crate) fn edit_record_mode(
         )?);
         _task_guard = None;
     } else {
-        _task_guard = Some(acquire_task_lock(project, &log_id, &loaded_path)?);
+        _task_guard = Some(acquire_task_lock_with_transient_retry(
+            project,
+            &log_id,
+            &loaded_path,
+        )?);
         _draft_guard = None;
     }
     let raw_bytes = fs::read(&loaded_path).map_err(|error| {
@@ -4939,6 +5002,52 @@ mod rollback_tests {
         ));
         fs::create_dir_all(&root).expect("create temp root");
         root
+    }
+
+    #[test]
+    fn transient_not_found_retry_recovers_when_task_reappears() {
+        let mut calls = 0usize;
+        let result = retry_transient_not_found(5, Duration::ZERO, || {
+            calls += 1;
+            if calls < 3 {
+                Err(MutationError::NotFound {
+                    id: "TASK-1".to_string(),
+                })
+            } else {
+                Ok(calls)
+            }
+        });
+        assert_eq!(result.expect("transient miss must recover"), 3);
+        assert_eq!(calls, 3);
+    }
+
+    #[test]
+    fn transient_not_found_retry_fails_closed_when_task_stays_missing() {
+        let mut calls = 0usize;
+        let result: Result<(), MutationError> =
+            retry_transient_not_found(4, Duration::ZERO, || {
+                calls += 1;
+                Err(MutationError::NotFound {
+                    id: "TASK-99".to_string(),
+                })
+            });
+        assert_eq!(calls, 4, "budget must bound the re-scans");
+        assert!(matches!(
+            result,
+            Err(MutationError::NotFound { id }) if id == "TASK-99"
+        ));
+    }
+
+    #[test]
+    fn transient_not_found_retry_does_not_retry_other_errors() {
+        let mut calls = 0usize;
+        let result: Result<(), MutationError> =
+            retry_transient_not_found(5, Duration::ZERO, || {
+                calls += 1;
+                Err(MutationError::Validation("nope".to_string()))
+            });
+        assert_eq!(calls, 1, "non-transient errors must fail immediately");
+        assert!(matches!(result, Err(MutationError::Validation(_))));
     }
 
     #[test]
