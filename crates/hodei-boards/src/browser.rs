@@ -22,6 +22,29 @@ use crate::interfaces::local_api::{
 const BROWSER_HELP: &str = "Usage: hodei-boards browser [options]\n\nServe the local API and its events for the original Backlog.md client.\nThe server is single-user and local: it accepts no credentials and rejects requests\nwhose authority does not resolve to this machine.\n\nOptions:\n  --port <number>   Port to listen on (default: the configured default port, else 6420)
   --file <path>     Workspace manifest to serve (default: from --workspace-file)\n  --host <hostname> Hostname to listen on (default: the configured browser hostname, else 127.0.0.1)\n  -h, --help         Display this help\n\nCommands:\n  export <directory>  Export the browser as a read-only static site\n\nEffects:\n  Serves the project of the working directory. Task, draft, document, decision and\n  milestone writes use the same locks and atomic writes as the CLI.\n";
 
+/// Waits for SIGINT or SIGTERM so [`axum::serve`] drains in-flight
+/// requests before the process exits (ordered shutdown).
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    #[cfg(unix)]
+    let terminate = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut signal) => {
+                signal.recv().await;
+            }
+            Err(_) => std::future::pending::<()>().await,
+        }
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+    tokio::select! {
+        _ = ctrl_c => {}
+        _ = terminate => {}
+    }
+}
+
 /// Runs the browser command.
 pub fn run(args: &[String]) -> ExitCode {
     // The browser command serves the local single-user API and has
@@ -131,7 +154,9 @@ pub fn run(args: &[String]) -> ExitCode {
             "hodei-boards local API listening on http://{hostname}:{}",
             local.port()
         );
-        axum::serve(listener, router(state)).await
+        axum::serve(listener, router(state))
+            .with_graceful_shutdown(shutdown_signal())
+            .await
     });
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -238,7 +263,9 @@ fn run_workspace_mode(file: PathBuf, port: Option<u16>, host: String) -> ExitCod
             "hodei-boards local API listening on http://{hostname}:{}",
             local.port()
         );
-        axum::serve(listener, workspace_router(workspace_state)).await
+        axum::serve(listener, workspace_router(workspace_state))
+            .with_graceful_shutdown(shutdown_signal())
+            .await
     });
     match result {
         Ok(()) => ExitCode::SUCCESS,

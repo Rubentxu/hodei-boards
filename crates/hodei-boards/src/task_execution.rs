@@ -861,6 +861,15 @@ pub fn open_local(project: &ProjectContext) -> Result<ExecutionService, Executio
     ExecutionService::new(Arc::new(store), source)
 }
 
+/// Probes the local operational store for readiness: opens the SQLite
+/// journal and applies its schema, so a corrupt or unreadable database
+/// reports an error instead of a false ready. Opening creates the
+/// operational-state directory and file when absent.
+pub fn probe_local_store(project: &ProjectContext) -> Result<(), ExecutionServiceError> {
+    let _store = SqliteOperationStore::open_local(&local_store_path(project))?;
+    Ok(())
+}
+
 fn stored_identity(task: &Task) -> Option<TaskIdentity> {
     let content = task.raw_content.clone();
     let parsed = parse_extension(&content);

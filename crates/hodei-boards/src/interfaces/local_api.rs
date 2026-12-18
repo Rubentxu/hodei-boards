@@ -1462,6 +1462,7 @@ async fn workspace_record_events(State(state): State<WorkspaceApiState>) -> Resp
 pub fn router(state: LocalApiState) -> Router {
     let guarded = Router::new()
         .route("/api/version", get(get_version))
+        .route("/api/capabilities", get(get_capabilities))
         .route("/api/workspace", get(get_workspace))
         .route("/api/statuses", get(get_statuses))
         .route("/api/status", get(get_status))
@@ -1589,7 +1590,14 @@ pub fn router(state: LocalApiState) -> Router {
         .fallback(not_found)
         .layer(middleware::from_fn_with_state(state.clone(), guard_host));
 
-    guarded.with_state(state)
+    // Ops endpoints live outside the host guard: they carry no records
+    // and no secrets, and orchestrator probes cannot always present a
+    // local Host authority. Readiness still fails closed on the store.
+    let ops = Router::new()
+        .route("/healthz", get(get_healthz))
+        .route("/readyz", get(get_readyz))
+        .route("/metrics", get(get_metrics));
+    guarded.merge(ops).with_state(state)
 }
 
 /// Rejects requests whose authority does not belong to this machine.
@@ -1943,6 +1951,116 @@ async fn get_version() -> Response {
         StatusCode::OK,
         json!({ "version": crate::build_info::VERSION }),
     )
+}
+
+/// Declares the serving profile and capabilities of this binary. The
+/// hosted HTTP router has no standalone server entry in this binary
+/// and the hosted PostgreSQL journal remains behind its Cargo feature,
+/// so both report false for the process that answers here.
+async fn get_capabilities() -> Response {
+    json_response(
+        StatusCode::OK,
+        json!({
+            "version": crate::build_info::VERSION,
+            "revision": crate::build_info::GIT_REVISION,
+            "profile": crate::build_info::BUILD_PROFILE,
+            "servingProfile": "local",
+            "capabilities": {
+                "browserApi": true,
+                "embeddedClient": true,
+                "mcpStdio": true,
+                "hostedHttpServer": false,
+                "hostedPostgresServer": false,
+                "operator": false
+            },
+            "requires": { "artifacts": false, "factory": false, "graph": false },
+            "persistence": {
+                "localProfile": "sqlite-journal",
+                "hostedProfile": "postgres-behind-hosted-postgres-feature"
+            }
+        }),
+    )
+}
+
+/// Process start instant backing the ops uptime gauge.
+static PROCESS_START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+
+fn process_start() -> std::time::Instant {
+    *PROCESS_START.get_or_init(std::time::Instant::now)
+}
+
+fn store_probe(state: &LocalApiState) -> bool {
+    let project = state.project.read().expect("project lock");
+    crate::task_execution::probe_local_store(&project).is_ok()
+}
+
+/// Liveness: the process is serving. It never claims the authority
+/// (project plus operational store) has been recovered.
+async fn get_healthz() -> Response {
+    json_response(StatusCode::OK, json!({ "status": "ok" }))
+}
+
+/// Readiness: 200 only when the project is initialized and the local
+/// operational store opens. A corrupt or unreadable store answers 503
+/// with a value-free reason instead of a false ready.
+async fn get_readyz(State(state): State<LocalApiState>) -> Response {
+    let initialized = state.is_initialized();
+    let store_ok = store_probe(&state);
+    let ready = initialized && store_ok;
+    let status = if ready {
+        StatusCode::OK
+    } else {
+        StatusCode::SERVICE_UNAVAILABLE
+    };
+    json_response(
+        status,
+        json!({
+            "ready": ready,
+            "initialized": initialized,
+            "store": if store_ok { "ok" } else { "unavailable" },
+            "version": crate::build_info::VERSION,
+            "revision": crate::build_info::GIT_REVISION,
+        }),
+    )
+}
+
+/// Prometheus text exposition: build identity and readiness gauges
+/// only, with no secrets and no high-cardinality labels.
+async fn get_metrics(State(state): State<LocalApiState>) -> Response {
+    let initialized = state.is_initialized();
+    let ready = initialized && store_probe(&state);
+    let body = format!(
+        "# HELP hodei_boards_up Whether the process is serving requests.\n\
+         # TYPE hodei_boards_up gauge\n\
+         hodei_boards_up 1\n\
+         # HELP hodei_boards_ready Whether the authority is recovered (initialized project and openable operational store).\n\
+         # TYPE hodei_boards_ready gauge\n\
+         hodei_boards_ready {}\n\
+         # HELP hodei_boards_initialized Whether the served project is initialized.\n\
+         # TYPE hodei_boards_initialized gauge\n\
+         hodei_boards_initialized {}\n\
+         # HELP hodei_boards_uptime_seconds Seconds since the ops endpoints were first served.\n\
+         # TYPE hodei_boards_uptime_seconds gauge\n\
+         hodei_boards_uptime_seconds {}\n\
+         # HELP hodei_boards_version_info Build identity of the serving binary.\n\
+         # TYPE hodei_boards_version_info gauge\n\
+         hodei_boards_version_info{{version=\"{}\",revision=\"{}\",profile=\"{}\"}} 1\n",
+        ready as u8,
+        initialized as u8,
+        process_start().elapsed().as_secs_f64(),
+        crate::build_info::VERSION,
+        crate::build_info::GIT_REVISION,
+        crate::build_info::BUILD_PROFILE,
+    );
+    (
+        StatusCode::OK,
+        [(
+            axum::http::header::CONTENT_TYPE,
+            "text/plain; version=0.0.4; charset=utf-8",
+        )],
+        body,
+    )
+        .into_response()
 }
 
 /// Reports the configured board statuses.
