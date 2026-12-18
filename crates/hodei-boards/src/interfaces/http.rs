@@ -250,8 +250,13 @@ fn json_response(status: StatusCode, value: Value) -> Response {
 
 /// Scrubs serialized task references to withheld records through
 /// the common hosted rule (`hosted::scrub_task_references`).
-fn scrub_task_references(value: &mut Value, visible_ids: &[String], prefix: &str) {
-    crate::hosted::scrub_task_references(value, visible_ids, prefix);
+fn scrub_task_references(
+    value: &mut Value,
+    visible_ids: &[String],
+    visible_documents: &[hodei_boards_backlog::documents::Document],
+    prefix: &str,
+) {
+    crate::hosted::scrub_task_references(value, visible_ids, visible_documents, prefix);
 }
 
 async fn hosted_list_tasks(
@@ -270,11 +275,12 @@ async fn hosted_list_tasks(
         Ok(tasks) => {
             let prefix = "task";
             let visible_ids: Vec<String> = tasks.iter().map(|(task, _)| task.id.clone()).collect();
+            let visible_documents = service.list_documents(&context, &scope).unwrap_or_default();
             let body: Vec<Value> = tasks
                 .iter()
                 .map(|(task, readiness)| {
                     let mut value = snapshot_task_json(task);
-                    scrub_task_references(&mut value, &visible_ids, prefix);
+                    scrub_task_references(&mut value, &visible_ids, &visible_documents, prefix);
                     if let Value::Object(map) = &mut value {
                         map.insert("isReady".to_string(), json!(readiness.is_ready));
                         map.insert("isBlocked".to_string(), json!(readiness.is_blocked));
@@ -313,8 +319,9 @@ fn hosted_work_item_response(
                 .into_iter()
                 .map(|(visible_task, _)| visible_task.id.clone())
                 .collect::<Vec<_>>();
+            let visible_documents = service.list_documents(context, scope).unwrap_or_default();
             let mut value = snapshot_task_json(&task);
-            scrub_task_references(&mut value, &visible, "task");
+            scrub_task_references(&mut value, &visible, &visible_documents, "task");
             let readiness = service
                 .list_tasks(context, scope)
                 .unwrap_or_default()

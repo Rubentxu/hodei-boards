@@ -18,7 +18,13 @@ sin haberlo ejecutado el propio runner. La corrección de reapertura
 de la verificación independiente (criterios 1-6) cubre además
 cleanup, project-file, lotes move/reorder/duplicados, lavado de
 referencias en MCP alojado y la composición gated del router
-workspace, cada ruta con su caso en la suite.
+workspace, cada ruta con su caso en la suite. La segunda cacería
+adversarial (N1-N5) cubre además la escritura de `document-files`
+sin oráculo de existencia, la resolución canónica de dueños por
+ruta (symlinks en project-file, open-in-editor y `/assets/*`), el
+lavado de `documentation[]`, las mutaciones de milestones y
+`demote` sobre tareas retenidas, y el texto de las referencias de
+duplicados, también cada ruta con su caso en la suite.
 
 ## Inventario de superficies (antes → después)
 
@@ -96,6 +102,35 @@ workspace, cada ruta con su caso en la suite.
   `record-index` filtra antes de serializar (rawContent incluido).
   Con `HODEI_BOARDS_HOSTED_MODE` y sin autorzador, las rutas de
   registros/listado/proyectos fallan cerradas.
+- **Document-files y rutas por path (segunda cacería):** el `PUT`
+  y el `open-in-editor` de `/api/document-files` exigen la decisión
+  Write sobre el documento dueño resuelto canónicamente antes de
+  escribir o lanzar el editor; denegado, inexistente o sin dueño
+  bajo los directorios de documentos comparten un 404 uniforme sin
+  eco de ruta. Toda ruta gated que lee ficheros por path del
+  usuario (`project-file`, su `open-in-editor`, documentos y
+  decisiones por id o por fichero, `/assets/*`) canonicaliza la
+  ruta real antes de decidir: el dueño se busca por la ruta
+  canónica (prefiriendo el fichero real frente a un alias symlink)
+  y el canónico debe quedar dentro de los directorios permitidos
+  de la ruta; los alias a registros retenidos o fuera del checkout
+  son 404 uniforme, y los alias a registros legibles siguen
+  funcionando.
+- **`documentation[]` lavada:** el scrub común filtra también las
+  entradas de `documentation` que nombran documentos retenidos
+  (por id gestionado o por ruta bajo `docs/`), conservando las
+  visibles y las URL externas, en la API local gated, el MCP
+  alojado, la exportación alojada y el HTTP alojado; las respuestas
+  de creación y edición de tareas se lavan igual.
+- **Milestones y demote con puerta:** renombrar, limpiar o
+  reasignar un milestone y el auto-limpieza de referencias al
+  demotear solo mutan tareas con Write concedido; las retenidas
+  quedan byte-idénticas en disco, los mensajes solo nombran a las
+  autorizadas y la respuesta declara cobertura anónima.
+- **Duplicados, texto lavado:** en preview y reparación gated los
+  tokens de ID retenido también desaparecen del `text` de cada
+  referencia (no solo de `ids[]`); un marcador numérico sin forma
+  de ID (`#2`) no se confunde con el registro retenido.
 - **Caché HDB-21:** sin `HODEI_BOARDS_HOSTED_MODE` la puerta PERF
   local y su evidencia siguen intactas; con la variable, el proceso
   alojado nunca lee la caché en disco por directorio.
@@ -112,9 +147,13 @@ workspace, cada ruta con su caso en la suite.
 - El SSE de eventos de registros del workspace anuncia solo
   `changed` (sin registros) y se gobierna a nivel de fuente; su
   reconexión reautentica por la guardia del router workspace.
-- Los adjuntos bajo `/assets/` y los hitos se gobiernan a nivel de
-  fuente (ReadSource/WriteSource), no por registro: no existe tipo
-  HRN de hito ni de adjunto en el esquema declarado.
+- Los adjuntos bajo `/assets/` y los hitos (crear, archivar) se
+  gobiernan a nivel de fuente (ReadSource/WriteSource), no por
+  registro: no existe tipo HRN de hito ni de adjunto en el esquema
+  declarado. Con puerta, `/assets/*` además confina por ruta
+  canónica dentro de la carpeta de adjuntos, y las mutaciones de
+  hito que tocan tareas (renombrar, limpiar, reasignar) deciden por
+  tarea.
 - La entrada MCP alojada no compone escrituras: las autoriza y las
   declara no soportadas en esa entrada; las mutaciones alojadas
   entran por la API de compatibilidad con puerta.
