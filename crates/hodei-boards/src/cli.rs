@@ -2384,7 +2384,7 @@ fn config_set(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-const TASK_HELP: &str = "Usage: hodei-boards task <command> [options]\n\nRead, create, edit or move tasks in the local working copy.\n\nCommands:\n  list [options]            List tasks grouped by status\n  view <id> [options]       Show one task\n  create <title> [options]  Create one task or draft preserving format and IDs\n  edit <id> [options]       Edit one task with preserving, locked writes\n  archive <id>              Move a task off the board into the archive, keeping its ID and links\n  delete <id>               Permanently delete an archived task and clean links to its ID\n  restore <id>              Move an archived task back to the board, keeping its ID and status\n  demote <id>               Move a task back to drafts and release its task ID\n  explain <id> [options]    Explain eligibility (state, dependencies, claim, freshness)\n  claim <id> --actor <name> Reserve a task with a native claim\n  renew <id> --actor <name> --generation <n> Renew a claim lease\n  release <id> --actor <name> --generation <n> Release a claim\n  evidence <op> <id>          Link criterion evidence (list|add|claim|evaluate|accept|export|import)\n  ask <id> <question>       Ask a numbered question on a task\n  answer <id> <n> <answer>  Answer an open question on a task\n  promote-answer <id> <n>   Promote an answered question to a project decision\n\nUse --plain for text output or --json for versioned machine-readable output.\n";
+const TASK_HELP: &str = "Usage: hodei-boards task <command> [options]\n\nRead, create, edit or move tasks in the local working copy.\n\nCommands:\n  list [options]            List tasks grouped by status\n  view <id> [options]       Show one task\n  create <title> [options]  Create one task or draft preserving format and IDs\n  edit <id> [options]       Edit one task with preserving, locked writes\n  archive <id>              Move a task off the board into the archive, keeping its ID and links\n  delete <id>               Permanently delete an archived task and clean links to its ID\n  restore <id>              Move an archived task back to the board, keeping its ID and status\n  demote <id>               Move a task back to drafts and release its task ID\n  explain <id> [options]    Explain eligibility (state, dependencies, claim, freshness)\n  semantic-explain <id> [options] Explain why work cannot continue and what evidence is missing or stale, under a bounded budget\n  claim <id> --actor <name> Reserve a task with a native claim\n  renew <id> --actor <name> --generation <n> Renew a claim lease\n  release <id> --actor <name> --generation <n> Release a claim\n  evidence <op> <id>          Link criterion evidence (list|add|claim|evaluate|accept|export|import)\n  ask <id> <question>       Ask a numbered question on a task\n  answer <id> <n> <answer>  Answer an open question on a task\n  promote-answer <id> <n>   Promote an answered question to a project decision\n\nUse --plain for text output or --json for versioned machine-readable output.\n";
 
 const TASK_ARCHIVE_HELP: &str = "Usage: hodei-boards task archive <taskId>\n\nMove a task off the board into the archive, keeping its ID and links.\n\nOptions:\n  -h, --help  Display this help\n";
 const TASK_DELETE_HELP: &str = "Usage: hodei-boards task delete <taskId>\n\nPermanently delete an archived task and release its ID once no other branch\nor worktree still holds the task. Dependencies and references that other\ntasks and drafts hold to it are removed. A task must be archived first, and a\ntask whose subtasks still exist, as tasks or as drafts, is not deleted.\n\nOptions:\n  -h, --help  Display this help\n";
@@ -3337,6 +3337,7 @@ fn run_task(args: &[String]) -> ExitCode {
                 | "answer"
                 | "promote-answer"
                 | "explain"
+                | "semantic-explain"
                 | "claim"
                 | "renew"
                 | "release"
@@ -3373,6 +3374,7 @@ fn run_task(args: &[String]) -> ExitCode {
                     | "answer"
                     | "promote-answer"
                     | "explain"
+                    | "semantic-explain"
                     | "claim"
                     | "renew"
                     | "release"
@@ -3383,7 +3385,7 @@ fn run_task(args: &[String]) -> ExitCode {
         }
         if json {
             match subcommand {
-                "list" | "view" | "explain" | "claim" | "renew" | "release" | "evidence" => {
+                "list" | "view" | "explain" | "semantic-explain" | "claim" | "renew" | "release" | "evidence" => {
                     rest.push("--json".to_string())
                 }
                 "create" => return create_usage_error("error: unknown option '--json'"),
@@ -3406,6 +3408,7 @@ fn run_task(args: &[String]) -> ExitCode {
             "answer" => task_answer(&rest),
             "promote-answer" => task_promote_answer(&rest),
             "explain" => task_explain(&rest),
+            "semantic-explain" => task_semantic_explain(&rest),
             "claim" => task_claim_cmd(&rest, "claim"),
             "renew" => task_claim_cmd(&rest, "renew"),
             "release" => task_claim_cmd(&rest, "release"),
@@ -4380,6 +4383,111 @@ fn task_explain(args: &[String]) -> ExitCode {
         print!(
             "{}",
             hodei_boards_backlog::claims::render_eligibility_plain(&report)
+        );
+    }
+    ExitCode::SUCCESS
+}
+
+const TASK_SEMANTIC_EXPLAIN_HELP: &str = "Usage: hodei-boards task semantic-explain <id> [options]\n\nExplain, under an observable bounded budget, why work cannot continue\n(eligibility) and what evidence is missing or stopped applying per\ncriterion. Every cause carries a concrete reference and, when\ndeterminable, a concrete next check. Partial or unknown sections\nare explicit; querying never writes tasks, claims or evidence and\nnever launches executions. This is the same DTO the MCP and API\nsurfaces return.\n\nOptions:\n  --actor <name>      Asking local actor (matched against the claim holder)\n  --max-depth <n>     Dependency-walk depth budget (default 2, cap 5)\n  --max-nodes <n>     Visited task-node budget (default 50, cap 200)\n  --max-time-ms <n>   Walk time budget in milliseconds (default 1000, cap 5000)\n  --page-size <n>     Criteria page size (default 20, cap 50)\n  --page-offset <n>   Criteria page offset (default 0)\n  --plain             Plain text output (default)\n  --json              Versioned JSON output\n  -h, --help          Display this help\n\nExit 1 when the task does not exist.\n";
+
+fn task_semantic_explain(args: &[String]) -> ExitCode {
+    let mut id: Option<String> = None;
+    let mut actor: Option<String> = None;
+    let mut plain = false;
+    let mut json = false;
+    let mut budget_values: [Option<i64>; 5] = [None; 5];
+    let mut index = 0usize;
+    while index < args.len() {
+        match args[index].as_str() {
+            "-h" | "--help" => return print_help(TASK_SEMANTIC_EXPLAIN_HELP),
+            "--plain" => plain = true,
+            "--json" => json = true,
+            "--actor" => match next_value(args, &mut index, "--actor") {
+                Ok(value) => actor = Some(value),
+                Err(code) => return code,
+            },
+            flag @ ("--max-depth" | "--max-nodes" | "--max-time-ms" | "--page-size" | "--page-offset") => {
+                let value = match next_value(args, &mut index, flag) {
+                    Ok(value) => value,
+                    Err(code) => return code,
+                };
+                let parsed: i64 = match value.parse() {
+                    Ok(parsed) if parsed >= 0 => parsed,
+                    _ => return fail(&format!("{flag} must be a non-negative integer")),
+                };
+                let slot = match flag {
+                    "--max-depth" => 0,
+                    "--max-nodes" => 1,
+                    "--max-time-ms" => 2,
+                    "--page-size" => 3,
+                    _ => 4,
+                };
+                budget_values[slot] = Some(parsed);
+            }
+            other if other.starts_with('-') => {
+                return task_usage_error(&format!("error: unknown option '{other}'"));
+            }
+            positional => {
+                if id.is_some() {
+                    return task_usage_error("error: too many arguments. Expected 1 argument");
+                }
+                id = Some(positional.to_string());
+            }
+        }
+        index += 1;
+    }
+    if json && plain {
+        return fail("--json cannot be combined with --plain.");
+    }
+    let Some(id) = id else {
+        return task_usage_error("error: missing required argument 'taskId'");
+    };
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let all_tasks = match load_all_tasks(&project) {
+        Ok(tasks) => tasks,
+        Err(error) => return fail(&error.to_string()),
+    };
+    let prefix = project
+        .config
+        .task_prefix
+        .clone()
+        .unwrap_or_else(|| "task".to_string());
+    let task = match resolve_task_strict(&all_tasks, &id, &prefix) {
+        TaskResolution::Found(task) => task.clone(),
+        _ => {
+            return fail(&format!(
+                "Task {id} not found. Task lookups read only the local working copy."
+            ))
+        }
+    };
+    let budget = crate::semantic_query::SemanticBudgetRequest::from_i64s(
+        budget_values[0],
+        budget_values[1],
+        budget_values[2],
+        budget_values[3],
+        budget_values[4],
+    );
+    let explanation = crate::semantic_query::explain_task_semantic(
+        &project,
+        &task,
+        &all_tasks,
+        actor.as_deref(),
+        budget,
+    );
+    if json {
+        let value =
+            serde_json::to_value(&explanation).unwrap_or(serde_json::Value::Null);
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&value).unwrap_or_else(|_| value.to_string())
+        );
+    } else {
+        print!(
+            "{}",
+            crate::semantic_query::render_semantic_plain(&explanation)
         );
     }
     ExitCode::SUCCESS

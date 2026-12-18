@@ -262,6 +262,33 @@ pub async fn call_hosted_tool(
                 .map_err(hosted_claim_tool_error)?;
             Ok(hodei_boards_backlog::claims::eligibility_json(&report))
         }
+        "task_semantic_explain" => {
+            let task_id = call
+                .arguments
+                .get("taskId")
+                .or_else(|| call.arguments.get("id"))
+                .and_then(Value::as_str)
+                .ok_or(HostedToolError::InvalidArguments)?;
+            let budget = crate::semantic_query::SemanticBudgetRequest::from_i64s(
+                call.arguments.get("maxDepth").and_then(Value::as_i64),
+                call.arguments.get("maxNodes").and_then(Value::as_i64),
+                call.arguments.get("maxTimeMs").and_then(Value::as_i64),
+                call.arguments.get("pageSize").and_then(Value::as_i64),
+                call.arguments.get("pageOffset").and_then(Value::as_i64),
+            );
+            let explanation = service
+                .explain_task_semantic(
+                    &context,
+                    &scope,
+                    task_id,
+                    budget,
+                    crate::hosted_claims::now_unix(),
+                    None,
+                )
+                .await
+                .map_err(hosted_claim_tool_error)?;
+            Ok(serde_json::to_value(&explanation).unwrap_or(Value::Null))
+        }
         "task_claim" | "task_renew" | "task_release" => {
             let task_id = call
                 .arguments

@@ -1100,6 +1100,58 @@
     ],
     "additionalProperties": false
    }
+  },
+  {
+   "name": "task_semantic_explain",
+   "description": "Explain why a task cannot continue and what evidence is missing or stale per criterion, with typed relations, references, concrete next checks and explicit partiality under a bounded budget. Same DTO as the API and CLI; querying never mutates work.",
+   "annotations": {
+    "title": "Explain Task Semantically",
+    "readOnlyHint": true,
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 50
+     },
+     "actor": {
+      "type": "string",
+      "description": "Optional asking local actor, matched against the claim holder."
+     },
+     "maxDepth": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Dependency-walk depth budget (default 2, hard cap 5)."
+     },
+     "maxNodes": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Visited task-node budget (default 50, hard cap 200)."
+     },
+     "maxTimeMs": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Walk time budget in milliseconds (default 1000, hard cap 5000)."
+     },
+     "pageSize": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Criteria page size (default 20, hard cap 50)."
+     },
+     "pageOffset": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Criteria page offset (default 0)."
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "additionalProperties": false
+   }
   }
  ]
 }

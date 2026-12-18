@@ -2121,6 +2121,90 @@ impl HostedQueryService {
         }
     }
 
+    /// Bounded semantic explanation (HDB-37 / SEM-01) over the
+    /// filtered visible corpus: composes the shared eligibility
+    /// report above and the same confined evidence store the
+    /// hosted evidence list reads. An invisible task is
+    /// `NotFound`, exactly like `get_task`; hidden dependencies
+    /// are counted, never named; a missing claim service or an
+    /// unreadable evidence store becomes an explicit `unknown`
+    /// section in the DTO instead of an invented absence.
+    pub async fn explain_task_semantic(
+        &self,
+        context: &VerifiedContext,
+        scope: &TrustedScope,
+        task_id: &str,
+        budget: crate::semantic_query::SemanticBudgetRequest,
+        now_unix: i64,
+        current_revision: Option<String>,
+    ) -> Result<crate::semantic_query::SemanticExplanation, crate::hosted_claims::HostedClaimError>
+    {
+        use crate::hosted_claims::HostedClaimError;
+        if !self.authorizer.can_read_task(context, scope, task_id) {
+            return Err(HostedClaimError::NotFound);
+        }
+        let corpus = self.load(scope).map_err(HostedClaimError::Hosted)?;
+        let filtered = filter_owned(&self.authorizer, context, scope, &corpus);
+        let prefix = corpus
+            .config
+            .task_prefix
+            .clone()
+            .unwrap_or_else(|| "task".to_string());
+        let Some(task) = filtered
+            .tasks
+            .iter()
+            .find(|candidate| task::task_ids_equal(task_id, &candidate.id, &prefix))
+        else {
+            return Err(HostedClaimError::NotFound);
+        };
+        let task = task.clone();
+        let revision = current_revision
+            .or_else(|| hodei_boards_backlog::claims::task_revision(&task));
+        let eligibility = match self
+            .explain_task_eligibility(context, scope, &task.id, now_unix, revision.clone())
+            .await
+        {
+            Ok(report) => Ok(report),
+            Err(HostedClaimError::Storage) => Err("claim-store-unavailable".to_string()),
+            Err(error) => return Err(error),
+        };
+        let evidence = match crate::semantic_query::backlog_path_for_task(&task) {
+            Some(backlog_path) => {
+                let store = hodei_boards_backlog::evidence::FileEvidenceStore::new(backlog_path.clone());
+                match store.load(&task.id) {
+                    Ok(records) => {
+                        let artifact_root = backlog_path
+                            .parent()
+                            .map_or_else(|| backlog_path.clone(), std::path::Path::to_path_buf);
+                        Ok(crate::semantic_query::EvidenceBundle {
+                            report: hodei_boards_backlog::evidence::report_with(
+                                &task,
+                                &records,
+                                &artifact_root,
+                            ),
+                            artifact_root,
+                        })
+                    }
+                    Err(_error) => Err("evidence-store-unavailable".to_string()),
+                }
+            }
+            None => Err("evidence-store-unavailable".to_string()),
+        };
+        Ok(crate::semantic_query::build_semantic_explanation(
+            crate::semantic_query::SemanticParts {
+                task: &task,
+                visible_tasks: &filtered.tasks,
+                config: &corpus.config,
+                task_revision: revision,
+                eligibility,
+                evidence,
+                eligibility_source: "hosted-claims".to_string(),
+                evidence_source: "hosted-evidence-store".to_string(),
+                budget,
+            },
+        ))
+    }
+
     /// Hosted claim passthrough (HDB-29). Without a composed claim
     /// service this fails closed with `Storage`.
     pub async fn claim_task(

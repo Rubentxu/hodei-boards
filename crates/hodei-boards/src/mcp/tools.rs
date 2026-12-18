@@ -267,6 +267,7 @@ fn dispatch(
         "task_answer" => Ok(task_answer(project, args)),
         "task_promote_answer" => Ok(task_promote_answer(project, args)),
         "task_explain_eligibility" => Ok(task_explain_eligibility(project, args)),
+        "task_semantic_explain" => Ok(task_semantic_explain(project, args)),
         "task_claim" => Ok(task_claim(project, args)),
         "task_renew" => Ok(task_renew_release(project, args, true)),
         "task_release" => Ok(task_renew_release(project, args, false)),
@@ -581,6 +582,36 @@ fn task_evidence_accept(project: &ProjectContext, args: &Map<String, Value>) -> 
         }
         Err(error) => evidence_tool_error(&error),
     }
+}
+
+/// Bounded semantic explanation (HDB-37): same shared use case and
+/// DTO as CLI/API; querying never writes tasks, claims or evidence.
+fn task_semantic_explain(project: &ProjectContext, args: &Map<String, Value>) -> Value {
+    let requested = str_arg(args, "id").unwrap_or_default();
+    let task = match claim_task_target(project, &requested) {
+        Ok(task) => task,
+        Err(error) => return error,
+    };
+    let all = task::load_all_tasks(project).unwrap_or_default();
+    let budget = crate::semantic_query::SemanticBudgetRequest::from_i64s(
+        i64_arg(args, "maxDepth"),
+        i64_arg(args, "maxNodes"),
+        i64_arg(args, "maxTimeMs"),
+        i64_arg(args, "pageSize"),
+        i64_arg(args, "pageOffset"),
+    );
+    let explanation = crate::semantic_query::explain_task_semantic(
+        project,
+        &task,
+        &all,
+        str_arg(args, "actor").as_deref(),
+        budget,
+    );
+    let value = serde_json::to_value(&explanation).unwrap_or(Value::Null);
+    structured_result(
+        crate::semantic_query::render_semantic_plain(&explanation),
+        value,
+    )
 }
 
 fn task_explain_eligibility(project: &ProjectContext, args: &Map<String, Value>) -> Value {
