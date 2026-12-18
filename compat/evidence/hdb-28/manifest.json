@@ -1,0 +1,1544 @@
+{
+ "schema": "hodei-boards/release-manifest@1",
+ "task": "HDB-28",
+ "generated_at": "2026-12-18T04:33:23Z",
+ "verdict": "ENTREGA PARCIAL ETIQUETADA (instalable en Linux; no paridad completa)",
+ "upstream": {
+  "repository": "https://github.com/MrLesk/Backlog.md",
+  "commit": "236629be15381f6c3694026854d6e53441b2280c",
+  "package": "backlog.md",
+  "package_version": "1.57.4",
+  "source_digest_sha256": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c",
+  "oracle_lock": "compat/oracle.lock",
+  "oracle_binary_sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
+ },
+ "candidate": {
+  "git_sha": "ba72091b0d8b5d4a2f92b77f8ae9df101951b937",
+  "version_line": "hodei-boards 0.1.0 (revision ba72091b0d8b, profile release)",
+  "binary_sha256": "85d8f414f1955c59805d4614b1427c56904e0244b33a518812500a554a52e131",
+  "binary_bytes": 20632688,
+  "build": "CARGO_TARGET_DIR=lab/targets/hdb-28 cargo build --offline --release",
+  "install": "sh packaging/install.sh <binario-release> <prefijo> (verificado en /tmp/hdb28-install)"
+ },
+ "dependencies": {
+  "own_crates": [
+   "hodei-boards",
+   "hodei-boards-backlog",
+   "hodei-boards-core",
+   "hodei-boards-fs",
+   "hodei-boards-store"
+  ],
+  "hodei_ecosystem_published": [
+   "hodei-authz",
+   "hodei-authz-axum",
+   "hodei-derive",
+   "hodei-hrn"
+  ],
+  "third_party_count": 337,
+  "third_party": [
+   {
+    "name": "aho-corasick",
+    "version": "1.1.5"
+   },
+   {
+    "name": "allocator-api2",
+    "version": "0.2.22"
+   },
+   {
+    "name": "android_system_properties",
+    "version": "0.1.7"
+   },
+   {
+    "name": "ar_archive_writer",
+    "version": "0.5.5"
+   },
+   {
+    "name": "arrayvec",
+    "version": "0.5.2"
+   },
+   {
+    "name": "ascii-canvas",
+    "version": "4.0.0"
+   },
+   {
+    "name": "async-trait",
+    "version": "0.1.92"
+   },
+   {
+    "name": "atoi",
+    "version": "2.0.0"
+   },
+   {
+    "name": "atomic-waker",
+    "version": "1.1.2"
+   },
+   {
+    "name": "autocfg",
+    "version": "1.5.2"
+   },
+   {
+    "name": "axum",
+    "version": "0.8.9"
+   },
+   {
+    "name": "axum-core",
+    "version": "0.5.6"
+   },
+   {
+    "name": "axum-macros",
+    "version": "0.5.1"
+   },
+   {
+    "name": "base64",
+    "version": "0.23.1"
+   },
+   {
+    "name": "base64",
+    "version": "0.23.1"
+   },
+   {
+    "name": "bit-set",
+    "version": "0.11.1"
+   },
+   {
+    "name": "bit-vec",
+    "version": "0.10.2"
+   },
+   {
+    "name": "bitflags",
+    "version": "2.13.2"
+   },
+   {
+    "name": "block-buffer",
+    "version": "0.10.4"
+   },
+   {
+    "name": "borsh",
+    "version": "1.9.0"
+   },
+   {
+    "name": "bs58",
+    "version": "0.5.1"
+   },
+   {
+    "name": "bumpalo",
+    "version": "3.20.4"
+   },
+   {
+    "name": "byteorder",
+    "version": "1.5.1"
+   },
+   {
+    "name": "bytes",
+    "version": "1.12.2"
+   },
+   {
+    "name": "cassowary",
+    "version": "0.3.0"
+   },
+   {
+    "name": "castaway",
+    "version": "0.2.4"
+   },
+   {
+    "name": "cc",
+    "version": "1.14.0"
+   },
+   {
+    "name": "cedar-policy",
+    "version": "4.16.0"
+   },
+   {
+    "name": "cedar-policy-core",
+    "version": "4.16.0"
+   },
+   {
+    "name": "cedar-policy-formatter",
+    "version": "4.16.0"
+   },
+   {
+    "name": "cfg-if",
+    "version": "1.0.5"
+   },
+   {
+    "name": "cfg_aliases",
+    "version": "0.2.2"
+   },
+   {
+    "name": "chrono",
+    "version": "0.4.46"
+   },
+   {
+    "name": "compact_str",
+    "version": "0.8.2"
+   },
+   {
+    "name": "core-foundation-sys",
+    "version": "0.8.7"
+   },
+   {
+    "name": "cpufeatures",
+    "version": "0.3.2"
+   },
+   {
+    "name": "cpufeatures",
+    "version": "0.3.2"
+   },
+   {
+    "name": "crc",
+    "version": "3.4.0"
+   },
+   {
+    "name": "crc-catalog",
+    "version": "2.5.0"
+   },
+   {
+    "name": "crossbeam-queue",
+    "version": "0.3.14"
+   },
+   {
+    "name": "crossbeam-utils",
+    "version": "0.8.23"
+   },
+   {
+    "name": "crossterm",
+    "version": "0.28.1"
+   },
+   {
+    "name": "crossterm_winapi",
+    "version": "0.9.1"
+   },
+   {
+    "name": "crypto-common",
+    "version": "0.2.2"
+   },
+   {
+    "name": "crypto-common",
+    "version": "0.2.2"
+   },
+   {
+    "name": "darling",
+    "version": "0.24.1"
+   },
+   {
+    "name": "darling",
+    "version": "0.24.1"
+   },
+   {
+    "name": "darling_core",
+    "version": "0.24.1"
+   },
+   {
+    "name": "darling_core",
+    "version": "0.24.1"
+   },
+   {
+    "name": "darling_macro",
+    "version": "0.24.1"
+   },
+   {
+    "name": "darling_macro",
+    "version": "0.24.1"
+   },
+   {
+    "name": "data-encoding",
+    "version": "2.11.1"
+   },
+   {
+    "name": "deranged",
+    "version": "0.5.9"
+   },
+   {
+    "name": "digest",
+    "version": "0.11.3"
+   },
+   {
+    "name": "digest",
+    "version": "0.11.3"
+   },
+   {
+    "name": "displaydoc",
+    "version": "0.2.7"
+   },
+   {
+    "name": "dotenvy",
+    "version": "0.15.7"
+   },
+   {
+    "name": "dyn-clone",
+    "version": "1.0.20"
+   },
+   {
+    "name": "educe",
+    "version": "0.8.2"
+   },
+   {
+    "name": "either",
+    "version": "1.19.0"
+   },
+   {
+    "name": "ena",
+    "version": "0.14.4"
+   },
+   {
+    "name": "enum-ordinalize",
+    "version": "4.4.2"
+   },
+   {
+    "name": "enum-ordinalize-derive",
+    "version": "4.4.2"
+   },
+   {
+    "name": "equivalent",
+    "version": "1.0.3"
+   },
+   {
+    "name": "errno",
+    "version": "0.3.15"
+   },
+   {
+    "name": "etcetera",
+    "version": "0.8.0"
+   },
+   {
+    "name": "event-listener",
+    "version": "5.4.2"
+   },
+   {
+    "name": "fallible-iterator",
+    "version": "0.3.0"
+   },
+   {
+    "name": "fallible-streaming-iterator",
+    "version": "0.1.9"
+   },
+   {
+    "name": "find-msvc-tools",
+    "version": "0.1.18"
+   },
+   {
+    "name": "fixedbitset",
+    "version": "0.5.9"
+   },
+   {
+    "name": "fnv",
+    "version": "1.0.7"
+   },
+   {
+    "name": "foldhash",
+    "version": "0.2.0"
+   },
+   {
+    "name": "foldhash",
+    "version": "0.2.0"
+   },
+   {
+    "name": "form_urlencoded",
+    "version": "1.2.3"
+   },
+   {
+    "name": "futures-channel",
+    "version": "0.3.34"
+   },
+   {
+    "name": "futures-core",
+    "version": "0.3.34"
+   },
+   {
+    "name": "futures-intrusive",
+    "version": "0.5.0"
+   },
+   {
+    "name": "futures-io",
+    "version": "0.3.34"
+   },
+   {
+    "name": "futures-macro",
+    "version": "0.3.34"
+   },
+   {
+    "name": "futures-sink",
+    "version": "0.3.34"
+   },
+   {
+    "name": "futures-task",
+    "version": "0.3.34"
+   },
+   {
+    "name": "futures-util",
+    "version": "0.3.34"
+   },
+   {
+    "name": "generic-array",
+    "version": "0.14.7"
+   },
+   {
+    "name": "getrandom",
+    "version": "0.3.4"
+   },
+   {
+    "name": "getrandom",
+    "version": "0.3.4"
+   },
+   {
+    "name": "hashbrown",
+    "version": "0.17.2"
+   },
+   {
+    "name": "hashbrown",
+    "version": "0.17.2"
+   },
+   {
+    "name": "hashbrown",
+    "version": "0.17.2"
+   },
+   {
+    "name": "hashlink",
+    "version": "0.10.0"
+   },
+   {
+    "name": "heck",
+    "version": "0.5.0"
+   },
+   {
+    "name": "hex",
+    "version": "0.4.3"
+   },
+   {
+    "name": "hkdf",
+    "version": "0.12.4"
+   },
+   {
+    "name": "hmac",
+    "version": "0.12.1"
+   },
+   {
+    "name": "home",
+    "version": "0.5.11"
+   },
+   {
+    "name": "http",
+    "version": "1.6.0"
+   },
+   {
+    "name": "http-body",
+    "version": "1.1.0"
+   },
+   {
+    "name": "http-body-util",
+    "version": "0.1.5"
+   },
+   {
+    "name": "httparse",
+    "version": "1.10.1"
+   },
+   {
+    "name": "httpdate",
+    "version": "1.0.4"
+   },
+   {
+    "name": "hybrid-array",
+    "version": "0.4.16"
+   },
+   {
+    "name": "hyper",
+    "version": "1.13.1"
+   },
+   {
+    "name": "hyper-util",
+    "version": "0.1.22"
+   },
+   {
+    "name": "iana-time-zone",
+    "version": "0.1.65"
+   },
+   {
+    "name": "iana-time-zone-haiku",
+    "version": "0.1.2"
+   },
+   {
+    "name": "icu_collections",
+    "version": "2.4.0"
+   },
+   {
+    "name": "icu_locale_core",
+    "version": "2.4.0"
+   },
+   {
+    "name": "icu_normalizer",
+    "version": "2.4.0"
+   },
+   {
+    "name": "icu_normalizer_data",
+    "version": "2.4.0"
+   },
+   {
+    "name": "icu_properties",
+    "version": "2.4.0"
+   },
+   {
+    "name": "icu_properties_data",
+    "version": "2.4.0"
+   },
+   {
+    "name": "icu_provider",
+    "version": "2.4.0"
+   },
+   {
+    "name": "ident_case",
+    "version": "1.0.1"
+   },
+   {
+    "name": "idna",
+    "version": "1.1.0"
+   },
+   {
+    "name": "idna_adapter",
+    "version": "1.2.2"
+   },
+   {
+    "name": "indexmap",
+    "version": "2.15.0"
+   },
+   {
+    "name": "indexmap",
+    "version": "2.15.0"
+   },
+   {
+    "name": "indoc",
+    "version": "2.0.7"
+   },
+   {
+    "name": "instability",
+    "version": "0.3.12"
+   },
+   {
+    "name": "inventory",
+    "version": "0.3.26"
+   },
+   {
+    "name": "itertools",
+    "version": "0.15.0"
+   },
+   {
+    "name": "itertools",
+    "version": "0.15.0"
+   },
+   {
+    "name": "itoa",
+    "version": "1.0.19"
+   },
+   {
+    "name": "jiff",
+    "version": "1.1.1"
+   },
+   {
+    "name": "jiff",
+    "version": "1.1.1"
+   },
+   {
+    "name": "jiff-core",
+    "version": "1.1.1"
+   },
+   {
+    "name": "jiff-core",
+    "version": "1.1.1"
+   },
+   {
+    "name": "jiff-static",
+    "version": "1.1.1"
+   },
+   {
+    "name": "jiff-static",
+    "version": "1.1.1"
+   },
+   {
+    "name": "jiff-tzdb",
+    "version": "1.0.0"
+   },
+   {
+    "name": "jiff-tzdb",
+    "version": "1.0.0"
+   },
+   {
+    "name": "jiff-tzdb-platform",
+    "version": "1.0.0"
+   },
+   {
+    "name": "jiff-tzdb-platform",
+    "version": "1.0.0"
+   },
+   {
+    "name": "js-sys",
+    "version": "0.3.107"
+   },
+   {
+    "name": "keccak",
+    "version": "0.2.4"
+   },
+   {
+    "name": "lalrpop",
+    "version": "0.23.2"
+   },
+   {
+    "name": "lalrpop-util",
+    "version": "0.23.2"
+   },
+   {
+    "name": "libc",
+    "version": "0.2.191"
+   },
+   {
+    "name": "libredox",
+    "version": "0.1.25"
+   },
+   {
+    "name": "libsqlite3-sys",
+    "version": "0.39.1"
+   },
+   {
+    "name": "linked-hash-map",
+    "version": "0.5.6"
+   },
+   {
+    "name": "linked_hash_set",
+    "version": "0.1.6"
+   },
+   {
+    "name": "linux-raw-sys",
+    "version": "0.4.15"
+   },
+   {
+    "name": "litemap",
+    "version": "0.8.3"
+   },
+   {
+    "name": "lock_api",
+    "version": "0.4.14"
+   },
+   {
+    "name": "log",
+    "version": "0.4.35"
+   },
+   {
+    "name": "logos",
+    "version": "0.16.2"
+   },
+   {
+    "name": "logos-codegen",
+    "version": "0.16.2"
+   },
+   {
+    "name": "logos-derive",
+    "version": "0.16.2"
+   },
+   {
+    "name": "lru",
+    "version": "0.12.5"
+   },
+   {
+    "name": "matchit",
+    "version": "0.8.4"
+   },
+   {
+    "name": "md-5",
+    "version": "0.10.6"
+   },
+   {
+    "name": "memchr",
+    "version": "2.8.4"
+   },
+   {
+    "name": "miette",
+    "version": "7.6.0"
+   },
+   {
+    "name": "miette-derive",
+    "version": "7.6.0"
+   },
+   {
+    "name": "mime",
+    "version": "0.3.18"
+   },
+   {
+    "name": "mio",
+    "version": "1.2.6"
+   },
+   {
+    "name": "new_debug_unreachable",
+    "version": "1.0.6"
+   },
+   {
+    "name": "nix",
+    "version": "0.31.4"
+   },
+   {
+    "name": "nonempty",
+    "version": "0.12.0"
+   },
+   {
+    "name": "num-conv",
+    "version": "0.2.2"
+   },
+   {
+    "name": "num-traits",
+    "version": "0.2.19"
+   },
+   {
+    "name": "object",
+    "version": "0.39.1"
+   },
+   {
+    "name": "once_cell",
+    "version": "1.21.4"
+   },
+   {
+    "name": "parking",
+    "version": "2.2.1"
+   },
+   {
+    "name": "parking_lot",
+    "version": "0.12.5"
+   },
+   {
+    "name": "parking_lot_core",
+    "version": "0.9.12"
+   },
+   {
+    "name": "paste",
+    "version": "1.0.15"
+   },
+   {
+    "name": "percent-encoding",
+    "version": "2.3.2"
+   },
+   {
+    "name": "petgraph",
+    "version": "0.8.3"
+   },
+   {
+    "name": "phf_shared",
+    "version": "0.14.0"
+   },
+   {
+    "name": "pico-args",
+    "version": "0.5.0"
+   },
+   {
+    "name": "pin-project-lite",
+    "version": "0.2.19"
+   },
+   {
+    "name": "pkg-config",
+    "version": "0.3.34"
+   },
+   {
+    "name": "plain",
+    "version": "0.2.3"
+   },
+   {
+    "name": "portable-atomic",
+    "version": "1.15.0"
+   },
+   {
+    "name": "portable-atomic-util",
+    "version": "0.2.8"
+   },
+   {
+    "name": "potential_utf",
+    "version": "0.1.6"
+   },
+   {
+    "name": "powerfmt",
+    "version": "0.2.1"
+   },
+   {
+    "name": "ppv-lite86",
+    "version": "0.2.21"
+   },
+   {
+    "name": "precomputed-hash",
+    "version": "0.1.1"
+   },
+   {
+    "name": "pretty",
+    "version": "0.12.5"
+   },
+   {
+    "name": "proc-macro2",
+    "version": "1.0.107"
+   },
+   {
+    "name": "psm",
+    "version": "0.1.32"
+   },
+   {
+    "name": "quote",
+    "version": "1.0.47"
+   },
+   {
+    "name": "r-efi",
+    "version": "5.3.0"
+   },
+   {
+    "name": "rand",
+    "version": "0.9.5"
+   },
+   {
+    "name": "rand",
+    "version": "0.9.5"
+   },
+   {
+    "name": "rand_chacha",
+    "version": "0.9.0"
+   },
+   {
+    "name": "rand_chacha",
+    "version": "0.9.0"
+   },
+   {
+    "name": "rand_core",
+    "version": "0.9.5"
+   },
+   {
+    "name": "rand_core",
+    "version": "0.9.5"
+   },
+   {
+    "name": "ratatui",
+    "version": "0.29.0"
+   },
+   {
+    "name": "redox_syscall",
+    "version": "0.9.5"
+   },
+   {
+    "name": "redox_syscall",
+    "version": "0.9.5"
+   },
+   {
+    "name": "ref-cast",
+    "version": "1.0.27"
+   },
+   {
+    "name": "ref-cast-impl",
+    "version": "1.0.27"
+   },
+   {
+    "name": "regex",
+    "version": "1.13.2"
+   },
+   {
+    "name": "regex-automata",
+    "version": "0.4.19"
+   },
+   {
+    "name": "regex-syntax",
+    "version": "0.8.12"
+   },
+   {
+    "name": "rusqlite",
+    "version": "0.41.1"
+   },
+   {
+    "name": "rustc-literal-escaper",
+    "version": "0.0.8"
+   },
+   {
+    "name": "rustix",
+    "version": "0.38.44"
+   },
+   {
+    "name": "rustversion",
+    "version": "1.0.23"
+   },
+   {
+    "name": "ryu",
+    "version": "1.0.23"
+   },
+   {
+    "name": "same-file",
+    "version": "1.0.6"
+   },
+   {
+    "name": "schemars",
+    "version": "1.2.3"
+   },
+   {
+    "name": "schemars",
+    "version": "1.2.3"
+   },
+   {
+    "name": "scopeguard",
+    "version": "1.2.0"
+   },
+   {
+    "name": "semver",
+    "version": "1.0.28"
+   },
+   {
+    "name": "serde",
+    "version": "1.0.230"
+   },
+   {
+    "name": "serde_core",
+    "version": "1.0.230"
+   },
+   {
+    "name": "serde_derive",
+    "version": "1.0.230"
+   },
+   {
+    "name": "serde_json",
+    "version": "1.0.157"
+   },
+   {
+    "name": "serde_path_to_error",
+    "version": "0.1.20"
+   },
+   {
+    "name": "serde_urlencoded",
+    "version": "0.7.1"
+   },
+   {
+    "name": "serde_with",
+    "version": "3.25.0"
+   },
+   {
+    "name": "serde_with_macros",
+    "version": "3.25.0"
+   },
+   {
+    "name": "sha1",
+    "version": "0.10.7"
+   },
+   {
+    "name": "sha2",
+    "version": "0.10.9"
+   },
+   {
+    "name": "sha3",
+    "version": "0.12.0"
+   },
+   {
+    "name": "shlex",
+    "version": "2.0.1"
+   },
+   {
+    "name": "signal-hook",
+    "version": "0.3.18"
+   },
+   {
+    "name": "signal-hook-mio",
+    "version": "0.2.5"
+   },
+   {
+    "name": "signal-hook-registry",
+    "version": "1.4.9"
+   },
+   {
+    "name": "siphasher",
+    "version": "1.0.5"
+   },
+   {
+    "name": "slab",
+    "version": "0.4.12"
+   },
+   {
+    "name": "smallvec",
+    "version": "1.16.6"
+   },
+   {
+    "name": "smol_str",
+    "version": "0.3.7"
+   },
+   {
+    "name": "socket2",
+    "version": "0.6.7"
+   },
+   {
+    "name": "sponge-cursor",
+    "version": "0.1.0"
+   },
+   {
+    "name": "sqlx",
+    "version": "0.8.6"
+   },
+   {
+    "name": "sqlx-core",
+    "version": "0.8.6"
+   },
+   {
+    "name": "sqlx-macros",
+    "version": "0.8.6"
+   },
+   {
+    "name": "sqlx-macros-core",
+    "version": "0.8.6"
+   },
+   {
+    "name": "sqlx-postgres",
+    "version": "0.8.6"
+   },
+   {
+    "name": "stable_deref_trait",
+    "version": "1.2.1"
+   },
+   {
+    "name": "stacker",
+    "version": "0.1.25"
+   },
+   {
+    "name": "static_assertions",
+    "version": "1.1.0"
+   },
+   {
+    "name": "string_cache",
+    "version": "0.11.0"
+   },
+   {
+    "name": "stringprep",
+    "version": "0.1.5"
+   },
+   {
+    "name": "strsim",
+    "version": "0.11.1"
+   },
+   {
+    "name": "strum",
+    "version": "0.26.3"
+   },
+   {
+    "name": "strum_macros",
+    "version": "0.26.4"
+   },
+   {
+    "name": "subtle",
+    "version": "2.6.1"
+   },
+   {
+    "name": "syn",
+    "version": "3.0.10"
+   },
+   {
+    "name": "syn",
+    "version": "3.0.10"
+   },
+   {
+    "name": "sync_wrapper",
+    "version": "1.0.3"
+   },
+   {
+    "name": "synstructure",
+    "version": "0.14.0"
+   },
+   {
+    "name": "term",
+    "version": "1.2.1"
+   },
+   {
+    "name": "thiserror",
+    "version": "2.0.21"
+   },
+   {
+    "name": "thiserror-impl",
+    "version": "2.0.21"
+   },
+   {
+    "name": "time",
+    "version": "0.3.55"
+   },
+   {
+    "name": "time-core",
+    "version": "0.1.9"
+   },
+   {
+    "name": "time-macros",
+    "version": "0.2.32"
+   },
+   {
+    "name": "tinystr",
+    "version": "0.8.5"
+   },
+   {
+    "name": "tinyvec",
+    "version": "1.13.3"
+   },
+   {
+    "name": "tokio",
+    "version": "1.54.2"
+   },
+   {
+    "name": "tokio-macros",
+    "version": "2.7.2"
+   },
+   {
+    "name": "tokio-stream",
+    "version": "0.1.19"
+   },
+   {
+    "name": "tokio-tungstenite",
+    "version": "0.29.0"
+   },
+   {
+    "name": "tower",
+    "version": "0.5.3"
+   },
+   {
+    "name": "tower-layer",
+    "version": "0.3.3"
+   },
+   {
+    "name": "tower-service",
+    "version": "0.3.3"
+   },
+   {
+    "name": "tracing",
+    "version": "0.1.45"
+   },
+   {
+    "name": "tracing-attributes",
+    "version": "0.1.32"
+   },
+   {
+    "name": "tracing-core",
+    "version": "0.1.37"
+   },
+   {
+    "name": "tungstenite",
+    "version": "0.29.0"
+   },
+   {
+    "name": "typed-arena",
+    "version": "2.0.2"
+   },
+   {
+    "name": "typenum",
+    "version": "1.20.1"
+   },
+   {
+    "name": "unicode-bidi",
+    "version": "0.3.18"
+   },
+   {
+    "name": "unicode-ident",
+    "version": "1.0.27"
+   },
+   {
+    "name": "unicode-normalization",
+    "version": "0.1.26"
+   },
+   {
+    "name": "unicode-properties",
+    "version": "0.1.5"
+   },
+   {
+    "name": "unicode-script",
+    "version": "0.5.9"
+   },
+   {
+    "name": "unicode-security",
+    "version": "0.1.3"
+   },
+   {
+    "name": "unicode-segmentation",
+    "version": "1.13.3"
+   },
+   {
+    "name": "unicode-truncate",
+    "version": "1.1.0"
+   },
+   {
+    "name": "unicode-width",
+    "version": "0.2.0"
+   },
+   {
+    "name": "unicode-width",
+    "version": "0.2.0"
+   },
+   {
+    "name": "unicode-xid",
+    "version": "0.2.6"
+   },
+   {
+    "name": "url",
+    "version": "2.5.9"
+   },
+   {
+    "name": "utf8_iter",
+    "version": "1.1.0"
+   },
+   {
+    "name": "utf_types",
+    "version": "1.0.0"
+   },
+   {
+    "name": "vcpkg",
+    "version": "0.2.15"
+   },
+   {
+    "name": "version_check",
+    "version": "0.9.5"
+   },
+   {
+    "name": "walkdir",
+    "version": "2.5.1"
+   },
+   {
+    "name": "wasi",
+    "version": "0.11.1+wasi-snapshot-preview1"
+   },
+   {
+    "name": "wasip2",
+    "version": "1.0.4+wasi-0.2.12"
+   },
+   {
+    "name": "wasite",
+    "version": "0.1.0"
+   },
+   {
+    "name": "wasm-bindgen",
+    "version": "0.2.130"
+   },
+   {
+    "name": "wasm-bindgen-macro",
+    "version": "0.2.130"
+   },
+   {
+    "name": "wasm-bindgen-macro-support",
+    "version": "0.2.130"
+   },
+   {
+    "name": "wasm-bindgen-shared",
+    "version": "0.2.130"
+   },
+   {
+    "name": "whoami",
+    "version": "1.6.1"
+   },
+   {
+    "name": "winapi",
+    "version": "0.3.9"
+   },
+   {
+    "name": "winapi-i686-pc-windows-gnu",
+    "version": "0.4.0"
+   },
+   {
+    "name": "winapi-util",
+    "version": "0.1.11"
+   },
+   {
+    "name": "winapi-x86_64-pc-windows-gnu",
+    "version": "0.4.0"
+   },
+   {
+    "name": "windows-core",
+    "version": "0.62.2"
+   },
+   {
+    "name": "windows-implement",
+    "version": "0.60.2"
+   },
+   {
+    "name": "windows-interface",
+    "version": "0.59.3"
+   },
+   {
+    "name": "windows-link",
+    "version": "0.2.1"
+   },
+   {
+    "name": "windows-result",
+    "version": "0.4.1"
+   },
+   {
+    "name": "windows-strings",
+    "version": "0.5.1"
+   },
+   {
+    "name": "windows-sys",
+    "version": "0.61.2"
+   },
+   {
+    "name": "windows-sys",
+    "version": "0.61.2"
+   },
+   {
+    "name": "windows-sys",
+    "version": "0.61.2"
+   },
+   {
+    "name": "windows-targets",
+    "version": "0.52.6"
+   },
+   {
+    "name": "windows-targets",
+    "version": "0.52.6"
+   },
+   {
+    "name": "windows_aarch64_gnullvm",
+    "version": "0.52.6"
+   },
+   {
+    "name": "windows_aarch64_gnullvm",
+    "version": "0.52.6"
+   },
+   {
+    "name": "windows_aarch64_msvc",
+    "version": "0.52.6"
+   },
+   {
+    "name": "windows_aarch64_msvc",
+    "version": "0.52.6"
+   },
+   {
+    "name": "windows_i686_gnu",
+    "version": "0.52.6"
+   },
+   {
+    "name": "windows_i686_gnu",
+    "version": "0.52.6"
+   },
+   {
+    "name": "windows_i686_gnullvm",
+    "version": "0.52.6"
+   },
+   {
+    "name": "windows_i686_msvc",
+    "version": "0.52.6"
+   },
+   {
+    "name": "windows_i686_msvc",
+    "version": "0.52.6"
+   },
+   {
+    "name": "windows_x86_64_gnu",
+    "version": "0.52.6"
+   },
+   {
+    "name": "windows_x86_64_gnu",
+    "version": "0.52.6"
+   },
+   {
+    "name": "windows_x86_64_gnullvm",
+    "version": "0.52.6"
+   },
+   {
+    "name": "windows_x86_64_gnullvm",
+    "version": "0.52.6"
+   },
+   {
+    "name": "windows_x86_64_msvc",
+    "version": "0.52.6"
+   },
+   {
+    "name": "windows_x86_64_msvc",
+    "version": "0.52.6"
+   },
+   {
+    "name": "wit-bindgen",
+    "version": "0.57.1"
+   },
+   {
+    "name": "writeable",
+    "version": "0.6.4"
+   },
+   {
+    "name": "yoke",
+    "version": "0.8.4"
+   },
+   {
+    "name": "yoke-derive",
+    "version": "0.8.4"
+   },
+   {
+    "name": "zerocopy",
+    "version": "0.8.66"
+   },
+   {
+    "name": "zerocopy-derive",
+    "version": "0.8.66"
+   },
+   {
+    "name": "zerofrom",
+    "version": "0.1.8"
+   },
+   {
+    "name": "zerofrom-derive",
+    "version": "0.1.8"
+   },
+   {
+    "name": "zerotrie",
+    "version": "0.2.5"
+   },
+   {
+    "name": "zerovec",
+    "version": "0.11.9"
+   },
+   {
+    "name": "zerovec-derive",
+    "version": "0.11.7"
+   },
+   {
+    "name": "zmij",
+    "version": "1.0.23"
+   }
+  ],
+  "vendor_patches": [
+   {
+    "name": "unicode-width",
+    "version": "0.2.0",
+    "license_files": [
+     "vendor/unicode-width/LICENSE-APACHE",
+     "vendor/unicode-width/LICENSE-MIT"
+    ]
+   },
+   {
+    "name": "fallible-iterator",
+    "version": "0.3.0",
+    "license_files": [
+     "vendor/fallible-iterator/LICENSE-APACHE",
+     "vendor/fallible-iterator/LICENSE-MIT"
+    ]
+   },
+   {
+    "name": "fallible-streaming-iterator",
+    "version": "0.1.9",
+    "license_files": [
+     "vendor/fallible-streaming-iterator/LICENSE-APACHE",
+     "vendor/fallible-streaming-iterator/LICENSE-MIT"
+    ]
+   },
+   {
+    "name": "hashlink",
+    "version": "0.10.0",
+    "license_files": [
+     "vendor/hashlink/LICENSE-APACHE",
+     "vendor/hashlink/LICENSE-MIT"
+    ]
+   },
+   {
+    "name": "unicode-bidi",
+    "version": "0.3.18",
+    "license_files": [
+     "vendor/unicode-bidi/LICENSE-APACHE",
+     "vendor/unicode-bidi/LICENSE-MIT"
+    ]
+   }
+  ],
+  "workspace_license": "MIT (LICENSE en la raiz del repo)",
+  "note": "Las licencias de terceros del registro viajan con sus fuentes en el cache de Cargo; los parches vendored llevan su LICENSE en vendor/<crate>/."
+ },
+ "assets": {
+  "web_embedded": [
+   {
+    "file": "NOTICE.md",
+    "bytes": 3369,
+    "sha256": "945a517a42f687cd5e3d1218dc6a2fc492ab5eb423d88f93645d0245deab1c58"
+   },
+   {
+    "file": "chunk-t03whq8k.css",
+    "bytes": 346720,
+    "sha256": "05d1eb054f9f4a864b93129fb71d5b51f74f080af2aff667cbeabf65e86376f1"
+   },
+   {
+    "file": "chunk-x36h4g4n.js",
+    "bytes": 7376255,
+    "sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788"
+   },
+   {
+    "file": "favicon-nj6r3f8v.png",
+    "bytes": 30987,
+    "sha256": "3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70"
+   },
+   {
+    "file": "index.html",
+    "bytes": 4351,
+    "sha256": "3fd2a35eadf9e825f1674b816223c68cf95c5443e7657640e4391a14dfc65834"
+   }
+  ],
+  "completions": [
+   {
+    "file": "_hodei-boards",
+    "bytes": 530,
+    "sha256": "02f4d219fcc3128e9f7e61f6c7302cdb479289b86b7e38a003ec9e030e3dd5bf"
+   },
+   {
+    "file": "hodei-boards.bash",
+    "bytes": 1014,
+    "sha256": "31252e9f344745a128e9620777726368f5b843007a595abf278e64f249dc70b3"
+   },
+   {
+    "file": "hodei-boards.fish",
+    "bytes": 533,
+    "sha256": "6c1e08842e72814fe949fceb984b56c87e85f591db4951a10a82142635343ed1"
+   },
+   {
+    "file": "hodei-boards.ps1",
+    "bytes": 1104,
+    "sha256": "5a89ee56675a688d43eb2b03d3e368425c1d12898ad68b790141a30aaaa75b7e"
+   }
+  ],
+  "layout_installed": [
+   "bin/hodei-boards",
+   "share/bash-completion/completions/hodei-boards",
+   "share/zsh/site-functions/_hodei-boards",
+   "share/fish/vendor_completions.d/hodei-boards.fish",
+   "share/powershell/hodei-boards-completion.ps1"
+  ]
+ },
+ "react_transient_distribution": {
+  "declared": true,
+  "detail": "El bundle React original del snapshot (src/web) se sirve embebido tal cual (PAR-14/HDB-20, compat/evidence/hdb-20/receipt.json); no es codigo Rust ni WASM. El backend/API/eventos que lo atienden si es Rust. Sin descargas en runtime: fuentes Geist como data URI en el CSS."
+ },
+ "denominators": {
+  "surfaces_total": 292,
+  "rust_implemented_total": 271,
+  "rust_pass": 255,
+  "with_react_transient_total": 21,
+  "with_react_transient_pass": 21,
+  "behaviors_total": 46,
+  "behaviors_pass": 46,
+  "backend_fallback_to_original": "0/N: sin bridges ni front-door en runtime (independence.json)",
+  "note": "N/N portado a Rust y N/N con cliente transitorio se publican por separado; un total con fallback/cliente heredado nunca se presenta como portado."
+ },
+ "perf": {
+  "claim": "none in this manifest",
+  "citation": "La evidencia PERF (HDB-21) es suya y reutilizable citando compat/evidence/hdb-21/; HDB-28 no re-mide ni afirma aceleracion."
+ },
+ "rust_anything": {
+  "commit": "c77173a8d7ab8f6f4a7d6ea6ce8ea1abfae3ede9",
+  "binary_sha256": "3d62137065957db20f13c664786060d1c3332f29dc0fa43d91cd68c24330d237",
+  "probes": "compat/evidence/hdb-28/rust-anything-probes.json (lift N/A, gate N/A, drift NOT_RUN sin grabacion del candidato; obligations PAR-01 citadas sin regenerar)"
+ },
+ "pipeline": {
+  "receipt_log": "compat/evidence/hdb-28/pipelinek-run.log",
+  "pipeline_kts_sha256": "37cbdb309cf322a744b2429241a1bd6c629bdc4057f7f82cbbf4eac8388712f3",
+  "result": "SUCCESS (5 etapas; 123.12 s medidos con /usr/bin/time)"
+ },
+ "platforms": [
+  {
+   "platform": "linux-x86_64",
+   "verdict": "PASS",
+   "evidence": "install-exercise.json + independencia.json en esta carpeta"
+  },
+  {
+   "platform": "macos",
+   "verdict": "NOT_RUN",
+   "evidence": "ausente: sin host macOS en este entorno; paquete no construido ni ejercitado"
+  },
+  {
+   "platform": "windows",
+   "verdict": "NOT_RUN",
+   "evidence": "ausente: sin host Windows en este entorno; script pwsh versionado sin ejercitar en Windows"
+  }
+ ],
+ "pending_scope": [
+  "HTTP-POST--api-tasks-duplicates: texto de error sin cuerpo (FAIL)",
+  "CLI-cleanup y CLI-doctor: desviaciones deliberadas publicadas",
+  "13 tools MCP de workspace: sonda runtime pendiente (NOT_RUN)",
+  "macOS y Windows: paquetes sin evidencia (NOT_RUN)",
+  "__complete sin valores dinamicos de proyecto (limitacion declarada)"
+ ]
+}
