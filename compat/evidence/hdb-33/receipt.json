@@ -1,10 +1,10 @@
 {
   "task": "HDB-33",
   "milestone": "HST-05",
-  "generatedAt": "2026-12-18T06:17:56.610825+00:00",
-  "head": "eff4d438e1efa7d71a4e01c1f0c9713688182c67",
+  "generatedAt": "2026-12-18T06:38:46.349091+00:00",
+  "head": "5943e7253b5273c81577137afe0c33911576f919",
   "treeDirtyAtGeneration": false,
-  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-33-fix",
+  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-33-fix2",
   "commands": [
     "cargo test -p hodei-boards --lib",
     "cargo test -p hodei-boards --test hosted_isolation",
@@ -39,7 +39,7 @@
     {
       "id": "hosted_isolation_suite",
       "ac": "AC1",
-      "title": "suite hosted_isolation green (21 tests parsed)",
+      "title": "suite hosted_isolation green (31 tests parsed)",
       "status": "PASS"
     },
     {
@@ -163,6 +163,66 @@
       "status": "PASS"
     },
     {
+      "id": "ac2_docs_decisions_dir_symlink_outside_denied_hosted",
+      "ac": "AC2",
+      "title": "second fix wave P1-1: docs/decisions dir symlinked outside denies read/list/write (404), inside control serves 200",
+      "status": "PASS"
+    },
+    {
+      "id": "ac2_local_docs_config_symlink_still_works",
+      "ac": "AC2",
+      "title": "second fix wave: local profile reads linked docs and writes linked config exactly as before",
+      "status": "PASS"
+    },
+    {
+      "id": "ac2_batch_move_reorder_file_symlink_outside_denied_hosted",
+      "ac": "AC2",
+      "title": "second fix wave P1-2: move/reorder with symlinked task file mutates nothing outside and names no withheld id",
+      "status": "PASS"
+    },
+    {
+      "id": "ac2_put_config_symlink_outside_denied_hosted",
+      "ac": "AC2",
+      "title": "second fix wave P1-3: PUT config with symlinked config.yml denied 404, outside byte-identical, inside control writes",
+      "status": "PASS"
+    },
+    {
+      "id": "ac2_traversal_guard_rejection_carries_csp",
+      "ac": "AC2",
+      "title": "second fix wave P3: guard traversal 404 carries CSP and nosniff via hosted_rejection",
+      "status": "PASS"
+    },
+    {
+      "id": "ac2_cleanup_execute_file_symlink_outside_denied_hosted",
+      "ac": "AC2",
+      "title": "second fix wave audit: cleanup/execute with symlinked terminal task archives nothing outside",
+      "status": "PASS"
+    },
+    {
+      "id": "ac2_duplicates_repair_file_symlink_outside_denied_hosted",
+      "ac": "AC2",
+      "title": "second fix wave audit: duplicate repair excludes the symlinked duplicate, outside byte-identical",
+      "status": "PASS"
+    },
+    {
+      "id": "ac2_promote_answer_file_symlink_outside_denied_hosted",
+      "ac": "AC2",
+      "title": "second fix wave audit: promote-answer with symlinked source task denied, inside control promotes",
+      "status": "PASS"
+    },
+    {
+      "id": "ac2_move_decision_to_workspace_dest_escape_denied_hosted",
+      "ac": "AC2",
+      "title": "second fix wave audit: move-to-workspace with escaping destination denied, inside control moves",
+      "status": "PASS"
+    },
+    {
+      "id": "ac2_init_project_dest_escape_denied_hosted",
+      "ac": "AC2",
+      "title": "second fix wave audit: init with symlinked backlog destination denied creating nothing outside, inside control initializes",
+      "status": "PASS"
+    },
+    {
       "id": "hosted_isolation::tests::dir_confined_or_creatable_accepts_missing_inside_rejects_escape",
       "ac": "AC2",
       "title": "fix wave: missing store dir inside is creatable, escaping or broken-symlink parent refused",
@@ -260,6 +320,7 @@
     "Quota counters are per-gate in-process accounting (the composed hosted deployment boundary); durable cross-process quota stores are out of this cut.",
     "Task-corpus loading itself walks the trusted source root (registry-bound); symlink escapes are refused at the gated read/write seams and the evidence/docs stores proven here.",
     "Fix wave (adversarial P1/P2): the hosted guard canonicalizes the whole task-store family (tasks, archive/tasks, drafts, archive/drafts, milestones, archive/milestones, .locks and .locks/create) against the canonical project root and answers the uniform 404 before any handler loads, writes or locks when one escapes; payload quota counts actual body bytes under a bounded read, header or chunked alike. Per-source fail-closed: one escaped directory refuses every gated /api route of that source until fixed.",
+    "Second fix wave (P1-1/P1-2/P1-3/P3 + audited surfaces): the guard family also canonicalizes docs, archive/docs, decisions and archive/decisions against the canonical project root (workspace records routes included), and hosted_canonical_document/decision_allows require the containing directory inside the root; batch partitions (move, reorder, cleanup/execute, duplicate repair) treat a non-confined file as not writable with anonymous coverage; put_config, init_project, promote-answer (source file) and move_decision_to_workspace (both ends) confine their single-file/cross-project writes hosted-side; every guard rejection including traversal_denied exits through hosted_rejection with CSP/nosniff. Local profile keeps following symlinks exactly as before.",
     "Per-file lock subdirectories under .locks (task-<id>, content-record locks) ride on the confined .locks directory; a planted symlink at that deeper level is refused by lock acquisition contention rather than followed.",
     "Local compatible profile intentionally keeps every observed callback/hook/editor/--run behaviour; hosted restrictions never leak into it."
   ]
