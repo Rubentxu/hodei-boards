@@ -1,10 +1,10 @@
 {
   "task": "HDB-33",
   "milestone": "HST-05",
-  "generatedAt": "2026-12-18T06:40:15.978864+00:00",
-  "head": "fc7a3beb1f01b3bbc647c953e9f3348a5f010d3f",
+  "generatedAt": "2026-12-18T07:00:01.436938+00:00",
+  "head": "17dad2db51ce5da77685fe1876e9e3b866dcae0c",
   "treeDirtyAtGeneration": false,
-  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-33-fix2",
+  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-33-fix3",
   "commands": [
     "cargo test -p hodei-boards --lib",
     "cargo test -p hodei-boards --test hosted_isolation",
@@ -39,7 +39,7 @@
     {
       "id": "hosted_isolation_suite",
       "ac": "AC1",
-      "title": "suite hosted_isolation green (31 tests parsed)",
+      "title": "suite hosted_isolation green (35 tests parsed)",
       "status": "PASS"
     },
     {
@@ -223,6 +223,30 @@
       "status": "PASS"
     },
     {
+      "id": "ac2_search_and_subdir_symlink_reads_denied_hosted",
+      "ac": "AC2",
+      "title": "third fix wave P1-A: search and docs subdirectory symlink reads denied hosted, inside control searches",
+      "status": "PASS"
+    },
+    {
+      "id": "ac2_document_destination_symlink_outside_denied_hosted",
+      "ac": "AC2",
+      "title": "third fix wave P1-B: document create/update/archive destinations via symlinked subdir denied, real subdir controls write",
+      "status": "PASS"
+    },
+    {
+      "id": "ac2_workspace_record_index_symlink_denied_hosted",
+      "ac": "AC2",
+      "title": "third fix wave P1-A: workspace record-index drops symlinked doc/decision raw content hosted",
+      "status": "PASS"
+    },
+    {
+      "id": "ac2_gitmode_create_lock_escape_denied_hosted",
+      "ac": "AC2",
+      "title": "third fix wave P1-C: git-mode create lock via .git/backlog.md symlink denied, clean git mode creates",
+      "status": "PASS"
+    },
+    {
       "id": "hosted_isolation::tests::dir_confined_or_creatable_accepts_missing_inside_rejects_escape",
       "ac": "AC2",
       "title": "fix wave: missing store dir inside is creatable, escaping or broken-symlink parent refused",
@@ -321,6 +345,7 @@
     "Task-corpus loading itself walks the trusted source root (registry-bound); symlink escapes are refused at the gated read/write seams and the evidence/docs stores proven here.",
     "Fix wave (adversarial P1/P2): the hosted guard canonicalizes the whole task-store family (tasks, archive/tasks, drafts, archive/drafts, milestones, archive/milestones, .locks and .locks/create) against the canonical project root and answers the uniform 404 before any handler loads, writes or locks when one escapes; payload quota counts actual body bytes under a bounded read, header or chunked alike. Per-source fail-closed: one escaped directory refuses every gated /api route of that source until fixed.",
     "Second fix wave (P1-1/P1-2/P1-3/P3 + audited surfaces): the guard family also canonicalizes docs, archive/docs, decisions and archive/decisions against the canonical project root (workspace records routes included), and hosted_canonical_document/decision_allows require the containing directory inside the root; batch partitions (move, reorder, cleanup/execute, duplicate repair) treat a non-confined file as not writable with anonymous coverage; put_config, init_project, promote-answer (source file) and move_decision_to_workspace (both ends) confine their single-file/cross-project writes hosted-side; every guard rejection including traversal_denied exits through hosted_rejection with CSP/nosniff. Local profile keeps following symlinks exactly as before.",
+    "Third fix wave (second-order cousins at the shared seams): one canonical read criterion in the visible-document/decision loaders (final file not a symlink, canonical file and containing directory inside the canonical root and store dirs) now feeds search, lists, overview scrub sets and the workspace record index alike, so subdir-symlink records surface nowhere hosted; document create/update/archive final destinations pass confine_write/dir confinement against the canonical root before any byte moves (decision archive mirrors it); the git-mode create-lock directory derived from the git common dir joins the guard family, so an escaping .git/backlog.md anchor refuses before any lock is created. Write-seam audit: tasks/milestones/drafts/batches/config/init/promote/move-to-workspace/document-files/evidence/claims destinations are confined as proven in waves 1-2 or refuse hosted-side without writing (evidence POST 503, editor 403, git commits CLI-only); per-task/content-record lock subdirectories ride on the confined .locks directory.",
     "Per-file lock subdirectories under .locks (task-<id>, content-record locks) ride on the confined .locks directory; a planted symlink at that deeper level is refused by lock acquisition contention rather than followed.",
     "Local compatible profile intentionally keeps every observed callback/hook/editor/--run behaviour; hosted restrictions never leak into it."
   ]

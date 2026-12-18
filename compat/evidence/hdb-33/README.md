@@ -175,6 +175,84 @@ observación menor en primos no cubiertos:
   perfil local sin puerta como hoy (casos centinela de tasks,
   docs y config).
 
+## Tercera corrección adversarial (primos de segundo orden)
+
+La reverificación focal sobre `8cffedf` cerró los handlers de la
+segunda oleada pero reprodujo primos que compartían loader o
+quedaban fuera del destino confinado. Esta vez el arreglo vive
+en los seams compartidos, no por handler:
+
+- **P1-A — Lectura fuera por search, subdirectorios y el
+  record-index.** `GET /api/search?type=document|decision`
+  devolvía `rawContent` de ficheros enlazados fuera (la lista
+  ya los filtraba), `docs/link` (subdirectorio de `docs/`
+  enlazado fuera) aparecía en lista y search, y
+  `GET /workspace/api/record-index` devolvía el contenido
+  enlazado. Corrección: un único criterio canónico en los
+  loaders visibles compartidos
+  (`hosted_visible_documents`/`hosted_visible_decisions` más
+  `document_file_confined_to_root`/
+  `decision_file_confined_to_root`): en alojado, solo salen
+  registros cuyo fichero no es symlink final y cuyo fichero y
+  directorio contenedor canónicos quedan dentro de la raíz
+  canónica del proyecto y de `docs/`/`archive/docs/` (o
+  `decisions/`/`archive/decisions/`). Ese filtro alimenta a
+  la vez listas, search, los conjuntos de scrub del overview
+  y —con el mismo helper— el record-index del workspace:
+  un fichero enlazado fuera ni aparece ni se nombra, y los
+  registros bajo un subdirectorio enlazado fuera no aparecen
+  en ninguna superficie. Local sin puerta intacto.
+- **P1-B — Destino final de documentos sin confinar.**
+  `POST /api/docs {path:"link"}` creaba fuera (201), `PUT`
+  con `{path:"link"}` movía fuera (200) y archivar con
+  `archive/docs/<sub>` enlazado fuera archivaba fuera (200):
+  solo se confinaba `docs/`. Corrección en el destino
+  final: create y update confinan el directorio destino
+  (`docs/` más la subruta ya normalizada) con
+  `dir_confined_or_creatable` contra la raíz canónica —
+  resolviendo subdirectorios enlazados— antes de escribir
+  o mover; el archivo confina la ruta archivada exacta con
+  `confine_write` (origen canónico ya exigido). El alias de
+  `PUT /api/document-files` hacia un documento gestionado
+  comparte el mismo confinamiento de destino, y el archivo
+  de decisiones lo espeja. El fichero final lo crea el store
+  en exclusiva o lo rechaza si ya existe como enlace, así
+  que confinar el directorio destino confina la escritura.
+  Control positivo: subdirectorio real nuevo dentro sigue
+  201/200.
+- **P1-C — Lock de creación en modo git fuera del alcance.**
+  Con `filesystem_only: false` y `.git/backlog.md` enlazado
+  fuera, `POST /api/tasks` creaba `locks/` fuera (201): el
+  lock vive en `<git-common-dir>/backlog.md/locks/create`,
+  fuera de la familia `.locks` del guard. Corrección: el
+  directorio derivado de git (`create_lock_path`) se suma a
+  `store_dirs_confined`, contrastado contra la raíz
+  canónica en el guard antes de cualquier handler; escapado,
+  toda ruta alojada responde el 404 uniforme sin crear nada
+  fuera. En modo filesystem-only es la misma ruta
+  `.locks/create` ya cubierta. Otros paths derivados de
+  git auditados: los commits (`commit_files`) solo corren
+  desde la CLI local —ningún handler alojado commitea— y el
+  barrido de worktrees hermanos para reservar IDs es de
+  solo lectura, sin escritura alojada.
+
+### Inventario de seams de escritura alojados
+
+| Destino | Estado alojado |
+| --- | --- |
+| Tareas (alta, edición, move/reorder, cleanup, duplicados, archivo, demote/promote) | Confinado: familia del guard + `confine_write` por fichero + partición/snapshot de lotes |
+| Drafts (alta, edición, promote) | Confinado: familia del guard + `confine_write` |
+| Milestones (alta, rename, archivo, borrado) | Confinado: familia del guard + `confine_write` origen/destino |
+| Documentos (create, put, document-files, archive) | Confinado: origen canónico + destino final (directorio de destino / ruta archivada) |
+| Decisiones (create, put, archive) | Confinado: dir del guard + origen canónico; archivo con `confine_write` destino |
+| Config (`PUT /api/config`, `POST /api/init`) | Confinado: `confine_write` / directorio backlog + fichero |
+| promote-answer, move-to-workspace | Confinado: origen + directorio destino entre proyectos |
+| Evidence (lectura/escritura) | Lectura confinada (`.evidence` + store rechaza symlinks); escritura alojada 503 sin escribir |
+| Claims y locks por registro/tarea | Confinados: viven bajo `.locks` de la familia del guard |
+| Lock de creación (incl. modo git) | Confinado: `.locks/create` y ruta derivada de git en el guard |
+| Editor, callbacks, hooks Git, `--run` | Denegados alojado sin spawnear (403/503/Bloqueado) |
+| Commits Git, restore/delete de docs/decisiones, TUI/MCP stdio | No aplica alojado: sin ruta HTTP alojada (CLI local) |
+
 ## Límites declarados
 
 - Sin sandbox remoto genérico dentro de Boards.
