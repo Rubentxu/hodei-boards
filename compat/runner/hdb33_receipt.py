@@ -41,6 +41,7 @@ CASES = [
     ("ac2_task_store_symlink_outside_denied_read_write_create", "AC2", "fix wave: tasks symlinked outside denies read/list/write/create (404), outside byte-identical"),
     ("ac2_task_file_symlink_outside_denied_read_write", "AC2", "fix wave: single task file symlink outside denied on read/write, list stays clean"),
     ("ac2_store_family_symlinks_denied_hosted", "AC2", "fix wave: drafts/archive-tasks/milestones/.locks symlinked outside all denied hosted"),
+    ("ac2_completed_and_promote_file_symlinks_denied_hosted", "AC2", "fix wave: completed/ symlinked outside and symlinked draft file on promote both denied hosted"),
     ("ac2_local_task_store_symlink_still_works", "AC2", "fix wave: local profile follows the same symlinked store exactly as before"),
     ("hosted_isolation::tests::dir_confined_or_creatable_accepts_missing_inside_rejects_escape", "AC2", "fix wave: missing store dir inside is creatable, escaping or broken-symlink parent refused"),
     ("ac3_request_quota_exhausts_one_tenant_other_tenant_continues", "AC3", "quotas: tenant A's request budget exhausts (429), tenant B unaffected"),

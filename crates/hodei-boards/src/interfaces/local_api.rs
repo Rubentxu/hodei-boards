@@ -625,7 +625,8 @@ impl LocalApiState {
 
     /// Whether every directory of the task-store family stays
     /// inside the canonical project root: active and archived
-    /// tasks, drafts (active and archived), milestones (active and
+    /// tasks (including the legacy `completed/` load directory),
+    /// drafts (active and archived), milestones (active and
     /// archived) and the lock store (`.locks`, its create-lock
     /// directory and the claim records that live directly under
     /// `.locks`). One escaped directory poisons the whole gated
@@ -639,6 +640,7 @@ impl LocalApiState {
         let dirs = [
             project.tasks_dir(),
             project.archived_tasks_dir(),
+            backlog.join("completed"),
             project.drafts_dir(),
             project.archived_drafts_dir(),
             backlog.join("milestones"),
@@ -4090,10 +4092,31 @@ async fn put_task(
 }
 
 /// Archives one task.
-async fn archive_task(State(state): State<LocalApiState>, AxPath(id): AxPath<String>) -> Response {
+async fn archive_task(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+) -> Response {
     let project = state.project.read().expect("project lock");
     let tasks = task::load_tasks(&project).unwrap_or_default();
     state.ensure_store_metadata(&tasks);
+    // Per-file write confinement (fix wave): a planted symlink at
+    // the task file refuses the move before anything is displaced,
+    // with the same uniform not-found as a missing task.
+    if state.hosted_is_gated() {
+        let confined = tasks
+            .iter()
+            .find(|task| task::task_ids_equal(&task.id, &id, "task"))
+            .is_none_or(|task| {
+                task.file_path
+                    .as_ref()
+                    .is_some_and(|path| state.hosted_write_confined(&project, path))
+            });
+        if !confined {
+            state.hosted_audit(&context, "task.archive", "traversal_denied");
+            return error_response(StatusCode::NOT_FOUND, &format!("Task {id} not found."));
+        }
+    }
     match lifecycle::archive_task(&project, &id) {
         Ok(_) => {
             state.forget_last_modified(std::slice::from_ref(&id));
@@ -4137,6 +4160,22 @@ async fn demote_task(
     let project = state.project.read().expect("project lock");
     let tasks = task::load_tasks(&project).unwrap_or_default();
     state.ensure_store_metadata(&tasks);
+    // Per-file write confinement (fix wave): a planted symlink at
+    // the task file refuses the demotion before any byte moves.
+    if state.hosted_is_gated() {
+        let confined = tasks
+            .iter()
+            .find(|task| task::task_ids_equal(&task.id, &id, "task"))
+            .is_none_or(|task| {
+                task.file_path
+                    .as_ref()
+                    .is_some_and(|path| state.hosted_write_confined(&project, path))
+            });
+        if !confined {
+            state.hosted_audit(&context, "task.demote", "traversal_denied");
+            return error_response(StatusCode::NOT_FOUND, &format!("Task {id} not found."));
+        }
+    }
     // Gated profile: demotion also cleans references to the vacated
     // id in other records. Snapshot the withheld candidates first
     // (files naming the vacated task without a write decision) so
@@ -4248,8 +4287,34 @@ async fn list_drafts(
 }
 
 /// Promotes one draft to a task.
-async fn promote_draft(State(state): State<LocalApiState>, AxPath(id): AxPath<String>) -> Response {
+async fn promote_draft(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+) -> Response {
     let project = state.project.read().expect("project lock");
+    // Per-file confinement (fix wave): promotion copies the draft
+    // content into the task store, so a planted symlink at the
+    // draft file must refuse here instead of importing outside
+    // bytes as a trusted task. Same uniform not-found as a
+    // missing draft.
+    if state.hosted_is_gated() {
+        let confined = lifecycle::list_drafts(&project)
+            .iter()
+            .find(|draft| {
+                task::task_ids_equal(&draft.id, &id, "draft") || draft.id.eq_ignore_ascii_case(&id)
+            })
+            .is_none_or(|draft| {
+                draft
+                    .file_path
+                    .as_ref()
+                    .is_some_and(|path| state.hosted_write_confined(&project, path))
+            });
+        if !confined {
+            state.hosted_audit(&context, "draft.promote", "traversal_denied");
+            return error_response(StatusCode::NOT_FOUND, "Draft not found");
+        }
+    }
     match lifecycle::promote_draft(&project, &id) {
         Ok(_) => {
             state.request_watch();

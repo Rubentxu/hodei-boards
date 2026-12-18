@@ -1773,6 +1773,7 @@ impl TrustedCorpusLoader for FilesystemCorpusLoader {
         let store_dirs = [
             project.tasks_dir(),
             project.archived_tasks_dir(),
+            project.backlog_path.join("completed"),
             document_store.docs_dir(),
             document_store.archive_docs_dir(),
             decision_store.decisions_dir(),

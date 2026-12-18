@@ -897,6 +897,95 @@ async fn ac2_store_family_symlinks_denied_hosted() {
 
 #[cfg(unix)]
 #[tokio::test]
+async fn ac2_completed_and_promote_file_symlinks_denied_hosted() {
+    // completed/ (legacy archived load directory) symlinked outside:
+    // the archived detail must not be served through it.
+    {
+        let root = copy_fixture("fam-completed");
+        let outside = temp_root("fam-completed-outside");
+        let mut content =
+            std::fs::read_to_string(root.join("backlog/archive/tasks/task-3 - Archived.md"))
+                .expect("archived task");
+        content.push_str("\nOUTSIDE-COMPLETED-MARKER-HDB33FIX\n");
+        std::fs::write(outside.join("task-3 - Archived.md"), &content).expect("outside");
+        std::os::unix::fs::symlink(&outside, root.join("backlog/completed"))
+            .expect("completed link");
+        let policy = format!(
+            "{POLICY}\npermit(principal == Iam::User::\"hrn:hodei:iam:global:acme:User/alice\", action == Boards::Action::\"ReadWorkItem\", resource == Boards::WorkItem::\"hrn:hodei:boards:global:acme:WorkItem/TASK-3\");\n"
+        );
+        let sink = Arc::new(InMemoryAuditSink::new());
+        let app = gated_app(
+            &root,
+            "acme",
+            &policy,
+            HostedLimits::default(),
+            Arc::clone(&sink),
+        );
+        let (status, _, body) = call(
+            app,
+            "GET",
+            Some("tok-alice-SECRET"),
+            "/api/tasks/TASK-3",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+        assert!(
+            !body.contains("OUTSIDE-COMPLETED-MARKER-HDB33FIX"),
+            "{body}"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&outside);
+    }
+    // A single draft file symlinked outside: promotion must not
+    // import the outside bytes as a trusted task.
+    {
+        let root = copy_fixture("fam-promote-file");
+        let outside = temp_root("fam-promote-outside");
+        let mut content =
+            std::fs::read_to_string(root.join("backlog/drafts/draft-1 - Idea.md")).expect("draft");
+        content.push_str("\nOUTSIDE-DRAFT-MARKER-HDB33FIX\n");
+        let outside_file = outside.join("draft-1 - Idea.md");
+        std::fs::write(&outside_file, &content).expect("outside draft");
+        let before = std::fs::read(&outside_file).expect("before");
+        let draft_file = root.join("backlog/drafts/draft-1 - Idea.md");
+        std::fs::remove_file(&draft_file).expect("remove draft file");
+        std::os::unix::fs::symlink(&outside_file, &draft_file).expect("draft file link");
+        let policy = format!(
+            "{POLICY}\npermit(principal == Iam::User::\"hrn:hodei:iam:global:acme:User/alice\", action == Boards::Action::\"WriteWorkItem\", resource == Boards::WorkItem::\"hrn:hodei:boards:global:acme:WorkItem/draft-1\");\npermit(principal == Iam::User::\"hrn:hodei:iam:global:acme:User/alice\", action == Boards::Action::\"WriteWorkItem\", resource == Boards::WorkItem::\"hrn:hodei:boards:global:acme:WorkItem/DRAFT-1\");\n"
+        );
+        let sink = Arc::new(InMemoryAuditSink::new());
+        let app = gated_app(
+            &root,
+            "acme",
+            &policy,
+            HostedLimits::default(),
+            Arc::clone(&sink),
+        );
+        let tasks_dir = root.join("backlog/tasks");
+        let before_count = std::fs::read_dir(&tasks_dir).expect("tasks").count();
+        let (status, _, body) = call(
+            app,
+            "POST",
+            Some("tok-alice-SECRET"),
+            "/api/drafts/draft-1/promote",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+        assert_eq!(
+            std::fs::read_dir(&tasks_dir).expect("tasks").count(),
+            before_count,
+            "no task imported from outside the scope"
+        );
+        assert_eq!(std::fs::read(&outside_file).expect("after"), before);
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&outside);
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
 async fn ac2_local_task_store_symlink_still_works() {
     // Local compatible profile (no gate): the same symlinked store
     // keeps working exactly as before.
