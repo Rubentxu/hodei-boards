@@ -3385,9 +3385,8 @@ fn run_task(args: &[String]) -> ExitCode {
         }
         if json {
             match subcommand {
-                "list" | "view" | "explain" | "semantic-explain" | "claim" | "renew" | "release" | "evidence" => {
-                    rest.push("--json".to_string())
-                }
+                "list" | "view" | "explain" | "semantic-explain" | "claim" | "renew"
+                | "release" | "evidence" => rest.push("--json".to_string()),
                 "create" => return create_usage_error("error: unknown option '--json'"),
                 "edit" => return edit_usage_error("error: unknown option '--json'"),
                 _ => return task_usage_error("error: unknown option '--json'"),
@@ -4406,7 +4405,8 @@ fn task_semantic_explain(args: &[String]) -> ExitCode {
                 Ok(value) => actor = Some(value),
                 Err(code) => return code,
             },
-            flag @ ("--max-depth" | "--max-nodes" | "--max-time-ms" | "--page-size" | "--page-offset") => {
+            flag @ ("--max-depth" | "--max-nodes" | "--max-time-ms" | "--page-size"
+            | "--page-offset") => {
                 let value = match next_value(args, &mut index, flag) {
                     Ok(value) => value,
                     Err(code) => return code,
@@ -4478,8 +4478,7 @@ fn task_semantic_explain(args: &[String]) -> ExitCode {
         budget,
     );
     if json {
-        let value =
-            serde_json::to_value(&explanation).unwrap_or(serde_json::Value::Null);
+        let value = serde_json::to_value(&explanation).unwrap_or(serde_json::Value::Null);
         println!(
             "{}",
             serde_json::to_string_pretty(&value).unwrap_or_else(|_| value.to_string())

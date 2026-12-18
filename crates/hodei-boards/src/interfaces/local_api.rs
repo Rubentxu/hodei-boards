@@ -3677,16 +3677,17 @@ async fn get_task_semantic_explanation(
         Err(response) => return response,
     };
     let mut budget_values: Vec<Option<i64>> = Vec::with_capacity(5);
-    for name in ["maxDepth", "maxNodes", "maxTimeMs", "pageSize", "pageOffset"] {
+    for name in [
+        "maxDepth",
+        "maxNodes",
+        "maxTimeMs",
+        "pageSize",
+        "pageOffset",
+    ] {
         let parsed = match params.get(name) {
             Some(raw) => match raw.parse::<i64>() {
                 Ok(value) if value >= 0 => Some(value),
-                _ => {
-                    return error_response(
-                        StatusCode::BAD_REQUEST,
-                        &format!("invalid {name}"),
-                    )
-                }
+                _ => return error_response(StatusCode::BAD_REQUEST, &format!("invalid {name}")),
             },
             None => None,
         };

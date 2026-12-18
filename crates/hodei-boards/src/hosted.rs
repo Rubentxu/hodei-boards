@@ -2158,8 +2158,8 @@ impl HostedQueryService {
             return Err(HostedClaimError::NotFound);
         };
         let task = task.clone();
-        let revision = current_revision
-            .or_else(|| hodei_boards_backlog::claims::task_revision(&task));
+        let revision =
+            current_revision.or_else(|| hodei_boards_backlog::claims::task_revision(&task));
         let eligibility = match self
             .explain_task_eligibility(context, scope, &task.id, now_unix, revision.clone())
             .await
@@ -2170,7 +2170,8 @@ impl HostedQueryService {
         };
         let evidence = match crate::semantic_query::backlog_path_for_task(&task) {
             Some(backlog_path) => {
-                let store = hodei_boards_backlog::evidence::FileEvidenceStore::new(backlog_path.clone());
+                let store =
+                    hodei_boards_backlog::evidence::FileEvidenceStore::new(backlog_path.clone());
                 match store.load(&task.id) {
                     Ok(records) => {
                         let artifact_root = backlog_path
