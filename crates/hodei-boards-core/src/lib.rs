@@ -13,6 +13,7 @@ pub mod evidence;
 pub mod execution;
 pub mod experience;
 pub mod extension;
+pub mod fabric;
 pub mod federation;
 pub mod planning;
 pub mod portfolio;
@@ -66,6 +67,18 @@ pub use extension::{
     ExtensionDocument, ExtensionError, ImportExportReport, LinkRelation, PlanningFields,
     TaskIdentity, TypedLink, BASELINE_FORMAT, EXTENSION_KEY, EXTENSION_NAMESPACE,
     EXTENSION_VERSION,
+};
+pub use fabric::{
+    assess_publication, build_start_run_request, sequence_gaps, FabricAvailability,
+    FabricCommandReply, FabricCoverageReport, FabricCursorLedger, FabricCustodyObject,
+    FabricCustodySnapshot, FabricError, FabricExternalRef, FabricFactCausation, FabricFactEnvelope,
+    FabricFactIdentity, FabricFactOrigin, FabricFactPage, FabricFactReadRefusal, FabricIdentity,
+    FabricIdentityKind, FabricMapping, FabricMemberRef, FabricObserveReply, FabricPageIngestReport,
+    FabricParameterValue, FabricProjectionFact, FabricPublicationRef, FabricReexecution,
+    FabricRejection, FabricReportBundle, FabricReportMember, FabricReportOutcome,
+    FabricReportPublished, FabricRunParameter, FabricRunStatusReply, FabricRunStatusSnapshot,
+    FabricStartAuthorization, FabricStartRunRequest, FabricStartSpec, FabricStatusCoverage,
+    FABRIC_MAPPING_SCHEMA_VERSION, FABRIC_PROTO_PATH, FABRIC_PROTO_REVISION, FABRIC_RUNTIME,
 };
 pub use federation::{
     check_owner_revision, index_decision, project_navigation, CoverageStatus, ExternalReference,
