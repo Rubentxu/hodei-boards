@@ -373,6 +373,10 @@ def scenario(binary):
             assert item_ids(groups_by_key(view)["To Do"]) == ["TASK-1"], view
             status, backlog = server.call("GET", "/api/work/backlog")
             assert status == 200 and backlog["totalItems"] == 3, (status, backlog)
+            # Cache a derived view the way the shell does, so the
+            # scope switch below has something real to purge.
+            status, mine = server.call("GET", "/api/work/my-work?actor=alice")
+            assert status == 200 and mine["items"], (status, mine)
             status, shell = server.call("GET", "/api/work/shell?actor=alice")
             assert status == 200, (status, shell)
             local_scope = shell["scope"]
