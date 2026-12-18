@@ -14,10 +14,10 @@ use async_trait::async_trait;
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 
 use crate::journal::{
-    canonical_source_key, payload_hash, ActorProvenance, AuditOutboxEvent, AuditOutboxRecord,
-    ConfirmOperation, ObservedOutcome, OpStoreError, OperationRecord, OperationState,
-    OperationStore, OperationalReceipt, OperationalReceiptInput, PrepareOperation, ProjectionEntry,
-    ProjectionHead, RebuildProjection, SourceProfile, WriterLease, MAX_REF_LEN,
+    canonical_source_key, check_prepare_identity, payload_hash, ActorProvenance, AuditOutboxEvent,
+    AuditOutboxRecord, ConfirmOperation, ObservedOutcome, OpStoreError, OperationRecord,
+    OperationState, OperationStore, OperationalReceipt, OperationalReceiptInput, PrepareOperation,
+    ProjectionEntry, ProjectionHead, RebuildProjection, SourceProfile, WriterLease, MAX_REF_LEN,
 };
 
 const SCHEMA: &str = "
@@ -393,16 +393,12 @@ impl OperationStore for SqliteOperationStore {
         let mut conn = self.conn.lock().map_err(|_| poisoned())?;
         let tx: Transaction<'_> = conn.transaction().map_err(backend)?;
         if let Some(existing) = get_op_on(&tx, &request.idempotency_key)? {
-            if existing.payload_hash == hash
-                && existing.source_key == source_key
-                && existing.ref_name == request.ref_name
-            {
-                tx.commit().map_err(backend)?;
-                return Ok(existing);
+            check_prepare_identity(&existing, &request, &source_key, &hash)?;
+            if let Some(event) = &audit {
+                enqueue_audit_on(&tx, event)?;
             }
-            return Err(OpStoreError::PayloadMismatch {
-                key: request.idempotency_key.clone(),
-            });
+            tx.commit().map_err(backend)?;
+            return Ok(existing);
         }
         check_writer(
             &tx,
@@ -411,7 +407,7 @@ impl OperationStore for SqliteOperationStore {
             &request.writer_id,
             request.generation,
         )?;
-        tx.execute(
+        let inserted = tx.execute(
             "INSERT INTO operations (idempotency_key, source_key, ref_name, payload_hash, \
              profile, state, writer_id, generation, expected_old_ref_value, \
              publication_state) VALUES (?1, ?2, ?3, ?4, ?5, 'prepared', ?6, ?7, ?8, \
@@ -426,8 +422,24 @@ impl OperationStore for SqliteOperationStore {
                 request.generation,
                 request.expected_old_ref_value,
             ],
-        )
-        .map_err(backend)?;
+        );
+        if let Err(insert_err) = inserted {
+            // A writer on another connection may have won the identity
+            // race between the lookup above and this insert: roll back
+            // and replay the stored record instead of leaking the raw
+            // constraint failure, exactly like a sequential replay.
+            tx.rollback().map_err(backend)?;
+            let tx = conn.transaction().map_err(backend)?;
+            let Some(existing) = get_op_on(&tx, &request.idempotency_key)? else {
+                return Err(backend(insert_err));
+            };
+            check_prepare_identity(&existing, &request, &source_key, &hash)?;
+            if let Some(event) = &audit {
+                enqueue_audit_on(&tx, event)?;
+            }
+            tx.commit().map_err(backend)?;
+            return Ok(existing);
+        }
         if let Some(event) = &audit {
             enqueue_audit_on(&tx, event)?;
         }
@@ -490,6 +502,29 @@ impl OperationStore for SqliteOperationStore {
             &confirmation.writer_id,
             confirmation.generation,
         )?;
+        // Re-read under the writer check above before writing: the
+        // record read at transaction start may already be stale.
+        let record = get_op_on(&tx, &confirmation.idempotency_key)?
+            .ok_or_else(|| not_found(&confirmation.idempotency_key))?;
+        if record.state == OperationState::Confirmed {
+            let same = record.confirmed_commit.as_deref()
+                == Some(confirmation.confirmed_commit.as_str())
+                && record.confirmed_ref_value.as_deref()
+                    == Some(confirmation.confirmed_ref_value.as_str())
+                && record.writer_id == confirmation.writer_id
+                && record.generation == confirmation.generation;
+            if !same {
+                return Err(transition(&confirmation.idempotency_key, record.state));
+            }
+            if let Some(event) = &audit {
+                enqueue_audit_on(&tx, event)?;
+            }
+            tx.commit().map_err(backend)?;
+            return Ok(record);
+        }
+        if record.state != OperationState::Prepared {
+            return Err(transition(&confirmation.idempotency_key, record.state));
+        }
         if record.writer_id != confirmation.writer_id
             || record.generation != confirmation.generation
         {

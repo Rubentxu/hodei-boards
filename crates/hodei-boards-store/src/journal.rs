@@ -1,8 +1,9 @@
 //! Durable operation journal, writer coordination and audit outbox.
 //!
 //! One operation identity (idempotency key) yields at most one observable
-//! result: re-preparing the same key with the same payload hash replays the
-//! existing record, and the same key with a different payload is rejected.
+//! result: re-preparing the same key with the same payload hash, profile
+//! and expected-old value replays the existing record, and the same key
+//! with any of them different is rejected.
 //! An operation moves `Prepared -> Confirmed | Failed | Indeterminate`;
 //! `Indeterminate` exists for the window where a crash may have happened
 //! after the canonical effect but before the journal knew. It is resolved
@@ -354,6 +355,32 @@ pub struct OperationRecord {
     pub publication_state: String,
 }
 
+/// Identity check shared by the prepare replay paths of every profile.
+///
+/// A replay must present the same payload hash, source, ref, profile and
+/// expected-old value that were persisted at preparation. Any difference
+/// is the same `PayloadMismatch` a different payload raises, and it is
+/// detected before any audit event from the rejected call is enqueued.
+pub(crate) fn check_prepare_identity(
+    existing: &OperationRecord,
+    request: &PrepareOperation,
+    source_key: &str,
+    hash: &str,
+) -> Result<(), OpStoreError> {
+    let same = existing.payload_hash == hash
+        && existing.source_key == source_key
+        && existing.ref_name == request.ref_name
+        && existing.profile == request.profile
+        && existing.expected_old_ref_value == request.expected_old_ref_value;
+    if same {
+        Ok(())
+    } else {
+        Err(OpStoreError::PayloadMismatch {
+            key: request.idempotency_key.clone(),
+        })
+    }
+}
+
 /// Recoverable receipt of one operation.
 ///
 /// A receipt is operational evidence: keeping it needs no further Git
@@ -649,9 +676,13 @@ pub struct AuditOutboxRecord {
 #[async_trait]
 pub trait OperationStore: Send + Sync {
     /// Journals an operation, or replays the existing record when the
-    /// identity and payload hash already match. When `audit` is given,
-    /// the outbox row is written in the same transaction as the journal
-    /// row (the SQL-profile pattern); a replay writes no second event.
+    /// identity, payload hash, profile and expected-old value already
+    /// match; any difference is rejected with `PayloadMismatch` and no
+    /// state change. When `audit` is given, the outbox row is written in
+    /// the same transaction as the journal row (the SQL-profile
+    /// pattern), including on a replay: a new event is enqueued exactly
+    /// as on a first prepare, and an already-stored identical event
+    /// stays stored once.
     async fn prepare_and_enqueue_audit(
         &self,
         request: PrepareOperation,
