@@ -1,0 +1,194 @@
+{
+  "task": "HDB-30",
+  "milestone": "AG-02",
+  "generatedAt": "2026-12-18T07:51:07.061851+00:00",
+  "head": "c4a9a5eca27a2f517850851e18b10e4b83496ee2",
+  "treeDirtyAtGeneration": true,
+  "targetDir": "/tmp/hdb-30-target",
+  "commands": [
+    "cargo test -p hodei-boards-core context",
+    "cargo test -p hodei-boards --test context_capsule",
+    "cargo test -p hodei-boards --lib tui::tests",
+    "cargo test -p hodei-boards --test api_local",
+    "cargo test -p hodei-boards --test cli",
+    "cargo test -p hodei-boards --test hosted_authorization",
+    "cargo test -p hodei-boards --test evidence_hosted",
+    "cargo build -p hodei-boards",
+    "cargo fmt --all -- --check"
+  ],
+  "exitCodes": {
+    "context_core": 0,
+    "context_capsule": 0,
+    "tui_unit": 0,
+    "api_local": 0,
+    "cli": 0,
+    "hosted_authorization": 0,
+    "evidence_hosted": 0,
+    "cargo_build": 0,
+    "cargo_fmt_check": 0
+  },
+  "cases": [
+    {
+      "id": "context_core_suite",
+      "ac": "AC1",
+      "title": "suite context_core green (7 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "context_capsule_suite",
+      "ac": "AC1",
+      "title": "suite context_capsule green (4 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "tui_unit_suite",
+      "ac": "AC1",
+      "title": "suite tui_unit green (21 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "api_local_suite",
+      "ac": "AC1",
+      "title": "suite api_local green (23 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "cli_suite",
+      "ac": "AC1",
+      "title": "suite cli green (11 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_authorization_suite",
+      "ac": "AC1",
+      "title": "suite hosted_authorization green (24 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence_hosted_suite",
+      "ac": "AC1",
+      "title": "suite evidence_hosted green (1 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_cli_capsule_deterministic",
+      "ac": "AC1/AC2/AC7",
+      "title": "binary: deterministic capsule JSON with authority, identity, criteria and blockers",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_cli_budget_error_names_minimum",
+      "ac": "AC6",
+      "title": "binary: BUDGET_INSUFFICIENT reports minimum unit/counter and leaks no content",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_cli_delta_and_resync",
+      "ac": "AC2/AC3",
+      "title": "binary: checkpoint delta explains changes; stale checkpoint resyncs explicitly",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_cli_foreign_checkpoint_rejected",
+      "ac": "AC3",
+      "title": "binary: checkpoint from another account answered CHECKPOINT_REJECTED",
+      "status": "PASS"
+    },
+    {
+      "id": "context::tests::accepted_capsule_preserves_authority_identity_revision_criteria_and_blockers",
+      "ac": "AC1/AC7",
+      "title": "core: authority, identity, revisions, criteria and blockers preserved",
+      "status": "PASS"
+    },
+    {
+      "id": "context::tests::deterministic_content_and_provenance_and_manifest_composition",
+      "ac": "AC1/AC2",
+      "title": "core: deterministic content, manifest per source and provenance digest",
+      "status": "PASS"
+    },
+    {
+      "id": "context::tests::budget_insufficient_reports_minimum_without_leaking_content",
+      "ac": "AC6",
+      "title": "core: BUDGET_INSUFFICIENT reports minimum unit/counter without hidden content",
+      "status": "PASS"
+    },
+    {
+      "id": "context::tests::delta_explains_changes_and_does_not_mix_snapshots",
+      "ac": "AC2",
+      "title": "core: delta explains modified criteria, dependency changes and retired evidence",
+      "status": "PASS"
+    },
+    {
+      "id": "context::tests::checkpoint_other_scope_rejected_and_old_checkpoint_resyncs",
+      "ac": "AC3",
+      "title": "core: other tenant/source checkpoint rejected, old checkpoint resyncs explicitly",
+      "status": "PASS"
+    },
+    {
+      "id": "context::tests::embedded_instructions_are_untrusted_data_and_do_not_change_handoff",
+      "ac": "AC5",
+      "title": "core: embedded instructions stay untrusted data and never change handoff",
+      "status": "PASS"
+    },
+    {
+      "id": "context::tests::resources_distinguish_consulted_delivered_cited_and_authorization_boundary",
+      "ac": "AC7",
+      "title": "core: consulted/delivered/cited kept distinct; capsule is context, not grant",
+      "status": "PASS"
+    },
+    {
+      "id": "cli_capsule_is_deterministic_and_budget_failure_names_minimum",
+      "ac": "AC1/AC6",
+      "title": "cli: deterministic capsule JSON and structured budget error without leaks",
+      "status": "PASS"
+    },
+    {
+      "id": "checkpoint_delta_resync_and_scope_rejection",
+      "ac": "AC2/AC3",
+      "title": "cli: checkpoint delta, explicit resync and scope rejection",
+      "status": "PASS"
+    },
+    {
+      "id": "cli_api_mcp_and_tui_share_the_same_dto_and_omissions",
+      "ac": "AC4",
+      "title": "surfaces: CLI, local API, local MCP and TUI render the same DTO and omissions",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_capsule_keeps_hosted_authority_and_counts_withheld_blockers",
+      "ac": "AC3/AC4/AC7",
+      "title": "hosted MCP: hosted authority, anonymous withheld blockers, rejected foreign checkpoint",
+      "status": "PASS"
+    },
+    {
+      "id": "tui::tests::detail_c_requests_context_capsule_and_context_returns_to_detail",
+      "ac": "AC4",
+      "title": "tui: detail key c loads the shared capsule panel and returns to detail",
+      "status": "PASS"
+    },
+    {
+      "id": "cargo_fmt_check",
+      "ac": "DoD",
+      "title": "cargo fmt --check clean",
+      "status": "PASS"
+    }
+  ],
+  "acVerdicts": {
+    "AC1": "PASS",
+    "AC2": "PASS",
+    "AC7": "PASS",
+    "AC6": "PASS",
+    "AC3": "PASS",
+    "AC5": "PASS",
+    "AC4": "PASS"
+  },
+  "limits": [
+    "The capsule is authorized context only: it carries no credential, grant or claim and requires current verification before any effect.",
+    "Budget is measured in the declared unit/counter (bytes / canonical-json-bytes) over the capsule body without omissions, budget, provenance or checkpoint; the minimum mandatory block never truncates.",
+    "Per-source revisions are kept without a single monotonic counter: the manifest digest is a provenance hash, not an ordering. External generations are composed through the same manifest entry point but no external generation source is composed by the local CLI in this cut.",
+    "The TUI panel renders the same DTO through the shared plain renderer with the default budget; interactive budget/checkpoint parameters are exposed through the CLI, API and MCP surfaces.",
+    "The hosted API context route shares the gated corpus and evidence confinement of the other hosted routes; the hosted MCP capsule is proven here, and cross-tenant checkpoint rejection is proven in the pure suite and exercised in the hosted MCP test.",
+    "Delta compares exactly two explicit snapshots; there is no server-side checkpoint store and no merging of snapshots.",
+    "Hosted capsules never name withheld dependencies: hidden blockers are counted anonymously and visible evidence is limited to the visible task store record."
+  ]
+}
