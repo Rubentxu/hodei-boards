@@ -36,6 +36,8 @@ pub mod milestones;
 pub mod mutate;
 pub mod project;
 pub mod promotion;
+/// Change proposal sidecar store (HDB-34 / AG-04).
+pub mod proposals;
 pub mod questions;
 pub mod render;
 /// Shared task, document and decision search.
@@ -79,6 +81,10 @@ pub use project::{
     find_project_root, has_git_repository, initialize_project, normalize_project_backlog_directory,
     resolve_backlog_directory, resolve_runtime_cwd, BacklogDirectoryResolution, ConfigLocation,
     InitOptions, InitOutcome, ProjectContext, ProjectError,
+};
+pub use proposals::{
+    FileProposalStore, ProposalStoreError, StoredDraft, StoredOperation, StoredPreview,
+    StoredPreviewItem, PROPOSALS_SCHEMA_VERSION,
 };
 pub use render::{
     render_draft_list_json, render_task_list_json, render_task_list_plain, render_task_view_json,

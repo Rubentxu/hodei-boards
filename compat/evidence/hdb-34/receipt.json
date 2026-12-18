@@ -1,0 +1,272 @@
+{
+  "task": "HDB-34",
+  "milestone": "AG-04",
+  "generatedAt": "2026-12-18T08:12:23.025631+00:00",
+  "head": "3457714edd98ab93e05a28f9c94eddc3e684723d",
+  "treeDirtyAtGeneration": false,
+  "targetDir": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-34",
+  "commands": [
+    "cargo test -p hodei-boards-core proposal",
+    "cargo test -p hodei-boards-backlog proposals",
+    "cargo test -p hodei-boards --test task_changes",
+    "cargo test -p hodei-boards --test task_changes_hosted",
+    "cargo test -p hodei-boards --test claims",
+    "cargo test -p hodei-boards --test hosted_claims",
+    "cargo test -p hodei-boards --test api_local",
+    "cargo test -p hodei-boards --test workspace",
+    "cargo test -p hodei-boards --test hosted_authorization",
+    "cargo test -p hodei-boards --test mcp_stdio",
+    "cargo test -p hodei-boards --test cli",
+    "cargo build -p hodei-boards",
+    "cargo fmt --all -- --check"
+  ],
+  "exitCodes": {
+    "proposal_core_unit": 0,
+    "proposals_store_unit": 0,
+    "task_changes_local": 0,
+    "task_changes_hosted": 0,
+    "claims_local": 0,
+    "hosted_claims": 0,
+    "api_local": 0,
+    "workspace": 0,
+    "hosted_authorization": 0,
+    "mcp_stdio": 0,
+    "cli": 0,
+    "cargo_build": 0,
+    "cargo_fmt_check": 0
+  },
+  "cases": [
+    {
+      "id": "proposal_core_unit_suite",
+      "ac": "AC1",
+      "title": "suite proposal_core_unit green (5 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "proposals_store_unit_suite",
+      "ac": "AC1",
+      "title": "suite proposals_store_unit green (3 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "task_changes_local_suite",
+      "ac": "AC1",
+      "title": "suite task_changes_local green (7 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "task_changes_hosted_suite",
+      "ac": "AC1",
+      "title": "suite task_changes_hosted green (2 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "claims_local_suite",
+      "ac": "AC1",
+      "title": "suite claims_local green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_claims_suite",
+      "ac": "AC1",
+      "title": "suite hosted_claims green (8 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "api_local_suite",
+      "ac": "AC1",
+      "title": "suite api_local green (23 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "workspace_suite",
+      "ac": "AC1",
+      "title": "suite workspace green (5 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_authorization_suite",
+      "ac": "AC1",
+      "title": "suite hosted_authorization green (24 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "mcp_stdio_suite",
+      "ac": "AC1",
+      "title": "suite mcp_stdio green (21 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "cli_suite",
+      "ac": "AC1",
+      "title": "suite cli green (11 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_preview_no_effects",
+      "ac": "AC1",
+      "title": "CLI: preview shares validation, reports original/proposed, writes/locks nothing",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_apply_receipt_and_retry",
+      "ac": "AC1/AC4",
+      "title": "CLI: apply confirms with receipt; retry reuses receipt without duplicating",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_conflict_candidate_redo",
+      "ac": "AC2",
+      "title": "CLI: conflict shows original/proposed/current, preserves candidate, redo applies",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_token_binding_claim_revalidation",
+      "ac": "AC3",
+      "title": "CLI: token not transferable; claim appearing after preview rejects apply",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_batch_receipts_failure",
+      "ac": "AC4",
+      "title": "CLI: batch reports confirmed/rejected/failed per item; retry reuses confirmed; failure keeps candidate",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_baseline_batch_contract",
+      "ac": "AC5",
+      "title": "CLI: Backlog batch edit contract unchanged; Hodei capability identified additively",
+      "status": "PASS"
+    },
+    {
+      "id": "proposal::tests::token_is_bound_to_tenant_actor_and_scope",
+      "ac": "AC3",
+      "title": "core: token bound to tenant, actor and scope; moved targets/nonce rejected",
+      "status": "PASS"
+    },
+    {
+      "id": "proposal::tests::changed_claim_invalidates_the_preview_snapshot",
+      "ac": "AC3",
+      "title": "core: current claim revalidation fences expired, fenced and new claims",
+      "status": "PASS"
+    },
+    {
+      "id": "proposal::tests::confirmation_requires_pertinent_receipt",
+      "ac": "AC4",
+      "title": "core: confirmation requires receipt id + resulting revision",
+      "status": "PASS"
+    },
+    {
+      "id": "proposal::tests::batch_receipt_reports_every_state_and_never_overclaims",
+      "ac": "AC4",
+      "title": "core: batch receipt reports confirmed/rejected/failed/indeterminate and never overclaims",
+      "status": "PASS"
+    },
+    {
+      "id": "proposal::tests::reconciliation_by_identity_avoids_duplicate_effects",
+      "ac": "AC4",
+      "title": "core: reconciliation by operation identity reuses/observes before repeating",
+      "status": "PASS"
+    },
+    {
+      "id": "proposals::tests::preview_draft_and_operation_round_trip",
+      "ac": "AC2/AC4",
+      "title": "sidecar: preview, draft and operation round trip atomically",
+      "status": "PASS"
+    },
+    {
+      "id": "proposals::tests::invalid_keys_and_symlinked_sidecar_fail_closed",
+      "ac": "AC3/AC4",
+      "title": "sidecar: invalid keys and symlinked sidecar fail closed",
+      "status": "PASS"
+    },
+    {
+      "id": "proposals::tests::preview_does_not_create_proposals_or_canonical_files",
+      "ac": "AC1",
+      "title": "sidecar: preview writes no canonical task and no lock",
+      "status": "PASS"
+    },
+    {
+      "id": "ac1_preview_and_apply_share_validation_and_scope_without_reserving",
+      "ac": "AC1",
+      "title": "local: preview/apply share validation and scope; preview reserves nothing",
+      "status": "PASS"
+    },
+    {
+      "id": "ac2_conflict_shows_three_states_preserves_candidate_and_allows_redo",
+      "ac": "AC2",
+      "title": "local: conflict shows original/proposed/current, preserves candidate, redo applies",
+      "status": "PASS"
+    },
+    {
+      "id": "ac3_token_is_not_transferable_and_revalidates_current_claim",
+      "ac": "AC3",
+      "title": "local: token not transferable and revalidated against current claim",
+      "status": "PASS"
+    },
+    {
+      "id": "ac4_batch_receipts_every_state_and_retry_reuses_confirmed_without_duplicates",
+      "ac": "AC4",
+      "title": "local: per-item receipts cover every state; retry reuses confirmed without duplicating",
+      "status": "PASS"
+    },
+    {
+      "id": "ac4_lost_response_is_reconciled_by_operation_identity_before_repeating",
+      "ac": "AC4",
+      "title": "local: lost response reconciled by operation identity before repeating",
+      "status": "PASS"
+    },
+    {
+      "id": "ac5_ui_only_announces_confirmation_with_receipt_and_capability_is_identified",
+      "ac": "AC5",
+      "title": "local: Hodei UI gates confirmation on receipt; capability additive; baseline batch intact",
+      "status": "PASS"
+    },
+    {
+      "id": "cli_and_mcp_surfaces_share_the_same_change_use_cases",
+      "ac": "AC1/AC5",
+      "title": "local: CLI and MCP surfaces share the same change use cases",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_change_proposals_bind_tenant_actor_scope_and_revalidate_claim",
+      "ac": "AC3",
+      "title": "hosted: binding tenant/actor/scope, fail-closed without claims, claim revalidation",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_change_proposals_confine_the_sidecar_to_the_project_root",
+      "ac": "AC3/AC5",
+      "title": "hosted: escaped .proposals symlink refused and outside byte-identical",
+      "status": "PASS"
+    },
+    {
+      "id": "change_proposal_tools_preview_apply_view_draft_and_redo_share_use_cases",
+      "ac": "AC1/AC5",
+      "title": "MCP stdio: change proposal tools exposed and share the use cases; baseline edit intact",
+      "status": "PASS"
+    },
+    {
+      "id": "cargo_fmt_check",
+      "ac": "DoD",
+      "title": "cargo fmt --check clean",
+      "status": "PASS"
+    }
+  ],
+  "acVerdicts": {
+    "AC1": "PASS",
+    "AC4": "PASS",
+    "AC2": "PASS",
+    "AC3": "PASS",
+    "AC5": "PASS"
+  },
+  "limits": [
+    "Sin CRDT ni edicion concurrente caracter a caracter: la propuesta parte de una revision fijada y un conflicto obliga a releer y rehacer.",
+    "Un diff no concede permisos: preview y apply exigen la misma autoridad de escritura sobre cada tarea y el perfil alojado falla cerrado sin servicio de claims.",
+    "Sin transaccion distribuida ni rollback global de commits entre repos: cada elemento reporta su recibo y los confirmados no se reproducen al reintentar.",
+    "El sidecar .proposals vive junto al backlog; en el perfil alojado se confina al root canonico y se rechaza un symlink escapado.",
+    "El contrato batch del perfil Backlog permanece sin cambios; preview, conflicto y recibos son capacidad Hodei identificada por hodei-boards/change-proposal@1.",
+    "La UI Hodei de revision es HTML con JS externo self-hosted y sin innerHTML; el bundle React upstream no se modifica.",
+    "La reconciliacion por identidad usa recibos y operaciones del sidecar; no sustituye la durabilidad de un journal externo al proyecto."
+  ]
+}

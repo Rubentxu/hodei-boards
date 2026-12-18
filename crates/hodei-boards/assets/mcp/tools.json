@@ -1189,6 +1189,152 @@
     ],
     "additionalProperties": false
    }
+  },
+  {
+   "name": "task_change_preview",
+   "description": "Preview one or more task edits deterministically (Hodei change-proposal capability). Uses the same validation and scope as apply; reserves no claim and writes no task. Returns a bound preview token plus original and proposed content.",
+   "annotations": {
+    "title": "Preview Task Changes",
+    "readOnlyHint": true,
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "actor": {
+      "type": "string",
+      "minLength": 1
+     },
+     "items": {
+      "type": "array",
+      "description": "Targets with taskId and edit payload (camelCase edit fields)."
+     }
+    },
+    "required": [
+     "actor",
+     "items"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "task_change_apply",
+   "description": "Apply a previewed change batch with per-item receipts (confirmed, rejected, failed, indeterminate). Retries reuse confirmed receipts by operation identity; conflicts preserve the proposed candidate and report original, proposed and current state.",
+   "annotations": {
+    "title": "Apply Task Changes",
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "actor": {
+      "type": "string",
+      "minLength": 1
+     },
+     "token": {
+      "type": "string",
+      "minLength": 1
+     },
+     "batchId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "actor",
+     "token"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "task_change_view",
+   "description": "Re-read a preview against current state, revalidating token binding and claim. Reports original, proposed and current content and recoverable conflicts.",
+   "annotations": {
+    "title": "View Task Changes",
+    "readOnlyHint": true,
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "actor": {
+      "type": "string",
+      "minLength": 1
+     },
+     "token": {
+      "type": "string",
+      "minLength": 1
+     }
+    },
+    "required": [
+     "actor",
+     "token"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "task_change_draft",
+   "description": "Preserve a local proposed candidate for a previewed target without touching the task file.",
+   "annotations": {
+    "title": "Preserve Change Draft",
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "actor": {
+      "type": "string",
+      "minLength": 1
+     },
+     "token": {
+      "type": "string",
+      "minLength": 1
+     },
+     "taskId": {
+      "type": "string",
+      "minLength": 1
+     },
+     "proposedContent": {
+      "type": "string"
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "actor",
+     "token",
+     "taskId"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "task_change_redo",
+   "description": "Rebuild a change proposal against the current state after a conflict, preserving the previous candidate first.",
+   "annotations": {
+    "title": "Redo Change Proposal",
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "actor": {
+      "type": "string",
+      "minLength": 1
+     },
+     "token": {
+      "type": "string",
+      "minLength": 1
+     }
+    },
+    "required": [
+     "actor",
+     "token"
+    ],
+    "additionalProperties": false
+   }
   }
  ]
 }

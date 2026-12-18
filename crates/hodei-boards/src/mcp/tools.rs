@@ -275,6 +275,11 @@ fn dispatch(
         "task_evidence_list" => Ok(task_evidence_list(project, args)),
         "task_evidence_add" => Ok(task_evidence_add(project, args)),
         "task_evidence_accept" => Ok(task_evidence_accept(project, args)),
+        "task_change_preview" => Ok(task_change_preview(project, args)),
+        "task_change_apply" => Ok(task_change_apply(project, args)),
+        "task_change_view" => Ok(task_change_view(project, args)),
+        "task_change_draft" => Ok(task_change_draft(project, args)),
+        "task_change_redo" => Ok(task_change_redo(project, args)),
         "milestone_list" => Ok(milestone_list(project)),
         "milestone_add" => Ok(milestone_add(project, args)),
         "milestone_rename" => Ok(milestone_rename(project, args)),
@@ -670,6 +675,198 @@ fn task_context_capsule(project: &ProjectContext, args: &Map<String, Value>) -> 
                 error_result("CONTEXT_UNAVAILABLE", &error.to_string(), None)
             }
         }
+    }
+}
+
+fn change_tool_error(error: &crate::task_changes::ChangeError) -> Value {
+    error_result(&error.code(), &error.to_string(), None)
+}
+
+fn change_actor(args: &Map<String, Value>) -> Result<String, Value> {
+    str_arg(args, "actor")
+        .map(|actor| actor.trim().to_string())
+        .filter(|actor| !actor.is_empty())
+        .ok_or_else(|| {
+            error_result(
+                "VALIDATION_ERROR",
+                "actor is required; assignee, session and claim references do not substitute the acting principal",
+                None,
+            )
+        })
+}
+
+fn change_token(args: &Map<String, Value>) -> Result<String, Value> {
+    str_arg(args, "token")
+        .map(|token| token.trim().to_string())
+        .filter(|token| !token.is_empty())
+        .ok_or_else(|| error_result("VALIDATION_ERROR", "token is required", None))
+}
+
+/// Deterministic change preview (HDB-34 / AG-04).
+fn task_change_preview(project: &ProjectContext, args: &Map<String, Value>) -> Value {
+    let actor = match change_actor(args) {
+        Ok(actor) => actor,
+        Err(error) => return error,
+    };
+    let items: Vec<crate::task_changes::PreviewItemRequest> =
+        match serde_json::from_value(args.get("items").cloned().unwrap_or(Value::Null)) {
+            Ok(items) => items,
+            Err(error) => {
+                return error_result(
+                    "VALIDATION_ERROR",
+                    &format!("items must be an array of taskId and edit: {error}"),
+                    None,
+                )
+            }
+        };
+    let binding = crate::task_changes::local_binding(project, &actor);
+    let claims = crate::task_changes::FileClaimSource::for_project(project);
+    match crate::task_changes::preview_changes(
+        project,
+        &binding,
+        &items,
+        &claims,
+        crate::task_claims::claim_now(),
+        None,
+    ) {
+        Ok(value) => {
+            let token = value
+                .get("token")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            structured_result(
+                format!("Preview {token} ready; no claim reserved and no task written"),
+                value,
+            )
+        }
+        Err(error) => change_tool_error(&error),
+    }
+}
+
+/// Batch apply with per-item receipts (HDB-34 / AG-04).
+fn task_change_apply(project: &ProjectContext, args: &Map<String, Value>) -> Value {
+    let actor = match change_actor(args) {
+        Ok(actor) => actor,
+        Err(error) => return error,
+    };
+    let token = match change_token(args) {
+        Ok(token) => token,
+        Err(error) => return error,
+    };
+    let binding = crate::task_changes::local_binding(project, &actor);
+    let claims = crate::task_changes::FileClaimSource::for_project(project);
+    let batch_id = str_arg(args, "batchId");
+    match crate::task_changes::apply_change(
+        project,
+        &token,
+        &binding,
+        batch_id.as_deref(),
+        &claims,
+        crate::task_claims::claim_now(),
+        None,
+    ) {
+        Ok(value) => {
+            let summary = value
+                .get("receipt")
+                .map(|receipt| {
+                    format!(
+                        "Batch applied: confirmed {} rejected {} failed {} indeterminate {}",
+                        receipt
+                            .get("confirmed")
+                            .and_then(Value::as_u64)
+                            .unwrap_or(0),
+                        receipt.get("rejected").and_then(Value::as_u64).unwrap_or(0),
+                        receipt.get("failed").and_then(Value::as_u64).unwrap_or(0),
+                        receipt
+                            .get("indeterminate")
+                            .and_then(Value::as_u64)
+                            .unwrap_or(0)
+                    )
+                })
+                .unwrap_or_else(|| "Batch processed".to_string());
+            structured_result(summary, value)
+        }
+        Err(error) => change_tool_error(&error),
+    }
+}
+
+/// Re-read a preview against current state (HDB-34 / AG-04).
+fn task_change_view(project: &ProjectContext, args: &Map<String, Value>) -> Value {
+    let actor = match change_actor(args) {
+        Ok(actor) => actor,
+        Err(error) => return error,
+    };
+    let token = match change_token(args) {
+        Ok(token) => token,
+        Err(error) => return error,
+    };
+    let binding = crate::task_changes::local_binding(project, &actor);
+    let claims = crate::task_changes::FileClaimSource::for_project(project);
+    match crate::task_changes::view_change(
+        project,
+        &token,
+        &binding,
+        &claims,
+        crate::task_claims::claim_now(),
+        None,
+    ) {
+        Ok(value) => structured_result("Preview re-read", value),
+        Err(error) => change_tool_error(&error),
+    }
+}
+
+/// Preserve a local proposed candidate (HDB-34 / AG-04).
+fn task_change_draft(project: &ProjectContext, args: &Map<String, Value>) -> Value {
+    let actor = match change_actor(args) {
+        Ok(actor) => actor,
+        Err(error) => return error,
+    };
+    let token = match change_token(args) {
+        Ok(token) => token,
+        Err(error) => return error,
+    };
+    let Some(task_id) = str_arg(args, "taskId") else {
+        return error_result("VALIDATION_ERROR", "taskId is required", None);
+    };
+    let binding = crate::task_changes::local_binding(project, &actor);
+    match crate::task_changes::preserve_draft(
+        project,
+        &token,
+        &binding,
+        &task_id,
+        str_arg(args, "proposedContent").as_deref(),
+        str_arg(args, "reason").as_deref(),
+        crate::task_claims::claim_now(),
+        None,
+    ) {
+        Ok(value) => structured_result("Candidate draft preserved", value),
+        Err(error) => change_tool_error(&error),
+    }
+}
+
+/// Rebuild a proposal after a conflict (HDB-34 / AG-04).
+fn task_change_redo(project: &ProjectContext, args: &Map<String, Value>) -> Value {
+    let actor = match change_actor(args) {
+        Ok(actor) => actor,
+        Err(error) => return error,
+    };
+    let token = match change_token(args) {
+        Ok(token) => token,
+        Err(error) => return error,
+    };
+    let binding = crate::task_changes::local_binding(project, &actor);
+    let claims = crate::task_changes::FileClaimSource::for_project(project);
+    match crate::task_changes::redo_change(
+        project,
+        &token,
+        &binding,
+        &claims,
+        crate::task_claims::claim_now(),
+        None,
+    ) {
+        Ok(value) => structured_result("Proposal rebuilt against current state", value),
+        Err(error) => change_tool_error(&error),
     }
 }
 
@@ -1132,6 +1329,7 @@ fn task_edit_input(args: &Map<String, Value>) -> EditTaskInput {
         question_link: None,
         extension: None,
         expected_revision: None,
+        frozen_updated_date: None,
     }
 }
 

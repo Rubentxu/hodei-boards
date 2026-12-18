@@ -279,10 +279,12 @@ pub async fn call_hosted_tool(
                 .into_iter()
                 .map(|(visible_task, _)| visible_task)
                 .collect();
-            let backlog_path = evidence_backlog_path(&task);
-            let project = backlog_path
-                .as_ref()
-                .and_then(|backlog| backlog.parent())
+            // Evidence and config derive from the configured source root,
+            // never from task file-path ancestors (fifth HDB-33 fix wave),
+            // with the same canonical confinement as `task_evidence_list`.
+            let root = service.project_root(&scope);
+            let project = root
+                .as_deref()
                 .and_then(|root| hodei_boards_backlog::project::ProjectContext::open(root).ok());
             let config_revision = project.as_ref().map_or_else(
                 || "absent".to_string(),
@@ -295,12 +297,28 @@ pub async fn call_hosted_tool(
                 .as_ref()
                 .and_then(|project| project.config.task_prefix.clone())
                 .unwrap_or_else(|| "task".to_string());
-            let evidence_records = backlog_path
+            let evidence_records = project
                 .as_ref()
-                .map(|backlog| {
-                    hodei_boards_backlog::evidence::FileEvidenceStore::new(backlog.clone())
-                        .load(&task.id)
-                        .unwrap_or_default()
+                .map(|project| {
+                    let store =
+                        hodei_boards_backlog::evidence::FileEvidenceStore::for_project(project);
+                    let evidence_dir = store.evidence_dir_path();
+                    if std::fs::symlink_metadata(&evidence_dir).is_ok()
+                        && !crate::hosted_isolation::dir_within_root(&project.root, &evidence_dir)
+                    {
+                        return Vec::new();
+                    }
+                    let record_path = store.record_path(&task.id);
+                    if std::fs::symlink_metadata(&record_path).is_ok()
+                        && !crate::hosted_isolation::file_confined_to_root(
+                            &project.root,
+                            &record_path,
+                            &[evidence_dir],
+                        )
+                    {
+                        return Vec::new();
+                    }
+                    store.load(&task.id).unwrap_or_default()
                 })
                 .unwrap_or_default();
             let visible_documents = service.list_documents(&context, &scope).unwrap_or_default();

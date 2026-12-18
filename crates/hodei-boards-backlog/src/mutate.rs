@@ -427,6 +427,9 @@ pub struct EditTaskInput {
     pub extension: Option<ExtensionDocument>,
     /// Expected SHA-256 of the full file, checked after rereading under lock.
     pub expected_revision: Option<String>,
+    /// Fixed `updated_date` value used by preview so apply reproduces the
+    /// proposed document byte for byte.
+    pub frozen_updated_date: Option<String>,
 }
 
 /// Lock held for the record an edit wrote.
@@ -457,6 +460,37 @@ pub struct MutatedTask {
     pub file_path: PathBuf,
     /// Record lock retained until the caller finishes committing and reporting.
     pub(crate) lock_guard: Option<RecordLockGuard>,
+}
+
+/// Deterministic result of validating and computing one task edit
+/// without acquiring locks, reserving claims or writing anything.
+#[derive(Debug, Clone)]
+pub struct PreviewedEdit {
+    /// Proposed task parsed from the proposed document (or the original
+    /// task when the edit changes nothing).
+    pub task: Task,
+    /// Absolute path of the task file the edit targets.
+    pub file_path: PathBuf,
+    /// Path the proposed document would be written to (title renames
+    /// included).
+    pub target_path: PathBuf,
+    /// Exact original document content read from disk.
+    pub original_content: String,
+    /// SHA-256 of the original raw bytes.
+    pub original_revision: String,
+    /// Exact proposed document content, when the edit changes something.
+    pub proposed_content: Option<String>,
+    /// SHA-256 of the proposed document bytes.
+    pub proposed_revision: Option<String>,
+    /// Frontmatter/body fields the edit changes.
+    pub changed_fields: Vec<String>,
+    /// Whether the edit changes anything.
+    pub mutated: bool,
+}
+
+pub(crate) enum EditOutput {
+    Written(MutatedTask),
+    Previewed(PreviewedEdit),
 }
 
 fn io_error(path: &Path, error: std::io::Error) -> MutationError {
@@ -4017,12 +4051,12 @@ pub fn edit_task(
 /// requested or added dependency outside the set fails exactly like
 /// a missing one, and cycle checks see the visible corpus only.
 /// `None` is the local profile.
-pub fn edit_task_with_visible_ids(
+/// Resolves one editable task and the corpus used for dependency
+/// validation, rejecting archived targets exactly like apply.
+fn resolve_edit_target(
     project: &ProjectContext,
     task_id: &str,
-    input: EditTaskInput,
-    visible_ids: Option<&BTreeSet<String>>,
-) -> Result<MutatedTask, MutationError> {
+) -> Result<(Task, Vec<Task>, PathBuf), MutationError> {
     let config = &project.config;
     let prefix = task_prefix(config);
     let tasks = occupied_task_records(project)?;
@@ -4062,7 +4096,19 @@ pub fn edit_task_with_visible_ids(
             path: "<unknown>".to_string(),
             message: "task has no file path".to_string(),
         })?;
-    edit_record(
+    Ok((resolved, tasks, loaded_path))
+}
+
+/// Edits a task, optionally restricting dependency validation to a
+/// caller-visible task-id set (hosted gate). `None` is local.
+pub fn edit_task_with_visible_ids(
+    project: &ProjectContext,
+    task_id: &str,
+    input: EditTaskInput,
+    visible_ids: Option<&BTreeSet<String>>,
+) -> Result<MutatedTask, MutationError> {
+    let (resolved, tasks, loaded_path) = resolve_edit_target(project, task_id)?;
+    match edit_record_mode(
         project,
         resolved.id.clone(),
         loaded_path,
@@ -4070,7 +4116,37 @@ pub fn edit_task_with_visible_ids(
         input,
         false,
         visible_ids,
-    )
+        false,
+    )? {
+        EditOutput::Written(result) => Ok(result),
+        EditOutput::Previewed(_) => unreachable!("write mode never previews"),
+    }
+}
+
+/// Validates and computes a task edit without acquiring locks, reserving
+/// claims or writing anything (HDB-34 / AG-04). The validation and scope
+/// are the same code path as `edit_task_with_visible_ids`; a fixed
+/// `frozen_updated_date` makes the proposed document deterministic.
+pub fn preview_edit_task_with_visible_ids(
+    project: &ProjectContext,
+    task_id: &str,
+    input: EditTaskInput,
+    visible_ids: Option<&BTreeSet<String>>,
+) -> Result<PreviewedEdit, MutationError> {
+    let (resolved, tasks, loaded_path) = resolve_edit_target(project, task_id)?;
+    match edit_record_mode(
+        project,
+        resolved.id.clone(),
+        loaded_path,
+        tasks,
+        input,
+        false,
+        visible_ids,
+        true,
+    )? {
+        EditOutput::Previewed(preview) => Ok(preview),
+        EditOutput::Written(_) => unreachable!("preview mode never writes"),
+    }
 }
 
 /// Applies an edit to one already resolved record (task or draft) under its lock.
@@ -4083,6 +4159,35 @@ pub(crate) fn edit_record(
     draft: bool,
     visible_ids: Option<&BTreeSet<String>>,
 ) -> Result<MutatedTask, MutationError> {
+    match edit_record_mode(
+        project,
+        log_id,
+        loaded_path,
+        tasks,
+        input,
+        draft,
+        visible_ids,
+        false,
+    )? {
+        EditOutput::Written(result) => Ok(result),
+        EditOutput::Previewed(_) => unreachable!("write mode never previews"),
+    }
+}
+
+/// Shared edit pipeline. In preview mode it performs every validation
+/// and computes the proposed document without acquiring locks or
+/// writing; in write mode it additionally locks and writes atomically.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn edit_record_mode(
+    project: &ProjectContext,
+    log_id: String,
+    loaded_path: PathBuf,
+    tasks: Vec<Task>,
+    input: EditTaskInput,
+    draft: bool,
+    visible_ids: Option<&BTreeSet<String>>,
+    preview: bool,
+) -> Result<EditOutput, MutationError> {
     let config = &project.config;
     let prefix = task_prefix(config);
     if let Some(extension) = &input.extension {
@@ -4189,7 +4294,11 @@ pub(crate) fn edit_record(
     }
     let mut _task_guard;
     let mut _draft_guard;
-    if draft {
+    if preview {
+        // Preview reserves nothing: no task/draft lock and no lock files.
+        _task_guard = None;
+        _draft_guard = None;
+    } else if draft {
         _draft_guard = Some(acquire_content_record_lock(
             &project.backlog_path,
             "draft",
@@ -4601,14 +4710,32 @@ pub(crate) fn edit_record(
                 ),
             });
         }
+        if preview {
+            return Ok(EditOutput::Previewed(PreviewedEdit {
+                task: original_task,
+                file_path: loaded_path.clone(),
+                target_path: loaded_path,
+                original_content,
+                original_revision: revision,
+                proposed_content: None,
+                proposed_revision: None,
+                changed_fields: Vec::new(),
+                mutated: false,
+            }));
+        }
         let lock_guard = lock_owner(_task_guard.take(), _draft_guard.take());
-        return Ok(MutatedTask {
+        return Ok(EditOutput::Written(MutatedTask {
             task: original_task,
             file_path: loaded_path,
             lock_guard,
-        });
+        }));
     }
-    task.updated_date = Some(utc_now_timestamp());
+    task.updated_date = Some(
+        input
+            .frozen_updated_date
+            .clone()
+            .unwrap_or_else(utc_now_timestamp),
+    );
     validate_preserved_yaml(&task.id, &unknown, &changed_keys)?;
     validate_owned_yaml_fields(&task.id, split.header)?;
     validate_merged_owned_fields(&task.id, split.header, &unknown)?;
@@ -4710,6 +4837,22 @@ pub(crate) fn edit_record(
     } else {
         resolve_target_path(&loaded_path, &task, original_body_task.title != task.title)?
     };
+    if preview {
+        let proposed_revision = sha256_hex(document.as_bytes());
+        let mut proposed_task = parse_task(&document, Some(&target_path))?;
+        proposed_task.file_path = Some(target_path.clone());
+        return Ok(EditOutput::Previewed(PreviewedEdit {
+            task: proposed_task,
+            file_path: loaded_path,
+            target_path,
+            original_content,
+            original_revision: revision,
+            proposed_content: Some(document),
+            proposed_revision: Some(proposed_revision),
+            changed_fields: changed_keys,
+            mutated: true,
+        }));
+    }
     {
         let verify_owner = || -> Result<(), MutationError> {
             if let Some(guard) = &_task_guard {
@@ -4731,11 +4874,11 @@ pub(crate) fn edit_record(
     let lock_guard = lock_owner(_task_guard.take(), _draft_guard.take());
     let mut saved = parse_task(&document, Some(&target_path))?;
     saved.file_path = Some(target_path.clone());
-    Ok(MutatedTask {
+    Ok(EditOutput::Written(MutatedTask {
         task: saved,
         file_path: target_path,
         lock_guard,
-    })
+    }))
 }
 
 /// Draft saves always name the file after the draft's ID and title, even when the

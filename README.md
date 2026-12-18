@@ -1322,6 +1322,75 @@ Evidencia: `compat/runner/hdb30_receipt.py` genera
 `compat/evidence/hdb-30/receipt.json` (casos puros, integración entre
 superficies, MCP alojado y escenarios sobre el binario).
 
+## Revisión y aplicación de cambios propuestos (HDB-34 / AG-04, 2026-12-18)
+
+Las ediciones en lote pueden revisarse antes de aplicarse con un preview
+determinista que comparte validación y alcance visibles con la aplicación:
+ambos ejecutan el mismo pipeline de edición de tareas (`edit_task`),
+con la misma validación de campos y el mismo conjunto visible de tareas.
+El preview no adquiere locks, no reserva claims ni escribe el fichero de
+tarea; solo registra la propuesta en un sidecar local
+`<backlog>/.proposals/` (previews, borradores, operaciones y locks). El
+token de preview es opaco (`hdbprev1-<sha256>`), está ligado a tenant,
+actor y scope (tenant/actor/scope explícitos en local; cuenta, sujeto
+verificado y HRN de la fuente en el perfil alojado), no es transferible
+entre tenants, actores o scopes y se revalida antes de cada efecto contra
+el claim vigente y la revisión esperada de cada tarea.
+
+Si una tarea cambia entre el preview y la aplicación, la aplicación no
+sobrescribe: responde con un recibo rechazado `TASK_CHANGED` y una vista
+de conflicto con el contenido original, la propuesta y el estado vigente
+observado al releer, preserva localmente el candidato propuesto y permite
+rehacer la propuesta contra el estado actual (`redo`), con un token nuevo
+ligado al mismo actor; el token anterior no se resucita. El candidato se
+conserva también cuando la aplicación falla o no llega la respuesta. Un
+conflicto de claim vigente se rechaza como `CLAIM_CHANGED` y un token
+presentado por otro actor o tenant falla con
+`PREVIEW_TOKEN_NOT_TRANSFERABLE`.
+
+Cada lote devuelve un recibo por elemento con estado explícito
+`confirmed`, `rejected`, `failed` o `indeterminate`: solo
+`confirmed` lleva identidad de recibo (`rcpt-*`) y revisión resultante;
+los contadores nunca anuncian confirmación sin recibo pertinente. No hay
+transacción distribuida: cada elemento confirma por separado. Al
+reintentar el mismo lote, los confirmados se reutilizan por identidad de
+operación (`op-<hash(batch, tarea, revisión esperada)>`) sin repetir el
+efecto; una respuesta perdida se reconcilia por esa identidad y la
+revisión observada antes de repetir efectos (si el fichero ya contiene la
+propuesta se confirma por observación; si divergió un intento previo el
+elemento queda indeterminado y no se adivina). La UI Hodei de revisión
+(`GET /hodei/changes/{token}` y `GET /hodei/changes.js`, HTML con JS
+externo self-hosted y sin `innerHTML`) muestra original, propuesta y
+vigente, los conflictos y los botones de releer, rehacer, aplicar y
+guardar borrador; solo anuncia confirmación cuando el recibo trae estado
+confirmado y revisión resultante. El bundle React upstream fijado no se
+modifica.
+
+Superficies: CLI `task change preview|apply|view|redo|draft`, tools MCP
+`task_change_preview`, `task_change_apply`, `task_change_view`,
+`task_change_draft`, `task_change_redo`, y API local
+`POST /api/tasks/changes/preview|apply|draft|redo` y
+`GET /api/tasks/changes/{token}`. Las capacidades ampliadas se
+identifican como Hodei con `capability:
+"hodei-boards/change-proposal@1"` y declaran
+`baselineBatchContract: "backlog.md/batch@baseline"`: el contrato batch
+original del perfil Backlog (`task edit <ids>`, lotes con éxito parcial)
+sigue intacto.
+
+Límites declarados: sin CRDT ni edición simultánea carácter a carácter;
+un diff no concede permisos (preview y apply exigen la misma autoridad de
+escritura sobre cada tarea; en alojado, un principal de solo lectura no
+obtiene preview y sin servicio de claims compuesto las rutas responden
+`503` fail-closed, sin fallback al proveedor de fichero); no hay rollback
+global de commits entre repositorios; el sidecar `.proposals` se confina
+al root canónico en el perfil alojado (un symlink escapado se rechaza y
+el destino externo queda intacto).
+
+Evidencia reproducible: `python3 compat/runner/hdb34_receipt.py`
+(escribe `compat/evidence/hdb-34/receipt.json` con veredicto por AC y
+escenarios CLI end-to-end); detalle en
+`compat/evidence/hdb-34/README.md`.
+
 ## Herramienta de porting (rust-anything)
 
 `compat/locks/rust-anything.lock` fija la identidad observada de
@@ -1352,6 +1421,7 @@ cargo test --offline -p hodei-boards --test task_lifecycle
 cargo test --offline -p hodei-boards --test decisions_questions
 python3 compat/runner/hdb9_receipt.py --candidate-bin <bin>
 python3 compat/runner/hdb10_receipt.py --candidate-bin <bin>
+python3 compat/runner/hdb34_receipt.py
 python3 compat/runner/check_lock_interop.py
 python3 compat/runner/check_par03_roundtrip.py --candidate-bin <bin>
 python3 compat/runner/check_hdb6_scenarios.py --candidate-bin <bin>

@@ -12,6 +12,7 @@ pub mod context;
 pub mod evidence;
 pub mod extension;
 pub mod federation;
+pub mod proposal;
 pub mod registry;
 pub mod work_item;
 
@@ -52,6 +53,13 @@ pub use federation::{
     FederationModelError, GlobalWorkItemId, IndexDecision, NavigationEntry, NavigationKind,
     ProviderFailure, ProviderStatus, RefCheck, RevisionKind, SourceFreshness, SourceRevision,
     REVISION_KIND_GIT_SHA, REVISION_KIND_PROVIDER_GENERATION,
+};
+pub use proposal::{
+    item_operation_id, mint_preview_token, observe_effect, preview_fingerprint, receipt_id,
+    reconcile_pending, reuse_confirmed, validate_preview_token, BatchReceipt, ClaimSnapshot,
+    ConflictView, EffectState, ItemReceipt, ObservedEffect, PreviewTargetBinding, ProposalBinding,
+    ProposalError, Reconciliation, BASELINE_BATCH_CONTRACT, CHANGE_CAPABILITY, CODE_CLAIM_CHANGED,
+    CODE_TASK_CHANGED, CODE_TOKEN_INVALID, CODE_TOKEN_NOT_TRANSFERABLE, PREVIEW_TOKEN_PREFIX,
 };
 pub use registry::{
     AuthorityMode, BacklogSource, BoardView, CanonicalLocation, Project, RegistryError,
