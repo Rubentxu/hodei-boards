@@ -1,18 +1,20 @@
 {
   "task": "HDB-27",
   "milestone": "HST-03",
-  "generatedAt": "2026-12-18T03:10:00.248953+00:00",
-  "head": "82d433ccee9805eebcb71de4eee5a581958b38e5",
+  "generatedAt": "2026-12-18T03:29:37.952773+00:00",
+  "head": "0562f53f7ed3582036b7f3f0f9d9a818efd2bee0",
   "treeDirtyAtGeneration": false,
-  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-27",
+  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-27-fix",
   "commands": [
     "cargo test -p hodei-boards --test hosted_authorization",
     "cargo test -p hodei-boards --test api_local",
+    "cargo test -p hodei-boards --test workspace",
     "cargo fmt --all -- --check"
   ],
   "exitCodes": {
     "hosted_authorization": 0,
     "api_local": 0,
+    "workspace": 0,
     "cargo_fmt_check": 0
   },
   "cases": [
@@ -77,9 +79,57 @@
       "status": "PASS"
     },
     {
+      "id": "local_api_cleanup_preview_filters_per_record_and_execute_is_partial",
+      "ac": "AC1/AC2",
+      "title": "gated cleanup preview filters per record (no counts of withheld); execute is partial with anonymous coverage",
+      "status": "PASS"
+    },
+    {
+      "id": "local_api_project_file_requires_owner_read_decision",
+      "ac": "AC2",
+      "title": "gated project-file requires the owner record read decision before serving content; denial is a uniform not-found",
+      "status": "PASS"
+    },
+    {
+      "id": "local_api_batch_move_reorder_partial_with_anonymous_coverage",
+      "ac": "AC2/AC4",
+      "title": "gated move/reorder mutate and return only write-authorized records; withheld coverage is anonymous",
+      "status": "PASS"
+    },
+    {
+      "id": "local_api_duplicates_preview_and_repair_are_per_record_partial",
+      "ac": "AC2",
+      "title": "gated duplicates preview/repair filter per record; repair applies only write-authorized renames",
+      "status": "PASS"
+    },
+    {
+      "id": "local_api_detail_list_search_overview_scrub_hidden_references_and_readiness",
+      "ac": "AC2/AC5",
+      "title": "gated local list/detail/search/overview/statistics scrub hidden dependencies; readiness blocked but anonymous, graph without the missing node",
+      "status": "PASS"
+    },
+    {
+      "id": "mcp_hosted_get_task_scrubs_hidden_dependencies",
+      "ac": "AC2/AC5",
+      "title": "hosted MCP get_task scrubs dependencies to withheld records",
+      "status": "PASS"
+    },
+    {
+      "id": "workspace_router_gated_composition_filters_own_routes",
+      "ac": "AC2",
+      "title": "workspace router composed gated closes its own routes (record-index, records docs, listing) over the effective gate",
+      "status": "PASS"
+    },
+    {
       "id": "api_local_suite",
       "ac": "AC2",
       "title": "local compat API parity without hosted gate (api_local suite)",
+      "status": "PASS"
+    },
+    {
+      "id": "workspace_suite",
+      "ac": "AC2",
+      "title": "local workspace parity without hosted gate (workspace suite)",
       "status": "PASS"
     },
     {
