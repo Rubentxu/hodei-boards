@@ -1484,6 +1484,10 @@ pub fn router(state: LocalApiState) -> Router {
         .route("/api/task/{id}", get(get_task))
         .route("/api/tasks/{id}", get(get_task).put(put_task))
         .route("/api/tasks/{id}/eligibility", get(get_task_eligibility))
+        .route(
+            "/api/tasks/{id}/semantic-explanation",
+            get(get_task_semantic_explanation),
+        )
         .route("/api/tasks/{id}/claim", post(post_task_claim))
         .route("/api/tasks/{id}/renew", post(post_task_claim_renew))
         .route("/api/tasks/{id}/release", post(post_task_claim_release))
@@ -3651,6 +3655,155 @@ async fn get_task_eligibility(
         ),
         Err(error) => error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
     }
+}
+
+/// Bounded semantic explanation (HDB-37 / SEM-01) through the
+/// shared use case: same DTO as MCP and CLI for the same focus,
+/// revisions, budget and authorized context. Local profile
+/// delegates to `explain_task_semantic`; the hosted gate composes
+/// its shared eligibility report (or the fail-closed unknown
+/// dimension when no claim service is composed) with the confined
+/// evidence read, over the already visibility-filtered corpus.
+/// Query parameters: `actor`, `maxDepth`, `maxNodes`, `maxTimeMs`,
+/// `pageSize`, `pageOffset`.
+async fn get_task_semantic_explanation(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
+) -> Response {
+    let (project, visible, task) = match claim_route_load(&state, &context, &id) {
+        Ok(loaded) => loaded,
+        Err(response) => return response,
+    };
+    let mut budget_values: Vec<Option<i64>> = Vec::with_capacity(5);
+    for name in [
+        "maxDepth",
+        "maxNodes",
+        "maxTimeMs",
+        "pageSize",
+        "pageOffset",
+    ] {
+        let parsed = match params.get(name) {
+            Some(raw) => match raw.parse::<i64>() {
+                Ok(value) if value >= 0 => Some(value),
+                _ => return error_response(StatusCode::BAD_REQUEST, &format!("invalid {name}")),
+            },
+            None => None,
+        };
+        budget_values.push(parsed);
+    }
+    let budget = crate::semantic_query::SemanticBudgetRequest::from_i64s(
+        budget_values[0],
+        budget_values[1],
+        budget_values[2],
+        budget_values[3],
+        budget_values[4],
+    );
+    let now = crate::task_claims::claim_now();
+    if let Some(gate) = &state.hosted {
+        let Some(ctx) = LocalApiState::hosted_context(&context) else {
+            return error_response(StatusCode::NOT_FOUND, "Task not found");
+        };
+        let revision = hodei_boards_backlog::claims::task_revision(&task);
+        let eligibility = match gate.claims() {
+            Some(claims) => match claims
+                .explain_eligibility(
+                    ctx,
+                    gate.scope(),
+                    &task,
+                    &visible,
+                    &project.config,
+                    now,
+                    revision.clone(),
+                )
+                .await
+            {
+                Ok(report) => Ok(report),
+                Err(crate::hosted_claims::HostedClaimError::Storage) => {
+                    Err("claim-store-unavailable".to_string())
+                }
+                Err(error) => return hosted_claim_error_response(error),
+            },
+            None => {
+                let authorization = if gate.can_write_task(ctx, &task.id) {
+                    hodei_boards_backlog::claims::AuthorizationVerdict::Allowed
+                } else {
+                    hodei_boards_backlog::claims::AuthorizationVerdict::Denied
+                };
+                match crate::hosted_claims::HostedClaimService::explain_without_service(
+                    ctx,
+                    &task,
+                    &visible,
+                    &project.config,
+                    authorization,
+                    now,
+                    revision.clone(),
+                ) {
+                    Ok(report) => Ok(report),
+                    Err(_) => Err("claim-store-unavailable".to_string()),
+                }
+            }
+        };
+        // Same confinement gate as the evidence read: an escaped
+        // evidence directory or record file answers the uniform
+        // not-found, with audit and never a server path.
+        if state.hosted_is_gated()
+            && !state.hosted_dir_confined(&project, &project.backlog_path.join(".evidence"))
+        {
+            state.hosted_audit(&context, "task.semantic.read", "traversal_denied");
+            return error_response(StatusCode::NOT_FOUND, "Task not found");
+        }
+        let store = hodei_boards_backlog::evidence::FileEvidenceStore::for_project(&project);
+        if state.hosted_is_gated() {
+            let record_path = store.record_path(&task.id);
+            if std::fs::symlink_metadata(&record_path).is_ok()
+                && !crate::hosted_isolation::file_confined_to_root(
+                    &project.root,
+                    &record_path,
+                    &[store.evidence_dir_path()],
+                )
+            {
+                state.hosted_audit(&context, "task.semantic.read", "traversal_denied");
+                return error_response(StatusCode::NOT_FOUND, "Task not found");
+            }
+        }
+        let evidence = match store.load(&task.id) {
+            Ok(records) => Ok(crate::semantic_query::EvidenceBundle {
+                report: crate::task_evidence::view_with_records(&task, &records, &project.root),
+                artifact_root: project.root.clone(),
+            }),
+            Err(_) => Err("evidence-store-unavailable".to_string()),
+        };
+        let explanation = crate::semantic_query::build_semantic_explanation(
+            crate::semantic_query::SemanticParts {
+                task: &task,
+                visible_tasks: &visible,
+                config: &project.config,
+                task_revision: revision,
+                eligibility,
+                evidence,
+                eligibility_source: "hosted-claims".to_string(),
+                evidence_source: "hosted-evidence-store".to_string(),
+                budget,
+            },
+        );
+        return json_response(
+            StatusCode::OK,
+            serde_json::to_value(&explanation).unwrap_or(Value::Null),
+        );
+    }
+    let explanation = crate::semantic_query::explain_task_semantic(
+        &project,
+        &task,
+        &visible,
+        params.get("actor").map(String::as_str),
+        budget,
+    );
+    json_response(
+        StatusCode::OK,
+        serde_json::to_value(&explanation).unwrap_or(Value::Null),
+    )
 }
 
 /// Claim acquisition (HDB-29). Local: declared `--actor`-equivalent
