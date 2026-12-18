@@ -58,8 +58,9 @@ pub use documents::{
     DocumentUpdateInput, ARCHIVED_DOCUMENT_NOTICE, DOCUMENT_TYPE_VALUES,
 };
 pub use evidence::{
-    artifact_state, build_export, criterion_at, current_criteria, execute_command, mint_record_id,
-    render_report_plain, report_for, report_with, EvidenceStoreError, FileEvidenceStore,
+    artifact_state, build_export, criterion_at, current_criteria, execute_command,
+    execute_command_with_profile, mint_record_id, render_report_plain, report_for, report_with,
+    EvidenceStoreError, FileEvidenceStore,
 };
 pub use extension::{
     build_export_document, existing_extension_fields, extension_import_blocker, parse_extension,

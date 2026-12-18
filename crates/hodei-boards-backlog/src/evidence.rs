@@ -30,6 +30,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::claims::{now_unix, task_revision};
 use crate::project::ProjectContext;
+use crate::status_callback::CallbackProfile;
 use crate::task::Task;
 
 /// Failure of an evidence store operation.
@@ -119,6 +120,13 @@ struct EvidenceMutex {
 
 impl EvidenceMutex {
     fn acquire(dir: PathBuf, task_id: &str) -> Result<Self, EvidenceStoreError> {
+        // A planted symlink at the lock path must never redirect
+        // lock creation outside the evidence directory (HDB-33).
+        if let Ok(metadata) = fs::symlink_metadata(&dir) {
+            if metadata.file_type().is_symlink() {
+                return Err(io(&dir, "evidence lock path is a symbolic link"));
+            }
+        }
         if let Some(parent) = dir.parent() {
             fs::create_dir_all(parent).map_err(|error| io(parent, error))?;
         }
@@ -173,6 +181,54 @@ impl FileEvidenceStore {
         self.backlog_path.join(".evidence")
     }
 
+    /// Validates that the evidence directory is a real directory
+    /// directly inside the backlog directory (HDB-33 / HST-05). A
+    /// hostile checkout can plant `.evidence` as a symlink to the
+    /// outside; reads and writes must fail closed instead of
+    /// following it. Returns the directory when confined.
+    fn confined_evidence_dir(&self, create: bool) -> Result<PathBuf, EvidenceStoreError> {
+        let dir = self.evidence_dir();
+        match fs::symlink_metadata(&dir) {
+            Ok(metadata) => {
+                if metadata.file_type().is_symlink() {
+                    return Err(io(&dir, "evidence directory is a symbolic link"));
+                }
+                if !metadata.is_dir() {
+                    return Err(io(&dir, "evidence path is not a directory"));
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                if !create {
+                    return Ok(dir);
+                }
+                fs::create_dir_all(&dir).map_err(|error| io(&dir, error))?;
+            }
+            Err(error) => return Err(io(&dir, error)),
+        }
+        let canonical_dir = fs::canonicalize(&dir).map_err(|error| io(&dir, error))?;
+        let canonical_backlog =
+            fs::canonicalize(&self.backlog_path).map_err(|error| io(&self.backlog_path, error))?;
+        if canonical_dir != canonical_backlog.join(".evidence") {
+            return Err(io(
+                &dir,
+                "evidence directory resolves outside the backlog directory",
+            ));
+        }
+        Ok(dir)
+    }
+
+    /// Refuses a record file that exists as a symlink: evidence
+    /// reads and writes never follow a planted link (HDB-33).
+    fn ensure_record_not_symlink(&self, task_id: &str) -> Result<(), EvidenceStoreError> {
+        let path = self.record_path(task_id);
+        if let Ok(metadata) = fs::symlink_metadata(&path) {
+            if metadata.file_type().is_symlink() {
+                return Err(io(&path, "evidence record path is a symbolic link"));
+            }
+        }
+        Ok(())
+    }
+
     fn file_name(task_id: &str) -> String {
         let sanitized: String = task_id
             .chars()
@@ -199,6 +255,8 @@ impl FileEvidenceStore {
     /// Reads all records of one task. A missing file means no
     /// evidence yet; a corrupt file fails closed.
     pub fn load(&self, task_id: &str) -> Result<Vec<EvidenceRecord>, EvidenceStoreError> {
+        self.confined_evidence_dir(false)?;
+        self.ensure_record_not_symlink(task_id)?;
         let path = self.record_path(task_id);
         match fs::read_to_string(&path) {
             Ok(content) => {
@@ -222,8 +280,8 @@ impl FileEvidenceStore {
         task_id: &str,
         records: &[EvidenceRecord],
     ) -> Result<(), EvidenceStoreError> {
-        let dir = self.evidence_dir();
-        fs::create_dir_all(&dir).map_err(|error| io(&dir, error))?;
+        let dir = self.confined_evidence_dir(true)?;
+        self.ensure_record_not_symlink(task_id)?;
         let path = self.record_path(task_id);
         let counter = WRITE_COUNTER.fetch_add(1, Ordering::SeqCst);
         let tmp = dir.join(format!(
@@ -249,6 +307,7 @@ impl FileEvidenceStore {
     /// References must already exist in this task's store.
     pub fn append(&self, record: EvidenceRecord) -> Result<EvidenceRecord, EvidenceStoreError> {
         record.validate()?;
+        self.confined_evidence_dir(true)?;
         let task_id = record.task_id.clone();
         let _mutex = EvidenceMutex::acquire(self.mutex_path(&task_id), &task_id)?;
         let mut records = self.load(&task_id)?;
@@ -281,6 +340,7 @@ impl FileEvidenceStore {
                 destination: destination_task_id.to_string(),
             });
         }
+        self.confined_evidence_dir(true)?;
         let _mutex =
             EvidenceMutex::acquire(self.mutex_path(destination_task_id), destination_task_id)?;
         let mut records = self.load(destination_task_id)?;
@@ -430,11 +490,20 @@ pub fn report_for(
     Ok(report_with(task, &records, &project.root))
 }
 
-/// Executes one support command in `cwd` and maps its process exit
-/// to a result. This is the only path that may mint `observed`
-/// knowledge: the PASS identifies a command that really ran here.
+/// Executes one support command in `cwd` under a trust profile
+/// and maps its process exit to a result. This is the only path
+/// that may mint `observed` knowledge: the PASS identifies a
+/// command that really ran here. Non-local profiles (hosted)
+/// never spawn anything and report `Blocked` (HDB-33 / HST-05).
 #[must_use]
-pub fn execute_command(cwd: &Path, command: &str) -> (i32, ExecutionResult) {
+pub fn execute_command_with_profile(
+    profile: CallbackProfile,
+    cwd: &Path,
+    command: &str,
+) -> (i32, ExecutionResult) {
+    if !profile.allows_status_callbacks() {
+        return (-1, ExecutionResult::Blocked);
+    }
     let outcome = Command::new("sh")
         .arg("-c")
         .arg(command)
@@ -454,6 +523,15 @@ pub fn execute_command(cwd: &Path, command: &str) -> (i32, ExecutionResult) {
         }
         Err(_) => (-1, ExecutionResult::Blocked),
     }
+}
+
+/// Executes one support command under the local compatible
+/// profile (the CLI `--run` surface). Hosted composition must use
+/// [`execute_command_with_profile`] with `CallbackProfile::Hosted`
+/// or refuse the operation before reaching this function.
+#[must_use]
+pub fn execute_command(cwd: &Path, command: &str) -> (i32, ExecutionResult) {
+    execute_command_with_profile(CallbackProfile::LocalCompatible, cwd, command)
 }
 
 /// Exports one task's records as a portable document (AC5). The

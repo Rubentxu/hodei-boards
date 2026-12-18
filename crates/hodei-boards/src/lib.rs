@@ -19,6 +19,9 @@ pub mod completion;
 pub mod hosted;
 /// Hosted SQL claim provider over the operation journal (HDB-29).
 pub mod hosted_claims;
+/// Hosted-profile isolation: quotas, cancellation, write
+/// confinement and safe rendering for untrusted content (HDB-33).
+pub mod hosted_isolation;
 pub mod interfaces;
 /// MCP stdio server for the project surface.
 pub mod mcp;

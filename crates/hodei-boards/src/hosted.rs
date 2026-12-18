@@ -2195,6 +2195,14 @@ pub struct HostedGate {
     authorizer: Arc<HostedAuthorizer>,
     scope: TrustedScope,
     claims: Option<Arc<crate::hosted_claims::HostedClaimService>>,
+    /// HDB-33 (HST-05) per-tenant quotas. Defaults are generous, so
+    /// existing compositions keep their behaviour until a caller
+    /// overrides them with [`HostedGate::with_limits`].
+    quotas: Arc<crate::hosted_isolation::TenantQuota>,
+    /// Optional audit sink for hosted denials (quota, traversal,
+    /// callback and cancellation outcomes). `None` keeps the
+    /// previous silent-denial composition.
+    audit_sink: Option<Arc<dyn crate::audit::AuditSink>>,
 }
 
 impl HostedGate {
@@ -2211,7 +2219,85 @@ impl HostedGate {
             authorizer,
             scope,
             claims: None,
+            quotas: Arc::new(crate::hosted_isolation::TenantQuota::new(
+                crate::hosted_isolation::HostedLimits::default(),
+            )),
+            audit_sink: None,
         }
+    }
+
+    /// Overrides the per-tenant hosted limits (HDB-33). Counts
+    /// already charged under previous limits are discarded.
+    #[must_use]
+    pub fn with_limits(mut self, limits: crate::hosted_isolation::HostedLimits) -> Self {
+        self.quotas = Arc::new(crate::hosted_isolation::TenantQuota::new(limits));
+        self
+    }
+
+    /// Attaches the audit sink that receives hosted denial records
+    /// (actor, operation, source, policy revision and outcome; no
+    /// credentials or payloads).
+    #[must_use]
+    pub fn with_audit_sink(mut self, sink: Arc<dyn crate::audit::AuditSink>) -> Self {
+        self.audit_sink = Some(sink);
+        self
+    }
+
+    /// Per-tenant quota accounting of this gate.
+    #[must_use]
+    pub fn quotas(&self) -> &Arc<crate::hosted_isolation::TenantQuota> {
+        &self.quotas
+    }
+
+    /// Limits currently enforced by this gate.
+    #[must_use]
+    pub fn limits(&self) -> &crate::hosted_isolation::HostedLimits {
+        self.quotas.limits()
+    }
+
+    /// Admits one hosted request for the verified tenant, holding
+    /// its concurrency slot until the permit drops (completion or
+    /// cancellation). Tenant is the verified account, never a
+    /// client-supplied value.
+    pub fn try_acquire_request(
+        &self,
+        context: &VerifiedContext,
+        payload_len: Option<u64>,
+    ) -> Result<crate::hosted_isolation::RequestPermit, crate::hosted_isolation::QuotaError> {
+        self.quotas
+            .try_acquire(context.account().as_str(), payload_len)
+    }
+
+    /// Charges one indexing operation to the verified tenant.
+    pub fn charge_indexing(
+        &self,
+        context: &VerifiedContext,
+        files: usize,
+        bytes: u64,
+    ) -> Result<(), crate::hosted_isolation::QuotaError> {
+        self.quotas
+            .charge_indexing(context.account().as_str(), files, bytes)
+    }
+
+    /// Records one hosted outcome (denial, quota, traversal,
+    /// callback refusal or cancellation) when an audit sink is
+    /// composed. Actor/tenant come from the verified context;
+    /// action and outcome are sanitized tokens; the source and
+    /// current policy revision link the event. No-op without a
+    /// sink, so local and default hosted compositions are intact.
+    pub fn audit_event(&self, context: Option<&VerifiedContext>, action: &str, outcome: &str) {
+        let Some(sink) = &self.audit_sink else {
+            return;
+        };
+        let source = hodei_boards_core::SourceId::new(self.scope.source_hrn().resource_path()).ok();
+        sink.record(crate::audit::denial_record(
+            action,
+            context,
+            self.scope.account(),
+            source,
+            outcome,
+            Some(self.revision()),
+        ));
     }
 
     /// Attaches the hosted claim service (HDB-29). Without one the
