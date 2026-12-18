@@ -48,6 +48,11 @@
   "declaracion": "El perfil local compatible conserva los callbacks observados (onStatusChange sh -c, hooks Git, editor, evidence --run); el perfil alojado no ejecuta jamas comandos aportados por tarea/config/repo (fail-closed, auditado). Diferencia deliberada de politica alojada: no cambia ningun denominador de paridad de esta matriz.",
   "evidencia": "compat/evidence/hdb-33/receipt.json"
  },
+ "politica_alojada_hdb32": {
+  "tarea": "HDB-32 (HST-04)",
+  "declaracion": "La federacion de fuentes es una superficie del perfil alojado HST (consulta derivada, reconstruible y no atomica, con revision y cobertura por fuente y mutacion dirigida a su propietario). No anade comandos CLI ni cambia el perfil local compatible: no altera ningun denominador de paridad de esta matriz.",
+  "evidencia": "compat/evidence/hdb-32/receipt.json"
+ },
  "receipts": {
   "HDB-10": {
    "path": "compat/evidence/hdb-10/receipt.json",

@@ -1,0 +1,168 @@
+{
+  "task": "HDB-32",
+  "milestone": "HST-04",
+  "generatedAt": "2026-12-18T08:12:46.561640+00:00",
+  "head": "5f6ee9adb9ddc12679e9fb328c3c9118f76a9955",
+  "treeDirtyAtGeneration": false,
+  "targetDir": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-32",
+  "commands": [
+    "cargo test -p hodei-boards-core federation",
+    "cargo test -p hodei-boards --lib authz::tests",
+    "cargo test -p hodei-boards --test federation",
+    "cargo test -p hodei-boards --test interfaces",
+    "cargo test -p hodei-boards --test registry",
+    "cargo fmt --all -- --check"
+  ],
+  "exitCodes": {
+    "federation_core": 0,
+    "authz_unit": 0,
+    "federation": 0,
+    "interfaces": 0,
+    "registry": 0,
+    "cargo_fmt_check": 0
+  },
+  "cases": [
+    {
+      "id": "federation_core_suite",
+      "ac": "DoD",
+      "title": "suite federation_core green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "authz_unit_suite",
+      "ac": "DoD",
+      "title": "suite authz_unit green (4 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "federation_suite",
+      "ac": "DoD",
+      "title": "suite federation green (8 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "interfaces_suite",
+      "ac": "DoD",
+      "title": "suite interfaces green (8 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "registry_suite",
+      "ac": "DoD",
+      "title": "suite registry green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "federation::tests::same_visible_id_on_two_sources_has_distinct_global_identity",
+      "ac": "AC1",
+      "title": "core: same visible id on two sources has distinct global identities",
+      "status": "PASS"
+    },
+    {
+      "id": "federation::tests::revision_kinds_stay_distinct",
+      "ac": "AC6",
+      "title": "core: Git SHA and provider generation stay distinct",
+      "status": "PASS"
+    },
+    {
+      "id": "federation::tests::index_decision_invalidates_on_revision_or_content_change",
+      "ac": "AC3",
+      "title": "core: external revision or content change invalidates the index",
+      "status": "PASS"
+    },
+    {
+      "id": "federation::tests::advanced_ref_is_a_recoverable_conflict_and_equal_revision_proceeds",
+      "ac": "AC3/AC6",
+      "title": "core: advanced ref is a recoverable conflict before effect",
+      "status": "PASS"
+    },
+    {
+      "id": "federation::tests::navigation_only_marks_planning_repository_editable",
+      "ac": "AC5",
+      "title": "core: only the planning repository is editable; code repos/views are navigation",
+      "status": "PASS"
+    },
+    {
+      "id": "federation::tests::external_reference_requires_owner_contract_shape",
+      "ac": "AC6",
+      "title": "core: external references require an owning product contract",
+      "status": "PASS"
+    },
+    {
+      "id": "ac1_two_sources_same_visible_id_have_distinct_global_ids_and_owner_edit_only_touches_owner",
+      "ac": "AC1",
+      "title": "HTTP+Git: same visible id differs globally; owner edit only changes its file and ref",
+      "status": "PASS"
+    },
+    {
+      "id": "ac2_failures_permission_and_limits_report_partial_or_unknown_coverage_without_false_absence",
+      "ac": "AC2",
+      "title": "HTTP: provider failure/permission/limit reports partial or unknown coverage without false absence",
+      "status": "PASS"
+    },
+    {
+      "id": "ac2_withheld_item_within_readable_source_reports_partial_without_leaking_title",
+      "ac": "AC2",
+      "title": "HTTP: withheld item inside a readable source reports partial coverage without leaking its title",
+      "status": "PASS"
+    },
+    {
+      "id": "federation_routes_enforce_path_authorization_and_fail_closed",
+      "ac": "AC2/DoD",
+      "title": "HTTP authz: federation routes fail closed and require project/source write scope",
+      "status": "PASS"
+    },
+    {
+      "id": "authz::tests::scope_target_maps_federation_routes_to_project_and_source_actions",
+      "ac": "DoD",
+      "title": "authz: federation routes resolve to project read/write and source write actions",
+      "status": "PASS"
+    },
+    {
+      "id": "ac3_external_change_invalidates_index_and_advanced_ref_conflicts_before_overwrite",
+      "ac": "AC3",
+      "title": "HTTP+Git: external change invalidates index; advanced ref conflicts before overwrite",
+      "status": "PASS"
+    },
+    {
+      "id": "ac4_clear_and_rebuild_index_recovers_same_authorized_view_without_side_effects",
+      "ac": "AC4",
+      "title": "HTTP+Git: clear and rebuild recovers same view with files/refs untouched",
+      "status": "PASS"
+    },
+    {
+      "id": "ac5_navigation_distinguishes_planning_repository_code_repositories_and_views",
+      "ac": "AC5",
+      "title": "HTTP: navigation distinguishes planning repo, code repos and views; views are not editable",
+      "status": "PASS"
+    },
+    {
+      "id": "ac6_response_preserves_per_source_revision_kinds_and_no_atomic_snapshot",
+      "ac": "AC6",
+      "title": "HTTP: per-source revision kinds preserved, no atomic snapshot, preconditions revalidated",
+      "status": "PASS"
+    },
+    {
+      "id": "cargo_fmt_check",
+      "ac": "DoD",
+      "title": "cargo fmt --check clean",
+      "status": "PASS"
+    }
+  ],
+  "acVerdicts": {
+    "AC1": "PASS",
+    "AC6": "PASS",
+    "AC3": "PASS",
+    "AC5": "PASS",
+    "AC2": "PASS",
+    "AC4": "PASS"
+  },
+  "limits": [
+    "Federation is a one-way read projection over registered sources; bidirectional synchronization and cross-repository atomic operations are out of scope by task limit.",
+    "No global graph service is required or called: external references travel as opaque owner-contract values (ownerProduct/contract/reference).",
+    "Derived federation index is in-memory and disposable; rebuilding re-reads canonical sources and registry records without writing tasks, moving refs or invoking provider effects.",
+    "LocalGitSourceAdapter tracks a Git commit SHA plus a task-content digest; provider generations are modelled by the adapter port and kept distinct from Git SHAs in the wire response.",
+    "When a source read is denied by authorization, the response counts it anonymously in coverage.withheldSources and redacts source identity and items; partiality is reported instead of absence.",
+    "Mutation routing accepts only the owner planning source; code repositories, board views and federated read-only sources are never editable copies."
+  ]
+}

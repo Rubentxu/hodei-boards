@@ -107,12 +107,17 @@ impl AuthorizationTarget for ScopeTarget {
         let path = request.uri().path();
         let (rest, resource_type, read_action, write_action, first_segment_only) =
             if let Some(rest) = path.strip_prefix("/projects/") {
+                // Federation routes live below the project
+                // (for example /projects/{account}/{project}/federation);
+                // a project path has no '/', so the collection decision
+                // is taken on the first segment and per-source decisions
+                // happen in the federation use case.
                 (
                     rest,
                     HRN_PROJECT_TYPE,
                     ACTION_READ_PROJECT,
                     ACTION_WRITE_PROJECT,
-                    false,
+                    true,
                 )
             } else if let Some(rest) = path.strip_prefix("/sources/") {
                 // Hosted collection routes append `/tasks`, `/search`,
@@ -210,5 +215,42 @@ mod tests {
         assert!(WorkItemTarget
             .resolve(&request("TRACE", "/work-items/acme/HDB-1"))
             .is_err());
+    }
+
+    #[test]
+    fn scope_target_maps_federation_routes_to_project_and_source_actions() {
+        let read_federation = ScopeTarget
+            .resolve(&request("GET", "/projects/acme/proj/federation"))
+            .expect("read target");
+        assert_eq!(
+            read_federation.action,
+            ActionId::new("boards", ACTION_READ_PROJECT).expect("action")
+        );
+        assert_eq!(
+            read_federation.resource.hrn().canonical(),
+            "hrn:hodei:boards:global:acme:Project/proj"
+        );
+        let rebuild = ScopeTarget
+            .resolve(&request("POST", "/projects/acme/proj/federation/rebuild"))
+            .expect("rebuild target");
+        assert_eq!(
+            rebuild.action,
+            ActionId::new("boards", ACTION_WRITE_PROJECT).expect("action")
+        );
+        assert_eq!(
+            rebuild.resource.hrn().canonical(),
+            "hrn:hodei:boards:global:acme:Project/proj"
+        );
+        let edit = ScopeTarget
+            .resolve(&request("PATCH", "/sources/acme/src-a/items/HDB-1"))
+            .expect("edit target");
+        assert_eq!(
+            edit.action,
+            ActionId::new("boards", ACTION_WRITE_SOURCE).expect("action")
+        );
+        assert_eq!(
+            edit.resource.hrn().canonical(),
+            "hrn:hodei:boards:global:acme:BacklogSource/src-a"
+        );
     }
 }
