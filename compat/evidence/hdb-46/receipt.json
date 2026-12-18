@@ -1,0 +1,188 @@
+{
+  "task": "HDB-46",
+  "milestone": "A04",
+  "generatedAt": "2026-12-18T16:06:56.262738+00:00",
+  "head": "c218a2f93355398bb7f10e9f04906fad03b84ee9",
+  "treeDirtyAtGeneration": false,
+  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb46/target",
+  "commands": [
+    "cargo test -p hodei-boards --test context_consumption",
+    "cargo test -p hodei-boards --test context_capsule",
+    "cargo test -p hodei-boards --test semantic_query",
+    "cargo test -p hodei-boards --test doc_mutations",
+    "cargo build -p hodei-boards",
+    "cargo fmt --all -- --check"
+  ],
+  "exitCodes": {
+    "context_consumption": 0,
+    "context_capsule": 0,
+    "semantic_query": 0,
+    "doc_mutations": 0,
+    "cargo_build": 0,
+    "cargo_fmt_check": 0
+  },
+  "cases": [
+    {
+      "id": "capsule_carries_current_refs_scope_and_gaps_without_writing",
+      "ac": "AC1",
+      "title": "capsule: current per-source revisions, authorized scope, declared blockers/omissions; consumption writes nothing",
+      "status": "PASS"
+    },
+    {
+      "id": "private_document_outside_store_is_cited_never_copied",
+      "ac": "AC2",
+      "title": "private document: outside-store content never reaches capsule, semantic answer, listing or product files; locator cited only",
+      "status": "PASS"
+    },
+    {
+      "id": "semantic_query_and_capsule_stay_within_pertinent_budget",
+      "ac": "AC3",
+      "title": "budget: tight semantic/capsule budgets return only the pertinent slice with explicit partiality",
+      "status": "PASS"
+    },
+    {
+      "id": "cli_capsule_is_deterministic_and_budget_failure_names_minimum",
+      "ac": "AC1/AC3",
+      "title": "regression HDB-30: deterministic capsule and structured budget failure",
+      "status": "PASS"
+    },
+    {
+      "id": "same_semantic_dto_across_cli_mcp_and_api_without_writing",
+      "ac": "AC3",
+      "title": "regression HDB-37: identical semantic DTO across surfaces, querying writes nothing",
+      "status": "PASS"
+    },
+    {
+      "id": "budget_exhaustion_is_explicit_partiality_never_absent",
+      "ac": "AC3",
+      "title": "regression HDB-37: budget exhaustion is explicit partiality, never absence",
+      "status": "PASS"
+    },
+    {
+      "id": "e2e_ac1_capsule_scope_refs_gaps",
+      "ac": "AC1",
+      "title": "capsule: scope HRNs present, manifest task revision == sha256(current bytes), unfinished+missing blockers declared, used<=limit",
+      "status": "PASS"
+    },
+    {
+      "id": "e2e_ac2_private_never_copied",
+      "ac": "AC2",
+      "title": "private document: marker absent from capsule/semantic/doc-list and product tree; locator cited, public doc listed",
+      "status": "PASS"
+    },
+    {
+      "id": "e2e_ac3_tight_budget_pertinent_only",
+      "ac": "AC3",
+      "title": "semantic tight budget: visited==1, nodes==[HDB-1], truncatedNodes+partial+node-budget cause, no out-of-budget ids",
+      "status": "PASS"
+    },
+    {
+      "id": "e2e_ac3_wide_budget_chain_only",
+      "ac": "AC3",
+      "title": "semantic wide budget: pertinent dependency visited, unrelated task absent",
+      "status": "PASS"
+    },
+    {
+      "id": "e2e_no_second_register",
+      "ac": "AC1/AC2/AC3",
+      "title": "tree hashes identical after capsule+semantic+doc-list; no product file contains the private marker",
+      "status": "PASS"
+    },
+    {
+      "id": "cognicode_bounded_queries_or_declared_absence",
+      "ac": "AC4",
+      "title": "CogniCode: real bounded find/inspect/trace executed, or absence declared NOT_RUN without invented results",
+      "status": "PASS"
+    }
+  ],
+  "verdicts": {
+    "AC1": "PASS",
+    "AC2": "PASS",
+    "AC3": "PASS",
+    "AC4": "PASS"
+  },
+  "e2e": {
+    "ac1": {
+      "scopeSourceHrn": "hrn:hodei:boards:global:local:BacklogSource/Context-Fixture",
+      "manifestTaskRevisionMatchesBytes": true,
+      "blockers": [
+        {
+          "dependencyId": "HDB-2",
+          "dependencyHrn": "hrn:hodei:boards:global:local:WorkItem/HDB-2",
+          "reason": "unfinished",
+          "status": "In Progress",
+          "revision": "sha256:3bef919a02900a481bf0bcff173c7402e5cdaa38a2ac9cf7a79019a30917df75"
+        },
+        {
+          "dependencyId": "HDB-9",
+          "reason": "missing"
+        }
+      ],
+      "budget": {
+        "unit": "bytes",
+        "counter": "canonical-json-bytes",
+        "limit": 16384,
+        "used": 3908,
+        "mandatoryMinimum": 3405
+      }
+    },
+    "ac2": {
+      "markerInTreeAfterQueries": false,
+      "citedLocatorPresent": true
+    },
+    "ac3": {
+      "tightGraph": {
+        "nodes": [
+          "HDB-1"
+        ],
+        "visitedTaskNodes": 1,
+        "truncatedNodes": true
+      },
+      "wideNodes": [
+        "HDB-1",
+        "HDB-2"
+      ]
+    }
+  },
+  "cogniCode": {
+    "available": true,
+    "binary": "/home/rubentxu/.cognicode/shims/cognicode",
+    "queries": [
+      {
+        "command": "cognicode find --symbol build_capsule --format json",
+        "exitCode": 0,
+        "stdoutBytes": 11215377,
+        "needle": "build_capsule",
+        "needleMentions": 3,
+        "state": "partial",
+        "graphSource": "built"
+      },
+      {
+        "command": "cognicode inspect --file crates/hodei-boards-core/src/context.rs --format json",
+        "exitCode": 0,
+        "stdoutBytes": 118456,
+        "needle": "build_capsule",
+        "needleMentions": 2,
+        "state": "unknown",
+        "graphSource": null
+      },
+      {
+        "command": "cognicode trace --symbol build_semantic_explanation --top-k 3 --budget 50 --format json",
+        "exitCode": 0,
+        "stdoutBytes": 11217421,
+        "needle": "build_semantic_explanation",
+        "needleMentions": 2,
+        "state": "partial",
+        "graphSource": "built"
+      }
+    ],
+    "versionOutput": "cognicode 0.109.0",
+    "treeDeltaDuringQueries": [],
+    "status": "EXECUTED"
+  },
+  "cogniCodeVerdictBasis": "PASS",
+  "notes": [
+    "First project open normalizes a non-canonical backlog/config.yml (adds default keys, pre-existing behavior outside HDB-46 scope); fixtures use canonical bytes so cold consumption is read-only and tree equality is asserted from the first query.",
+    "CogniCode evidence stores bounded summaries only (exit codes, byte counts, state, graph source, needle mentions); full JSON output is not copied into the product."
+  ]
+}
