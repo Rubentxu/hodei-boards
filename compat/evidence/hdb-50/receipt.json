@@ -1,0 +1,333 @@
+{
+ "ac_verdicts": {
+  "AC1": "PASS",
+  "AC2": "PASS",
+  "AC3": "PASS",
+  "AC4": "PASS"
+ },
+ "adopted_evidence": [
+  "HDB-44 receipt (compat/evidence/hdb-44/, receipt HEAD 3708c0cdc1b9b4ec1879a49189bf4efbe4f2d1a8): NOT adopted wholesale, because crates/ changed since that HEAD (see candidate.git.crates_changed_since_hdb44); every scenario it established that this task reuses (absent export, unknown version, valid resolution, 31-vs-45 announcement) is re-executed fresh here on the current candidate.",
+  "HDB-43 matrix (compat/agent-skills-matrix.md): adopted for the operation inventory only (31 baseline + 14 extensions, CLI equivalents); no verdict is adopted from it without a fresh case above."
+ ],
+ "candidate": {
+  "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb50/target/debug/hodei-boards",
+  "git": {
+   "crates_changed_since_hdb44": [
+    "crates/hodei-boards-backlog/src/decisions.rs",
+    "crates/hodei-boards-backlog/src/evidence.rs",
+    "crates/hodei-boards-backlog/src/lib.rs",
+    "crates/hodei-boards-backlog/src/mutate.rs",
+    "crates/hodei-boards-core/src/dossier.rs",
+    "crates/hodei-boards-core/src/evidence.rs",
+    "crates/hodei-boards-core/src/lib.rs",
+    "crates/hodei-boards-store/src/journal.rs",
+    "crates/hodei-boards-store/src/postgres.rs",
+    "crates/hodei-boards-store/src/sqlite.rs",
+    "crates/hodei-boards-store/tests/common/mod.rs",
+    "crates/hodei-boards-store/tests/contract.rs",
+    "crates/hodei-boards/src/cli.rs",
+    "crates/hodei-boards/src/external_findings.rs",
+    "crates/hodei-boards/src/hosted_claims.rs",
+    "crates/hodei-boards/src/interfaces/local_api.rs",
+    "crates/hodei-boards/src/lib.rs",
+    "crates/hodei-boards/src/mcp/tools.rs",
+    "crates/hodei-boards/src/semantic_query.rs",
+    "crates/hodei-boards/src/task_dossier.rs",
+    "crates/hodei-boards/src/task_evidence.rs",
+    "crates/hodei-boards/src/task_execution.rs",
+    "crates/hodei-boards/tests/context_consumption.rs",
+    "crates/hodei-boards/tests/cross_harness_claims.rs",
+    "crates/hodei-boards/tests/dossier_work.rs",
+    "crates/hodei-boards/tests/evidence_freshness.rs",
+    "crates/hodei-boards/tests/external_findings.rs",
+    "crates/hodei-boards/tests/hosted_claims.rs",
+    "crates/hodei-boards/tests/mcp_stdio.rs",
+    "crates/hodei-boards/tests/ops_recovery.rs",
+    "crates/hodei-boards/tests/ops_recovery_postgres.rs"
+   ],
+   "discovery_surface_changed_since_hdb44": [
+    "crates/hodei-boards-backlog/src/lib.rs",
+    "crates/hodei-boards/src/mcp/tools.rs"
+   ],
+   "hdb44_receipt_head": "3708c0cdc1b9b4ec1879a49189bf4efbe4f2d1a8",
+   "head": "35e7f90b45c47a774d1af697b0d4d2022b6413fc"
+  },
+  "sha256": "c6773623b92f3d7000ff3e015abed143e8b1db99521acce5657dad3469ed89a1",
+  "version": "hodei-boards 0.1.0 (revision 35e7f90b45c4-dirty, profile debug)"
+ },
+ "cases": [
+  {
+   "ac": "AC1",
+   "case": "oracle-only environment: conventional journey needs nothing from Boards",
+   "detail": {
+    "announced_count": 31,
+    "candidate_binary_used": false,
+    "extensions_announced": [],
+    "extensions_invoked": [],
+    "has_hodei_block": false,
+    "invoked": [
+     "task_create",
+     "task_view",
+     "task_edit",
+     "task_edit",
+     "task_view"
+    ],
+    "journey_ok": true,
+    "scenario_binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
+    "semantics_ok": true
+   },
+   "status": "PASS"
+  },
+  {
+   "ac": "AC1",
+   "case": "conventional task without hodei block: full journey, no extension invoked",
+   "detail": {
+    "announced_count": 45,
+    "extension_status": "absent",
+    "extensions_invoked": [],
+    "file_unchanged_by_export": true,
+    "has_hodei_block": false,
+    "identity_status": "ambiguous",
+    "invoked": [
+     "task_create",
+     "task_view",
+     "task_edit",
+     "task_edit",
+     "task_view"
+    ]
+   },
+   "status": "PASS"
+  },
+  {
+   "ac": "AC4",
+   "case": "absence scenario (i): export absent/ambiguous, authority untouched",
+   "detail": {
+    "extension_status": "absent",
+    "identity_status": "ambiguous",
+    "sha256_after_export": "e0adb13934d2044cd91bdaaf2978c484a2865532cbd355b783bfa82e38fcd65f",
+    "sha256_before": "e0adb13934d2044cd91bdaaf2978c484a2865532cbd355b783bfa82e38fcd65f"
+   },
+   "status": "PASS"
+  },
+  {
+   "ac": "AC2",
+   "case": "Boards announced extensions used; baseline entries identical to oracle",
+   "detail": {
+    "announced_count": 45,
+    "baseline_order_preserved": true,
+    "extensions_announced": [
+     "task_change_apply",
+     "task_change_draft",
+     "task_change_preview",
+     "task_change_redo",
+     "task_change_view",
+     "task_claim",
+     "task_context_capsule",
+     "task_evidence_accept",
+     "task_evidence_add",
+     "task_evidence_list",
+     "task_explain_eligibility",
+     "task_release",
+     "task_renew",
+     "task_semantic_explain"
+    ],
+    "extensions_invoked": [
+     "task_evidence_list",
+     "task_explain_eligibility"
+    ],
+    "invoked": [
+     "task_create",
+     "task_explain_eligibility",
+     "task_evidence_list"
+    ],
+    "mismatched_baseline": []
+   },
+   "status": "PASS"
+  },
+  {
+   "ac": "AC2",
+   "case": "negative: extension absent from tools/list refused locally, never sent",
+   "detail": {
+    "sent": [],
+    "skipped_locally": [
+     "task_claim"
+    ]
+   },
+   "status": "PASS"
+  },
+  {
+   "ac": "AC2",
+   "case": "negative: raw tools/call of unannounced extension rejected by oracle",
+   "detail": {
+    "error": {
+     "code": -32602,
+     "message": "MCP error -32602: Tool not found: task_claim"
+    },
+    "isError": null,
+    "text_excerpt": ""
+   },
+   "status": "PASS"
+  },
+  {
+   "ac": "AC4",
+   "case": "partial subset announcement: degrade locally, baseline works, file untouched",
+   "detail": {
+    "sent": [
+     "task_view"
+    ],
+    "sha256_after": "0733a5f8fb571d8b71619ba4eef05329d67af93184d34172edc6fe3d350542b8",
+    "sha256_before": "0733a5f8fb571d8b71619ba4eef05329d67af93184d34172edc6fe3d350542b8",
+    "simulated_subset": "baseline-only discovered set over candidate session",
+    "skipped_locally": [
+     "task_evidence_list",
+     "task_explain_eligibility"
+    ]
+   },
+   "status": "PASS"
+  },
+  {
+   "ac": "AC4",
+   "case": "partial: unknown extension version preserved and redacted, file untouched",
+   "detail": {
+    "extension_status": "unknown-version-preserved",
+    "file_unchanged_by_export": true,
+    "rawPreserved_excerpt": "hodei:\n  schemaVersion: 2\n  acl: '[REDACTED]'\n  claims: '[REDACTED]'"
+   },
+   "status": "PASS"
+  },
+  {
+   "ac": "AC4",
+   "case": "partial: baseline edit works and keeps unknown block verbatim",
+   "detail": {
+    "block_preserved": true,
+    "edit_returncode": 0
+   },
+   "status": "PASS"
+  },
+  {
+   "ac": "AC4",
+   "case": "partial: valid extension resolves its identity scope on export",
+   "detail": {
+    "evidenceScopeKey": "acme/home-repo/TASK-1/inc-01",
+    "status": "resolved"
+   },
+   "status": "PASS"
+  },
+  {
+   "ac": "AC4",
+   "case": "partial: baseline edit preserves a valid extension block",
+   "detail": {
+    "edit_returncode": 0,
+    "identity_preserved": true
+   },
+   "status": "PASS"
+  },
+  {
+   "ac": "AC4",
+   "case": "absence: empty project on oracle announces no tools, invokes nothing",
+   "detail": {
+    "announced": [],
+    "dir_unchanged": true,
+    "resources": [
+     "backlog://init-required"
+    ],
+    "sent": [],
+    "skipped_locally": [
+     "task_list",
+     "task_create"
+    ]
+   },
+   "status": "PASS"
+  },
+  {
+   "ac": "AC4",
+   "case": "absence: empty project on candidate announces no tools, invokes nothing",
+   "detail": {
+    "announced": [],
+    "dir_unchanged": true,
+    "resources": [
+     "backlog://init-required"
+    ],
+    "sent": [],
+    "skipped_locally": [
+     "task_list",
+     "task_create"
+    ]
+   },
+   "status": "PASS"
+  },
+  {
+   "ac": "AC3",
+   "case": "by construction: no new SKILL.md and no product source change in diff",
+   "detail": {
+    "changed_paths": [
+     "compat/evidence/hdb-50/",
+     "compat/runner/hdb50_receipt.py",
+     "crates/hodei-boards/tests/progressive_discovery.rs"
+    ],
+    "skill_files": [],
+    "source_files": []
+   },
+   "status": "PASS"
+  },
+  {
+   "ac": "AC2",
+   "case": "suite progressive_discovery passes (cargo test)",
+   "detail": {
+    "result_lines": 1,
+    "returncode": 0,
+    "tail": ""
+   },
+   "status": "PASS"
+  },
+  {
+   "ac": "AC1",
+   "case": "suite mcp_stdio passes (cargo test)",
+   "detail": {
+    "result_lines": 1,
+    "returncode": 0,
+    "tail": ""
+   },
+   "status": "PASS"
+  },
+  {
+   "ac": "AC4",
+   "case": "suite extension passes (cargo test)",
+   "detail": {
+    "result_lines": 1,
+    "returncode": 0,
+    "tail": ""
+   },
+   "status": "PASS"
+  }
+ ],
+ "counts": {
+  "FAIL": 0,
+  "NOT_RUN": 3,
+  "PASS": 17
+ },
+ "duration_seconds": 12.8,
+ "not_run": [
+  {
+   "case": "visual browser journeys (captures, page flows)",
+   "cause": "No browser binary in PATH in this environment (chromium=absent, chromium-browser=absent, google-chrome=absent, firefox=absent); served API functions are covered by the journeys above.",
+   "status": "NOT_RUN"
+  },
+  {
+   "case": "interactive TUI journeys over PTY (mouse, resize, signals)",
+   "cause": "No verified interactive PTY harness in this sandbox; non-interactive pipe paths are covered by the fresh suites.",
+   "status": "NOT_RUN"
+  },
+  {
+   "case": "oracle-only journey inside the cargo suite layer",
+   "cause": "cargo integration tests only have the candidate binary (CARGO_BIN_EXE_hodei-boards); the oracle-only scenario is executed fresh by this runner against the pinned oracle.",
+   "status": "NOT_RUN"
+  }
+ ],
+ "oracle": {
+  "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
+  "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
+ },
+ "task": "HDB-50 [Agent Skills][A09] Adaptar descubrimiento progresivo en Agent Skills",
+ "tmp_root": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb50/hdb50-1182793"
+}
