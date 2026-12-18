@@ -26,6 +26,8 @@ pub mod hosted_isolation;
 pub mod interfaces;
 /// MCP stdio server for the project surface.
 pub mod mcp;
+/// Multi-project portfolio use cases (HDB-41 / UX-03).
+pub mod portfolio;
 pub mod registry;
 /// Bounded semantic explanation composed from eligibility and
 /// evidence, shared by UI/API, MCP and CLI (HDB-37 / SEM-01).

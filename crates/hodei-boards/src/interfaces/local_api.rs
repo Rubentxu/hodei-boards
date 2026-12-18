@@ -1526,6 +1526,8 @@ pub fn router(state: LocalApiState) -> Router {
             "/api/work/saved-queries/{id}",
             axum::routing::delete(delete_work_saved_query),
         )
+        .route("/api/work/portfolio", get(get_work_portfolio))
+        .route("/api/work/portfolio/edit", post(post_work_portfolio_edit))
         .route("/api/work/open", get(get_work_open))
         .route("/api/work/backlog", get(get_work_backlog))
         .route("/api/work/iteration", get(get_work_iteration))
@@ -4836,6 +4838,130 @@ async fn get_work_hierarchy(
             serde_json::to_value(&view).unwrap_or(Value::Null),
         ),
         Err(error) => work_error_response(error),
+    }
+}
+
+/// Portfolio routes (HDB-41 / UX-03): the same pure portfolio
+/// engine and adapter the CLI uses. The local profile serves the
+/// opened project as its single source (multi-source portfolios
+/// are a CLI/local composition over explicit roots; the hosted
+/// federation edit endpoint remains the hosted write path). A
+/// foreign shell scope answers an empty unknown-coverage view,
+/// never the opened project's tasks.
+
+fn portfolio_error_response(error: crate::portfolio::PortfolioError) -> Response {
+    match error {
+        crate::portfolio::PortfolioError::NotFound => {
+            error_response(StatusCode::NOT_FOUND, "task not found")
+        }
+        crate::portfolio::PortfolioError::Invalid(message) => {
+            error_response(StatusCode::BAD_REQUEST, &message)
+        }
+        crate::portfolio::PortfolioError::Conflict(message) => {
+            error_response(StatusCode::CONFLICT, &message)
+        }
+        crate::portfolio::PortfolioError::Io(message) => {
+            error_response(StatusCode::INTERNAL_SERVER_ERROR, &message)
+        }
+    }
+}
+
+async fn get_work_portfolio(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
+) -> Response {
+    let project = state.project.read().expect("project lock").clone();
+    let filter = work_filter_from_params(&params);
+    let now = crate::task_claims::claim_now();
+    if let Some(gate) = &state.hosted {
+        if LocalApiState::hosted_context(&context).is_none() {
+            return error_response(StatusCode::NOT_FOUND, "task not found");
+        }
+        let visible = match work_visible_active(&state, &context, &project) {
+            Ok(visible) => visible,
+            Err(response) => return response,
+        };
+        let terminal = task::terminal_status(&project.config).map(str::to_string);
+        let initial = task::initial_status(&project.config).map(str::to_string);
+        let view = crate::portfolio::portfolio_authorized(
+            &visible,
+            &work_gate_scope(gate),
+            &project.config.statuses,
+            terminal.as_deref(),
+            initial.as_deref(),
+            &filter,
+            now,
+        );
+        return json_response(
+            StatusCode::OK,
+            serde_json::to_value(&view).unwrap_or(Value::Null),
+        );
+    }
+    let scope = crate::work_experience::local_scope(&project);
+    if work_shell_scope_mismatch(&state, &scope).is_some() {
+        let view = hodei_boards_core::build_portfolio_view(
+            &[],
+            &filter,
+            now,
+            Some(hodei_boards_core::DEFAULT_MAX_SOURCE_AGE_SECS),
+        );
+        return json_response(
+            StatusCode::OK,
+            serde_json::to_value(&view).unwrap_or(Value::Null),
+        );
+    }
+    let view = crate::portfolio::portfolio_local(
+        &[project.root.clone()],
+        &filter,
+        now,
+        Some(hodei_boards_core::DEFAULT_MAX_SOURCE_AGE_SECS),
+    );
+    json_response(
+        StatusCode::OK,
+        serde_json::to_value(&view).unwrap_or(Value::Null),
+    )
+}
+
+async fn post_work_portfolio_edit(State(state): State<LocalApiState>, body: Bytes) -> Response {
+    if state.hosted.is_some() {
+        // Hosted writes go through the federation owner endpoint;
+        // this local-profile route answers uniform absence here.
+        return error_response(StatusCode::NOT_FOUND, "task not found");
+    }
+    let project = state.project.read().expect("project lock").clone();
+    let scope = crate::work_experience::local_scope(&project);
+    if work_shell_scope_mismatch(&state, &scope).is_some() {
+        return error_response(StatusCode::NOT_FOUND, "task not found");
+    }
+    let value = match claim_body_fields(&body) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let link = value
+        .get("link")
+        .or_else(|| value.get("canonicalKey"))
+        .or_else(|| value.get("key"))
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let Some(link) = link.filter(|value| !value.trim().is_empty()) else {
+        return error_response(StatusCode::BAD_REQUEST, "link is required");
+    };
+    let text = |key: &str| value.get(key).and_then(Value::as_str).map(str::to_string);
+    match crate::portfolio::edit_via_portfolio_local(
+        &[project.root.clone()],
+        &link,
+        text("title"),
+        text("status"),
+        text("expectedRevision"),
+        crate::task_claims::claim_now(),
+        Some(hodei_boards_core::DEFAULT_MAX_SOURCE_AGE_SECS),
+    ) {
+        Ok(report) => json_response(
+            StatusCode::OK,
+            serde_json::to_value(&report).unwrap_or(Value::Null),
+        ),
+        Err(error) => portfolio_error_response(error),
     }
 }
 

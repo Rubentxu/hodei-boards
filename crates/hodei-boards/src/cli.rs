@@ -116,7 +116,7 @@ fn perf_phase(label: &str, start: Instant, load_before: (f64, f64, f64)) {
 
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n  draft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id> [options]         Build a deterministic context capsule (HDB-30)\n  work my-work|saved-queries|open|panels|sources|shell Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n  draft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id> [options]         Build a deterministic context capsule (HDB-30)\n  work my-work|saved-queries|open|panels|sources|shell Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -1557,6 +1557,7 @@ pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
         "context" => return run_context(&args[1..]),
         "work" => return run_work(&args[1..]),
         "plan" => return run_plan(&args[1..]),
+        "portfolio" => return run_portfolio(&args[1..]),
         "board" => return crate::tui::run_board_command(&args[1..]),
         "overview" => return run_overview_cmd(&args[1..]),
         "browser" => {
@@ -9181,6 +9182,234 @@ fn run_plan(args: &[String]) -> ExitCode {
         }
         other => fail(&format!(
             "error: unknown plan command '{other}'\n{PLAN_HELP}"
+        )),
+    }
+}
+
+const PORTFOLIO_HELP: &str = "Usage: hodei-boards portfolio <command> [options]\n\nMulti-project portfolio (HDB-41 / UX-03): one read-only list over\nauthorized sources keyed by account/source/project/task/\nincarnation, never by the bare task id, so two projects reusing\nthe same visible id keep distinct tasks. Blockers and\nunlockable results come from the native dependencies over each\nowning source plus portable global links; a shared descendant\nreached by several paths is counted once, and anything not\nvisible (withheld, down or stale source) is unknown, never\nresolved. There are no editable copies in the portfolio:\n`edit` routes to the owning source service and returns its\nreceipt and resulting revision. No graph database and no global\nscheduler are involved; rebuilding the derived index writes no\ntask byte.\n\nCommands:\n  list [filters]              Portfolio list/table with per-source\n                              coverage and served revisions\n  open <portable-link>        Authorize and open a canonical key,\n                              boards:// deep link or global HRN id\n                              at open time (uniform not-found)\n  edit <portable-link> [options]\n                              Edit title/status through the owning\n                              source service; returns its receipt\n  rebuild [filters]           Re-derive the index from the canonical\n                              sources and list the rebuilt view\n\nOptions:\n  --source <path> (repeatable) Project root acting as one source.\n                              Without it, the current project is\n                              the single source. An unreadable root\n                              degrades to partial coverage\n  --status <s> (repeatable), --assignee <n>, --label <l>,\n  --milestone <m>, --text <t>, --team <t>, --work-type <t>,\n  --iteration <i>, --unassigned  View filters (as in work/plan)\n  --title <text>              New title (edit)\n  --expected-revision <sha256> Reject when the canonical file\n                              changed since it was observed (edit)\n  --now <unix-seconds>        Observation instant for freshness\n  --max-age <seconds>         Maximum source age before stale\n                              (default 300)\n  --plain / --json            Plain text (default) or versioned JSON\n  -h, --help\n\nExit 1 on malformed links, uniform not-found opens/edits, stale\nexpected revisions and invalid owner values. Read commands\n(list/open/rebuild) never write a task byte.\n";
+
+#[derive(Debug, Default)]
+struct PortfolioOptions {
+    json: bool,
+    sources: Vec<String>,
+    status: Vec<String>,
+    assignee: Option<String>,
+    label: Option<String>,
+    milestone: Option<String>,
+    text: Option<String>,
+    team: Option<String>,
+    work_type: Option<String>,
+    iteration: Option<String>,
+    unassigned: bool,
+    title: Option<String>,
+    expected_revision: Option<String>,
+    now: Option<i64>,
+    max_age: Option<u64>,
+    positionals: Vec<String>,
+}
+
+fn parse_portfolio_options(args: &[String]) -> Result<PortfolioOptions, String> {
+    let mut options = PortfolioOptions::default();
+    let mut index = 0usize;
+    while index < args.len() {
+        let arg = &args[index];
+        let (name, inline) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
+            _ => (arg.as_str(), None),
+        };
+        let mut take = |label: &str, index: &mut usize| -> Result<String, String> {
+            if let Some(value) = &inline {
+                return Ok(value.clone());
+            }
+            *index += 1;
+            args.get(*index)
+                .cloned()
+                .ok_or_else(|| format!("error: option '{label}' argument missing"))
+        };
+        match name {
+            "--json" => options.json = true,
+            "--plain" => options.json = false,
+            "--unassigned" => options.unassigned = true,
+            "--source" => options.sources.push(take("--source", &mut index)?),
+            "--status" => options.status.push(take("--status", &mut index)?),
+            "--assignee" => options.assignee = Some(take("--assignee", &mut index)?),
+            "--label" => options.label = Some(take("--label", &mut index)?),
+            "--milestone" => options.milestone = Some(take("--milestone", &mut index)?),
+            "--text" => options.text = Some(take("--text", &mut index)?),
+            "--team" => options.team = Some(take("--team", &mut index)?),
+            "--work-type" => options.work_type = Some(take("--work-type", &mut index)?),
+            "--iteration" => options.iteration = Some(take("--iteration", &mut index)?),
+            "--title" => options.title = Some(take("--title", &mut index)?),
+            "--expected-revision" => {
+                options.expected_revision = Some(take("--expected-revision", &mut index)?);
+            }
+            "--now" => {
+                let raw = take("--now", &mut index)?;
+                options.now = Some(
+                    raw.trim()
+                        .parse::<i64>()
+                        .map_err(|_| "error: --now must be unix seconds".to_string())?,
+                );
+            }
+            "--max-age" => {
+                let raw = take("--max-age", &mut index)?;
+                options.max_age =
+                    Some(raw.trim().parse::<u64>().map_err(|_| {
+                        "error: --max-age must be non-negative seconds".to_string()
+                    })?);
+            }
+            other if other.starts_with('-') => {
+                return Err(format!("error: unknown option '{other}'"));
+            }
+            positional => options.positionals.push(positional.to_string()),
+        }
+        index += 1;
+    }
+    Ok(options)
+}
+
+fn portfolio_filter(options: &PortfolioOptions) -> hodei_boards_core::WorkFilter {
+    hodei_boards_core::WorkFilter {
+        statuses: options.status.clone(),
+        assignee: options.assignee.clone(),
+        label: options.label.clone(),
+        milestone: options.milestone.clone(),
+        text: options.text.clone(),
+        team: options.team.clone(),
+        work_type: options.work_type.clone(),
+        iteration: options.iteration.clone(),
+        unassigned_iteration_only: options.unassigned,
+    }
+}
+
+fn portfolio_roots(options: &PortfolioOptions) -> Result<Vec<std::path::PathBuf>, ExitCode> {
+    if options.sources.is_empty() {
+        let project = project_context()?;
+        return Ok(vec![project.root.clone()]);
+    }
+    let cwd =
+        std::env::current_dir().map_err(|_| fail("error: cannot resolve current directory"))?;
+    let mut roots: Vec<std::path::PathBuf> = Vec::new();
+    for raw in &options.sources {
+        let path = std::path::Path::new(raw);
+        let absolute = if path.is_absolute() {
+            path.to_path_buf()
+        } else {
+            cwd.join(path)
+        };
+        let key = std::fs::canonicalize(&absolute).unwrap_or(absolute);
+        if !roots.contains(&key) {
+            roots.push(key);
+        }
+    }
+    Ok(roots)
+}
+
+fn portfolio_error_exit(error: crate::portfolio::PortfolioError) -> ExitCode {
+    match error {
+        crate::portfolio::PortfolioError::NotFound => fail("error: task not found"),
+        crate::portfolio::PortfolioError::Invalid(message)
+        | crate::portfolio::PortfolioError::Conflict(message) => fail(&format!("error: {message}")),
+        crate::portfolio::PortfolioError::Io(message) => fail(&format!("error: {message}")),
+    }
+}
+
+fn run_portfolio(args: &[String]) -> ExitCode {
+    let Some(command) = args.first() else {
+        return print_help(PORTFOLIO_HELP);
+    };
+    if matches!(command.as_str(), "-h" | "--help") {
+        return print_help(PORTFOLIO_HELP);
+    }
+    let options = match parse_portfolio_options(&args[1..]) {
+        Ok(options) => options,
+        Err(message) => return fail(&message),
+    };
+    let roots = match portfolio_roots(&options) {
+        Ok(roots) => roots,
+        Err(code) => return code,
+    };
+    let now = options.now.unwrap_or_else(crate::task_claims::claim_now);
+    let max_age = Some(
+        options
+            .max_age
+            .unwrap_or(hodei_boards_core::DEFAULT_MAX_SOURCE_AGE_SECS),
+    );
+    match command.as_str() {
+        "list" | "rebuild" => {
+            let view = if command == "rebuild" {
+                crate::portfolio::rebuild_portfolio_local(
+                    &roots,
+                    &portfolio_filter(&options),
+                    now,
+                    max_age,
+                )
+            } else {
+                crate::portfolio::portfolio_local(&roots, &portfolio_filter(&options), now, max_age)
+            };
+            if options.json {
+                println!(
+                    "{}",
+                    serde_json::to_string(&view).unwrap_or_else(|_| "null".to_string())
+                );
+            } else {
+                print!("{}", crate::portfolio::render_portfolio_plain(&view));
+            }
+            ExitCode::SUCCESS
+        }
+        "open" => {
+            let Some(link) = options.positionals.first() else {
+                return fail("error: missing required argument 'portable-link'");
+            };
+            match crate::portfolio::open_link_local(&roots, link, now, max_age) {
+                Ok(entry) => {
+                    if options.json {
+                        println!(
+                            "{}",
+                            serde_json::to_string(&entry).unwrap_or_else(|_| "null".to_string())
+                        );
+                    } else {
+                        print!("{}", crate::portfolio::render_portfolio_entry_plain(&entry));
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(error) => portfolio_error_exit(error),
+            }
+        }
+        "edit" => {
+            let Some(link) = options.positionals.first() else {
+                return fail("error: missing required argument 'portable-link'");
+            };
+            // Status is carried as the --status filter slot reused
+            // as the single edit value; more than one is ambiguous.
+            if options.status.len() > 1 {
+                return fail("error: portfolio edit accepts at most one --status");
+            }
+            match crate::portfolio::edit_via_portfolio_local(
+                &roots,
+                link,
+                options.title.clone(),
+                options.status.first().cloned(),
+                options.expected_revision.clone(),
+                now,
+                max_age,
+            ) {
+                Ok(report) => {
+                    if options.json {
+                        println!(
+                            "{}",
+                            serde_json::to_string(&report).unwrap_or_else(|_| "null".to_string())
+                        );
+                    } else {
+                        print!("{}", crate::portfolio::render_portfolio_edit_plain(&report));
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(error) => portfolio_error_exit(error),
+            }
+        }
+        other => fail(&format!(
+            "error: unknown portfolio command '{other}'\n{PORTFOLIO_HELP}"
         )),
     }
 }

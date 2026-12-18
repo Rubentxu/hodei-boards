@@ -623,14 +623,6 @@ struct RawNode {
     status_class: &'static str,
 }
 
-fn source_group(input: &PortfolioSourceInput) -> (String, String, Option<String>) {
-    (
-        input.account.clone(),
-        input.source_id.clone(),
-        input.project_id.clone(),
-    )
-}
-
 /// Resolves one written reference from `owner` against the
 /// servable slice. Returns the dependency ref to emit.
 fn resolve_reference(
@@ -746,18 +738,11 @@ pub fn build_portfolio_view(
         if !effective[source_index].is_servable() {
             continue;
         }
-        let group = source_group(input);
         for item in &input.tasks {
-            // The task must belong to the source that carries
-            // it; a foreign-scope task is never adopted.
-            let scope_group = (
-                item.task.scope.account.clone(),
-                item.task.scope.source_id.clone(),
-                item.task.scope.project_id.clone(),
-            );
-            if scope_group != group {
-                continue;
-            }
+            // The task scope carries its portable ownership
+            // (account/source from the EXT-01 identity when one
+            // was adapted, else the source scope); the engine
+            // never adopts tasks from an unservable source.
             let Some(key) = PortfolioKey::new(
                 item.task.scope.account.clone(),
                 item.task.scope.source_id.clone(),
@@ -794,8 +779,11 @@ pub fn build_portfolio_view(
     let direct_refs: Vec<Vec<PortfolioDependencyRef>> = nodes
         .iter()
         .map(|node| {
-            let owner = sources[node.source_index].clone();
-            let group = source_group(&owner);
+            let group = (
+                node.key.account.clone(),
+                node.key.source_id.clone(),
+                node.key.project_id.clone(),
+            );
             node.task
                 .dependencies
                 .iter()
@@ -860,7 +848,11 @@ pub fn build_portfolio_view(
         // Native parent resolves inside the same source only and
         // is hierarchy, never a blocker.
         let parent_key = node.task.parent_task_id.as_deref().and_then(|parent| {
-            let group = source_group(source);
+            let group = (
+                node.key.account.clone(),
+                node.key.source_id.clone(),
+                node.key.project_id.clone(),
+            );
             let resolved = resolve_reference(parent, &group, &nodes, sources, &effective);
             resolved.resolved_key
         });
@@ -955,7 +947,7 @@ pub fn build_portfolio_view(
     let mut withheld_sources = 0usize;
     let mut any_servable = false;
     let mut all_complete = !sources.is_empty();
-    for input in sources.iter() {
+    for (source_index, input) in sources.iter().enumerate() {
         let (state, stale, age) = effective_state(input, now_unix, max_age_seconds);
         if state.is_servable() {
             any_servable = true;
@@ -973,9 +965,11 @@ pub fn build_portfolio_view(
             all_complete = false;
         }
         let denied = state == PortfolioSourceState::PermissionDenied;
-        let visible_items = entries
+        let visible_items = nodes
             .iter()
-            .filter(|entry| entry.source_id == input.source_id && entry.account == input.account)
+            .filter(|node| {
+                node.source_index == source_index && listed_canonical.contains(&node.canonical)
+            })
             .count();
         coverage_sources.push(PortfolioSourceCoverage {
             source_id: if denied {
