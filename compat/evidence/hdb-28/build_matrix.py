@@ -28,7 +28,7 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
-CANDIDATE_CODE_REF = "ba72091"
+CANDIDATE_CODE_REF = "61c88eb"
 UPSTREAM_COMMIT = "236629be15381f6c3694026854d6e53441b2280c"
 UPSTREAM_DIGEST = "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c"
 ORACLE_SHA256 = "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
@@ -114,9 +114,10 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--repo-root", default=".")
     parser.add_argument("--candidate-bin", default="/tmp/hdb28-install/bin/hodei-boards")
+    parser.add_argument("--candidate-ref", default=CANDIDATE_CODE_REF)
     ns = parser.parse_args()
     repo = Path(ns.repo_root).resolve()
-    candidate_sha = git(["rev-parse", CANDIDATE_CODE_REF], repo)
+    candidate_sha = git(["rev-parse", ns.candidate_ref], repo)
     candidate_bin = Path(ns.candidate_bin)
 
     surfaces = json.loads((repo / "compat/parity/surfaces.json").read_text())
@@ -145,19 +146,22 @@ def main() -> int:
         "compat_self_test_pipeline": "compat/evidence/hdb-28/pipelinek-run.log (stage compat)",
         "create_view_edit_differential": "compat/evidence/hdb-28/rerun-create-view-edit/create-view-edit/receipt.json (PASS)",
         "hdb24_http_differential": "compat/evidence/hdb-28/rerun-hdb24-differential.json (36/37, solo duplicates_post_no_body difiere)",
+        "hdb24_http_differential_fix": "compat/evidence/hdb-28/rerun-hdb24-differential-fix.json (37/37 tras la correccion de texto en 61c88eb)",
+        "workspace_mcp_probe": "compat/evidence/hdb-28/workspace-mcp-probe.json (13/13 tools MCP de workspace ejercitadas por stdio contra el oraculo)",
         "install_exercise": "compat/evidence/hdb-28/install-exercise.json (all_ok)",
         "independence": "compat/evidence/hdb-28/independence.json (fallback_zero)",
     }
 
+    probe_path = repo / "compat/evidence/hdb-28/workspace-mcp-probe.json"
+    probe = json.loads(probe_path.read_text()) if probe_path.is_file() else {}
+    probe_verdicts = {
+        entry.get("surface_id"): entry.get("verdict")
+        for entry in (probe.get("tools") or {}).values()
+        if isinstance(entry, dict)
+    }
+    fix_path = repo / "compat/evidence/hdb-28/rerun-hdb24-differential-fix.json"
+
     overrides: dict[str, tuple[str, str]] = {
-        "HTTP-POST--api-tasks-duplicates": (
-            "FAIL",
-            "POST /api/tasks/duplicates sin cuerpo: el oraculo devuelve el mensaje del "
-            "parser JSON de Bun ('Unexpected end of JSON input') y el candidato la frase "
-            "de contrato ('A repair preview fingerprint is required.'). Mismo estado 400 y "
-            "mismos efectos; solo difiere el texto. Repro: rerun-hdb24-differential.json "
-            "paso duplicates_post_no_body (reproducido en HDB-28).",
-        ),
         "CLI-cleanup": (
             "DESVIACION_DELIBERADA",
             "El oraculo es interactivo (pregunta edad y confirmacion por terminal); el "
@@ -221,6 +225,32 @@ def main() -> int:
         if item_id in overrides:
             verdict, reason = overrides[item_id]
             row.update(verdict=verdict, reason=reason, evidence=[row["receipt"]] if row["receipt"] else [])
+        elif item_id == "HTTP-POST--api-tasks-duplicates" and fix_path.is_file():
+            row.update(
+                verdict="PASS",
+                basis=(
+                    "Corregido en la continuacion HDB-28 (61c88eb): con el cuerpo vacio el "
+                    "candidato devuelve en el perfil local el mismo texto que el oraculo "
+                    "('Unexpected end of JSON input', el mensaje de req.json() sin captura "
+                    "en el snapshot), con el mismo 400 y los mismos efectos; el cuerpo JSON "
+                    "sin fingerprint conserva 'A repair preview fingerprint is required.'. "
+                    "Diferencial HDB-24 reejecutado: 37/37."
+                ),
+                evidence=["compat/evidence/hdb-28/rerun-hdb24-differential-fix.json", row["receipt"]] if row["receipt"] else ["compat/evidence/hdb-28/rerun-hdb24-differential-fix.json"],
+            )
+        elif kind == "mcp-tool" and status == "SOURCE_OBSERVED" and item_id in probe_verdicts:
+            row.update(
+                verdict=probe_verdicts[item_id],
+                basis=(
+                    "Ejercitada en la continuacion HDB-28 con la sonda runtime "
+                    "run_workspace_mcp_probe.py: llamada real por MCP stdio (cwd en la raiz "
+                    "workspace con backlog-workspace.yml) contra el candidato de este HEAD y "
+                    "comparada con el oraculo fijado 236629be sobre fixtures multiproyecto "
+                    "identicos en /tmp (rutas y timestamps normalizados; efectos de ficheros "
+                    "comparados)."
+                ),
+                evidence=["compat/evidence/hdb-28/workspace-mcp-probe.json", "compat/evidence/hdb-28/run_workspace_mcp_probe.py"],
+            )
         elif kind == "mcp-tool" and status == "SOURCE_OBSERVED":
             row.update(
                 verdict="NOT_RUN",
@@ -241,7 +271,7 @@ def main() -> int:
                 ),
                 evidence=["compat/evidence/hdb-28/install-exercise.json", reruns["workspace_tests_pipeline"]],
                 receipt=None,
-                receipt_head=CANDIDATE_CODE_REF,
+                receipt_head=ns.candidate_ref,
                 receipt_status="PASS",
             )
         elif info is None or info["status"] == "UNPARSED":
@@ -341,10 +371,12 @@ def main() -> int:
         "reruns_hdb28": reruns,
         "global_verdict": "ENTREGA PARCIAL ETIQUETADA",
         "global_reason": (
-            "Quedan 1 FAIL de texto (HTTP-POST--api-tasks-duplicates), 2 desviaciones "
-            "deliberadas (CLI-cleanup, CLI-doctor), 13 tools MCP de workspace NOT_RUN "
-            "(solo fuente) y macOS/Windows NOT_RUN. Instalable en Linux con el alcance "
-            "declarado; no es paridad completa del snapshot."
+            "Tras la continuacion HDB-28 (61c88eb + sonda MCP workspace) no quedan FAIL "
+            "ni NOT_RUN de superficies en Linux: el FAIL de texto de duplicates quedo "
+            "corregido (diferencial 37/37) y las 13 tools MCP de workspace estan ejercitadas "
+            "contra el oraculo (13/13). Quedan 2 desviaciones deliberadas publicadas "
+            "(CLI-cleanup, CLI-doctor) y macOS/Windows NOT_RUN declarados. Instalable en "
+            "Linux con ese alcance; no es paridad completa del snapshot."
         ),
         "distribution_platforms": [
             {"platform": "linux-x86_64", "verdict": "PASS", "evidence": "install-exercise.json + independencia.json en esta carpeta"},
@@ -400,10 +432,10 @@ def main() -> int:
         },
         "candidate": {
             "git_sha": candidate_sha,
-            "version_line": "hodei-boards 0.1.0 (revision ba72091b0d8b, profile release)",
+            "version_line": (subprocess.run([str(candidate_bin), "--version"], capture_output=True, text=True).stdout.strip() if candidate_bin.is_file() else None),
             "binary_sha256": sha256(candidate_bin) if candidate_bin.is_file() else None,
             "binary_bytes": candidate_bin.stat().st_size if candidate_bin.is_file() else None,
-            "build": "CARGO_TARGET_DIR=lab/targets/hdb-28 cargo build --offline --release",
+            "build": "CARGO_TARGET_DIR=lab/targets/hdb-28-fix cargo build --offline --release",
             "install": "sh packaging/install.sh <binario-release> <prefijo> (verificado en /tmp/hdb28-install)",
         },
         "dependencies": {
@@ -462,9 +494,7 @@ def main() -> int:
         },
         "platforms": matrix["distribution_platforms"],
         "pending_scope": [
-            "HTTP-POST--api-tasks-duplicates: texto de error sin cuerpo (FAIL)",
             "CLI-cleanup y CLI-doctor: desviaciones deliberadas publicadas",
-            "13 tools MCP de workspace: sonda runtime pendiente (NOT_RUN)",
             "macOS y Windows: paquetes sin evidencia (NOT_RUN)",
             "__complete sin valores dinamicos de proyecto (limitacion declarada)",
         ],

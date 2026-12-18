@@ -1,12 +1,12 @@
 {
  "schema": "hodei-boards/hdb28-parity-matrix@1",
  "task": "HDB-28",
- "generated_at": "2026-12-18T04:33:23Z",
+ "generated_at": "2026-12-18T04:41:00Z",
  "upstream": {
   "commit": "236629be15381f6c3694026854d6e53441b2280c",
   "source_digest": "90aded65de7f48a820a8e004b7331cadf5101721ab661dc3890d3810527e054c"
  },
- "candidate_code_sha": "ba72091b0d8b5d4a2f92b77f8ae9df101951b937",
+ "candidate_code_sha": "61c88ebb61f8953c4fa8c23440c1fb1fe09c896b",
  "denominator": {
   "surfaces_total": 292,
   "by_kind": {
@@ -27,20 +27,16 @@
  },
  "counts": {
   "surfaces": {
-   "PASS": 276,
-   "DESVIACION_DELIBERADA": 2,
-   "FAIL": 1,
-   "NOT_RUN": 13
+   "PASS": 290,
+   "DESVIACION_DELIBERADA": 2
   },
   "behaviors": {
    "PASS": 46
   },
   "rust_implemented": {
    "total": 271,
-   "PASS": 255,
-   "DESVIACION_DELIBERADA": 2,
-   "FAIL": 1,
-   "NOT_RUN": 13
+   "PASS": 269,
+   "DESVIACION_DELIBERADA": 2
   },
   "react_transient": {
    "total": 21,
@@ -212,7 +208,7 @@
    "path": "compat/evidence/hdb-18/receipt.json",
    "head": "5d1e9e5fea74f5689b9f989197776e7af08f2cd3",
    "status": "PASS",
-   "crates_changed_since": 37,
+   "crates_changed_since": 38,
    "crates_changed_files": [
     "crates/hodei-boards-backlog/src/lib.rs",
     "crates/hodei-boards-backlog/src/lifecycle.rs",
@@ -252,7 +248,7 @@
    "path": "compat/evidence/hdb-22/receipt.json",
    "head": "5eda2663e942de3c0deea484f367ac87761aa899",
    "status": "PASS",
-   "crates_changed_since": 26,
+   "crates_changed_since": 27,
    "crates_changed_files": [
     "crates/hodei-boards-backlog/src/lib.rs",
     "crates/hodei-boards-backlog/src/lifecycle.rs",
@@ -292,7 +288,7 @@
    "path": "compat/evidence/hdb-24/receipt.json",
    "head": "559d995b4676602af5e3789b035f4f0345f7f39c",
    "status": "PASS_WITH_KNOWN_DIFF",
-   "crates_changed_since": 37,
+   "crates_changed_since": 38,
    "crates_changed_files": [
     "crates/hodei-boards-backlog/src/lib.rs",
     "crates/hodei-boards-backlog/src/lifecycle.rs",
@@ -312,7 +308,7 @@
    "path": "compat/evidence/hdb-25/receipt.json",
    "head": "a901e301a76c70da5e1d3d1fb54a500944055ada",
    "status": "PASS",
-   "crates_changed_since": 35,
+   "crates_changed_since": 36,
    "crates_changed_files": [
     "crates/hodei-boards-backlog/src/lib.rs",
     "crates/hodei-boards-backlog/src/lifecycle.rs",
@@ -332,7 +328,7 @@
    "path": "compat/evidence/hdb-26/receipt.json",
    "head": "5cb7fb47b53f67bc889f4ad834a7622af5f90570",
    "status": "PASS",
-   "crates_changed_since": 37,
+   "crates_changed_since": 38,
    "crates_changed_files": [
     "crates/hodei-boards-backlog/src/lib.rs",
     "crates/hodei-boards-backlog/src/lifecycle.rs",
@@ -352,7 +348,7 @@
    "path": "compat/evidence/hdb-27/receipt.json",
    "head": "215e4e827e764bd40018380a77326a1fc4f68e12",
    "status": "PASS",
-   "crates_changed_since": 8,
+   "crates_changed_since": 10,
    "crates_changed_files": [
     "crates/hodei-boards/assets/completions/_hodei-boards",
     "crates/hodei-boards/assets/completions/hodei-boards.bash",
@@ -360,7 +356,9 @@
     "crates/hodei-boards/assets/completions/hodei-boards.ps1",
     "crates/hodei-boards/src/cli.rs",
     "crates/hodei-boards/src/completion.rs",
+    "crates/hodei-boards/src/interfaces/local_api.rs",
     "crates/hodei-boards/src/lib.rs",
+    "crates/hodei-boards/tests/api_local.rs",
     "crates/hodei-boards/tests/completions.rs"
    ]
   },
@@ -510,11 +508,13 @@
   "compat_self_test_pipeline": "compat/evidence/hdb-28/pipelinek-run.log (stage compat)",
   "create_view_edit_differential": "compat/evidence/hdb-28/rerun-create-view-edit/create-view-edit/receipt.json (PASS)",
   "hdb24_http_differential": "compat/evidence/hdb-28/rerun-hdb24-differential.json (36/37, solo duplicates_post_no_body difiere)",
+  "hdb24_http_differential_fix": "compat/evidence/hdb-28/rerun-hdb24-differential-fix.json (37/37 tras la correccion de texto en 61c88eb)",
+  "workspace_mcp_probe": "compat/evidence/hdb-28/workspace-mcp-probe.json (13/13 tools MCP de workspace ejercitadas por stdio contra el oraculo)",
   "install_exercise": "compat/evidence/hdb-28/install-exercise.json (all_ok)",
   "independence": "compat/evidence/hdb-28/independence.json (fallback_zero)"
  },
  "global_verdict": "ENTREGA PARCIAL ETIQUETADA",
- "global_reason": "Quedan 1 FAIL de texto (HTTP-POST--api-tasks-duplicates), 2 desviaciones deliberadas (CLI-cleanup, CLI-doctor), 13 tools MCP de workspace NOT_RUN (solo fuente) y macOS/Windows NOT_RUN. Instalable en Linux con el alcance declarado; no es paridad completa del snapshot.",
+ "global_reason": "Tras la continuacion HDB-28 (61c88eb + sonda MCP workspace) no quedan FAIL ni NOT_RUN de superficies en Linux: el FAIL de texto de duplicates quedo corregido (diferencial 37/37) y las 13 tools MCP de workspace estan ejercitadas contra el oraculo (13/13). Quedan 2 desviaciones deliberadas publicadas (CLI-cleanup, CLI-doctor) y macOS/Windows NOT_RUN declarados. Instalable en Linux con ese alcance; no es paridad completa del snapshot.",
  "distribution_platforms": [
   {
    "platform": "linux-x86_64",
@@ -1098,9 +1098,9 @@
    "receipt": "compat/evidence/hdb-18/receipt.json",
    "receipt_head": "5d1e9e5fea74f5689b9f989197776e7af08f2cd3",
    "receipt_status": "PASS",
-   "crates_changed_since_receipt": 37,
+   "crates_changed_since_receipt": 38,
    "verdict": "PASS",
-   "basis": "recibo HDB-18 PASS reutilizado; 37 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
+   "basis": "recibo HDB-18 PASS reutilizado; 38 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
    "evidence": [
     "compat/evidence/hdb-18/receipt.json@5d1e9e5fea74 status=PASS",
     "compat/evidence/hdb-28/pipelinek-run.log (stages contracts+workspace-tests green at candidate)"
@@ -1119,9 +1119,9 @@
    "receipt": "compat/evidence/hdb-18/receipt.json",
    "receipt_head": "5d1e9e5fea74f5689b9f989197776e7af08f2cd3",
    "receipt_status": "PASS",
-   "crates_changed_since_receipt": 37,
+   "crates_changed_since_receipt": 38,
    "verdict": "PASS",
-   "basis": "recibo HDB-18 PASS reutilizado; 37 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
+   "basis": "recibo HDB-18 PASS reutilizado; 38 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
    "evidence": [
     "compat/evidence/hdb-18/receipt.json@5d1e9e5fea74 status=PASS",
     "compat/evidence/hdb-28/pipelinek-run.log (stages contracts+workspace-tests green at candidate)"
@@ -1140,9 +1140,9 @@
    "receipt": "compat/evidence/hdb-25/receipt.json",
    "receipt_head": "a901e301a76c70da5e1d3d1fb54a500944055ada",
    "receipt_status": "PASS",
-   "crates_changed_since_receipt": 35,
+   "crates_changed_since_receipt": 36,
    "verdict": "PASS",
-   "basis": "recibo HDB-25 PASS reutilizado; 35 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
+   "basis": "recibo HDB-25 PASS reutilizado; 36 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
    "evidence": [
     "compat/evidence/hdb-25/receipt.json@a901e301a76c status=PASS",
     "compat/evidence/hdb-28/pipelinek-run.log (stages contracts+workspace-tests green at candidate)"
@@ -1676,9 +1676,9 @@
    "receipt": "compat/evidence/hdb-25/receipt.json",
    "receipt_head": "a901e301a76c70da5e1d3d1fb54a500944055ada",
    "receipt_status": "PASS",
-   "crates_changed_since_receipt": 35,
+   "crates_changed_since_receipt": 36,
    "verdict": "PASS",
-   "basis": "recibo HDB-25 PASS reutilizado; 35 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
+   "basis": "recibo HDB-25 PASS reutilizado; 36 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
    "evidence": [
     "compat/evidence/hdb-25/receipt.json@a901e301a76c status=PASS",
     "compat/evidence/hdb-28/pipelinek-run.log (stages contracts+workspace-tests green at candidate)"
@@ -2177,7 +2177,7 @@
    ],
    "implementation": "rust",
    "receipt": null,
-   "receipt_head": "ba72091",
+   "receipt_head": "61c88eb",
    "receipt_status": "PASS",
    "crates_changed_since_receipt": null,
    "verdict": "PASS",
@@ -2197,7 +2197,7 @@
    ],
    "implementation": "rust",
    "receipt": null,
-   "receipt_head": "ba72091",
+   "receipt_head": "61c88eb",
    "receipt_status": "PASS",
    "crates_changed_since_receipt": null,
    "verdict": "PASS",
@@ -2217,7 +2217,7 @@
    ],
    "implementation": "rust",
    "receipt": null,
-   "receipt_head": "ba72091",
+   "receipt_head": "61c88eb",
    "receipt_status": "PASS",
    "crates_changed_since_receipt": null,
    "verdict": "PASS",
@@ -3649,9 +3649,9 @@
    "receipt": "compat/evidence/hdb-24/receipt.json",
    "receipt_head": "559d995b4676602af5e3789b035f4f0345f7f39c",
    "receipt_status": "PASS_WITH_KNOWN_DIFF",
-   "crates_changed_since_receipt": 37,
+   "crates_changed_since_receipt": 38,
    "verdict": "PASS",
-   "basis": "recibo HDB-24 PASS reutilizado; 37 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
+   "basis": "recibo HDB-24 PASS reutilizado; 38 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
    "evidence": [
     "compat/evidence/hdb-24/receipt.json@559d995b4676 status=PASS_WITH_KNOWN_DIFF",
     "compat/evidence/hdb-28/pipelinek-run.log (stages contracts+workspace-tests green at candidate)"
@@ -3668,9 +3668,9 @@
    "receipt": "compat/evidence/hdb-24/receipt.json",
    "receipt_head": "559d995b4676602af5e3789b035f4f0345f7f39c",
    "receipt_status": "PASS_WITH_KNOWN_DIFF",
-   "crates_changed_since_receipt": 37,
+   "crates_changed_since_receipt": 38,
    "verdict": "PASS",
-   "basis": "recibo HDB-24 PASS reutilizado; 37 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
+   "basis": "recibo HDB-24 PASS reutilizado; 38 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
    "evidence": [
     "compat/evidence/hdb-24/receipt.json@559d995b4676 status=PASS_WITH_KNOWN_DIFF",
     "compat/evidence/hdb-28/pipelinek-run.log (stages contracts+workspace-tests green at candidate)"
@@ -3687,10 +3687,11 @@
    "receipt": "compat/evidence/hdb-24/receipt.json",
    "receipt_head": "559d995b4676602af5e3789b035f4f0345f7f39c",
    "receipt_status": "PASS_WITH_KNOWN_DIFF",
-   "crates_changed_since_receipt": 37,
-   "verdict": "FAIL",
-   "reason": "POST /api/tasks/duplicates sin cuerpo: el oraculo devuelve el mensaje del parser JSON de Bun ('Unexpected end of JSON input') y el candidato la frase de contrato ('A repair preview fingerprint is required.'). Mismo estado 400 y mismos efectos; solo difiere el texto. Repro: rerun-hdb24-differential.json paso duplicates_post_no_body (reproducido en HDB-28).",
+   "crates_changed_since_receipt": 38,
+   "verdict": "PASS",
+   "basis": "Corregido en la continuacion HDB-28 (61c88eb): con el cuerpo vacio el candidato devuelve en el perfil local el mismo texto que el oraculo ('Unexpected end of JSON input', el mensaje de req.json() sin captura en el snapshot), con el mismo 400 y los mismos efectos; el cuerpo JSON sin fingerprint conserva 'A repair preview fingerprint is required.'. Diferencial HDB-24 reejecutado: 37/37.",
    "evidence": [
+    "compat/evidence/hdb-28/rerun-hdb24-differential-fix.json",
     "compat/evidence/hdb-24/receipt.json"
    ]
   },
@@ -3705,9 +3706,9 @@
    "receipt": "compat/evidence/hdb-24/receipt.json",
    "receipt_head": "559d995b4676602af5e3789b035f4f0345f7f39c",
    "receipt_status": "PASS_WITH_KNOWN_DIFF",
-   "crates_changed_since_receipt": 37,
+   "crates_changed_since_receipt": 38,
    "verdict": "PASS",
-   "basis": "recibo HDB-24 PASS reutilizado; 37 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
+   "basis": "recibo HDB-24 PASS reutilizado; 38 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
    "evidence": [
     "compat/evidence/hdb-24/receipt.json@559d995b4676 status=PASS_WITH_KNOWN_DIFF",
     "compat/evidence/hdb-28/pipelinek-run.log (stages contracts+workspace-tests green at candidate)"
@@ -4656,10 +4657,11 @@
    "receipt_head": "ae5b1f916cab0b88d01a4e9ed621910e507ce22a",
    "receipt_status": "PASS",
    "crates_changed_since_receipt": 46,
-   "verdict": "NOT_RUN",
-   "reason": "Tool MCP de workspace observada solo en fuente (SOURCE_OBSERVED en el inventario PAR-01); la sonda runtime del oraculo cubrio las 31 tools standalone. Pendiente de sonda runtime declarado, sin PASS implicito.",
+   "verdict": "PASS",
+   "basis": "Ejercitada en la continuacion HDB-28 con la sonda runtime run_workspace_mcp_probe.py: llamada real por MCP stdio (cwd en la raiz workspace con backlog-workspace.yml) contra el candidato de este HEAD y comparada con el oraculo fijado 236629be sobre fixtures multiproyecto identicos en /tmp (rutas y timestamps normalizados; efectos de ficheros comparados).",
    "evidence": [
-    "compat/evidence/hdb-17/receipt.json"
+    "compat/evidence/hdb-28/workspace-mcp-probe.json",
+    "compat/evidence/hdb-28/run_workspace_mcp_probe.py"
    ]
   },
   {
@@ -4674,10 +4676,11 @@
    "receipt_head": "ae5b1f916cab0b88d01a4e9ed621910e507ce22a",
    "receipt_status": "PASS",
    "crates_changed_since_receipt": 46,
-   "verdict": "NOT_RUN",
-   "reason": "Tool MCP de workspace observada solo en fuente (SOURCE_OBSERVED en el inventario PAR-01); la sonda runtime del oraculo cubrio las 31 tools standalone. Pendiente de sonda runtime declarado, sin PASS implicito.",
+   "verdict": "PASS",
+   "basis": "Ejercitada en la continuacion HDB-28 con la sonda runtime run_workspace_mcp_probe.py: llamada real por MCP stdio (cwd en la raiz workspace con backlog-workspace.yml) contra el candidato de este HEAD y comparada con el oraculo fijado 236629be sobre fixtures multiproyecto identicos en /tmp (rutas y timestamps normalizados; efectos de ficheros comparados).",
    "evidence": [
-    "compat/evidence/hdb-17/receipt.json"
+    "compat/evidence/hdb-28/workspace-mcp-probe.json",
+    "compat/evidence/hdb-28/run_workspace_mcp_probe.py"
    ]
   },
   {
@@ -4692,10 +4695,11 @@
    "receipt_head": "ae5b1f916cab0b88d01a4e9ed621910e507ce22a",
    "receipt_status": "PASS",
    "crates_changed_since_receipt": 46,
-   "verdict": "NOT_RUN",
-   "reason": "Tool MCP de workspace observada solo en fuente (SOURCE_OBSERVED en el inventario PAR-01); la sonda runtime del oraculo cubrio las 31 tools standalone. Pendiente de sonda runtime declarado, sin PASS implicito.",
+   "verdict": "PASS",
+   "basis": "Ejercitada en la continuacion HDB-28 con la sonda runtime run_workspace_mcp_probe.py: llamada real por MCP stdio (cwd en la raiz workspace con backlog-workspace.yml) contra el candidato de este HEAD y comparada con el oraculo fijado 236629be sobre fixtures multiproyecto identicos en /tmp (rutas y timestamps normalizados; efectos de ficheros comparados).",
    "evidence": [
-    "compat/evidence/hdb-17/receipt.json"
+    "compat/evidence/hdb-28/workspace-mcp-probe.json",
+    "compat/evidence/hdb-28/run_workspace_mcp_probe.py"
    ]
   },
   {
@@ -4710,10 +4714,11 @@
    "receipt_head": "ae5b1f916cab0b88d01a4e9ed621910e507ce22a",
    "receipt_status": "PASS",
    "crates_changed_since_receipt": 46,
-   "verdict": "NOT_RUN",
-   "reason": "Tool MCP de workspace observada solo en fuente (SOURCE_OBSERVED en el inventario PAR-01); la sonda runtime del oraculo cubrio las 31 tools standalone. Pendiente de sonda runtime declarado, sin PASS implicito.",
+   "verdict": "PASS",
+   "basis": "Ejercitada en la continuacion HDB-28 con la sonda runtime run_workspace_mcp_probe.py: llamada real por MCP stdio (cwd en la raiz workspace con backlog-workspace.yml) contra el candidato de este HEAD y comparada con el oraculo fijado 236629be sobre fixtures multiproyecto identicos en /tmp (rutas y timestamps normalizados; efectos de ficheros comparados).",
    "evidence": [
-    "compat/evidence/hdb-17/receipt.json"
+    "compat/evidence/hdb-28/workspace-mcp-probe.json",
+    "compat/evidence/hdb-28/run_workspace_mcp_probe.py"
    ]
   },
   {
@@ -4728,10 +4733,11 @@
    "receipt_head": "ae5b1f916cab0b88d01a4e9ed621910e507ce22a",
    "receipt_status": "PASS",
    "crates_changed_since_receipt": 46,
-   "verdict": "NOT_RUN",
-   "reason": "Tool MCP de workspace observada solo en fuente (SOURCE_OBSERVED en el inventario PAR-01); la sonda runtime del oraculo cubrio las 31 tools standalone. Pendiente de sonda runtime declarado, sin PASS implicito.",
+   "verdict": "PASS",
+   "basis": "Ejercitada en la continuacion HDB-28 con la sonda runtime run_workspace_mcp_probe.py: llamada real por MCP stdio (cwd en la raiz workspace con backlog-workspace.yml) contra el candidato de este HEAD y comparada con el oraculo fijado 236629be sobre fixtures multiproyecto identicos en /tmp (rutas y timestamps normalizados; efectos de ficheros comparados).",
    "evidence": [
-    "compat/evidence/hdb-17/receipt.json"
+    "compat/evidence/hdb-28/workspace-mcp-probe.json",
+    "compat/evidence/hdb-28/run_workspace_mcp_probe.py"
    ]
   },
   {
@@ -4746,10 +4752,11 @@
    "receipt_head": "ae5b1f916cab0b88d01a4e9ed621910e507ce22a",
    "receipt_status": "PASS",
    "crates_changed_since_receipt": 46,
-   "verdict": "NOT_RUN",
-   "reason": "Tool MCP de workspace observada solo en fuente (SOURCE_OBSERVED en el inventario PAR-01); la sonda runtime del oraculo cubrio las 31 tools standalone. Pendiente de sonda runtime declarado, sin PASS implicito.",
+   "verdict": "PASS",
+   "basis": "Ejercitada en la continuacion HDB-28 con la sonda runtime run_workspace_mcp_probe.py: llamada real por MCP stdio (cwd en la raiz workspace con backlog-workspace.yml) contra el candidato de este HEAD y comparada con el oraculo fijado 236629be sobre fixtures multiproyecto identicos en /tmp (rutas y timestamps normalizados; efectos de ficheros comparados).",
    "evidence": [
-    "compat/evidence/hdb-17/receipt.json"
+    "compat/evidence/hdb-28/workspace-mcp-probe.json",
+    "compat/evidence/hdb-28/run_workspace_mcp_probe.py"
    ]
   },
   {
@@ -4764,10 +4771,11 @@
    "receipt_head": "ae5b1f916cab0b88d01a4e9ed621910e507ce22a",
    "receipt_status": "PASS",
    "crates_changed_since_receipt": 46,
-   "verdict": "NOT_RUN",
-   "reason": "Tool MCP de workspace observada solo en fuente (SOURCE_OBSERVED en el inventario PAR-01); la sonda runtime del oraculo cubrio las 31 tools standalone. Pendiente de sonda runtime declarado, sin PASS implicito.",
+   "verdict": "PASS",
+   "basis": "Ejercitada en la continuacion HDB-28 con la sonda runtime run_workspace_mcp_probe.py: llamada real por MCP stdio (cwd en la raiz workspace con backlog-workspace.yml) contra el candidato de este HEAD y comparada con el oraculo fijado 236629be sobre fixtures multiproyecto identicos en /tmp (rutas y timestamps normalizados; efectos de ficheros comparados).",
    "evidence": [
-    "compat/evidence/hdb-17/receipt.json"
+    "compat/evidence/hdb-28/workspace-mcp-probe.json",
+    "compat/evidence/hdb-28/run_workspace_mcp_probe.py"
    ]
   },
   {
@@ -4782,10 +4790,11 @@
    "receipt_head": "ae5b1f916cab0b88d01a4e9ed621910e507ce22a",
    "receipt_status": "PASS",
    "crates_changed_since_receipt": 46,
-   "verdict": "NOT_RUN",
-   "reason": "Tool MCP de workspace observada solo en fuente (SOURCE_OBSERVED en el inventario PAR-01); la sonda runtime del oraculo cubrio las 31 tools standalone. Pendiente de sonda runtime declarado, sin PASS implicito.",
+   "verdict": "PASS",
+   "basis": "Ejercitada en la continuacion HDB-28 con la sonda runtime run_workspace_mcp_probe.py: llamada real por MCP stdio (cwd en la raiz workspace con backlog-workspace.yml) contra el candidato de este HEAD y comparada con el oraculo fijado 236629be sobre fixtures multiproyecto identicos en /tmp (rutas y timestamps normalizados; efectos de ficheros comparados).",
    "evidence": [
-    "compat/evidence/hdb-17/receipt.json"
+    "compat/evidence/hdb-28/workspace-mcp-probe.json",
+    "compat/evidence/hdb-28/run_workspace_mcp_probe.py"
    ]
   },
   {
@@ -4800,10 +4809,11 @@
    "receipt_head": "ae5b1f916cab0b88d01a4e9ed621910e507ce22a",
    "receipt_status": "PASS",
    "crates_changed_since_receipt": 46,
-   "verdict": "NOT_RUN",
-   "reason": "Tool MCP de workspace observada solo en fuente (SOURCE_OBSERVED en el inventario PAR-01); la sonda runtime del oraculo cubrio las 31 tools standalone. Pendiente de sonda runtime declarado, sin PASS implicito.",
+   "verdict": "PASS",
+   "basis": "Ejercitada en la continuacion HDB-28 con la sonda runtime run_workspace_mcp_probe.py: llamada real por MCP stdio (cwd en la raiz workspace con backlog-workspace.yml) contra el candidato de este HEAD y comparada con el oraculo fijado 236629be sobre fixtures multiproyecto identicos en /tmp (rutas y timestamps normalizados; efectos de ficheros comparados).",
    "evidence": [
-    "compat/evidence/hdb-17/receipt.json"
+    "compat/evidence/hdb-28/workspace-mcp-probe.json",
+    "compat/evidence/hdb-28/run_workspace_mcp_probe.py"
    ]
   },
   {
@@ -4818,10 +4828,11 @@
    "receipt_head": "ae5b1f916cab0b88d01a4e9ed621910e507ce22a",
    "receipt_status": "PASS",
    "crates_changed_since_receipt": 46,
-   "verdict": "NOT_RUN",
-   "reason": "Tool MCP de workspace observada solo en fuente (SOURCE_OBSERVED en el inventario PAR-01); la sonda runtime del oraculo cubrio las 31 tools standalone. Pendiente de sonda runtime declarado, sin PASS implicito.",
+   "verdict": "PASS",
+   "basis": "Ejercitada en la continuacion HDB-28 con la sonda runtime run_workspace_mcp_probe.py: llamada real por MCP stdio (cwd en la raiz workspace con backlog-workspace.yml) contra el candidato de este HEAD y comparada con el oraculo fijado 236629be sobre fixtures multiproyecto identicos en /tmp (rutas y timestamps normalizados; efectos de ficheros comparados).",
    "evidence": [
-    "compat/evidence/hdb-17/receipt.json"
+    "compat/evidence/hdb-28/workspace-mcp-probe.json",
+    "compat/evidence/hdb-28/run_workspace_mcp_probe.py"
    ]
   },
   {
@@ -4836,10 +4847,11 @@
    "receipt_head": "ae5b1f916cab0b88d01a4e9ed621910e507ce22a",
    "receipt_status": "PASS",
    "crates_changed_since_receipt": 46,
-   "verdict": "NOT_RUN",
-   "reason": "Tool MCP de workspace observada solo en fuente (SOURCE_OBSERVED en el inventario PAR-01); la sonda runtime del oraculo cubrio las 31 tools standalone. Pendiente de sonda runtime declarado, sin PASS implicito.",
+   "verdict": "PASS",
+   "basis": "Ejercitada en la continuacion HDB-28 con la sonda runtime run_workspace_mcp_probe.py: llamada real por MCP stdio (cwd en la raiz workspace con backlog-workspace.yml) contra el candidato de este HEAD y comparada con el oraculo fijado 236629be sobre fixtures multiproyecto identicos en /tmp (rutas y timestamps normalizados; efectos de ficheros comparados).",
    "evidence": [
-    "compat/evidence/hdb-17/receipt.json"
+    "compat/evidence/hdb-28/workspace-mcp-probe.json",
+    "compat/evidence/hdb-28/run_workspace_mcp_probe.py"
    ]
   },
   {
@@ -4854,10 +4866,11 @@
    "receipt_head": "ae5b1f916cab0b88d01a4e9ed621910e507ce22a",
    "receipt_status": "PASS",
    "crates_changed_since_receipt": 46,
-   "verdict": "NOT_RUN",
-   "reason": "Tool MCP de workspace observada solo en fuente (SOURCE_OBSERVED en el inventario PAR-01); la sonda runtime del oraculo cubrio las 31 tools standalone. Pendiente de sonda runtime declarado, sin PASS implicito.",
+   "verdict": "PASS",
+   "basis": "Ejercitada en la continuacion HDB-28 con la sonda runtime run_workspace_mcp_probe.py: llamada real por MCP stdio (cwd en la raiz workspace con backlog-workspace.yml) contra el candidato de este HEAD y comparada con el oraculo fijado 236629be sobre fixtures multiproyecto identicos en /tmp (rutas y timestamps normalizados; efectos de ficheros comparados).",
    "evidence": [
-    "compat/evidence/hdb-17/receipt.json"
+    "compat/evidence/hdb-28/workspace-mcp-probe.json",
+    "compat/evidence/hdb-28/run_workspace_mcp_probe.py"
    ]
   },
   {
@@ -4872,10 +4885,11 @@
    "receipt_head": "ae5b1f916cab0b88d01a4e9ed621910e507ce22a",
    "receipt_status": "PASS",
    "crates_changed_since_receipt": 46,
-   "verdict": "NOT_RUN",
-   "reason": "Tool MCP de workspace observada solo en fuente (SOURCE_OBSERVED en el inventario PAR-01); la sonda runtime del oraculo cubrio las 31 tools standalone. Pendiente de sonda runtime declarado, sin PASS implicito.",
+   "verdict": "PASS",
+   "basis": "Ejercitada en la continuacion HDB-28 con la sonda runtime run_workspace_mcp_probe.py: llamada real por MCP stdio (cwd en la raiz workspace con backlog-workspace.yml) contra el candidato de este HEAD y comparada con el oraculo fijado 236629be sobre fixtures multiproyecto identicos en /tmp (rutas y timestamps normalizados; efectos de ficheros comparados).",
    "evidence": [
-    "compat/evidence/hdb-17/receipt.json"
+    "compat/evidence/hdb-28/workspace-mcp-probe.json",
+    "compat/evidence/hdb-28/run_workspace_mcp_probe.py"
    ]
   },
   {
@@ -5155,9 +5169,9 @@
    "receipt": "compat/evidence/hdb-18/receipt.json",
    "receipt_head": "5d1e9e5fea74f5689b9f989197776e7af08f2cd3",
    "receipt_status": "PASS",
-   "crates_changed_since_receipt": 37,
+   "crates_changed_since_receipt": 38,
    "verdict": "PASS",
-   "basis": "recibo HDB-18 PASS reutilizado; 37 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
+   "basis": "recibo HDB-18 PASS reutilizado; 38 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
    "evidence": [
     "compat/evidence/hdb-18/receipt.json@5d1e9e5fea74 status=PASS",
     "compat/evidence/hdb-28/pipelinek-run.log (stages contracts+workspace-tests green at candidate)"
@@ -5174,9 +5188,9 @@
    "receipt": "compat/evidence/hdb-18/receipt.json",
    "receipt_head": "5d1e9e5fea74f5689b9f989197776e7af08f2cd3",
    "receipt_status": "PASS",
-   "crates_changed_since_receipt": 37,
+   "crates_changed_since_receipt": 38,
    "verdict": "PASS",
-   "basis": "recibo HDB-18 PASS reutilizado; 37 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
+   "basis": "recibo HDB-18 PASS reutilizado; 38 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
    "evidence": [
     "compat/evidence/hdb-18/receipt.json@5d1e9e5fea74 status=PASS",
     "compat/evidence/hdb-28/pipelinek-run.log (stages contracts+workspace-tests green at candidate)"
@@ -5193,9 +5207,9 @@
    "receipt": "compat/evidence/hdb-18/receipt.json",
    "receipt_head": "5d1e9e5fea74f5689b9f989197776e7af08f2cd3",
    "receipt_status": "PASS",
-   "crates_changed_since_receipt": 37,
+   "crates_changed_since_receipt": 38,
    "verdict": "PASS",
-   "basis": "recibo HDB-18 PASS reutilizado; 37 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
+   "basis": "recibo HDB-18 PASS reutilizado; 38 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
    "evidence": [
     "compat/evidence/hdb-18/receipt.json@5d1e9e5fea74 status=PASS",
     "compat/evidence/hdb-28/pipelinek-run.log (stages contracts+workspace-tests green at candidate)"
@@ -5212,9 +5226,9 @@
    "receipt": "compat/evidence/hdb-26/receipt.json",
    "receipt_head": "5cb7fb47b53f67bc889f4ad834a7622af5f90570",
    "receipt_status": "PASS",
-   "crates_changed_since_receipt": 37,
+   "crates_changed_since_receipt": 38,
    "verdict": "PASS",
-   "basis": "recibo HDB-26 PASS reutilizado; 37 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
+   "basis": "recibo HDB-26 PASS reutilizado; 38 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
    "evidence": [
     "compat/evidence/hdb-26/receipt.json@5cb7fb47b53f status=PASS",
     "compat/evidence/hdb-28/pipelinek-run.log (stages contracts+workspace-tests green at candidate)"
@@ -5231,9 +5245,9 @@
    "receipt": "compat/evidence/hdb-26/receipt.json",
    "receipt_head": "5cb7fb47b53f67bc889f4ad834a7622af5f90570",
    "receipt_status": "PASS",
-   "crates_changed_since_receipt": 37,
+   "crates_changed_since_receipt": 38,
    "verdict": "PASS",
-   "basis": "recibo HDB-26 PASS reutilizado; 37 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
+   "basis": "recibo HDB-26 PASS reutilizado; 38 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
    "evidence": [
     "compat/evidence/hdb-26/receipt.json@5cb7fb47b53f status=PASS",
     "compat/evidence/hdb-28/pipelinek-run.log (stages contracts+workspace-tests green at candidate)"
@@ -5250,9 +5264,9 @@
    "receipt": "compat/evidence/hdb-26/receipt.json",
    "receipt_head": "5cb7fb47b53f67bc889f4ad834a7622af5f90570",
    "receipt_status": "PASS",
-   "crates_changed_since_receipt": 37,
+   "crates_changed_since_receipt": 38,
    "verdict": "PASS",
-   "basis": "recibo HDB-26 PASS reutilizado; 37 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
+   "basis": "recibo HDB-26 PASS reutilizado; 38 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
    "evidence": [
     "compat/evidence/hdb-26/receipt.json@5cb7fb47b53f status=PASS",
     "compat/evidence/hdb-28/pipelinek-run.log (stages contracts+workspace-tests green at candidate)"
@@ -5269,9 +5283,9 @@
    "receipt": "compat/evidence/hdb-18/receipt.json",
    "receipt_head": "5d1e9e5fea74f5689b9f989197776e7af08f2cd3",
    "receipt_status": "PASS",
-   "crates_changed_since_receipt": 37,
+   "crates_changed_since_receipt": 38,
    "verdict": "PASS",
-   "basis": "recibo HDB-18 PASS reutilizado; 37 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
+   "basis": "recibo HDB-18 PASS reutilizado; 38 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
    "evidence": [
     "compat/evidence/hdb-18/receipt.json@5d1e9e5fea74 status=PASS",
     "compat/evidence/hdb-28/pipelinek-run.log (stages contracts+workspace-tests green at candidate)"
@@ -5497,9 +5511,9 @@
    "receipt": "compat/evidence/hdb-25/receipt.json",
    "receipt_head": "a901e301a76c70da5e1d3d1fb54a500944055ada",
    "receipt_status": "PASS",
-   "crates_changed_since_receipt": 35,
+   "crates_changed_since_receipt": 36,
    "verdict": "PASS",
-   "basis": "recibo HDB-25 PASS reutilizado; 35 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto; cliente React transitorio embebido servido por el backend Rust (PAR-14)",
+   "basis": "recibo HDB-25 PASS reutilizado; 36 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto; cliente React transitorio embebido servido por el backend Rust (PAR-14)",
    "evidence": [
     "compat/evidence/hdb-25/receipt.json@a901e301a76c status=PASS",
     "compat/evidence/hdb-28/pipelinek-run.log (stages contracts+workspace-tests green at candidate)"
@@ -5592,9 +5606,9 @@
    "receipt": "compat/evidence/hdb-24/receipt.json",
    "receipt_head": "559d995b4676602af5e3789b035f4f0345f7f39c",
    "receipt_status": "PASS_WITH_KNOWN_DIFF",
-   "crates_changed_since_receipt": 37,
+   "crates_changed_since_receipt": 38,
    "verdict": "PASS",
-   "basis": "recibo HDB-24 PASS reutilizado; 37 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto; cliente React transitorio embebido servido por el backend Rust (PAR-14)",
+   "basis": "recibo HDB-24 PASS reutilizado; 38 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto; cliente React transitorio embebido servido por el backend Rust (PAR-14)",
    "evidence": [
     "compat/evidence/hdb-24/receipt.json@559d995b4676 status=PASS_WITH_KNOWN_DIFF",
     "compat/evidence/hdb-28/pipelinek-run.log (stages contracts+workspace-tests green at candidate)"
@@ -5725,9 +5739,9 @@
    "receipt": "compat/evidence/hdb-18/receipt.json",
    "receipt_head": "5d1e9e5fea74f5689b9f989197776e7af08f2cd3",
    "receipt_status": "PASS",
-   "crates_changed_since_receipt": 37,
+   "crates_changed_since_receipt": 38,
    "verdict": "PASS",
-   "basis": "recibo HDB-18 PASS reutilizado; 37 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
+   "basis": "recibo HDB-18 PASS reutilizado; 38 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
    "evidence": [
     "compat/evidence/hdb-18/receipt.json@5d1e9e5fea74 status=PASS",
     "compat/evidence/hdb-28/pipelinek-run.log (stages contracts+workspace-tests green at candidate)"
@@ -5763,9 +5777,9 @@
    "receipt": "compat/evidence/hdb-25/receipt.json",
    "receipt_head": "a901e301a76c70da5e1d3d1fb54a500944055ada",
    "receipt_status": "PASS",
-   "crates_changed_since_receipt": 35,
+   "crates_changed_since_receipt": 36,
    "verdict": "PASS",
-   "basis": "recibo HDB-25 PASS reutilizado; 35 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
+   "basis": "recibo HDB-25 PASS reutilizado; 36 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
    "evidence": [
     "compat/evidence/hdb-25/receipt.json@a901e301a76c status=PASS",
     "compat/evidence/hdb-28/pipelinek-run.log (stages contracts+workspace-tests green at candidate)"
@@ -5818,7 +5832,7 @@
    ],
    "implementation": "rust",
    "receipt": null,
-   "receipt_head": "ba72091",
+   "receipt_head": "61c88eb",
    "receipt_status": "PASS",
    "crates_changed_since_receipt": null,
    "verdict": "PASS",
@@ -6124,9 +6138,9 @@
    "receipt": "compat/evidence/hdb-25/receipt.json",
    "receipt_head": "a901e301a76c70da5e1d3d1fb54a500944055ada",
    "receipt_status": "PASS",
-   "crates_changed_since_receipt": 35,
+   "crates_changed_since_receipt": 36,
    "verdict": "PASS",
-   "basis": "recibo HDB-25 PASS reutilizado; 35 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
+   "basis": "recibo HDB-25 PASS reutilizado; 36 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
    "evidence": [
     "compat/evidence/hdb-25/receipt.json@a901e301a76c status=PASS",
     "compat/evidence/hdb-28/pipelinek-run.log (stages contracts+workspace-tests green at candidate)"
@@ -6162,9 +6176,9 @@
    "receipt": "compat/evidence/hdb-18/receipt.json",
    "receipt_head": "5d1e9e5fea74f5689b9f989197776e7af08f2cd3",
    "receipt_status": "PASS",
-   "crates_changed_since_receipt": 37,
+   "crates_changed_since_receipt": 38,
    "verdict": "PASS",
-   "basis": "recibo HDB-18 PASS reutilizado; 37 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
+   "basis": "recibo HDB-18 PASS reutilizado; 38 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
    "evidence": [
     "compat/evidence/hdb-18/receipt.json@5d1e9e5fea74 status=PASS",
     "compat/evidence/hdb-28/pipelinek-run.log (stages contracts+workspace-tests green at candidate)"
@@ -6181,9 +6195,9 @@
    "receipt": "compat/evidence/hdb-26/receipt.json",
    "receipt_head": "5cb7fb47b53f67bc889f4ad834a7622af5f90570",
    "receipt_status": "PASS",
-   "crates_changed_since_receipt": 37,
+   "crates_changed_since_receipt": 38,
    "verdict": "PASS",
-   "basis": "recibo HDB-26 PASS reutilizado; 37 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
+   "basis": "recibo HDB-26 PASS reutilizado; 38 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
    "evidence": [
     "compat/evidence/hdb-26/receipt.json@5cb7fb47b53f status=PASS",
     "compat/evidence/hdb-28/pipelinek-run.log (stages contracts+workspace-tests green at candidate)"
@@ -6198,7 +6212,7 @@
    ],
    "implementation": "rust",
    "receipt": null,
-   "receipt_head": "ba72091",
+   "receipt_head": "61c88eb",
    "receipt_status": "PASS",
    "crates_changed_since_receipt": null,
    "verdict": "PASS",
@@ -6219,9 +6233,9 @@
    "receipt": "compat/evidence/hdb-24/receipt.json",
    "receipt_head": "559d995b4676602af5e3789b035f4f0345f7f39c",
    "receipt_status": "PASS_WITH_KNOWN_DIFF",
-   "crates_changed_since_receipt": 37,
+   "crates_changed_since_receipt": 38,
    "verdict": "PASS",
-   "basis": "recibo HDB-24 PASS reutilizado; 37 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
+   "basis": "recibo HDB-24 PASS reutilizado; 38 ficheros de crates/ cambiaron desde su head y la suite del workspace reejecutada en HDB-28 cubre el comportamiento en el candidato exacto",
    "evidence": [
     "compat/evidence/hdb-24/receipt.json@559d995b4676 status=PASS_WITH_KNOWN_DIFF",
     "compat/evidence/hdb-28/pipelinek-run.log (stages contracts+workspace-tests green at candidate)"
