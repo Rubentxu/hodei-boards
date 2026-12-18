@@ -1,0 +1,196 @@
+{
+  "task": "HDB-48",
+  "milestone": "Agent Skills A06",
+  "generatedAt": "2026-12-18T16:45:35.909951+00:00",
+  "head": "4321bdc83c8a6745f2bd799bd58f8fc1044b417b",
+  "treeDirtyAtGeneration": true,
+  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb48/target",
+  "commands": [
+    "cargo test --offline -p hodei-boards --test external_findings",
+    "cargo test --offline -p hodei-boards --test dossier_work",
+    "cargo test --offline -p hodei-boards --test semantic_query",
+    "cargo test --offline -p hodei-boards --test evidence",
+    "cargo test --offline -p hodei-boards-core --lib -- dossier::",
+    "cargo test --offline -p hodei-boards --lib -- external_findings::",
+    "cargo build --offline -p hodei-boards",
+    "cargo fmt --all -- --check"
+  ],
+  "exitCodes": {
+    "external_findings": 0,
+    "dossier_work": 0,
+    "semantic_query": 0,
+    "evidence": 0,
+    "core_dossier": 0,
+    "adapter_units": 0,
+    "cargo_build": 0,
+    "cargo_fmt_check": 0
+  },
+  "cases": [
+    {
+      "id": "external_findings_suite",
+      "ac": "AC1",
+      "title": "suite external_findings green (4 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "dossier_work_suite",
+      "ac": "AC1",
+      "title": "suite dossier_work green (9 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "semantic_query_suite",
+      "ac": "AC1",
+      "title": "suite semantic_query green (5 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence_suite",
+      "ac": "AC1",
+      "title": "suite evidence green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "core_dossier_suite",
+      "ac": "AC1",
+      "title": "suite core_dossier green (9 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "adapter_units_suite",
+      "ac": "AC1",
+      "title": "suite adapter_units green (3 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "finding_never_creates_or_modifies_task_and_never_blocks",
+      "ac": "AC1",
+      "title": "negativo: hallazgo abierto sobre tarea Done; ningún fichero de tarea creado ni modificado (snapshot byte a byte), Done intacto, sin intervencion del hallazgo",
+      "status": "PASS"
+    },
+    {
+      "id": "guard_and_agentchanges_documents_project_as_references_only",
+      "ac": "AC1/AC2",
+      "title": "productores: envolturas Guard y notas AgentChanges como referencias (productor/ancla/status verbatim); secretos, regla y kind blocker jamás en la proyección",
+      "status": "PASS"
+    },
+    {
+      "id": "bound_finding_resolves_inside_store_and_semantic_query_names_it",
+      "ac": "AC3",
+      "title": "navegacion: referencia ligada a registro de evidencia resuelve internal dentro del expediente y la consulta semantica existente nombra el registro; sin ligadura queda external",
+      "status": "PASS"
+    },
+    {
+      "id": "cli_and_api_share_projection_shape_without_findings",
+      "ac": "AC3",
+      "title": "paridad: CLI y API local comparten forma de proyección (sin documento: externalFindings vacio y cobertura unknown en ambas)",
+      "status": "PASS"
+    },
+    {
+      "id": "dossier::tests::external_findings_are_advisory_references_never_gates",
+      "ac": "AC1/AC2",
+      "title": "nucleo: hallazgos abiertos no crean intervencion ni brecha; Done permanece Done; flags createsTask/blocksClosure siempre false",
+      "status": "PASS"
+    },
+    {
+      "id": "dossier::tests::external_finding_resolves_only_inside_the_evidence_plane",
+      "ac": "AC3",
+      "title": "nucleo: resolucion internal solo si el registro existe en el plano de evidencia del expediente; ids desconocidos quedan external",
+      "status": "PASS"
+    },
+    {
+      "id": "dossier::tests::external_findings_coverage_distinguishes_unknown_from_absent",
+      "ac": "AC1",
+      "title": "nucleo: cobertura distingue documento no leído (unknown) de leído sin hallazgos (absent)",
+      "status": "PASS"
+    },
+    {
+      "id": "external_findings::tests::guard_report_keeps_only_the_reference",
+      "ac": "AC2",
+      "title": "adaptador Guard: solo productor/fingerprint/ancla/status; procedencia, regla y mensaje jamas entran en Boards",
+      "status": "PASS"
+    },
+    {
+      "id": "external_findings::tests::agentchanges_notes_keep_anchor_and_status_not_kind_or_body",
+      "ac": "AC1/AC2",
+      "title": "adaptador AgentChanges: ancla y status verbatim; kind blocker, titulo y cuerpo descartados por construccion",
+      "status": "PASS"
+    },
+    {
+      "id": "external_findings::tests::reference_document_and_shape_detection",
+      "ac": "AC2/AC3",
+      "title": "adaptador generico: documento de referencia Boards (revisiones independientes) y deteccion por forma",
+      "status": "PASS"
+    },
+    {
+      "id": "guard_live_envelope",
+      "ac": "LIVE",
+      "title": "envoltura real de cognicode-guard (cognicode-guard 0.27.5) alimentada al CLI: 0 observaciones reales proyectadas sin fuga de procedencia/mensaje",
+      "status": "PASS",
+      "origin": "live:cognicode-guard"
+    },
+    {
+      "id": "guard_live_observations",
+      "ac": "LIVE",
+      "title": "NOT_RUN: el scan real completo sin observaciones (aplicabilidad del rulepack de ejemplo vacía en este entorno); el analizador se demuestra contra fixture sintética etiquetada",
+      "status": "NOT_RUN",
+      "origin": "live:cognicode-guard"
+    },
+    {
+      "id": "agentchanges_live",
+      "ac": "LIVE",
+      "title": "NOT_RUN: binario agc ausente en PATH (command -v agc vacio); almacen local privado por diseño, nunca leido; analizador cubierto por fixture de contrato documentado",
+      "status": "NOT_RUN",
+      "origin": "live:agentchanges"
+    },
+    {
+      "id": "cargo_fmt_check",
+      "ac": "DoD",
+      "title": "cargo fmt --all -- --check clean",
+      "status": "PASS"
+    }
+  ],
+  "acVerdicts": {
+    "AC1": "PASS",
+    "AC2": "PASS",
+    "AC3": "PASS"
+  },
+  "liveVerdicts": {
+    "guard_live_envelope": "PASS",
+    "guard_live_observations": "NOT_RUN",
+    "agentchanges_live": "NOT_RUN"
+  },
+  "surfaces": {
+    "cli": "hodei-boards dossier --findings <file> (repetible): unico punto de entrada de documentos de productor; sin la opcion, cobertura unknown",
+    "api": "GET /api/work/tasks/{id}/dossier: misma vista compartida; sin documento aportado declara unknown (paridad CLI==API verificada)",
+    "mcp": "sin herramienta de expediente en esta base; navegacion AC3 via task_semantic_explain y lista de evidencia existentes (sin superficie nueva)"
+  },
+  "live": {
+    "guard": {
+      "guardBinary": "cognicode-guard 0.27.5",
+      "scanExitCode": 0,
+      "packDigest": "1a63052b5e57d76a657da78e190c66f5926231af322a802cd5a76a25a821564c",
+      "observations": 0,
+      "summary": {
+        "files_scanned": 1,
+        "rules_evaluated": 1,
+        "observations": 0,
+        "unsupported": 0,
+        "completeness": {
+          "state": "complete"
+        }
+      },
+      "projected": 0
+    },
+    "agentchanges": {
+      "agcBinary": null
+    }
+  },
+  "limits": [
+    "GUARD LIVE: la envoltura es real (scan de cognicode-guard 0.27.5 sobre fixture propio con rulepack de humo derivado del ejemplo oficial agent-target); con aplicabilidad vacía en este entorno el scan completa sin observaciones y el caso de observaciones vivas es NOT_RUN. El analizador de observaciones se demuestra contra fixture sintetica con la forma publicada por next-actions, etiquetada como sintetica en las pruebas. Ninguna salida viva se inventa.",
+    "AGENTCHANGES LIVE: NOT_RUN, binario agc ausente en PATH en esta corrida; el almacen local del usuario existe pero es privado por diseño y nunca se lee ni se importa. El fixture usa la forma de contrato documentada en la skill agentchanges-review.",
+    "SUPERFICIES: la proyección vive en el modelo puro del expediente; aparece en CLI (con --findings) y en la API local con la misma forma. MCP no tiene herramienta de expediente en esta base: no se crea una superficie nueva; AC3 navega por el plano de evidencia del propio expediente y por las referencias evidence-record de la consulta semantica existente.",
+    "VIGENCIA: el estado lo declara el productor y Boards lo conserva literal; un ancla desaparecida no reescribe el estado ajeno. Sin fingerprint de Guard, la identidad es un resumen opaco de coordenadas (la regla alimenta el resumen pero nunca se almacena).",
+    "TEMPORALES: TMPDIR fuera de /tmp (lab/tmp-hdb48 en esta corrida) porque /tmp estaba al 100%; las suites crean proyectos bajo TMPDIR y los borran."
+  ]
+}
