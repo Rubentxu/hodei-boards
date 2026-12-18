@@ -30,8 +30,8 @@ use hodei_boards::registry::{
 };
 use hodei_boards_backlog::task::Task;
 use hodei_boards_core::{
-    AuthorityMode, BacklogSource, CanonicalLocation, ExternalReference, ProviderFailure,
-    SourceCapabilities, SourceId, SourceRevision,
+    sha256_hex, AuthorityMode, BacklogSource, CanonicalLocation, ExternalReference,
+    ProviderFailure, SourceCapabilities, SourceId, SourceRevision,
 };
 use hodei_boards_store::registry::InMemoryRegistryStore;
 use hodei_hrn::Hrn;
@@ -1399,4 +1399,194 @@ async fn federation_routes_enforce_path_authorization_and_fail_closed() {
     assert_eq!(status, StatusCode::NOT_FOUND, "{text}");
     assert_eq!(parse(&text)["error"], json!("not_found"));
     assert_eq!(adapter.writes.load(Ordering::SeqCst), 0);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn ac1_federation_read_excludes_symlinked_tasks_dir_outside_root() {
+    let root = scratch("conf-read");
+    let fixture_a = git_project(&root.join("a"), "Alpha", "HDB", &[("HDB-1", "InsideProbe")]);
+    let fixture_b = git_project(&root.join("b"), "Beta", "HDB", &[("HDB-1", "Beta one")]);
+    // An in-root archived item must stay useful when the active
+    // tasks directory escapes the source root.
+    fs::write(
+        fixture_a
+            .root
+            .join("backlog/archive/tasks/hdb-2 - ArchivedInsideProbe.md"),
+        task_markdown("HDB-2", "ArchivedInsideProbe"),
+    )
+    .expect("archived task");
+    let outside = scratch("conf-read-out");
+    fs::write(
+        outside.join("hdb-1 - OutsideMarkerProbe.md"),
+        task_markdown("HDB-1", "OutsideMarkerProbe"),
+    )
+    .expect("outside task");
+    fs::remove_dir_all(fixture_a.root.join("backlog/tasks")).expect("remove tasks dir");
+    std::os::unix::fs::symlink(&outside, fixture_a.root.join("backlog/tasks"))
+        .expect("symlink tasks dir outside");
+
+    let registry = registry_with_two_git_sources(&fixture_a, &fixture_b).await;
+    let adapter = Arc::new(LocalGitSourceAdapter::new());
+    adapter.insert(&source_hrn("src-a"), &fixture_a.root);
+    adapter.insert(&source_hrn("src-b"), &fixture_b.root);
+    let federation = Arc::new(FederationService::new(
+        authorizer(POLICY),
+        registry.service.clone(),
+        adapter,
+    ));
+    let app = app(registry.service.clone(), federation);
+
+    for (method, uri) in [
+        ("GET", "/projects/acme/proj/federation"),
+        ("POST", "/projects/acme/proj/federation/rebuild"),
+    ] {
+        let (status, text) = http_json(app.clone(), method, Some("alice"), uri, None).await;
+        assert_eq!(status, StatusCode::OK, "{text}");
+        assert!(
+            !text.contains("OutsideMarkerProbe"),
+            "unconfined outside task must not be served: {text}"
+        );
+        let body = parse(&text);
+        let items = body["items"].as_array().expect("items");
+        let src_a: Vec<&Value> = items
+            .iter()
+            .filter(|item| item["sourceId"] == json!("src-a"))
+            .collect();
+        assert!(
+            src_a
+                .iter()
+                .any(|item| item["title"] == json!("ArchivedInsideProbe")),
+            "in-root archived item must stay served: {body}"
+        );
+        assert!(
+            !src_a.iter().any(|item| item["visibleId"] == json!("HDB-1")),
+            "outside HDB-1 must be absent for src-a: {body}"
+        );
+    }
+    let _ = fs::remove_dir_all(&root);
+    let _ = fs::remove_dir_all(&outside);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn ac1_federation_edit_refuses_symlinked_task_file_outside_root_without_writing() {
+    let root = scratch("conf-write");
+    let fixture_a = git_project(&root.join("a"), "Alpha", "HDB", &[("HDB-1", "InsideProbe")]);
+    let fixture_b = git_project(&root.join("b"), "Beta", "HDB", &[("HDB-1", "Beta one")]);
+    let outside_file = root.join("outside-target.md");
+    let outside_bytes = fs::read(&fixture_a.task_path).expect("task bytes");
+    fs::write(&outside_file, &outside_bytes).expect("outside file");
+    let outside_hash = sha256_hex(&outside_bytes);
+    fs::remove_file(&fixture_a.task_path).expect("remove task file");
+    std::os::unix::fs::symlink(&outside_file, &fixture_a.task_path)
+        .expect("symlink task file outside");
+
+    let registry = registry_with_two_git_sources(&fixture_a, &fixture_b).await;
+    let adapter = Arc::new(LocalGitSourceAdapter::new());
+    adapter.insert(&source_hrn("src-a"), &fixture_a.root);
+    adapter.insert(&source_hrn("src-b"), &fixture_b.root);
+    let federation = Arc::new(FederationService::new(
+        authorizer(POLICY),
+        registry.service.clone(),
+        adapter,
+    ));
+    let app = app(registry.service.clone(), federation);
+
+    let head = git_head(&fixture_a.root);
+    let (status, text) = http_json(
+        app,
+        "PATCH",
+        Some("alice"),
+        "/sources/acme/src-a/items/HDB-1",
+        Some(json!({
+            "title": "PwnedOutsideProbe",
+            "expectedRevision": {"kind": "git-sha", "value": head, "gitRef": "HEAD"},
+            "expectedFileRevision": outside_hash,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{text}");
+    assert_eq!(parse(&text)["error"], json!("not_found"));
+    assert!(
+        !text.contains(&outside_file.display().to_string()),
+        "response must not leak server paths: {text}"
+    );
+    assert!(
+        !text.contains(&fixture_a.root.display().to_string()),
+        "response must not leak server paths: {text}"
+    );
+    let after_bytes = fs::read(&outside_file).expect("outside bytes after");
+    assert_eq!(
+        sha256_hex(&after_bytes),
+        outside_hash,
+        "outside file must be untouched"
+    );
+    assert!(
+        !String::from_utf8_lossy(&after_bytes).contains("PwnedOutsideProbe"),
+        "outside file must not be rewritten"
+    );
+    assert_eq!(
+        git_head(&fixture_a.root),
+        head,
+        "refused edit must not move the owner ref"
+    );
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn ac1_federation_read_serves_valid_task_through_in_root_symlinked_tasks_dir() {
+    let root = scratch("conf-inside-link");
+    let fixture_a = git_project(&root.join("a"), "Alpha", "HDB", &[("HDB-1", "InsideProbe")]);
+    let fixture_b = git_project(&root.join("b"), "Beta", "HDB", &[("HDB-1", "Beta one")]);
+    // Legitimate case: the tasks directory is a symlink whose
+    // target stays inside the source root, and it holds a real
+    // subdir symlink to another in-root subdir. The canonical
+    // criterion accepts the in-root task; the flat task loader
+    // ignores the subdir entry itself.
+    let real_tasks = fixture_a.root.join("backlog/real-tasks");
+    fs::create_dir_all(real_tasks.join("sub")).expect("real subdir");
+    fs::write(
+        real_tasks.join("hdb-1 - ValidInsideLinkTitle.md"),
+        task_markdown("HDB-1", "ValidInsideLinkTitle"),
+    )
+    .expect("valid task in linked dir");
+    std::os::unix::fs::symlink(real_tasks.join("sub"), real_tasks.join("linked-sub"))
+        .expect("in-root subdir link");
+    fs::remove_dir_all(fixture_a.root.join("backlog/tasks")).expect("remove tasks dir");
+    std::os::unix::fs::symlink(&real_tasks, fixture_a.root.join("backlog/tasks"))
+        .expect("symlink tasks dir inside root");
+
+    let registry = registry_with_two_git_sources(&fixture_a, &fixture_b).await;
+    let adapter = Arc::new(LocalGitSourceAdapter::new());
+    adapter.insert(&source_hrn("src-a"), &fixture_a.root);
+    adapter.insert(&source_hrn("src-b"), &fixture_b.root);
+    let federation = Arc::new(FederationService::new(
+        authorizer(POLICY),
+        registry.service.clone(),
+        adapter,
+    ));
+    let app = app(registry.service.clone(), federation);
+
+    let (status, text) = http_json(
+        app,
+        "GET",
+        Some("alice"),
+        "/projects/acme/proj/federation",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let body = parse(&text);
+    let items = body["items"].as_array().expect("items");
+    assert!(
+        items.iter().any(|item| {
+            item["sourceId"] == json!("src-a")
+                && item["visibleId"] == json!("HDB-1")
+                && item["title"] == json!("ValidInsideLinkTitle")
+        }),
+        "valid in-root task through linked tasks dir must be served: {body}"
+    );
+    let _ = fs::remove_dir_all(&root);
 }

@@ -64,6 +64,12 @@ CASES = [
      "AC5", "HTTP: navigation distinguishes planning repo, code repos and views; views are not editable"),
     ("ac6_response_preserves_per_source_revision_kinds_and_no_atomic_snapshot",
      "AC6", "HTTP: per-source revision kinds preserved, no atomic snapshot, preconditions revalidated"),
+    ("ac1_federation_read_excludes_symlinked_tasks_dir_outside_root",
+     "AC1", "HTTP+Git confinement: tasks dir symlinked outside root is not served (query or rebuild); in-root archived item stays served"),
+    ("ac1_federation_edit_refuses_symlinked_task_file_outside_root_without_writing",
+     "AC1", "HTTP+Git confinement: task file symlinked outside root rejects the edit as not_found before writing; outside hash and owner ref untouched, no server path leaked"),
+    ("ac1_federation_read_serves_valid_task_through_in_root_symlinked_tasks_dir",
+     "AC1", "HTTP+Git confinement: valid task through an in-root symlinked tasks dir (with in-root linked subdir) is still served"),
 ]
 
 
@@ -169,6 +175,7 @@ def main():
             "LocalGitSourceAdapter tracks a Git commit SHA plus a task-content digest; provider generations are modelled by the adapter port and kept distinct from Git SHAs in the wire response.",
             "When a source read is denied by authorization, the response counts it anonymously in coverage.withheldSources and redacts source identity and items; partiality is reported instead of absence.",
             "Mutation routing accepts only the owner planning source; code repositories, board views and federated read-only sources are never editable copies.",
+            "LocalGitSourceAdapter applies the canonical HST-05 criterion (hosted_isolation::file_confined_to_root, as in FilesystemCorpusLoader) at read and write seams: task files not confined to the source root (symlinked file, symlinked tasks dir or subdir escaping the root) are absent from snapshots, digests and the derived index, and edits to them refuse as not_found before any write, leaking no server path.",
         ],
     }
     EVIDENCE.parent.mkdir(parents=True, exist_ok=True)

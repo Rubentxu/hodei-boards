@@ -9,7 +9,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -263,9 +263,43 @@ fn task_prefix(project: &ProjectContext) -> String {
         .unwrap_or_else(|| "task".to_string())
 }
 
+/// Task store directories of one source, in the same list the
+/// hosted corpus loader passes to the shared HST-05 criterion.
+fn task_store_dirs(project: &ProjectContext) -> Vec<PathBuf> {
+    vec![
+        project.tasks_dir(),
+        project.archived_tasks_dir(),
+        project.backlog_path.join("completed"),
+        project.drafts_dir(),
+        project.archived_drafts_dir(),
+    ]
+}
+
+/// Whether a task file stays confined to its source root under
+/// the canonical [`crate::hosted_isolation::file_confined_to_root`]
+/// criterion: final component not a symlink, canonical file and
+/// containing directory inside the canonical root, and canonical
+/// file under a canonical task store directory.
+fn task_file_confined_to_source(project: &ProjectContext, path: &Path) -> bool {
+    crate::hosted_isolation::file_confined_to_root(&project.root, path, &task_store_dirs(project))
+}
+
 fn load_source_tasks(project: &ProjectContext) -> Result<Vec<Task>, ProviderFailure> {
     let mut tasks = task::load_tasks(project).map_err(|_| ProviderFailure::Unavailable)?;
     tasks.extend(task::load_archived_tasks(project).map_err(|_| ProviderFailure::Unavailable)?);
+    // HST-05 confinement at this seam, mirroring the retain in
+    // `FilesystemCorpusLoader::load_corpus`: only confined task
+    // files enter the snapshot, so titles, content digests and
+    // the derived index never see a record reached through a
+    // symlinked tasks directory or subdir escaping the root, or a
+    // symlinked task file. Unconfined records are absent, while
+    // confined items of the same source stay served.
+    let task_dirs = task_store_dirs(project);
+    tasks.retain(|task| {
+        task.file_path.as_ref().is_none_or(|path| {
+            crate::hosted_isolation::file_confined_to_root(&project.root, path, &task_dirs)
+        })
+    });
     Ok(tasks)
 }
 
@@ -344,6 +378,17 @@ impl FederationSourceAdapter for LocalGitSourceAdapter {
             .find(|task| task::task_ids_equal(&task.id, &request.item_id, &prefix))
             .ok_or(FederationError::NotFound)?;
         let path = task.file_path.clone().ok_or(FederationError::Storage)?;
+        // Write seam: refuse before reading the file digest or
+        // delegating to `edit_task` when the final task path is
+        // not confined to the source root (symlinked task file or
+        // symlinked parent directory escaping the root). The
+        // filtered load above already excludes such records; this
+        // recheck keeps the write guard explicit at the seam.
+        // `NotFound` matches the absent-item contract and leaks
+        // no server path, so neither side is touched.
+        if !task_file_confined_to_source(&project, &path) {
+            return Err(FederationError::NotFound);
+        }
         let current_file = file_digest(&path)?;
         if let Some(expected) = &request.expected_file_revision {
             if expected != &current_file {
