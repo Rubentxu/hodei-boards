@@ -65,7 +65,7 @@ CASES = [
     ("bulk_move_preview_and_per_task_conflicts", "AC5", "cli: preview writes nothing; apply moves only applicable tasks; conflicts per task; retry idempotent"),
     ("bulk_preview_conflicts_on_surgical_shapes", "AC5", "cli: bulk preview simulates the surgical writer (flow, duplicated, nested) and previews conflict with the apply reason without writing (P2-1)"),
     ("backlog_declares_flow_tabs_and_duplicate_root_not_interpreted", "AC4", "cli: flow, tab-indented and duplicate-root planning declared planning-not-interpreted, never unassigned, and never written (P2-2/P2-3)"),
-    ("planning_reader_declares_surgical_shapes_uninterpretable", "AC2/AC4", "unit: planning reader declares flow/duplicated/nested/tab/duplicate-root uninterpretable while unknown extension fields stay known and patchable"),
+    ("extension::tests::planning_reader_declares_surgical_shapes_uninterpretable", "AC2/AC4", "unit: planning reader declares flow/duplicated/nested/tab/duplicate-root uninterpretable while unknown extension fields stay known and patchable"),
 ]
 
 SUITES = [
