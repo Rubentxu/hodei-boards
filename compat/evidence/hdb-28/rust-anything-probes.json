@@ -1,0 +1,102 @@
+{
+ "schema": "hodei-boards/hdb28-rust-anything-probes@1",
+ "task": "HDB-28",
+ "tool": {
+  "commit": "c77173a8d7ab8f6f4a7d6ea6ce8ea1abfae3ede9",
+  "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/ra-tool/release/rust-anything",
+  "binary_sha256": "3d62137065957db20f13c664786060d1c3332f29dc0fa43d91cd68c24330d237",
+  "derived_index_binary_sha256": "3d62137065957db20f13c664786060d1c3332f29dc0fa43d91cd68c24330d237",
+  "version": "rust-anything 5.2.0",
+  "schema_count": 18
+ },
+ "candidate_scaffold": {
+  "rust_app_exists": false,
+  "rust_app_cases_exists": false
+ },
+ "derived_par01": {
+  "analyze_summary": {
+   "packages": 1,
+   "source_files": 213,
+   "test_files": 350,
+   "ui_files": 88,
+   "loc": 65077,
+   "units": 42,
+   "ready": 14,
+   "caution": 22,
+   "blocked": 1,
+   "keep": 5,
+   "parse_errors": 0
+  },
+  "non_claims": [
+   "obligations without blockers does not prove full parity",
+   "N/N recorded captures cover only the recorded cases and do not prove full parity",
+   "analyze and obligations are derived discovery inventory, not acceptance evidence",
+   "route family count 0 with completeness unknown is a detector limitation, not absence of HTTP routes or Bun.serve handlers",
+   "families marked partial or unknown remain covered by the manual survey in surfaces.json; unenumerated sites stay visible in raw obligations.json"
+  ],
+  "raw_files": {
+   "analyze.json": {
+    "sha256": "f24ba59f6fb61934ad18697bb145fa53e227ba6847fd4a249224e265cd6abb65",
+    "bytes": 142673
+   },
+   "obligations.json": {
+    "sha256": "ff27559fc196cc2c9706dfebdb82a26c41d03166de8991d1ef9ae9a362fe816d",
+    "bytes": 670747
+   }
+  }
+ },
+ "scope": {
+  "version_json": {
+   "argv": [
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/ra-tool/release/rust-anything",
+    "--version",
+    "--json"
+   ],
+   "exit_code": 0,
+   "stdout_head": "{\"name\":\"rust-anything\",\"version\":\"5.2.0\",\"schemas\":{\"map\":\"rust-anything/map@1\",\"gate\":\"rust-anything/gate@1\",\"diff\":\"rust-anything/diff@1\",\"report\":\"rust-anything/report@1\",\"enable\":\"rust-anything/enable@1\",\"disable\":\"rust-anything/disable@1\",\"selftest\":\"rust-anything/selftest@1\",\"error\":\"rust-anything/error@1\",\"spec-check\":\"rust-anything/spec-check@1\",\"spec-approve\":\"rust-anything/spec-approve@1\",\"spec-approved\":\"rust-anything/spec-approved@1\",\"analyze\":\"rust-anything/analyze@1\",\"profile\":\"rust-anything/profile@1\",\"obligations\":\"rust-anything/obligations@1\",\"evidence\":\"rust-anything/evidence@1\",\"standing\":\"rust-anything/standing@1\",\"fallbacks\":\"rust-anything/fallbacks@1\",\"explore\":\"rust-anything/explore@1\"}}\n",
+   "stderr_head": ""
+  },
+  "gate": {
+   "argv": [
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/ra-tool/release/rust-anything",
+    "gate",
+    "--help"
+   ],
+   "exit_code": 0,
+   "stdout_head": "5. Check the definition of done for a port\n\nUsage: rust-anything gate [OPTIONS] [CRATE_DIR]\n\nArguments:\n  [CRATE_DIR]  Crate folder made by `bridge` [default: .]\n\nOptions:\n      --json                      Print the machine-readable report as JSON\n      --json-events               Print each check as a JSON line as soon as it is known, then a `result` line\n      --held-out-cases <N>        Fresh inputs per function (and as many perturbed recorded ones) the held-out check runs after `behavior` passes, from a seed taken from the clock; 0 turns it off [default: 50]\n      --held-out-seed <SEED>      Draw the held-out inputs from this seed, to replay a failing run (printed with it)\n      --node-arg <NODE_ARGS>      Extra arguments for node, e.g. `--node-arg=--import=tsx`\n      --accept-known-diffs <N>    Number of entries added to known-diffs.jsonl since the last passing gate, or, when the entries accept more than a tenth of the cases, the number of cases they accept. Without it, those fail the gate\n      --accept-smaller-recording  The recording has fewer cases than at the last passing gate, and that is meant\n      --accept-dropped <N>        `record` could not record this many generat",
+   "stderr_head": "",
+   "verdict": "NOT_APPLICABLE",
+   "reason": "gate checks a crate folder made by `bridge`; the candidate has no bridge crate and was not scaffolded by rust-anything. No waiver, binding or tolerance is recorded."
+  },
+  "drift": {
+   "argv": [
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/ra-tool/release/rust-anything",
+    "app",
+    "drift",
+    "--help"
+   ],
+   "exit_code": 0,
+   "stdout_head": "Check that the recording still describes the original and the port still matches: replays the original against rust/app-cases (cases it no longer matches changed upstream), lists examples in its docs that no case records, and replays the build. Writes rust/app-cases/drift-report.md; exits 1 on any change. For CI after a lift\n\nUsage: rust-anything app drift [OPTIONS] [REPO]\n\nArguments:\n  [REPO]  Repository root [default: .]\n\nOptions:\n      --build <BUILD>      Build to check; defaults to rust/app, built with cargo, when it exists\n      --timeout <TIMEOUT>  Seconds before a run is killed (default: the one saved by `app record`, 30 seconds unless it was changed)\n      --json               Print the machine-readable report as JSON\n  -h, --help               Print help\n",
+   "stderr_head": "",
+   "verdict": "NOT_RUN",
+   "reason": "drift replays rust/app-cases recordings of original vs scaffolded port; the candidate has no rust/app-cases recording (independent binary), so there is no recording to drift against. Baseline untouched."
+  },
+  "lift": {
+   "argv": [
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/ra-tool/release/rust-anything",
+    "app",
+    "lift",
+    "--help"
+   ],
+   "exit_code": 0,
+   "stdout_head": "Make `rust/app` a pure Rust app, once replay passes with fallback rate 0 and every unit passes gate: removes the fallback and the kill switches, turns the units into plain libraries, runs the lift checklist and replays the pure binary. Checked on a copy first; the original stays in place. It also refuses while something the original offers is undecided: an obligation no recorded case exercises that nobody waived, a family that is not complete and that nobody attested (or whose attestation no longer matches), an expected output file with a `...` line that matches any number of lines, or invalid obligations files. Each line names the command that unblocks it (`rust-anything obligations waive`, `rust-anything obligations attest`), and `rust-anything obligations <repo> --check` lists them all\n\nUsage: rust-anything app lift [OPTIONS] [REPO]\n\nArguments:\n  [REPO]  Repository root [default: .]\n\nOptions:\n      --json  Print the machine-readable report as JSON\n  -h, --help  Print help\n",
+   "stderr_head": "",
+   "verdict": "NOT_APPLICABLE",
+   "reason": "lift removes the fallback from a scaffolded rust/app; the candidate is already an independent Rust binary (fallback zero proven by the independence probe), so no lift is required or performed."
+  },
+  "obligations": {
+   "verdict": "CITED_NOT_RERUN",
+   "reason": "PAR-01 obligations over the pinned oracle are versioned in compat/parity/derived/obligations.json and summarized in derived-index.json; HDB-28 does not regenerate or waive them."
+  }
+ }
+}

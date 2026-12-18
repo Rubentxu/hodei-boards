@@ -1,0 +1,189 @@
+{
+ "schema": "hodei-boards/hdb28-install-exercise@1",
+ "binary": "/tmp/hdb28-install/bin/hodei-boards",
+ "binary_sha256": "85d8f414f1955c59805d4614b1427c56904e0244b33a518812500a554a52e131",
+ "prefix_files": [
+  "bin/hodei-boards",
+  "share/bash-completion/completions/hodei-boards",
+  "share/fish/vendor_completions.d/hodei-boards.fish",
+  "share/powershell/hodei-boards-completion.ps1",
+  "share/zsh/site-functions/_hodei-boards"
+ ],
+ "checks": [
+  {
+   "name": "installed_binary_exists",
+   "ok": true,
+   "path": "/tmp/hdb28-install/bin/hodei-boards"
+  },
+  {
+   "name": "version_identity",
+   "ok": true,
+   "argv": [
+    "--version"
+   ],
+   "exit_code": 0,
+   "stdout_head": "hodei-boards 0.1.0 (revision ba72091b0d8b, profile release)\n",
+   "stderr_head": ""
+  },
+  {
+   "name": "help_identity",
+   "ok": true,
+   "argv": [
+    "--help"
+   ],
+   "exit_code": 0,
+   "stdout_head": "hodei-boards 0.1.0 (revision ba72091b0d8b, profile release)\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task",
+   "stderr_head": ""
+  },
+  {
+   "name": "task_create",
+   "ok": true,
+   "argv": [
+    "task",
+    "create",
+    "Install exercise task",
+    "--plain"
+   ],
+   "exit_code": 0,
+   "stdout_head": "File: /tmp/hdb28-install-mobho_96/project/backlog/tasks/task-1 - Install-exercise-task.md\n\nTask TASK-1 - Install exercise task\n==================================================\n\nStatus: ○ To Do\nOrdinal: 1000\nCreated: 2026-12-18 04:29 (UTC)\n\nDescription:\n--------------------------------------------------\nNo description provided\n\nAcceptance Criteria:\n--------------------------------------------------\nNo acceptance criteria defined\n\nDefinition of Done:\n--------------------------------------------------\nNo Definition of Done items defined\n\n",
+   "stderr_head": ""
+  },
+  {
+   "name": "task_list",
+   "ok": true,
+   "argv": [
+    "task",
+    "list",
+    "--plain"
+   ],
+   "exit_code": 0,
+   "stdout_head": "To Do:\n  TASK-1 - Install exercise task\n\n",
+   "stderr_head": ""
+  },
+  {
+   "name": "task_view",
+   "ok": true,
+   "argv": [
+    "task",
+    "view",
+    "TASK-1",
+    "--plain"
+   ],
+   "exit_code": 0,
+   "stdout_head": "File: /tmp/hdb28-install-mobho_96/project/backlog/tasks/task-1 - Install-exercise-task.md\n\nTask TASK-1 - Install exercise task\n==================================================\n\nStatus: ○ To Do\nOrdinal: 1000\nCreated: 2026-12-18 04:29 (UTC)\n\nDescription:\n--------------------------------------------------\nNo description provided\n\nAcceptance Criteria:\n--------------------------------------------------\nNo acceptance criteria defined\n\nDefinition of Done:\n--------------------------------------------------\nNo Definition of Done items defined\n\n",
+   "stderr_head": ""
+  },
+  {
+   "name": "search",
+   "ok": true,
+   "argv": [
+    "search",
+    "exercise",
+    "--plain"
+   ],
+   "exit_code": 0,
+   "stdout_head": "Tasks:\n  TASK-1 - Install exercise task (To Do) [score 0.703]\n",
+   "stderr_head": ""
+  },
+  {
+   "name": "alias_tasks",
+   "ok": true,
+   "argv": [
+    "tasks",
+    "list",
+    "--plain"
+   ],
+   "exit_code": 0,
+   "stdout_head": "To Do:\n  TASK-1 - Install exercise task\n\n",
+   "stderr_head": ""
+  },
+  {
+   "name": "alias_milestones",
+   "ok": true,
+   "argv": [
+    "milestones",
+    "list",
+    "--plain"
+   ],
+   "exit_code": 0,
+   "stdout_head": "Active milestones (0):\n  (none)\n\nCompleted milestones (0):\n  (none)\n",
+   "stderr_head": ""
+  },
+  {
+   "name": "completion_complete_top",
+   "ok": true,
+   "argv": [
+    "completion",
+    "__complete",
+    "hodei-boards ",
+    "15"
+   ],
+   "exit_code": 0,
+   "stdout_head": "agents\nboard\nbranch\nbranches\nbrowser\ncleanup\ncompletion\nconfig\ndecision\ndecisions\ndoc\ndocs\ndoctor\ndraft\nextension\ninit\ninstructions\nmcp\nmilestone\nmilestones\noverview\nsearch\ntask\ntasks\nworkspace\n",
+   "stderr_head": ""
+  },
+  {
+   "name": "completion_complete_subcommands",
+   "ok": true,
+   "argv": [
+    "completion",
+    "__complete",
+    "hodei-boards task ",
+    "19"
+   ],
+   "exit_code": 0,
+   "stdout_head": "answer\narchive\nask\ncreate\ndelete\ndemote\nedit\nlist\npromote-answer\nrestore\nview\n",
+   "stderr_head": ""
+  },
+  {
+   "name": "completion_install_bash",
+   "ok": true,
+   "argv": [
+    "completion",
+    "install",
+    "--shell",
+    "bash"
+   ],
+   "exit_code": 0,
+   "stdout_head": "Installed bash completion for hodei-boards CLI.\nCompletion script written to /tmp/hdb28-install-mobho_96/home/.local/share/bash-completion/completions/hodei-boards\nTo enable completions, add this to your ~/.bashrc:\nsource /tmp/hdb28-install-mobho_96/home/.local/share/bash-completion/completions/hodei-boards\n\nThen restart your shell or run:\nsource ~/.bashrc\n",
+   "stderr_head": "",
+   "script": "/tmp/hdb28-install-mobho_96/home/.local/share/bash-completion/completions/hodei-boards"
+  },
+  {
+   "name": "prefix_layout",
+   "ok": true,
+   "files": [
+    "bin/hodei-boards",
+    "share/bash-completion/completions/hodei-boards",
+    "share/fish/vendor_completions.d/hodei-boards.fish",
+    "share/powershell/hodei-boards-completion.ps1",
+    "share/zsh/site-functions/_hodei-boards"
+   ]
+  },
+  {
+   "name": "web_offline_loopback",
+   "ok": true,
+   "port": 37899,
+   "index_ok": true,
+   "external_refs": [],
+   "assets_referenced": [
+    "/chunk-t03whq8k.css",
+    "/chunk-x36h4g4n.js"
+   ],
+   "assets_fetched": [
+    {
+     "name": "chunk-t03whq8k.css",
+     "status": 200,
+     "bytes": 346720
+    },
+    {
+     "name": "chunk-x36h4g4n.js",
+     "status": 200,
+     "bytes": 7376255
+    }
+   ]
+  }
+ ],
+ "all_ok": true,
+ "note": "Web fetched over 127.0.0.1 only; assets are embedded in the binary (include_bytes)."
+}
