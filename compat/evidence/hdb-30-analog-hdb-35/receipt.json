@@ -1,0 +1,226 @@
+{
+  "task": "HDB-35",
+  "milestone": "INT-01",
+  "generatedAt": "2026-12-18T08:30:00.568855+00:00",
+  "head": "626abfb229f013b0f2328a0e22f19faf592bb776",
+  "treeDirtyAtGeneration": false,
+  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-35",
+  "commands": [
+    "cargo test -p hodei-boards-core execution",
+    "cargo test -p hodei-boards --test execution_receipts",
+    "cargo test -p hodei-boards --test hosted_authorization",
+    "cargo test -p hodei-boards --test hosted_isolation",
+    "cargo test -p hodei-boards --test semantic_query",
+    "cargo test -p hodei-boards --test context_capsule",
+    "cargo test -p hodei-boards --test claims",
+    "cargo test -p hodei-boards --test evidence",
+    "cargo build -p hodei-boards",
+    "cargo fmt --all -- --check"
+  ],
+  "exitCodes": {
+    "execution_core": 0,
+    "execution_receipts": 0,
+    "hosted_authorization": 0,
+    "hosted_isolation": 0,
+    "semantic_query": 0,
+    "context_capsule": 0,
+    "claims": 0,
+    "evidence": 0,
+    "cargo_build": 0,
+    "cargo_fmt_check": 0
+  },
+  "cases": [
+    {
+      "id": "execution_core_suite",
+      "ac": "AC1",
+      "title": "suite execution_core green (9 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "execution_receipts_suite",
+      "ac": "AC1",
+      "title": "suite execution_receipts green (9 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_authorization_suite",
+      "ac": "AC1",
+      "title": "suite hosted_authorization green (24 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_isolation_suite",
+      "ac": "AC1",
+      "title": "suite hosted_isolation green (38 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "semantic_query_suite",
+      "ac": "AC1",
+      "title": "suite semantic_query green (5 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "context_capsule_suite",
+      "ac": "AC1",
+      "title": "suite context_capsule green (4 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "claims_suite",
+      "ac": "AC1",
+      "title": "suite claims green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence_suite",
+      "ac": "AC1",
+      "title": "suite evidence green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_demo_all_steps",
+      "ac": "AC2/AC4/AC5",
+      "title": "binary: demo duplicates/out-of-order/lost/cross-scope/stale/factory-absent all ok",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_task_file_untouched",
+      "ac": "AC2",
+      "title": "binary: task file byte-identical and still To Do after demo (no automatic Done)",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_durable_unknown_result",
+      "ac": "AC4",
+      "title": "binary: lost response stays unknown-result across processes until reconciled",
+      "status": "PASS"
+    },
+    {
+      "id": "execution::tests::request_validates_and_digest_is_stable",
+      "ac": "AC1",
+      "title": "core: reproducible request bound to concrete revision and criterion",
+      "status": "PASS"
+    },
+    {
+      "id": "execution::tests::work_order_ref_exists_only_on_factory_route",
+      "ac": "AC1",
+      "title": "core: exactly one route; WorkOrderRef only on Factory route, WorkOrderSpec exchange name only",
+      "status": "PASS"
+    },
+    {
+      "id": "execution::tests::delegation_must_verify_against_effective_actor_and_authority",
+      "ac": "AC1/AC6",
+      "title": "core: delegation verified against effective actor and delegator authority, fail-closed",
+      "status": "PASS"
+    },
+    {
+      "id": "execution::tests::harness_deduplicates_by_identity_and_counts_deliveries_apart_from_effects",
+      "ac": "AC2/AC4",
+      "title": "core: harness deduplicates by request identity; deliveries counted apart from effects",
+      "status": "PASS"
+    },
+    {
+      "id": "execution::tests::harness_rejects_factory_route_without_impersonating_factory",
+      "ac": "AC5",
+      "title": "core: Factory route rejected explicitly without Factory, zero effects",
+      "status": "PASS"
+    },
+    {
+      "id": "execution::tests::evaluate_distinguishes_current_historical_and_rejected_without_oracles",
+      "ac": "AC3",
+      "title": "core: cross-tenant/source/incarnation/actor/request rejected or historical, oracle-free",
+      "status": "PASS"
+    },
+    {
+      "id": "execution::tests::delivery_state_tolerates_out_of_order_receipts",
+      "ac": "AC1",
+      "title": "core: delivery state from observed receipts tolerates out-of-order arrival",
+      "status": "PASS"
+    },
+    {
+      "id": "execution::tests::result_receipt_without_run_is_malformed",
+      "ac": "AC3",
+      "title": "core: malformed result receipt rejected",
+      "status": "PASS"
+    },
+    {
+      "id": "issue_replays_idempotently_and_conflicts_on_different_content",
+      "ac": "AC1/AC4",
+      "title": "outbox: issue replays by identity, conflicts on different content, operation confirmed in journal",
+      "status": "PASS"
+    },
+    {
+      "id": "duplicate_delivery_keeps_receipts_unique_and_effects_single",
+      "ac": "AC4",
+      "title": "outbox: repeated delivery keeps receipts unique and one consumer effect",
+      "status": "PASS"
+    },
+    {
+      "id": "lost_response_reads_unknown_and_reconciles_without_reemit",
+      "ac": "AC4",
+      "title": "outbox: lost response is unknown-result, reconciled via lookup before any re-emission",
+      "status": "PASS"
+    },
+    {
+      "id": "out_of_order_and_duplicate_receipts_associate_once",
+      "ac": "AC2/AC4",
+      "title": "outbox: out-of-order receipts associate once; duplicates replay",
+      "status": "PASS"
+    },
+    {
+      "id": "cross_scope_receipts_are_rejected_without_oracles",
+      "ac": "AC3/AC6",
+      "title": "outbox: forged tenant/source/incarnation/actor receipts rejected with value-free codes",
+      "status": "PASS"
+    },
+    {
+      "id": "moved_revision_keeps_history_and_accredits_nothing_current",
+      "ac": "AC3",
+      "title": "outbox: moved revision or edited criterion stays historical, never accredits current",
+      "status": "PASS"
+    },
+    {
+      "id": "factory_linkage_and_receipt_attribution_stay_distinct",
+      "ac": "AC6",
+      "title": "outbox: requester, effective actor, grant, WorkOrderRef and RunRef stay distinct",
+      "status": "PASS"
+    },
+    {
+      "id": "delegation_and_limits_fail_closed",
+      "ac": "AC1/AC6",
+      "title": "outbox: unverified delegation and exhausted budgets fail closed; receiving widens nothing",
+      "status": "PASS"
+    },
+    {
+      "id": "cli_demo_and_state_never_touch_the_task_file",
+      "ac": "AC2/AC5",
+      "title": "cli: demo without LLM/Factory/scheduler; task file byte-identical, durable unknown-result",
+      "status": "PASS"
+    },
+    {
+      "id": "cargo_fmt_check",
+      "ac": "DoD",
+      "title": "cargo fmt --check clean",
+      "status": "PASS"
+    }
+  ],
+  "acVerdicts": {
+    "AC1": "PASS",
+    "AC2": "PASS",
+    "AC4": "PASS",
+    "AC5": "PASS",
+    "AC6": "PASS",
+    "AC3": "PASS"
+  },
+  "limits": [
+    "At-least-once delivery plus consumer dedup is not exactly-once external execution; the outbox composes the HST-02 journal and inherits its no-Git-atomicity semantics.",
+    "The reference harness is per-process: CLI deliver/reconcile invocations each run a fresh consumer, so harness effect counts are per-process and stated as such; Boards-side receipt dedup is durable across processes.",
+    "No real Factory consumer is composed: a factory-route request is rejected explicitly by the reference harness with zero effects. WorkOrderSpec appears only as an exchange name; the admitted work order authority belongs to Factory.",
+    "The external-runner route is part of the typed contract only; the delivery service in this cut delivers to the reference harness.",
+    "Receipt enumeration probes consumer sequences 1..64 through journal point lookups (the journal exposes no operational-receipt list); consumers must sequence contiguously from 1.",
+    "Surfaces in this cut: typed contract plus library service plus local CLI. No MCP or HTTP execution surface was added.",
+    "Local CLI emission is direct (requester = effective actor, declared local actor, no delegation); verified delegation is available to hosted composition through the shared contract.",
+    "A current result receipt associates with its criterion for the evidence rules; it does not accredit the criterion by itself and never moves a task to Done. The service holds no task write path."
+  ]
+}
