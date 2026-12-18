@@ -4,6 +4,9 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::OnceLock;
+use std::time::Instant;
 
 use crate::config::BacklogConfig;
 use crate::project::ProjectContext;
@@ -1164,6 +1167,34 @@ pub fn parse_task(content: &str, path: Option<&Path>) -> Result<Task, TaskError>
     })
 }
 
+/// Env-gated phase timing for the HDB-21 performance report. Disabled by
+/// default: with `HDB21_TIMING` unset (or `0`) no timer runs and no output is
+/// produced, so the shipped binary behaves exactly as before.
+static PERF_TIMING: OnceLock<bool> = OnceLock::new();
+static PERF_READ_NS: AtomicU64 = AtomicU64::new(0);
+static PERF_PARSE_NS: AtomicU64 = AtomicU64::new(0);
+
+/// Whether diagnostic phase timing (`HDB21_TIMING=1`) is enabled.
+#[must_use]
+pub fn perf_timing_enabled() -> bool {
+    *PERF_TIMING.get_or_init(|| {
+        std::env::var("HDB21_TIMING").is_ok_and(|value| value != "0" && !value.is_empty())
+    })
+}
+
+/// Accumulated `(read_ms, parse_ms)` of task directory loads in this process.
+#[must_use]
+pub fn perf_load_split_ms() -> (f64, f64) {
+    (
+        PERF_READ_NS.load(Ordering::Relaxed) as f64 / 1e6,
+        PERF_PARSE_NS.load(Ordering::Relaxed) as f64 / 1e6,
+    )
+}
+
+fn perf_add(slot: &AtomicU64, start: Instant) {
+    slot.fetch_add(start.elapsed().as_nanos() as u64, Ordering::Relaxed);
+}
+
 fn read_task_dir(directory: &Path, archived: bool) -> Result<Vec<Task>, TaskError> {
     if !directory.is_dir() {
         return Ok(Vec::new());
@@ -1178,13 +1209,31 @@ fn read_task_dir(directory: &Path, archived: bool) -> Result<Vec<Task>, TaskErro
         .filter(|path| path.extension().is_some_and(|ext| ext == "md"))
         .collect();
     entries.sort();
+    let timing = perf_timing_enabled();
     let mut tasks = Vec::new();
     for path in entries {
-        let content = fs::read_to_string(&path).map_err(|error| TaskError::Io {
-            path: path.display().to_string(),
-            message: error.to_string(),
-        })?;
-        match parse_task(&content, Some(&path)) {
+        let read_start = timing.then(Instant::now);
+        let content = match fs::read_to_string(&path) {
+            Ok(content) => content,
+            Err(error) => {
+                if let Some(start) = read_start {
+                    perf_add(&PERF_READ_NS, start);
+                }
+                return Err(TaskError::Io {
+                    path: path.display().to_string(),
+                    message: error.to_string(),
+                });
+            }
+        };
+        if let Some(start) = read_start {
+            perf_add(&PERF_READ_NS, start);
+        }
+        let parse_start = timing.then(Instant::now);
+        let parsed = parse_task(&content, Some(&path));
+        if let Some(start) = parse_start {
+            perf_add(&PERF_PARSE_NS, start);
+        }
+        match parsed {
             Ok(mut task) => {
                 task.archived = archived;
                 tasks.push(task);

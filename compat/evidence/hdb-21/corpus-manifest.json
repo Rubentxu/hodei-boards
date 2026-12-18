@@ -1,0 +1,27 @@
+{
+  "generator": "compat/evidence/hdb-21/generate_corpus.py",
+  "seed": 20261217,
+  "sizes": {
+    "1000": {
+      "config_sha256": "7d5975149a42a96899cd24574a2434c9fa6982e37a624cecb5d7e5d70cf36464",
+      "corpus_sha256": "5dc6776583b5d716ccbcbc40cd91ffadce1d39af37d6f33bbec07ac9ec5d72d8",
+      "digest_command": "sha256 over sorted '<file-sha256>  backlog/tasks/<name>' lines",
+      "task_bytes": 623172,
+      "tasks": 1000
+    },
+    "10000": {
+      "config_sha256": "7d5975149a42a96899cd24574a2434c9fa6982e37a624cecb5d7e5d70cf36464",
+      "corpus_sha256": "959138f0447abbf1aaa2dae62ac857f9a30fda57446806db47174c13f4e6cdf5",
+      "digest_command": "sha256 over sorted '<file-sha256>  backlog/tasks/<name>' lines",
+      "task_bytes": 6234031,
+      "tasks": 10000
+    },
+    "100000": {
+      "config_sha256": "7d5975149a42a96899cd24574a2434c9fa6982e37a624cecb5d7e5d70cf36464",
+      "corpus_sha256": "3fde48f413d3e53e3ac4ff51727c48a65908c8178b1a9acf5f533f4e331295ff",
+      "digest_command": "sha256 over sorted '<file-sha256>  backlog/tasks/<name>' lines",
+      "task_bytes": 62596489,
+      "tasks": 100000
+    }
+  }
+}

@@ -9,6 +9,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::Instant;
 
 use crate::watch::{WatchDriver, WatchError};
 use hodei_boards_backlog::config::{
@@ -62,8 +63,8 @@ use hodei_boards_backlog::status_callback::{
     execute_status_callback, CallbackProfile, StatusCallbackOptions,
 };
 use hodei_boards_backlog::task::{
-    canonical_task_id, load_all_tasks, load_tasks, resolve_task_for_view, sort_tasks,
-    task_readiness, Task, TaskError,
+    canonical_task_id, load_all_tasks, load_tasks, perf_load_split_ms, perf_timing_enabled,
+    resolve_task_for_view, sort_tasks, task_readiness, Task, TaskError,
 };
 use hodei_boards_backlog::{
     build_export_document, existing_extension_fields, extension_import_blocker, parse_extension,
@@ -93,6 +94,23 @@ macro_rules! eprintln {
 }
 
 use crate::build_info::version_line;
+
+/// Prints one env-gated phase line (`HDB21_TIMING=1`) for the HDB-21 report.
+/// `load_before` is the accumulated read/parse split at phase start, so the
+/// line also reports the load split consumed inside the measured window.
+/// Inert by default: no timer output when the variable is unset.
+fn perf_phase(label: &str, start: Instant, load_before: (f64, f64)) {
+    if perf_timing_enabled() {
+        let (read_ms, parse_ms) = perf_load_split_ms();
+        eprintln!(
+            "hdb21-timing phase={} elapsed_ms={:.3} read_ms={:.3} parse_ms={:.3}",
+            label,
+            start.elapsed().as_secs_f64() * 1e3,
+            read_ms - load_before.0,
+            parse_ms - load_before.1
+        );
+    }
+}
 
 fn top_usage() -> String {
     format!(
@@ -2719,6 +2737,8 @@ fn run_search(args: &[String]) -> ExitCode {
         ..TaskFilterOptions::default()
     };
 
+    let perf_start = Instant::now();
+    let perf_load_before = perf_load_split_ms();
     let tasks = match load_tasks(&project) {
         Ok(tasks) => tasks,
         Err(error) => return fail(&error.to_string()),
@@ -2732,12 +2752,14 @@ fn run_search(args: &[String]) -> ExitCode {
         Err(error) => return fail(&error.to_string()),
     };
 
+    perf_phase("search.load", perf_start, perf_load_before);
     let corpus = SearchCorpus {
         tasks: &tasks,
         documents: &documents,
         decisions: &decisions,
     };
     let results = search(&corpus, &query, types, &filters, limit);
+    perf_phase("search.query_total", perf_start, perf_load_before);
 
     let skip_count = skip.unwrap_or(0);
 
@@ -2752,14 +2774,15 @@ fn run_search(args: &[String]) -> ExitCode {
         let (selected, total, cut, next_skip) =
             select_search_window(&results, skip_count, max_count);
         let page = if cut { Some((total, next_skip)) } else { None };
-        print!(
-            "{}",
-            search_json_document(&selected, &tasks, &config, &project, page)
-        );
+        let render_start = Instant::now();
+        let rendered = search_json_document(&selected, &tasks, &config, &project, page);
+        perf_phase("search.render_json", render_start, perf_load_split_ms());
+        print!("{rendered}");
         return ExitCode::SUCCESS;
     }
 
     // The snapshot groups plain results by type before it cuts the window.
+    let render_start = Instant::now();
     let printed = search_results_in_printed_order(&results);
     let (selected, total, cut, next_skip) = select_search_window(&printed, skip_count, max_count);
     if !selected.is_empty() || total == 0 {
@@ -2778,6 +2801,7 @@ fn run_search(args: &[String]) -> ExitCode {
         }
         println!("{footer}");
     }
+    perf_phase("search.render_plain", render_start, perf_load_split_ms());
     let _ = plain;
     ExitCode::SUCCESS
 }
@@ -3606,10 +3630,10 @@ fn task_list(args: &[String], command_args: &[String]) -> ExitCode {
     }
     if options.json {
         let page = if cut { Some((total, next_skip)) } else { None };
-        print!(
-            "{}",
-            render_task_list_json(&windowed, &all_tasks, config, page)
-        );
+        let render_start = Instant::now();
+        let rendered = render_task_list_json(&windowed, &all_tasks, config, page);
+        perf_phase("task_list.render_json", render_start, perf_load_split_ms());
+        print!("{rendered}");
     } else {
         if !windowed.is_empty() || total == 0 {
             if windowed.is_empty() {
@@ -3619,10 +3643,11 @@ fn task_list(args: &[String], command_args: &[String]) -> ExitCode {
                     print!("No tasks found.\n");
                 }
             } else {
-                print!(
-                    "{}",
-                    render_task_list_plain(&windowed, options.sort.as_deref(), config)
-                );
+                let render_start = Instant::now();
+                let rendered =
+                    render_task_list_plain(&windowed, options.sort.as_deref(), config);
+                perf_phase("task_list.render_plain", render_start, perf_load_split_ms());
+                print!("{rendered}");
             }
         }
         if cut {
@@ -3660,6 +3685,8 @@ struct TaskListSelection {
 /// The watch reuses this selection on every pass, so the emitted documents
 /// apply the same filters, sorting and limits as the one-shot listing.
 fn task_list_select(options: &ListOptions) -> Result<TaskListSelection, ExitCode> {
+    let perf_start = Instant::now();
+    let perf_load_before = perf_load_split_ms();
     let project = match project_context() {
         Ok(project) => project,
         Err(code) => return Err(code),
@@ -3668,6 +3695,7 @@ fn task_list_select(options: &ListOptions) -> Result<TaskListSelection, ExitCode
         Ok(tasks) => tasks,
         Err(error) => return Err(fail(&error.to_string())),
     };
+    perf_phase("task_list.load", perf_start, perf_load_before);
     let active_tasks: Vec<Task> = all_tasks
         .iter()
         .filter(|task| !task.archived)
@@ -3811,6 +3839,7 @@ fn task_list_select(options: &ListOptions) -> Result<TaskListSelection, ExitCode
         .collect();
     let cut = windowed.len() < total;
     let next_skip = if end < total { Some(end) } else { None };
+    perf_phase("task_list.select_total", perf_start, perf_load_before);
     Ok(TaskListSelection {
         windowed,
         total,
@@ -4039,6 +4068,8 @@ fn branch_view_document(project: &ProjectContext) -> Result<serde_json::Value, S
 }
 
 fn task_view(args: &[String]) -> ExitCode {
+    let perf_start = Instant::now();
+    let perf_load_before = perf_load_split_ms();
     let mut plain = false;
     let mut json = false;
     let mut positionals: Vec<String> = Vec::new();
@@ -4075,6 +4106,7 @@ fn task_view(args: &[String]) -> ExitCode {
         Ok(tasks) => tasks,
         Err(error) => return fail(&error.to_string()),
     };
+    perf_phase("task_view.load", perf_start, perf_load_before);
     let prefix = project
         .config
         .task_prefix
@@ -4129,13 +4161,16 @@ fn task_view(args: &[String]) -> ExitCode {
         };
     }
     if json {
-        print!(
-            "{}",
-            render_task_view_json(&task, &all_tasks, &project.config, &project.root)
-        );
+        let render_start = Instant::now();
+        let rendered =
+            render_task_view_json(&task, &all_tasks, &project.config, &project.root);
+        perf_phase("task_view.render_json", render_start, perf_load_split_ms());
+        print!("{rendered}");
     } else {
+        let render_start = Instant::now();
         let rendered =
             render_task_view_plain(&task, &all_tasks, &project.config, &project.root, true);
+        perf_phase("task_view.render_plain", render_start, perf_load_split_ms());
         println!("{rendered}");
     }
     ExitCode::SUCCESS

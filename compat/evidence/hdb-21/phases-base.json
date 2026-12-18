@@ -1,0 +1,128 @@
+{
+  "candidate": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-21/hodei-boards-base-inst",
+  "candidate_sha256": "5e8d2f4a1329521cb7c2655fccb449da18ce0888daf566de2a3b5d8e718ad22d",
+  "candidate_version": "hodei-boards 0.1.0 (revision 0655495383dd-dirty, profile release)",
+  "commands": {
+    "list_json": {
+      "argv": [
+        "hodei-boards-base-inst",
+        "task",
+        "list",
+        "--json"
+      ],
+      "cold_first_exit": 0,
+      "cold_first_ms": 8339.704,
+      "exits": [
+        0
+      ],
+      "last_stderr_tail": "hdb21-timing phase=task_list.load elapsed_ms=577.297 read_ms=106.106 parse_ms=408.742\nhdb21-timing phase=task_list.select_total elapsed_ms=747.623 read_ms=106.106 parse_ms=408.742\nhdb21-timing phase=task_list.render_json elapsed_ms=7774.256 read_ms=0.000 parse_ms=0.000\n",
+      "max_ms": 8568.726,
+      "mean_ms": 8479.201,
+      "min_ms": 8315.094,
+      "n": 3,
+      "p50_ms": 8553.784,
+      "p95_ms": 8568.726,
+      "rss_peak_kb": 95828,
+      "stdev_ms": 116.202,
+      "stdout_bytes": 7284045
+    },
+    "list_plain": {
+      "argv": [
+        "hodei-boards-base-inst",
+        "task",
+        "list",
+        "--plain"
+      ],
+      "cold_first_exit": 0,
+      "cold_first_ms": 861.085,
+      "exits": [
+        0
+      ],
+      "last_stderr_tail": "hdb21-timing phase=task_list.load elapsed_ms=599.698 read_ms=112.471 parse_ms=426.153\nhdb21-timing phase=task_list.select_total elapsed_ms=765.286 read_ms=112.471 parse_ms=426.153\nhdb21-timing phase=task_list.render_plain elapsed_ms=27.559 read_ms=0.000 parse_ms=0.000\n",
+      "max_ms": 869.079,
+      "mean_ms": 832.413,
+      "min_ms": 803.24,
+      "n": 3,
+      "p50_ms": 824.92,
+      "p95_ms": 869.079,
+      "rss_peak_kb": 82332,
+      "stdev_ms": 27.396,
+      "stdout_bytes": 687150
+    },
+    "search_plain": {
+      "argv": [
+        "hodei-boards-base-inst",
+        "search",
+        "portal",
+        "--plain"
+      ],
+      "cold_first_exit": 0,
+      "cold_first_ms": 944.294,
+      "exits": [
+        0
+      ],
+      "last_stderr_tail": "hdb21-timing phase=search.load elapsed_ms=598.140 read_ms=110.282 parse_ms=422.766\nhdb21-timing phase=search.query_total elapsed_ms=932.767 read_ms=110.282 parse_ms=422.766\nhdb21-timing phase=search.render_plain elapsed_ms=25.378 read_ms=0.000 parse_ms=0.000\n",
+      "max_ms": 1005.784,
+      "mean_ms": 995.416,
+      "min_ms": 988.951,
+      "n": 3,
+      "p50_ms": 991.514,
+      "p95_ms": 1005.784,
+      "rss_peak_kb": 57116,
+      "stdev_ms": 7.405,
+      "stdout_bytes": 740458
+    },
+    "view_plain": {
+      "argv": [
+        "hodei-boards-base-inst",
+        "task",
+        "view",
+        "TASK-5000",
+        "--plain"
+      ],
+      "cold_first_exit": 0,
+      "cold_first_ms": 614.919,
+      "exits": [
+        0
+      ],
+      "last_stderr_tail": "hdb21-timing phase=task_view.load elapsed_ms=576.419 read_ms=106.135 parse_ms=409.753\nhdb21-timing phase=task_view.render_plain elapsed_ms=12.441 read_ms=0.000 parse_ms=0.000\n",
+      "max_ms": 656.201,
+      "mean_ms": 624.874,
+      "min_ms": 607.715,
+      "n": 3,
+      "p50_ms": 610.705,
+      "p95_ms": 656.201,
+      "rss_peak_kb": 37496,
+      "stdev_ms": 22.185,
+      "stdout_bytes": 1189
+    }
+  },
+  "corpus": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/perf/hdb21/corpus-10000",
+  "cpus_affinity": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "host": {
+    "cpu_count": 64,
+    "machine": "x86_64",
+    "platform": "Linux-7.3.6-ogc4.1.fc45.x86_64-x86_64-with-glibc2.44"
+  },
+  "label": "phases-base-inst",
+  "loadavg_after": [
+    13.75390625,
+    12.99462890625,
+    12.09130859375
+  ],
+  "loadavg_before": [
+    16.833984375,
+    13.2177734375,
+    12.09375
+  ],
+  "percentile_method": "nearest-rank",
+  "reps": 3,
+  "rss_reps": 1,
+  "timing_env": true,
+  "warmups_discarded": 1
+}
