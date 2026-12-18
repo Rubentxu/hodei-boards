@@ -1527,6 +1527,9 @@ pub fn router(state: LocalApiState) -> Router {
             axum::routing::delete(delete_work_saved_query),
         )
         .route("/api/work/open", get(get_work_open))
+        .route("/api/work/backlog", get(get_work_backlog))
+        .route("/api/work/iteration", get(get_work_iteration))
+        .route("/api/work/hierarchy/{id}", get(get_work_hierarchy))
         .route("/api/work/tasks/{id}/panels", get(get_work_panels))
         .route("/hodei/changes.js", get(hodei_changes_script))
         .route("/hodei/changes/{token}", get(hodei_change_page))
@@ -4702,6 +4705,136 @@ async fn get_work_my_work(
                 serde_json::to_value(&report).unwrap_or(Value::Null),
             )
         }
+        Err(error) => work_error_response(error),
+    }
+}
+
+async fn get_work_backlog(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
+) -> Response {
+    let project = state.project.read().expect("project lock").clone();
+    work_planning_response(&state, &context, &project, None, &params)
+}
+
+async fn get_work_iteration(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
+) -> Response {
+    let project = state.project.read().expect("project lock").clone();
+    let Some(iteration) = params
+        .get("iteration")
+        .filter(|value| !value.trim().is_empty())
+        .cloned()
+    else {
+        return error_response(
+            StatusCode::BAD_REQUEST,
+            "iteration query parameter is required",
+        );
+    };
+    work_planning_response(&state, &context, &project, Some(&iteration), &params)
+}
+
+fn work_planning_response(
+    state: &LocalApiState,
+    context: &Option<Extension<VerifiedContext>>,
+    project: &hodei_boards_backlog::project::ProjectContext,
+    iteration: Option<&str>,
+    params: &std::collections::HashMap<String, String>,
+) -> Response {
+    let filter = work_filter_from_params(params);
+    let statuses = project.config.statuses.clone();
+    let terminal = task::terminal_status(&project.config).map(str::to_string);
+    if let Some(gate) = &state.hosted {
+        if LocalApiState::hosted_context(context).is_none() {
+            return error_response(StatusCode::NOT_FOUND, "task not found");
+        }
+        let visible = match work_visible_active(state, context, project) {
+            Ok(visible) => visible,
+            Err(response) => return response,
+        };
+        return match crate::work_experience::planning_view_authorized(
+            &visible,
+            &work_gate_scope(gate),
+            &statuses,
+            terminal.as_deref(),
+            iteration,
+            &filter,
+        ) {
+            Ok(view) => json_response(
+                StatusCode::OK,
+                serde_json::to_value(&view).unwrap_or(Value::Null),
+            ),
+            Err(error) => work_error_response(error),
+        };
+    }
+    let scope = crate::work_experience::local_scope(project);
+    if let Some(shell_scope) = work_shell_scope_mismatch(state, &scope) {
+        // Foreign shell scope: an empty view in that scope, never
+        // the opened project's tasks.
+        return match crate::work_experience::planning_view_authorized(
+            &[],
+            &shell_scope,
+            &statuses,
+            terminal.as_deref(),
+            iteration,
+            &filter,
+        ) {
+            Ok(view) => json_response(
+                StatusCode::OK,
+                serde_json::to_value(&view).unwrap_or(Value::Null),
+            ),
+            Err(error) => work_error_response(error),
+        };
+    }
+    match crate::work_experience::planning_view_local(project, iteration, &filter) {
+        Ok(view) => json_response(
+            StatusCode::OK,
+            serde_json::to_value(&view).unwrap_or(Value::Null),
+        ),
+        Err(error) => work_error_response(error),
+    }
+}
+
+async fn get_work_hierarchy(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+) -> Response {
+    let project = state.project.read().expect("project lock").clone();
+    let terminal = task::terminal_status(&project.config).map(str::to_string);
+    if let Some(gate) = &state.hosted {
+        if LocalApiState::hosted_context(&context).is_none() {
+            return error_response(StatusCode::NOT_FOUND, "task not found");
+        }
+        let visible = match work_visible_active(&state, &context, &project) {
+            Ok(visible) => visible,
+            Err(response) => return response,
+        };
+        return match crate::work_experience::hierarchy_authorized(
+            &visible,
+            &work_gate_scope(gate),
+            &id,
+            terminal.as_deref(),
+        ) {
+            Ok(view) => json_response(
+                StatusCode::OK,
+                serde_json::to_value(&view).unwrap_or(Value::Null),
+            ),
+            Err(error) => work_error_response(error),
+        };
+    }
+    let scope = crate::work_experience::local_scope(&project);
+    if work_shell_scope_mismatch(&state, &scope).is_some() {
+        return error_response(StatusCode::NOT_FOUND, "task not found");
+    }
+    match crate::work_experience::hierarchy_local(&project, &id) {
+        Ok(view) => json_response(
+            StatusCode::OK,
+            serde_json::to_value(&view).unwrap_or(Value::Null),
+        ),
         Err(error) => work_error_response(error),
     }
 }

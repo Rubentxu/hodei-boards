@@ -903,6 +903,42 @@ pub fn planning_view_local(
     .map_err(planning_error)
 }
 
+/// Builds a planning view over an explicit authorized corpus
+/// (hosted gate passes its visibility-filtered corpus and its
+/// trusted scope; the local profile passes its corpus).
+#[must_use]
+pub fn planning_view_authorized(
+    authorized: &[Task],
+    scope: &ExperienceScope,
+    configured_statuses: &[String],
+    terminal_status: Option<&str>,
+    iteration: Option<&str>,
+    filter: &WorkFilter,
+) -> Result<PlanningView, WorkError> {
+    let inputs = work_inputs(authorized, scope);
+    build_planning_view(
+        &inputs,
+        scope,
+        configured_statuses,
+        terminal_status,
+        iteration,
+        filter,
+    )
+    .map_err(planning_error)
+}
+
+/// Builds a hierarchy view over an explicit authorized corpus.
+#[must_use]
+pub fn hierarchy_authorized(
+    authorized: &[Task],
+    scope: &ExperienceScope,
+    task_id: &str,
+    terminal_status: Option<&str>,
+) -> Result<HierarchyView, WorkError> {
+    let inputs = work_inputs(authorized, scope);
+    build_hierarchy_view(&inputs, scope, task_id, terminal_status).map_err(planning_error)
+}
+
 /// Builds the native hierarchy view of one task in the local
 /// profile. Hierarchy and dependencies stay separate fields.
 pub fn hierarchy_local(
