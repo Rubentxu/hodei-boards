@@ -38,11 +38,12 @@ use hodei_boards_backlog::doctor::{
     DoctorError, DoctorHandlers, DuplicateRepairChange, RepairPlan,
 };
 use hodei_boards_backlog::documents::{
-    is_document_file_selector, Document, DocumentCreateInput, DocumentError, DocumentKind,
+    get_document_sub_path_from_relative_path, is_document_file_selector,
+    normalize_document_sub_path, Document, DocumentCreateInput, DocumentError, DocumentKind,
     DocumentStore, DocumentUpdateInput, DOCUMENT_TYPE_VALUES,
 };
 use hodei_boards_backlog::lifecycle::{self, LifecycleError};
-use hodei_boards_backlog::locks::sha256_hex;
+use hodei_boards_backlog::locks::{create_lock_path, sha256_hex};
 use hodei_boards_backlog::milestones::{
     self, DueDateChange, MilestoneError, RenameMilestoneOptions, TaskHandling,
 };
@@ -483,25 +484,50 @@ impl LocalApiState {
     fn hosted_visible_documents(
         &self,
         context: &Option<Extension<VerifiedContext>>,
+        project: &ProjectContext,
         documents: Vec<Document>,
     ) -> Vec<Document> {
-        match (&self.hosted, Self::hosted_context(context)) {
+        let visible = match (&self.hosted, Self::hosted_context(context)) {
             (Some(gate), Some(ctx)) => gate.visible_documents(ctx, &documents),
             (Some(_), None) => Vec::new(),
             (None, _) => documents,
+        };
+        if !self.hosted_is_gated() {
+            return visible;
         }
+        // Shared read seam (third HDB-33 fix wave): every gated
+        // loader that feeds search, lists, overview and scrub sets
+        // drops records whose canonical file or containing
+        // directory escapes the canonical project root, exactly
+        // like list/detail already did for a planted file symlink.
+        // A record under a symlinked subdirectory of `docs/` is
+        // dropped with it; it is never named in any surface.
+        let store = DocumentStore::from_project(project);
+        visible
+            .into_iter()
+            .filter(|document| document_file_confined_to_root(project, &store, document))
+            .collect()
     }
 
     fn hosted_visible_decisions(
         &self,
         context: &Option<Extension<VerifiedContext>>,
+        project: &ProjectContext,
         decisions: Vec<hodei_boards_backlog::decisions::Decision>,
     ) -> Vec<hodei_boards_backlog::decisions::Decision> {
-        match (&self.hosted, Self::hosted_context(context)) {
+        let visible = match (&self.hosted, Self::hosted_context(context)) {
             (Some(gate), Some(ctx)) => gate.visible_decisions(ctx, &decisions),
             (Some(_), None) => Vec::new(),
             (None, _) => decisions,
+        };
+        if !self.hosted_is_gated() {
+            return visible;
         }
+        let store = DecisionStore::from_project(project);
+        visible
+            .into_iter()
+            .filter(|decision| decision_file_confined_to_root(project, &store, decision))
+            .collect()
     }
 
     fn hosted_can_read_document(
@@ -572,18 +598,10 @@ impl LocalApiState {
         let store = DocumentStore::from_project(project);
         let mut documents = store.list_documents().unwrap_or_default();
         documents.extend(store.list_archived_documents().unwrap_or_default());
-        let documents = self.hosted_visible_documents(context, documents);
-        if !self.hosted_is_gated() {
-            return documents;
-        }
-        // A document file that is itself a symlink never surfaces
-        // in the gated scrub set (second fix wave, mirroring the
-        // task-file filter): its content is decided by its
-        // canonical owner, not by the planted alias.
-        documents
-            .into_iter()
-            .filter(|document| !path_is_symlink(&store.file_path(document)))
-            .collect()
+        // The shared visible loader already applies the canonical
+        // confinement filter in the gated profile (third fix
+        // wave), so the scrub set matches search and lists.
+        self.hosted_visible_documents(context, project, documents)
     }
 
     /// Hosted gate attached to this state, when composed gated.
@@ -623,6 +641,29 @@ impl LocalApiState {
             || crate::hosted_isolation::dir_within_root(&project.root, &store.docs_dir())
     }
 
+    /// Whether a document write destination directory (`docs/`
+    /// plus one already-normalized sub-path) stays inside the
+    /// canonical project root in the gated profile. An existing
+    /// directory must canonicalize inside the root, resolving a
+    /// planted subdirectory symlink; a missing one passes only
+    /// when it can be created there. The record file the store
+    /// derives inside that directory is new or exclusively
+    /// checked by the store itself, so confining the destination
+    /// directory confines the final write (third fix wave).
+    /// Always true without a gate (local parity).
+    fn hosted_document_dest_dir_confined(
+        &self,
+        project: &ProjectContext,
+        store: &DocumentStore,
+        sub_path: &str,
+    ) -> bool {
+        !self.hosted_is_gated()
+            || crate::hosted_isolation::dir_confined_or_creatable(
+                &project.root,
+                &store.docs_dir().join(sub_path),
+            )
+    }
+
     /// Whether one store directory stays inside the canonical
     /// project root in the gated profile (HDB-33 fix wave). An
     /// existing directory must canonicalize inside the root; a
@@ -647,7 +688,7 @@ impl LocalApiState {
         let backlog = &project.backlog_path;
         let document_store = DocumentStore::from_project(project);
         let decision_store = DecisionStore::from_project(project);
-        let dirs = [
+        let mut dirs = vec![
             project.tasks_dir(),
             project.archived_tasks_dir(),
             backlog.join("completed"),
@@ -662,6 +703,17 @@ impl LocalApiState {
             backlog.join(".locks"),
             backlog.join(".locks").join("create"),
         ];
+        // Git-mode create lock (third fix wave): with
+        // `filesystem_only: false` the project create lock lives
+        // at `<git-common-dir>/backlog.md/locks/create`, outside
+        // the `.locks` family above. A planted symlink at
+        // `.git/backlog.md` (or at `.git` itself) would let lock
+        // acquisition create directories outside the root, so
+        // the derived directory joins the guard family and an
+        // escape refuses every gated route before any handler
+        // can acquire it. In filesystem-only mode this is the
+        // same `.locks/create` path already listed.
+        dirs.push(create_lock_path(project));
         dirs.iter()
             .all(|dir| crate::hosted_isolation::dir_confined_or_creatable(&project.root, dir))
     }
@@ -1265,6 +1317,18 @@ async fn workspace_record_index(
         },
         None => all_docs,
     };
+    // Shared read seam (third fix wave): in a gated composition
+    // the index drops records whose canonical file escapes the
+    // records root, through the same criterion as search and
+    // lists, so raw content never surfaces from a planted link.
+    let visible_docs: Vec<Document> = if state.hosted_gate_effective().is_some() {
+        visible_docs
+            .into_iter()
+            .filter(|document| document_file_confined_to_root(&project, &documents, document))
+            .collect()
+    } else {
+        visible_docs
+    };
     let docs: Vec<Value> = visible_docs
         .iter()
         .map(|document| {
@@ -1291,6 +1355,17 @@ async fn workspace_record_index(
             None => Vec::new(),
         },
         None => all_decisions,
+    };
+    let visible_decisions: Vec<hodei_boards_backlog::decisions::Decision> = if state
+        .hosted_gate_effective()
+        .is_some()
+    {
+        visible_decisions
+            .into_iter()
+            .filter(|decision| decision_file_confined_to_root(&project, &decisions_store, decision))
+            .collect()
+    } else {
+        visible_decisions
     };
     let decisions: Vec<Value> = visible_decisions
         .iter()
@@ -1957,10 +2032,10 @@ async fn hosted_project_overview(
     let decisions: Vec<Value> = state
         .hosted_visible_decisions(
             context,
+            &project,
             overview_decision_store.list_decisions().unwrap_or_default(),
         )
         .into_iter()
-        .filter(|decision| !path_is_symlink(&overview_decision_store.file_path(decision)))
         .map(|decision| decision_full_json(&decision))
         .collect();
     let mut draft_corpus = corpus.clone();
@@ -4688,11 +4763,15 @@ async fn search(
     tasks.sort_by(|left, right| task::compare_task_ids(&left.id, &right.id));
     let tasks = state.hosted_visible_tasks(&context, tasks);
     let store = DocumentStore::from_project(&project);
-    let documents =
-        state.hosted_visible_documents(&context, store.list_documents().unwrap_or_default());
+    let documents = state.hosted_visible_documents(
+        &context,
+        &project,
+        store.list_documents().unwrap_or_default(),
+    );
     let scrub_documents = state.hosted_visible_documents_in(&context, &project);
     let decisions = state.hosted_visible_decisions(
         &context,
+        &project,
         DecisionStore::from_project(&project)
             .list_decisions()
             .unwrap_or_default(),
@@ -5095,6 +5174,71 @@ fn canonical_inside_any_within_root(
 /// reaches the canonical owner through it, never owns it).
 fn path_is_symlink(path: &Path) -> bool {
     std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_symlink())
+}
+
+/// Whether a document record may surface in the gated profile:
+/// its own file must not be a symlink, its canonical file and
+/// canonical containing directory must stay inside the canonical
+/// project root, and the canonical file must live under the
+/// canonical active or archived docs directory. This is the one
+/// read criterion shared by lists, detail-adjacent loaders,
+/// search, overview scrub sets and the workspace record index
+/// (third fix wave); a record reached through a symlinked
+/// subdirectory of `docs/` fails the containing-directory test
+/// even though its final component is a regular file.
+fn document_file_confined_to_root(
+    project: &ProjectContext,
+    store: &DocumentStore,
+    document: &Document,
+) -> bool {
+    let file_path = store.file_path(document);
+    if path_is_symlink(&file_path) {
+        return false;
+    }
+    let Ok(canonical) = std::fs::canonicalize(&file_path) else {
+        return false;
+    };
+    let canonical_root = canonical_project_root(project);
+    if !canonical.starts_with(&canonical_root) {
+        return false;
+    }
+    match canonical.parent() {
+        Some(parent) if parent.starts_with(&canonical_root) => {}
+        _ => return false,
+    }
+    canonical_inside_any_within_root(
+        &canonical,
+        &[store.docs_dir(), store.archive_docs_dir()],
+        &canonical_root,
+    )
+}
+
+/// Decision counterpart of [`document_file_confined_to_root`].
+fn decision_file_confined_to_root(
+    project: &ProjectContext,
+    store: &DecisionStore,
+    decision: &hodei_boards_backlog::decisions::Decision,
+) -> bool {
+    let file_path = store.file_path(decision);
+    if path_is_symlink(&file_path) {
+        return false;
+    }
+    let Ok(canonical) = std::fs::canonicalize(&file_path) else {
+        return false;
+    };
+    let canonical_root = canonical_project_root(project);
+    if !canonical.starts_with(&canonical_root) {
+        return false;
+    }
+    match canonical.parent() {
+        Some(parent) if parent.starts_with(&canonical_root) => {}
+        _ => return false,
+    }
+    canonical_inside_any_within_root(
+        &canonical,
+        &[store.decisions_dir(), store.archive_decisions_dir()],
+        &canonical_root,
+    )
 }
 
 /// Canonical owner document of a file: the listed document whose
@@ -6075,15 +6219,7 @@ async fn list_documents(
     let store = DocumentStore::from_project(&project);
     match store.list_documents() {
         Ok(documents) => {
-            let documents = state.hosted_visible_documents(&context, documents);
-            let documents: Vec<Document> = if state.hosted_is_gated() {
-                documents
-                    .into_iter()
-                    .filter(|document| !path_is_symlink(&store.file_path(document)))
-                    .collect()
-            } else {
-                documents
-            };
+            let documents = state.hosted_visible_documents(&context, &project, documents);
             let body: Vec<Value> = documents.iter().map(document_list_json).collect();
             json_response(StatusCode::OK, Value::Array(body))
         }
@@ -6368,6 +6504,20 @@ async fn create_document(
         state.hosted_audit(&context, "document.create", "traversal_denied");
         return error_response(StatusCode::FORBIDDEN, "Document storage is unavailable");
     }
+    // Final-destination confinement (third fix wave): the
+    // requested sub-path directory must canonicalize inside the
+    // project root, resolving a planted subdirectory symlink,
+    // before the store creates anything. An unnormalizable path
+    // is left to the store validation, which rejects it before
+    // writing. Local profile is unchanged.
+    if state.hosted_is_gated() {
+        if let Ok(sub_path) = normalize_document_sub_path(input.path.as_deref()) {
+            if !state.hosted_document_dest_dir_confined(&project, &store, &sub_path) {
+                state.hosted_audit(&context, "document.create", "traversal_denied");
+                return error_response(StatusCode::FORBIDDEN, "Document storage is unavailable");
+            }
+        }
+    }
     match store.create_document(input) {
         Ok(document) => {
             state.request_watch();
@@ -6496,6 +6646,33 @@ async fn put_document(
             state.hosted_audit(&context, "document.write", "traversal_denied");
             return error_response(StatusCode::NOT_FOUND, "Document not found");
         }
+        // Final-destination confinement (third fix wave): a
+        // move to a new sub-path must canonicalize inside the
+        // root just like the origin did, resolving a planted
+        // subdirectory symlink, before anything is moved or
+        // written. Without a new path the destination directory
+        // is the record's current one, already canonical-checked
+        // above. An unnormalizable path is left to the store
+        // validation, which rejects it before writing.
+        let dest_confined = match resolved.as_ref() {
+            Some(existing) => {
+                let effective_sub_path = match input.path.as_deref() {
+                    Some(raw) => normalize_document_sub_path(Some(raw)).ok(),
+                    None => get_document_sub_path_from_relative_path(&existing.path).ok(),
+                };
+                match effective_sub_path {
+                    Some(sub_path) => {
+                        state.hosted_document_dest_dir_confined(&project, &store, &sub_path)
+                    }
+                    None => true,
+                }
+            }
+            None => false,
+        };
+        if !dest_confined {
+            state.hosted_audit(&context, "document.write", "traversal_denied");
+            return error_response(StatusCode::NOT_FOUND, "Document not found");
+        }
     }
     match store.update_document(input) {
         Ok(document) => {
@@ -6533,6 +6710,21 @@ async fn archive_document(
             hosted_canonical_document_allows(&state, &context, &project, document, true)
         });
         if !allowed {
+            return error_response(StatusCode::NOT_FOUND, "Document not found");
+        }
+        // Final-destination confinement (third fix wave): the
+        // archived file path must pass `confine_write` against
+        // the canonical root, so an archive subdirectory planted
+        // as a symlink outside refuses before the move and the
+        // origin stays in place.
+        let dest_confined = resolved.as_ref().is_some_and(|document| {
+            let mut moved = document.clone();
+            moved.archived = true;
+            crate::hosted_isolation::confine_write(&project.root, &store.file_path(&moved))
+                .is_some()
+        });
+        if !dest_confined {
+            state.hosted_audit(&context, "document.archive", "traversal_denied");
             return error_response(StatusCode::NOT_FOUND, "Document not found");
         }
     }
@@ -6677,6 +6869,30 @@ async fn put_document_files(
             state.hosted_audit(&context, "document.write", "traversal_denied");
             return error_response(StatusCode::NOT_FOUND, "Document not found");
         }
+        // Final-destination confinement (third fix wave): when
+        // this route updates a managed owner alias, a requested
+        // new sub-path is a move destination like PUT
+        // /api/docs/{id}; its directory must canonicalize inside
+        // the root before the store writes or moves anything.
+        let dest_confined = match gated_write_document.as_ref() {
+            Some(existing) => {
+                let effective_sub_path = match input.path.as_deref() {
+                    Some(raw) => normalize_document_sub_path(Some(raw)).ok(),
+                    None => get_document_sub_path_from_relative_path(&existing.path).ok(),
+                };
+                match effective_sub_path {
+                    Some(sub_path) => {
+                        state.hosted_document_dest_dir_confined(&project, &store, &sub_path)
+                    }
+                    None => true,
+                }
+            }
+            None => false,
+        };
+        if !dest_confined {
+            state.hosted_audit(&context, "document.write", "traversal_denied");
+            return error_response(StatusCode::NOT_FOUND, "Document not found");
+        }
     }
     match store.update_document(input) {
         Ok(document) => {
@@ -6781,16 +6997,7 @@ async fn list_decisions(
     let store = DecisionStore::from_project(&project);
     match store.list_decisions() {
         Ok(decisions) => {
-            let decisions = state.hosted_visible_decisions(&context, decisions);
-            let decisions: Vec<hodei_boards_backlog::decisions::Decision> =
-                if state.hosted_is_gated() {
-                    decisions
-                        .into_iter()
-                        .filter(|decision| !path_is_symlink(&store.file_path(decision)))
-                        .collect()
-                } else {
-                    decisions
-                };
+            let decisions = state.hosted_visible_decisions(&context, &project, decisions);
             let body: Vec<Value> = decisions.iter().map(decision_list_json).collect();
             json_response(StatusCode::OK, Value::Array(body))
         }
@@ -6996,6 +7203,19 @@ async fn archive_decision(
             hosted_canonical_decision_allows(&state, &context, &project, decision, true)
         });
         if !allowed {
+            return error_response(StatusCode::NOT_FOUND, "Decision not found");
+        }
+        // Final-destination confinement, mirroring documents:
+        // the archived decision path must pass `confine_write`
+        // against the canonical root before the move.
+        let dest_confined = resolved.as_ref().is_some_and(|decision| {
+            let mut moved = decision.clone();
+            moved.archived = true;
+            crate::hosted_isolation::confine_write(&project.root, &store.file_path(&moved))
+                .is_some()
+        });
+        if !dest_confined {
+            state.hosted_audit(&context, "decision.archive", "traversal_denied");
             return error_response(StatusCode::NOT_FOUND, "Decision not found");
         }
     }

@@ -1916,6 +1916,461 @@ async fn ac2_init_project_dest_escape_denied_hosted() {
     }
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn ac2_search_and_subdir_symlink_reads_denied_hosted() {
+    // Third fix wave P1-A: search shared the authz-only visible
+    // filter, so a symlinked document/decision file surfaced its
+    // raw content there after list/detail already refused it; a
+    // symlinked docs subdirectory surfaced in list and search.
+    {
+        let root = copy_fixture("fix3-search-docfile");
+        let outside = temp_root("fix3-search-docfile-outside");
+        let _ = file_link_outside(
+            &root,
+            "backlog/docs/doc-1 - Architecture.md",
+            &outside,
+            "doc.md",
+            "\nFIX3DOCFILEMARKER\n",
+        );
+        let sink = Arc::new(InMemoryAuditSink::new());
+        let app = gated_app(
+            &root,
+            "acme",
+            POLICY,
+            HostedLimits::default(),
+            Arc::clone(&sink),
+        );
+        let (status, _, body) = call(
+            app.clone(),
+            "GET",
+            Some("tok-alice-SECRET"),
+            "/api/search?query=FIX3DOCFILEMARKER&type=document",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(!body.contains("FIX3DOCFILEMARKER"), "{body}");
+        let (status, _, body) = call(app, "GET", Some("tok-alice-SECRET"), "/api/docs", None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(!body.contains("FIX3DOCFILEMARKER"), "{body}");
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&outside);
+    }
+    {
+        let root = copy_fixture("fix3-search-decfile");
+        let outside = temp_root("fix3-search-decfile-outside");
+        let _ = file_link_outside(
+            &root,
+            "backlog/decisions/decision-1 - Adopt Fuse.md",
+            &outside,
+            "dec.md",
+            "\nFIX3DECISIONFILEMARKER\n",
+        );
+        let sink = Arc::new(InMemoryAuditSink::new());
+        let app = gated_app(
+            &root,
+            "acme",
+            POLICY,
+            HostedLimits::default(),
+            Arc::clone(&sink),
+        );
+        let (status, _, body) = call(
+            app,
+            "GET",
+            Some("tok-alice-SECRET"),
+            "/api/search?query=FIX3DECISIONFILEMARKER&type=decision",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(!body.contains("FIX3DECISIONFILEMARKER"), "{body}");
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&outside);
+    }
+    {
+        let root = copy_fixture("fix3-docsubdir");
+        let outside = temp_root("fix3-docsubdir-outside");
+        let mut content =
+            std::fs::read_to_string(root.join("backlog/docs/doc-1 - Architecture.md"))
+                .expect("doc-1");
+        content = content.replace("title: Architecture", "title: FIX3SUBDIRTITLE");
+        content.push_str("\nFIX3SUBDIRBODYMARKER\n");
+        std::fs::write(outside.join("doc-1 - Architecture.md"), &content).expect("outside doc");
+        std::fs::remove_file(root.join("backlog/docs/doc-1 - Architecture.md"))
+            .expect("remove doc-1");
+        std::os::unix::fs::symlink(&outside, root.join("backlog/docs/link")).expect("subdir link");
+        let sink = Arc::new(InMemoryAuditSink::new());
+        let app = gated_app(
+            &root,
+            "acme",
+            POLICY,
+            HostedLimits::default(),
+            Arc::clone(&sink),
+        );
+        let (status, _, body) = call(
+            app.clone(),
+            "GET",
+            Some("tok-alice-SECRET"),
+            "/api/docs",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(!body.contains("FIX3SUBDIRTITLE"), "{body}");
+        let (status, _, body) = call(
+            app,
+            "GET",
+            Some("tok-alice-SECRET"),
+            "/api/search?query=FIX3SUBDIRBODYMARKER&type=document",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(!body.contains("FIX3SUBDIRBODYMARKER"), "{body}");
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&outside);
+    }
+    // Positive control: a clean search still finds the document.
+    {
+        let root = copy_fixture("fix3-search-inside");
+        let sink = Arc::new(InMemoryAuditSink::new());
+        let app = gated_app(
+            &root,
+            "acme",
+            POLICY,
+            HostedLimits::default(),
+            Arc::clone(&sink),
+        );
+        let (status, _, body) = call(
+            app,
+            "GET",
+            Some("tok-alice-SECRET"),
+            "/api/search?query=Architecture&type=document",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(body.contains("Architecture"), "{body}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn ac2_document_destination_symlink_outside_denied_hosted() {
+    // Third fix wave P1-B: create, move-on-update and archive
+    // destinations under docs/ were confined only at docs/
+    // itself, so a symlinked subdirectory carried the final
+    // write outside the root.
+    {
+        let root = copy_fixture("fix3-docdest-create-ok");
+        let sink = Arc::new(InMemoryAuditSink::new());
+        let app = gated_app(
+            &root,
+            "acme",
+            POLICY,
+            HostedLimits::default(),
+            Arc::clone(&sink),
+        );
+        let (status, _, body) = call(
+            app,
+            "POST",
+            Some("tok-alice-SECRET"),
+            "/api/docs",
+            Some("{\"title\":\"Fix3CtrlDoc\",\"path\":\"newsub\",\"content\":\"hi\"}"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        assert_eq!(
+            std::fs::read_dir(root.join("backlog/docs/newsub"))
+                .expect("newsub")
+                .count(),
+            1
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+    {
+        let root = copy_fixture("fix3-docdest-create");
+        let outside = temp_root("fix3-docdest-create-outside");
+        std::os::unix::fs::symlink(&outside, root.join("backlog/docs/link"))
+            .expect("create dest link");
+        let sink = Arc::new(InMemoryAuditSink::new());
+        let app = gated_app(
+            &root,
+            "acme",
+            POLICY,
+            HostedLimits::default(),
+            Arc::clone(&sink),
+        );
+        let (status, _, body) = call(
+            app,
+            "POST",
+            Some("tok-alice-SECRET"),
+            "/api/docs",
+            Some("{\"title\":\"Fix3PwnDoc\",\"path\":\"link\",\"content\":\"FIX3PWN\"}"),
+        )
+        .await;
+        assert_ne!(status, StatusCode::CREATED, "{body}");
+        assert_eq!(
+            std::fs::read_dir(&outside).expect("outside").count(),
+            0,
+            "create wrote outside via subdir symlink: {body}"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&outside);
+    }
+    {
+        let root = copy_fixture("fix3-docdest-put");
+        let outside = temp_root("fix3-docdest-put-outside");
+        std::os::unix::fs::symlink(&outside, root.join("backlog/docs/link"))
+            .expect("put dest link");
+        let sink = Arc::new(InMemoryAuditSink::new());
+        let app = gated_app(
+            &root,
+            "acme",
+            POLICY,
+            HostedLimits::default(),
+            Arc::clone(&sink),
+        );
+        let origin = root.join("backlog/docs/doc-1 - Architecture.md");
+        let (status, _, body) = call(
+            app,
+            "PUT",
+            Some("tok-alice-SECRET"),
+            "/api/docs/doc-1",
+            Some("{\"path\":\"link\"}"),
+        )
+        .await;
+        assert_ne!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            std::fs::read_dir(&outside).expect("outside").count(),
+            0,
+            "update moved outside via new path: {body}"
+        );
+        assert!(origin.exists(), "origin document displaced: {body}");
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&outside);
+    }
+    {
+        let root = copy_fixture("fix3-docdest-archive");
+        let outside = temp_root("fix3-docdest-archive-outside");
+        let guides = root.join("backlog/docs/guides");
+        std::fs::create_dir_all(&guides).expect("guides");
+        std::fs::rename(
+            root.join("backlog/docs/doc-1 - Architecture.md"),
+            guides.join("doc-1 - Architecture.md"),
+        )
+        .expect("stage doc in guides");
+        std::fs::create_dir_all(root.join("backlog/archive/docs")).expect("archive docs");
+        std::os::unix::fs::symlink(&outside, root.join("backlog/archive/docs/guides"))
+            .expect("archive dest link");
+        let sink = Arc::new(InMemoryAuditSink::new());
+        let app = gated_app(
+            &root,
+            "acme",
+            POLICY,
+            HostedLimits::default(),
+            Arc::clone(&sink),
+        );
+        let (status, _, body) = call(
+            app,
+            "POST",
+            Some("tok-alice-SECRET"),
+            "/api/docs/doc-1/archive",
+            None,
+        )
+        .await;
+        assert_ne!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            std::fs::read_dir(&outside).expect("outside").count(),
+            0,
+            "archive moved outside via archive subdir symlink: {body}"
+        );
+        assert!(
+            guides.join("doc-1 - Architecture.md").exists(),
+            "source document displaced: {body}"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&outside);
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn ac2_workspace_record_index_symlink_denied_hosted() {
+    use hodei_boards::interfaces::local_api::workspace_router;
+    use hodei_boards::interfaces::local_api::WorkspaceApiState;
+    use hodei_boards_backlog::config::BacklogConfig;
+    use hodei_boards_backlog::project::ConfigLocation;
+    use hodei_boards_backlog::workspace::WorkspaceProject;
+    use std::collections::HashMap;
+
+    // Third fix wave P1-A: the workspace record index returned
+    // raw content for records whose files are planted symlinks.
+    let alpha_root = copy_fixture("fix3-recidx-alpha");
+    let ws_root = temp_root("fix3-recidx-ws");
+    let outside = temp_root("fix3-recidx-outside");
+    let manifest = ws_root.join("backlog-workspace.yml");
+    std::fs::write(
+        &manifest,
+        format!("projects:\n  alpha: {{path: {}}}\n", alpha_root.display()),
+    )
+    .expect("manifest");
+    std::fs::create_dir_all(ws_root.join("backlog/docs")).expect("records docs");
+    std::fs::create_dir_all(ws_root.join("backlog/decisions")).expect("records decisions");
+    let mut doc_content =
+        std::fs::read_to_string(alpha_root.join("backlog/docs/doc-1 - Architecture.md"))
+            .expect("alpha doc");
+    doc_content.push_str("\nFIX3RECIDXDOCMARKER\n");
+    let doc_outside = outside.join("doc.md");
+    std::fs::write(&doc_outside, &doc_content).expect("outside doc");
+    std::os::unix::fs::symlink(
+        &doc_outside,
+        ws_root.join("backlog/docs/doc-1 - Architecture.md"),
+    )
+    .expect("records doc link");
+    let mut dec_content =
+        std::fs::read_to_string(alpha_root.join("backlog/decisions/decision-1 - Adopt Fuse.md"))
+            .expect("alpha decision");
+    dec_content.push_str("\nFIX3RECIDXDECMARKER\n");
+    let dec_outside = outside.join("dec.md");
+    std::fs::write(&dec_outside, &dec_content).expect("outside decision");
+    std::os::unix::fs::symlink(
+        &dec_outside,
+        ws_root.join("backlog/decisions/decision-1 - Adopt Fuse.md"),
+    )
+    .expect("records decision link");
+    let sink = Arc::new(InMemoryAuditSink::new());
+    let gate = gated_gate(
+        "acme",
+        POLICY,
+        "rev-recidx",
+        HostedLimits::default(),
+        Arc::clone(&sink),
+    );
+    let alpha_project = ProjectContext::open(&alpha_root).expect("alpha project");
+    let mut alpha_state =
+        LocalApiState::new(alpha_project, "127.0.0.1", IpAddr::from([127, 0, 0, 1]))
+            .with_hosted_gate(gate);
+    alpha_state.mark_workspace_project("alpha".to_string(), manifest.clone());
+    let records_context = ProjectContext {
+        root: ws_root.clone(),
+        backlog_dir_name: "backlog".to_string(),
+        backlog_path: ws_root.join("backlog"),
+        config_path: manifest.clone(),
+        config_source: ConfigLocation::Folder,
+        config: BacklogConfig::default(),
+        config_written: false,
+    };
+    let records_state =
+        LocalApiState::new(records_context, "127.0.0.1", IpAddr::from([127, 0, 0, 1]));
+    let mut states: HashMap<String, LocalApiState> = HashMap::new();
+    states.insert("alpha".to_string(), alpha_state);
+    let ws_state = WorkspaceApiState::new(
+        manifest,
+        "backlog".to_string(),
+        vec![WorkspaceProject {
+            id: "alpha".to_string(),
+            path: alpha_root.clone(),
+            name: None,
+            error: None,
+        }],
+        states,
+        records_state,
+        "127.0.0.1",
+        IpAddr::from([127, 0, 0, 1]),
+    );
+    let app = workspace_router(ws_state);
+    let (status, _, body) = call(
+        app,
+        "GET",
+        Some("tok-alice-SECRET"),
+        "/workspace/api/record-index",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(!body.contains("FIX3RECIDXDOCMARKER"), "{body}");
+    assert!(!body.contains("FIX3RECIDXDECMARKER"), "{body}");
+    let _ = std::fs::remove_dir_all(&alpha_root);
+    let _ = std::fs::remove_dir_all(&ws_root);
+    let _ = std::fs::remove_dir_all(&outside);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn ac2_gitmode_create_lock_escape_denied_hosted() {
+    // Third fix wave P1-C: in git mode the project create lock
+    // lives under the git common dir, outside the `.locks`
+    // guard family; a `.git/backlog.md` symlink carried lock
+    // creation outside the project root.
+    {
+        let root = copy_fixture("fix3-gitlock");
+        let outside = temp_root("fix3-gitlock-outside");
+        let config_path = root.join("backlog/config.yml");
+        let text = std::fs::read_to_string(&config_path)
+            .expect("config")
+            .replace("filesystem_only: true", "filesystem_only: false");
+        std::fs::write(&config_path, text).expect("git mode config");
+        git(&root, &["init", "-q"]);
+        std::os::unix::fs::symlink(&outside, root.join(".git/backlog.md"))
+            .expect("git lock anchor link");
+        let sink = Arc::new(InMemoryAuditSink::new());
+        let app = gated_app(
+            &root,
+            "acme",
+            POLICY,
+            HostedLimits::default(),
+            Arc::clone(&sink),
+        );
+        let (status, _, body) = call(
+            app,
+            "POST",
+            Some("tok-alice-SECRET"),
+            "/api/tasks",
+            Some("{\"title\":\"Fix3GitLock\"}"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+        assert_eq!(
+            std::fs::read_dir(&outside).expect("outside").count(),
+            0,
+            "git-mode create lock created entries outside: {body}"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&outside);
+    }
+    // Positive control: clean git mode still creates hosted.
+    {
+        let root = copy_fixture("fix3-gitlock-ok");
+        let config_path = root.join("backlog/config.yml");
+        let text = std::fs::read_to_string(&config_path)
+            .expect("config")
+            .replace("filesystem_only: true", "filesystem_only: false");
+        std::fs::write(&config_path, text).expect("git mode config");
+        git(&root, &["init", "-q"]);
+        let sink = Arc::new(InMemoryAuditSink::new());
+        let app = gated_app(
+            &root,
+            "acme",
+            POLICY,
+            HostedLimits::default(),
+            Arc::clone(&sink),
+        );
+        let (status, _, body) = call(
+            app,
+            "POST",
+            Some("tok-alice-SECRET"),
+            "/api/tasks",
+            Some("{\"title\":\"Fix3GitLockOk\"}"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
 #[tokio::test]
 async fn ac3_chunked_payload_without_content_length_rejected() {
     let root = copy_fixture("quota-chunked");
