@@ -21,9 +21,10 @@ only if the install tree is absent) and drives the fabric-wire
 binary against it over HTTP/2: register, authorized StartRun,
 ObserveRun pagination, conditional GetRunStatus, a tolerated
 StartReexecutableRun, ReadCustody as the server answers it, and
-the Factory-route guard. A server restart over the same stores
+the Factory-route guard. A crash restart (SIGKILL) over the same stores
 lets the Fabric recovery conclude the queued run, so the second
-observation reads real facts. The `liveInterop` receipt block
+observation reads real facts; a graceful restart instead
+resumes it still queued with empty incomplete pages. The `liveInterop` receipt block
 records endpoint, server HEAD, proto revision/sha256 and every
 operation outcome with the ids exchanged; the interop case is
 PASS only with that server receipt executed, NOT_RUN with the
@@ -547,8 +548,18 @@ def wait_listen(port, proc, log_path, timeout=180):
     raise LiveBlocker(f"fabric server did not listen on {port} within {timeout}s; log tail: {log_tail(log_path)}")
 
 
-def stop_fabric_server(proc):
+def stop_fabric_server(proc, kill=False):
     if proc.poll() is not None:
+        return
+    if kill:
+        # Crash simulation for the recovery leg of the live flow:
+        # a graceful restart resumes the queued run still queued,
+        # a crashed server's recovery concludes it (real facts).
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            proc.kill()
+        proc.wait(timeout=30)
         return
     try:
         os.killpg(proc.pid, signal.SIGTERM)
@@ -737,19 +748,20 @@ def live_scenario(binary, candidates):
             "cursorToken": obs1["projection"]["cursorToken"],
             "complete": obs1["projection"]["coverage"]["complete"],
         })
-        # Restart over the same stores: Fabric recovery concludes
-        # the queued run, so the next observation reads real facts.
-        stop_fabric_server(proc)
+        # Crash-restart over the same stores: Fabric recovery
+        # concludes the queued run, so the next observation
+        # reads real facts (run_registered/run_concluded).
+        stop_fabric_server(proc, kill=True)
         proc = None
         if log_handle:
             log_handle.close()
             log_handle = None
         proc, log_handle, banner2 = launch_fabric_server(checkout, root, north_port, worker_port)
-        block["serverBannerAfterRestart"] = banner2
+        block["serverBannerAfterCrashRestart"] = banner2
         obs2 = live_json(["task", "fabric", "observe", "TASK-1", "--request", "exec-live-1", "--limit", "1", "--json"])
         facts = obs2["projection"]["facts"]
         operations.append({
-            "op": "observe-after-restart", "rpc": "ObserveRun",
+            "op": "observe-after-crash-restart", "rpc": "ObserveRun",
             "pages": len(obs2["observation"]["pages"]),
             "newFacts": sum(p["newFacts"] for p in obs2["observation"]["pages"]),
             "cursorToken": obs2["projection"]["cursorToken"],
@@ -763,7 +775,7 @@ def live_scenario(binary, candidates):
         ]
         status2 = live_json(["task", "fabric", "status", "TASK-1", "--request", "exec-live-1", "--json"])
         operations.append({
-            "op": "status-after-restart", "rpc": "GetRunStatus",
+            "op": "status-after-crash-restart", "rpc": "GetRunStatus",
             "outcome": status2["status"]["state"], "revision": status2["status"]["revision"],
             "state": status2["projection"]["status"]["state"] if status2["projection"]["status"] else None,
         })
@@ -929,7 +941,7 @@ def main():
         "cases": cases,
         "acVerdicts": acs,
         "limits": [
-            "Live Fabric interoperability is recorded in the liveInterop block: endpoint (127.0.0.1 ephemeral ports), Fabric checkout HEAD and dirty-file count, pinned proto revision with sha256 of both the checkout file and the vendored copy, server binary build time, and per-operation outcomes with the command/run ids exchanged (StartRun, GetRunStatus snapshot + conditional, ObserveRun queued and after-restart pages with FactToken cursors, tolerated start, Factory guard, ReadCustody as the server answers it). The server is the checkout's own installDist fabric-server on LoopbackPlaintext, env-configured with temporary stores/scripts/certificates; the Fabric repo sources are not modified (offline Gradle rebuild only when its install tree is absent). A queued run without workers has no facts until placed; the restart in the live flow lets Fabric recovery conclude it, which is where the observed facts come from.",
+            "Live Fabric interoperability is recorded in the liveInterop block: endpoint (127.0.0.1 ephemeral ports), Fabric checkout HEAD and dirty-file count, pinned proto revision with sha256 of both the checkout file and the vendored copy, server binary build time, and per-operation outcomes with the command/run ids exchanged (StartRun, GetRunStatus snapshot + conditional, ObserveRun queued and after-restart pages with FactToken cursors, tolerated start, Factory guard, ReadCustody as the server answers it). The server is the checkout's own installDist fabric-server on LoopbackPlaintext, env-configured with temporary stores/scripts/certificates; the Fabric repo sources are not modified (offline Gradle rebuild only when its install tree is absent). A queued run without workers has no facts until placed; a graceful server restart resumes it still queued (empty incomplete ObserveRun pages with a real FactToken cursor), while the crash restart (SIGKILL) in the live flow lets Fabric recovery conclude it (run_registered + run_concluded facts), which is where the observed facts come from.",
             "Transport seam is FabricDriver over DTOs mirroring the pinned proto exactly (StartRunRequest has no external_refs; there is no ListReports RPC - publications arrive as ReportPublished facts in ObserveRun). The wire client (feature fabric-wire: tonic 0.13.1 + prost 0.13.5 generated from the vendored pinned proto) implements that seam against the pinned proto revision; a refusal is a body and a failure is a transport status, never conflated. Fabric will not be changed to fit an invented endpoint. On the loopback-plaintext profile ReadCustody requires an authenticated principal, so its live outcome is recorded as answered instead of gated.",
             "Boards without any Fabric endpoint keeps working: register/link/show and all local surfaces are endpoint-independent; driver operations fail honest not-run (exit 1) instead of fabricating receipts.",
             "Publications are declared references only: ReportPublished never accredits a criterion and listing never downloads bytes; availability comes solely from ReadCustody metadata (sealed/held/takes_more/expired preserved). Reports are linked, not copied into the backlog.",
