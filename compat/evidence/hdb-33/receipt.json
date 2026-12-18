@@ -1,0 +1,222 @@
+{
+  "task": "HDB-33",
+  "milestone": "HST-05",
+  "generatedAt": "2026-12-18T05:53:45.955649+00:00",
+  "head": "d6c53756355e9e9a554d83e15377056ea6e92202",
+  "treeDirtyAtGeneration": true,
+  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-33",
+  "commands": [
+    "cargo test -p hodei-boards --lib",
+    "cargo test -p hodei-boards --test hosted_isolation",
+    "cargo test -p hodei-boards --test hosted_authorization",
+    "cargo test -p hodei-boards --test api_local",
+    "cargo test -p hodei-boards --test workspace",
+    "cargo test -p hodei-boards --test evidence_hosted",
+    "cargo test -p hodei-boards --test evidence",
+    "cargo test -p hodei-boards --test git_write_integration",
+    "cargo build -p hodei-boards",
+    "cargo fmt --all -- --check"
+  ],
+  "exitCodes": {
+    "hosted_isolation_unit": 0,
+    "hosted_isolation": 0,
+    "hosted_authorization": 0,
+    "api_local": 0,
+    "workspace": 0,
+    "evidence_hosted": 0,
+    "evidence": 0,
+    "git_write_integration": 0,
+    "cargo_build": 0,
+    "cargo_fmt_check": 0
+  },
+  "cases": [
+    {
+      "id": "hosted_isolation_unit_suite",
+      "ac": "AC1",
+      "title": "suite hosted_isolation_unit green (54 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_isolation_suite",
+      "ac": "AC1",
+      "title": "suite hosted_isolation green (15 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_authorization_suite",
+      "ac": "AC1",
+      "title": "suite hosted_authorization green (24 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "api_local_suite",
+      "ac": "AC1",
+      "title": "suite api_local green (23 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "workspace_suite",
+      "ac": "AC1",
+      "title": "suite workspace green (5 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence_hosted_suite",
+      "ac": "AC1",
+      "title": "suite evidence_hosted green (1 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence_suite",
+      "ac": "AC1",
+      "title": "suite evidence green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "git_write_integration_suite",
+      "ac": "AC1",
+      "title": "suite git_write_integration green (13 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_local_status_callback_sentinel",
+      "ac": "AC1",
+      "title": "binary: local CLI status change runs configured onStatusChange sentinel",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_local_evidence_run_sentinel",
+      "ac": "AC1",
+      "title": "binary: local CLI evidence --run executes and verifies",
+      "status": "PASS"
+    },
+    {
+      "id": "ac1_local_status_callback_executes_hosted_refuses_without_spawning",
+      "ac": "AC1",
+      "title": "callbacks: local sh -c sentinel created, hosted never spawns",
+      "status": "PASS"
+    },
+    {
+      "id": "ac1_evidence_run_local_executes_hosted_blocked",
+      "ac": "AC1",
+      "title": "evidence --run: local executes, hosted Blocked without spawning",
+      "status": "PASS"
+    },
+    {
+      "id": "ac1_git_hooks_run_locally_never_in_hosted_commit",
+      "ac": "AC1",
+      "title": "git hooks: local pre-commit runs, hosted commit runs none",
+      "status": "PASS"
+    },
+    {
+      "id": "ac1_hosted_editor_open_refused_local_launches",
+      "ac": "AC1",
+      "title": "editor: hosted refuses config editor, local launches it",
+      "status": "PASS"
+    },
+    {
+      "id": "ac2_project_file_traversal_and_symlink_reads_stay_inside",
+      "ac": "AC2",
+      "title": "reads: ../, absolute, %2e%2e, backslash and symlinks never leave the root",
+      "status": "PASS"
+    },
+    {
+      "id": "ac2_evidence_store_symlinks_fail_closed_without_writing_outside",
+      "ac": "AC2",
+      "title": "evidence store: symlinked .evidence/record fail closed, outside untouched",
+      "status": "PASS"
+    },
+    {
+      "id": "ac2_document_write_with_escaping_docs_dir_denied",
+      "ac": "AC2",
+      "title": "writes: docs dir symlink outside refuses the write before any byte lands",
+      "status": "PASS"
+    },
+    {
+      "id": "ac3_request_quota_exhausts_one_tenant_other_tenant_continues",
+      "ac": "AC3",
+      "title": "quotas: tenant A's request budget exhausts (429), tenant B unaffected",
+      "status": "PASS"
+    },
+    {
+      "id": "ac3_payload_quota_rejects_cleanly_without_partial_write",
+      "ac": "AC3",
+      "title": "quotas: oversized payload rejected (413) with no partial write",
+      "status": "PASS"
+    },
+    {
+      "id": "ac3_indexing_quota_limits_search_work_per_tenant",
+      "ac": "AC3",
+      "title": "quotas: indexing budget bounds search work per tenant",
+      "status": "PASS"
+    },
+    {
+      "id": "ac3_cancellation_frees_permit_and_preserves_confirmed_write",
+      "ac": "AC3",
+      "title": "cancellation: permit freed, result not successful, confirmed write intact",
+      "status": "PASS"
+    },
+    {
+      "id": "ac4_hosted_shell_carries_csp_local_shell_does_not",
+      "ac": "AC4",
+      "title": "render: hosted shell carries CSP, local shell unchanged",
+      "status": "PASS"
+    },
+    {
+      "id": "ac4_task_instructions_are_data_never_permissions_or_execution",
+      "ac": "AC4",
+      "title": "task text is data: instructions grant nothing and execute nothing",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_isolation::tests::safe_markdown_neutralizes_active_content",
+      "ac": "AC4",
+      "title": "markdown: scripts/handlers/javascript:/data: never survive rendering",
+      "status": "PASS"
+    },
+    {
+      "id": "interfaces::web_assets::tests::export_snapshot_cannot_break_out_of_the_json_script_block",
+      "ac": "AC4",
+      "title": "export: snapshot cannot break out of the JSON script block",
+      "status": "PASS"
+    },
+    {
+      "id": "ac5_audit_links_actor_source_revision_outcome_without_secrets",
+      "ac": "AC5",
+      "title": "audit: actor/operation/source/revision/outcome linked, no credentials",
+      "status": "PASS"
+    },
+    {
+      "id": "ac5_outbox_pending_is_not_delivered_until_drained",
+      "ac": "AC5",
+      "title": "outbox: pending is not delivered until the drain records it",
+      "status": "PASS"
+    },
+    {
+      "id": "audit::tests::drain_delivers_pending_once_with_operation_link",
+      "ac": "AC5",
+      "title": "outbox: drain delivers once with operation link (HDB-22)",
+      "status": "PASS"
+    },
+    {
+      "id": "cargo_fmt_check",
+      "ac": "DoD",
+      "title": "cargo fmt --check clean",
+      "status": "PASS"
+    }
+  ],
+  "acVerdicts": {
+    "AC1": "PASS",
+    "AC2": "PASS",
+    "AC3": "PASS",
+    "AC4": "PASS",
+    "AC5": "PASS"
+  },
+  "limits": [
+    "No generic remote sandbox inside Boards: hosted safety is refusal of supplied commands/hooks/editors plus path confinement and quotas.",
+    "The embedded original React bundle renders Markdown client-side; the hosted profile mitigates with a strict CSP (script-src 'self') instead of rewriting the bundle.",
+    "Quota counters are per-gate in-process accounting (the composed hosted deployment boundary); durable cross-process quota stores are out of this cut.",
+    "Task-corpus loading itself walks the trusted source root (registry-bound); symlink escapes are refused at the gated read/write seams and the evidence/docs stores proven here.",
+    "Local compatible profile intentionally keeps every observed callback/hook/editor/--run behaviour; hosted restrictions never leak into it."
+  ]
+}
