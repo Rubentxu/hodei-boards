@@ -986,3 +986,263 @@ permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action ==
         Some("hrn:hodei:iam:global:acme:User/alice")
     );
 }
+
+/// AC1 (hosted, sequential steal through a stale registry key):
+/// bob claims generation 1 through B and releases it there, adopts
+/// generation 1 through A (A keeps a bob generation-1 registry key),
+/// alice succeeds generation 2 through B with a live lease, and
+/// bob's re-claim through A must be Contended. A stale registry key
+/// must never bypass the unknown-expiry guard for alice's lease.
+#[tokio::test]
+async fn stale_registry_key_cannot_steal_successor_lease() {
+    let store: Arc<dyn OperationStore> =
+        Arc::new(SqliteOperationStore::in_memory().expect("store"));
+    let service_a = hosted_service(store.clone());
+    let service_b = hosted_service(store.clone());
+    let alice = context_for("alice").await;
+    let bob = context_for("bob").await;
+
+    let first = service_b
+        .claim(&bob, &scope(), "HDB-1", 3_600, 1_000, None, None)
+        .await
+        .expect("bob claims via B");
+    assert_eq!(first.generation, 1);
+    service_b
+        .release(&bob, &scope(), "HDB-1", &first.token().expect("bob token"))
+        .await
+        .expect("bob releases via B");
+
+    // Bob adopts generation 1 through A: registry_A gains the stale key.
+    let adopted = service_a
+        .claim(&bob, &scope(), "HDB-1", 3_600, 1_100, None, None)
+        .await
+        .expect("bob adopts via A");
+    assert_eq!(adopted.generation, 1);
+
+    // Alice succeeds generation 2 through B, live lease.
+    let second = service_b
+        .claim(&alice, &scope(), "HDB-1", 3_600, 1_110, None, None)
+        .await
+        .expect("alice succeeds via B");
+    assert_eq!(second.generation, 2);
+    let alice_token = second.token().expect("alice token");
+    assert!(second.lease_expires_at_unix > 1_120, "alice lease is live");
+
+    let reclaim = service_a
+        .claim(&bob, &scope(), "HDB-1", 3_600, 1_120, None, None)
+        .await;
+    assert!(
+        matches!(
+            reclaim,
+            Err(HostedClaimError::Claim(ClaimError::Contended { .. }))
+        ),
+        "bob must be contended by alice's live gen2 lease, got {reclaim:?}"
+    );
+
+    service_b
+        .assert_confirmation(&scope(), "HDB-1", &alice_token, 1_130, None)
+        .await
+        .expect("alice token still confirms");
+}
+
+/// AC1/AC3 (hosted, crash): with the lease expiry durable in the
+/// journal, a fresh instance (empty registry, as after a holder
+/// crash) both honours a renewal the holder made elsewhere and
+/// succeeds once that durable expiry has passed. Before durable
+/// expiry this wedged forever: unknown expiry denied every
+/// different holder at any clock.
+#[tokio::test]
+async fn durable_expiry_and_renewal_survive_holder_crash() {
+    let store: Arc<dyn OperationStore> =
+        Arc::new(SqliteOperationStore::in_memory().expect("store"));
+    let service_a = hosted_service(store.clone());
+    let service_b = hosted_service(store.clone());
+    let alice = context_for("alice").await;
+    let bob = context_for("bob").await;
+
+    let first = service_a
+        .claim(&alice, &scope(), "HDB-1", 3_600, 1_000, None, None)
+        .await
+        .expect("alice claims through A");
+    let alice_token = first.token().expect("alice token");
+    // Renewal through A extends the lease to 2000 + 3600 = 5600.
+    service_a
+        .renew(&alice, &scope(), "HDB-1", &alice_token, 3_600, 2_000)
+        .await
+        .expect("alice renews through A");
+
+    // Past the original expiry (4600) but inside the renewal: the
+    // fresh instance B must still contend.
+    let error = service_b
+        .claim(&bob, &scope(), "HDB-1", 3_600, 5_000, None, None)
+        .await
+        .expect_err("renewed durable expiry still blocks a fresh instance");
+    assert!(
+        matches!(error, HostedClaimError::Claim(ClaimError::Contended { .. })),
+        "{error:?}"
+    );
+
+    // After the durable expiry passes, succession works from B.
+    let second = service_b
+        .claim(&bob, &scope(), "HDB-1", 3_600, 5_700, None, None)
+        .await
+        .expect("bob succeeds after the durable expiry passes");
+    assert_eq!(second.generation, 2);
+
+    let error = service_a
+        .assert_confirmation(&scope(), "HDB-1", &alice_token, 5_800, None)
+        .await
+        .expect_err("crashed holder token is fenced after succession");
+    assert!(
+        matches!(
+            error,
+            HostedClaimError::Claim(ClaimError::StaleGeneration { .. })
+        ),
+        "{error:?}"
+    );
+}
+
+/// Helper-process entry for the multi-process hosted race below.
+/// With no helper environment it is a no-op; the parent test spawns
+/// this very test binary with `HDB45_HELPER_DB` set, waits for the
+/// shared go-file, claims once, records the outcome in a result
+/// file and exits the process.
+#[tokio::test]
+async fn hosted_claim_helper_process() {
+    let Ok(db_path) = std::env::var("HDB45_HELPER_DB") else {
+        return;
+    };
+    let actor = std::env::var("HDB45_HELPER_ACTOR").expect("helper actor");
+    let ready_file = std::env::var("HDB45_HELPER_READY").expect("helper ready path");
+    let go_file = std::env::var("HDB45_HELPER_GO").expect("helper go path");
+    let result_file = std::env::var("HDB45_HELPER_RESULT").expect("helper result path");
+    let who = context_for(&actor).await;
+    // Open (and schema-check) the shared journal before the
+    // barrier, so the synchronized part is the claim itself.
+    let store = SqliteOperationStore::open_local(Path::new(&db_path)).expect("helper store");
+    let service = hosted_service(Arc::new(store));
+    fs::write(&ready_file, actor.as_str()).expect("helper ready");
+    let deadline = Instant::now() + std::time::Duration::from_secs(60);
+    while !Path::new(&go_file).exists() {
+        assert!(Instant::now() < deadline, "helper go-file timed out");
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    let outcome = service
+        .claim(&who, &scope(), "HDB-1", 3_600, 1_000, None, None)
+        .await;
+    let line = match outcome {
+        Ok(record) => format!(
+            "OK:{}:{}",
+            record.generation,
+            record.holder_subject.as_deref().unwrap_or_default()
+        ),
+        Err(error) => format!("ERR:{error:?}"),
+    };
+    fs::write(&result_file, line).expect("helper result");
+    std::process::exit(0);
+}
+
+/// AC1 (hosted, multi-process): two separate OS processes claim
+/// the same empty hosted scope over one shared SQLite journal
+/// file, released together by a barrier file. Exactly one wins
+/// generation 1; the loser is contended fail-closed and the durable
+/// lease names only the winner.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn hosted_processes_race_exactly_one_claim_wins() {
+    let root = unique_project("multiproc");
+    let exe = std::env::current_exe().expect("test binary");
+    // Repeated rounds: a single barrier release can still serialize
+    // by scheduling luck (one process reads after the other commits).
+    // Eight fresh journals make a double win overwhelmingly likely
+    // without atomic acquisition, while the CAS admits exactly one
+    // winner in every interleaving.
+    for round in 0..8 {
+        let db_path = root.join(format!("ops-{round}.db"));
+        let go_file = root.join(format!("go-{round}.txt"));
+        // Pre-create the journal schema once; helpers then race
+        // only the claim, not first-open initialization.
+        drop(SqliteOperationStore::open_local(&db_path).expect("pre-create shared journal"));
+        let mut children = Vec::new();
+        let mut result_files = Vec::new();
+        for actor in ["alice", "bob"] {
+            let ready = root.join(format!("ready-{round}-{actor}.txt"));
+            let result = root.join(format!("result-{round}-{actor}.txt"));
+            let child = Command::new(&exe)
+                .args(["--exact", "hosted_claim_helper_process", "--nocapture"])
+                .env("HDB45_HELPER_DB", &db_path)
+                .env("HDB45_HELPER_ACTOR", actor)
+                .env("HDB45_HELPER_READY", &ready)
+                .env("HDB45_HELPER_GO", &go_file)
+                .env("HDB45_HELPER_RESULT", &result)
+                .stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::piped())
+                .spawn()
+                .expect("spawn helper process");
+            children.push(child);
+            result_files.push((actor, ready, result));
+        }
+        // Barrier: both processes must be parked on the go-file first.
+        let deadline = Instant::now() + std::time::Duration::from_secs(60);
+        for (_, ready, _) in &result_files {
+            while !ready.exists() {
+                assert!(Instant::now() < deadline, "helper ready timed out");
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        }
+        fs::write(&go_file, "go").expect("release barrier");
+        for child in children {
+            let status = child.wait_with_output().expect("helper wait");
+            assert!(
+                status.status.success(),
+                "helper failed: {}",
+                String::from_utf8_lossy(&status.stderr)
+            );
+        }
+        let mut winners = Vec::new();
+        let mut losers = Vec::new();
+        for (actor, _, result) in &result_files {
+            let line = fs::read_to_string(result).expect("helper result file");
+            if let Some(rest) = line.strip_prefix("OK:") {
+                winners.push((*actor, rest.to_string()));
+            } else {
+                losers.push((*actor, line));
+            }
+        }
+        assert_eq!(
+            winners.len(),
+            1,
+            "exactly one process may win: winners={winners:?} losers={losers:?}"
+        );
+        assert_eq!(
+            losers.len(),
+            1,
+            "exactly one process must lose: winners={winners:?} losers={losers:?}"
+        );
+        assert!(
+            losers[0].1.contains("Contended"),
+            "loser must be contended fail-closed, got {}",
+            losers[0].1
+        );
+        let (winner_actor, winner_rest) = &winners[0];
+        assert!(
+            winner_rest.starts_with("1:"),
+            "winner generation 1: {winner_rest}"
+        );
+        assert!(
+            winner_rest.contains(winner_actor),
+            "winner outcome names its actor: {winner_rest}"
+        );
+
+        let store = SqliteOperationStore::open_local(&db_path).expect("reopen journal");
+        let lease = store
+            .current_writer(&source_hrn().canonical(), &claim_ref("HDB-1"))
+            .await
+            .expect("read lease")
+            .expect("lease exists");
+        assert_eq!(lease.generation, 1);
+        assert!(
+            lease.writer_id.contains(winner_actor),
+            "durable lease names only the winner: {lease:?}"
+        );
+    }
+}
