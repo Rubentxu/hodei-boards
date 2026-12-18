@@ -445,6 +445,26 @@ impl LocalApiState {
         }
     }
 
+    /// Caller-visible task-id set for gated reference validation in
+    /// create/edit: the shared mutation core treats ids outside this
+    /// set as nonexistent (the HDB-27 existence oracle closure).
+    /// `None` without a gate keeps the local profile unchanged.
+    fn hosted_visible_task_id_set(
+        &self,
+        context: &Option<Extension<VerifiedContext>>,
+        tasks: &[Task],
+    ) -> Option<BTreeSet<String>> {
+        if self.hosted.is_none() {
+            return None;
+        }
+        Some(
+            self.hosted_visible_tasks(context, tasks.to_vec())
+                .iter()
+                .map(|task| task.id.clone())
+                .collect(),
+        )
+    }
+
     fn hosted_visible_documents(
         &self,
         context: &Option<Extension<VerifiedContext>>,
@@ -2912,10 +2932,22 @@ async fn create_task(
     // Creating a task waits on the project create lock (up to 30 s of
     // contention). The wait runs on the blocking pool so a contended create
     // never stalls unrelated requests served by the async runtime.
+    // With a gate, parent/dependency validation sees only the
+    // caller-visible corpus (withheld = nonexistent, no oracle).
+    let visible_ids = if state.hosted_is_gated() {
+        let project = state.project.read().expect("project lock");
+        state.hosted_visible_task_id_set(&context, &task::load_tasks(&project).unwrap_or_default())
+    } else {
+        None
+    };
     let project = Arc::clone(&state.project);
     let outcome = tokio::task::spawn_blocking(move || {
         let guard = project.read().expect("project lock");
-        hodei_boards_backlog::mutate::create_task(&guard, input)
+        hodei_boards_backlog::mutate::create_task_with_visible_ids(
+            &guard,
+            input,
+            visible_ids.as_ref(),
+        )
     })
     .await;
     match outcome {
@@ -3232,6 +3264,9 @@ async fn put_task(
     };
     let project = state.project.read().expect("project lock");
     let loaded = task::load_tasks(&project).ok().unwrap_or_default();
+    // With a gate, dependency validation sees only visible tasks:
+    // a withheld dependency fails exactly like a missing one.
+    let visible_ids = state.hosted_visible_task_id_set(&context, &loaded);
     let previous_task = loaded
         .iter()
         .find(|task| task::task_ids_equal(&task.id, &id, "task"));
@@ -3258,7 +3293,12 @@ async fn put_task(
             None
         }
     };
-    match hodei_boards_backlog::mutate::edit_task(&project, &id, input) {
+    match hodei_boards_backlog::mutate::edit_task_with_visible_ids(
+        &project,
+        &id,
+        input,
+        visible_ids.as_ref(),
+    ) {
         Ok(updated) => {
             let current_digest = std::fs::read(&updated.file_path)
                 .ok()

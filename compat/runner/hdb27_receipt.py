@@ -72,6 +72,8 @@ CASES = [
      "AC2", "gated demote cleans references only in write-authorized records; withheld dependents stay byte-identical and unnamed"),
     ("local_api_duplicates_references_text_scrubs_withheld_ids",
      "AC2", "gated duplicates preview/repair wash withheld ids out of references[].text as well as ids[]"),
+    ("ac1_ac5_gated_reference_validation_has_no_existence_oracle",
+     "AC1/AC5", "gated create/put parent+dependency validation: withheld reference is indistinguishable from missing (status and text, cyclic or not, no cycle path through withheld nodes); visible references and visible-only cycles unchanged; documentation has no existence validation to distinguish"),
 ]
 
 

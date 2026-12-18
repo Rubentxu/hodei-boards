@@ -2574,6 +2574,26 @@ fn validate_dependency_target(
     Ok(())
 }
 
+/// Restricts a task corpus to the caller-visible ids when a hosted
+/// gate is active. `None` returns the corpus unchanged, keeping the
+/// local profile byte-identical. Reference validation (parent,
+/// dependencies, self and cycle checks) runs over this corpus, so a
+/// withheld task is indistinguishable from a missing one: same
+/// status, same generic error text naming only the caller-supplied
+/// id, and cycles through withheld nodes are never detected or
+/// revealed. Id allocation and ordinal assignment keep the full
+/// corpus and are unaffected.
+fn visible_task_records(tasks: &[Task], visible_ids: Option<&BTreeSet<String>>) -> Vec<Task> {
+    match visible_ids {
+        None => tasks.to_vec(),
+        Some(ids) => tasks
+            .iter()
+            .filter(|task| ids.contains(&task.id))
+            .cloned()
+            .collect(),
+    }
+}
+
 pub(crate) fn resolve_dependencies(
     requested: &[String],
     tasks: &[Task],
@@ -2777,6 +2797,18 @@ pub fn create_task(
     project: &ProjectContext,
     input: CreateTaskInput,
 ) -> Result<MutatedTask, MutationError> {
+    create_task_with_visible_ids(project, input, None)
+}
+
+/// Creates a task, optionally restricting parent and dependency
+/// validation to a caller-visible task-id set (hosted gate). With
+/// `Some(ids)`, a reference to a task outside the set fails exactly
+/// like a reference to a missing task. `None` is the local profile.
+pub fn create_task_with_visible_ids(
+    project: &ProjectContext,
+    input: CreateTaskInput,
+    visible_ids: Option<&BTreeSet<String>>,
+) -> Result<MutatedTask, MutationError> {
     let title = input.title.trim().to_string();
     if title.is_empty() {
         return Err(MutationError::Validation(
@@ -2908,7 +2940,8 @@ pub fn create_task(
     let parent_id = match input.parent.as_deref() {
         Some(parent) => {
             let all_tasks = occupied_task_records(project)?;
-            match resolve_task_strict(&all_tasks, parent, &prefix) {
+            let validation_tasks = visible_task_records(&all_tasks, visible_ids);
+            match resolve_task_strict(&validation_tasks, parent, &prefix) {
                 TaskResolution::Found(task) => Some(task.id.clone()),
                 TaskResolution::Ambiguous(items) => {
                     return Err(MutationError::Ambiguous {
@@ -2944,9 +2977,16 @@ pub fn create_task(
     // Dependencies are the one list the shared contract parses as
     // comma-delimited, on create as on edit.
     let requested_dependencies = split_csv_or_repeat(&input.dependencies);
-    validate_dependency_target(&id, &[], &requested_dependencies, &all_tasks, &prefix)?;
-    let dependencies = resolve_dependencies(&requested_dependencies, &all_tasks, &prefix)?;
-    validate_dependency_target(&id, &dependencies, &[], &all_tasks, &prefix)?;
+    let validation_tasks = visible_task_records(&all_tasks, visible_ids);
+    validate_dependency_target(
+        &id,
+        &[],
+        &requested_dependencies,
+        &validation_tasks,
+        &prefix,
+    )?;
+    let dependencies = resolve_dependencies(&requested_dependencies, &validation_tasks, &prefix)?;
+    validate_dependency_target(&id, &dependencies, &[], &validation_tasks, &prefix)?;
     let active_ordinals: Vec<i64> = all_tasks
         .iter()
         .filter(|task| !task.archived)
@@ -3969,6 +4009,20 @@ pub fn edit_task(
     task_id: &str,
     input: EditTaskInput,
 ) -> Result<MutatedTask, MutationError> {
+    edit_task_with_visible_ids(project, task_id, input, None)
+}
+
+/// Edits a task, optionally restricting dependency validation to a
+/// caller-visible task-id set (hosted gate). With `Some(ids)`, a
+/// requested or added dependency outside the set fails exactly like
+/// a missing one, and cycle checks see the visible corpus only.
+/// `None` is the local profile.
+pub fn edit_task_with_visible_ids(
+    project: &ProjectContext,
+    task_id: &str,
+    input: EditTaskInput,
+    visible_ids: Option<&BTreeSet<String>>,
+) -> Result<MutatedTask, MutationError> {
     let config = &project.config;
     let prefix = task_prefix(config);
     let tasks = occupied_task_records(project)?;
@@ -4015,6 +4069,7 @@ pub fn edit_task(
         tasks,
         input,
         false,
+        visible_ids,
     )
 }
 
@@ -4026,6 +4081,7 @@ pub(crate) fn edit_record(
     tasks: Vec<Task>,
     input: EditTaskInput,
     draft: bool,
+    visible_ids: Option<&BTreeSet<String>>,
 ) -> Result<MutatedTask, MutationError> {
     let config = &project.config;
     let prefix = task_prefix(config);
@@ -4301,13 +4357,14 @@ pub(crate) fn edit_record(
         let extra = split_csv_or_repeat(&input.add_dependencies);
         let mut raw_inputs = requested.clone();
         raw_inputs.extend(extra.iter().cloned());
-        validate_dependency_target(&task.id, &[], &raw_inputs, &tasks, &prefix)?;
+        let validation_tasks = visible_task_records(&tasks, visible_ids);
+        validate_dependency_target(&task.id, &[], &raw_inputs, &validation_tasks, &prefix)?;
         let mut next = match input.dependencies.as_ref() {
-            Some(_) => resolve_dependencies(&requested, &tasks, &prefix)?,
+            Some(_) => resolve_dependencies(&requested, &validation_tasks, &prefix)?,
             None => task.dependencies.clone(),
         };
         if !input.add_dependencies.is_empty() {
-            let valid = resolve_dependencies(&extra, &tasks, &prefix)?;
+            let valid = resolve_dependencies(&extra, &validation_tasks, &prefix)?;
             for dependency in valid {
                 if !next
                     .iter()
@@ -4320,7 +4377,7 @@ pub(crate) fn edit_record(
         for removal in split_csv_or_repeat(&input.remove_dependencies) {
             next.retain(|dep| !task_ids_equal(&removal, dep, &prefix));
         }
-        validate_dependency_target(&task.id, &next, &[], &tasks, &prefix)?;
+        validate_dependency_target(&task.id, &next, &[], &validation_tasks, &prefix)?;
         if next != task.dependencies {
             task.dependencies = next;
             changed_keys.push("dependencies".to_string());

@@ -1987,25 +1987,37 @@ async fn local_api_documentation_scrubbed_in_local_mcp_and_export() {
         assert!(!body.contains("SECRET_DOC2"), "{uri} -> {body}");
     }
 
-    // Mutation responses scrub the same fields (put and create):
-    // a withheld dependency never echoes back. (TASK-12 is the
-    // withheld dependency that creates no cycle through TASK-1.)
+    // Mutation responses scrub the same fields (put and create).
+    // Since fix3 a withheld dependency (TASK-12) is rejected as
+    // missing rather than accepted and washed out (see
+    // ac1_ac5_gated_reference_validation_has_no_existence_oracle),
+    // so the successful-mutation scrub check uses the visible
+    // TASK-10, readable under LOCAL_GATE_POLICY_V3, with its
+    // back-edge to TASK-1 removed to avoid a visible-only cycle.
+    replace_in_file(
+        &root.join("backlog/tasks/task-10 - Gamma.md"),
+        "dependencies:\n  - TASK-1",
+        "dependencies: []",
+    );
+    let app = gated_local_app(&root, LOCAL_GATE_POLICY_V3, "documentation-v3-visible");
     let (status, body) = local_call_body(
         app.clone(),
         "PUT",
         Some("alice"),
         "/api/tasks/TASK-1",
-        Some(r#"{"dependencies":["TASK-12"]}"#),
+        Some(r#"{"dependencies":["TASK-10"]}"#),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("TASK-10"), "{body}");
     assert!(!body.contains("TASK-12"), "{body}");
+    assert!(!body.contains("doc-2"), "{body}");
     let (status, body) = local_call_body(
         app.clone(),
         "POST",
         Some("alice"),
         "/api/tasks",
-        Some(r#"{"title":"Fresh Task","dependencies":["TASK-12"]}"#),
+        Some(r#"{"title":"Fresh Task","dependencies":["TASK-10"]}"#),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
@@ -2258,5 +2270,258 @@ async fn local_api_duplicates_references_text_scrubs_withheld_ids() {
         std::fs::read_to_string(tasks_dir.join("task-2 - BetaCopy.md")).expect("beta copy after"),
         beta_copy_before
     );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+// ---- HDB-27 fix3: existence/relation oracle in reference validation ----
+//
+// With the gate active, a reference to a withheld task must be
+// indistinguishable from a reference to a missing one in create_task
+// and put_task validation: same status, same generic error text
+// (naming only the caller-supplied id), no cycle path through
+// withheld nodes. Visible references validate exactly as before.
+// Chosen form: validation runs over the caller-visible corpus only,
+// so retained = nonexistent for parent/dependency/self/cycle
+// checks; a cycle whose path needs withheld nodes is not detected
+// (observable identical to the no-cycle case) and no withheld edge
+// is ever revealed. Without a gate the local messages are intact
+// (covered by the api_local suite).
+
+const LOCAL_GATE_POLICY_V3: &str = r#"
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadSource", resource == Boards::BacklogSource::"hrn:hodei:boards:global:acme:BacklogSource/src-main");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"WriteSource", resource == Boards::BacklogSource::"hrn:hodei:boards:global:acme:BacklogSource/src-main");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/TASK-1");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"WriteWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/TASK-1");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/TASK-10");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadDocument", resource == Boards::Document::"hrn:hodei:boards:global:acme:Document/doc-1");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadDecision", resource == Boards::Decision::"hrn:hodei:boards:global:acme:Decision/decision-1");
+"#;
+
+#[tokio::test]
+async fn ac1_ac5_gated_reference_validation_has_no_existence_oracle() {
+    let root = copy_fixture("oracle");
+    let tasks_dir = root.join("backlog/tasks");
+    let task1 = tasks_dir.join("task-1 - Alpha.md");
+    let task2 = tasks_dir.join("task-2 - Beta.md");
+    let task10 = tasks_dir.join("task-10 - Gamma.md");
+    // Fixture graph: TASK-2 -> TASK-1 and TASK-10 -> TASK-1 on disk;
+    // TASK-1 has no dependencies. Under LOCAL_GATE_POLICY_V2 alice
+    // reads/writes only TASK-1, so TASK-2/TASK-12 are withheld.
+    let app = gated_local_app(&root, LOCAL_GATE_POLICY_V2, "oracle-rev1");
+
+    // Missing dependency baseline (put_task).
+    let (status, missing_body) = local_call_body(
+        app.clone(),
+        "PUT",
+        Some("alice"),
+        "/api/tasks/TASK-1",
+        Some(r#"{"dependencies":["TASK-999"]}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{missing_body}");
+    assert!(
+        missing_body.contains("do not exist: TASK-999"),
+        "{missing_body}"
+    );
+
+    // Withheld dependency that would close a cycle: identical to
+    // the missing case modulo the caller-supplied id; no edge or
+    // cycle path is revealed.
+    let (status, body) = local_call_body(
+        app.clone(),
+        "PUT",
+        Some("alice"),
+        "/api/tasks/TASK-1",
+        Some(r#"{"dependencies":["TASK-2"]}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body.replace("TASK-2", "TASK-999"), missing_body, "{body}");
+    assert!(!body.contains("cycle") && !body.contains("->"), "{body}");
+
+    // Withheld dependency without any cycle: same missing shape
+    // (pre-fix this returned 200 and enumerated existing ids).
+    let (status, body) = local_call_body(
+        app.clone(),
+        "PUT",
+        Some("alice"),
+        "/api/tasks/TASK-1",
+        Some(r#"{"dependencies":["TASK-12"]}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body.replace("TASK-12", "TASK-999"), missing_body, "{body}");
+    assert!(!std::fs::read_to_string(&task1)
+        .expect("alpha")
+        .contains("- TASK-2"));
+
+    // create_task analogues: missing, cyclic-withheld, acyclic-withheld.
+    for (title, dep) in [
+        ("OracleCreateMissing", "TASK-999"),
+        ("OracleCreateCycle", "TASK-2"),
+        ("OracleCreateHidden", "TASK-12"),
+    ] {
+        let payload = format!(r#"{{"title":"{title}","dependencies":["{dep}"]}}"#);
+        let (status, body) = local_call_body(
+            app.clone(),
+            "POST",
+            Some("alice"),
+            "/api/tasks",
+            Some(&payload),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{title}: {body}");
+        assert_eq!(
+            body.replace(dep, "TASK-999"),
+            missing_body,
+            "{title}: {body}"
+        );
+        assert!(!body.contains("cycle") && !body.contains("->"), "{body}");
+    }
+
+    // Parent references: missing baseline and withheld parents are
+    // indistinguishable (retained parent was accepted pre-fix).
+    let (status, parent_missing) = local_call_body(
+        app.clone(),
+        "POST",
+        Some("alice"),
+        "/api/tasks",
+        Some(r#"{"title":"ChildMissing","parentTaskId":"TASK-999"}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{parent_missing}");
+    assert!(
+        parent_missing.contains("Parent task TASK-999 not found"),
+        "{parent_missing}"
+    );
+    for withheld in ["TASK-2", "TASK-12"] {
+        let payload = format!(r#"{{"title":"ChildWithheld","parentTaskId":"{withheld}"}}"#);
+        let (status, body) = local_call_body(
+            app.clone(),
+            "POST",
+            Some("alice"),
+            "/api/tasks",
+            Some(&payload),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{withheld}: {body}");
+        assert_eq!(body.replace(withheld, "TASK-999"), parent_missing, "{body}");
+    }
+
+    // Non-cycle withheld dependency stays rejected after the
+    // TASK-2 -> TASK-1 edge is removed from disk.
+    replace_in_file(&task2, "dependencies:\n  - TASK-1", "dependencies: []");
+    let (status, body) = local_call_body(
+        app.clone(),
+        "PUT",
+        Some("alice"),
+        "/api/tasks/TASK-1",
+        Some(r#"{"dependencies":["TASK-2"]}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body.replace("TASK-2", "TASK-999"), missing_body, "{body}");
+
+    // Legitimate visible parent still creates (201).
+    let (status, body) = local_call_body(
+        app.clone(),
+        "POST",
+        Some("alice"),
+        "/api/tasks",
+        Some(r#"{"title":"ChildVisible","parentTaskId":"TASK-1"}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+
+    // Visible dependency (TASK-10 readable under V3):
+    // a cycle over visible nodes only keeps the exact local path
+    // message; a cycle routed through the withheld TASK-2 is
+    // invisible to validation and reveals nothing.
+    let app3 = gated_local_app(&root, LOCAL_GATE_POLICY_V3, "oracle-rev3");
+    let (status, body) = local_call_body(
+        app3.clone(),
+        "PUT",
+        Some("alice"),
+        "/api/tasks/TASK-1",
+        Some(r#"{"dependencies":["TASK-10"]}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(
+        body.contains("These dependencies would create a cycle: TASK-1 -> TASK-10 -> TASK-1"),
+        "{body}"
+    );
+
+    // TASK-10 -> TASK-2 (withheld) -> TASK-1: transitive hidden cycle.
+    replace_in_file(
+        &task10,
+        "dependencies:\n  - TASK-1",
+        "dependencies:\n  - TASK-2",
+    );
+    let (status, body) = local_call_body(
+        app3.clone(),
+        "PUT",
+        Some("alice"),
+        "/api/tasks/TASK-1",
+        Some(r#"{"dependencies":["TASK-10"]}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(
+        !body.contains("TASK-2") && !body.contains("cycle"),
+        "{body}"
+    );
+    assert!(
+        std::fs::read_to_string(&task1)
+            .expect("alpha after visible dep")
+            .contains("- TASK-10"),
+        "visible dependency must persist"
+    );
+
+    // Clearing dependencies and creating with a visible dependency
+    // both work exactly as before the gate existed.
+    let (status, body) = local_call_body(
+        app3.clone(),
+        "PUT",
+        Some("alice"),
+        "/api/tasks/TASK-1",
+        Some(r#"{"dependencies":[]}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = local_call_body(
+        app3.clone(),
+        "POST",
+        Some("alice"),
+        "/api/tasks",
+        Some(r#"{"title":"LegitCreate","dependencies":["TASK-10"]}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert!(body.contains("TASK-10"), "{body}");
+
+    // Documentation audit: neither create nor put validates document
+    // existence, so missing and withheld references are accepted
+    // identically and scrubbed from responses; no oracle exists.
+    for (title, doc) in [
+        ("DocMissing", "docs/doc-999"),
+        ("DocWithheld", "docs/doc-2"),
+    ] {
+        let payload = format!(r#"{{"title":"{title}","documentation":["{doc}"]}}"#);
+        let (status, body) = local_call_body(
+            app3.clone(),
+            "POST",
+            Some("alice"),
+            "/api/tasks",
+            Some(&payload),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{title}: {body}");
+        assert!(
+            !body.contains("doc-2") && !body.contains("doc-999"),
+            "{body}"
+        );
+    }
+
     let _ = std::fs::remove_dir_all(&root);
 }
