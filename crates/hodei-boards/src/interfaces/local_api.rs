@@ -6633,6 +6633,13 @@ async fn repair_duplicate_tasks(
     context: Option<Extension<VerifiedContext>>,
     body: Bytes,
 ) -> Response {
+    // The pinned server awaits `req.json()` outside a catch, so an empty
+    // body surfaces the JSON parser message instead of the fingerprint
+    // contract below. Match that text in the local profile only; the
+    // gated profile keeps the washed phrase (it reveals no record data).
+    if body.iter().all(|byte| byte.is_ascii_whitespace()) && !state.hosted_is_gated() {
+        return error_response(StatusCode::BAD_REQUEST, "Unexpected end of JSON input");
+    }
     let payload: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
     let fingerprint = payload
         .get("fingerprint")

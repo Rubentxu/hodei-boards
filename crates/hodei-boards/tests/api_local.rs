@@ -121,6 +121,9 @@ async fn serves_the_maintenance_routes_on_an_empty_project() {
         body.contains("A repair preview fingerprint is required."),
         "{body}"
     );
+    let (status, _, body) = request(address, "POST", "/api/tasks/duplicates", None, None);
+    assert_eq!(status, 400, "{body}");
+    assert!(body.contains("Unexpected end of JSON input"), "{body}");
     let (status, _, body) = request(address, "GET", "/api/tasks/cleanup", None, None);
     assert_eq!(status, 400, "{body}");
     assert!(body.contains("Missing age parameter"), "{body}");
