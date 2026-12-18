@@ -4830,6 +4830,20 @@ fn hosted_project_file_allows(
     true
 }
 
+/// Whether a requested project-file path resolves outside the
+/// canonical project root while existing on disk (including via a
+/// planted symlink). Used only to label the hosted audit outcome;
+/// the HTTP answer stays the uniform not-found either way.
+fn hosted_path_escapes(project: &ProjectContext, path: &str) -> bool {
+    let candidate = if Path::new(path).is_absolute() {
+        PathBuf::from(path)
+    } else {
+        project.root.join(path)
+    };
+    std::fs::symlink_metadata(&candidate).is_ok()
+        && crate::hosted_isolation::confine_existing(&project.root, &candidate).is_none()
+}
+
 /// Reads one file of the project, inside the project boundary.
 async fn read_project_file(
     State(state): State<LocalApiState>,
@@ -4839,6 +4853,12 @@ async fn read_project_file(
     let project = state.project.read().expect("project lock");
     let path = first_query_param(raw_query.as_deref(), "path").unwrap_or_default();
     if state.hosted_is_gated() && !hosted_project_file_allows(&state, &context, &project, &path) {
+        let outcome = if hosted_path_escapes(&project, &path) {
+            "traversal_denied"
+        } else {
+            "denied"
+        };
+        state.hosted_audit(&context, "project_file.read", outcome);
         return not_found_response();
     }
     match read_project_text(&project, &path) {
@@ -5001,6 +5021,12 @@ async fn open_project_file_in_editor(
     };
     let project = state.project.read().expect("project lock");
     if state.hosted_is_gated() && !hosted_project_file_allows(&state, &context, &project, &path) {
+        let outcome = if hosted_path_escapes(&project, &path) {
+            "traversal_denied"
+        } else {
+            "denied"
+        };
+        state.hosted_audit(&context, "project_file.open", outcome);
         return not_found_response();
     }
     match resolve_project_file_path(&project, &path) {
@@ -6102,6 +6128,16 @@ async fn put_document_files(
     // the route is no existence oracle (N1).
     let mut gated_write_document: Option<Document> = None;
     if state.hosted_is_gated() {
+        // Confinement first (HDB-33): an escaping docs directory
+        // or a planted symlink at the destination refuses before
+        // any owner resolution reads outside the scope.
+        let confined = state.hosted_docs_dir_confined(&project, &store)
+            && crate::hosted_isolation::confine_write(&project.root, &store.docs_dir().join(&path))
+                .is_some();
+        if !confined {
+            state.hosted_audit(&context, "document.write", "traversal_denied");
+            return error_response(StatusCode::NOT_FOUND, "Document not found");
+        }
         let resolved = store
             .get_document(
                 &path,

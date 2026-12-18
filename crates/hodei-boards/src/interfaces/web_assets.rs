@@ -118,3 +118,16 @@ pub(crate) fn render_export_page(snapshot_json: &str) -> String {
     }
     html
 }
+
+#[cfg(test)]
+mod tests {
+    use super::render_export_page;
+
+    #[test]
+    fn export_snapshot_cannot_break_out_of_the_json_script_block() {
+        let hostile = r#"{"title":"</script><script>alert(1)</script>"}"#;
+        let page = render_export_page(hostile);
+        assert!(!page.contains("</script><script>alert(1)"), "{page}");
+        assert!(page.contains("<\\/script><script>alert(1)"), "{page}");
+    }
+}
