@@ -1,0 +1,10 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/caliente/debug/deps/postgres_contract-6c314bcc22d82800
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards-store
+# wall_seconds=0.01
+# exit=0
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

@@ -1,0 +1,18 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/hosted_claims-de0251b49e7b5c86
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=1.10
+# exit=0
+
+
+running 8 tests
+test hosted_claims_on_postgres_journal ... ok
+test live_file_claim_blocks_hosted_claim_without_double_reservation ... ok
+test hosted_eligibility_washes_hidden_dependencies_and_declares_provider ... ok
+test hosted_expired_lease_with_indeterminate_stays_quarantined_until_reconcile ... ok
+test hosted_mcp_tools_share_the_claim_use_cases ... ok
+test hosted_race_succession_fences_old_token_at_journal_confirmation ... ok
+test hosted_delegation_verifies_and_never_exceeds_grant_or_authorities ... ok
+test gated_api_eligibility_and_claims_fail_closed_until_composed ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.86s
+

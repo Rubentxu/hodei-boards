@@ -1,0 +1,73 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/hodei_boards-0df166a73044645a
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=0.04
+# exit=0
+
+
+running 63 tests
+test authz::tests::get_maps_to_read_action_and_work_item_hrn ... ok
+test authz::tests::rejects_foreign_paths_invalid_accounts_and_methods ... ok
+test audit::tests::verified_record_keeps_long_actor_hrn_verbatim ... ok
+test authz::tests::scope_target_maps_federation_routes_to_project_and_source_actions ... ok
+test authz::tests::write_methods_map_to_write_action_and_nested_paths_are_preserved ... ok
+test browser::tests::numeric_hosts_bind_as_given ... ok
+test browser_export::tests::asset_names_reject_traversal_and_foreign_paths ... ok
+test browser::tests::hostnames_resolve_through_the_system_resolver ... ok
+test build_identity::tests::detect_revision_reports_clean_and_dirty_heads ... ok
+test build_identity::tests::detect_revision_without_git_command_is_unknown ... ok
+test browser_export::tests::markdown_links_cover_inline_reference_and_fence_rules ... ok
+test build_identity::tests::failed_status_probe_is_reported_as_dirty ... ok
+test build_identity::tests::format_revision_falls_back_to_unknown_for_unusable_head ... ok
+test build_identity::tests::format_revision_keeps_twelve_lowercase_hex_chars ... ok
+test build_identity::tests::format_revision_marks_dirty_worktree ... ok
+test build_identity::tests::is_dirty_reads_porcelain_output ... ok
+test browser_export::tests::manifest_round_trips_and_rejects_garbage ... ok
+test federation::tests::unknown_index_entries_are_invalidated ... ok
+test federation::tests::revision_json_roundtrips_git_and_provider_kinds ... ok
+test hosted_isolation::tests::cancellation_flag_rejects_and_permits_release ... ok
+test hosted_isolation::tests::indexing_budget_is_atomic_per_operation_and_accumulated ... ok
+test hosted_isolation::tests::quota_isolates_tenants_and_releases_on_drop ... ok
+test hosted_isolation::tests::quota_rate_and_payload_reject_without_charging ... ok
+test hosted_isolation::tests::safe_markdown_neutralizes_active_content ... ok
+test browser::tests::an_unresolvable_host_is_reported ... ok
+test hosted_isolation::tests::safe_url_rejects_executable_schemes ... ok
+test hosted_isolation::tests::terminal_controls_are_stripped ... ok
+test interfaces::editor::tests::a_terminal_editor_reports_the_oracle_reason ... ok
+test interfaces::editor::tests::editor_environment_overrides_the_configuration ... ok
+test interfaces::editor::tests::terminal_editors_are_detected_by_program_name ... ok
+test interfaces::web_assets::tests::export_snapshot_cannot_break_out_of_the_json_script_block ... ok
+test interfaces::local_api::tests::typed_core_errors_map_to_oracle_statuses ... ok
+test tui::tests::board_columns_follow_configured_status_order ... ok
+test tui::tests::composer_carries_description_and_due_date ... ok
+test tui::tests::create_title_echoes_typed_text ... ok
+test tui::tests::cycle_filter_walks_values_then_unset ... ok
+test tui::tests::detail_lines_show_docs_references_and_questions ... ok
+test tui::tests::board_move_recruits_and_confirms_set ... ok
+test tui::tests::detail_c_requests_context_capsule_and_context_returns_to_detail ... ok
+test hosted_isolation::tests::dir_confined_or_creatable_accepts_missing_inside_rejects_escape ... ok
+test tui::tests::filters_match_search_status_and_unassigned ... ok
+test tui::tests::list_m_without_actor_explains_how_to_open_my_work ... ok
+test tui::tests::detail_lines_show_progress_and_checks ... ok
+test tui::tests::filters_match_milestone_and_label ... ok
+test hosted_isolation::tests::confine_write_refuses_symlink_escape_and_accepts_inside ... ok
+test tui::tests::markdown_board_has_export_shape ... ok
+test tui::tests::list_keys_navigate_search_and_compose ... ok
+test tui::tests::my_work_empty_and_error_states_hold_no_stale_rows ... ok
+test tui::tests::osc52_payload_is_base64 ... ok
+test hosted_isolation::tests::file_confined_to_root_rejects_symlink_file_and_subdir_escape ... ok
+test tui::tests::my_work_keyboard_focus_marks_detail_and_copy ... ok
+test tui::tests::overview_counts_priorities_outside_the_configured_set ... ok
+test tui::tests::overview_lines_report_status_priority_and_drafts ... ok
+test tui::tests::readme_update_appends_replaces_and_inserts_before_license ... ok
+test audit::tests::external_provenance_stays_declared_not_verified ... ok
+test audit::tests::crash_between_record_and_mark_redelivers_without_duplicate ... ok
+test tui::tests::overview_uses_default_priorities_and_requires_updated_date ... ok
+test tui::tests::record_detail_w_on_draft_reports_questions_message ... ok
+test audit::tests::drain_delivers_pending_once_with_operation_link ... ok
+test tui::tests::recruit_prefers_below_then_above_and_skips_set ... ok
+test tui::tests::records_navigation_and_scope_guard ... ok
+test tui::tests::shift_h_requests_hide_empty_persistence ... ok
+test build_identity::tests::detect_revision_without_git_repository_is_unknown ... ok
+
+test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+

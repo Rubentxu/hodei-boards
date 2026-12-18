@@ -1,0 +1,24 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/execution_receipts-d8281f46a4c052ff
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=0.37
+# exit=0
+
+
+running 14 tests
+test receipt_sequence_boundary_matches_core_limit ... ok
+test issue_replays_idempotently_and_conflicts_on_different_content ... ok
+test out_of_order_and_duplicate_receipts_associate_once ... ok
+test invented_work_order_on_reference_route_is_rejected ... ok
+test fresh_consumer_replay_reports_duplicates_without_burning_attempts ... ok
+test moved_revision_keeps_history_and_accredits_nothing_current ... ok
+test deliver_after_lost_response_reconciles_by_lookup_without_new_attempt ... ok
+test factory_linkage_and_receipt_attribution_stay_distinct ... ok
+test duplicate_delivery_keeps_receipts_unique_and_effects_single ... ok
+test lost_response_reads_unknown_and_reconciles_without_reemit ... ok
+test cross_scope_receipts_are_rejected_without_oracles ... ok
+test delegation_and_limits_fail_closed ... ok
+test cli_demo_and_state_never_touch_the_task_file ... ok
+test cli_replay_reconcile_and_readonly_state_across_processes ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.37s
+

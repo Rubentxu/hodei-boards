@@ -1,0 +1,17 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/task_changes-cfd61f424ee29944
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=0.14
+# exit=0
+
+
+running 7 tests
+test cli_and_mcp_surfaces_share_the_same_change_use_cases ... ok
+test ac4_lost_response_is_reconciled_by_operation_identity_before_repeating ... ok
+test ac1_preview_and_apply_share_validation_and_scope_without_reserving ... ok
+test ac5_ui_only_announces_confirmation_with_receipt_and_capability_is_identified ... ok
+test ac2_conflict_shows_three_states_preserves_candidate_and_allows_redo ... ok
+test ac3_token_is_not_transferable_and_revalidates_current_claim ... ok
+test ac4_batch_receipts_every_state_and_retry_reuses_confirmed_without_duplicates ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+

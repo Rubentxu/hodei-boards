@@ -1,0 +1,38 @@
+$ cargo test --offline -p hodei-boards-core compat
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49
+# wall_seconds=0.31
+# exit=0
+
+
+running 12 tests
+test claims::tests::compatible_provider_declares_delegation_unsupported ... ok
+test compat::tests::fails_on_changed_error_message_in_stderr ... ok
+test compat::tests::fails_on_changed_exit_code ... ok
+test compat::tests::fails_on_changed_significant_field_in_file ... ok
+test compat::tests::fails_on_changed_git_status ... ok
+test compat::tests::fails_on_changed_task_id_with_stdout_location ... ok
+test compat::tests::outcome_vocabulary_is_explicit_and_distinct ... ok
+test compat::tests::fails_on_reordered_output_lines ... ok
+test compat::tests::receipt_records_identity_runtime_config_and_outcome ... ok
+test compat::tests::reference_mismatch_is_stale_and_never_pass ... ok
+test compat::tests::passes_when_only_declared_workdir_and_timestamps_differ ... ok
+test compat::tests::timestamp_normalization_keeps_field_names_and_identifiers ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 94 filtered out; finished in 0.00s
+
+
+--- stderr ---
+warning: method `validate` is never used
+   --> crates/hodei-boards-core/src/fabric.rs:214:8
+    |
+153 | impl FabricIdentity {
+    | ------------------- method in this implementation
+...
+214 |     fn validate(&self) -> Result<(), FabricError> {
+    |        ^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `hodei-boards-core` (lib test) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.23s
+     Running unittests src/lib.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/caliente/debug/deps/hodei_boards_core-e70bab5e26a15415)

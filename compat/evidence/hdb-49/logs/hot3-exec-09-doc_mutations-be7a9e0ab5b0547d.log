@@ -1,0 +1,14 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/doc_mutations-be7a9e0ab5b0547d
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=0.09
+# exit=0
+
+
+running 4 tests
+test document_store_accepts_explicit_roots_for_workspace_records ... ok
+test update_preserves_unknown_metadata_crlf_and_rejects_invalid_paths_before_writing ... ok
+test record_lock_precedes_final_path_resolution ... ok
+test managed_and_plain_file_documents_follow_the_contract_lifecycle ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+

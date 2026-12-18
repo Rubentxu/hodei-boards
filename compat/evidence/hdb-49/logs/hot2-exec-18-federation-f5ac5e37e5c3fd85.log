@@ -1,0 +1,21 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/federation-f5ac5e37e5c3fd85
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=3.23
+# exit=0
+
+
+running 11 tests
+test ac2_withheld_item_within_readable_source_reports_partial_without_leaking_title ... ok
+test ac6_response_preserves_per_source_revision_kinds_and_no_atomic_snapshot ... ok
+test federation_routes_enforce_path_authorization_and_fail_closed ... ok
+test ac2_failures_permission_and_limits_report_partial_or_unknown_coverage_without_false_absence ... ok
+test ac5_navigation_distinguishes_planning_repository_code_repositories_and_views ... ok
+test ac1_federation_read_serves_valid_task_through_in_root_symlinked_tasks_dir ... ok
+test ac1_federation_edit_refuses_symlinked_task_file_outside_root_without_writing ... ok
+test ac1_federation_read_excludes_symlinked_tasks_dir_outside_root ... ok
+test ac4_clear_and_rebuild_index_recovers_same_authorized_view_without_side_effects ... ok
+test ac1_two_sources_same_visible_id_have_distinct_global_ids_and_owner_edit_only_touches_owner ... ok
+test ac3_external_change_invalidates_index_and_advanced_ref_conflicts_before_overwrite ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.23s
+

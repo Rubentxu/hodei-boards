@@ -1,0 +1,12 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/hodei_boards_fs-b42b87d7a4684623
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards-fs
+# wall_seconds=0.01
+# exit=0
+
+
+running 2 tests
+test tests::exchange_swaps_existing_files ... ok
+test tests::rename_noreplace_refuses_existing_destination ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

@@ -1,0 +1,20 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/decisions_questions-778428cb2397df84
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=0.15
+# exit=0
+
+
+running 10 tests
+test duplicated_decision_ids_keep_the_order_the_directory_reports ... ok
+test a_negative_question_number_is_reported_as_an_invalid_number ... ok
+test a_decision_file_that_is_not_utf8_is_read_lossily_and_refused_on_write ... ok
+test a_corrupt_decision_keeps_its_slot_and_reserves_its_identifier ... ok
+test a_task_with_a_corrupt_decision_link_is_reported_as_missing ... ok
+test decision_edit_rewrites_a_flow_style_header_as_block_entries ... ok
+test interrupted_promotion_recovers_and_reused_ids_never_relink_old_answers ... ok
+test configured_statuses_and_frontmatter_workspace_metadata_are_preserved ... ok
+test ask_answer_needs_feedback_and_promotion_are_idempotent ... ok
+test decision_lifecycle_reproduces_sections_json_plain_and_errors ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+

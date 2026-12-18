@@ -1,0 +1,95 @@
+$ python3 compat/runner/run_compat.py self-test --output /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/oracle-out/store_only_declared_delta
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49
+# wall_seconds=7.19
+# exit=0
+
+{
+  "schema": "hodei-boards/compat-self-test@1",
+  "scenario": "create-view-edit",
+  "reference_commit": "236629be15381f6c3694026854d6e53441b2280c",
+  "all_pass": true,
+  "checks": [
+    {
+      "name": "oracle-vs-oracle",
+      "expected_outcome": "PASS",
+      "actual_outcome": "PASS",
+      "pass": true,
+      "locations": [],
+      "reason": null
+    },
+    {
+      "name": "mutant-output-id",
+      "expected_outcome": "FAIL",
+      "actual_outcome": "FAIL",
+      "pass": true,
+      "locations": [
+        "step[0:create].stdout:L3"
+      ],
+      "reason": null
+    },
+    {
+      "name": "mutant-order",
+      "expected_outcome": "FAIL",
+      "actual_outcome": "FAIL",
+      "pass": true,
+      "locations": [
+        "step[0:create].stdout:L1"
+      ],
+      "reason": null
+    },
+    {
+      "name": "mutant-file-field",
+      "expected_outcome": "FAIL",
+      "actual_outcome": "FAIL",
+      "pass": true,
+      "locations": [
+        "step[2:edit].files[backlog/tasks/task-1 - Compat-scenario-task.md]:L4"
+      ],
+      "reason": null
+    },
+    {
+      "name": "mutant-stderr",
+      "expected_outcome": "FAIL",
+      "actual_outcome": "FAIL",
+      "pass": true,
+      "locations": [
+        "step[0:create].stderr:L1"
+      ],
+      "reason": null
+    },
+    {
+      "name": "mutant-exit",
+      "expected_outcome": "FAIL",
+      "actual_outcome": "FAIL",
+      "pass": true,
+      "locations": [
+        "step[0:create].exit_code"
+      ],
+      "reason": null
+    },
+    {
+      "name": "reference-mismatch",
+      "expected_outcome": "STALE",
+      "actual_outcome": "STALE",
+      "pass": true,
+      "locations": [],
+      "reason": "scenario commit 0000000000000000000000000000000000000000 differs from oracle.lock 236629be15381f6c3694026854d6e53441b2280c"
+    },
+    {
+      "name": "missing-executable",
+      "expected_outcome": "BLOCKED",
+      "actual_outcome": "BLOCKED",
+      "pass": true,
+      "locations": [],
+      "reason": "oracle executable not found: /nonexistent/backlog-oracle"
+    },
+    {
+      "name": "skip-execution",
+      "expected_outcome": "NOT_RUN",
+      "actual_outcome": "NOT_RUN",
+      "pass": true,
+      "locations": [],
+      "reason": "execution skipped by request; no claim is made"
+    }
+  ]
+}

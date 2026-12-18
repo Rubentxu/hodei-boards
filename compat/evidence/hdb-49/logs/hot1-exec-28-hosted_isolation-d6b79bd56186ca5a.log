@@ -1,0 +1,51 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/hosted_isolation-d6b79bd56186ca5a
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=7.12
+# exit=0
+
+
+running 41 tests
+test ac1_evidence_run_local_executes_hosted_blocked ... ok
+test ac1_local_status_callback_executes_hosted_refuses_without_spawning ... ok
+test ac5_outbox_pending_is_not_delivered_until_drained ... ok
+test ac3_cancellation_frees_permit_and_preserves_confirmed_write ... ok
+test ac2_evidence_store_symlinks_fail_closed_without_writing_outside ... ok
+test ac1_hosted_editor_open_refused_local_launches ... ok
+test ac2_init_project_dest_escape_denied_hosted ... ok
+test ac2_project_file_traversal_and_symlink_reads_stay_inside ... ok
+test ac2_document_write_with_escaping_docs_dir_denied ... ok
+test ac4_hosted_shell_carries_csp_local_shell_does_not ... ok
+test ac2_task_store_symlink_outside_denied_read_write_create ... ok
+test ac2_local_task_store_symlink_still_works ... ok
+test ac3_chunked_payload_without_content_length_rejected ... ok
+test ac3_payload_quota_rejects_cleanly_without_partial_write ... ok
+test ac2_traversal_guard_rejection_carries_csp ... ok
+test ac2_project_file_record_family_fail_closed_hosted ... ok
+test ac4_task_instructions_are_data_never_permissions_or_execution ... ok
+test ac2_duplicates_repair_file_symlink_outside_denied_hosted ... ok
+test ac3_indexing_quota_limits_search_work_per_tenant ... ok
+test ac5_audit_links_actor_source_revision_outcome_without_secrets ... ok
+test ac2_evidence_record_symlink_no_path_leak_hosted ... ok
+test ac2_task_file_symlink_outside_denied_read_write ... ok
+test ac3_request_quota_exhausts_one_tenant_other_tenant_continues ... ok
+test ac2_cleanup_execute_file_symlink_outside_denied_hosted ... ok
+test ac2_hosted_evidence_artifact_locator_confined_hosted ... ok
+test ac2_completed_and_promote_file_symlinks_denied_hosted ... ok
+test ac2_put_config_symlink_outside_denied_hosted ... ok
+test ac2_hosted_export_milestone_symlink_outside_denied_hosted ... ok
+test ac2_batch_move_reorder_file_symlink_outside_denied_hosted ... ok
+test ac2_local_docs_config_symlink_still_works ... ok
+test ac2_workspace_record_index_symlink_denied_hosted ... ok
+test ac2_store_family_symlinks_denied_hosted ... ok
+test ac2_mcp_evidence_list_confined_project_root_and_legacy_completed ... ok
+test ac2_promote_answer_file_symlink_outside_denied_hosted ... ok
+test ac2_move_decision_to_workspace_dest_escape_denied_hosted ... ok
+test ac2_document_destination_symlink_outside_denied_hosted ... ok
+test ac2_corpus_subdir_symlink_outside_denied_hosted_export_search_mcp ... ok
+test ac2_docs_decisions_dir_symlink_outside_denied_hosted ... ok
+test ac2_search_and_subdir_symlink_reads_denied_hosted ... ok
+test ac2_gitmode_create_lock_escape_denied_hosted ... ok
+test ac1_git_hooks_run_locally_never_in_hosted_commit ... ok
+
+test result: ok. 41 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.09s
+

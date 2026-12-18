@@ -1,0 +1,18 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/interfaces-093bc96a0426eb9d
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=0.07
+# exit=0
+
+
+running 8 tests
+test deployment_example_uses_observed_contract_versions_and_boards_owned_storage ... ok
+test background_job_entry_uses_verified_service_principal ... ok
+test remote_cli_entry_derives_tenant_from_verified_principal ... ok
+test mcp_entry_derives_tenant_from_verified_principal ... ok
+test http_denies_cross_account_even_when_policy_permits_it ... ok
+test http_denies_cross_account_without_revealing_existence ... ok
+test http_rejects_missing_invalid_and_forged_credentials ... ok
+test http_route_consumes_verified_context_and_ignores_tenant_headers ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+

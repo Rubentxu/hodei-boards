@@ -1,0 +1,23 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/doctor_repairs-dd87723faea46a10
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=0.04
+# exit=0
+
+
+running 13 tests
+test cleanup_handler_selects_without_archiving_when_the_call_does_not_confirm ... ok
+test repair_refuses_to_replace_a_target_that_is_already_taken ... ok
+test repair_fingerprint_changes_when_an_id_or_target_is_taken_after_preview ... ok
+test repair_rolls_back_applied_renames_when_a_later_candidate_cannot_be_written ... ok
+test handlers_and_cli_share_one_use_case ... ok
+test cleanup_without_confirmation_archives_nothing ... ok
+test doctor_moves_the_legacy_archived_folder_into_the_archive ... ok
+test archive_terminal_tasks_archives_only_the_listed_tasks_still_on_the_board ... ok
+test doctor_creates_the_archive_folder_before_moving_a_legacy_record ... ok
+test cleanup_with_confirmation_archives_only_the_selection ... ok
+test doctor_readonly_reports_the_findings_without_touching_the_corpus ... ok
+test doctor_reports_an_unreadable_task_file_and_never_writes_it ... ok
+test doctor_repair_renames_the_duplicate_and_preserves_the_other_records ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+

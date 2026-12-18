@@ -1,0 +1,31 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/mcp_stdio-0321780ba0b07376
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=0.43
+# exit=0
+
+
+running 21 tests
+test closing_stdin_ends_the_process_with_exit_code_zero ... ok
+test a_termination_signal_ends_the_process_with_exit_code_zero ... ok
+test an_unknown_tool_fails_with_a_protocol_error ... ok
+test protocol_errors_match_the_contract ... ok
+test invalid_arguments_fail_with_a_validation_error ... ok
+test cancelling_a_pipelined_request_suppresses_its_response ... ok
+test document_tools_cover_formats_search_and_errors ... ok
+test hangup_interrupt_and_pipe_end_the_process_with_exit_code_zero ... ok
+test initialize_announces_the_protocol_and_the_project_surface ... ok
+test the_task_schema_follows_the_configuration_of_the_project ... ok
+test stdout_carries_protocol_messages_only ... ok
+test init_required_reports_the_launch_root_and_one_debug_block ... ok
+test explicit_pin_ignores_client_roots ... ok
+test change_proposal_tools_preview_apply_view_draft_and_redo_share_use_cases ... ok
+test multiple_roots_fail_persistently_and_recover ... ok
+test roots_reconfigure_the_project_and_refresh_schemas ... ok
+test task_tools_cover_queries_edits_dependencies_and_errors ... ok
+test closing_stdout_ends_the_server_with_exit_code_zero ... ok
+test a_tool_call_creates_a_task_and_reads_it_back ... ok
+test milestone_decision_and_dod_tools_keep_parity ... ok
+test a_project_without_configuration_exposes_init_required ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+

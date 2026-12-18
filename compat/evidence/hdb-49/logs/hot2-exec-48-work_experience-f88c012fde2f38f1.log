@@ -1,0 +1,19 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/work_experience-f88c012fde2f38f1
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=1.38
+# exit=0
+
+
+running 9 tests
+test my_work_agent_execution_is_reference_never_role ... ok
+test saved_query_saved_in_other_scope_returns_no_items_here ... ok
+test my_work_cli_distinguishes_assignee_and_claim_holder ... ok
+test shell_cli_reports_scope_saved_queries_and_source_sync ... ok
+test scope_switch_over_api_purges_derived_views_without_leaking ... ok
+test visible_sources_hosted_hides_unreadable_source ... ok
+test deep_link_from_other_scope_answers_like_missing_task ... ok
+test panels_embed_same_capsule_and_semantic_sections_as_agents ... ok
+test hosted_work_surfaces_follow_visibility_without_oracle ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.34s
+

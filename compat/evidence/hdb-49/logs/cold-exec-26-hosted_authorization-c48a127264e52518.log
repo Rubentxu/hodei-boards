@@ -1,0 +1,34 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/hosted_authorization-c48a127264e52518
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=0.60
+# exit=0
+
+
+running 24 tests
+test ac3_cursor_tamper_and_principal_binding ... ok
+test ac7_bundle_diagnostic_no_policy_content_and_action_conversion ... ok
+test ac6_schema_trusted_attributes_and_negative_grants ... ok
+test ac5_hidden_dependency_never_resolved_nor_leaked ... ok
+test ac2_mcp_hosted_entry_shares_filter ... ok
+test ac3_revocation_cuts_subscription_cursor_and_cache ... ok
+test ac4_export_only_authorized_with_anonymous_coverage ... ok
+test mcp_hosted_get_task_scrubs_hidden_dependencies ... ok
+test ac1_two_tenants_same_id_title_query_search_counts_facets_isolated ... ok
+test local_api_demote_cleans_only_authorized_references ... ok
+test ac1_http_hosted_surfaces_never_cross_tenants ... ok
+test ac1_ac2_local_api_hosted_gate_filters_compat_routes ... ok
+test local_api_cleanup_preview_filters_per_record_and_execute_is_partial ... ok
+test local_api_document_files_put_and_open_require_write_decision ... ok
+test local_api_project_file_requires_owner_read_decision ... ok
+test local_api_detail_list_search_overview_scrub_hidden_references_and_readiness ... ok
+test local_api_milestone_mutations_skip_withheld_tasks ... ok
+test local_api_canonical_paths_decide_on_real_owner ... ok
+test local_api_batch_move_reorder_partial_with_anonymous_coverage ... ok
+test local_api_duplicates_preview_and_repair_are_per_record_partial ... ok
+test local_api_duplicates_references_text_scrubs_withheld_ids ... ok
+test local_api_documentation_scrubbed_in_local_mcp_and_export ... ok
+test ac1_ac5_gated_reference_validation_has_no_existence_oracle ... ok
+test workspace_router_gated_composition_filters_own_routes ... ok
+
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.56s
+

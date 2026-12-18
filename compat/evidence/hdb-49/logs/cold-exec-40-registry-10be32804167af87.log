@@ -1,0 +1,16 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/registry-10be32804167af87
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=0.01
+# exit=0
+
+
+running 6 tests
+test audit_records_actor_tenant_source_and_outcome ... ok
+test project_with_home_repo_and_two_code_repos_is_registered_and_selected_without_duplication ... ok
+test cross_account_access_is_denied_without_revealing_existence ... ok
+test verify_principal_accepts_real_principal_and_rejects_forged_claims ... ok
+test registry_preserves_source_location_authority_and_capabilities ... ok
+test registering_a_view_never_turns_it_into_an_editable_source ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

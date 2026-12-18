@@ -1,0 +1,12 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/ops_recovery-d8145ee82126392a
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=11.12
+# exit=0
+
+
+running 2 tests
+test restore_recovers_pending_and_fences_old_writer ... ok
+test readiness_is_honest_under_store_corruption ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.33s
+

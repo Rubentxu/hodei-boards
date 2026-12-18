@@ -1,0 +1,1663 @@
+$ cargo test --offline --workspace --no-fail-fast
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49
+# wall_seconds=103.15
+# exit=0
+
+
+running 63 tests
+test authz::tests::get_maps_to_read_action_and_work_item_hrn ... ok
+test authz::tests::rejects_foreign_paths_invalid_accounts_and_methods ... ok
+test audit::tests::verified_record_keeps_long_actor_hrn_verbatim ... ok
+test authz::tests::scope_target_maps_federation_routes_to_project_and_source_actions ... ok
+test authz::tests::write_methods_map_to_write_action_and_nested_paths_are_preserved ... ok
+test browser::tests::numeric_hosts_bind_as_given ... ok
+test browser_export::tests::asset_names_reject_traversal_and_foreign_paths ... ok
+test browser::tests::hostnames_resolve_through_the_system_resolver ... ok
+test browser_export::tests::markdown_links_cover_inline_reference_and_fence_rules ... ok
+test browser_export::tests::manifest_round_trips_and_rejects_garbage ... ok
+test build_identity::tests::detect_revision_without_git_command_is_unknown ... ok
+test build_identity::tests::detect_revision_reports_clean_and_dirty_heads ... ok
+test build_identity::tests::failed_status_probe_is_reported_as_dirty ... ok
+test build_identity::tests::format_revision_falls_back_to_unknown_for_unusable_head ... ok
+test build_identity::tests::format_revision_keeps_twelve_lowercase_hex_chars ... ok
+test build_identity::tests::format_revision_marks_dirty_worktree ... ok
+test build_identity::tests::is_dirty_reads_porcelain_output ... ok
+test federation::tests::unknown_index_entries_are_invalidated ... ok
+test federation::tests::revision_json_roundtrips_git_and_provider_kinds ... ok
+test hosted_isolation::tests::cancellation_flag_rejects_and_permits_release ... ok
+test browser::tests::an_unresolvable_host_is_reported ... ok
+test hosted_isolation::tests::indexing_budget_is_atomic_per_operation_and_accumulated ... ok
+test hosted_isolation::tests::quota_isolates_tenants_and_releases_on_drop ... ok
+test hosted_isolation::tests::quota_rate_and_payload_reject_without_charging ... ok
+test hosted_isolation::tests::safe_markdown_neutralizes_active_content ... ok
+test hosted_isolation::tests::safe_url_rejects_executable_schemes ... ok
+test hosted_isolation::tests::terminal_controls_are_stripped ... ok
+test interfaces::editor::tests::a_terminal_editor_reports_the_oracle_reason ... ok
+test hosted_isolation::tests::dir_confined_or_creatable_accepts_missing_inside_rejects_escape ... ok
+test interfaces::editor::tests::editor_environment_overrides_the_configuration ... ok
+test interfaces::editor::tests::terminal_editors_are_detected_by_program_name ... ok
+test hosted_isolation::tests::confine_write_refuses_symlink_escape_and_accepts_inside ... ok
+test interfaces::local_api::tests::typed_core_errors_map_to_oracle_statuses ... ok
+test interfaces::web_assets::tests::export_snapshot_cannot_break_out_of_the_json_script_block ... ok
+test tui::tests::board_columns_follow_configured_status_order ... ok
+test tui::tests::composer_carries_description_and_due_date ... ok
+test tui::tests::create_title_echoes_typed_text ... ok
+test tui::tests::board_move_recruits_and_confirms_set ... ok
+test tui::tests::cycle_filter_walks_values_then_unset ... ok
+test hosted_isolation::tests::file_confined_to_root_rejects_symlink_file_and_subdir_escape ... ok
+test tui::tests::detail_c_requests_context_capsule_and_context_returns_to_detail ... ok
+test tui::tests::detail_lines_show_docs_references_and_questions ... ok
+test tui::tests::detail_lines_show_progress_and_checks ... ok
+test tui::tests::filters_match_milestone_and_label ... ok
+test tui::tests::filters_match_search_status_and_unassigned ... ok
+test tui::tests::list_m_without_actor_explains_how_to_open_my_work ... ok
+test tui::tests::list_keys_navigate_search_and_compose ... ok
+test tui::tests::my_work_empty_and_error_states_hold_no_stale_rows ... ok
+test tui::tests::markdown_board_has_export_shape ... ok
+test tui::tests::my_work_keyboard_focus_marks_detail_and_copy ... ok
+test tui::tests::osc52_payload_is_base64 ... ok
+test audit::tests::crash_between_record_and_mark_redelivers_without_duplicate ... ok
+test audit::tests::drain_delivers_pending_once_with_operation_link ... ok
+test audit::tests::external_provenance_stays_declared_not_verified ... ok
+test tui::tests::overview_lines_report_status_priority_and_drafts ... ok
+test tui::tests::readme_update_appends_replaces_and_inserts_before_license ... ok
+test tui::tests::overview_counts_priorities_outside_the_configured_set ... ok
+test tui::tests::overview_uses_default_priorities_and_requires_updated_date ... ok
+test tui::tests::record_detail_w_on_draft_reports_questions_message ... ok
+test tui::tests::records_navigation_and_scope_guard ... ok
+test tui::tests::recruit_prefers_below_then_above_and_skips_set ... ok
+test tui::tests::shift_h_requests_hide_empty_persistence ... ok
+test build_identity::tests::detect_revision_without_git_repository_is_unknown ... ok
+
+test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 23 tests
+test a_stale_create_lock_is_reclaimed_after_the_stale_interval ... ok
+test document_updates_validate_fields_and_first_query_value ... ok
+test a_stale_revision_answers_with_a_conflict ... ok
+test assets_are_served_from_the_project_assets_folder ... ok
+test init_validates_the_name_and_reports_an_initialized_project ... ok
+test open_in_editor_validates_the_project_file_boundary ... ok
+test a_failed_put_from_cold_omits_cached_last_modified_on_the_next_detail ... ok
+test move_orders_the_target_column_by_ordinal ... ok
+test method_and_error_shapes_follow_the_oracle ... ok
+test milestone_mutations_follow_the_oracle_envelopes ... ok
+test maintenance_routes_repair_duplicates_and_clean_up_only_the_previewed_tasks ... ok
+test rejects_requests_from_an_untrusted_authority ... ok
+test serves_the_maintenance_routes_on_an_empty_project ... ok
+test put_and_create_map_core_fields_and_oracle_errors ... ok
+test the_project_file_boundary_rejects_escapes_and_reports_missing ... ok
+test put_task_rejects_empty_title_and_reports_cached_last_modified ... ok
+test the_single_page_fallback_serves_html ... ok
+test the_project_file_stays_inside_the_project ... ok
+test task_list_and_search_preserve_repeated_parameters_and_validation ... ok
+test reads_are_not_blocked_by_a_held_create_lock ... ok
+test the_websocket_reports_external_edits_and_survives_a_reconnection ... ok
+test a_local_mutation_emits_one_tasks_updated_event ... ok
+test watcher_ignores_touches_and_idempotent_config_writes ... ok
+
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.58s
+
+
+running 3 tests
+test missing_or_invalid_credentials_are_unauthenticated ... ok
+test permitted_read_reaches_handler_with_verified_context ... ok
+test denied_actions_and_resources_never_reach_handler ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 18 tests
+test branch_list_reads_only_the_working_copy_when_the_active_branch_check_is_off ... ok
+test branch_view_filters_branch_files_by_the_configured_prefix ... ok
+test branch_view_keeps_distinct_identities_with_the_same_identifier ... ok
+test branch_view_ignores_drafts_archive_drafts_and_foreign_prefixes ... ok
+test branch_view_excludes_branches_outside_the_window_and_disables_remotes ... ok
+test branch_view_excludes_the_current_branch_and_resolves_most_progressed ... ok
+test branch_index_rebuilds_and_reconciles_an_external_change ... ok
+test watch_emits_documents_only_when_they_change_and_ends_with_the_signal ... ok
+test branch_view_excludes_a_newer_archived_lifecycle_without_a_working_record ... ok
+test watch_ends_when_the_output_pipe_closes ... ok
+test watch_emits_same_size_changes_within_the_same_second ... ok
+test branch_view_treats_an_invalid_active_window_as_no_branches ... ok
+test branch_view_links_renamed_copies_with_the_same_creation_second ... ok
+test branch_view_skips_the_branches_when_the_active_branch_check_is_off ... ok
+test watch_ends_with_the_expected_exit_codes ... ok
+test branch_view_keeps_the_working_copy_lifecycle_over_a_newer_archived_branch ... ok
+test branch_view_reads_completed_as_the_archived_lifecycle ... ok
+test branch_view_prefers_the_most_progressed_status_before_recency ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.45s
+
+
+running 6 tests
+test stale_token_never_confirms_a_real_edit_task_mutation ... ok
+test expired_lease_plus_indeterminate_quarantines_until_reconciled ... ok
+test external_writer_revision_move_is_detected_and_not_fenced ... ok
+test diamond_impact_deduplicates_and_pending_branch_stays_not_ready ... ok
+test same_claim_and_eligibility_query_across_cli_mcp_and_api ... ok
+test cli_claim_race_renew_release_and_stale_generation ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+
+running 11 tests
+test agents_update_outside_a_project_fails ... ok
+test help_prints_identity_and_usage ... ok
+test help_lists_agent_instructions_and_mcp_commands ... ok
+test unknown_argument_fails_with_usage_on_stderr ... ok
+test version_line_matches_library_identity ... ok
+test version_reports_name_version_revision_and_profile ... ok
+test agents_update_writes_selected_files_through_the_selector ... ok
+test agents_update_without_selection_and_on_eof_writes_nothing ... ok
+test no_args_prints_usage ... ok
+test instructions_and_agents_commands_match_the_contract ... ok
+test task_view_with_hot_cache_stays_fresh_across_cli_mutations ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+
+running 7 tests
+test top_level_help_lists_completion_command ... ok
+test complete_offers_top_level_commands ... ok
+test complete_filters_by_prefix ... ok
+test install_rejects_unsupported_shell ... ok
+test completion_help_documents_subcommands ... ok
+test install_writes_bash_zsh_and_fish_scripts_under_home ... ok
+test complete_offers_subcommands_and_flags ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+
+running 4 tests
+test hosted_capsule_keeps_hosted_authority_and_counts_withheld_blockers ... ok
+test cli_capsule_is_deterministic_and_budget_failure_names_minimum ... ok
+test checkpoint_delta_resync_and_scope_rejection ... ok
+test cli_api_mcp_and_tui_share_the_same_dto_and_omissions ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.37s
+
+
+running 10 tests
+test a_negative_question_number_is_reported_as_an_invalid_number ... ok
+test a_decision_file_that_is_not_utf8_is_read_lossily_and_refused_on_write ... ok
+test a_corrupt_decision_keeps_its_slot_and_reserves_its_identifier ... ok
+test duplicated_decision_ids_keep_the_order_the_directory_reports ... ok
+test a_task_with_a_corrupt_decision_link_is_reported_as_missing ... ok
+test decision_edit_rewrites_a_flow_style_header_as_block_entries ... ok
+test interrupted_promotion_recovers_and_reused_ids_never_relink_old_answers ... ok
+test configured_statuses_and_frontmatter_workspace_metadata_are_preserved ... ok
+test ask_answer_needs_feedback_and_promotion_are_idempotent ... ok
+test decision_lifecycle_reproduces_sections_json_plain_and_errors ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+
+
+running 4 tests
+test document_store_accepts_explicit_roots_for_workspace_records ... ok
+test update_preserves_unknown_metadata_crlf_and_rejects_invalid_paths_before_writing ... ok
+test record_lock_precedes_final_path_resolution ... ok
+test managed_and_plain_file_documents_follow_the_contract_lifecycle ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
+
+running 13 tests
+test cleanup_handler_selects_without_archiving_when_the_call_does_not_confirm ... ok
+test doctor_moves_the_legacy_archived_folder_into_the_archive ... ok
+test cleanup_without_confirmation_archives_nothing ... ok
+test cleanup_with_confirmation_archives_only_the_selection ... ok
+test doctor_readonly_reports_the_findings_without_touching_the_corpus ... ok
+test archive_terminal_tasks_archives_only_the_listed_tasks_still_on_the_board ... ok
+test doctor_creates_the_archive_folder_before_moving_a_legacy_record ... ok
+test repair_refuses_to_replace_a_target_that_is_already_taken ... ok
+test repair_fingerprint_changes_when_an_id_or_target_is_taken_after_preview ... ok
+test handlers_and_cli_share_one_use_case ... ok
+test repair_rolls_back_applied_renames_when_a_later_candidate_cannot_be_written ... ok
+test doctor_reports_an_unreadable_task_file_and_never_writes_it ... ok
+test doctor_repair_renames_the_duplicate_and_preserves_the_other_records ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+
+running 1 test
+test document_lock_interop_both_directions ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+
+running 9 tests
+test missing_task_is_uniform_not_found ... ok
+test questions_and_decisions_join_chronology_and_tray ... ok
+test external_done_visible_without_acceptance_or_reopen ... ok
+test renumber_keeps_edit_stales_without_accrediting_and_keeps_review_history ... ok
+test api_matches_cli_and_foreign_scope_is_uniform ... ok
+test planes_distinguish_native_observed_evidence_and_capsule_verbatim ... ok
+test admitted_phase_is_acuse_not_result ... ok
+test controls_only_when_adapter_offers_and_handoff_without_reservation ... ok
+test unknown_result_blocks_blind_retry_until_reconcile ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.97s
+
+
+running 6 tests
+test pass_survives_renumbering_but_not_edit_or_delete ... ok
+test export_import_revalidates_and_never_verifies ... ok
+test adding_evidence_never_changes_task_status ... ok
+test claim_evaluation_and_acceptance_are_distinct_records ... ok
+test declared_not_run_blocked_and_missing_artifact_never_fulfill ... ok
+test same_evidence_across_cli_mcp_and_api ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+
+
+running 1 test
+test hosted_evidence_list_follows_visibility_without_existence_oracle ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+
+running 14 tests
+test factory_linkage_and_receipt_attribution_stay_distinct ... ok
+test deliver_after_lost_response_reconciles_by_lookup_without_new_attempt ... ok
+test cross_scope_receipts_are_rejected_without_oracles ... ok
+test fresh_consumer_replay_reports_duplicates_without_burning_attempts ... ok
+test duplicate_delivery_keeps_receipts_unique_and_effects_single ... ok
+test issue_replays_idempotently_and_conflicts_on_different_content ... ok
+test delegation_and_limits_fail_closed ... ok
+test invented_work_order_on_reference_route_is_rejected ... ok
+test receipt_sequence_boundary_matches_core_limit ... ok
+test lost_response_reads_unknown_and_reconciles_without_reemit ... ok
+test moved_revision_keeps_history_and_accredits_nothing_current ... ok
+test out_of_order_and_duplicate_receipts_associate_once ... ok
+test cli_demo_and_state_never_touch_the_task_file ... ok
+test cli_replay_reconcile_and_readonly_state_across_processes ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.80s
+
+
+running 16 tests
+test export_redacts_the_extended_authority_names_and_keeps_plain_words ... ok
+test export_without_persisted_incarnation_declares_ambiguity ... ok
+test export_fails_closed_when_identity_names_another_task ... ok
+test export_never_leaks_secrets_in_valid_yaml_shapes ... ok
+test import_fails_closed_on_missing_incarnation_and_unknown_version ... ok
+test import_fails_closed_over_existing_unknown_extension_block ... ok
+test export_filters_nested_and_flow_authority_values_in_foreign_and_extension_blocks ... ok
+test import_fails_closed_when_identity_names_another_task ... ok
+test import_rejects_an_identity_that_contradicts_the_recorded_one ... ok
+test import_reports_the_extension_fields_it_replaces ... ok
+test import_fails_closed_on_unknown_schema_and_namespace ... ok
+test unknown_version_is_preserved_verbatim_and_not_interpreted ... ok
+test export_is_deterministic_and_reports_every_bucket ... ok
+test import_is_preserving_idempotent_and_omits_non_portable_input ... ok
+test homonymous_sources_reused_ids_and_moved_projects_keep_evidence_separate ... ok
+test import_rejects_truncated_and_non_integer_versions ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+
+running 8 tests
+test register_preserves_distinct_references_and_replays_across_instances ... ok
+test observe_refusal_is_visible_and_advances_nothing ... ok
+test foreign_run_page_is_refused_without_moving_cursor ... ok
+test observe_resumes_by_cursor_deduplicates_and_keeps_gap_visible ... ok
+test tolerated_start_uses_its_own_rpc_and_rejection_stays_unlinked ... ok
+test publication_stays_declared_until_custody_and_never_accredits ... ok
+test start_guards_route_endpoint_and_authorization_before_driver ... ok
+test cli_fabric_flow_never_touches_task_and_reports_not_run_without_endpoint ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+
+
+running 11 tests
+test ac2_withheld_item_within_readable_source_reports_partial_without_leaking_title ... ok
+test ac2_failures_permission_and_limits_report_partial_or_unknown_coverage_without_false_absence ... ok
+test ac6_response_preserves_per_source_revision_kinds_and_no_atomic_snapshot ... ok
+test federation_routes_enforce_path_authorization_and_fail_closed ... ok
+test ac1_federation_read_serves_valid_task_through_in_root_symlinked_tasks_dir ... ok
+test ac5_navigation_distinguishes_planning_repository_code_repositories_and_views ... ok
+test ac1_federation_edit_refuses_symlinked_task_file_outside_root_without_writing ... ok
+test ac1_federation_read_excludes_symlinked_tasks_dir_outside_root ... ok
+test ac4_clear_and_rebuild_index_recovers_same_authorized_view_without_side_effects ... ok
+test ac1_two_sources_same_visible_id_have_distinct_global_ids_and_owner_edit_only_touches_owner ... ok
+test ac3_external_change_invalidates_index_and_advanced_ref_conflicts_before_overwrite ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.78s
+
+
+running 13 tests
+test concurrent_change_is_rejected_instead_of_committing_foreign_content ... ok
+test create_commit_failure_preserves_changed_file_and_restores_index ... ok
+test batch_edit_commit_failure_reports_every_task_and_keeps_edits ... ok
+test status_callbacks_use_per_task_override_and_fail_without_blocking ... ok
+test auto_commit_scope_leaves_peer_state_and_respects_disabled_config ... ok
+test create_commit_failure_preserves_index_when_no_longer_owned ... ok
+test concurrent_writers_on_one_repository_keep_every_change_committed ... ok
+test commit_failure_reports_receipt_and_keeps_applied_effects ... ok
+test batch_edit_commits_each_task_with_its_own_message ... ok
+test commit_hooks_run_and_bypass_only_keeps_message_hooks ... ok
+test task_edit_keeps_lock_across_commit_and_status_callback ... ok
+test worktree_allocation_shares_ids_and_reserves_archived_numbers ... ok
+test document_decision_draft_and_rename_commit_messages_match_oracle ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.66s
+
+
+running 24 tests
+test ac3_cursor_tamper_and_principal_binding ... ok
+test ac5_hidden_dependency_never_resolved_nor_leaked ... ok
+test ac2_mcp_hosted_entry_shares_filter ... ok
+test ac4_export_only_authorized_with_anonymous_coverage ... ok
+test ac7_bundle_diagnostic_no_policy_content_and_action_conversion ... ok
+test ac3_revocation_cuts_subscription_cursor_and_cache ... ok
+test ac6_schema_trusted_attributes_and_negative_grants ... ok
+test ac1_two_tenants_same_id_title_query_search_counts_facets_isolated ... ok
+test ac1_ac2_local_api_hosted_gate_filters_compat_routes ... ok
+test ac1_http_hosted_surfaces_never_cross_tenants ... ok
+test local_api_demote_cleans_only_authorized_references ... ok
+test local_api_cleanup_preview_filters_per_record_and_execute_is_partial ... ok
+test local_api_detail_list_search_overview_scrub_hidden_references_and_readiness ... ok
+test local_api_batch_move_reorder_partial_with_anonymous_coverage ... ok
+test local_api_canonical_paths_decide_on_real_owner ... ok
+test local_api_document_files_put_and_open_require_write_decision ... ok
+test mcp_hosted_get_task_scrubs_hidden_dependencies ... ok
+test local_api_project_file_requires_owner_read_decision ... ok
+test local_api_milestone_mutations_skip_withheld_tasks ... ok
+test local_api_duplicates_references_text_scrubs_withheld_ids ... ok
+test local_api_duplicates_preview_and_repair_are_per_record_partial ... ok
+test local_api_documentation_scrubbed_in_local_mcp_and_export ... ok
+test ac1_ac5_gated_reference_validation_has_no_existence_oracle ... ok
+test workspace_router_gated_composition_filters_own_routes ... ok
+
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.71s
+
+
+running 8 tests
+test hosted_claims_on_postgres_journal ... ok
+test live_file_claim_blocks_hosted_claim_without_double_reservation ... ok
+test hosted_eligibility_washes_hidden_dependencies_and_declares_provider ... ok
+test hosted_expired_lease_with_indeterminate_stays_quarantined_until_reconcile ... ok
+test hosted_race_succession_fences_old_token_at_journal_confirmation ... ok
+test hosted_mcp_tools_share_the_claim_use_cases ... ok
+test hosted_delegation_verifies_and_never_exceeds_grant_or_authorities ... ok
+test gated_api_eligibility_and_claims_fail_closed_until_composed ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.80s
+
+
+running 41 tests
+test ac1_evidence_run_local_executes_hosted_blocked ... ok
+test ac1_local_status_callback_executes_hosted_refuses_without_spawning ... ok
+test ac2_cleanup_execute_file_symlink_outside_denied_hosted ... ok
+test ac1_hosted_editor_open_refused_local_launches ... ok
+test ac2_document_write_with_escaping_docs_dir_denied ... ok
+test ac2_completed_and_promote_file_symlinks_denied_hosted ... ok
+test ac2_evidence_store_symlinks_fail_closed_without_writing_outside ... ok
+test ac2_batch_move_reorder_file_symlink_outside_denied_hosted ... ok
+test ac2_docs_decisions_dir_symlink_outside_denied_hosted ... ok
+test ac2_document_destination_symlink_outside_denied_hosted ... ok
+test ac2_hosted_evidence_artifact_locator_confined_hosted ... ok
+test ac2_evidence_record_symlink_no_path_leak_hosted ... ok
+test ac2_hosted_export_milestone_symlink_outside_denied_hosted ... ok
+test ac2_local_docs_config_symlink_still_works ... ok
+test ac2_local_task_store_symlink_still_works ... ok
+test ac2_corpus_subdir_symlink_outside_denied_hosted_export_search_mcp ... ok
+test ac2_duplicates_repair_file_symlink_outside_denied_hosted ... ok
+test ac2_project_file_traversal_and_symlink_reads_stay_inside ... ok
+test ac2_mcp_evidence_list_confined_project_root_and_legacy_completed ... ok
+test ac2_put_config_symlink_outside_denied_hosted ... ok
+test ac2_project_file_record_family_fail_closed_hosted ... ok
+test ac2_move_decision_to_workspace_dest_escape_denied_hosted ... ok
+test ac2_promote_answer_file_symlink_outside_denied_hosted ... ok
+test ac2_task_store_symlink_outside_denied_read_write_create ... ok
+test ac2_traversal_guard_rejection_carries_csp ... ok
+test ac2_task_file_symlink_outside_denied_read_write ... ok
+test ac2_store_family_symlinks_denied_hosted ... ok
+test ac3_cancellation_frees_permit_and_preserves_confirmed_write ... ok
+test ac3_payload_quota_rejects_cleanly_without_partial_write ... ok
+test ac3_indexing_quota_limits_search_work_per_tenant ... ok
+test ac2_search_and_subdir_symlink_reads_denied_hosted ... ok
+test ac3_chunked_payload_without_content_length_rejected ... ok
+test ac4_hosted_shell_carries_csp_local_shell_does_not ... ok
+test ac5_outbox_pending_is_not_delivered_until_drained ... ok
+test ac2_init_project_dest_escape_denied_hosted ... ok
+test ac5_audit_links_actor_source_revision_outcome_without_secrets ... ok
+test ac4_task_instructions_are_data_never_permissions_or_execution ... ok
+test ac3_request_quota_exhausts_one_tenant_other_tenant_continues ... ok
+test ac2_workspace_record_index_symlink_denied_hosted ... ok
+test ac2_gitmode_create_lock_escape_denied_hosted ... ok
+test ac1_git_hooks_run_locally_never_in_hosted_commit ... ok
+
+test result: ok. 41 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.47s
+
+
+running 8 tests
+test deployment_example_uses_observed_contract_versions_and_boards_owned_storage ... ok
+test remote_cli_entry_derives_tenant_from_verified_principal ... ok
+test mcp_entry_derives_tenant_from_verified_principal ... ok
+test background_job_entry_uses_verified_service_principal ... ok
+test http_denies_cross_account_even_when_policy_permits_it ... ok
+test http_rejects_missing_invalid_and_forged_credentials ... ok
+test http_denies_cross_account_without_revealing_existence ... ok
+test http_route_consumes_verified_context_and_ignores_tenant_headers ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+
+running 10 tests
+test config_migration_fills_defaults_and_task_prefix ... ok
+test init_requires_git_unless_no_git ... ok
+test init_without_git_creates_layout_config_and_optional_agents ... ok
+test config_roundtrip_preserves_comments_unknown_keys_and_aliases ... ok
+test task_read_supports_crlf_legacy_dates_and_json_list_view ... ok
+test task_view_reports_missing_task_and_invalid_filters ... ok
+test discovery_supports_hidden_root_config_custom_dir_and_backlog_cwd ... ok
+test task_reads_folded_block_scalars_and_alias_surface ... ok
+test cli_argument_contract_matches_oracle_errors ... ok
+test invalid_config_and_missing_project_return_contract_errors ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+
+running 1 test
+test lock_interop_task_lock_both_directions ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 21 tests
+test closing_stdout_ends_the_server_with_exit_code_zero ... ok
+test an_unknown_tool_fails_with_a_protocol_error ... ok
+test closing_stdin_ends_the_process_with_exit_code_zero ... ok
+test a_termination_signal_ends_the_process_with_exit_code_zero ... ok
+test a_tool_call_creates_a_task_and_reads_it_back ... ok
+test cancelling_a_pipelined_request_suppresses_its_response ... ok
+test invalid_arguments_fail_with_a_validation_error ... ok
+test document_tools_cover_formats_search_and_errors ... ok
+test a_project_without_configuration_exposes_init_required ... ok
+test hangup_interrupt_and_pipe_end_the_process_with_exit_code_zero ... ok
+test initialize_announces_the_protocol_and_the_project_surface ... ok
+test protocol_errors_match_the_contract ... ok
+test init_required_reports_the_launch_root_and_one_debug_block ... ok
+test explicit_pin_ignores_client_roots ... ok
+test milestone_decision_and_dod_tools_keep_parity ... ok
+test stdout_carries_protocol_messages_only ... ok
+test change_proposal_tools_preview_apply_view_draft_and_redo_share_use_cases ... ok
+test the_task_schema_follows_the_configuration_of_the_project ... ok
+test multiple_roots_fail_persistently_and_recover ... ok
+test roots_reconfigure_the_project_and_refresh_schemas ... ok
+test task_tools_cover_queries_edits_dependencies_and_errors ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+
+running 3 tests
+test milestone_identity_lock_blocks_a_concurrent_rename ... ok
+test milestone_file_survives_a_failed_write ... ok
+test milestone_operations_release_their_identity_lock ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+
+running 2 tests
+test restore_recovers_pending_and_fences_old_writer ... ok
+test readiness_is_honest_under_store_corruption ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 6 tests
+test filtered_ready_list_keeps_full_corpus_readiness ... ok
+test non_english_configuration_preserves_priority_order_limit_and_ready ... ok
+test due_dates_normalize_and_reject_invalid_values ... ok
+test subtasks_ordering_windows_and_parent_errors_match_the_contract ... ok
+test readiness_handles_pending_missing_archived_cycles_and_mixed_blockers ... ok
+test milestone_lifecycle_manages_files_due_dates_and_tasks ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.42s
+
+
+running 9 tests
+test iteration_view_in_other_project_does_not_show_foreign_tasks ... ok
+test bulk_preview_conflicts_on_surgical_shapes ... ok
+test iteration_view_uses_configured_statuses_and_declares_absent_data ... ok
+test assign_preserves_foreign_extension_and_document ... ok
+test circular_parent_and_dependency_links_are_rejected_without_writes ... ok
+test hierarchy_cli_distinguishes_parent_from_dependencies ... ok
+test backlog_declares_flow_tabs_and_duplicate_root_not_interpreted ... ok
+test bulk_move_preview_and_per_task_conflicts ... ok
+test kanban_project_without_iterations_is_untouched_by_planning ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+
+running 11 tests
+test cycle_and_self_dependency_list_blocked_without_self_counting_or_unlocking ... ok
+test future_view_instant_declares_stale_through_cli_now ... ok
+test shared_descendant_counted_once_unknown_never_unblocked_parent_not_blocker ... ok
+test exact_duplicate_key_open_is_uniform_not_found_and_edit_writes_nothing ... ok
+test api_and_cli_return_the_same_authorized_portfolio ... ok
+test down_source_is_partial_useful_and_rebuild_writes_no_byte ... ok
+test edit_through_portfolio_uses_owner_service_and_returns_receipt ... ok
+test dirty_git_source_is_partial_with_dirty_revision_and_new_content_served ... ok
+test same_id_in_two_projects_stays_distinct_and_link_crosses_to_owner ... ok
+test stale_source_keeps_served_revision_and_dependents_stay_unknown ... ok
+test tasks_path_replaced_by_file_is_unavailable_partial_keeping_head ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+
+
+running 6 tests
+test audit_records_actor_tenant_source_and_outcome ... ok
+test project_with_home_repo_and_two_code_repos_is_registered_and_selected_without_duplication ... ok
+test cross_account_access_is_denied_without_revealing_existence ... ok
+test registering_a_view_never_turns_it_into_an_editable_source ... ok
+test verify_principal_accepts_real_principal_and_rejects_forged_claims ... ok
+test registry_preserves_source_location_authority_and_capabilities ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 37 tests
+test fuse_core_finds_a_task_by_its_numeric_identifier_segment ... ok
+test fuse_core_matches_unicode_titles_with_the_same_ranges_as_the_original ... ok
+test fuse_core_reports_no_hit_when_the_query_does_not_match ... ok
+test fuse_core_ranks_an_approximate_identifier_below_an_exact_one ... ok
+test fuse_core_reproduces_the_match_ranges_of_the_reference_build ... ok
+test id_variants_cover_the_original_the_lowercase_form_and_every_segment ... ok
+test fuse_core_resolves_ties_in_the_order_of_the_corpus ... ok
+test fuse_core_reproduces_the_scores_of_the_reference_build ... ok
+test label_filters_keep_the_semantics_of_their_surface ... ok
+test searchable_body_text_includes_labels_assignees_and_modified_files ... ok
+test task_search_keeps_the_tasks_that_match_the_query ... ok
+test the_document_search_surface_reports_a_limit_out_of_range ... ok
+test the_document_search_surface_reports_an_empty_query ... ok
+test the_document_search_surface_lists_the_documents_of_the_shared_index ... ok
+test the_search_surface_names_its_own_help_in_the_option_errors ... ok
+test the_search_surface_keeps_an_unconfigured_status_without_failing ... ok
+test the_search_surface_keeps_every_kind_when_the_named_type_is_not_supported ... ok
+test the_search_surface_names_the_extra_arguments_it_receives ... ok
+test the_document_search_surface_accepts_separator_and_attached_limit ... ok
+test the_document_search_surface_requires_an_argument ... ok
+test the_search_surface_groups_plain_results_before_cutting_the_window ... ok
+test the_search_surface_names_the_option_of_an_invalid_filter_value ... ok
+test the_search_surface_narrows_the_tasks_for_a_commas_only_status ... ok
+test the_search_surface_refuses_the_project_filter_without_the_task_type ... ok
+test the_search_surface_refuses_the_task_type_filter_without_the_task_type ... ok
+test the_search_surface_publishes_the_versioned_json_document ... ok
+test the_shared_index_keeps_the_type_and_the_order_of_every_record ... ok
+test the_search_surface_orders_the_corpus_by_numeric_task_id ... ok
+test the_search_surface_accepts_a_separator_before_the_query ... ok
+test the_search_surface_reports_every_kind_with_its_score ... ok
+test the_search_surface_refuses_count_with_json ... ok
+test the_search_surface_reports_the_window_of_a_cut_list ... ok
+test the_task_list_surface_validates_exclude_status_like_the_snapshot ... ok
+test the_document_search_limit_reads_radix_forms_like_javascript_number ... ok
+test the_search_surface_treats_every_type_value_as_exact ... ok
+test the_task_list_surface_uses_the_shared_filters ... ok
+test the_window_options_parse_integers_like_the_snapshot ... ok
+
+test result: ok. 37 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+
+
+running 5 tests
+test hosted_semantic_explain_follows_visibility_without_oracle ... ok
+test corrupt_stores_answer_unknown_sections_without_server_paths ... ok
+test withdrawing_supports_at_origin_changes_applicability_without_rewriting_history ... ok
+test same_semantic_dto_across_cli_mcp_and_api_without_writing ... ok
+test budget_exhaustion_is_explicit_partiality_never_absent ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
+
+running 7 tests
+test cli_and_mcp_surfaces_share_the_same_change_use_cases ... ok
+test ac4_lost_response_is_reconciled_by_operation_identity_before_repeating ... ok
+test ac1_preview_and_apply_share_validation_and_scope_without_reserving ... ok
+test ac3_token_is_not_transferable_and_revalidates_current_claim ... ok
+test ac5_ui_only_announces_confirmation_with_receipt_and_capability_is_identified ... ok
+test ac2_conflict_shows_three_states_preserves_candidate_and_allows_redo ... ok
+test ac4_batch_receipts_every_state_and_retry_reuses_confirmed_without_duplicates ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+
+
+running 2 tests
+test hosted_change_proposals_confine_the_sidecar_to_the_project_root ... ok
+test hosted_change_proposals_bind_tenant_actor_scope_and_revalidate_claim ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.92s
+
+
+running 5 tests
+test create_applies_definition_of_done_defaults_and_respects_opt_out ... ok
+test legacy_sections_migrate_and_malformed_marks_fail_closed ... ok
+test edit_checklist_ops_preserve_indices_checks_and_fences ... ok
+test batch_edit_applies_valid_tasks_and_reports_failures ... ok
+test edit_sections_comments_and_rejections_keep_outside_content ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+
+
+running 10 tests
+test demote_partial_cleanup_failure_reports_the_created_draft ... ok
+test promote_does_not_rewrite_incoming_references_to_the_draft_id ... ok
+test delete_partial_cleanup_failure_reports_applied_effects_and_keeps_target ... ok
+test delete_refuses_active_tasks_and_cleans_links_in_tasks_and_drafts ... ok
+test archive_keeps_bytes_and_restore_returns_the_same_record ... ok
+test cli_errors_and_json_surfaces_cover_the_lifecycle ... ok
+test draft_cycle_preserves_metadata_sections_and_reuses_released_ids ... ok
+test lock_contention_fails_without_changing_files ... ok
+test delete_refuses_parent_with_subtasks_in_tasks_archives_and_drafts ... ok
+test worktree_information_through_git_port_reserves_task_ids ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.82s
+
+
+running 35 tests
+test alias_mapping_key_is_rejected_before_lock ... ok
+test block_sequence_merge_supplying_owned_key_is_rejected ... ok
+test block_sequence_anchor_supplying_owned_key_is_rejected ... ok
+test block_sequence_merge_at_key_indentation_supplying_owned_key_is_rejected ... ok
+test anchored_block_key_supplying_owned_key_is_rejected ... ok
+test anchor_reference_is_rejected_even_with_decoy_comment ... ok
+test dropping_a_lock_whose_directory_was_replaced_with_the_same_mtime_keeps_the_foreign_lock ... ok
+test ambiguous_identity_fails_closed_without_touching_files ... ok
+test anchor_and_merge_references_are_rejected_before_writing ... ok
+test concurrent_edits_with_the_same_expected_revision_never_lose_the_winner_update ... ok
+test edit_preserves_utf8_bom_and_unknown_metadata ... ok
+test edit_preserves_unknown_metadata_and_crlf_bytes ... ok
+test explicit_yaml_key_supplying_owned_key_is_rejected_before_lock ... ok
+test edit_follows_task_symlink_and_preserves_the_link ... ok
+test flow_sequence_alias_anchor_supplying_owned_key_is_rejected ... ok
+test merge_due_date_does_not_block_unrelated_status_edit ... ok
+test merge_supplying_always_serialized_owned_key_is_rejected ... ok
+test multiline_flow_mapping_anchor_supplying_owned_key_is_rejected ... ok
+test multiline_flow_sequence_merge_supplying_owned_key_is_rejected ... ok
+test quoted_block_key_escape_supplying_owned_key_is_rejected ... ok
+test quoted_flow_key_escape_supplying_owned_key_is_rejected ... ok
+test symlink_title_rename_failure_restores_link ... ok
+test owned_field_anchor_and_alias_are_rejected_fail_closed ... ok
+test expected_revision_rejects_external_change_after_lock_reread ... ok
+test concurrent_edits_never_lose_successful_updates ... ok
+test tagged_flow_key_supplying_owned_key_is_rejected ... ok
+test tagged_merge_key_supplying_owned_key_is_rejected ... ok
+test held_task_lock_returns_contract_error_and_releases ... ok
+test unparseable_duplicate_fails_closed ... ok
+test transitive_merge_supplying_owned_key_is_rejected ... ok
+test title_rename_collision_with_existing_path_leaves_both_untouched ... ok
+test uri_tagged_merge_key_supplying_owned_key_is_rejected ... ok
+test uri_tagged_flow_key_supplying_owned_key_is_rejected ... ok
+test zero_padded_ids_prefixes_and_dotted_routes_resolve ... ok
+test concurrent_creates_allocate_unique_ids ... ok
+
+test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.53s
+
+
+running 9 tests
+test my_work_agent_execution_is_reference_never_role ... ok
+test saved_query_saved_in_other_scope_returns_no_items_here ... ok
+test my_work_cli_distinguishes_assignee_and_claim_holder ... ok
+test shell_cli_reports_scope_saved_queries_and_source_sync ... ok
+test visible_sources_hosted_hides_unreadable_source ... ok
+test scope_switch_over_api_purges_derived_views_without_leaking ... ok
+test deep_link_from_other_scope_answers_like_missing_task ... ok
+test panels_embed_same_capsule_and_semantic_sections_as_agents ... ok
+test hosted_work_surfaces_follow_visibility_without_oracle ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.36s
+
+
+running 5 tests
+test duplicate_manifest_keys_are_rejected ... ok
+test mcp_workspace_scope_lists_only_workspace_tools ... ok
+test workspace_list_reports_counts_alias_and_missing_projects ... ok
+test selection_is_required_and_writes_land_in_the_selected_project ... ok
+test workspace_records_and_decision_promotion_keep_provenance ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+
+
+running 98 tests
+test browser_host::tests::ends_in_number_treats_any_ascii_digit_label_as_numeric_and_then_rejects_invalid_ipv4 ... ok
+test browser_host::tests::matches_oracle_acceptance_and_normalization ... ok
+test claims::tests::ready_is_not_free_when_a_holder_is_live ... ok
+test config::tests::migration_fills_missing_oracle_defaults ... ok
+test claims::tests::hidden_dependencies_are_counted_never_named ... ok
+test claims::tests::diamond_impact_counts_each_dependent_once ... ok
+test config::tests::parses_defaults_and_rejects_scalar_list ... ok
+test config::tests::project_values_trim_dedup_case_insensitively_and_drop_blanks ... ok
+test config::tests::rejects_unclosed_flow_list_and_accepts_multiline_flow ... ok
+test config::tests::preserves_oracle_numeric_parsing_and_serialization ... ok
+test extension::tests::existing_extension_fields_report_dropped_and_omitted ... ok
+test config::tests::validates_browser_hostname_like_oracle ... ok
+test config::tests::roundtrip_preserves_comments_custom_keys_and_aliases ... ok
+test extension::tests::authority_keys_inside_known_extension_are_omitted_by_policy ... ok
+test extension::tests::export_omits_non_portable_fields_and_reports_loss ... ok
+test extension::tests::export_redacts_the_extended_authority_name_policy ... ok
+test extension::tests::export_rejects_identity_naming_another_task ... ok
+test extension::tests::foreign_nested_and_flow_authority_values_are_redacted ... ok
+test claims::tests::external_writer_moving_the_revision_is_detected ... ok
+test extension::tests::import_binds_identity_to_destination_task_and_rejects_loose_versions ... ok
+test extension::tests::extension_raw_flow_and_nested_authority_values_are_redacted ... ok
+test extension::tests::import_fails_closed_on_unknown_schema_and_namespace ... ok
+test extension::tests::identity_conflict_between_sources_fails_closed ... ok
+test extension::tests::import_rejects_active_identity_without_incarnation_and_omits_authority ... ok
+test extension::tests::import_blocker_detects_unknown_and_unparseable_existing_blocks ... ok
+test claims::tests::file_store_race_succession_and_stale_confirmation ... ok
+test extension::tests::patch_inserts_extension_block_without_touching_other_lines ... ok
+test extension::tests::unknown_version_is_preserved_but_not_interpreted ... ok
+test extension::tests::renders_and_parses_known_version_roundtrip ... ok
+test git_write::tests::changed_working_file_keeps_the_previous_error ... ok
+test extension::tests::patch_clears_fields_and_drops_the_empty_planning_block ... ok
+test claims::tests::expired_lease_plus_indeterminate_stays_quarantined_until_reconciled ... ok
+test extension::tests::patch_refuses_unknown_version_flow_duplicates_and_bad_values ... ok
+test git_write::tests::changed_working_file_reports_the_oracle_message ... ok
+test extension::tests::patch_updates_existing_planning_preserving_unknown_extension_fields ... ok
+test git_write::tests::staging_backoff_grows_like_the_oracle ... ok
+test extension::tests::scalar_blocks_multiline_flow_and_flow_sequences_never_leak_authority ... ok
+test lifecycle::fencing_tests::move_and_verify_owner_rolls_back_when_ownership_is_lost_after_move ... ok
+test extension::tests::planning_reader_declares_surgical_shapes_uninterpretable ... ok
+test lifecycle::fencing_tests::archive_draft_fails_closed_without_moving_when_lock_is_replaced ... ok
+test lifecycle::fencing_tests::archive_task_fails_closed_without_moving_when_create_lock_is_replaced ... ok
+test locks::tests::guard_releases_own_lock_on_drop ... ok
+test locks::tests::guard_keeps_replaced_foreign_lock_and_reports_lost_ownership ... ok
+test lifecycle::fencing_tests::promote_fails_closed_and_removes_task_copy_when_create_lock_is_replaced ... ok
+test lifecycle::fencing_tests::demote_fails_closed_and_removes_draft_when_create_lock_is_replaced ... ok
+test locks::tests::release_keeps_new_lock_acquired_during_capture ... ok
+test locks::tests::replaced_lock_with_same_mtime_is_not_owned ... ok
+test locks::tests::release_never_removes_foreign_lock_acquired_after_ownership_check ... ok
+test lifecycle::fencing_tests::restore_task_fails_closed_without_moving_when_task_lock_is_replaced ... ok
+test lifecycle::fencing_tests::cleanup_rewrites_fail_closed_when_later_lock_is_replaced_mid_cleanup ... ok
+test locks::tests::stale_owned_lock_fails_closed_without_refresh_or_removal ... ok
+test lifecycle::fencing_tests::delete_fails_closed_when_dependent_lock_is_replaced_before_cleanup ... ok
+test lifecycle::fencing_tests::delete_reports_applied_cleanup_when_current_lock_is_lost ... ok
+test mutate::fencing_tests::create_writer_removes_its_file_when_lock_is_lost_after_write ... ok
+test mutate::fencing_tests::writer_commits_only_when_preimage_and_ownership_still_hold ... ok
+test mutate::fencing_tests::suspended_writer_cannot_overwrite_confirmed_foreign_update ... ok
+test mutate::rollback_tests::move_to_new_path_moves_regular_file ... ok
+test mutate::fencing_tests::writer_that_lost_ownership_restores_preimage_and_fails_closed ... ok
+test mutate::rollback_tests::move_to_new_path_preserves_symlink ... ok
+test milestones::tests::milestone_identity_lock_is_released_after_a_rename ... ok
+test milestones::tests::removal_task_policy_edits_no_task_when_the_lock_is_already_lost ... ok
+test mutate::rollback_tests::move_to_new_path_refuses_existing_destination ... ok
+test mutate::rollback_tests::rollback_refuses_when_ownership_check_fails ... ok
+test mutate::rollback_tests::rollback_refuses_when_original_path_is_occupied ... ok
+test project::tests::normalizes_and_rejects_backlog_directories ... ok
+test milestones::tests::rename_milestone_fails_closed_when_the_identity_lock_is_held ... ok
+test mutate::rollback_tests::rollback_restores_owned_path_with_matching_identity ... ok
+test mutate::rollback_tests::rollback_refuses_when_path_identity_changed ... ok
+test proposals::tests::preview_does_not_create_proposals_or_canonical_files ... ok
+test proposals::tests::invalid_keys_and_symlinked_sidecar_fail_closed ... ok
+test project::tests::resolution_prefers_backlog_over_hidden ... ok
+test structured::tests::fenced_checklist_examples_are_not_parsed_as_sections ... ok
+test structured::tests::comments_roundtrip_preserves_author_and_timestamp ... ok
+test structured::tests::legacy_checklist_items_are_reindexed_sequentially ... ok
+test structured::tests::malformed_checkbox_marks_are_rejected_only_inside_sections ... ok
+test structured::tests::fenced_sentinel_examples_do_not_become_section_boundaries ... ok
+test structured::tests::section_input_rejects_own_markers_and_accepts_literals ... ok
+test task::tests::cache_encode_decode_roundtrip_preserves_fields_and_rejects_corruption ... ok
+test milestones::tests::removal_task_policy_rolls_back_the_edited_tasks_when_the_lock_is_lost ... ok
+test task::tests::compares_task_ids_like_the_oracle ... ok
+test task::tests::default_order_uses_ordinal_then_priority_then_id ... ok
+test proposals::tests::preview_draft_and_operation_round_trip ... ok
+test task::tests::normalizes_missing_id_and_partial_unclosed_frontmatter ... ok
+test task::tests::parses_crlf_legacy_dates_and_sections ... ok
+test task::tests::parses_folded_block_scalar_title_and_reference_items ... ok
+test task::tests::reports_structured_dependency_entries_with_index ... ok
+test task::tests::readiness_index_matches_linear_readiness_on_tricky_ids ... ok
+test task::tests::sort_tasks_by_id_matches_compare_task_ids ... ok
+test task::tests::task_ids_match_numeric_shorthand_and_custom_prefix ... ok
+test tests::update_creates_missing_file_with_wrapped_block ... ok
+test tests::update_appends_block_and_leaves_unclosed_block_untouched ... ok
+test tests::update_replaces_stale_block_and_drops_mcp_block ... ok
+test task::tests::cache_concurrent_writers_never_tear_the_cache_file ... ok
+test promotion::tests::repeated_promotion_returns_the_edited_decision ... ok
+test promotion::tests::interrupted_link_recovers_without_duplicates ... ok
+test task::tests::cache_hot_freshness_add_delete_rename_and_corruption ... ok
+test promotion::tests::reissued_decision_id_does_not_relink_old_answer ... ok
+test locks::tests::heartbeat_refreshes_own_lock_and_stops_after_replacement ... ok
+
+test result: ok. 98 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.21s
+
+
+running 106 tests
+test claims::tests::compatible_provider_declares_delegation_unsupported ... ok
+test claims::tests::competing_claims_never_hold_valid_property_at_once ... ok
+test claims::tests::moved_revision_blocks_confirmation_without_fencing_the_mover ... ok
+test claims::tests::provider_change_never_creates_two_independent_reservations ... ok
+test claims::tests::expired_lease_with_unresolved_operations_stays_quarantined ... ok
+test claims::tests::stale_token_never_confirms_after_succession ... ok
+test claims::tests::delegation_verifies_only_within_grant_and_both_authorities ... ok
+test claims::tests::wrong_holder_and_expired_renewal_fail_closed ... ok
+test compat::tests::fails_on_changed_exit_code ... ok
+test compat::tests::fails_on_changed_error_message_in_stderr ... ok
+test compat::tests::fails_on_changed_git_status ... ok
+test compat::tests::fails_on_changed_significant_field_in_file ... ok
+test compat::tests::receipt_records_identity_runtime_config_and_outcome ... ok
+test compat::tests::passes_when_only_declared_workdir_and_timestamps_differ ... ok
+test compat::tests::outcome_vocabulary_is_explicit_and_distinct ... ok
+test compat::tests::fails_on_reordered_output_lines ... ok
+test compat::tests::timestamp_normalization_keeps_field_names_and_identifiers ... ok
+test compat::tests::reference_mismatch_is_stale_and_never_pass ... ok
+test compat::tests::fails_on_changed_task_id_with_stdout_location ... ok
+test dossier::tests::external_done_stays_visible_without_invented_approval ... ok
+test dossier::tests::foreign_execution_is_withheld_and_expired_lease_is_not_stopped ... ok
+test dossier::tests::pause_cancel_adopt_never_offered_by_reference_base ... ok
+test dossier::tests::phases_distinguish_solicitud_acuse_and_observed ... ok
+test dossier::tests::renumber_keeps_fulfillment_edit_moves_to_history_without_accrediting ... ok
+test dossier::tests::unknown_result_blocks_retry_and_dedupes_interventions ... ok
+test context::tests::resources_distinguish_consulted_delivered_cited_and_authorization_boundary ... ok
+test evidence::tests::acceptance_confirmation_requires_receipt_for_confirmed ... ok
+test evidence::tests::criterion_identity_survives_renumbering_not_editing ... ok
+test evidence::tests::declared_pass_without_execution_never_verifies ... ok
+test evidence::tests::executed_pass_is_verified_and_fulfills ... ok
+test evidence::tests::not_run_blocked_failed_and_stale_never_fulfill ... ok
+test evidence::tests::sha256_matches_known_vectors ... ok
+test evidence::tests::report_keeps_history_after_edit_and_delete ... ok
+test evidence::tests::validation_rejects_hash_text_mismatch_and_bad_kinds ... ok
+test execution::tests::delegation_must_verify_against_effective_actor_and_authority ... ok
+test execution::tests::delivery_state_tolerates_out_of_order_receipts ... ok
+test context::tests::budget_insufficient_reports_minimum_without_leaking_content ... ok
+test context::tests::accepted_capsule_preserves_authority_identity_revision_criteria_and_blockers ... ok
+test execution::tests::evaluate_distinguishes_current_historical_and_rejected_without_oracles ... ok
+test execution::tests::factory_route_receipt_may_carry_work_order_assigned_after_issuance ... ok
+test execution::tests::harness_rejects_factory_route_without_impersonating_factory ... ok
+test execution::tests::harness_deduplicates_by_identity_and_counts_deliveries_apart_from_effects ... ok
+test execution::tests::invented_work_order_on_non_factory_route_never_binds ... ok
+test execution::tests::receipt_sequence_boundary_is_the_shared_limit ... ok
+test execution::tests::result_receipt_without_run_is_malformed ... ok
+test experience::tests::deep_link_authorizes_at_open_without_oracle ... ok
+test execution::tests::work_order_ref_exists_only_on_factory_route ... ok
+test experience::tests::focus_list_keyboard_journey_and_bulk_marks ... ok
+test experience::tests::my_work_distinguishes_assignee_claim_holder_and_agent_execution ... ok
+test experience::tests::saved_query_execution_needs_scope_and_authorized_slice ... ok
+test execution::tests::request_validates_and_digest_is_stable ... ok
+test experience::tests::shell_scope_switch_purges_caches_and_focus ... ok
+test experience::tests::unknown_claims_declare_unknown_and_still_include_assignee ... ok
+test extension::tests::authority_keys_match_separators_case_and_compounds ... ok
+test extension::tests::authority_policy_is_a_closed_list_without_plain_word_false_positives ... ok
+test extension::tests::evidence_links_require_provenance_and_revision ... ok
+test extension::tests::homonymous_sources_and_reused_ids_have_distinct_scope_keys ... ok
+test extension::tests::identity_binding_includes_the_visible_task_id ... ok
+test extension::tests::identity_requires_persistent_incarnation_for_storage ... ok
+test extension::tests::report_normalizes_to_a_deterministic_order ... ok
+test extension::tests::unknown_versions_are_rejected_by_validation ... ok
+test fabric::tests::missing_origin_decodes_as_unknown_not_fabric_only ... ok
+test fabric::tests::cursor_deduplicates_by_origin_and_sequence_and_shows_gaps ... ok
+test fabric::tests::publication_partial_states_stay_visible ... ok
+test fabric::tests::publication_is_declared_until_custody_seals_it_and_never_accredits ... ok
+test fabric::tests::same_text_in_different_identity_slots_never_collapses ... ok
+test federation::tests::advanced_ref_is_a_recoverable_conflict_and_equal_revision_proceeds ... ok
+test federation::tests::external_reference_requires_owner_contract_shape ... ok
+test federation::tests::index_decision_invalidates_on_revision_or_content_change ... ok
+test fabric::tests::start_request_carries_only_real_proto_fields ... ok
+test federation::tests::revision_kinds_stay_distinct ... ok
+test federation::tests::navigation_only_marks_planning_repository_editable ... ok
+test fabric::tests::start_guards_factory_route_endpoint_and_authorization ... ok
+test federation::tests::same_visible_id_on_two_sources_has_distinct_global_identity ... ok
+test planning::tests::filter_matches_planning_clauses ... ok
+test planning::tests::bulk_preview_keeps_conflicts_per_task_and_is_idempotent_input ... ok
+test planning::tests::backlog_view_shows_unassigned_and_not_interpreted_separately ... ok
+test planning::tests::iteration_view_groups_by_configured_statuses_without_scope_leak ... ok
+test planning::tests::hierarchy_distinguishes_parent_from_dependencies ... ok
+test planning::tests::parent_and_dependency_cycles_are_rejected_with_paths ... ok
+test portfolio::tests::denied_source_is_redacted_and_all_down_is_unknown_coverage ... ok
+test portfolio::tests::dependency_cycle_is_blocked_without_self_blocker_or_unlock ... ok
+test portfolio::tests::exact_duplicate_key_open_is_uniform_not_found ... ok
+test portfolio::tests::down_or_stale_source_is_partial_with_served_revision_and_others_stay_useful ... ok
+test portfolio::tests::open_link_to_foreign_or_missing_owner_is_one_uniform_not_found ... ok
+test portfolio::tests::portfolio_key_round_trips_and_identity_converts ... ok
+test portfolio::tests::self_dependency_is_blocked_without_counting_itself ... ok
+test portfolio::tests::same_visible_id_in_two_sources_stays_distinct_and_global_link_crosses_to_owner ... ok
+test portfolio::tests::shared_descendant_is_counted_once_and_unlockable_names_sole_blocker ... ok
+test portfolio::tests::unknown_dependency_is_never_ready_or_unblocked ... ok
+test proposal::tests::batch_receipt_reports_every_state_and_never_overclaims ... ok
+test proposal::tests::changed_claim_invalidates_the_preview_snapshot ... ok
+test proposal::tests::confirmation_requires_pertinent_receipt ... ok
+test proposal::tests::reconciliation_by_identity_avoids_duplicate_effects ... ok
+test registry::tests::source_id_and_location_validation ... ok
+test registry::tests::view_is_read_only_and_bound_to_same_account ... ok
+test registry::tests::project_allows_multiple_repositories_and_rejects_duplicates ... ok
+test proposal::tests::token_is_bound_to_tenant_actor_and_scope ... ok
+test work_item::tests::canonicalizes_service_case_from_contract ... ok
+test work_item::tests::constructs_canonical_work_item_hrn ... ok
+test work_item::tests::rejects_hrn_of_another_resource_type_or_service ... ok
+test work_item::tests::round_trips_through_parser ... ok
+test context::tests::embedded_instructions_are_untrusted_data_and_do_not_change_handoff ... ok
+test context::tests::delta_explains_changes_and_does_not_mix_snapshots ... ok
+test context::tests::checkpoint_other_scope_rejected_and_old_checkpoint_resyncs ... ok
+test context::tests::deterministic_content_and_provenance_and_manifest_composition ... ok
+
+test result: ok. 106 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+
+running 2 tests
+test tests::exchange_swaps_existing_files ... ok
+test tests::rename_noreplace_refuses_existing_destination ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 3 tests
+test registry::tests::lookups_are_scoped_by_account ... ok
+test registry::tests::same_identity_with_different_content_conflicts ... ok
+test registry::tests::views_never_create_sources_and_projects_keep_all_repositories ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 4 tests
+test local_state_path_inside_canonical_tree_is_rejected ... ok
+test sqlite_concurrent_prepare_replays_one_record ... ok
+test sqlite_in_memory_passes_contract_suite ... ok
+test local_file_store_survives_reopen ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+--- stderr ---
+warning: method `validate` is never used
+   --> crates/hodei-boards-core/src/fabric.rs:214:8
+    |
+153 | impl FabricIdentity {
+    | ------------------- method in this implementation
+...
+214 |     fn validate(&self) -> Result<(), FabricError> {
+    |        ^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `hodei-boards-core` (lib) generated 1 warning
+warning: use of deprecated associated function `core::num::<impl usize>::max_value`: replaced by the `MAX` associated constant on this type
+    --> vendor/fallible-iterator/src/lib.rs:2576:17
+     |
+2576 |         (usize::max_value(), None)
+     |                 ^^^^^^^^^
+     |
+     = note: `#[warn(deprecated)]` on by default
+
+warning: use of deprecated associated function `core::num::<impl usize>::max_value`: replaced by the `MAX` associated constant on this type
+    --> vendor/fallible-iterator/src/lib.rs:2782:17
+     |
+2782 |         (usize::max_value(), None)
+     |                 ^^^^^^^^^
+
+warning: `fallible-iterator` (lib) generated 2 warnings
+warning: unnecessary parentheses around pattern
+    --> crates/hodei-boards-backlog/src/extension.rs:2417:13
+     |
+2417 |         for (line_indexes) in existing.values() {
+     |             ^            ^
+     |
+     = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default
+help: remove these parentheses
+     |
+2417 -         for (line_indexes) in existing.values() {
+2417 +         for line_indexes in existing.values() {
+     |
+
+warning: variable does not need to be mutable
+   --> crates/hodei-boards-backlog/src/decisions.rs:824:13
+    |
+824 |         let mut names: Vec<String> = fs::read_dir(directory)
+    |             ----^^^^^
+    |             |
+    |             help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+   --> crates/hodei-boards-backlog/src/evidence.rs:354:13
+    |
+354 |         let mut records = self.load(destination_task_id)?;
+    |             ----^^^^^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+    --> crates/hodei-boards-backlog/src/extension.rs:2272:9
+     |
+2272 |     let mut lines: Vec<String> = content.split_inclusive('\n').map(str::to_string).collect();
+     |         ----^^^^^
+     |         |
+     |         help: remove this `mut`
+
+warning: function `calculate_block_ordinals` is never used
+   --> crates/hodei-boards-backlog/src/board_order.rs:112:4
+    |
+112 | fn calculate_block_ordinals(
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `0` is never read
+   --> crates/hodei-boards-backlog/src/mutate.rs:442:10
+    |
+442 |     Task(Arc<TaskLockGuard>),
+    |     ---- ^^^^^^^^^^^^^^^^^^
+    |     |
+    |     field in this variant
+    |
+    = note: `RecordLockGuard` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+help: consider changing the field to be of unit type to suppress this warning while preserving the field numbering, or remove the field
+    |
+442 -     Task(Arc<TaskLockGuard>),
+442 +     Task(()),
+    |
+
+warning: field `0` is never read
+   --> crates/hodei-boards-backlog/src/mutate.rs:443:11
+    |
+443 |     Draft(Arc<ContentRecordLockGuard>),
+    |     ----- ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |     |
+    |     field in this variant
+    |
+    = note: `RecordLockGuard` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+help: consider changing the field to be of unit type to suppress this warning while preserving the field numbering, or remove the field
+    |
+443 -     Draft(Arc<ContentRecordLockGuard>),
+443 +     Draft(()),
+    |
+
+warning: field `lock_guard` is never read
+   --> crates/hodei-boards-backlog/src/mutate.rs:462:16
+    |
+456 | pub struct MutatedTask {
+    |            ----------- field in this struct
+...
+462 |     pub(crate) lock_guard: Option<RecordLockGuard>,
+    |                ^^^^^^^^^^
+    |
+    = note: `MutatedTask` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: function `line_text` is never used
+    --> crates/hodei-boards-backlog/src/mutate.rs:2347:4
+     |
+2347 | fn line_text(line: &str) -> &str {
+     |    ^^^^^^^^^
+
+warning: function `find_section` is never used
+    --> crates/hodei-boards-backlog/src/mutate.rs:2351:4
+     |
+2351 | fn find_section(lines: &[String], titles: &[&str]) -> Option<(usize, usize)> {
+     |    ^^^^^^^^^^^^
+
+warning: function `write_section` is never used
+    --> crates/hodei-boards-backlog/src/mutate.rs:2373:4
+     |
+2373 | fn write_section(
+     |    ^^^^^^^^^^^^^
+
+warning: function `reindex` is never used
+    --> crates/hodei-boards-backlog/src/mutate.rs:2481:4
+     |
+2481 | fn reindex(items: &mut [ChecklistItem]) {
+     |    ^^^^^^^
+
+warning: function `validate_index` is never used
+    --> crates/hodei-boards-backlog/src/mutate.rs:2487:4
+     |
+2487 | fn validate_index(index: usize, len: usize, label: &str) -> Result<(), MutationError> {
+     |    ^^^^^^^^^^^^^^
+
+warning: field `start` is never read
+    --> crates/hodei-boards-backlog/src/structured.rs:1579:5
+     |
+1578 | struct SentinelPair {
+     |        ------------ field in this struct
+1579 |     start: usize,
+     |     ^^^^^
+     |
+     = note: `SentinelPair` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+
+warning: function `extract_marked_or_section` is never used
+   --> crates/hodei-boards-backlog/src/task.rs:866:4
+    |
+866 | fn extract_marked_or_section(body: &str, title: &str, marker: &str) -> Option<String> {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `extract_section_any` is never used
+   --> crates/hodei-boards-backlog/src/task.rs:907:4
+    |
+907 | fn extract_section_any(body: &str, titles: &[&str], marker: &str) -> Option<String> {
+    |    ^^^^^^^^^^^^^^^^^^^
+
+warning: function `strip_checklist_number` is never used
+   --> crates/hodei-boards-backlog/src/task.rs:916:4
+    |
+916 | fn strip_checklist_number(text: &str) -> &str {
+    |    ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `parse_checklist_line` is never used
+   --> crates/hodei-boards-backlog/src/task.rs:930:4
+    |
+930 | fn parse_checklist_line(line: &str, marked: bool) -> Option<(bool, String)> {
+    |    ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `parse_checklist` is never used
+   --> crates/hodei-boards-backlog/src/task.rs:949:4
+    |
+949 | fn parse_checklist(body: &str, titles: &[&str], marker: &str) -> Vec<ChecklistItem> {
+    |    ^^^^^^^^^^^^^^^
+
+warning: function `read_task_dir_cached` is never used
+    --> crates/hodei-boards-backlog/src/task.rs:2461:4
+     |
+2461 | fn read_task_dir_cached(
+     |    ^^^^^^^^^^^^^^^^^^^^
+
+warning: `hodei-boards-backlog` (lib) generated 20 warnings (run `cargo fix --lib -p hodei-boards-backlog` to apply 4 suggestions)
+   Compiling hodei-boards v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards)
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/hashlink/src/linked_hash_map.rs:121:17
+    |
+121 |     pub fn iter(&self) -> Iter<K, V> {
+    |                 ^^^^^     ^^^^^^^^^^ the same lifetime is hidden here
+    |                 |
+    |                 the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+    = note: `#[warn(mismatched_lifetime_syntaxes)]` on by default
+help: use `'_` for type paths
+    |
+121 |     pub fn iter(&self) -> Iter<'_, K, V> {
+    |                                +++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/hashlink/src/linked_hash_map.rs:140:21
+    |
+140 |     pub fn iter_mut(&mut self) -> IterMut<K, V> {
+    |                     ^^^^^^^^^     ^^^^^^^^^^^^^ the same lifetime is hidden here
+    |                     |
+    |                     the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+140 |     pub fn iter_mut(&mut self) -> IterMut<'_, K, V> {
+    |                                           +++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/hashlink/src/linked_hash_map.rs:186:17
+    |
+186 |     pub fn keys(&self) -> Keys<K, V> {
+    |                 ^^^^^     ^^^^^^^^^^ the same lifetime is hidden here
+    |                 |
+    |                 the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+186 |     pub fn keys(&self) -> Keys<'_, K, V> {
+    |                                +++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/hashlink/src/linked_hash_map.rs:191:19
+    |
+191 |     pub fn values(&self) -> Values<K, V> {
+    |                   ^^^^^     ^^^^^^^^^^^^ the same lifetime is hidden here
+    |                   |
+    |                   the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+191 |     pub fn values(&self) -> Values<'_, K, V> {
+    |                                    +++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/hashlink/src/linked_hash_map.rs:196:23
+    |
+196 |     pub fn values_mut(&mut self) -> ValuesMut<K, V> {
+    |                       ^^^^^^^^^     ^^^^^^^^^^^^^^^ the same lifetime is hidden here
+    |                       |
+    |                       the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+196 |     pub fn values_mut(&mut self) -> ValuesMut<'_, K, V> {
+    |                                               +++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/hashlink/src/linked_hash_map.rs:509:19
+    |
+509 |     fn cursor_mut(&mut self) -> CursorMut<K, V, S> {
+    |                   ^^^^^^^^^     ^^^^^^^^^^^^^^^^^^ the same lifetime is hidden here
+    |                   |
+    |                   the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+509 |     fn cursor_mut(&mut self) -> CursorMut<'_, K, V, S> {
+    |                                           +++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/hashlink/src/linked_hash_map.rs:525:29
+    |
+525 |     pub fn cursor_front_mut(&mut self) -> CursorMut<K, V, S> {
+    |                             ^^^^^^^^^     ^^^^^^^^^^^^^^^^^^ the same lifetime is hidden here
+    |                             |
+    |                             the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+525 |     pub fn cursor_front_mut(&mut self) -> CursorMut<'_, K, V, S> {
+    |                                                     +++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/hashlink/src/linked_hash_map.rs:536:28
+    |
+536 |     pub fn cursor_back_mut(&mut self) -> CursorMut<K, V, S> {
+    |                            ^^^^^^^^^     ^^^^^^^^^^^^^^^^^^ the same lifetime is hidden here
+    |                            |
+    |                            the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+536 |     pub fn cursor_back_mut(&mut self) -> CursorMut<'_, K, V, S> {
+    |                                                    +++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+  --> vendor/hashlink/src/linked_hash_set.rs:56:18
+   |
+56 |     pub fn drain(&mut self) -> Drain<T> {
+   |                  ^^^^^^^^^     ^^^^^^^^ the same lifetime is hidden here
+   |                  |
+   |                  the lifetime is elided here
+   |
+   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+   |
+56 |     pub fn drain(&mut self) -> Drain<'_, T> {
+   |                                      +++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+  --> vendor/hashlink/src/lru_cache.rs:68:17
+   |
+68 |     pub fn iter(&self) -> Iter<K, V> {
+   |                 ^^^^^     ^^^^^^^^^^ the same lifetime is hidden here
+   |                 |
+   |                 the lifetime is elided here
+   |
+   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+   |
+68 |     pub fn iter(&self) -> Iter<'_, K, V> {
+   |                                +++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+  --> vendor/hashlink/src/lru_cache.rs:73:21
+   |
+73 |     pub fn iter_mut(&mut self) -> IterMut<K, V> {
+   |                     ^^^^^^^^^     ^^^^^^^^^^^^^ the same lifetime is hidden here
+   |                     |
+   |                     the lifetime is elided here
+   |
+   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+   |
+73 |     pub fn iter_mut(&mut self) -> IterMut<'_, K, V> {
+   |                                           +++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+  --> vendor/hashlink/src/lru_cache.rs:78:18
+   |
+78 |     pub fn drain(&mut self) -> Drain<K, V> {
+   |                  ^^^^^^^^^     ^^^^^^^^^^^ the same lifetime is hidden here
+   |                  |
+   |                  the lifetime is elided here
+   |
+   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+   |
+78 |     pub fn drain(&mut self) -> Drain<'_, K, V> {
+   |                                      +++
+
+warning: `hashlink` (lib) generated 12 warnings (run `cargo fix --lib -p hashlink` to apply 12 suggestions)
+warning: unused import: `crate::project::ProjectContext`
+   --> crates/hodei-boards-backlog/src/proposals.rs:513:9
+    |
+513 |     use crate::project::ProjectContext;
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `hodei-boards-backlog` (lib test) generated 20 warnings (19 duplicates) (run `cargo fix --lib -p hodei-boards-backlog --tests` to apply 1 suggestion)
+warning: `hodei-boards-core` (lib test) generated 1 warning (1 duplicate)
+warning: unused import: `summary_of`
+  --> crates/hodei-boards/src/cli.rs:56:67
+   |
+56 |     render_task_view_json, render_task_view_plain, sort_for_list, summary_of, summary_with_index,
+   |                                                                   ^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `task_readiness`
+  --> crates/hodei-boards/src/cli.rs:67:81
+   |
+67 |     perf_load_split_ms, perf_timing_enabled, resolve_task_for_view, sort_tasks, task_readiness,
+   |                                                                                 ^^^^^^^^^^^^^^
+
+warning: variable does not need to be mutable
+    --> crates/hodei-boards/src/cli.rs:8455:13
+     |
+8455 |         let mut take = |label: &str, index: &mut usize| -> Result<String, String> {
+     |             ----^^^^
+     |             |
+     |             help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+    --> crates/hodei-boards/src/cli.rs:8891:13
+     |
+8891 |         let mut take = |label: &str, index: &mut usize| -> Result<String, String> {
+     |             ----^^^^
+     |             |
+     |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+    --> crates/hodei-boards/src/cli.rs:9182:17
+     |
+9182 |             let mut assign_slot = |slot: &mut Option<Option<String>>,
+     |                 ----^^^^^^^^^^^
+     |                 |
+     |                 help: remove this `mut`
+
+warning: variable does not need to be mutable
+    --> crates/hodei-boards/src/cli.rs:9301:13
+     |
+9301 |         let mut take = |label: &str, index: &mut usize| -> Result<String, String> {
+     |             ----^^^^
+     |             |
+     |             help: remove this `mut`
+
+warning: type `Transport` is more private than the item `mcp::serve`
+   --> crates/hodei-boards/src/mcp/mod.rs:489:1
+    |
+489 | pub(crate) fn serve(server: &mut Server, transport: &mut Transport) -> ExitCode {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function `mcp::serve` is reachable at visibility `pub(crate)`
+    |
+note: but type `Transport` is only usable at visibility `pub(self)`
+   --> crates/hodei-boards/src/mcp/mod.rs:39:1
+    |
+ 39 | struct Transport {
+    | ^^^^^^^^^^^^^^^^
+    = note: `#[warn(private_interfaces)]` on by default
+
+warning: type `tui::View` is more private than the item `tui::App::view`
+    --> crates/hodei-boards/src/tui.rs:1393:5
+     |
+1393 |     pub(crate) view: View,
+     |     ^^^^^^^^^^^^^^^^^^^^^ field `tui::App::view` is reachable at visibility `pub(crate)`
+     |
+note: but type `tui::View` is only usable at visibility `pub(self)`
+    --> crates/hodei-boards/src/tui.rs:1118:1
+     |
+1118 | enum View {
+     | ^^^^^^^^^
+
+warning: type `tui::View` is more private than the item `tui::App::return_view`
+    --> crates/hodei-boards/src/tui.rs:1395:5
+     |
+1395 |     pub(crate) return_view: View,
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ field `tui::App::return_view` is reachable at visibility `pub(crate)`
+     |
+note: but type `tui::View` is only usable at visibility `pub(self)`
+    --> crates/hodei-boards/src/tui.rs:1118:1
+     |
+1118 | enum View {
+     | ^^^^^^^^^
+
+warning: type `tui::View` is more private than the item `tui::App::records_return`
+    --> crates/hodei-boards/src/tui.rs:1447:5
+     |
+1447 |     pub records_return: View,
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^ field `tui::App::records_return` is reachable at visibility `pub`
+     |
+note: but type `tui::View` is only usable at visibility `pub(self)`
+    --> crates/hodei-boards/src/tui.rs:1118:1
+     |
+1118 | enum View {
+     | ^^^^^^^^^
+
+warning: type `tui::View` is more private than the item `tui::App::work_return_view`
+    --> crates/hodei-boards/src/tui.rs:1460:5
+     |
+1460 |     pub work_return_view: View,
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^ field `tui::App::work_return_view` is reachable at visibility `pub`
+     |
+note: but type `tui::View` is only usable at visibility `pub(self)`
+    --> crates/hodei-boards/src/tui.rs:1118:1
+     |
+1118 | enum View {
+     | ^^^^^^^^^
+
+warning: function `decision_json` is never used
+     --> crates/hodei-boards/src/interfaces/local_api.rs:11827:4
+      |
+11827 | fn decision_json(decision: &hodei_boards_backlog::decisions::Decision) -> Value {
+      |    ^^^^^^^^^^^^^
+      |
+      = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: missing documentation for a function
+    --> crates/hodei-boards/src/cli.rs:1521:1
+     |
+1521 | pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: requested on the command line with `-W missing-docs`
+
+warning: type `View` is more private than the item `App::view`
+    --> crates/hodei-boards/src/tui.rs:1393:5
+     |
+1393 |     pub(crate) view: View,
+     |     ^^^^^^^^^^^^^^^^^^^^^ field `App::view` is reachable at visibility `pub(crate)`
+     |
+note: but type `View` is only usable at visibility `pub(self)`
+    --> crates/hodei-boards/src/tui.rs:1118:1
+     |
+1118 | enum View {
+     | ^^^^^^^^^
+
+warning: type `View` is more private than the item `App::return_view`
+    --> crates/hodei-boards/src/tui.rs:1395:5
+     |
+1395 |     pub(crate) return_view: View,
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ field `App::return_view` is reachable at visibility `pub(crate)`
+     |
+note: but type `View` is only usable at visibility `pub(self)`
+    --> crates/hodei-boards/src/tui.rs:1118:1
+     |
+1118 | enum View {
+     | ^^^^^^^^^
+
+warning: type `View` is more private than the item `App::records_return`
+    --> crates/hodei-boards/src/tui.rs:1447:5
+     |
+1447 |     pub records_return: View,
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^ field `App::records_return` is reachable at visibility `pub`
+     |
+note: but type `View` is only usable at visibility `pub(self)`
+    --> crates/hodei-boards/src/tui.rs:1118:1
+     |
+1118 | enum View {
+     | ^^^^^^^^^
+
+warning: type `View` is more private than the item `App::work_return_view`
+    --> crates/hodei-boards/src/tui.rs:1460:5
+     |
+1460 |     pub work_return_view: View,
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^ field `App::work_return_view` is reachable at visibility `pub`
+     |
+note: but type `View` is only usable at visibility `pub(self)`
+    --> crates/hodei-boards/src/tui.rs:1118:1
+     |
+1118 | enum View {
+     | ^^^^^^^^^
+
+warning: `hodei-boards` (lib test) generated 13 warnings (run `cargo fix --lib -p hodei-boards --tests` to apply 6 suggestions)
+warning: `hodei-boards` (lib) generated 13 warnings (9 duplicates)
+warning: missing documentation for the crate
+   --> crates/hodei-boards/tests/ops_recovery_postgres.rs:1:1
+    |
+  1 | / #![cfg(feature = "hosted-postgres")]
+  2 | | //! HDB-36 (OPS-01) PostgreSQL leg of the restore contract. The
+  3 | | //! hdb36 runner drives two phases against a temporary PostgreSQL
+  4 | | //! instance: `seed` writes a pending operation, a confirmed head, an
+...   |
+183 | |     );
+184 | | }
+    | |_^
+    |
+    = note: requested on the command line with `-W missing-docs`
+
+warning: `hodei-boards` (test "ops_recovery_postgres") generated 1 warning
+warning: unused variable: `url`
+   --> crates/hodei-boards/tests/hosted_claims.rs:834:12
+    |
+834 |     let Ok(url) = std::env::var("HDB29_TEST_DATABASE_URL") else {
+    |            ^^^ help: if this is intentional, prefix it with an underscore: `_url`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: `hodei-boards` (test "hosted_claims") generated 1 warning (run `cargo fix --test "hosted_claims" -p hodei-boards` to apply 1 suggestion)
+warning: variable does not need to be mutable
+    --> crates/hodei-boards/tests/branch_views.rs:1208:9
+     |
+1208 |     let mut extra = String::new();
+     |         ----^^^^^
+     |         |
+     |         help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+    --> crates/hodei-boards/tests/branch_views.rs:1305:13
+     |
+1305 |         let mut stdout = child.stdout.take().expect("watch stdout");
+     |             ----^^^^^^
+     |             |
+     |             help: remove this `mut`
+
+warning: `hodei-boards` (test "branch_views") generated 2 warnings (run `cargo fix --test "branch_views" -p hodei-boards` to apply 2 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 54.50s
+     Running unittests src/lib.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/hodei_boards-0df166a73044645a)
+     Running unittests src/main.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/hodei_boards-f77ac8720fbd9d6f)
+     Running tests/api_local.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/api_local-15c620507a890c40)
+     Running tests/authorization.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/authorization-50d4bc55a6b9830b)
+     Running tests/branch_views.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/branch_views-9d365c2d3d79bcde)
+     Running tests/claims.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/claims-1189a6154ff385a8)
+     Running tests/cli.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/cli-4df60afa06ac27f8)
+     Running tests/completions.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/completions-4bbf985352494bfe)
+     Running tests/context_capsule.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/context_capsule-615c848e99cbb70a)
+     Running tests/decisions_questions.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/decisions_questions-778428cb2397df84)
+     Running tests/doc_mutations.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/doc_mutations-be7a9e0ab5b0547d)
+     Running tests/doctor_repairs.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/doctor_repairs-dd87723faea46a10)
+     Running tests/document_lock_interop.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/document_lock_interop-0b7635623a94749b)
+     Running tests/dossier_work.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/dossier_work-969866f66f4f98fb)
+     Running tests/evidence.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/evidence-f60e9a97863b2952)
+     Running tests/evidence_hosted.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/evidence_hosted-09db7f36e0fa78c4)
+     Running tests/execution_receipts.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/execution_receipts-d8281f46a4c052ff)
+     Running tests/extension.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/extension-c730c8dc1c871106)
+     Running tests/fabric_adapter.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/fabric_adapter-aba74a4de78d3edc)
+     Running tests/federation.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/federation-f5ac5e37e5c3fd85)
+     Running tests/git_write_integration.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/git_write_integration-4a780df539d3dd78)
+     Running tests/hosted_authorization.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/hosted_authorization-c48a127264e52518)
+     Running tests/hosted_claims.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/hosted_claims-de0251b49e7b5c86)
+     Running tests/hosted_isolation.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/hosted_isolation-d6b79bd56186ca5a)
+     Running tests/interfaces.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/interfaces-093bc96a0426eb9d)
+     Running tests/local_project.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/local_project-04920b3ff98784e3)
+     Running tests/lock_interop.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/lock_interop-6f0a605bcb377070)
+     Running tests/mcp_stdio.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/mcp_stdio-0321780ba0b07376)
+     Running tests/milestone_fencing.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/milestone_fencing-fed04402e68dca3a)
+     Running tests/ops_recovery.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/ops_recovery-d8145ee82126392a)
+     Running tests/ops_recovery_postgres.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/ops_recovery_postgres-a0effaeb9020742e)
+     Running tests/planning.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/planning-d4940fcc163e07ab)
+     Running tests/planning_work.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/planning_work-51b3f642aee64eb4)
+     Running tests/portfolio_work.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/portfolio_work-7fabe8cd8483a107)
+     Running tests/registry.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/registry-10be32804167af87)
+     Running tests/search_filters.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/search_filters-0cc236bd06a4be33)
+     Running tests/semantic_query.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/semantic_query-a729756e7376cd31)
+     Running tests/task_changes.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/task_changes-cfd61f424ee29944)
+     Running tests/task_changes_hosted.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/task_changes_hosted-d18bc4909fff7ee1)
+     Running tests/task_content_edit.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/task_content_edit-7cbc0ab28ca910bf)
+     Running tests/task_lifecycle.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/task_lifecycle-411dfd0187f0910f)
+     Running tests/task_mutations.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/task_mutations-56b7d663f53e2315)
+     Running tests/work_experience.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/work_experience-f88c012fde2f38f1)
+     Running tests/workspace.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/workspace-061e99daa52984ee)
+     Running unittests src/lib.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/hodei_boards_backlog-64c9c45dd1da572c)
+     Running unittests src/lib.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/hodei_boards_core-3a22ed5c3beb5e9d)
+     Running unittests src/lib.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/hodei_boards_fs-b42b87d7a4684623)
+     Running unittests src/lib.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/hodei_boards_store-2771395988d49f90)
+     Running tests/contract.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/contract-9335e79a8556dbba)
+     Running tests/postgres_contract.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/postgres_contract-6c314bcc22d82800)
+   Doc-tests hodei_boards
+   Doc-tests hodei_boards_backlog
+warning: unnecessary parentheses around pattern
+    --> crates/hodei-boards-backlog/src/extension.rs:2417:13
+     |
+2417 |         for (line_indexes) in existing.values() {
+     |             ^            ^
+     |
+     = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default
+help: remove these parentheses
+     |
+2417 -         for (line_indexes) in existing.values() {
+2417 +         for line_indexes in existing.values() {
+     |
+
+warning: 1 warning emitted
+
+   Doc-tests hodei_boards_core
+   Doc-tests hodei_boards_fs
+   Doc-tests hodei_boards_store

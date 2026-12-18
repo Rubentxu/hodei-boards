@@ -1,0 +1,23 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/git_write_integration-4a780df539d3dd78
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=12.47
+# exit=0
+
+
+running 13 tests
+test status_callbacks_use_per_task_override_and_fail_without_blocking ... ok
+test concurrent_change_is_rejected_instead_of_committing_foreign_content ... ok
+test create_commit_failure_preserves_index_when_no_longer_owned ... ok
+test create_commit_failure_preserves_changed_file_and_restores_index ... ok
+test auto_commit_scope_leaves_peer_state_and_respects_disabled_config ... ok
+test batch_edit_commit_failure_reports_every_task_and_keeps_edits ... ok
+test commit_failure_reports_receipt_and_keeps_applied_effects ... ok
+test concurrent_writers_on_one_repository_keep_every_change_committed ... ok
+test batch_edit_commits_each_task_with_its_own_message ... ok
+test task_edit_keeps_lock_across_commit_and_status_callback ... ok
+test commit_hooks_run_and_bypass_only_keeps_message_hooks ... ok
+test worktree_allocation_shares_ids_and_reserves_archived_numbers ... ok
+test document_decision_draft_and_rename_commit_messages_match_oracle ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.47s
+

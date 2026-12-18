@@ -1,0 +1,14 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/caliente/debug/deps/contract-9335e79a8556dbba
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards-store
+# wall_seconds=0.05
+# exit=0
+
+
+running 4 tests
+test local_state_path_inside_canonical_tree_is_rejected ... ok
+test sqlite_concurrent_prepare_replays_one_record ... ok
+test sqlite_in_memory_passes_contract_suite ... ok
+test local_file_store_survives_reopen ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+

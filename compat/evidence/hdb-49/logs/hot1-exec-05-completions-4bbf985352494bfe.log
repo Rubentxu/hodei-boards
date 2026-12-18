@@ -1,0 +1,17 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/completions-4bbf985352494bfe
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=0.20
+# exit=0
+
+
+running 7 tests
+test top_level_help_lists_completion_command ... ok
+test complete_filters_by_prefix ... ok
+test install_rejects_unsupported_shell ... ok
+test complete_offers_top_level_commands ... ok
+test completion_help_documents_subcommands ... ok
+test install_writes_bash_zsh_and_fish_scripts_under_home ... ok
+test complete_offers_subcommands_and_flags ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+

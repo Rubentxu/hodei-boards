@@ -1,0 +1,19 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/planning_work-51b3f642aee64eb4
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=0.07
+# exit=0
+
+
+running 9 tests
+test iteration_view_in_other_project_does_not_show_foreign_tasks ... ok
+test kanban_project_without_iterations_is_untouched_by_planning ... ok
+test bulk_preview_conflicts_on_surgical_shapes ... ok
+test iteration_view_uses_configured_statuses_and_declares_absent_data ... ok
+test hierarchy_cli_distinguishes_parent_from_dependencies ... ok
+test assign_preserves_foreign_extension_and_document ... ok
+test circular_parent_and_dependency_links_are_rejected_without_writes ... ok
+test backlog_declares_flow_tabs_and_duplicate_root_not_interpreted ... ok
+test bulk_move_preview_and_per_task_conflicts ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+

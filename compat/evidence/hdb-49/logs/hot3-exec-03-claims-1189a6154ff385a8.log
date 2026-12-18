@@ -1,0 +1,16 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/claims-1189a6154ff385a8
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=0.49
+# exit=0
+
+
+running 6 tests
+test stale_token_never_confirms_a_real_edit_task_mutation ... ok
+test expired_lease_plus_indeterminate_quarantines_until_reconciled ... ok
+test external_writer_revision_move_is_detected_and_not_fenced ... ok
+test diamond_impact_deduplicates_and_pending_branch_stays_not_ready ... ok
+test cli_claim_race_renew_release_and_stale_generation ... ok
+test same_claim_and_eligibility_query_across_cli_mcp_and_api ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+

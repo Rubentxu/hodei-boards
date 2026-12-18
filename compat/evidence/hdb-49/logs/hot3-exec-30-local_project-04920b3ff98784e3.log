@@ -1,0 +1,20 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/local_project-04920b3ff98784e3
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=0.18
+# exit=0
+
+
+running 10 tests
+test init_requires_git_unless_no_git ... ok
+test config_migration_fills_defaults_and_task_prefix ... ok
+test init_without_git_creates_layout_config_and_optional_agents ... ok
+test config_roundtrip_preserves_comments_unknown_keys_and_aliases ... ok
+test task_read_supports_crlf_legacy_dates_and_json_list_view ... ok
+test task_view_reports_missing_task_and_invalid_filters ... ok
+test task_reads_folded_block_scalars_and_alias_surface ... ok
+test discovery_supports_hidden_root_config_custom_dir_and_backlog_cwd ... ok
+test cli_argument_contract_matches_oracle_errors ... ok
+test invalid_config_and_missing_project_return_contract_errors ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+

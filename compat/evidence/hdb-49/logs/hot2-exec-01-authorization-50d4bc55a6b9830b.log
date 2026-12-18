@@ -1,0 +1,13 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/authorization-50d4bc55a6b9830b
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=0.02
+# exit=0
+
+
+running 3 tests
+test missing_or_invalid_credentials_are_unauthenticated ... ok
+test permitted_read_reaches_handler_with_verified_context ... ok
+test denied_actions_and_resources_never_reach_handler ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+

@@ -1,0 +1,28 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/branch_views-9d365c2d3d79bcde
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=0.97
+# exit=0
+
+
+running 18 tests
+test watch_ends_when_the_output_pipe_closes ... ok
+test watch_emits_documents_only_when_they_change_and_ends_with_the_signal ... ok
+test watch_ends_with_the_expected_exit_codes ... ok
+test branch_list_reads_only_the_working_copy_when_the_active_branch_check_is_off ... ok
+test branch_view_treats_an_invalid_active_window_as_no_branches ... ok
+test branch_view_filters_branch_files_by_the_configured_prefix ... ok
+test branch_view_links_renamed_copies_with_the_same_creation_second ... ok
+test branch_view_skips_the_branches_when_the_active_branch_check_is_off ... ok
+test branch_view_keeps_distinct_identities_with_the_same_identifier ... ok
+test branch_view_ignores_drafts_archive_drafts_and_foreign_prefixes ... ok
+test branch_view_excludes_branches_outside_the_window_and_disables_remotes ... ok
+test branch_view_excludes_the_current_branch_and_resolves_most_progressed ... ok
+test branch_index_rebuilds_and_reconciles_an_external_change ... ok
+test watch_emits_same_size_changes_within_the_same_second ... ok
+test branch_view_keeps_the_working_copy_lifecycle_over_a_newer_archived_branch ... ok
+test branch_view_reads_completed_as_the_archived_lifecycle ... ok
+test branch_view_excludes_a_newer_archived_lifecycle_without_a_working_record ... ok
+test branch_view_prefers_the_most_progressed_status_before_recency ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.96s
+

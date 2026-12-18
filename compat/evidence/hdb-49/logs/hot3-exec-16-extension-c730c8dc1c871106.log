@@ -1,0 +1,26 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/extension-c730c8dc1c871106
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=0.04
+# exit=0
+
+
+running 16 tests
+test export_fails_closed_when_identity_names_another_task ... ok
+test export_without_persisted_incarnation_declares_ambiguity ... ok
+test export_never_leaks_secrets_in_valid_yaml_shapes ... ok
+test export_redacts_the_extended_authority_names_and_keeps_plain_words ... ok
+test import_fails_closed_over_existing_unknown_extension_block ... ok
+test import_fails_closed_when_identity_names_another_task ... ok
+test import_rejects_an_identity_that_contradicts_the_recorded_one ... ok
+test import_reports_the_extension_fields_it_replaces ... ok
+test import_fails_closed_on_missing_incarnation_and_unknown_version ... ok
+test export_filters_nested_and_flow_authority_values_in_foreign_and_extension_blocks ... ok
+test unknown_version_is_preserved_verbatim_and_not_interpreted ... ok
+test import_fails_closed_on_unknown_schema_and_namespace ... ok
+test import_is_preserving_idempotent_and_omits_non_portable_input ... ok
+test export_is_deterministic_and_reports_every_bucket ... ok
+test homonymous_sources_reused_ids_and_moved_projects_keep_evidence_separate ... ok
+test import_rejects_truncated_and_non_integer_versions ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+

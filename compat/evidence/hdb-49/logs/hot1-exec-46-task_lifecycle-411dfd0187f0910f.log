@@ -1,0 +1,20 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/task_lifecycle-411dfd0187f0910f
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=3.33
+# exit=0
+
+
+running 10 tests
+test promote_does_not_rewrite_incoming_references_to_the_draft_id ... ok
+test demote_partial_cleanup_failure_reports_the_created_draft ... ok
+test delete_refuses_active_tasks_and_cleans_links_in_tasks_and_drafts ... ok
+test delete_partial_cleanup_failure_reports_applied_effects_and_keeps_target ... ok
+test archive_keeps_bytes_and_restore_returns_the_same_record ... ok
+test cli_errors_and_json_surfaces_cover_the_lifecycle ... ok
+test draft_cycle_preserves_metadata_sections_and_reuses_released_ids ... ok
+test lock_contention_fails_without_changing_files ... ok
+test delete_refuses_parent_with_subtasks_in_tasks_archives_and_drafts ... ok
+test worktree_information_through_git_port_reserves_task_ids ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.32s
+

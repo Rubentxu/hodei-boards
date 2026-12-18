@@ -1,0 +1,16 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/evidence-f60e9a97863b2952
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=0.08
+# exit=0
+
+
+running 6 tests
+test pass_survives_renumbering_but_not_edit_or_delete ... ok
+test export_import_revalidates_and_never_verifies ... ok
+test adding_evidence_never_changes_task_status ... ok
+test same_evidence_across_cli_mcp_and_api ... ok
+test claim_evaluation_and_acceptance_are_distinct_records ... ok
+test declared_not_run_blocked_and_missing_artifact_never_fulfill ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+

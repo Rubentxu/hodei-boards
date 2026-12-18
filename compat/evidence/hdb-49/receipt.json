@@ -1,0 +1,956 @@
+{
+  "schema": "hodei-boards/hdb49-measurement@1",
+  "task": "HDB-49 (A07) Medir y reducir coste de validacion",
+  "environment": {
+    "recorded_at": "2026-12-18T15:58:35Z",
+    "git": {
+      "head": "c28fa3a635181acb45946fdcf8ea596186d2cc45",
+      "dirty": true,
+      "porcelain": [
+        "?? compat/runner/hdb49_receipt.py"
+      ],
+      "crates_diff_vs_c28fa3a": []
+    },
+    "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
+    "cargo": "cargo 1.99.0 (5f94df478 2026-08-27)",
+    "uname": "Linux bazzite-rubentxu 7.3.6-ogc4.1.fc45.x86_64 #1 SMP PREEMPT_DYNAMIC Fri Dec  4 17:51:11 UTC 2026 x86_64 GNU/Linux",
+    "nproc": "64",
+    "loadavg_before": "23.83 23.80 24.72 26/10046 1779750",
+    "free": "total        used        free      shared  buff/cache   available\nMem:            94Gi        79Gi       779Mi        39Gi        53Gi        14Gi\nSwap:           15Gi        15Gi       168Ki",
+    "cargo_build_jobs": "8",
+    "tmp_base": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49",
+    "commands_profile": "dev (default), --offline, --workspace scope for baseline",
+    "loadavg_after": "23.08 30.94 29.99 12/10351 2644404"
+  },
+  "protocol": {
+    "scope": "cargo test --offline --workspace (dev profile), full workspace",
+    "cold": "empty CARGO_TARGET_DIR frio/, compile via --no-run --message-format=json, then direct binary execution",
+    "hot": "same frio/ target repeated; caliente/ warmed separately for selection timings",
+    "compile_command": "cargo test --offline --workspace --no-fail-fast --no-run --message-format=json",
+    "exec_command": "each test binary from the json artifacts, cwd=package root, TMPDIR under tmp base",
+    "crosscheck_command": "cargo test --offline --workspace --no-fail-fast",
+    "cargo_build_jobs": "8",
+    "hot_reps": 3
+  },
+  "packages": {
+    "path+file:///var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards-core#0.1.0": "hodei-boards-core",
+    "path+file:///var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards-fs#0.1.0": "hodei-boards-fs",
+    "path+file:///var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards-backlog#0.1.0": "hodei-boards-backlog",
+    "path+file:///var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards-store#0.1.0": "hodei-boards-store",
+    "path+file:///var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards#0.1.0": "hodei-boards"
+  },
+  "cold": {
+    "target_dir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio",
+    "compile_seconds": 111.7,
+    "compile_exit_code": 0,
+    "test_binaries": 50,
+    "exec_seconds": 71.82,
+    "passed": 719,
+    "failed": 0,
+    "ignored": 0,
+    "failures": [],
+    "per_binary": [
+      {
+        "binary": "api_local-15c620507a890c40",
+        "package": "hodei-boards",
+        "target": "api_local",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 1.52,
+        "exit_code": 0,
+        "passed": 23,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "authorization-50d4bc55a6b9830b",
+        "package": "hodei-boards",
+        "target": "authorization",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 0.02,
+        "exit_code": 0,
+        "passed": 3,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "branch_views-9d365c2d3d79bcde",
+        "package": "hodei-boards",
+        "target": "branch_views",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 1.12,
+        "exit_code": 0,
+        "passed": 18,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "claims-1189a6154ff385a8",
+        "package": "hodei-boards",
+        "target": "claims",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 0.05,
+        "exit_code": 0,
+        "passed": 6,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "cli-4df60afa06ac27f8",
+        "package": "hodei-boards",
+        "target": "cli",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 0.23,
+        "exit_code": 0,
+        "passed": 11,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "completions-4bbf985352494bfe",
+        "package": "hodei-boards",
+        "target": "completions",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 0.13,
+        "exit_code": 0,
+        "passed": 7,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "context_capsule-615c848e99cbb70a",
+        "package": "hodei-boards",
+        "target": "context_capsule",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 0.3,
+        "exit_code": 0,
+        "passed": 4,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "contract-9335e79a8556dbba",
+        "package": "hodei-boards-store",
+        "target": "contract",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 0.54,
+        "exit_code": 0,
+        "passed": 4,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "decisions_questions-778428cb2397df84",
+        "package": "hodei-boards",
+        "target": "decisions_questions",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 0.15,
+        "exit_code": 0,
+        "passed": 10,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "doc_mutations-be7a9e0ab5b0547d",
+        "package": "hodei-boards",
+        "target": "doc_mutations",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 0.06,
+        "exit_code": 0,
+        "passed": 4,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "doctor_repairs-dd87723faea46a10",
+        "package": "hodei-boards",
+        "target": "doctor_repairs",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 0.02,
+        "exit_code": 0,
+        "passed": 13,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "document_lock_interop-0b7635623a94749b",
+        "package": "hodei-boards",
+        "target": "document_lock_interop",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 0.0,
+        "exit_code": 0,
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "dossier_work-969866f66f4f98fb",
+        "package": "hodei-boards",
+        "target": "dossier_work",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 2.41,
+        "exit_code": 0,
+        "passed": 9,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "evidence-f60e9a97863b2952",
+        "package": "hodei-boards",
+        "target": "evidence",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 0.08,
+        "exit_code": 0,
+        "passed": 6,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "evidence_hosted-09db7f36e0fa78c4",
+        "package": "hodei-boards",
+        "target": "evidence_hosted",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 0.06,
+        "exit_code": 0,
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "execution_receipts-d8281f46a4c052ff",
+        "package": "hodei-boards",
+        "target": "execution_receipts",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 29.88,
+        "exit_code": 0,
+        "passed": 14,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "extension-c730c8dc1c871106",
+        "package": "hodei-boards",
+        "target": "extension",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 0.05,
+        "exit_code": 0,
+        "passed": 16,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "fabric_adapter-aba74a4de78d3edc",
+        "package": "hodei-boards",
+        "target": "fabric_adapter",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 0.14,
+        "exit_code": 0,
+        "passed": 8,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "federation-f5ac5e37e5c3fd85",
+        "package": "hodei-boards",
+        "target": "federation",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 3.11,
+        "exit_code": 0,
+        "passed": 11,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "git_write_integration-4a780df539d3dd78",
+        "package": "hodei-boards",
+        "target": "git_write_integration",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 12.47,
+        "exit_code": 0,
+        "passed": 13,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "hodei_boards-0df166a73044645a",
+        "package": "hodei-boards",
+        "target": "hodei_boards",
+        "kind": [
+          "lib"
+        ],
+        "wall_seconds": 0.06,
+        "exit_code": 0,
+        "passed": 63,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "hodei_boards-f77ac8720fbd9d6f",
+        "package": "hodei-boards",
+        "target": "hodei-boards",
+        "kind": [
+          "bin"
+        ],
+        "wall_seconds": 0.01,
+        "exit_code": 0,
+        "passed": 0,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "hodei_boards_backlog-64c9c45dd1da572c",
+        "package": "hodei-boards-backlog",
+        "target": "hodei_boards_backlog",
+        "kind": [
+          "lib"
+        ],
+        "wall_seconds": 5.23,
+        "exit_code": 0,
+        "passed": 98,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "hodei_boards_core-3a22ed5c3beb5e9d",
+        "package": "hodei-boards-core",
+        "target": "hodei_boards_core",
+        "kind": [
+          "lib"
+        ],
+        "wall_seconds": 0.05,
+        "exit_code": 0,
+        "passed": 106,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "hodei_boards_fs-b42b87d7a4684623",
+        "package": "hodei-boards-fs",
+        "target": "hodei_boards_fs",
+        "kind": [
+          "lib"
+        ],
+        "wall_seconds": 0.01,
+        "exit_code": 0,
+        "passed": 2,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "hodei_boards_store-2771395988d49f90",
+        "package": "hodei-boards-store",
+        "target": "hodei_boards_store",
+        "kind": [
+          "lib"
+        ],
+        "wall_seconds": 0.02,
+        "exit_code": 0,
+        "passed": 3,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "hosted_authorization-c48a127264e52518",
+        "package": "hodei-boards",
+        "target": "hosted_authorization",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 0.6,
+        "exit_code": 0,
+        "passed": 24,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "hosted_claims-de0251b49e7b5c86",
+        "package": "hodei-boards",
+        "target": "hosted_claims",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 1.11,
+        "exit_code": 0,
+        "passed": 8,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "hosted_isolation-d6b79bd56186ca5a",
+        "package": "hodei-boards",
+        "target": "hosted_isolation",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 3.75,
+        "exit_code": 0,
+        "passed": 41,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "interfaces-093bc96a0426eb9d",
+        "package": "hodei-boards",
+        "target": "interfaces",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 0.03,
+        "exit_code": 0,
+        "passed": 8,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "local_project-04920b3ff98784e3",
+        "package": "hodei-boards",
+        "target": "local_project",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 0.04,
+        "exit_code": 0,
+        "passed": 10,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "lock_interop-6f0a605bcb377070",
+        "package": "hodei-boards",
+        "target": "lock_interop",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 0.01,
+        "exit_code": 0,
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "mcp_stdio-0321780ba0b07376",
+        "package": "hodei-boards",
+        "target": "mcp_stdio",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 0.13,
+        "exit_code": 0,
+        "passed": 21,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "milestone_fencing-fed04402e68dca3a",
+        "package": "hodei-boards",
+        "target": "milestone_fencing",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 0.05,
+        "exit_code": 0,
+        "passed": 3,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "ops_recovery-d8145ee82126392a",
+        "package": "hodei-boards",
+        "target": "ops_recovery",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 0.15,
+        "exit_code": 0,
+        "passed": 2,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "ops_recovery_postgres-a0effaeb9020742e",
+        "package": "hodei-boards",
+        "target": "ops_recovery_postgres",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 0.01,
+        "exit_code": 0,
+        "passed": 0,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "planning-d4940fcc163e07ab",
+        "package": "hodei-boards",
+        "target": "planning",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 0.51,
+        "exit_code": 0,
+        "passed": 6,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "planning_work-51b3f642aee64eb4",
+        "package": "hodei-boards",
+        "target": "planning_work",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 0.07,
+        "exit_code": 0,
+        "passed": 9,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "portfolio_work-7fabe8cd8483a107",
+        "package": "hodei-boards",
+        "target": "portfolio_work",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 0.53,
+        "exit_code": 0,
+        "passed": 11,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "postgres_contract-6c314bcc22d82800",
+        "package": "hodei-boards-store",
+        "target": "postgres_contract",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 0.01,
+        "exit_code": 0,
+        "passed": 0,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "registry-10be32804167af87",
+        "package": "hodei-boards",
+        "target": "registry",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 0.01,
+        "exit_code": 0,
+        "passed": 6,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "search_filters-0cc236bd06a4be33",
+        "package": "hodei-boards",
+        "target": "search_filters",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 0.1,
+        "exit_code": 0,
+        "passed": 37,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "semantic_query-a729756e7376cd31",
+        "package": "hodei-boards",
+        "target": "semantic_query",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 0.21,
+        "exit_code": 0,
+        "passed": 5,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "task_changes-cfd61f424ee29944",
+        "package": "hodei-boards",
+        "target": "task_changes",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 0.14,
+        "exit_code": 0,
+        "passed": 7,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "task_changes_hosted-d18bc4909fff7ee1",
+        "package": "hodei-boards",
+        "target": "task_changes_hosted",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 1.89,
+        "exit_code": 0,
+        "passed": 2,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "task_content_edit-7cbc0ab28ca910bf",
+        "package": "hodei-boards",
+        "target": "task_content_edit",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 0.12,
+        "exit_code": 0,
+        "passed": 5,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "task_lifecycle-411dfd0187f0910f",
+        "package": "hodei-boards",
+        "target": "task_lifecycle",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 2.65,
+        "exit_code": 0,
+        "passed": 10,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "task_mutations-56b7d663f53e2315",
+        "package": "hodei-boards",
+        "target": "task_mutations",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 0.53,
+        "exit_code": 0,
+        "passed": 35,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "work_experience-f88c012fde2f38f1",
+        "package": "hodei-boards",
+        "target": "work_experience",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 1.3,
+        "exit_code": 0,
+        "passed": 9,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "binary": "workspace-061e99daa52984ee",
+        "package": "hodei-boards",
+        "target": "workspace",
+        "kind": [
+          "test"
+        ],
+        "wall_seconds": 0.13,
+        "exit_code": 0,
+        "passed": 5,
+        "failed": 0,
+        "ignored": 0
+      }
+    ]
+  },
+  "hot": {
+    "target_dir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio",
+    "reps": [
+      {
+        "rep": 1,
+        "compile_seconds": 37.46,
+        "compile_exit_code": 0,
+        "test_binaries": 50,
+        "exec_seconds": 43.82,
+        "passed": 718,
+        "failed": 1,
+        "ignored": 0,
+        "failures": [
+          "task_mutations-56b7d663f53e2315"
+        ]
+      },
+      {
+        "rep": 2,
+        "compile_seconds": 39.74,
+        "compile_exit_code": 0,
+        "test_binaries": 50,
+        "exec_seconds": 54.6,
+        "passed": 718,
+        "failed": 1,
+        "ignored": 0,
+        "failures": [
+          "task_mutations-56b7d663f53e2315"
+        ]
+      },
+      {
+        "rep": 3,
+        "compile_seconds": 46.63,
+        "compile_exit_code": 0,
+        "test_binaries": 50,
+        "exec_seconds": 61.35,
+        "passed": 719,
+        "failed": 0,
+        "ignored": 0,
+        "failures": []
+      }
+    ]
+  },
+  "crosscheck": {
+    "command": [
+      "cargo",
+      "test",
+      "--offline",
+      "--workspace",
+      "--no-fail-fast"
+    ],
+    "wall_seconds": 103.15,
+    "exit_code": 0,
+    "counts": {
+      "binaries": 55,
+      "passed": 719,
+      "failed": 0,
+      "ignored": 0
+    }
+  },
+  "caliente_warmup": {
+    "target_dir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/caliente",
+    "compile_seconds": 146.67,
+    "compile_exit_code": 0,
+    "test_binaries": 50,
+    "note": "warm-up build only; not a cold measurement (cold is frio/ above)"
+  },
+  "selection": {
+    "rule": "touched package(s) full + direct dependents lib-only + unconditional critical set (oracle self-test, core compat, build identity)",
+    "demos": {
+      "docs_only_real_head_diff": {
+        "changed_paths": [
+          "compat/agent-skills-matrix.md"
+        ],
+        "selection": {
+          "touched_packages": [],
+          "lib_only_packages": []
+        },
+        "selected_binaries": 0,
+        "selected_exec_seconds": 0.0,
+        "selected_passed": 0,
+        "selected_failed": 0,
+        "critical": {
+          "steps": [
+            {
+              "name": "oracle_self_test",
+              "command": [
+                "python3",
+                "compat/runner/run_compat.py",
+                "self-test",
+                "--output",
+                "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/oracle-out/docs_only_real_head_diff"
+              ],
+              "wall_seconds": 8.73,
+              "exit_code": 0,
+              "outcome": "PASS",
+              "counts": null
+            },
+            {
+              "name": "core_compat_contracts",
+              "command": [
+                "cargo",
+                "test",
+                "--offline",
+                "-p",
+                "hodei-boards-core",
+                "compat"
+              ],
+              "freshness_compile_seconds": 18.69,
+              "wall_seconds": 0.31,
+              "exec_approx_seconds": 0.0,
+              "exit_code": 0,
+              "outcome": "PASS",
+              "counts": {
+                "binaries": 1,
+                "passed": 12,
+                "failed": 0,
+                "ignored": 0
+              }
+            },
+            {
+              "name": "build_identity",
+              "command": [
+                "cargo",
+                "test",
+                "--offline",
+                "-p",
+                "hodei-boards",
+                "--lib",
+                "build_identity"
+              ],
+              "freshness_compile_seconds": 54.54,
+              "wall_seconds": 11.85,
+              "exec_approx_seconds": 0.0,
+              "exit_code": 0,
+              "outcome": "PASS",
+              "counts": {
+                "binaries": 1,
+                "passed": 8,
+                "failed": 0,
+                "ignored": 0
+              }
+            }
+          ],
+          "oracle_ok": true
+        },
+        "critical_exec_approx_seconds": 8.73,
+        "critical_passed": 20,
+        "total_exec_seconds": 8.73,
+        "total_passed": 20,
+        "oracle_ok": true
+      },
+      "store_only_declared_delta": {
+        "changed_paths": [
+          "crates/hodei-boards-store/src/journal.rs"
+        ],
+        "selection": {
+          "touched_packages": [
+            "hodei-boards-store"
+          ],
+          "lib_only_packages": [
+            "hodei-boards"
+          ]
+        },
+        "selected_binaries": 4,
+        "selected_exec_seconds": 0.13,
+        "selected_passed": 70,
+        "selected_failed": 0,
+        "critical": {
+          "steps": [
+            {
+              "name": "oracle_self_test",
+              "command": [
+                "python3",
+                "compat/runner/run_compat.py",
+                "self-test",
+                "--output",
+                "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/oracle-out/store_only_declared_delta"
+              ],
+              "wall_seconds": 7.19,
+              "exit_code": 0,
+              "outcome": "PASS",
+              "counts": null
+            },
+            {
+              "name": "core_compat_contracts",
+              "command": [
+                "cargo",
+                "test",
+                "--offline",
+                "-p",
+                "hodei-boards-core",
+                "compat"
+              ],
+              "freshness_compile_seconds": 0.31,
+              "wall_seconds": 0.35,
+              "exec_approx_seconds": 0.03,
+              "exit_code": 0,
+              "outcome": "PASS",
+              "counts": {
+                "binaries": 1,
+                "passed": 12,
+                "failed": 0,
+                "ignored": 0
+              }
+            },
+            {
+              "name": "build_identity",
+              "command": [
+                "cargo",
+                "test",
+                "--offline",
+                "-p",
+                "hodei-boards",
+                "--lib",
+                "build_identity"
+              ],
+              "freshness_compile_seconds": 12.03,
+              "wall_seconds": 11.38,
+              "exec_approx_seconds": 0.0,
+              "exit_code": 0,
+              "outcome": "PASS",
+              "counts": {
+                "binaries": 1,
+                "passed": 8,
+                "failed": 0,
+                "ignored": 0
+              }
+            }
+          ],
+          "oracle_ok": true
+        },
+        "critical_exec_approx_seconds": 7.22,
+        "critical_passed": 20,
+        "total_exec_seconds": 7.35,
+        "total_passed": 90,
+        "oracle_ok": true
+      }
+    }
+  },
+  "verification": {
+    "crosscheck_counts_match_direct": false,
+    "crosscheck_passed": 719,
+    "cold_passed": 719,
+    "hot_passed": [
+      718,
+      718,
+      719
+    ],
+    "any_failure": true,
+    "outcome": "FAIL"
+  }
+}

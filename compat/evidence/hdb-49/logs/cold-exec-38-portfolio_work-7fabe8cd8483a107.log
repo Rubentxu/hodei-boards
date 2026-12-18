@@ -1,0 +1,21 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/portfolio_work-7fabe8cd8483a107
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=0.53
+# exit=0
+
+
+running 11 tests
+test cycle_and_self_dependency_list_blocked_without_self_counting_or_unlocking ... ok
+test shared_descendant_counted_once_unknown_never_unblocked_parent_not_blocker ... ok
+test future_view_instant_declares_stale_through_cli_now ... ok
+test exact_duplicate_key_open_is_uniform_not_found_and_edit_writes_nothing ... ok
+test api_and_cli_return_the_same_authorized_portfolio ... ok
+test down_source_is_partial_useful_and_rebuild_writes_no_byte ... ok
+test edit_through_portfolio_uses_owner_service_and_returns_receipt ... ok
+test tasks_path_replaced_by_file_is_unavailable_partial_keeping_head ... ok
+test stale_source_keeps_served_revision_and_dependents_stay_unknown ... ok
+test dirty_git_source_is_partial_with_dirty_revision_and_new_content_served ... ok
+test same_id_in_two_projects_stays_distinct_and_link_crosses_to_owner ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
+

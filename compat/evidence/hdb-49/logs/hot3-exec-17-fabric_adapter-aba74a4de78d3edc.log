@@ -1,0 +1,18 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/fabric_adapter-aba74a4de78d3edc
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=0.16
+# exit=0
+
+
+running 8 tests
+test foreign_run_page_is_refused_without_moving_cursor ... ok
+test observe_refusal_is_visible_and_advances_nothing ... ok
+test register_preserves_distinct_references_and_replays_across_instances ... ok
+test start_guards_route_endpoint_and_authorization_before_driver ... ok
+test tolerated_start_uses_its_own_rpc_and_rejection_stays_unlinked ... ok
+test observe_resumes_by_cursor_deduplicates_and_keeps_gap_visible ... ok
+test publication_stays_declared_until_custody_and_never_accredits ... ok
+test cli_fabric_flow_never_touches_task_and_reports_not_run_without_endpoint ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+

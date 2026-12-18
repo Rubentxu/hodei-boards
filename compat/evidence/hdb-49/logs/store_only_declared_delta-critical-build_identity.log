@@ -1,0 +1,342 @@
+$ cargo test --offline -p hodei-boards --lib build_identity
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49
+# wall_seconds=11.38
+# exit=0
+
+
+running 8 tests
+test build_identity::tests::detect_revision_reports_clean_and_dirty_heads ... ok
+test build_identity::tests::detect_revision_without_git_command_is_unknown ... ok
+test build_identity::tests::failed_status_probe_is_reported_as_dirty ... ok
+test build_identity::tests::format_revision_falls_back_to_unknown_for_unusable_head ... ok
+test build_identity::tests::format_revision_keeps_twelve_lowercase_hex_chars ... ok
+test build_identity::tests::format_revision_marks_dirty_worktree ... ok
+test build_identity::tests::is_dirty_reads_porcelain_output ... ok
+test build_identity::tests::detect_revision_without_git_repository_is_unknown ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 55 filtered out; finished in 0.03s
+
+
+--- stderr ---
+    Blocking waiting for file lock on package cache
+warning: method `validate` is never used
+   --> crates/hodei-boards-core/src/fabric.rs:214:8
+    |
+153 | impl FabricIdentity {
+    | ------------------- method in this implementation
+...
+214 |     fn validate(&self) -> Result<(), FabricError> {
+    |        ^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `hodei-boards-core` (lib) generated 1 warning
+warning: use of deprecated associated function `core::num::<impl usize>::max_value`: replaced by the `MAX` associated constant on this type
+    --> vendor/fallible-iterator/src/lib.rs:2576:17
+     |
+2576 |         (usize::max_value(), None)
+     |                 ^^^^^^^^^
+     |
+     = note: `#[warn(deprecated)]` on by default
+
+warning: use of deprecated associated function `core::num::<impl usize>::max_value`: replaced by the `MAX` associated constant on this type
+    --> vendor/fallible-iterator/src/lib.rs:2782:17
+     |
+2782 |         (usize::max_value(), None)
+     |                 ^^^^^^^^^
+
+warning: `fallible-iterator` (lib) generated 2 warnings
+   Compiling hodei-boards v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards)
+warning: unnecessary parentheses around pattern
+    --> crates/hodei-boards-backlog/src/extension.rs:2417:13
+     |
+2417 |         for (line_indexes) in existing.values() {
+     |             ^            ^
+     |
+     = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default
+help: remove these parentheses
+     |
+2417 -         for (line_indexes) in existing.values() {
+2417 +         for line_indexes in existing.values() {
+     |
+
+warning: variable does not need to be mutable
+   --> crates/hodei-boards-backlog/src/decisions.rs:824:13
+    |
+824 |         let mut names: Vec<String> = fs::read_dir(directory)
+    |             ----^^^^^
+    |             |
+    |             help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+   --> crates/hodei-boards-backlog/src/evidence.rs:354:13
+    |
+354 |         let mut records = self.load(destination_task_id)?;
+    |             ----^^^^^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+    --> crates/hodei-boards-backlog/src/extension.rs:2272:9
+     |
+2272 |     let mut lines: Vec<String> = content.split_inclusive('\n').map(str::to_string).collect();
+     |         ----^^^^^
+     |         |
+     |         help: remove this `mut`
+
+warning: function `calculate_block_ordinals` is never used
+   --> crates/hodei-boards-backlog/src/board_order.rs:112:4
+    |
+112 | fn calculate_block_ordinals(
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `0` is never read
+   --> crates/hodei-boards-backlog/src/mutate.rs:442:10
+    |
+442 |     Task(Arc<TaskLockGuard>),
+    |     ---- ^^^^^^^^^^^^^^^^^^
+    |     |
+    |     field in this variant
+    |
+    = note: `RecordLockGuard` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+help: consider changing the field to be of unit type to suppress this warning while preserving the field numbering, or remove the field
+    |
+442 -     Task(Arc<TaskLockGuard>),
+442 +     Task(()),
+    |
+
+warning: field `0` is never read
+   --> crates/hodei-boards-backlog/src/mutate.rs:443:11
+    |
+443 |     Draft(Arc<ContentRecordLockGuard>),
+    |     ----- ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |     |
+    |     field in this variant
+    |
+    = note: `RecordLockGuard` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+help: consider changing the field to be of unit type to suppress this warning while preserving the field numbering, or remove the field
+    |
+443 -     Draft(Arc<ContentRecordLockGuard>),
+443 +     Draft(()),
+    |
+
+warning: field `lock_guard` is never read
+   --> crates/hodei-boards-backlog/src/mutate.rs:462:16
+    |
+456 | pub struct MutatedTask {
+    |            ----------- field in this struct
+...
+462 |     pub(crate) lock_guard: Option<RecordLockGuard>,
+    |                ^^^^^^^^^^
+    |
+    = note: `MutatedTask` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: function `line_text` is never used
+    --> crates/hodei-boards-backlog/src/mutate.rs:2347:4
+     |
+2347 | fn line_text(line: &str) -> &str {
+     |    ^^^^^^^^^
+
+warning: function `find_section` is never used
+    --> crates/hodei-boards-backlog/src/mutate.rs:2351:4
+     |
+2351 | fn find_section(lines: &[String], titles: &[&str]) -> Option<(usize, usize)> {
+     |    ^^^^^^^^^^^^
+
+warning: function `write_section` is never used
+    --> crates/hodei-boards-backlog/src/mutate.rs:2373:4
+     |
+2373 | fn write_section(
+     |    ^^^^^^^^^^^^^
+
+warning: function `reindex` is never used
+    --> crates/hodei-boards-backlog/src/mutate.rs:2481:4
+     |
+2481 | fn reindex(items: &mut [ChecklistItem]) {
+     |    ^^^^^^^
+
+warning: function `validate_index` is never used
+    --> crates/hodei-boards-backlog/src/mutate.rs:2487:4
+     |
+2487 | fn validate_index(index: usize, len: usize, label: &str) -> Result<(), MutationError> {
+     |    ^^^^^^^^^^^^^^
+
+warning: field `start` is never read
+    --> crates/hodei-boards-backlog/src/structured.rs:1579:5
+     |
+1578 | struct SentinelPair {
+     |        ------------ field in this struct
+1579 |     start: usize,
+     |     ^^^^^
+     |
+     = note: `SentinelPair` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+
+warning: function `extract_marked_or_section` is never used
+   --> crates/hodei-boards-backlog/src/task.rs:866:4
+    |
+866 | fn extract_marked_or_section(body: &str, title: &str, marker: &str) -> Option<String> {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `extract_section_any` is never used
+   --> crates/hodei-boards-backlog/src/task.rs:907:4
+    |
+907 | fn extract_section_any(body: &str, titles: &[&str], marker: &str) -> Option<String> {
+    |    ^^^^^^^^^^^^^^^^^^^
+
+warning: function `strip_checklist_number` is never used
+   --> crates/hodei-boards-backlog/src/task.rs:916:4
+    |
+916 | fn strip_checklist_number(text: &str) -> &str {
+    |    ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `parse_checklist_line` is never used
+   --> crates/hodei-boards-backlog/src/task.rs:930:4
+    |
+930 | fn parse_checklist_line(line: &str, marked: bool) -> Option<(bool, String)> {
+    |    ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `parse_checklist` is never used
+   --> crates/hodei-boards-backlog/src/task.rs:949:4
+    |
+949 | fn parse_checklist(body: &str, titles: &[&str], marker: &str) -> Vec<ChecklistItem> {
+    |    ^^^^^^^^^^^^^^^
+
+warning: function `read_task_dir_cached` is never used
+    --> crates/hodei-boards-backlog/src/task.rs:2461:4
+     |
+2461 | fn read_task_dir_cached(
+     |    ^^^^^^^^^^^^^^^^^^^^
+
+warning: `hodei-boards-backlog` (lib) generated 20 warnings (run `cargo fix --lib -p hodei-boards-backlog` to apply 4 suggestions)
+warning: unused import: `summary_of`
+  --> crates/hodei-boards/src/cli.rs:56:67
+   |
+56 |     render_task_view_json, render_task_view_plain, sort_for_list, summary_of, summary_with_index,
+   |                                                                   ^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `task_readiness`
+  --> crates/hodei-boards/src/cli.rs:67:81
+   |
+67 |     perf_load_split_ms, perf_timing_enabled, resolve_task_for_view, sort_tasks, task_readiness,
+   |                                                                                 ^^^^^^^^^^^^^^
+
+warning: variable does not need to be mutable
+    --> crates/hodei-boards/src/cli.rs:8455:13
+     |
+8455 |         let mut take = |label: &str, index: &mut usize| -> Result<String, String> {
+     |             ----^^^^
+     |             |
+     |             help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+    --> crates/hodei-boards/src/cli.rs:8891:13
+     |
+8891 |         let mut take = |label: &str, index: &mut usize| -> Result<String, String> {
+     |             ----^^^^
+     |             |
+     |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+    --> crates/hodei-boards/src/cli.rs:9182:17
+     |
+9182 |             let mut assign_slot = |slot: &mut Option<Option<String>>,
+     |                 ----^^^^^^^^^^^
+     |                 |
+     |                 help: remove this `mut`
+
+warning: variable does not need to be mutable
+    --> crates/hodei-boards/src/cli.rs:9301:13
+     |
+9301 |         let mut take = |label: &str, index: &mut usize| -> Result<String, String> {
+     |             ----^^^^
+     |             |
+     |             help: remove this `mut`
+
+warning: type `Transport` is more private than the item `mcp::serve`
+   --> crates/hodei-boards/src/mcp/mod.rs:489:1
+    |
+489 | pub(crate) fn serve(server: &mut Server, transport: &mut Transport) -> ExitCode {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function `mcp::serve` is reachable at visibility `pub(crate)`
+    |
+note: but type `Transport` is only usable at visibility `pub(self)`
+   --> crates/hodei-boards/src/mcp/mod.rs:39:1
+    |
+ 39 | struct Transport {
+    | ^^^^^^^^^^^^^^^^
+    = note: `#[warn(private_interfaces)]` on by default
+
+warning: type `tui::View` is more private than the item `tui::App::view`
+    --> crates/hodei-boards/src/tui.rs:1393:5
+     |
+1393 |     pub(crate) view: View,
+     |     ^^^^^^^^^^^^^^^^^^^^^ field `tui::App::view` is reachable at visibility `pub(crate)`
+     |
+note: but type `tui::View` is only usable at visibility `pub(self)`
+    --> crates/hodei-boards/src/tui.rs:1118:1
+     |
+1118 | enum View {
+     | ^^^^^^^^^
+
+warning: type `tui::View` is more private than the item `tui::App::return_view`
+    --> crates/hodei-boards/src/tui.rs:1395:5
+     |
+1395 |     pub(crate) return_view: View,
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ field `tui::App::return_view` is reachable at visibility `pub(crate)`
+     |
+note: but type `tui::View` is only usable at visibility `pub(self)`
+    --> crates/hodei-boards/src/tui.rs:1118:1
+     |
+1118 | enum View {
+     | ^^^^^^^^^
+
+warning: type `tui::View` is more private than the item `tui::App::records_return`
+    --> crates/hodei-boards/src/tui.rs:1447:5
+     |
+1447 |     pub records_return: View,
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^ field `tui::App::records_return` is reachable at visibility `pub`
+     |
+note: but type `tui::View` is only usable at visibility `pub(self)`
+    --> crates/hodei-boards/src/tui.rs:1118:1
+     |
+1118 | enum View {
+     | ^^^^^^^^^
+
+warning: type `tui::View` is more private than the item `tui::App::work_return_view`
+    --> crates/hodei-boards/src/tui.rs:1460:5
+     |
+1460 |     pub work_return_view: View,
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^ field `tui::App::work_return_view` is reachable at visibility `pub`
+     |
+note: but type `tui::View` is only usable at visibility `pub(self)`
+    --> crates/hodei-boards/src/tui.rs:1118:1
+     |
+1118 | enum View {
+     | ^^^^^^^^^
+
+warning: function `decision_json` is never used
+     --> crates/hodei-boards/src/interfaces/local_api.rs:11827:4
+      |
+11827 | fn decision_json(decision: &hodei_boards_backlog::decisions::Decision) -> Value {
+      |    ^^^^^^^^^^^^^
+      |
+      = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: missing documentation for a function
+    --> crates/hodei-boards/src/cli.rs:1521:1
+     |
+1521 | pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: requested on the command line with `-W missing-docs`
+
+warning: `hodei-boards` (lib test) generated 13 warnings (run `cargo fix --lib -p hodei-boards --tests` to apply 6 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.26s
+     Running unittests src/lib.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/caliente/debug/deps/hodei_boards-c1fcacdee51968ff)

@@ -1,0 +1,16 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/planning-d4940fcc163e07ab
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=0.51
+# exit=0
+
+
+running 6 tests
+test filtered_ready_list_keeps_full_corpus_readiness ... ok
+test non_english_configuration_preserves_priority_order_limit_and_ready ... ok
+test due_dates_normalize_and_reject_invalid_values ... ok
+test subtasks_ordering_windows_and_parent_errors_match_the_contract ... ok
+test readiness_handles_pending_missing_archived_cycles_and_mixed_blockers ... ok
+test milestone_lifecycle_manages_files_due_dates_and_tasks ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
+

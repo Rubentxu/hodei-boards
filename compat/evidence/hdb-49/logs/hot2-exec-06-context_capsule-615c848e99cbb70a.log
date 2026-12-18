@@ -1,0 +1,14 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/context_capsule-615c848e99cbb70a
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=0.65
+# exit=0
+
+
+running 4 tests
+test hosted_capsule_keeps_hosted_authority_and_counts_withheld_blockers ... ok
+test cli_capsule_is_deterministic_and_budget_failure_names_minimum ... ok
+test checkpoint_delta_resync_and_scope_rejection ... ok
+test cli_api_mcp_and_tui_share_the_same_dto_and_omissions ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.56s
+

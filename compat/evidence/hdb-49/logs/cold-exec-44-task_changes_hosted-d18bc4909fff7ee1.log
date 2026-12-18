@@ -1,0 +1,12 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/task_changes_hosted-d18bc4909fff7ee1
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=1.89
+# exit=0
+
+
+running 2 tests
+test hosted_change_proposals_confine_the_sidecar_to_the_project_root ... ok
+test hosted_change_proposals_bind_tenant_actor_scope_and_revalidate_claim ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.88s
+

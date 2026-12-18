@@ -1,0 +1,15 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/task_content_edit-7cbc0ab28ca910bf
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=0.11
+# exit=0
+
+
+running 5 tests
+test create_applies_definition_of_done_defaults_and_respects_opt_out ... ok
+test legacy_sections_migrate_and_malformed_marks_fail_closed ... ok
+test edit_checklist_ops_preserve_indices_checks_and_fences ... ok
+test batch_edit_applies_valid_tasks_and_reports_failures ... ok
+test edit_sections_comments_and_rejections_keep_outside_content ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+

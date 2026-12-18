@@ -1,0 +1,13 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/hodei_boards_store-2771395988d49f90
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards-store
+# wall_seconds=0.12
+# exit=0
+
+
+running 3 tests
+test registry::tests::lookups_are_scoped_by_account ... ok
+test registry::tests::same_identity_with_different_content_conflicts ... ok
+test registry::tests::views_never_create_sources_and_projects_keep_all_repositories ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

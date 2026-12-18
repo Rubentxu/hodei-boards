@@ -1,0 +1,33 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/api_local-15c620507a890c40
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=1.54
+# exit=0
+
+
+running 23 tests
+test a_stale_create_lock_is_reclaimed_after_the_stale_interval ... ok
+test rejects_requests_from_an_untrusted_authority ... ok
+test open_in_editor_validates_the_project_file_boundary ... ok
+test document_updates_validate_fields_and_first_query_value ... ok
+test the_project_file_stays_inside_the_project ... ok
+test the_single_page_fallback_serves_html ... ok
+test a_stale_revision_answers_with_a_conflict ... ok
+test move_orders_the_target_column_by_ordinal ... ok
+test assets_are_served_from_the_project_assets_folder ... ok
+test the_project_file_boundary_rejects_escapes_and_reports_missing ... ok
+test put_task_rejects_empty_title_and_reports_cached_last_modified ... ok
+test serves_the_maintenance_routes_on_an_empty_project ... ok
+test put_and_create_map_core_fields_and_oracle_errors ... ok
+test milestone_mutations_follow_the_oracle_envelopes ... ok
+test init_validates_the_name_and_reports_an_initialized_project ... ok
+test a_failed_put_from_cold_omits_cached_last_modified_on_the_next_detail ... ok
+test method_and_error_shapes_follow_the_oracle ... ok
+test maintenance_routes_repair_duplicates_and_clean_up_only_the_previewed_tasks ... ok
+test task_list_and_search_preserve_repeated_parameters_and_validation ... ok
+test reads_are_not_blocked_by_a_held_create_lock ... ok
+test the_websocket_reports_external_edits_and_survives_a_reconnection ... ok
+test a_local_mutation_emits_one_tasks_updated_event ... ok
+test watcher_ignores_touches_and_idempotent_config_writes ... ok
+
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.54s
+

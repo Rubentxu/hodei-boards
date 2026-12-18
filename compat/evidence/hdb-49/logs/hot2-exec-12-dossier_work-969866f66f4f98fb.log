@@ -1,0 +1,19 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/dossier_work-969866f66f4f98fb
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=0.79
+# exit=0
+
+
+running 9 tests
+test missing_task_is_uniform_not_found ... ok
+test questions_and_decisions_join_chronology_and_tray ... ok
+test planes_distinguish_native_observed_evidence_and_capsule_verbatim ... ok
+test admitted_phase_is_acuse_not_result ... ok
+test external_done_visible_without_acceptance_or_reopen ... ok
+test api_matches_cli_and_foreign_scope_is_uniform ... ok
+test controls_only_when_adapter_offers_and_handoff_without_reservation ... ok
+test renumber_keeps_edit_stales_without_accrediting_and_keeps_review_history ... ok
+test unknown_result_blocks_blind_retry_until_reconcile ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.75s
+

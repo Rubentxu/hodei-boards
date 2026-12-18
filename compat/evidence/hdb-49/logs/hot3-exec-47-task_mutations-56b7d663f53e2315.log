@@ -1,0 +1,45 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/task_mutations-56b7d663f53e2315
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=0.57
+# exit=0
+
+
+running 35 tests
+test alias_mapping_key_is_rejected_before_lock ... ok
+test title_rename_collision_with_existing_path_leaves_both_untouched ... ok
+test concurrent_edits_with_the_same_expected_revision_never_lose_the_winner_update ... ok
+test edit_preserves_unknown_metadata_and_crlf_bytes ... ok
+test dropping_a_lock_whose_directory_was_replaced_with_the_same_mtime_keeps_the_foreign_lock ... ok
+test merge_supplying_always_serialized_owned_key_is_rejected ... ok
+test quoted_block_key_escape_supplying_owned_key_is_rejected ... ok
+test multiline_flow_mapping_anchor_supplying_owned_key_is_rejected ... ok
+test uri_tagged_flow_key_supplying_owned_key_is_rejected ... ok
+test ambiguous_identity_fails_closed_without_touching_files ... ok
+test transitive_merge_supplying_owned_key_is_rejected ... ok
+test tagged_merge_key_supplying_owned_key_is_rejected ... ok
+test explicit_yaml_key_supplying_owned_key_is_rejected_before_lock ... ok
+test unparseable_duplicate_fails_closed ... ok
+test block_sequence_merge_supplying_owned_key_is_rejected ... ok
+test multiline_flow_sequence_merge_supplying_owned_key_is_rejected ... ok
+test merge_due_date_does_not_block_unrelated_status_edit ... ok
+test anchor_reference_is_rejected_even_with_decoy_comment ... ok
+test flow_sequence_alias_anchor_supplying_owned_key_is_rejected ... ok
+test block_sequence_merge_at_key_indentation_supplying_owned_key_is_rejected ... ok
+test anchored_block_key_supplying_owned_key_is_rejected ... ok
+test block_sequence_anchor_supplying_owned_key_is_rejected ... ok
+test uri_tagged_merge_key_supplying_owned_key_is_rejected ... ok
+test tagged_flow_key_supplying_owned_key_is_rejected ... ok
+test quoted_flow_key_escape_supplying_owned_key_is_rejected ... ok
+test edit_preserves_utf8_bom_and_unknown_metadata ... ok
+test symlink_title_rename_failure_restores_link ... ok
+test held_task_lock_returns_contract_error_and_releases ... ok
+test owned_field_anchor_and_alias_are_rejected_fail_closed ... ok
+test edit_follows_task_symlink_and_preserves_the_link ... ok
+test anchor_and_merge_references_are_rejected_before_writing ... ok
+test concurrent_edits_never_lose_successful_updates ... ok
+test expected_revision_rejects_external_change_after_lock_reread ... ok
+test zero_padded_ids_prefixes_and_dotted_routes_resolve ... ok
+test concurrent_creates_allocate_unique_ids ... ok
+
+test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.53s
+

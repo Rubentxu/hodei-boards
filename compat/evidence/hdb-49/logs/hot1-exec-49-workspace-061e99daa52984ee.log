@@ -1,0 +1,15 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/workspace-061e99daa52984ee
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=0.14
+# exit=0
+
+
+running 5 tests
+test duplicate_manifest_keys_are_rejected ... ok
+test mcp_workspace_scope_lists_only_workspace_tools ... ok
+test workspace_list_reports_counts_alias_and_missing_projects ... ok
+test selection_is_required_and_writes_land_in_the_selected_project ... ok
+test workspace_records_and_decision_promotion_keep_provenance ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+

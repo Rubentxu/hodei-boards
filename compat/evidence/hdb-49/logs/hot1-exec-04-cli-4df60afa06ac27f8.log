@@ -1,0 +1,21 @@
+$ /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/frio/debug/deps/cli-4df60afa06ac27f8
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49/crates/hodei-boards
+# wall_seconds=0.16
+# exit=0
+
+
+running 11 tests
+test help_prints_identity_and_usage ... ok
+test agents_update_outside_a_project_fails ... ok
+test help_lists_agent_instructions_and_mcp_commands ... ok
+test unknown_argument_fails_with_usage_on_stderr ... ok
+test version_line_matches_library_identity ... ok
+test version_reports_name_version_revision_and_profile ... ok
+test agents_update_writes_selected_files_through_the_selector ... ok
+test agents_update_without_selection_and_on_eof_writes_nothing ... ok
+test no_args_prints_usage ... ok
+test instructions_and_agents_commands_match_the_contract ... ok
+test task_view_with_hot_cache_stays_fresh_across_cli_mutations ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+

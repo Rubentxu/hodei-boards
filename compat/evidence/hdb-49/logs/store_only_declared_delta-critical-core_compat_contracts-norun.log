@@ -1,0 +1,21 @@
+$ cargo test --offline -p hodei-boards-core compat --no-run
+# cwd=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-49
+# wall_seconds=0.31
+# exit=0
+
+
+--- stderr ---
+warning: method `validate` is never used
+   --> crates/hodei-boards-core/src/fabric.rs:214:8
+    |
+153 | impl FabricIdentity {
+    | ------------------- method in this implementation
+...
+214 |     fn validate(&self) -> Result<(), FabricError> {
+    |        ^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `hodei-boards-core` (lib test) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.24s
+  Executable unittests src/lib.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb49/caliente/debug/deps/hodei_boards_core-e70bab5e26a15415)
