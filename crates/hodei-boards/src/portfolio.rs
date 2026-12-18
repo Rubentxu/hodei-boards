@@ -198,9 +198,33 @@ pub fn load_source_input(root: &Path, observed_at_unix: i64) -> PortfolioSourceI
         Ok(tasks) => tasks,
         Err(_) => return unavailable(scope.source_id.clone()),
     };
+    let inputs = portfolio_task_inputs(&tasks, &scope, true);
+    // When every portable identity in the source agrees on one
+    // account/source, that identity names the source in coverage
+    // (it is what portable links from other projects address);
+    // otherwise the local scope names it.
+    let mut identity_name: Option<(String, String)> = None;
+    let mut identity_conflict = false;
+    for task in &tasks {
+        if let Some((account, source_id, _)) = stored_incarnation(task) {
+            match &identity_name {
+                None => identity_name = Some((account, source_id)),
+                Some((seen_account, seen_source))
+                    if *seen_account != account || *seen_source != source_id =>
+                {
+                    identity_conflict = true;
+                }
+                _ => {}
+            }
+        }
+    }
+    let (account, source_id) = match (identity_name, identity_conflict) {
+        (Some((account, source_id)), false) => (account, source_id),
+        _ => (scope.account.clone(), scope.source_id.clone()),
+    };
     PortfolioSourceInput {
-        account: scope.account.clone(),
-        source_id: scope.source_id.clone(),
+        account,
+        source_id,
         project_id: scope.project_id.clone(),
         source_hrn: None,
         state: PortfolioSourceState::Ok,
@@ -210,7 +234,7 @@ pub fn load_source_input(root: &Path, observed_at_unix: i64) -> PortfolioSourceI
         configured_statuses: project.config.statuses.clone(),
         terminal_status: task::terminal_status(&project.config).map(str::to_string),
         initial_status: task::initial_status(&project.config).map(str::to_string),
-        tasks: portfolio_task_inputs(&tasks, &scope, true),
+        tasks: inputs,
     }
 }
 

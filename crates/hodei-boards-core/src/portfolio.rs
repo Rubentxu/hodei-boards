@@ -623,11 +623,14 @@ struct RawNode {
     status_class: &'static str,
 }
 
-/// Resolves one written reference from `owner` against the
-/// servable slice. Returns the dependency ref to emit.
+/// Resolves one written reference from the node in source
+/// `owner_source_index` against the servable slice. Bare ids
+/// resolve only inside that physical source (their project
+/// corpus), whatever portable account/source labels the
+/// resolved nodes' keys carry.
 fn resolve_reference(
     written: &str,
-    owner_group: &(String, String, Option<String>),
+    owner_source_index: usize,
     nodes: &[RawNode],
     sources: &[PortfolioSourceInput],
     effective: &[PortfolioSourceState],
@@ -692,12 +695,7 @@ fn resolve_reference(
     let mut candidates: Vec<&RawNode> = nodes
         .iter()
         .filter(|node| {
-            (
-                node.key.account.clone(),
-                node.key.source_id.clone(),
-                node.key.project_id.clone(),
-            ) == *owner_group
-                && eq_ci(&node.key.task_id, written.trim())
+            node.source_index == owner_source_index && eq_ci(&node.key.task_id, written.trim())
         })
         .collect();
     candidates.sort_by(|left, right| left.canonical.cmp(&right.canonical));
@@ -779,15 +777,12 @@ pub fn build_portfolio_view(
     let direct_refs: Vec<Vec<PortfolioDependencyRef>> = nodes
         .iter()
         .map(|node| {
-            let group = (
-                node.key.account.clone(),
-                node.key.source_id.clone(),
-                node.key.project_id.clone(),
-            );
             node.task
                 .dependencies
                 .iter()
-                .map(|written| resolve_reference(written, &group, &nodes, sources, &effective))
+                .map(|written| {
+                    resolve_reference(written, node.source_index, &nodes, sources, &effective)
+                })
                 .collect()
         })
         .collect();
@@ -848,12 +843,8 @@ pub fn build_portfolio_view(
         // Native parent resolves inside the same source only and
         // is hierarchy, never a blocker.
         let parent_key = node.task.parent_task_id.as_deref().and_then(|parent| {
-            let group = (
-                node.key.account.clone(),
-                node.key.source_id.clone(),
-                node.key.project_id.clone(),
-            );
-            let resolved = resolve_reference(parent, &group, &nodes, sources, &effective);
+            let resolved =
+                resolve_reference(parent, node.source_index, &nodes, sources, &effective);
             resolved.resolved_key
         });
         all_entries.push(PortfolioEntry {

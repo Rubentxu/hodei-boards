@@ -83,8 +83,9 @@ pub use portfolio::{
     build_portfolio_view, open_portable_link, GlobalReference, PortfolioDependencyRef,
     PortfolioEntry, PortfolioError, PortfolioKey, PortfolioRevisionRef, PortfolioSourceCoverage,
     PortfolioSourceInput, PortfolioSourceState, PortfolioTaskInput, PortfolioUnlock, PortfolioView,
-    DEFAULT_MAX_SOURCE_AGE_SECS, ENTRY_BLOCKED, ENTRY_BLOCKED_UNKNOWN, ENTRY_COMPLETED, ENTRY_OPEN,
-    ENTRY_UNKNOWN, PORTFOLIO_SCHEMA_VERSION,
+    DEFAULT_MAX_SOURCE_AGE_SECS, DEP_NOT_IN_SLICE, DEP_RESOLVED_COMPLETED,
+    DEP_RESOLVED_NOT_COMPLETED, DEP_UNKNOWN_SOURCE, ENTRY_BLOCKED, ENTRY_BLOCKED_UNKNOWN,
+    ENTRY_COMPLETED, ENTRY_OPEN, ENTRY_UNKNOWN, PORTFOLIO_SCHEMA_VERSION,
 };
 pub use proposal::{
     item_operation_id, mint_preview_token, observe_effect, preview_fingerprint, receipt_id,
