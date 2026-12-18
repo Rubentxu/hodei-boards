@@ -3448,25 +3448,54 @@ pub fn overview_lines(tasks: &[Task], draft_count: usize, config: &BacklogConfig
     }
     lines.push(String::new());
     lines.push("Priority Breakdown:".to_string());
-    let priorities = priority_options(config);
+    // Seed the breakdown with the configured (or default) priorities, then
+    // append any other priority value present on a task in first-seen order,
+    // mirroring the oracle's priorityCounts map (values are normalized by
+    // trimming, collapsing whitespace and lowercasing before counting).
+    let mut priority_rows: Vec<(String, String, usize)> = priority_options(config)
+        .into_iter()
+        .map(|(label, value)| (label, value, 0))
+        .collect();
     let mut no_priority = 0usize;
-    for (label, value) in &priorities {
-        let count = tasks
-            .iter()
-            .filter(|t| {
-                t.priority
-                    .as_deref()
-                    .is_some_and(|task_priority| task_priority.eq_ignore_ascii_case(value))
-            })
-            .count();
-        if count > 0 {
-            let pct = if total > 0 { count * 100 / total } else { 0 };
-            lines.push(format!("  {label}: {count} tasks ({pct}%)"));
+    for task in tasks {
+        let normalized = task.priority.as_deref().map(|value| {
+            value
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .to_lowercase()
+        });
+        match normalized {
+            Some(value) if !value.is_empty() => {
+                if let Some(row) = priority_rows
+                    .iter_mut()
+                    .find(|(_, row_value, _)| *row_value == value)
+                {
+                    row.2 += 1;
+                } else {
+                    let label = value
+                        .split(' ')
+                        .map(|word| {
+                            let mut chars = word.chars();
+                            match chars.next() {
+                                Some(first) => {
+                                    first.to_uppercase().collect::<String>() + chars.as_str()
+                                }
+                                None => String::new(),
+                            }
+                        })
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    priority_rows.push((label, value, 1));
+                }
+            }
+            _ => no_priority += 1,
         }
     }
-    for task in tasks {
-        if task.priority.is_none() {
-            no_priority += 1;
+    for (label, _, count) in &priority_rows {
+        if *count > 0 {
+            let pct = if total > 0 { count * 100 / total } else { 0 };
+            lines.push(format!("  {label}: {count} tasks ({pct}%)"));
         }
     }
     if no_priority > 0 {
@@ -4577,6 +4606,35 @@ mod tests {
             !joined.contains("No tasks updated in the last 7 days"),
             "{joined}"
         );
+    }
+
+    #[test]
+    fn overview_counts_priorities_outside_the_configured_set() {
+        // Configured priorities that do not include the value present on a
+        // task: the extra value still appears in the breakdown.
+        let mut config = config();
+        config.priorities = Some(vec!["Urgent".into(), "Normal".into()]);
+        let mut extra = task("TASK-1", "Alpha task", "To Do");
+        extra.priority = Some("high".into());
+        let joined = overview_lines(&[extra], 0, &config).join("\n");
+        assert!(joined.contains("High: 1 tasks (100%)"), "{joined}");
+        // Configured values keep their seeded positions; extras are appended
+        // in first-seen order after them.
+        let mut first_extra = task("TASK-1", "Alpha task", "To Do");
+        first_extra.priority = Some("critical".into());
+        let mut configured = task("TASK-2", "Beta task", "To Do");
+        configured.priority = Some("Urgent".into());
+        let joined = overview_lines(&[first_extra, configured], 0, &config).join("\n");
+        let urgent_at = joined.find("Urgent: 1 tasks (50%)").expect(&joined);
+        let critical_at = joined.find("Critical: 1 tasks (50%)").expect(&joined);
+        assert!(urgent_at < critical_at, "{joined}");
+        // Without a priorities key the defaults apply, and a value outside
+        // them is still counted (case and surrounding whitespace normalized).
+        config.priorities = None;
+        let mut outside = task("TASK-1", "Alpha task", "To Do");
+        outside.priority = Some("  CRITICAL ".into());
+        let joined = overview_lines(&[outside], 0, &config).join("\n");
+        assert!(joined.contains("Critical: 1 tasks (100%)"), "{joined}");
     }
 
     #[test]

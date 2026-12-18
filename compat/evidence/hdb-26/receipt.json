@@ -1,9 +1,9 @@
 {
   "task": "HDB-26",
   "candidate": {
-    "bin": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/main-final/release/hodei-boards",
-    "sha256": "90237f321bd41258df359a60360d2167b315335e4ec4dd9b4a103723d4c05f8f",
-    "git_rev": "5d1e9e5fea74f5689b9f989197776e7af08f2cd3"
+    "bin": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-26-work/debug/hodei-boards",
+    "sha256": "c499ab7e1725e9ec73e148523102f04e15fb4038de839ea7e03bda73fef005f3",
+    "git_rev": "77b1c39aef64d4b9db79d722b1ed87cadb11da08"
   },
   "oracle": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be",
   "scenarios": {
@@ -20,6 +20,8 @@
         "pipe_no_project_fails": true,
         "init_default_high_breakdown": true,
         "init_default_no_recent_updated": true,
+        "extra_config_high_breakdown": true,
+        "extra_default_critical_breakdown": true,
         "root_both_Local instru": true,
         "root_both_task view TA": true,
         "root_both_task create": true,

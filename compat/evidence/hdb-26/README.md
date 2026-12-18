@@ -75,7 +75,10 @@ HDB-18):
   sin clave `priorities` (desglose `High: 1 tasks (100%)` y «No tasks
   updated in the last 7 days» sin `updatedDate`); solo difieren las
   líneas previas de ruido no determinista (Loading/Performance), con
-  tiempos distintos en cada ejecución.
+  tiempos distintos en cada ejecución. Los valores de prioridad presentes
+  en tareas pero ausentes del conjunto configurado (o de los defectos por
+  defecto) también se cuentan en el desglose, tras las filas configuradas
+  y en orden de primera aparición, igual que en el snapshot.
 - Workspace browse: ratatui en lugar de prompts clack; el cuerpo de un
   registro nuevo se edita en el editor externo sobre un fichero temporal
   (los prompts inline del oráculo son de una línea/lista). Mismos efectos
