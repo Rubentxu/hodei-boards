@@ -11476,7 +11476,9 @@ fn fabric_driver_or_not_run(
     match &parsed.fixture {
         Some(path) => JsonFixtureFabricDriver::from_file(std::path::Path::new(path)),
         None => {
-            let reason = if std::env::var_os("HODEI_BOARDS_FABRIC_ENDPOINT").is_some() {
+            let reason = if std::env::var("HODEI_BOARDS_FABRIC_ENDPOINT")
+                .is_ok_and(|value| !value.is_empty())
+            {
                 "fabric endpoint configured but no wire transport in this build (not-run)"
             } else {
                 "no fabric endpoint configured (not-run): pass --fixture for hermetic exercise"
