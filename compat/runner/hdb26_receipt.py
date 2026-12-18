@@ -125,6 +125,30 @@ def scenario_overview(candidate, base, out_dir):
     checks["init_default_no_recent_updated"] = (
         b"No tasks updated in the last 7 days" in out_ic
         and b"No tasks updated in the last 7 days" in out_io)
+    # Priority values present on tasks but absent from the configured set are
+    # still counted in the breakdown (appended after the configured rows):
+    # with a custom priorities config that lacks the value, and with no
+    # priorities key at all for a value outside the defaults.
+    for key, cfg_line, value, needle in (
+        ("extra_config_high_breakdown", 'priorities: ["Urgent", "Normal"]\n',
+         "high", b"High: 1 tasks (100%)"),
+        ("extra_default_critical_breakdown", "",
+         "critical", b"Critical: 1 tasks (100%)"),
+    ):
+        extra_proj = base / key
+        extra_proj.mkdir()
+        must([candidate, "init", "ProbeExtra", "--no-git"], extra_proj)
+        must([candidate, "task", "create", "ExtraTask", "--plain"], extra_proj)
+        task_file = next((extra_proj / "backlog" / "tasks").glob("*task-1*.md"))
+        text = task_file.read_text(encoding="utf-8").replace(
+            "status: To Do\n", f"status: To Do\npriority: {value}\n", 1)
+        task_file.write_text(text, encoding="utf-8")
+        if cfg_line:
+            cfg = extra_proj / "backlog" / "config.yml"
+            cfg.write_text(cfg.read_text(encoding="utf-8") + cfg_line, encoding="utf-8")
+        _, out_xc, _ = run_pipe([candidate, "overview"], extra_proj)
+        _, out_xo, _ = run_pipe([str(ORACLE), "overview"], extra_proj)
+        checks[key] = needle in out_xc and needle in out_xo
     # Root entry (no command) on the pipe mirrors the oracle sections:
     # Local instructions plus the task view/create workflow lines.
     _, root_c, _ = run_pipe([candidate], project)
