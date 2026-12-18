@@ -1,8 +1,8 @@
 {
   "task": "HDB-41",
   "milestone": "UX-03",
-  "generatedAt": "2026-12-18T11:17:02.072983+00:00",
-  "head": "40e7a86f01536e4a848944c310224892275b93c7",
+  "generatedAt": "2026-12-18T11:32:09.055407+00:00",
+  "head": "b29bf0597080e37448308d7061ccfe9697505ff7",
   "treeDirtyAtGeneration": false,
   "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-41",
   "commands": [
@@ -45,13 +45,13 @@
     {
       "id": "portfolio_work_suite",
       "ac": "AC1",
-      "title": "suite portfolio_work green (6 tests parsed)",
+      "title": "suite portfolio_work green (11 tests parsed)",
       "status": "PASS"
     },
     {
       "id": "portfolio_core_suite",
       "ac": "AC1",
-      "title": "suite portfolio_core green (7 tests parsed)",
+      "title": "suite portfolio_core green (10 tests parsed)",
       "status": "PASS"
     },
     {
@@ -235,6 +235,54 @@
       "status": "PASS"
     },
     {
+      "id": "portfolio::tests::dependency_cycle_is_blocked_without_self_blocker_or_unlock",
+      "ac": "AC2",
+      "title": "unit: dependency cycle stays blocked, root never lists/counts itself, no cycle pair is unlockable; healthy sole blocker intact",
+      "status": "PASS"
+    },
+    {
+      "id": "portfolio::tests::self_dependency_is_blocked_without_counting_itself",
+      "ac": "AC2",
+      "title": "unit: self-dependency stays blocked with empty transitive blockers, zero unique count and no unlock pair",
+      "status": "PASS"
+    },
+    {
+      "id": "portfolio::tests::exact_duplicate_key_open_is_uniform_not_found",
+      "ac": "AC1",
+      "title": "unit: exact duplicate key in one source opens as the same uniform not-found as an absent task",
+      "status": "PASS"
+    },
+    {
+      "id": "cycle_and_self_dependency_list_blocked_without_self_counting_or_unlocking",
+      "ac": "AC2",
+      "title": "cli: cycle and self-dependency list blocked without self-counting or unlock pairs; healthy pair intact",
+      "status": "PASS"
+    },
+    {
+      "id": "dirty_git_source_is_partial_with_dirty_revision_and_new_content_served",
+      "ac": "AC3",
+      "title": "cli: uncommitted source content is served under a HEAD+dirty declaration with partial coverage, never under HEAD alone",
+      "status": "PASS"
+    },
+    {
+      "id": "tasks_path_replaced_by_file_is_unavailable_partial_keeping_head",
+      "ac": "AC3",
+      "title": "cli: backlog/tasks replaced by a file degrades the source to unavailable (failedSources>=1) keeping HEAD; the rest stays useful",
+      "status": "PASS"
+    },
+    {
+      "id": "future_view_instant_declares_stale_through_cli_now",
+      "ac": "AC3",
+      "title": "cli: --now far in the future over --max-age declares stale by age for real (sources observed at load)",
+      "status": "PASS"
+    },
+    {
+      "id": "exact_duplicate_key_open_is_uniform_not_found_and_edit_writes_nothing",
+      "ac": "AC1",
+      "title": "cli: exact duplicate key open is uniform task not found identical to absent; edit writes nothing",
+      "status": "PASS"
+    },
+    {
       "id": "cargo_fmt_check",
       "ac": "DoD",
       "title": "cargo fmt --all -- --check clean",
@@ -259,6 +307,10 @@
     "SIN TUI NI GRAFO INTERACTIVO: no hay superficie de cartera en la TUI ni grafo visual; CLI y API consumen el mismo motor puro y la lista/tabla es la proyeccion unica (sin BD de grafos y sin scheduler global de cartera).",
     "IDENTIDAD: la cuenta/fuente de la clave sale de la identidad portable EXT-01 valida de cada tarea (o del scope local si no hay identidad); una fuente local se nombra en cobertura por su identidad dominante cuando todas las identidades de la fuente coinciden.",
     "READINESS: la cartera reutiliza la semantica de dependencias directas por fuente propietaria (terminal/inicial configurados de cada proyecto); ready exige ademas el estado inicial configurado, y lo desconocido/stale/caido nunca se presenta como desbloqueado.",
-    "TEMPORALES: los proyectos del escenario viven bajo $TMPDIR (lab/tmp-hdb41 en esta corrida) porque /tmp estaba al 99%; el runner respeta TMPDIR cuando esta definido y borra sus proyectos al terminar."
+    "TEMPORALES: los proyectos del escenario viven bajo $TMPDIR (lab/tmp-hdb41 en esta corrida) porque /tmp estaba al 99%; el runner respeta TMPDIR cuando esta definido y borra sus proyectos al terminar.",
+    "GIT SUCIO (decision de la correccion): si el arbol servido difiere de HEAD en la ruta backlog de la fuente (modificado, staged o sin commitear, detectado con git status acotado a esa ruta), las tareas se sirven pero la cobertura es partial y la revision se declara HEAD con dirty=true (campo dirty de la fuente y revision.dirty); el SHA a secas nunca afirma que el contenido nuevo esta en HEAD. Sin HEAD no hay dirty que declarar.",
+    "CORPUS ILEGIBLE: backlog/tasks ausente o sustituido por un fichero (u otro error de carga tras abrir el proyecto) degrada la fuente a unavailable con failedSources>=1 y revision HEAD conservada cuando existe; cero items solo con cobertura degradada declarada, nunca complete silencioso.",
+    "ANTIGUEDAD CABLEADA: las fuentes locales se observan al cargar (reloj real en el adaptador) y --now fija el instante de la vista; una edad mayor que --max-age declara la fuente stale de verdad, ejercitable por CLI (--now/--max-age) y por el adaptador/motor con observed_at explicito. No queda declarada sin cablear.",
+    "CICLOS: en un ciclo o auto-dependencia la raiz nunca es su propio bloqueante (no aparece en transitiveBlockerKeys ni en uniqueBlockerCount, estado blocked conservado) y unlockable suprime los pares cuyo bloqueante depende transitivamente del dependiente."
   ]
 }
