@@ -123,6 +123,7 @@ python3 compat/runner/hdb8_receipt.py --candidate-bin <ruta-al-binario>
 python3 compat/runner/hdb9_receipt.py --candidate-bin <ruta-al-binario>
 python3 compat/runner/hdb10_receipt.py --candidate-bin <ruta-al-binario>
 python3 compat/runner/hdb11_receipt.py --candidate-bin <ruta-al-binario>
+python3 compat/runner/hdb34_receipt.py
 ```
 
 El runner prepara dos copias independientes del fixture, ejecuta el oráculo,
@@ -1617,3 +1618,62 @@ tareas `PAR-*` las ejecuten contra el oráculo fijado.
   servidor (0 peticiones externas y 0 `/api/`), prompt por pipe y caso
   PTY del candidato. Detalle y limitaciones en
   `compat/evidence/hdb-25/README.md`.
+
+## AG-04 / HDB-34: propuestas de cambio con conflictos recuperables (2026-12-18)
+
+- **Preview y apply comparten pipeline.** `preview_changes` y
+  `apply_change` (en `crates/hodei-boards/src/task_changes.rs`) usan la
+  misma validación y el mismo alcance visible que `edit_task`
+  (`preview_edit_task_with_visible_ids` no adquiere locks ni escribe;
+  `edit_task_with_visible_ids` reejecuta con la revisión esperada y el
+  timestamp congelado). El preview solo escribe en el sidecar
+  `<backlog>/.proposals/`; no reserva locks ni claims.
+- **Token no transferible y revalidado.** `hodei-boards-core::proposal`
+  define el binding tenant/actor/scope, el snapshot de claim, la
+  huella determinista del token y `reconcile_pending`. El token
+  `hdbprev1-<sha256>` falla con `PREVIEW_TOKEN_NOT_TRANSFERABLE` si lo
+  presenta otro tenant, actor o scope, y se revalida contra claim
+  vigente (`CLAIM_CHANGED`) y revisión esperada antes de cada efecto.
+- **Conflictos recuperables.** Si la tarea cambió entre preview y apply,
+  el recibo es `rejected/TASK_CHANGED` sin tocar el fichero, se muestra
+  `ConflictView` con original, propuesta y vigente, se preserva el
+  candidato en `.proposals/drafts` y `redo` reconstruye una propuesta
+  nueva contra el estado actual con token nuevo (`replacesToken`).
+  También se preserva el candidato en fallos y respuestas perdidas.
+- **Recibos por elemento sin transacción distribuida.** `BatchReceipt`
+  reporta `confirmed`/`rejected`/`failed`/`indeterminate` por
+  elemento; solo `confirmed` lleva `receiptId` (`rcpt-*`) y
+  `resultingRevision` (SHA-256 de 64 hex). Reintentar el mismo lote
+  reutiliza el confirmado por identidad de operación
+  (`item_operation_id`) sin duplicar el efecto; una respuesta perdida se
+  reconcilia por identidad y revisión observada antes de repetir. La
+  contención de lock se reporta como `failed/LOCKED`, no como
+  indeterminada.
+- **Superficies y UI.** CLI `task change preview|apply|view|redo|draft`,
+  tools MCP `task_change_*`, API local
+  `/api/tasks/changes/preview|apply|draft|redo` y
+  `GET /api/tasks/changes/{token}`; UI Hodei en
+  `/hodei/changes/{token}` + `/hodei/changes.js` (script externo
+  self-hosted, sin `innerHTML`, confirmación solo con `state ===
+  'confirmed'` + `receiptId` + `resultingRevision`). El bundle React
+  upstream no se toca.
+- **Perfil alojado.** El binding usa cuenta, sujeto verificado y HRN de
+  la fuente; los claims se precargan del `HostedClaimService`; sin
+  servicio compuesto las rutas responden `503` fail-closed (sin fallback
+  a fichero); preview exige autoridad de escritura sobre la tarea (un
+  diff no concede permisos); `.proposals` se confina al root canónico y
+  un symlink escapado responde 404 uniforme sin escribir fuera.
+- **Contrato batch Backlog intacto.** Toda respuesta ampliada declara
+  `capability: "hodei-boards/change-proposal@1"` y
+  `baselineBatchContract: "backlog.md/batch@baseline"`; `task edit`
+  multi-ID y sus lotes con éxito parcial no cambian.
+- **Límites.** Sin CRDT ni edición simultánea carácter a carácter; un
+  diff no concede permisos; sin rollback global de commits entre repos;
+  la reconciliación usa el sidecar local y no sustituye un journal
+  externo al proyecto.
+- **Evidencia.** `compat/runner/hdb34_receipt.py` ejecuta suites puras,
+  locales, alojadas, MCP y regresiones, compila el binario, conduce
+  escenarios CLI end-to-end en proyectos temporales bajo `/tmp`, comprueba
+  `cargo fmt --all -- --check` y escribe
+  `compat/evidence/hdb-34/receipt.json` con veredicto por AC. Ningún caso
+  es `PASS` sin haberse ejecutado en el runner.

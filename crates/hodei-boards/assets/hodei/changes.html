@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hodei Boards · Revisar cambios propuestos</title>
+<style>
+body{font-family:system-ui,-apple-system,sans-serif;margin:1.5rem;color:#1b1b1b;background:#fafafa}
+header{margin-bottom:1rem}
+pre{background:#111;color:#eee;padding:.75rem;overflow:auto;max-height:16rem;white-space:pre-wrap;border-radius:4px}
+.item{border:1px solid #ccc;border-radius:6px;padding:1rem;margin-bottom:1rem;background:#fff}
+.conflict{border:2px solid #b00020;background:#fff5f5}
+.columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(18rem,1fr));gap:.75rem}
+button{margin-right:.5rem;padding:.35rem .8rem}
+textarea{width:100%;min-height:8rem;font-family:ui-monospace,monospace}
+.state-confirmed{color:#046a38;font-weight:600}
+.state-rejected,.state-failed,.state-indeterminate{color:#b00020;font-weight:600}
+.meta{font-size:.85rem;color:#555}
+</style>
+</head>
+<body>
+<main id="hodei-change-app" data-capability="hodei-boards/change-proposal@1">
+<header>
+<h1>Revisar y aplicar cambios propuestos</h1>
+<p class="meta">Capacidad Hodei <code>hodei-boards/change-proposal@1</code>. El lote del perfil Backlog conserva su contrato original. Un diff no concede permisos y no hay transacción distribuida: cada elemento reporta su propio recibo.</p>
+<label>Actor local: <input id="actor" value="local"></label>
+<button id="reload" type="button">Releer</button>
+<button id="redo" type="button">Rehacer propuesta</button>
+<button id="apply" type="button">Aplicar</button>
+</header>
+<section id="summary" aria-live="polite">Sin efectos aplicados.</section>
+<section id="items"></section>
+</main>
+<script src="/hodei/changes.js"></script>
+</body>
+</html>

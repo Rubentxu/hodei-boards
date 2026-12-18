@@ -3342,6 +3342,7 @@ fn run_task(args: &[String]) -> ExitCode {
                 | "renew"
                 | "release"
                 | "evidence"
+                | "change"
         )
     {
         let subcommand = args[cursor].as_str();
@@ -3379,6 +3380,7 @@ fn run_task(args: &[String]) -> ExitCode {
                     | "renew"
                     | "release"
                     | "evidence"
+                    | "change"
             )
         {
             rest.push("--plain".to_string());
@@ -3386,7 +3388,7 @@ fn run_task(args: &[String]) -> ExitCode {
         if json {
             match subcommand {
                 "list" | "view" | "explain" | "semantic-explain" | "claim" | "renew"
-                | "release" | "evidence" => rest.push("--json".to_string()),
+                | "release" | "evidence" | "change" => rest.push("--json".to_string()),
                 "create" => return create_usage_error("error: unknown option '--json'"),
                 "edit" => return edit_usage_error("error: unknown option '--json'"),
                 _ => return task_usage_error("error: unknown option '--json'"),
@@ -3412,6 +3414,7 @@ fn run_task(args: &[String]) -> ExitCode {
             "renew" => task_claim_cmd(&rest, "renew"),
             "release" => task_claim_cmd(&rest, "release"),
             "evidence" => task_evidence_cmd(&rest),
+            "change" => task_change_cmd(&rest),
             _ => task_lifecycle_simple(&rest, "demote"),
         };
     }
@@ -4561,6 +4564,239 @@ fn task_claim_cmd(args: &[String], operation: &str) -> ExitCode {
         );
     }
     ExitCode::SUCCESS
+}
+
+const TASK_CHANGE_HELP: &str = "Usage: hodei-boards task change <operation> [options]\n\nReview and apply proposed task changes with recoverable conflicts (Hodei change-proposal capability). Preview and apply share the same validation and scope; preview reserves nothing. Batch effects are reported per item as confirmed, rejected, failed or indeterminate receipts; there is no distributed transaction and a diff never grants permissions.\n\nOperations:\n  preview --actor <a> --input <file>\n  apply --actor <a> --token <t> [--batch <id>]\n  view --actor <a> --token <t>\n  redo --actor <a> --token <t>\n  draft --actor <a> --token <t> --task <id> [--content <file>] [--reason <text>]\n\nOptions:\n  --plain | --json    Output format\n  -h, --help          Display this help\n";
+
+fn task_change_flag_value(
+    args: &[String],
+    cursor: &mut usize,
+    label: &str,
+) -> Result<String, ExitCode> {
+    *cursor += 1;
+    args.get(*cursor)
+        .cloned()
+        .ok_or_else(|| fail(&format!("error: {label} requires a value")))
+}
+
+fn task_change_cmd(args: &[String]) -> ExitCode {
+    let mut operation: Option<String> = None;
+    let mut actor: Option<String> = None;
+    let mut token: Option<String> = None;
+    let mut input: Option<String> = None;
+    let mut task: Option<String> = None;
+    let mut content_file: Option<String> = None;
+    let mut reason: Option<String> = None;
+    let mut batch: Option<String> = None;
+    let mut json = false;
+    let mut cursor = 0;
+    while cursor < args.len() {
+        match args[cursor].as_str() {
+            "-h" | "--help" => return print_help(TASK_CHANGE_HELP),
+            "--json" => json = true,
+            "--plain" => json = false,
+            "--actor" => match task_change_flag_value(args, &mut cursor, "--actor") {
+                Ok(value) => actor = Some(value),
+                Err(code) => return code,
+            },
+            "--token" => match task_change_flag_value(args, &mut cursor, "--token") {
+                Ok(value) => token = Some(value),
+                Err(code) => return code,
+            },
+            "--input" => match task_change_flag_value(args, &mut cursor, "--input") {
+                Ok(value) => input = Some(value),
+                Err(code) => return code,
+            },
+            "--task" => match task_change_flag_value(args, &mut cursor, "--task") {
+                Ok(value) => task = Some(value),
+                Err(code) => return code,
+            },
+            "--content" => match task_change_flag_value(args, &mut cursor, "--content") {
+                Ok(value) => content_file = Some(value),
+                Err(code) => return code,
+            },
+            "--reason" => match task_change_flag_value(args, &mut cursor, "--reason") {
+                Ok(value) => reason = Some(value),
+                Err(code) => return code,
+            },
+            "--batch" => match task_change_flag_value(args, &mut cursor, "--batch") {
+                Ok(value) => batch = Some(value),
+                Err(code) => return code,
+            },
+            other if other.starts_with('-') => {
+                return fail(&format!("error: unknown option '{other}'"));
+            }
+            positional => {
+                if operation.is_some() {
+                    return fail(&format!("error: unexpected argument '{positional}'"));
+                }
+                operation = Some(positional.to_string());
+            }
+        }
+        cursor += 1;
+    }
+    let Some(operation) = operation else {
+        return fail(
+            "error: task change requires an operation: preview, apply, view, redo or draft",
+        );
+    };
+    let Some(actor) = actor
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(ToString::to_string)
+    else {
+        return fail(
+            "error: --actor is required; assignee, session and claim references do not substitute the acting principal",
+        );
+    };
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let binding = crate::task_changes::local_binding(&project, &actor);
+    let claims = crate::task_changes::FileClaimSource::for_project(&project);
+    let now = crate::task_claims::claim_now();
+    let result: Result<(String, serde_json::Value), crate::task_changes::ChangeError> =
+        match operation.as_str() {
+            "preview" => {
+                let Some(path) = input else {
+                    return fail("error: --input <file> is required for preview");
+                };
+                let raw = match std::fs::read_to_string(&path) {
+                    Ok(raw) => raw,
+                    Err(error) => return fail(&format!("error: cannot read {path}: {error}")),
+                };
+                let value: serde_json::Value = match serde_json::from_str(&raw) {
+                    Ok(value) => value,
+                    Err(error) => return fail(&format!("error: invalid JSON in {path}: {error}")),
+                };
+                let items_value = if value.is_array() {
+                    value
+                } else {
+                    value
+                        .get("items")
+                        .cloned()
+                        .unwrap_or(serde_json::Value::Null)
+                };
+                let items: Vec<crate::task_changes::PreviewItemRequest> =
+                    match serde_json::from_value(items_value) {
+                        Ok(items) => items,
+                        Err(error) => return fail(&format!("error: items: {error}")),
+                    };
+                crate::task_changes::preview_changes(&project, &binding, &items, &claims, now, None)
+                    .map(|value| {
+                        let token = value
+                            .get("token")
+                            .and_then(serde_json::Value::as_str)
+                            .unwrap_or_default()
+                            .to_string();
+                        (format!("Preview {token} ready; no effects applied"), value)
+                    })
+            }
+            "apply" => {
+                let Some(token) = token else {
+                    return fail("error: --token <token> is required for apply");
+                };
+                crate::task_changes::apply_change(
+                    &project,
+                    &token,
+                    &binding,
+                    batch.as_deref(),
+                    &claims,
+                    now,
+                    None,
+                )
+                .map(|value| {
+                    let receipt = value
+                        .get("receipt")
+                        .cloned()
+                        .unwrap_or(serde_json::Value::Null);
+                    let summary = format!(
+                        "Batch applied: confirmed {} rejected {} failed {} indeterminate {}",
+                        receipt
+                            .get("confirmed")
+                            .and_then(serde_json::Value::as_u64)
+                            .unwrap_or(0),
+                        receipt
+                            .get("rejected")
+                            .and_then(serde_json::Value::as_u64)
+                            .unwrap_or(0),
+                        receipt
+                            .get("failed")
+                            .and_then(serde_json::Value::as_u64)
+                            .unwrap_or(0),
+                        receipt
+                            .get("indeterminate")
+                            .and_then(serde_json::Value::as_u64)
+                            .unwrap_or(0)
+                    );
+                    (summary, value)
+                })
+            }
+            "view" => {
+                let Some(token) = token else {
+                    return fail("error: --token <token> is required for view");
+                };
+                crate::task_changes::view_change(&project, &token, &binding, &claims, now, None)
+                    .map(|value| ("Preview re-read".to_string(), value))
+            }
+            "redo" => {
+                let Some(token) = token else {
+                    return fail("error: --token <token> is required for redo");
+                };
+                crate::task_changes::redo_change(&project, &token, &binding, &claims, now, None)
+                    .map(|value| {
+                        let new_token = value
+                            .get("token")
+                            .and_then(serde_json::Value::as_str)
+                            .unwrap_or_default()
+                            .to_string();
+                        (format!("Proposal rebuilt: {new_token}"), value)
+                    })
+            }
+            "draft" => {
+                let Some(token) = token else {
+                    return fail("error: --token <token> is required for draft");
+                };
+                let Some(task) = task else {
+                    return fail("error: --task <id> is required for draft");
+                };
+                let content = match content_file {
+                    Some(path) => match std::fs::read_to_string(&path) {
+                        Ok(content) => Some(content),
+                        Err(error) => return fail(&format!("error: cannot read {path}: {error}")),
+                    },
+                    None => None,
+                };
+                crate::task_changes::preserve_draft(
+                    &project,
+                    &token,
+                    &binding,
+                    &task,
+                    content.as_deref(),
+                    reason.as_deref(),
+                    now,
+                    None,
+                )
+                .map(|value| ("Candidate draft preserved".to_string(), value))
+            }
+            other => return fail(&format!("error: unknown task change operation '{other}'")),
+        };
+    match result {
+        Ok((summary, value)) => {
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&value).unwrap_or_else(|_| value.to_string())
+                );
+            } else {
+                println!("{summary}");
+            }
+            ExitCode::SUCCESS
+        }
+        Err(error) => fail(&format!("error: {}: {error}", error.code())),
+    }
 }
 
 const TASK_EVIDENCE_HELP: &str = "Usage: hodei-boards task evidence <operation> <id> [options]\n\nLink evidence to acceptance criteria without touching the task file or\nits status. A criterion is bound by the hash of its observed text, not\nby its presentation number: renumbering keeps the link, editing the\ntext moves old evidence to history and never accredits the new text.\nDerived states stay distinct: verified (really executed here),\ndeclared (asserted), available (artifact resolves), not-available,\nstale, not-run, blocked, failed. Only verified fulfills a criterion.\nRecording evidence never changes the task status and never closes it.\n\nOperations:\n  list <id>                  Show current and historical evidence\n  add <id> [options]         Add support evidence (--run executes for real)\n  claim <id> [options]       Record an affirmation over support records\n  evaluate <id> [options]    Record a relevance evaluation\n  accept <id> [options]      Record an acceptance decision\n  export <id> [--out <file>] Export portable evidence references\n  import <id> <file>         Import and revalidate exported references\n\nCommon options:\n  --criterion <n|hash:<sha256>>  Criterion by current number or text hash\n  --producer <name>          Who/what produced the record\n  --method <text>            How it was produced\n  --knowledge <class>        declared|observed|derived|proposed\n  --support <record-id>      Referenced support record (repeatable)\n  --note <text>              Producer note\n  --plain | --json           Output format\n  -h, --help                 Display this help\n\nAdd options:\n  --run <command>            Execute for real; result comes from the exit code\n  --result <pass|fail|not-run|blocked>  Declared result (without --run)\n  --code-revision <rev>      Code revision the evidence speaks about\n  --artifact <locator>       Artifact path or URL (repeatable; never copied)\n\nEvaluate options:\n  --verdict <relevant|not-relevant|indeterminate>  Relevance verdict\n\nAccept options:\n  --accept-by <actor>        Declared acceptor (required; assignee never substitutes)\n  --scope <text>             Acceptance scope\n  --policy <text>            Policy applied\n  --target-status <status>   Native status the decision targets\n  --receipt <id>             Canonical mutation receipt, when one exists\n\nExit 1 on validation errors, unknown criterion/record references,\nmissing task or store failures. Task files are never modified.\n";
@@ -6003,6 +6239,7 @@ fn task_edit_with_mode(args: &[String], draft_mode: bool) -> ExitCode {
         clear_final_summary,
         extension: None,
         expected_revision,
+        frozen_updated_date: None,
     };
 
     let previous_path: Option<PathBuf> = if draft_mode {
@@ -9045,6 +9282,7 @@ fn empty_edit_input() -> EditTaskInput {
         question_link: None,
         extension: None,
         expected_revision: None,
+        frozen_updated_date: None,
     }
 }
 

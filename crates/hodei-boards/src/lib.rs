@@ -30,6 +30,7 @@ pub mod registry;
 /// evidence, shared by UI/API, MCP and CLI (HDB-37 / SEM-01).
 pub mod semantic_query;
 /// Local-profile claim use cases shared by CLI, MCP and the API.
+pub mod task_changes;
 pub mod task_claims;
 /// Local-profile criterion-evidence use cases shared by CLI, MCP and the API.
 pub mod task_evidence;

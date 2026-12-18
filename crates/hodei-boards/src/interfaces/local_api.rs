@@ -702,6 +702,7 @@ impl LocalApiState {
             decision_store.archive_decisions_dir(),
             backlog.join(".locks"),
             backlog.join(".locks").join("create"),
+            backlog.join(".proposals"),
         ];
         // Git-mode create lock (third fix wave): with
         // `filesystem_only: false` the project create lock lives
@@ -1495,6 +1496,16 @@ pub fn router(state: LocalApiState) -> Router {
             "/api/tasks/{id}/evidence",
             get(get_task_evidence).post(post_task_evidence),
         )
+        .route(
+            "/api/tasks/changes/preview",
+            post(post_task_changes_preview),
+        )
+        .route("/api/tasks/changes/apply", post(post_task_changes_apply))
+        .route("/api/tasks/changes/draft", post(post_task_changes_draft))
+        .route("/api/tasks/changes/redo", post(post_task_changes_redo))
+        .route("/api/tasks/changes/{token}", get(get_task_change))
+        .route("/hodei/changes.js", get(hodei_changes_script))
+        .route("/hodei/changes/{token}", get(hodei_change_page))
         .route("/api/tasks/{id}/archive", post(archive_task))
         .route("/api/tasks/{id}/demote", post(demote_task))
         .route("/api/tasks/{id}/promote-answer", post(promote_answer))
@@ -1640,7 +1651,7 @@ fn hosted_route_target(
         Some("tasks") | Some("task") => {
             let literal = matches!(
                 segments.get(2).copied(),
-                Some("reorder" | "move" | "cleanup" | "duplicates")
+                Some("reorder" | "move" | "cleanup" | "duplicates" | "changes")
             );
             match (literal, segments.get(2).copied()) {
                 (false, Some(id)) => scoped_hrn(scope, ENTITY_TASK, id).map(|hrn| {
@@ -4181,6 +4192,534 @@ async fn post_task_evidence(
         ),
         Err(error) => error_response(StatusCode::BAD_REQUEST, &error.to_string()),
     }
+}
+
+/// Claim backend used by change-proposal handlers: the compatible file
+/// provider locally and preloaded hosted journal records when gated.
+enum ChangesClaimBackend {
+    File(crate::task_changes::FileClaimSource),
+    Preloaded(crate::task_changes::PreloadedClaims),
+}
+
+impl crate::task_changes::ClaimSource for ChangesClaimBackend {
+    fn current_claim(
+        &self,
+        task_id: &str,
+    ) -> Result<Option<hodei_boards_core::ClaimRecord>, String> {
+        match self {
+            Self::File(source) => crate::task_changes::ClaimSource::current_claim(source, task_id),
+            Self::Preloaded(source) => {
+                crate::task_changes::ClaimSource::current_claim(source, task_id)
+            }
+        }
+    }
+}
+
+fn changes_local_actor(value: &Value) -> Result<String, Response> {
+    value
+        .get("actor")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|actor| !actor.is_empty())
+        .map(ToString::to_string)
+        .ok_or_else(|| {
+            error_response(
+                StatusCode::BAD_REQUEST,
+                "--actor is required; assignee, session and claim references do not substitute the acting principal",
+            )
+        })
+}
+
+fn hosted_changes_binding(
+    state: &LocalApiState,
+    context: &Option<Extension<VerifiedContext>>,
+) -> Result<hodei_boards_core::ProposalBinding, Response> {
+    let ctx = LocalApiState::hosted_context(context)
+        .ok_or_else(|| error_response(StatusCode::FORBIDDEN, "verified context required"))?;
+    let gate = state
+        .hosted
+        .as_ref()
+        .ok_or_else(|| error_response(StatusCode::FORBIDDEN, "hosted context required"))?;
+    Ok(hodei_boards_core::ProposalBinding {
+        tenant: ctx.account().as_str().to_string(),
+        actor: ctx.principal().subject().as_str().to_string(),
+        scope: gate.scope().source_hrn().canonical(),
+    })
+}
+
+async fn preload_changes_claims(
+    state: &LocalApiState,
+    context: &Option<Extension<VerifiedContext>>,
+    project: &ProjectContext,
+    task_ids: &[String],
+    now: i64,
+    require_write: bool,
+) -> Result<ChangesClaimBackend, Response> {
+    if state.hosted.is_none() {
+        return Ok(ChangesClaimBackend::File(
+            crate::task_changes::FileClaimSource::for_project(project),
+        ));
+    }
+    let ctx = LocalApiState::hosted_context(context)
+        .ok_or_else(|| error_response(StatusCode::FORBIDDEN, "verified context required"))?;
+    let gate = state.hosted.as_ref().expect("checked");
+    let service = gate.claims().ok_or_else(|| {
+        error_response(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "hosted claim provider is not composed for this scope",
+        )
+    })?;
+    let scope = gate.scope().clone();
+    let mut claims = crate::task_changes::PreloadedClaims::new();
+    for id in task_ids {
+        let allowed = if require_write {
+            gate.can_write_task(ctx, id)
+        } else {
+            gate.can_read_task(ctx, id)
+        };
+        if !allowed {
+            return Err(error_response(StatusCode::NOT_FOUND, "Task not found"));
+        }
+        let record = service
+            .current_record(&scope, id, now)
+            .await
+            .map_err(hosted_claim_error_response)?;
+        claims.insert(id, record);
+    }
+    Ok(ChangesClaimBackend::Preloaded(claims))
+}
+
+fn change_error_response(error: &crate::task_changes::ChangeError, gated: bool) -> Response {
+    use crate::task_changes::ChangeError;
+    use hodei_boards_core::ProposalError;
+    let code = error.code();
+    let status = match error {
+        ChangeError::Invalid(_) => StatusCode::BAD_REQUEST,
+        ChangeError::NotFound(_) => StatusCode::NOT_FOUND,
+        ChangeError::Proposal(ProposalError::TokenNotTransferable) => StatusCode::FORBIDDEN,
+        ChangeError::Proposal(
+            ProposalError::InvalidToken
+            | ProposalError::InvalidField(_)
+            | ProposalError::ReceiptMissingEvidence,
+        ) => StatusCode::BAD_REQUEST,
+        ChangeError::Proposal(ProposalError::ClaimChanged) => StatusCode::CONFLICT,
+        ChangeError::Mutation(MutationError::TaskChanged { .. }) => StatusCode::CONFLICT,
+        ChangeError::Mutation(MutationError::NotFound { .. } | MutationError::InvalidId { .. }) => {
+            StatusCode::NOT_FOUND
+        }
+        ChangeError::Mutation(
+            MutationError::Validation(_) | MutationError::FrontmatterReference { .. },
+        ) => StatusCode::BAD_REQUEST,
+        ChangeError::Mutation(MutationError::Ambiguous { .. } | MutationError::Lock(_)) => {
+            StatusCode::CONFLICT
+        }
+        ChangeError::Mutation(MutationError::Parse(_) | MutationError::Io { .. }) => {
+            StatusCode::INTERNAL_SERVER_ERROR
+        }
+        ChangeError::Store(_) => StatusCode::SERVICE_UNAVAILABLE,
+    };
+    let message = if gated
+        && matches!(
+            error,
+            ChangeError::Store(_)
+                | ChangeError::Mutation(MutationError::Io { .. } | MutationError::Parse(_))
+        ) {
+        "proposal storage unavailable".to_string()
+    } else {
+        error.to_string()
+    };
+    json_response(status, json!({ "error": message, "code": code }))
+}
+
+fn changes_store_ids(project: &ProjectContext, token: &str) -> Vec<String> {
+    let store = hodei_boards_backlog::proposals::FileProposalStore::for_project(project);
+    store
+        .load_preview(token)
+        .ok()
+        .flatten()
+        .map(|preview| preview.items.into_iter().map(|item| item.task_id).collect())
+        .unwrap_or_default()
+}
+
+/// Deterministic preview of change proposals (HDB-34 / AG-04). Uses the
+/// exact same validation and visible scope as apply and reserves
+/// nothing: no task lock, no claim and no task-file write.
+async fn post_task_changes_preview(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    body: Bytes,
+) -> Response {
+    let project = state.project.read().expect("project lock").clone();
+    let gated = state.hosted_is_gated();
+    if gated
+        && (!state.hosted_task_store_confined(&project)
+            || !state.hosted_dir_confined(&project, &project.backlog_path.join(".proposals")))
+    {
+        state.hosted_audit(&context, "task.changes.preview", "traversal_denied");
+        return error_response(StatusCode::NOT_FOUND, "Task not found");
+    }
+    let value = match claim_body_fields(&body) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let mut requests: Vec<crate::task_changes::PreviewItemRequest> =
+        match serde_json::from_value(value.get("items").cloned().unwrap_or(Value::Null)) {
+            Ok(items) => items,
+            Err(error) => {
+                return error_response(
+                    StatusCode::BAD_REQUEST,
+                    &format!("items must be an array of taskId and edit: {error}"),
+                )
+            }
+        };
+    if requests.is_empty() {
+        return error_response(
+            StatusCode::BAD_REQUEST,
+            "at least one change target is required",
+        );
+    }
+    let now = crate::task_claims::claim_now();
+    let (binding, visible_ids) = if gated {
+        let binding = match hosted_changes_binding(&state, &context) {
+            Ok(binding) => binding,
+            Err(response) => return response,
+        };
+        let tasks = task::load_tasks(&project).unwrap_or_default();
+        let visible = state.hosted_visible_tasks(&context, tasks.clone());
+        let prefix = project
+            .config
+            .task_prefix
+            .clone()
+            .unwrap_or_else(|| "task".to_string());
+        for request in &mut requests {
+            let Some(found) = visible
+                .iter()
+                .find(|task| task::task_ids_equal(&request.task_id, &task.id, &prefix))
+            else {
+                return error_response(StatusCode::NOT_FOUND, "Task not found");
+            };
+            request.task_id = found.id.clone();
+        }
+        let visible_ids = state.hosted_visible_task_id_set(&context, &tasks);
+        (binding, visible_ids)
+    } else {
+        let actor = match changes_local_actor(&value) {
+            Ok(actor) => actor,
+            Err(response) => return response,
+        };
+        (crate::task_changes::local_binding(&project, &actor), None)
+    };
+    let ids: Vec<String> = requests
+        .iter()
+        .map(|request| request.task_id.clone())
+        .collect();
+    let claims = match preload_changes_claims(&state, &context, &project, &ids, now, true).await {
+        Ok(claims) => claims,
+        Err(response) => return response,
+    };
+    match crate::task_changes::preview_changes(
+        &project,
+        &binding,
+        &requests,
+        &claims,
+        now,
+        visible_ids.as_ref(),
+    ) {
+        Ok(value) => json_response(StatusCode::OK, value),
+        Err(error) => change_error_response(&error, gated),
+    }
+}
+
+/// Applies a previewed batch with per-item receipts and recoverable
+/// conflicts (HDB-34 / AG-04).
+async fn post_task_changes_apply(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    body: Bytes,
+) -> Response {
+    let project = state.project.read().expect("project lock").clone();
+    let gated = state.hosted_is_gated();
+    if gated
+        && (!state.hosted_task_store_confined(&project)
+            || !state.hosted_dir_confined(&project, &project.backlog_path.join(".proposals")))
+    {
+        state.hosted_audit(&context, "task.changes.apply", "traversal_denied");
+        return error_response(StatusCode::NOT_FOUND, "Task not found");
+    }
+    let value = match claim_body_fields(&body) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let Some(token) = value
+        .get("token")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|token| !token.is_empty())
+        .map(ToString::to_string)
+    else {
+        return error_response(StatusCode::BAD_REQUEST, "token is required");
+    };
+    let batch_id = value
+        .get("batchId")
+        .and_then(Value::as_str)
+        .map(ToString::to_string);
+    let ids = changes_store_ids(&project, &token);
+    if gated {
+        let tasks = task::load_tasks(&project).unwrap_or_default();
+        for id in &ids {
+            if let Some(task) = tasks
+                .iter()
+                .find(|task| task::task_ids_equal(id, &task.id, "task"))
+            {
+                if task
+                    .file_path
+                    .as_ref()
+                    .is_some_and(|path| !state.hosted_write_confined(&project, path))
+                {
+                    state.hosted_audit(&context, "task.changes.apply", "traversal_denied");
+                    return error_response(StatusCode::NOT_FOUND, "Task not found");
+                }
+            }
+        }
+    }
+    let now = crate::task_claims::claim_now();
+    let (binding, visible_ids) = if gated {
+        let binding = match hosted_changes_binding(&state, &context) {
+            Ok(binding) => binding,
+            Err(response) => return response,
+        };
+        let tasks = task::load_tasks(&project).unwrap_or_default();
+        let visible_ids = state.hosted_visible_task_id_set(&context, &tasks);
+        (binding, visible_ids)
+    } else {
+        let actor = match changes_local_actor(&value) {
+            Ok(actor) => actor,
+            Err(response) => return response,
+        };
+        (crate::task_changes::local_binding(&project, &actor), None)
+    };
+    let claims = match preload_changes_claims(&state, &context, &project, &ids, now, true).await {
+        Ok(claims) => claims,
+        Err(response) => return response,
+    };
+    match crate::task_changes::apply_change(
+        &project,
+        &token,
+        &binding,
+        batch_id.as_deref(),
+        &claims,
+        now,
+        visible_ids.as_ref(),
+    ) {
+        Ok(value) => {
+            state.request_watch();
+            json_response(StatusCode::OK, value)
+        }
+        Err(error) => change_error_response(&error, gated),
+    }
+}
+
+/// Re-reads a preview and reports conflicts with original, proposed and
+/// current content (HDB-34 / AG-04).
+async fn get_task_change(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(token): AxPath<String>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    let project = state.project.read().expect("project lock").clone();
+    let gated = state.hosted_is_gated();
+    if gated
+        && (!state.hosted_task_store_confined(&project)
+            || !state.hosted_dir_confined(&project, &project.backlog_path.join(".proposals")))
+    {
+        state.hosted_audit(&context, "task.changes.read", "traversal_denied");
+        return error_response(StatusCode::NOT_FOUND, "Task not found");
+    }
+    let now = crate::task_claims::claim_now();
+    let ids = changes_store_ids(&project, &token);
+    let (binding, visible_ids) = if gated {
+        let binding = match hosted_changes_binding(&state, &context) {
+            Ok(binding) => binding,
+            Err(response) => return response,
+        };
+        let tasks = task::load_tasks(&project).unwrap_or_default();
+        let visible_ids = state.hosted_visible_task_id_set(&context, &tasks);
+        (binding, visible_ids)
+    } else {
+        let Some(actor) = query
+            .get("actor")
+            .map(|value| value.trim().to_string())
+            .filter(|actor| !actor.is_empty())
+        else {
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                "--actor is required; assignee, session and claim references do not substitute the acting principal",
+            );
+        };
+        (crate::task_changes::local_binding(&project, &actor), None)
+    };
+    let claims = match preload_changes_claims(&state, &context, &project, &ids, now, false).await {
+        Ok(claims) => claims,
+        Err(response) => return response,
+    };
+    match crate::task_changes::view_change(
+        &project,
+        &token,
+        &binding,
+        &claims,
+        now,
+        visible_ids.as_ref(),
+    ) {
+        Ok(value) => json_response(StatusCode::OK, value),
+        Err(error) => change_error_response(&error, gated),
+    }
+}
+
+/// Preserves a local proposed candidate without touching the task.
+async fn post_task_changes_draft(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    body: Bytes,
+) -> Response {
+    let project = state.project.read().expect("project lock").clone();
+    let gated = state.hosted_is_gated();
+    if gated
+        && (!state.hosted_task_store_confined(&project)
+            || !state.hosted_dir_confined(&project, &project.backlog_path.join(".proposals")))
+    {
+        state.hosted_audit(&context, "task.changes.draft", "traversal_denied");
+        return error_response(StatusCode::NOT_FOUND, "Task not found");
+    }
+    let value = match claim_body_fields(&body) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let Some(token) = value
+        .get("token")
+        .and_then(Value::as_str)
+        .map(ToString::to_string)
+    else {
+        return error_response(StatusCode::BAD_REQUEST, "token is required");
+    };
+    let Some(task_id) = value
+        .get("taskId")
+        .and_then(Value::as_str)
+        .map(ToString::to_string)
+    else {
+        return error_response(StatusCode::BAD_REQUEST, "taskId is required");
+    };
+    let proposed = value.get("proposedContent").and_then(Value::as_str);
+    let reason = value.get("reason").and_then(Value::as_str);
+    let now = crate::task_claims::claim_now();
+    let (binding, visible_ids) = if gated {
+        let binding = match hosted_changes_binding(&state, &context) {
+            Ok(binding) => binding,
+            Err(response) => return response,
+        };
+        let ctx = match LocalApiState::hosted_context(&context) {
+            Some(ctx) => ctx,
+            None => return error_response(StatusCode::FORBIDDEN, "verified context required"),
+        };
+        let gate = state.hosted.as_ref().expect("gated");
+        if !gate.can_write_task(ctx, &task_id) {
+            return error_response(StatusCode::NOT_FOUND, "Task not found");
+        }
+        let tasks = task::load_tasks(&project).unwrap_or_default();
+        let visible_ids = state.hosted_visible_task_id_set(&context, &tasks);
+        (binding, visible_ids)
+    } else {
+        let actor = match changes_local_actor(&value) {
+            Ok(actor) => actor,
+            Err(response) => return response,
+        };
+        (crate::task_changes::local_binding(&project, &actor), None)
+    };
+    match crate::task_changes::preserve_draft(
+        &project,
+        &token,
+        &binding,
+        &task_id,
+        proposed,
+        reason,
+        now,
+        visible_ids.as_ref(),
+    ) {
+        Ok(value) => json_response(StatusCode::OK, value),
+        Err(error) => change_error_response(&error, gated),
+    }
+}
+
+/// Rebuilds a proposal against current state after a conflict.
+async fn post_task_changes_redo(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    body: Bytes,
+) -> Response {
+    let project = state.project.read().expect("project lock").clone();
+    let gated = state.hosted_is_gated();
+    if gated
+        && (!state.hosted_task_store_confined(&project)
+            || !state.hosted_dir_confined(&project, &project.backlog_path.join(".proposals")))
+    {
+        state.hosted_audit(&context, "task.changes.redo", "traversal_denied");
+        return error_response(StatusCode::NOT_FOUND, "Task not found");
+    }
+    let value = match claim_body_fields(&body) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let Some(token) = value
+        .get("token")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|token| !token.is_empty())
+        .map(ToString::to_string)
+    else {
+        return error_response(StatusCode::BAD_REQUEST, "token is required");
+    };
+    let now = crate::task_claims::claim_now();
+    let ids = changes_store_ids(&project, &token);
+    let (binding, visible_ids) = if gated {
+        let binding = match hosted_changes_binding(&state, &context) {
+            Ok(binding) => binding,
+            Err(response) => return response,
+        };
+        let tasks = task::load_tasks(&project).unwrap_or_default();
+        let visible_ids = state.hosted_visible_task_id_set(&context, &tasks);
+        (binding, visible_ids)
+    } else {
+        let actor = match changes_local_actor(&value) {
+            Ok(actor) => actor,
+            Err(response) => return response,
+        };
+        (crate::task_changes::local_binding(&project, &actor), None)
+    };
+    let claims = match preload_changes_claims(&state, &context, &project, &ids, now, true).await {
+        Ok(claims) => claims,
+        Err(response) => return response,
+    };
+    match crate::task_changes::redo_change(
+        &project,
+        &token,
+        &binding,
+        &claims,
+        now,
+        visible_ids.as_ref(),
+    ) {
+        Ok(value) => json_response(StatusCode::OK, value),
+        Err(error) => change_error_response(&error, gated),
+    }
+}
+
+/// Serves the Hodei-authored conflict review page.
+async fn hodei_change_page() -> Response {
+    crate::interfaces::change_ui::page_response()
+}
+
+/// Serves the external self-hosted review script.
+async fn hodei_changes_script() -> Response {
+    crate::interfaces::change_ui::script_response()
 }
 
 async fn put_task(
