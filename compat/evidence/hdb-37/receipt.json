@@ -1,0 +1,205 @@
+{
+  "task": "HDB-37",
+  "milestone": "SEM-01",
+  "generatedAt": "2026-12-18T07:41:57.682187+00:00",
+  "head": "4a1a0b8e937438a46e53947fd0a1f024ce882380",
+  "treeDirtyAtGeneration": false,
+  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-37",
+  "commands": [
+    "cargo test -p hodei-boards --test semantic_query",
+    "cargo test -p hodei-boards --test claims",
+    "cargo test -p hodei-boards --test evidence",
+    "cargo test -p hodei-boards --test evidence_hosted",
+    "cargo test -p hodei-boards --test hosted_claims",
+    "cargo test -p hodei-boards --test api_local",
+    "cargo test -p hodei-boards --test mcp_stdio",
+    "cargo test -p hodei-boards-backlog claims::tests",
+    "cargo build -p hodei-boards",
+    "cargo fmt --all -- --check"
+  ],
+  "exitCodes": {
+    "semantic_query": 0,
+    "claims_local": 0,
+    "evidence_local": 0,
+    "evidence_hosted": 0,
+    "claims_hosted": 0,
+    "api_local": 0,
+    "mcp_stdio": 0,
+    "claims_unit": 0,
+    "cargo_build": 0,
+    "cargo_fmt_check": 0
+  },
+  "cases": [
+    {
+      "id": "semantic_query_suite",
+      "ac": "AC1",
+      "title": "suite semantic_query green (5 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "claims_local_suite",
+      "ac": "AC1",
+      "title": "suite claims_local green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence_local_suite",
+      "ac": "AC1",
+      "title": "suite evidence_local green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence_hosted_suite",
+      "ac": "AC1",
+      "title": "suite evidence_hosted green (1 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "claims_hosted_suite",
+      "ac": "AC1",
+      "title": "suite claims_hosted green (8 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "api_local_suite",
+      "ac": "AC1",
+      "title": "suite api_local green (23 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "mcp_stdio_suite",
+      "ac": "AC1",
+      "title": "suite mcp_stdio green (20 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "claims_unit_suite",
+      "ac": "AC1",
+      "title": "suite claims_unit green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_identity_cli_mcp_api",
+      "ac": "AC1/AC2/AC3",
+      "title": "same focus: identical DTO in CLI, MCP and local API; causes with references/next checks; hidden counted unnamed; same pair in two relation types",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_budgets_partial",
+      "ac": "AC3",
+      "title": "depth/nodes/time/pagination exhaustion yields explicit partiality; over-cap values clamped and reported",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_ac4_withdrawal",
+      "ac": "AC4",
+      "title": "withdrawing one artifact at its origin keeps the other support; withdrawing the last flips applicability; history kept and stale after edit, never reassigned",
+      "status": "PASS"
+    },
+    {
+      "id": "fixture_provider_down_simulated_not_real_provider",
+      "ac": "AC3",
+      "title": "SIMULATED fixture (locally corrupted evidence store, labelled; not a real provider): section unknown, explicit partiality, never proven absence",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_no_write_no_execution",
+      "ac": "AC5",
+      "title": "querying (CLI+MCP+API, fresh projection read) leaves the backlog tree byte-identical and launches zero executions",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_local_without_factory_or_artifacts",
+      "ac": "AC5",
+      "title": "local walk consumes only filesystem stores with no Factory/Artifacts environment present",
+      "status": "PASS"
+    },
+    {
+      "id": "same_semantic_dto_across_cli_mcp_and_api_without_writing",
+      "ac": "AC1",
+      "title": "surfaces: CLI, MCP stdio and local API return the identical semantic DTO; querying writes nothing",
+      "status": "PASS"
+    },
+    {
+      "id": "budget_exhaustion_is_explicit_partiality_never_absent",
+      "ac": "AC3",
+      "title": "budgets: depth/nodes/time/pagination exhaustion is explicit partiality, clamped values reported",
+      "status": "PASS"
+    },
+    {
+      "id": "withdrawing_supports_at_origin_changes_applicability_without_rewriting_history",
+      "ac": "AC4",
+      "title": "withdrawal: removing one artifact at its origin keeps the other support; removing the last flips to not-available; history preserved, stale after edit",
+      "status": "PASS"
+    },
+    {
+      "id": "corrupt_stores_answer_unknown_sections_without_server_paths",
+      "ac": "AC3",
+      "title": "simulated provider failure (labelled local fixture): corrupt evidence/claim stores answer unknown sections, never proven absence, no server paths",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_semantic_explain_follows_visibility_without_oracle",
+      "ac": "AC3",
+      "title": "hosted gate: visible principal reads the explanation; withheld dependency counted unnamed; claim unknown without service; withheld task == missing task",
+      "status": "PASS"
+    },
+    {
+      "id": "same_claim_and_eligibility_query_across_cli_mcp_and_api",
+      "ac": "AC1",
+      "title": "regression: AG-01 same eligibility query across surfaces",
+      "status": "PASS"
+    },
+    {
+      "id": "same_evidence_across_cli_mcp_and_api",
+      "ac": "AC1",
+      "title": "regression: AG-03 same evidence view across surfaces",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_evidence_list_follows_visibility_without_existence_oracle",
+      "ac": "AC3",
+      "title": "regression: hosted evidence visibility without oracle",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_eligibility_washes_hidden_dependencies_and_declares_provider",
+      "ac": "AC3",
+      "title": "regression: hosted eligibility washes hidden ids, unknown claim state declared",
+      "status": "PASS"
+    },
+    {
+      "id": "claims::tests::ready_is_not_free_when_a_holder_is_live",
+      "ac": "AC1",
+      "title": "unit: ready is not free (AG-01 composed, not reimplemented)",
+      "status": "PASS"
+    },
+    {
+      "id": "claims::tests::hidden_dependencies_are_counted_never_named",
+      "ac": "AC3",
+      "title": "unit: hidden dependencies counted, never named",
+      "status": "PASS"
+    },
+    {
+      "id": "cargo_fmt_check",
+      "ac": "DoD",
+      "title": "cargo fmt --check clean",
+      "status": "PASS"
+    }
+  ],
+  "acVerdicts": {
+    "AC1": "PASS",
+    "AC2": "PASS",
+    "AC3": "PASS",
+    "AC4": "PASS",
+    "AC5": "PASS"
+  },
+  "residualsAfterStop": [],
+  "limits": [
+    "Alcance remoto real: ningun proveedor remoto accesible en este entorno y ninguna federacion remota ejercida. El fixture de proveedor caido es local y simulado (stores corruptos), etiquetado como tal; nunca se presenta como interoperabilidad con un proveedor real.",
+    "Recorrido local: solo sistema de archivos local (archivos de tarea, .evidence y .locks); el entorno del runner no contiene rutas Factory ni Artifacts variables y el camino local no hace llamadas externas.",
+    "Puerta alojada sin servicio de claims compuesto: claimState unknown (fallo cerrado declarado), ejercitado por hosted_semantic_explain_follows_visibility_without_oracle; no se inventa reserva alguna.",
+    "Superficie UI: vista minima sobre la API local existente (GET /api/tasks/{id}/semantic-explanation, servida por el mismo proceso browser que sirve la UI); no se construyo app nueva y la TUI no se toco por coste desproporcionado.",
+    "La consulta nunca crea dependencias, permisos, aceptacion ni tareas por inferencia; sugerencia no reserva (suggestionDoesNotReserve=true, mutatesWork=false)."
+  ]
+}
