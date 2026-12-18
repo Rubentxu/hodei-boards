@@ -266,6 +266,10 @@ fn dispatch(
         "task_ask" => Ok(task_ask(project, args)),
         "task_answer" => Ok(task_answer(project, args)),
         "task_promote_answer" => Ok(task_promote_answer(project, args)),
+        "task_explain_eligibility" => Ok(task_explain_eligibility(project, args)),
+        "task_claim" => Ok(task_claim(project, args)),
+        "task_renew" => Ok(task_renew_release(project, args, true)),
+        "task_release" => Ok(task_renew_release(project, args, false)),
         "milestone_list" => Ok(milestone_list(project)),
         "milestone_add" => Ok(milestone_add(project, args)),
         "milestone_rename" => Ok(milestone_rename(project, args)),
@@ -395,6 +399,139 @@ fn task_view(project: &ProjectContext, args: &Map<String, Value>) -> Value {
         Ok(found) => text_result(render_task(project, &found, &all)),
         Err(error) => lifecycle_error(&error, &requested),
     }
+}
+
+/// Integer argument helper for claim tools.
+fn i64_arg(args: &Map<String, Value>, name: &str) -> Option<i64> {
+    args.get(name).and_then(Value::as_i64)
+}
+
+/// Resolves one task for claim use cases through the shared finder.
+fn claim_task_target(project: &ProjectContext, requested: &str) -> Result<task::Task, Value> {
+    let all = task::load_all_tasks(project).unwrap_or_default();
+    crate::task_claims::find_task_in(&all, requested, project)
+        .ok_or_else(|| lifecycle_error(&lifecycle::LifecycleError::TaskNotFound {
+            id: requested.to_string(),
+        }, requested))
+}
+
+/// Shared eligibility explanation (HDB-29): same use case as CLI/API.
+fn task_explain_eligibility(project: &ProjectContext, args: &Map<String, Value>) -> Value {
+    let requested = str_arg(args, "id").unwrap_or_default();
+    let task = match claim_task_target(project, &requested) {
+        Ok(task) => task,
+        Err(error) => return error,
+    };
+    let all = task::load_all_tasks(project).unwrap_or_default();
+    match crate::task_claims::explain_task(
+        project,
+        &task,
+        &all,
+        str_arg(args, "actor").as_deref(),
+        crate::task_claims::claim_now(),
+    ) {
+        Ok(report) => {
+            let value = hodei_boards_backlog::claims::eligibility_json(&report);
+            structured_result(
+                hodei_boards_backlog::claims::render_eligibility_plain(&report),
+                value,
+            )
+        }
+        Err(error) => error_result("VALIDATION_ERROR", &error.to_string(), None),
+    }
+}
+
+/// Native claim (HDB-29) under the compatible file provider.
+fn task_claim(project: &ProjectContext, args: &Map<String, Value>) -> Value {
+    let requested = str_arg(args, "id").unwrap_or_default();
+    let actor = str_arg(args, "actor").unwrap_or_default();
+    let task = match claim_task_target(project, &requested) {
+        Ok(task) => task,
+        Err(error) => return error,
+    };
+    let ttl = i64_arg(args, "leaseTtlSeconds").unwrap_or(crate::task_claims::DEFAULT_CLAIM_TTL_SECS);
+    match crate::task_claims::claim_task(
+        project,
+        &task,
+        &actor,
+        ttl,
+        crate::task_claims::claim_now(),
+    ) {
+        Ok(record) => {
+            let value = hodei_boards_backlog::claims::claim_record_json(&record);
+            structured_result(
+                format!(
+                    "Claimed {} generation {} expires at {}",
+                    record.scope, record.generation, record.lease_expires_at_unix
+                ),
+                value,
+            )
+        }
+        Err(error) => claim_tool_error(&error),
+    }
+}
+
+/// Renew/release shared handler (HDB-29).
+fn task_renew_release(project: &ProjectContext, args: &Map<String, Value>, renew: bool) -> Value {
+    let requested = str_arg(args, "id").unwrap_or_default();
+    let actor = str_arg(args, "actor").unwrap_or_default();
+    let generation = i64_arg(args, "generation").unwrap_or(-1);
+    if generation < 0 {
+        return error_result(
+            "VALIDATION_ERROR",
+            "generation is required and must be a non-negative integer",
+            None,
+        );
+    }
+    // The task must exist in the local corpus for renew/release too;
+    // the canonical corpus id is the claim scope.
+    let task = match claim_task_target(project, &requested) {
+        Ok(task) => task,
+        Err(error) => return error,
+    };
+    let result = if renew {
+        let ttl = i64_arg(args, "leaseTtlSeconds")
+            .unwrap_or(crate::task_claims::DEFAULT_CLAIM_TTL_SECS);
+        crate::task_claims::renew_task(
+            project,
+            &task.id,
+            &actor,
+            generation as u64,
+            ttl,
+            crate::task_claims::claim_now(),
+        )
+    } else {
+        crate::task_claims::release_task(project, &task.id, &actor, generation as u64)
+    };
+    match result {
+        Ok(record) => {
+            let value = hodei_boards_backlog::claims::claim_record_json(&record);
+            structured_result(
+                format!(
+                    "{} {} generation {}",
+                    if renew { "Renewed" } else { "Released" },
+                    record.scope,
+                    record.generation
+                ),
+                value,
+            )
+        }
+        Err(error) => claim_tool_error(&error),
+    }
+}
+
+fn claim_tool_error(error: &hodei_boards_backlog::claims::ClaimStoreError) -> Value {
+    use hodei_boards_core::ClaimError;
+    let code = match error {
+        hodei_boards_backlog::claims::ClaimStoreError::Claim(ClaimError::Contended { .. })
+        | hodei_boards_backlog::claims::ClaimStoreError::Claim(ClaimError::Quarantined { .. })
+        | hodei_boards_backlog::claims::ClaimStoreError::Claim(ClaimError::StaleGeneration { .. })
+        | hodei_boards_backlog::claims::ClaimStoreError::Claim(ClaimError::ProviderMismatch { .. }) => {
+            "CLAIM_CONFLICT"
+        }
+        _ => "VALIDATION_ERROR",
+    };
+    error_result(code, &error.to_string(), None)
 }
 
 /// Lists the tasks of the board.

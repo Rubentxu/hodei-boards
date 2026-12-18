@@ -77,6 +77,9 @@ pub enum HostedToolError {
     UnsupportedTool,
     /// Arguments or the source reference are malformed.
     InvalidArguments,
+    /// The shared claim contract refused the operation; the message
+    /// carries only coordination facts, never policy content.
+    Claim(String),
 }
 
 impl std::fmt::Display for HostedToolError {
@@ -86,6 +89,7 @@ impl std::fmt::Display for HostedToolError {
             Self::Hosted(error) => error.fmt(f),
             Self::UnsupportedTool => f.write_str("unsupported hosted tool"),
             Self::InvalidArguments => f.write_str("invalid tool arguments"),
+            Self::Claim(message) => write!(f, "{message}"),
         }
     }
 }
@@ -95,6 +99,22 @@ impl std::error::Error for HostedToolError {}
 impl From<HostedError> for HostedToolError {
     fn from(error: HostedError) -> Self {
         Self::Hosted(error)
+    }
+}
+
+fn hosted_claim_tool_error(
+    error: crate::hosted_claims::HostedClaimError,
+) -> HostedToolError {
+    use crate::hosted_claims::HostedClaimError;
+    match error {
+        HostedClaimError::NotFound | HostedClaimError::NotAuthorized => {
+            HostedToolError::Hosted(HostedError::NotFound)
+        }
+        HostedClaimError::Storage => HostedToolError::UnsupportedTool,
+        HostedClaimError::Claim(claim_error) => {
+            HostedToolError::Claim(claim_error.to_string())
+        }
+        HostedClaimError::Hosted(hosted) => HostedToolError::Hosted(hosted),
     }
 }
 
@@ -195,6 +215,71 @@ pub async fn call_hosted_tool(
             }))
         }
         "diagnostics" => Ok(service.diagnostic().to_json()),
+        "task_explain_eligibility" => {
+            let task_id = call
+                .arguments
+                .get("taskId")
+                .and_then(Value::as_str)
+                .ok_or(HostedToolError::InvalidArguments)?;
+            let report = service
+                .explain_task_eligibility(
+                    &context,
+                    &scope,
+                    task_id,
+                    crate::hosted_claims::now_unix(),
+                    None,
+                )
+                .await
+                .map_err(hosted_claim_tool_error)?;
+            Ok(hodei_boards_backlog::claims::eligibility_json(&report))
+        }
+        "task_claim" | "task_renew" | "task_release" => {
+            let task_id = call
+                .arguments
+                .get("taskId")
+                .and_then(Value::as_str)
+                .ok_or(HostedToolError::InvalidArguments)?;
+            // Canonical id and visibility come from the shared
+            // hosted task view; the claim scope is that canonical id.
+            let task = service.get_task(&context, &scope, task_id)?;
+            let now = crate::hosted_claims::now_unix();
+            let ttl = call
+                .arguments
+                .get("leaseTtlSeconds")
+                .and_then(Value::as_i64)
+                .unwrap_or(crate::task_claims::DEFAULT_CLAIM_TTL_SECS);
+            let record = match call.name.as_str() {
+                "task_claim" => {
+                    service
+                        .claim_task(&context, &scope, &task.id, ttl, now)
+                        .await
+                }
+                _ => {
+                    let generation = call
+                        .arguments
+                        .get("generation")
+                        .and_then(Value::as_u64)
+                        .ok_or(HostedToolError::InvalidArguments)?;
+                    let principal = crate::hosted_claims::claim_principal(&context)
+                        .map_err(hosted_claim_tool_error)?;
+                    let token = hodei_boards_core::ClaimToken::new(
+                        task.id.clone(),
+                        hodei_boards_core::PROVIDER_HOSTED_SQL,
+                        &principal,
+                        generation,
+                    );
+                    if call.name.as_str() == "task_renew" {
+                        service
+                            .renew_task(&context, &scope, &task.id, &token, ttl, now)
+                            .await
+                    } else {
+                        service.release_task(&context, &scope, &task.id, &token).await
+                    }
+                }
+            }
+            .map_err(hosted_claim_tool_error)?;
+            Ok(hodei_boards_backlog::claims::claim_record_json(&record))
+        }
         "create_task" | "update_task" | "archive_task" | "delete_task" => {
             if !service.authorizer().can_write_source(&context, &scope) {
                 return Err(HostedToolError::Hosted(HostedError::NotFound));

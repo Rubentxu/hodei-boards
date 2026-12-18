@@ -27,3 +27,5 @@ pub mod registry;
 pub mod tui;
 /// Persistent driver for JSON watch streams.
 pub mod watch;
+/// Local-profile claim use cases shared by CLI, MCP and the API.
+pub mod task_claims;
