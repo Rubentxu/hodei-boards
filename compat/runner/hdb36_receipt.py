@@ -29,6 +29,7 @@ atribuido al HEAD de codigo. Usage: python3 compat/runner/hdb36_receipt.py
 Environment: CARGO_TARGET_DIR overrides the build directory.
 """
 
+import io
 import json
 import os
 import platform
@@ -244,12 +245,21 @@ def host_scenario(binary):
         seed["receipt_ids"] = [r["receipt"]["receiptId"] for r in state1["receipts"]]
         ev1 = bin_json(binary, root, ["task", "evidence", "list", "TASK-1", "--json"])
         seed["evidence_revision"] = ev1["taskRevision"]
-        # Reindex: populate the rebuildable cache, wipe it, same answers.
+        # Reindex: the rebuildable cache only engages at >=64 tasks
+        # (CACHE_MIN_ENTRIES); populate it, wipe it, same answers.
+        reindex_root = tmp / "reindex-project"
+        build_fixture(reindex_root, second_task=True)
+        for number in range(3, 73):
+            (reindex_root / "backlog" / "tasks" / f"task-{number} - Filler {number}.md").write_text(
+                f"---\nid: TASK-{number}\ntitle: Filler {number}\nstatus: To Do\nassignee: []\n"
+                f"created_date: '2026-01-01T00:00:00Z'\nlabels: []\ndependencies: []\n---\n\n"
+                "## Description\n\nFiller.\n\n"
+                "## Acceptance Criteria\n<!-- AC:BEGIN -->\n- [ ] #1 Filler\n<!-- AC:END -->\n")
         cache_env = {"HODEI_BOARDS_CACHE_DIR": str(cache_dir)}
-        before = bin_json(binary, root, ["task", "list", "--json"], cache_env)
-        assert cache_dir.exists(), "cache dir should be populated by the read"
+        before = bin_json(binary, reindex_root, ["task", "view", "TASK-70", "--json"], cache_env)
+        assert cache_dir.exists() and list(cache_dir.rglob("*.bin")), "cache file should exist after hot read"
         shutil.rmtree(cache_dir, ignore_errors=True)
-        after = bin_json(binary, root, ["task", "list", "--json"], cache_env)
+        after = bin_json(binary, reindex_root, ["task", "view", "TASK-70", "--json"], cache_env)
         seed["reindex_same"] = before == after
         # Real backup/restore through the shipped scripts.
         code, out, err = run_cmd(["sh", str(REPO / "packaging/backup.sh"), str(root), str(archive)], timeout=180)
@@ -537,22 +547,37 @@ def container_leg(binary, head12):
         saved = tmp / "image.tar"
         code, out, err = run_cmd(["podman", "save", "-o", str(saved), tag], timeout=600)
         assert code == 0, f"podman save rc={code}: {tail(err)}"
-        bad_names = []
-        blob_hits = []
-        with tarfile.open(saved, "r") as bundle:
+        # Per-inner-file scan (never the concatenated tar stream, whose
+        # file boundaries forge cross-file matches): private-key headers
+        # as raw bytes everywhere, plus the strong text patterns on
+        # UTF-8-decodable files only.
+        key_pattern = re.compile(rb"BEGIN [A-Z ]{0,40}PRIVATE KEY")
+        bad = []
+        with tarfile.open(saved, "r:") as bundle:
             for member in bundle.getmembers():
                 base = Path(member.name).name
                 if base == ".env" or base.endswith((".pem", ".key", ".p12")):
-                    bad_names.append(member.name)
-                if member.isfile() and member.size < 300_000_000:
-                    handle = bundle.extractfile(member)
-                    if handle is not None:
-                        data = handle.read()
+                    bad.append(member.name)
+                if not (member.isfile() and member.name.endswith(".tar")):
+                    continue
+                data = bundle.extractfile(member).read()
+                with tarfile.open(fileobj=io.BytesIO(data), mode="r:") as layer:
+                    for entry in layer.getmembers():
+                        if not entry.isfile():
+                            continue
+                        blob = layer.extractfile(entry).read()
+                        if key_pattern.search(blob):
+                            bad.append(f"{entry.name}")
+                            continue
+                        try:
+                            text = blob.decode("utf-8")
+                        except UnicodeDecodeError:
+                            continue
                         for pattern in SECRET_PATTERNS[:2]:
-                            if pattern.search(data.decode("utf-8", errors="ignore")):
-                                blob_hits.append(member.name)
-        assert not bad_names, f"ficheros de secreto en la imagen: {bad_names}"
-        assert not blob_hits, f"material de clave privada en capas: {blob_hits}"
+                            if pattern.search(text):
+                                bad.append(f"{entry.name}")
+                                break
+        assert not bad, f"material de secreto en la imagen: {bad[:5]}"
 
     def exec_curl(path):
         code, out, err = run_cmd(
@@ -719,7 +744,7 @@ def kind_leg(image_tag, head12):
     env["KIND_EXPERIMENTAL_PROVIDER"] = "podman"
     created = False
     try:
-        code, out, err = run_cmd(["kind", "create", "cluster", "--name", cluster, "--wait", "120"],
+        code, out, err = run_cmd(["kind", "create", "cluster", "--name", cluster, "--wait", "120s"],
                                  env=env, timeout=240)
         if code != 0:
             return {"id": case_id, "ac": "AC1", "title": title, "status": "NOT_RUN",
@@ -761,10 +786,10 @@ def pipelinek_leg(env):
         **({} if code == 0 else {"detail": tail(out + err)}),
     })
     db = Path(tempfile.mkdtemp(prefix="hdb36-pipelinek-")) / "pipeline.db"
-    record(["pipelinek", "run", "pipeline.kts", "--db", str(db)])
+    record(["pipelinek", "run", "--db", str(db), "pipeline.kts"])
     try:
         proc = subprocess.run(
-            ["pipelinek", "run", "pipeline.kts", "--db", str(db)],
+            ["pipelinek", "run", "--db", str(db), "pipeline.kts"],
             cwd=str(REPO), env=env, capture_output=True, text=True, timeout=1500)
         out, err, code = proc.stdout, proc.stderr, proc.returncode
     except Exception as error:  # noqa: BLE001
@@ -807,7 +832,7 @@ def manifest_leg(capabilities):
         machine = platform.machine().replace("x86_64", "amd64")
         assert operated[0]["arch"] == machine, (operated, machine)
         joined = " ".join(manifest["platformsNotOperated"]).lower()
-        assert "NOT_RUN" in joined and "kubernetes" in joined, manifest["platformsNotOperated"]
+        assert "not_run" in joined and "kubernetes" in joined, manifest["platformsNotOperated"]
         return {"id": case_id, "ac": "AC6", "title": title, "status": "PASS"}
     except Exception as error:  # noqa: BLE001
         return {"id": case_id, "ac": "AC6", "title": title, "status": "FAIL",

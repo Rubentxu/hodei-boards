@@ -1,0 +1,342 @@
+{
+  "task": "HDB-36",
+  "milestone": "OPS-01",
+  "generatedAt": "2026-12-18T09:33:52.154280+00:00",
+  "head": "dc59e5b2f508c28b46a110997cc9a69c37cb5f46",
+  "treeDirtyAtGeneration": false,
+  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-36",
+  "environment": {
+    "os": "linux",
+    "arch": "x86_64",
+    "python": "3.15.2"
+  },
+  "tools": {
+    "podman": "podman version 6.2.1",
+    "helm": "v4.3.3+gcd79a89",
+    "kubectl": "Client Version: v1.38.0",
+    "kind": "kind v0.33.0 go1.27.0 linux/amd64",
+    "pipelinek": "pipeline 0.103.0",
+    "docker": "Docker version 27.3.1, build ce12230"
+  },
+  "docker": {
+    "postgres": {
+      "port": 40027,
+      "serverVersion": "18.3"
+    },
+    "container": {
+      "tag": "hodei-boards:hdb36-dc59e5b2f508",
+      "id": "81bcd28b355bd5af182c5f38fdf554fb053bd10f4f8cc81433328229f6613ea7",
+      "user": "boards",
+      "entrypoint": "[\"hodei-boards\",\"browser\",\"--host\",\"0.0.0.0\",\"--port\",\"6420\"]"
+    }
+  },
+  "commands": [
+    "cargo test --offline -p hodei-boards --test ops_recovery",
+    "cargo test --offline -p hodei-boards --test execution_receipts",
+    "cargo test --offline -p hodei-boards --test hosted_authorization",
+    "cargo test --offline -p hodei-boards --test claims",
+    "cargo test --offline -p hodei-boards --test evidence",
+    "cargo build --offline --release -p hodei-boards",
+    "cargo build --offline --release -p hodei-boards",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-36/release/hodei-boards task claim TASK-1 --actor alice --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-36/release/hodei-boards task claim TASK-2 --actor bob --ttl 1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-36/release/hodei-boards task evidence add TASK-1 --criterion 1 --producer hdb36-runner --method receipt run --run true --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-36/release/hodei-boards task evidence evaluate TASK-1 --criterion 1 --support ev-9b3c3086341bf3d9214a99fb0b37a845 --verdict relevant --producer hdb36-runner --method receipt review --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-36/release/hodei-boards task evidence accept TASK-1 --criterion 1 --support ev-9b3c3086341bf3d9214a99fb0b37a845 --accept-by carol --producer hdb36-runner --method receipt accept --policy hdb36-policy --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-36/release/hodei-boards task execution request TASK-1 --actor alice --request-id exec-hdb36-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-36/release/hodei-boards task execution deliver TASK-1 --actor alice --request exec-hdb36-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-36/release/hodei-boards task execution state TASK-1 --request exec-hdb36-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-36/release/hodei-boards task evidence list TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-36/release/hodei-boards task list --json",
+    "/usr/bin/initdb -D /tmp/hdb36-pgdata-y2ldfb09 -U postgres --auth=trust",
+    "/usr/bin/pg_ctl -D /tmp/hdb36-pgdata-y2ldfb09 -l /tmp/hdb36-pgdata-y2ldfb09/pg.log -w -o -p 40027 -h 127.0.0.1 -k /tmp/hdb36-pgsock-ycidnb35 start",
+    "/usr/bin/psql -h 127.0.0.1 -p 40027 -U postgres -d postgres -tAc show server_version",
+    "/usr/bin/createdb -h 127.0.0.1 -p 40027 -U postgres ops36seed",
+    "/usr/bin/createdb -h 127.0.0.1 -p 40027 -U postgres ops36restored",
+    "cargo test --offline -p hodei-boards --features hosted-postgres --test ops_recovery_postgres postgres_restore_recovers_pending_and_receipts -- --exact",
+    "/usr/bin/pg_dump -h 127.0.0.1 -p 40027 -U postgres -Fc -f /tmp/hdb36-pgdata-y2ldfb09/seed.dump ops36seed",
+    "/usr/bin/pg_restore -h 127.0.0.1 -p 40027 -U postgres --dbname=ops36restored --clean --if-exists /tmp/hdb36-pgdata-y2ldfb09/seed.dump",
+    "cargo test --offline -p hodei-boards --features hosted-postgres --test ops_recovery_postgres postgres_restore_recovers_pending_and_receipts -- --exact",
+    "/usr/bin/pg_ctl -D /tmp/hdb36-pgdata-y2ldfb09 -m fast -w stop",
+    "helm lint /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-36/deploy/helm/hodei-boards",
+    "helm template hodei-boards /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-36/deploy/helm/hodei-boards --namespace hodei-boards",
+    "helm template hodei-boards /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-36/deploy/helm/hodei-boards --namespace hodei-boards --set authz.existingSecret=ops-authz-secret",
+    "helm template hodei-boards /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-36/deploy/helm/hodei-boards --namespace hodei-boards --set replicaCount=2",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-36/release/hodei-boards task execution request TASK-1 --actor alice --request-id exec-hdb36-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-36/release/hodei-boards task execution deliver TASK-1 --actor alice --request exec-hdb36-1 --json",
+    "sh /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-36/packaging/backup.sh /tmp/hdb36-container-x8dci7lc/project /tmp/hdb36-container-x8dci7lc/backup.tar.gz",
+    "podman build -f /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-36/deploy/oci/Dockerfile.runtime -t hodei-boards:hdb36-dc59e5b2f508 /tmp/hdb36-container-x8dci7lc/stage",
+    "podman image inspect hodei-boards:hdb36-dc59e5b2f508 --format {{.Id}}|{{.Config.User}}|{{json .Config.Entrypoint}}",
+    "podman run --rm --entrypoint /usr/local/bin/hodei-boards hodei-boards:hdb36-dc59e5b2f508 --version",
+    "podman save -o /tmp/hdb36-container-x8dci7lc/image.tar hodei-boards:hdb36-dc59e5b2f508",
+    "podman run -d --name hdb36-1755820 --userns=keep-id:uid=10001,gid=10001 -v /tmp/hdb36-container-x8dci7lc/project:/var/lib/hodei-boards:rw,z -p 127.0.0.1:51227:6420 hodei-boards:hdb36-dc59e5b2f508",
+    "podman exec hdb36-1755820 curl -s -w \n%{http_code} http://127.0.0.1:6420/readyz",
+    "podman exec hdb36-1755820 curl -s -w \n%{http_code} http://127.0.0.1:6420/healthz",
+    "podman exec hdb36-1755820 curl -s -w \n%{http_code} http://127.0.0.1:6420/readyz",
+    "podman exec hdb36-1755820 curl -s -w \n%{http_code} http://127.0.0.1:6420/api/version",
+    "podman exec hdb36-1755820 curl -s -w \n%{http_code} http://127.0.0.1:6420/api/capabilities",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-36/release/hodei-boards --version",
+    "podman exec hdb36-1755820 curl -s -w \n%{http_code} http://127.0.0.1:6420/api/tasks",
+    "podman exec hdb36-1755820 curl -s -w \n%{http_code} http://127.0.0.1:6420/api/task/TASK-1",
+    "podman exec hdb36-1755820 curl -s -w \n%{http_code} http://127.0.0.1:6420/metrics",
+    "podman exec hdb36-1755820 curl -s -w \n%{http_code} http://127.0.0.1:6420/healthz",
+    "podman exec hdb36-1755820 curl -s -w \n%{http_code} http://127.0.0.1:6420/readyz",
+    "podman exec hdb36-1755820 curl -s -w \n%{http_code} http://127.0.0.1:6420/metrics",
+    "podman stop hdb36-1755820",
+    "podman inspect hdb36-1755820 --format {{.State.ExitCode}}",
+    "sh /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-36/packaging/restore.sh /tmp/hdb36-container-x8dci7lc/backup.tar.gz /tmp/hdb36-container-x8dci7lc/project",
+    "podman start hdb36-1755820",
+    "podman exec hdb36-1755820 curl -s -w \n%{http_code} http://127.0.0.1:6420/readyz",
+    "podman exec hdb36-1755820 curl -s -w \n%{http_code} http://127.0.0.1:6420/api/tasks",
+    "podman exec hdb36-1755820 hodei-boards task execution state TASK-1 --request exec-hdb36-1 --json",
+    "podman exec hdb36-1755820 hodei-boards task execution deliver TASK-1 --actor alice --request exec-hdb36-1 --json",
+    "podman rm -f hdb36-1755820",
+    "pipelinek validate --compile-only pipeline.kts",
+    "pipelinek run pipeline.kts --db /tmp/hdb36-pipelinek-__o0p00o/pipeline.db",
+    "kind create cluster --name hdb36-dc59e5b2f508 --wait 120",
+    "podman build -f deploy/oci/Dockerfile -t hodei-boards:hdb36-full-dc59e5b2f508 .",
+    "podman run --rm --entrypoint /usr/local/bin/hodei-boards hodei-boards:hdb36-full-dc59e5b2f508 --version",
+    "cargo fmt --all -- --check",
+    "cargo fmt --all -- --check"
+  ],
+  "exitCodes": {
+    "ops_recovery": 0,
+    "execution_receipts": 0,
+    "hosted_authorization": 0,
+    "claims": 0,
+    "evidence": 0,
+    "cargo_build_release": 0,
+    "cargo_fmt_check": 0
+  },
+  "cases": [
+    {
+      "id": "ops_recovery_suite",
+      "ac": "AC1",
+      "title": "suite ops_recovery green (2 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "execution_receipts_suite",
+      "ac": "AC1",
+      "title": "suite execution_receipts green (14 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_authorization_suite",
+      "ac": "AC1",
+      "title": "suite hosted_authorization green (24 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "claims_suite",
+      "ac": "AC1",
+      "title": "suite claims green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence_suite",
+      "ac": "AC1",
+      "title": "suite evidence green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "host_backup_restore_recovers_records",
+      "ac": "AC3",
+      "title": "backup/restore: claims, evidencia y ejecucion sobreviven",
+      "status": "NOT_RUN",
+      "detail": "seed failed: AssertionError: cache dir should be populated by the read"
+    },
+    {
+      "id": "host_stale_claim_reconciled",
+      "ac": "AC3",
+      "title": "claim expirado restaurado no resucita; claim vigente se conserva",
+      "status": "NOT_RUN",
+      "detail": "seed failed: AssertionError: cache dir should be populated by the read"
+    },
+    {
+      "id": "host_execution_dedup_after_restore",
+      "ac": "AC3",
+      "title": "solicitudes/recibos restaurados: re-entrega duplica sin nuevo intento",
+      "status": "NOT_RUN",
+      "detail": "seed failed: AssertionError: cache dir should be populated by the read"
+    },
+    {
+      "id": "host_evidence_acceptance_persisted",
+      "ac": "AC3",
+      "title": "aceptacion AG-03 persistida tras restaurar",
+      "status": "NOT_RUN",
+      "detail": "seed failed: AssertionError: cache dir should be populated by the read"
+    },
+    {
+      "id": "host_reindex_same_revision",
+      "ac": "AC4",
+      "title": "reindexacion sin cache: misma revision y frescura",
+      "status": "NOT_RUN",
+      "detail": "seed failed: AssertionError: cache dir should be populated by the read"
+    },
+    {
+      "id": "postgres_restore_recovers_pending_and_receipts",
+      "ac": "AC3",
+      "title": "journal PostgreSQL: pg_dump/pg_restore recupera pendiente, recibo y fencing",
+      "status": "PASS"
+    },
+    {
+      "id": "helm_lint",
+      "ac": "AC5",
+      "title": "helm lint del chart propio",
+      "status": "PASS"
+    },
+    {
+      "id": "helm_template_limits",
+      "ac": "AC2",
+      "title": "helm template: probes, recursos, red y sin Secret",
+      "status": "PASS"
+    },
+    {
+      "id": "helm_secretref_and_single_writer",
+      "ac": "AC2",
+      "title": "helm: SecretRef por referencia y escritor unico exigido",
+      "status": "PASS"
+    },
+    {
+      "id": "chart_docs_secret_scan",
+      "ac": "AC2",
+      "title": "escaneo de secretos en chart, docs y manifiestos",
+      "status": "PASS"
+    },
+    {
+      "id": "container_image_build",
+      "ac": "AC1",
+      "title": "imagen OCI runtime construida con el binario release",
+      "status": "PASS"
+    },
+    {
+      "id": "image_secret_scan",
+      "ac": "AC2",
+      "title": "escaneo de la imagen: sin claves ni ficheros de secretos",
+      "status": "FAIL",
+      "detail": "AssertionError: material de clave privada en capas: ['54ae9782e24f4abba5eebc5cc388f983b590abb011b69f20e0e592240bb7a698.tar', '13d4ca5a3ae6da8e58557d794a0ce6c081abb4d0e7ecafcfb444f9078b8dda44.tar', '13d4ca5a3ae6da8e58557d794a0ce6c081abb4d0e7ecafcfb444f9078b8dda44.tar']"
+    },
+    {
+      "id": "container_health_ready_capabilities",
+      "ac": "AC1/AC4",
+      "title": "contenedor: healthz, readyz, version y capabilities declaradas",
+      "status": "PASS"
+    },
+    {
+      "id": "container_local_journey",
+      "ac": "AC1",
+      "title": "contenedor: recorrido local list/view con revision",
+      "status": "PASS"
+    },
+    {
+      "id": "container_metrics",
+      "ac": "AC4",
+      "title": "contenedor: metricas sin secretos y readiness coherente",
+      "status": "PASS"
+    },
+    {
+      "id": "container_readiness_corruption_restore",
+      "ac": "AC3/AC4",
+      "title": "contenedor: corrupcion => readiness 503 honesta y restore => 200",
+      "status": "PASS"
+    },
+    {
+      "id": "container_graceful_shutdown",
+      "ac": "AC4",
+      "title": "contenedor: SIGTERM con drenaje, exit 0",
+      "status": "PASS"
+    },
+    {
+      "id": "container_restore_dedup",
+      "ac": "AC3",
+      "title": "contenedor restaurado: solicitudes/recibos intactos, dedup sin repeticion",
+      "status": "PASS"
+    },
+    {
+      "id": "install_manifest_partial_profile",
+      "ac": "AC6",
+      "title": "manifiesto de instalacion: perfil parcial, capacidades y plataformas operadas reales",
+      "status": "FAIL",
+      "detail": "AssertionError: ['kubernetes: solo helm lint/template en la evidencia HDB-36; helm install en un clúster real queda NOT_RUN con los comandos del operador en deploy/oci/README.md', 'windows y macos: no ejecutados; sin afirmación de soporte']"
+    },
+    {
+      "id": "pipelinek_validate",
+      "ac": "AC5",
+      "title": "PipelineK validate --compile-only del pipeline con etapas ops",
+      "status": "FAIL",
+      "detail": "[PipelineK] Compiling pipeline\n[PipelineK] Compilation finished with 3 errors (compiled)\npipeline.kts:23:154: Unresolved reference 'stage_dir'.\npipeline.kts:23:251: Unresolved reference 'stage_dir'.\npipeline.kts:23:274: Unresolved reference 'stage_dir'.\nVALIDATION FAILED: 3 errors"
+    },
+    {
+      "id": "pipelinek_run",
+      "ac": "AC5",
+      "title": "PipelineK run completo (incluye ops-chart y ops-image)",
+      "status": "FAIL",
+      "detail": "led .pipeline.kts cache directory (default $XDG_CACHE_HOME/pipelinek/script-cache; 'off' disables it)\n  PIPELINE_SANDBOX_ALLOW_EXTRA comma-separated env keys the sandbox keeps despite its deny-list\n  PIPELINE_SANDBOX_PATH_KEEP   comma-separated PATH prefixes the sandbox keeps after normalising\n  PIPELINEK_OTEL_ENABLED       enable the optional OpenTelemetry SDK (default false)\n\nEnvironment (internal, set by the product itself):\n  PIPELINE_OP_COOKIE           internal: tags one durable operation's process tree (do not set)\n\nEach verb prints its own usage when called without a required argument."
+    },
+    {
+      "id": "kind_helm_install",
+      "ac": "AC1",
+      "title": "kind: instalacion real del chart con la imagen OCI",
+      "status": "NOT_RUN",
+      "detail": "kind create cluster fallo rc=1: ERROR: invalid argument \"120\" for \"--wait\" flag: time: missing unit in duration \"120\". Operador: kind create cluster --name hdb36 && kind load docker-image <imagen> --name hdb36 && helm install hodei-boards deploy/helm/hodei-boards -n hodei-boards --create-namespace --set image.repository=<repo> --set image.tag=<tag> --set image.pullPolicy=Never && kubectl -n hodei-boards rollout status deploy/hodei-boards"
+    },
+    {
+      "id": "full_multistage_image_build",
+      "ac": "AC1",
+      "title": "build multi-etapa completo desde codigo (Dockerfile)",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_http_standalone_server",
+      "ac": "AC1",
+      "title": "servidor HTTP alojado standalone (router HST-03 compuesto en proceso por la suite hosted_authorization)",
+      "status": "NOT_RUN",
+      "detail": "el binario no tiene entrada de servidor alojado independiente; el router se compone programaticamente (HttpState) y lo ejercita la suite. Operador: componer HttpState con la puerta HST-03 y servir el router segun crates/hodei-boards/src/interfaces/http.rs"
+    },
+    {
+      "id": "registry_publication",
+      "ac": "AC5",
+      "title": "publicacion en registry/marketplace (documentada, no ejecutada)",
+      "status": "NOT_RUN",
+      "detail": "sin destino autorizado la publicacion esta prohibida. Operador con destino autorizado: podman tag/push hodei-boards:0.1.0 y helm push oci://<registry>/charts (ver deploy/oci/README.md, seccion Publicacion)"
+    },
+    {
+      "id": "restore_recovers_pending_and_fences_old_writer",
+      "ac": "AC3",
+      "title": "journal SQLite: restore por fichero recupera operacion pendiente con fuente/ref, fencing tras reconcile y dedup de recibos",
+      "status": "PASS"
+    },
+    {
+      "id": "readiness_is_honest_under_store_corruption",
+      "ac": "AC4",
+      "title": "HTTP: readiness 503 con store corrupto y sin inicializar, 200 tras restore; capabilities sin Artifacts/Factory/grafo",
+      "status": "PASS"
+    },
+    {
+      "id": "cargo_fmt_check",
+      "ac": "DoD",
+      "title": "cargo fmt --check clean",
+      "status": "PASS"
+    }
+  ],
+  "acVerdicts": {
+    "AC1": "NOT_RUN",
+    "AC3": "NOT_RUN",
+    "AC4": "NOT_RUN",
+    "AC5": "FAIL",
+    "AC2": "FAIL",
+    "AC6": "FAIL"
+  },
+  "limits": [
+    "Perfil parcial instalable (local): sin afirmacion de paridad completa; la certificacion PAR-20 (HDB-28) es posterior y distinta (AC6).",
+    "Modelo de escritor unico declarado y exigido por el chart (replicaCount=1): sin HA demostrada, sin operador/CRD y sin base de datos global para todos los productos.",
+    "El servicio OCI operado es el perfil local (browser embebido, sin credenciales). El router HTTP alojado (HST-03) no tiene entrada de servidor standalone en el binario: se compone en proceso y lo cubre la suite hosted_authorization; Hodei Authz queda como contrato externo (SecretRef), nunca incrustado.",
+    "install en kind queda NOT_RUN si el sandbox no puede crear el cluster (causa exacta y comandos del operador en el caso kind_helm_install); helm lint/template si son PASS reales.",
+    "La publicacion en registry/marketplace esta prohibida sin destino autorizado: paso documentado en deploy/oci/README.md y caso NOT_RUN honesto, jamas PASS.",
+    "El build multi-etapa completo desde codigo puede quedar NOT_RUN si el builder no alcanza crates.io en este sandbox (causa exacta en el caso); la imagen runtime ejercitada se construye de verdad desde el binario release con el target de sesion.",
+    "La imagen queda local (sin publicar): tag e id en el campo docker del recibo; el contenedor de evidencia se elimina al terminar.",
+    "El respaldo local no cifra (copia consistente de SQLite + SHA-256): proteja el destino; ningun secreto debe vivir en el arbol del proyecto.",
+    "Readiness exige proyecto inicializado y store SQLite abrible: con el perfil alojado PostgreSQL la sonda equivalente es la apertura del almacen hosted (misma familia de fallo honesto, probada en SQLite y en el leg PG de restore)."
+  ]
+}
