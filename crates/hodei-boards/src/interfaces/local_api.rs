@@ -186,6 +186,11 @@ pub struct LocalApiState {
     /// HST-03 hosted gate. `None` in the local single-user profile,
     /// where behavior is byte-identical to the oracle surface.
     hosted: Option<Arc<crate::hosted::HostedGate>>,
+    /// HDB-39 shell state: current tenant/project/source scope,
+    /// derived-view caches and focus. Switching scope or principal
+    /// purges every derived entry so no previous-scope data can be
+    /// served by the work routes afterwards.
+    shell: Arc<Mutex<hodei_boards_core::ShellState>>,
 }
 
 /// Cached metadata of the oracle content store.
@@ -222,6 +227,10 @@ impl LocalApiState {
     #[must_use]
     pub fn new(project: ProjectContext, hostname: &str, address: IpAddr) -> Self {
         let (events, _) = broadcast::channel(256);
+        let shell = Arc::new(Mutex::new(hodei_boards_core::ShellState::new(
+            crate::work_experience::local_scope(&project),
+            "",
+        )));
         Self {
             project: Arc::new(RwLock::new(project)),
             events,
@@ -234,6 +243,7 @@ impl LocalApiState {
             workspace_file: None,
             project_id: None,
             hosted: None,
+            shell,
         }
     }
 
@@ -254,6 +264,10 @@ impl LocalApiState {
             root,
         };
         let (events, _) = broadcast::channel(256);
+        let shell = Arc::new(Mutex::new(hodei_boards_core::ShellState::new(
+            crate::work_experience::local_scope(&project),
+            "",
+        )));
         Self {
             project: Arc::new(RwLock::new(project)),
             events,
@@ -266,6 +280,7 @@ impl LocalApiState {
             workspace_file: None,
             project_id: None,
             hosted: None,
+            shell,
         }
     }
 
@@ -1495,6 +1510,24 @@ pub fn router(state: LocalApiState) -> Router {
         .route("/api/tasks/changes/draft", post(post_task_changes_draft))
         .route("/api/tasks/changes/redo", post(post_task_changes_redo))
         .route("/api/tasks/changes/{token}", get(get_task_change))
+        .route("/api/work/my-work", get(get_work_my_work))
+        .route("/api/work/shell", get(get_work_shell))
+        .route("/api/work/scope", post(post_work_scope))
+        .route("/api/work/sources", get(get_work_sources))
+        .route(
+            "/api/work/saved-queries",
+            get(get_work_saved_queries).post(post_work_saved_query),
+        )
+        .route(
+            "/api/work/saved-queries/{id}/execute",
+            post(post_work_saved_query_execute),
+        )
+        .route(
+            "/api/work/saved-queries/{id}",
+            axum::routing::delete(delete_work_saved_query),
+        )
+        .route("/api/work/open", get(get_work_open))
+        .route("/api/work/tasks/{id}/panels", get(get_work_panels))
         .route("/hodei/changes.js", get(hodei_changes_script))
         .route("/hodei/changes/{token}", get(hodei_change_page))
         .route("/api/tasks/{id}/archive", post(archive_task))
@@ -4432,6 +4465,779 @@ async fn post_task_context(
     context_response(
         &state, &context, &project, &visible, &task, budget, max_age, checkpoint,
     )
+}
+
+/// Work-experience routes (HDB-39 / UX-01): shell scope, My Work,
+/// saved queries, authorized deep links, panels and source
+/// administration. Every handler delegates to the shared
+/// `work_experience` use cases over the caller's visible corpus;
+/// hosted handlers wash claim holders exactly like eligibility
+/// (only the principal's own holder identity is exposed).
+
+fn work_error_response(error: crate::work_experience::WorkError) -> Response {
+    match error {
+        crate::work_experience::WorkError::NotFound => {
+            error_response(StatusCode::NOT_FOUND, "task not found")
+        }
+        crate::work_experience::WorkError::Invalid(message) => {
+            error_response(StatusCode::BAD_REQUEST, &message)
+        }
+        crate::work_experience::WorkError::Io(message) => {
+            error_response(StatusCode::INTERNAL_SERVER_ERROR, &message)
+        }
+    }
+}
+
+fn work_gate_scope(gate: &crate::hosted::HostedGate) -> hodei_boards_core::ExperienceScope {
+    hodei_boards_core::ExperienceScope {
+        account: gate.scope().account().to_string(),
+        project_id: gate
+            .scope()
+            .project_hrn()
+            .map(|hrn| hrn.resource_path().to_string()),
+        source_id: gate.scope().source_hrn().resource_path().to_string(),
+    }
+}
+
+fn work_sync_principal(state: &LocalApiState, principal: &str) {
+    let mut shell = state.shell.lock().expect("shell lock");
+    if shell.principal() != principal {
+        shell.switch_principal(principal.to_string());
+    }
+}
+
+/// Current shell scope when it no longer matches the project:
+/// derived routes then answer empty/absent instead of previous
+/// scope data. Hosted gates always match their trusted scope.
+fn work_shell_scope_mismatch(
+    state: &LocalApiState,
+    project_scope: &hodei_boards_core::ExperienceScope,
+) -> Option<hodei_boards_core::ExperienceScope> {
+    if state.hosted.is_some() {
+        return None;
+    }
+    let shell = state.shell.lock().expect("shell lock");
+    if shell.scope() == project_scope {
+        None
+    } else {
+        Some(shell.scope().clone())
+    }
+}
+
+async fn work_claims_map(
+    state: &LocalApiState,
+    context: &Option<Extension<VerifiedContext>>,
+    project: &hodei_boards_backlog::project::ProjectContext,
+    tasks: &[Task],
+    principal_subject: &str,
+) -> (
+    std::collections::BTreeMap<String, Option<hodei_boards_core::ClaimRecord>>,
+    bool,
+) {
+    let Some(gate) = &state.hosted else {
+        return crate::work_experience::claims_map_local(project, tasks);
+    };
+    let Some(claims) = gate.claims() else {
+        return (std::collections::BTreeMap::new(), false);
+    };
+    let _ = context;
+    let now = crate::task_claims::claim_now();
+    let mut map = std::collections::BTreeMap::new();
+    for task in tasks {
+        match claims.current_record(gate.scope(), &task.id, now).await {
+            Ok(mut record) => {
+                if let Some(record) = &mut record {
+                    let mine = record
+                        .holder_subject
+                        .as_deref()
+                        .is_some_and(|holder| holder == principal_subject);
+                    if !mine {
+                        record.holder_subject = None;
+                        record.holder_kind = None;
+                    }
+                }
+                map.insert(task.id.clone(), record);
+            }
+            Err(_) => return (std::collections::BTreeMap::new(), false),
+        }
+    }
+    (map, true)
+}
+
+fn work_filter_from_params(
+    params: &std::collections::HashMap<String, String>,
+) -> hodei_boards_core::WorkFilter {
+    hodei_boards_core::WorkFilter {
+        statuses: params
+            .get("status")
+            .map(|value| {
+                value
+                    .split(',')
+                    .map(|part| part.trim().to_string())
+                    .filter(|part| !part.is_empty())
+                    .collect()
+            })
+            .unwrap_or_default(),
+        assignee: params.get("assignee").cloned(),
+        label: params.get("label").cloned(),
+        milestone: params.get("milestone").cloned(),
+        text: params.get("text").cloned(),
+    }
+}
+
+fn work_filter_from_value(value: &Value) -> hodei_boards_core::WorkFilter {
+    let strings = |key: &str| -> Vec<String> {
+        value
+            .get(key)
+            .and_then(Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let text = |key: &str| value.get(key).and_then(Value::as_str).map(str::to_string);
+    hodei_boards_core::WorkFilter {
+        statuses: strings("statuses"),
+        assignee: text("assignee"),
+        label: text("label"),
+        milestone: text("milestone"),
+        text: text("text"),
+    }
+}
+
+fn work_visible_active(
+    state: &LocalApiState,
+    context: &Option<Extension<VerifiedContext>>,
+    project: &hodei_boards_backlog::project::ProjectContext,
+) -> Result<Vec<Task>, Response> {
+    if state.hosted.is_some() && !state.hosted_task_store_confined(project) {
+        return Err(error_response(StatusCode::NOT_FOUND, "task not found"));
+    }
+    let tasks = task::load_tasks(project)
+        .map_err(|error| error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()))?;
+    Ok(state.hosted_visible_tasks(context, tasks))
+}
+
+async fn get_work_my_work(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
+) -> Response {
+    let project = state.project.read().expect("project lock").clone();
+    if let Some(gate) = &state.hosted {
+        let Some(ctx) = LocalApiState::hosted_context(&context) else {
+            return error_response(StatusCode::NOT_FOUND, "task not found");
+        };
+        let principal = ctx.principal().subject().as_str().to_string();
+        let visible = match work_visible_active(&state, &context, &project) {
+            Ok(visible) => visible,
+            Err(response) => return response,
+        };
+        let (claims, known) =
+            work_claims_map(&state, &context, &project, &visible, &principal).await;
+        let report = crate::work_experience::my_work_authorized(
+            &visible,
+            &claims,
+            known,
+            &work_gate_scope(gate),
+            &principal,
+            &work_filter_from_params(&params),
+            crate::task_claims::claim_now(),
+        );
+        return json_response(
+            StatusCode::OK,
+            serde_json::to_value(&report).unwrap_or(Value::Null),
+        );
+    }
+    let Some(actor) = params.get("actor").filter(|value| !value.trim().is_empty()) else {
+        return error_response(
+            StatusCode::BAD_REQUEST,
+            "actor is required; assignee, session and claim references do not substitute the acting principal",
+        );
+    };
+    let actor = actor.clone();
+    work_sync_principal(&state, &actor);
+    let scope = crate::work_experience::local_scope(&project);
+    if let Some(shell_scope) = work_shell_scope_mismatch(&state, &scope) {
+        let report = crate::work_experience::MyWorkReport {
+            schema_version: hodei_boards_core::EXPERIENCE_SCHEMA_VERSION,
+            scope: shell_scope,
+            principal: actor,
+            claims_status: "unknown".to_string(),
+            items: Vec::new(),
+        };
+        return json_response(
+            StatusCode::OK,
+            serde_json::to_value(&report).unwrap_or(Value::Null),
+        );
+    }
+    match crate::work_experience::my_work_local(&project, &actor, &work_filter_from_params(&params))
+    {
+        Ok(report) => {
+            let payload = serde_json::to_string(&report).unwrap_or_default();
+            state
+                .shell
+                .lock()
+                .expect("shell lock")
+                .put(format!("my-work:{actor}"), payload);
+            json_response(
+                StatusCode::OK,
+                serde_json::to_value(&report).unwrap_or(Value::Null),
+            )
+        }
+        Err(error) => work_error_response(error),
+    }
+}
+
+async fn get_work_shell(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
+) -> Response {
+    let project = state.project.read().expect("project lock").clone();
+    if let Some(gate) = &state.hosted {
+        let Some(ctx) = LocalApiState::hosted_context(&context) else {
+            return error_response(StatusCode::NOT_FOUND, "task not found");
+        };
+        let principal = ctx.principal().subject().as_str().to_string();
+        let visible = match work_visible_active(&state, &context, &project) {
+            Ok(visible) => visible,
+            Err(response) => return response,
+        };
+        let (claims, known) =
+            work_claims_map(&state, &context, &project, &visible, &principal).await;
+        let report = crate::work_experience::my_work_authorized(
+            &visible,
+            &claims,
+            known,
+            &work_gate_scope(gate),
+            &principal,
+            &hodei_boards_core::WorkFilter::default(),
+            crate::task_claims::claim_now(),
+        );
+        let saved_queries = match crate::work_experience::list_saved_queries_local(&project) {
+            Ok(queries) => queries,
+            Err(error) => return work_error_response(error),
+        };
+        let snapshot = crate::work_experience::ShellSnapshot {
+            schema_version: hodei_boards_core::EXPERIENCE_SCHEMA_VERSION,
+            scope: work_gate_scope(gate),
+            principal: principal.clone(),
+            ui_state: if report.items.is_empty() {
+                "empty"
+            } else {
+                "ready"
+            }
+            .to_string(),
+            my_work_count: report.items.len(),
+            claims_status: report.claims_status,
+            saved_queries,
+            sources: vec![work_gate_source_view(&state, &context, gate)],
+            cached_views: 0,
+        };
+        return json_response(
+            StatusCode::OK,
+            serde_json::to_value(&snapshot).unwrap_or(Value::Null),
+        );
+    }
+    let Some(actor) = params.get("actor").filter(|value| !value.trim().is_empty()) else {
+        return error_response(
+            StatusCode::BAD_REQUEST,
+            "actor is required; assignee, session and claim references do not substitute the acting principal",
+        );
+    };
+    let actor = actor.clone();
+    work_sync_principal(&state, &actor);
+    let scope = crate::work_experience::local_scope(&project);
+    if let Some(shell_scope) = work_shell_scope_mismatch(&state, &scope) {
+        let cached = state.shell.lock().expect("shell lock").cache_len();
+        let snapshot = crate::work_experience::ShellSnapshot {
+            schema_version: hodei_boards_core::EXPERIENCE_SCHEMA_VERSION,
+            scope: shell_scope,
+            principal: actor,
+            ui_state: "empty".to_string(),
+            my_work_count: 0,
+            claims_status: "unknown".to_string(),
+            saved_queries: Vec::new(),
+            sources: Vec::new(),
+            cached_views: cached,
+        };
+        return json_response(
+            StatusCode::OK,
+            serde_json::to_value(&snapshot).unwrap_or(Value::Null),
+        );
+    }
+    match crate::work_experience::shell_local(&project, &actor) {
+        Ok(mut snapshot) => {
+            snapshot.cached_views = state.shell.lock().expect("shell lock").cache_len();
+            json_response(
+                StatusCode::OK,
+                serde_json::to_value(&snapshot).unwrap_or(Value::Null),
+            )
+        }
+        Err(error) => work_error_response(error),
+    }
+}
+
+fn work_gate_source_view(
+    state: &LocalApiState,
+    context: &Option<Extension<VerifiedContext>>,
+    gate: &crate::hosted::HostedGate,
+) -> crate::work_experience::SourceAdminView {
+    let _ = state;
+    let manageable =
+        LocalApiState::hosted_context(context).is_some_and(|ctx| gate.can_write_source(ctx));
+    let scope = work_gate_scope(gate);
+    crate::work_experience::SourceAdminView {
+        source_id: scope.source_id.clone(),
+        source_hrn: Some(gate.scope().source_hrn().canonical()),
+        scope,
+        visible: true,
+        manageable,
+        editable: manageable,
+        sync: crate::work_experience::SourceSyncState {
+            status: "unknown".to_string(),
+            revision: None,
+            observed_at_unix: None,
+            coverage:
+                "hosted gate source; federation sync is not composed on the local API surface"
+                    .to_string(),
+        },
+    }
+}
+
+async fn get_work_sources(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+) -> Response {
+    let project = state.project.read().expect("project lock").clone();
+    if let Some(gate) = &state.hosted {
+        if LocalApiState::hosted_context(&context).is_none() {
+            return error_response(StatusCode::NOT_FOUND, "task not found");
+        }
+        let sources = vec![work_gate_source_view(&state, &context, gate)];
+        return json_response(
+            StatusCode::OK,
+            json!({ "sources": serde_json::to_value(&sources).unwrap_or(Value::Null), "withheldSources": 0 }),
+        );
+    }
+    let sources = crate::work_experience::sources_local(&project);
+    json_response(
+        StatusCode::OK,
+        json!({ "sources": serde_json::to_value(&sources).unwrap_or(Value::Null), "withheldSources": 0 }),
+    )
+}
+
+async fn post_work_scope(State(state): State<LocalApiState>, body: Bytes) -> Response {
+    if state.hosted.is_some() {
+        return error_response(
+            StatusCode::CONFLICT,
+            "hosted scope is trusted and cannot be switched",
+        );
+    }
+    let value = match claim_body_fields(&body) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let nested = value.get("scope").cloned().unwrap_or_else(|| value.clone());
+    let account = nested.get("account").and_then(Value::as_str).unwrap_or("");
+    let source_id = nested.get("sourceId").and_then(Value::as_str).unwrap_or("");
+    let project_id = nested
+        .get("projectId")
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let Some(scope) = hodei_boards_core::ExperienceScope::new(account, project_id, source_id)
+    else {
+        return error_response(StatusCode::BAD_REQUEST, "scope is malformed");
+    };
+    let (purged, principal) = {
+        let mut shell = state.shell.lock().expect("shell lock");
+        if let Some(actor) = value.get("actor").and_then(Value::as_str) {
+            if !actor.trim().is_empty() && shell.principal() != actor {
+                shell.switch_principal(actor.to_string());
+            }
+        }
+        let purged = shell.switch_scope(scope.clone());
+        (purged, shell.principal().to_string())
+    };
+    json_response(
+        StatusCode::OK,
+        json!({
+            "scope": serde_json::to_value(&scope).unwrap_or(Value::Null),
+            "purged": purged,
+            "principal": principal,
+            "cachedViews": 0,
+        }),
+    )
+}
+
+async fn get_work_saved_queries(State(state): State<LocalApiState>) -> Response {
+    let project = state.project.read().expect("project lock").clone();
+    match crate::work_experience::list_saved_queries_local(&project) {
+        Ok(queries) => json_response(
+            StatusCode::OK,
+            json!({ "savedQueries": serde_json::to_value(&queries).unwrap_or(Value::Null) }),
+        ),
+        Err(error) => work_error_response(error),
+    }
+}
+
+async fn post_work_saved_query(State(state): State<LocalApiState>, body: Bytes) -> Response {
+    if state.hosted.is_some() {
+        return error_response(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "hosted saved-query writes are not composed for this scope",
+        );
+    }
+    let value = match claim_body_fields(&body) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let id = value.get("id").and_then(Value::as_str).unwrap_or("").trim();
+    let actor = value
+        .get("actor")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    if id.is_empty() || actor.is_empty() {
+        return error_response(StatusCode::BAD_REQUEST, "id and actor are required");
+    }
+    let title = value
+        .get("title")
+        .and_then(Value::as_str)
+        .unwrap_or(id)
+        .to_string();
+    let filter = value.get("filter").cloned().unwrap_or_else(|| json!({}));
+    let project = state.project.read().expect("project lock").clone();
+    match crate::work_experience::save_query_local(
+        &project,
+        id,
+        &title,
+        actor,
+        work_filter_from_value(&filter),
+    ) {
+        Ok(query) => json_response(
+            StatusCode::OK,
+            serde_json::to_value(&query).unwrap_or(Value::Null),
+        ),
+        Err(error) => work_error_response(error),
+    }
+}
+
+async fn post_work_saved_query_execute(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
+    body: Bytes,
+) -> Response {
+    let project = state.project.read().expect("project lock").clone();
+    let query = match crate::work_experience::list_saved_queries_local(&project) {
+        Ok(queries) => match queries.into_iter().find(|item| item.id == id) {
+            Some(query) => query,
+            None => return error_response(StatusCode::NOT_FOUND, "saved query not found"),
+        },
+        Err(error) => return work_error_response(error),
+    };
+    if let Some(gate) = &state.hosted {
+        let Some(ctx) = LocalApiState::hosted_context(&context) else {
+            return error_response(StatusCode::NOT_FOUND, "task not found");
+        };
+        let principal = ctx.principal().subject().as_str().to_string();
+        let visible = match work_visible_active(&state, &context, &project) {
+            Ok(visible) => visible,
+            Err(response) => return response,
+        };
+        let (claims, known) =
+            work_claims_map(&state, &context, &project, &visible, &principal).await;
+        let execution = crate::work_experience::execute_saved_query_authorized(
+            &query,
+            &visible,
+            &claims,
+            known,
+            &work_gate_scope(gate),
+            &principal,
+            crate::task_claims::claim_now(),
+        );
+        return json_response(
+            StatusCode::OK,
+            serde_json::to_value(&execution).unwrap_or(Value::Null),
+        );
+    }
+    let body_actor = claim_body_fields(&body).ok().and_then(|value| {
+        value
+            .get("actor")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+    });
+    let actor = params
+        .get("actor")
+        .cloned()
+        .or(body_actor)
+        .filter(|value| !value.trim().is_empty());
+    let Some(actor) = actor else {
+        return error_response(
+            StatusCode::BAD_REQUEST,
+            "actor is required; assignee, session and claim references do not substitute the acting principal",
+        );
+    };
+    work_sync_principal(&state, &actor);
+    let scope = crate::work_experience::local_scope(&project);
+    if work_shell_scope_mismatch(&state, &scope).is_some() {
+        let execution = crate::work_experience::SavedQueryExecution {
+            query,
+            scope_matches: false,
+            claims_status: "unknown".to_string(),
+            items: Vec::new(),
+        };
+        return json_response(
+            StatusCode::OK,
+            serde_json::to_value(&execution).unwrap_or(Value::Null),
+        );
+    }
+    let tasks = match work_visible_active(&state, &context, &project) {
+        Ok(tasks) => tasks,
+        Err(response) => return response,
+    };
+    let (claims, known) = crate::work_experience::claims_map_local(&project, &tasks);
+    let execution = crate::work_experience::execute_saved_query_authorized(
+        &query,
+        &tasks,
+        &claims,
+        known,
+        &scope,
+        &actor,
+        crate::task_claims::claim_now(),
+    );
+    json_response(
+        StatusCode::OK,
+        serde_json::to_value(&execution).unwrap_or(Value::Null),
+    )
+}
+
+async fn delete_work_saved_query(
+    State(state): State<LocalApiState>,
+    AxPath(id): AxPath<String>,
+) -> Response {
+    if state.hosted.is_some() {
+        return error_response(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "hosted saved-query writes are not composed for this scope",
+        );
+    }
+    let project = state.project.read().expect("project lock").clone();
+    match crate::work_experience::SavedQueryStore::for_project(&project).delete(&id) {
+        Ok(true) => json_response(StatusCode::OK, json!({ "deleted": true, "id": id })),
+        Ok(false) => error_response(StatusCode::NOT_FOUND, "saved query not found"),
+        Err(error) => work_error_response(error),
+    }
+}
+
+async fn get_work_open(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
+) -> Response {
+    let project = state.project.read().expect("project lock").clone();
+    let Some(link_text) = params.get("link").filter(|value| !value.trim().is_empty()) else {
+        return error_response(StatusCode::BAD_REQUEST, "link is required");
+    };
+    if let Some(gate) = &state.hosted {
+        let Some(ctx) = LocalApiState::hosted_context(&context) else {
+            return error_response(StatusCode::NOT_FOUND, "task not found");
+        };
+        let principal = ctx.principal().subject().as_str().to_string();
+        let link = match hodei_boards_core::DeepLink::parse(link_text) {
+            Ok(link) => link,
+            Err(_) => {
+                return error_response(StatusCode::BAD_REQUEST, "deep link is malformed");
+            }
+        };
+        let visible = match work_visible_active(&state, &context, &project) {
+            Ok(visible) => visible,
+            Err(response) => return response,
+        };
+        let scope = work_gate_scope(gate);
+        let visible_ids: Vec<String> = visible.iter().map(|task| task.id.clone()).collect();
+        let task_id = match link.authorize(&scope, &visible_ids) {
+            Ok(task_id) => task_id,
+            Err(_) => return error_response(StatusCode::NOT_FOUND, "task not found"),
+        };
+        let Some(found) = visible.iter().find(|task| task.id == task_id) else {
+            return error_response(StatusCode::NOT_FOUND, "task not found");
+        };
+        let (claims, known) = work_claims_map(
+            &state,
+            &context,
+            &project,
+            std::slice::from_ref(found),
+            &principal,
+        )
+        .await;
+        let claim = claims.get(&task_id).and_then(|record| record.as_ref());
+        let inputs = crate::work_experience::work_inputs(std::slice::from_ref(found), &scope);
+        let item = hodei_boards_core::project_work_item(
+            &inputs[0],
+            claim,
+            known,
+            &principal,
+            crate::task_claims::claim_now(),
+        );
+        let opened = crate::work_experience::OpenedLink {
+            link: link.clone(),
+            scope: scope.clone(),
+            item: crate::work_experience::work_item_out(item, found, &scope),
+        };
+        return json_response(
+            StatusCode::OK,
+            serde_json::to_value(&opened).unwrap_or(Value::Null),
+        );
+    }
+    let Some(actor) = params.get("actor").filter(|value| !value.trim().is_empty()) else {
+        return error_response(StatusCode::BAD_REQUEST, "actor is required");
+    };
+    let actor = actor.clone();
+    work_sync_principal(&state, &actor);
+    let scope = crate::work_experience::local_scope(&project);
+    if work_shell_scope_mismatch(&state, &scope).is_some() {
+        return error_response(StatusCode::NOT_FOUND, "task not found");
+    }
+    match crate::work_experience::open_deep_link_local(&project, link_text, &actor) {
+        Ok(opened) => json_response(
+            StatusCode::OK,
+            serde_json::to_value(&opened).unwrap_or(Value::Null),
+        ),
+        Err(error) => work_error_response(error),
+    }
+}
+
+async fn get_work_panels(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
+) -> Response {
+    let project = state.project.read().expect("project lock").clone();
+    if let Some(gate) = &state.hosted {
+        let (project, visible, task) = match claim_route_load(&state, &context, &id) {
+            Ok(loaded) => loaded,
+            Err(response) => return response,
+        };
+        let Some(ctx) = LocalApiState::hosted_context(&context) else {
+            return error_response(StatusCode::NOT_FOUND, "Task not found");
+        };
+        let input = match context_authorized_input(&state, &context, &project, &visible, &task) {
+            Ok(input) => input,
+            Err(response) => return response,
+        };
+        let request = crate::task_context::ContextRequestParams::new(
+            task.id.clone(),
+            crate::task_claims::claim_now(),
+        );
+        let capsule = match crate::task_context::build_hosted(input, &request) {
+            Ok(capsule) => capsule,
+            Err(_) => {
+                return error_response(StatusCode::INTERNAL_SERVER_ERROR, "context unavailable");
+            }
+        };
+        let now = crate::task_claims::claim_now();
+        let revision = hodei_boards_backlog::claims::task_revision(&task);
+        let eligibility = match gate.claims() {
+            Some(claims) => match claims
+                .explain_eligibility(
+                    ctx,
+                    gate.scope(),
+                    &task,
+                    &visible,
+                    &project.config,
+                    now,
+                    revision.clone(),
+                )
+                .await
+            {
+                Ok(report) => Ok(report),
+                Err(crate::hosted_claims::HostedClaimError::Storage) => {
+                    Err("claim-store-unavailable".to_string())
+                }
+                Err(error) => return hosted_claim_error_response(error),
+            },
+            None => {
+                let authorization = if gate.can_write_task(ctx, &task.id) {
+                    hodei_boards_backlog::claims::AuthorizationVerdict::Allowed
+                } else {
+                    hodei_boards_backlog::claims::AuthorizationVerdict::Denied
+                };
+                match crate::hosted_claims::HostedClaimService::explain_without_service(
+                    ctx,
+                    &task,
+                    &visible,
+                    &project.config,
+                    authorization,
+                    now,
+                    revision.clone(),
+                ) {
+                    Ok(report) => Ok(report),
+                    Err(_) => Err("claim-store-unavailable".to_string()),
+                }
+            }
+        };
+        let store = hodei_boards_backlog::evidence::FileEvidenceStore::for_project(&project);
+        if !state.hosted_dir_confined(&project, &project.backlog_path.join(".evidence")) {
+            state.hosted_audit(&context, "task.panels.read", "traversal_denied");
+            return error_response(StatusCode::NOT_FOUND, "Task not found");
+        }
+        let evidence = match store.load(&task.id) {
+            Ok(records) => Ok(crate::semantic_query::EvidenceBundle {
+                report: crate::task_evidence::view_with_records(&task, &records, &project.root),
+                artifact_root: project.root.clone(),
+            }),
+            Err(_) => Err("evidence-store-unavailable".to_string()),
+        };
+        let explanation = crate::semantic_query::build_semantic_explanation(
+            crate::semantic_query::SemanticParts {
+                task: &task,
+                visible_tasks: &visible,
+                config: &project.config,
+                task_revision: revision,
+                eligibility,
+                evidence,
+                eligibility_source: "hosted-claims".to_string(),
+                evidence_source: "hosted-evidence-store".to_string(),
+                budget: crate::semantic_query::SemanticBudgetRequest {
+                    max_depth: None,
+                    max_nodes: None,
+                    max_time_ms: None,
+                    page_size: None,
+                    page_offset: None,
+                },
+            },
+        );
+        let panels =
+            crate::work_experience::build_panels(work_gate_scope(gate), capsule, explanation);
+        return json_response(
+            StatusCode::OK,
+            serde_json::to_value(&panels).unwrap_or(Value::Null),
+        );
+    }
+    let scope = crate::work_experience::local_scope(&project);
+    if work_shell_scope_mismatch(&state, &scope).is_some() {
+        return error_response(StatusCode::NOT_FOUND, "task not found");
+    }
+    match crate::work_experience::panels_local(
+        &project,
+        &id,
+        params.get("actor").map(String::as_str),
+    ) {
+        Ok(panels) => json_response(
+            StatusCode::OK,
+            serde_json::to_value(&panels).unwrap_or(Value::Null),
+        ),
+        Err(error) => work_error_response(error),
+    }
 }
 
 /// Declared support evidence write (HDB-31), local profile only:

@@ -134,7 +134,9 @@ pub struct WorkItemOut {
     pub deep_link: String,
 }
 
-fn out_item(item: WorkItemView, task: &Task, scope: &ExperienceScope) -> WorkItemOut {
+/// Adjoins the stable deep link of `task` to its shared work view.
+#[must_use]
+pub fn work_item_out(item: WorkItemView, task: &Task, scope: &ExperienceScope) -> WorkItemOut {
     WorkItemOut {
         deep_link: stored_deep_link(task, scope).format(),
         item,
@@ -191,7 +193,7 @@ pub fn my_work_authorized(
         .filter_map(|item| {
             by_id
                 .get(item.task_id.as_str())
-                .map(|task| out_item(item, task, scope))
+                .map(|task| work_item_out(item, task, scope))
         })
         .collect();
     MyWorkReport {
@@ -413,7 +415,7 @@ pub fn execute_saved_query_authorized(
             .filter_map(|item| {
                 by_id
                     .get(item.task_id.as_str())
-                    .map(|task| out_item(item, task, scope))
+                    .map(|task| work_item_out(item, task, scope))
             })
             .collect()
     } else {
@@ -503,7 +505,7 @@ pub fn open_deep_link_local(
     Ok(OpenedLink {
         link: link.clone(),
         scope: scope.clone(),
-        item: out_item(item, found, &scope),
+        item: work_item_out(item, found, &scope),
     })
 }
 
@@ -793,6 +795,9 @@ pub struct ShellSnapshot {
     pub saved_queries: Vec<SavedQuery>,
     /// Visible/administered sources with sync state.
     pub sources: Vec<SourceAdminView>,
+    /// Derived views cached by the long-lived shell (0 for the
+    /// stateless CLI; the API reports its purged cache size here).
+    pub cached_views: usize,
 }
 
 /// Builds the local shell snapshot for one principal.
@@ -814,5 +819,6 @@ pub fn shell_local(project: &ProjectContext, actor: &str) -> Result<ShellSnapsho
         claims_status: report.claims_status.clone(),
         saved_queries,
         sources: sources_local(project),
+        cached_views: 0,
     })
 }
