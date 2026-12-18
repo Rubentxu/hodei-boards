@@ -667,6 +667,9 @@ pub struct ContextCheckpoint {
     pub manifest_digest: String,
     /// Snapshot content used to compute deltas.
     pub snapshot: ContextSnapshot,
+    /// Digest of the snapshot above; a snapshot altered without
+    /// updating it is rejected like a tampered manifest.
+    pub snapshot_digest: String,
     /// Issuing instant, Unix seconds.
     pub issued_at: i64,
 }
@@ -1399,6 +1402,9 @@ fn validate_checkpoint(
     if checkpoint.manifest.digest() != checkpoint.manifest_digest {
         return Err(reject("manifest-digest-mismatch"));
     }
+    if snapshot_digest(&checkpoint.snapshot) != checkpoint.snapshot_digest {
+        return Err(reject("snapshot-digest-mismatch"));
+    }
     if checkpoint.issued_at > options.now_unix {
         return Err(reject("future-timestamp"));
     }
@@ -1415,6 +1421,10 @@ fn validate_checkpoint(
         &checkpoint.manifest_digest,
         &manifest.digest(),
     ))))
+}
+
+fn snapshot_digest(snapshot: &ContextSnapshot) -> String {
+    sha256_hex(&serde_json::to_vec(snapshot).unwrap_or_default())
 }
 
 fn request_fingerprint(
@@ -1832,6 +1842,7 @@ pub fn build_capsule(
     let used = body_bytes.len() as u32;
     let manifest_digest = manifest.digest();
     let fingerprint = request_fingerprint(&task_hrn, options.budget, options.checkpoint.as_ref());
+    let checkpoint_snapshot_digest = snapshot_digest(&head_snapshot);
     let checkpoint = ContextCheckpoint {
         schema_version: CONTEXT_CHECKPOINT_SCHEMA_VERSION.to_string(),
         account: identity.account.clone(),
@@ -1841,6 +1852,7 @@ pub fn build_capsule(
         manifest: manifest.clone(),
         manifest_digest: manifest_digest.clone(),
         snapshot: head_snapshot,
+        snapshot_digest: checkpoint_snapshot_digest,
         issued_at: options.now_unix,
     };
     let capsule_id = format!("ctx-{}", &content_digest[..16]);
@@ -2303,6 +2315,21 @@ mod tests {
             build_capsule(&source, &request),
             Err(ContextBuildError::CheckpointRejected(CheckpointRejection { ref reason, .. }))
                 if reason == "manifest-digest-mismatch"
+        ));
+
+        assert_eq!(
+            base.checkpoint.snapshot_digest,
+            snapshot_digest(&base.checkpoint.snapshot)
+        );
+        let mut tampered_snapshot = base.checkpoint.clone();
+        tampered_snapshot.snapshot.criteria[0].text = "Forged criterion".to_string();
+        let mut request = options(300_000);
+        request.checkpoint = Some(tampered_snapshot);
+        request.now_unix = 1_100;
+        assert!(matches!(
+            build_capsule(&source, &request),
+            Err(ContextBuildError::CheckpointRejected(CheckpointRejection { ref reason, .. }))
+                if reason == "snapshot-digest-mismatch"
         ));
 
         let mut fresh_request = options(300_000);

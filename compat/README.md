@@ -1639,6 +1639,7 @@ tareas `PAR-*` las ejecuten contra el oráculo fijado.
 - **Evidencia.** `python3 compat/runner/hdb30_receipt.py` ejecuta las suites
   puras (`hodei-boards-core context`), la integración `context_capsule`, el
   test unitario TUI, las regresiones (`api_local`, `cli`,
-  `hosted_authorization`, `evidence_hosted`), `cargo fmt --check` y
+  `hosted_authorization`, `hosted_isolation`, `semantic_query`, `claims`,
+  `evidence`, `evidence_hosted`), `cargo fmt --check` y
   escenarios end-to-end con el binario en un proyecto temporal, y deja el
   recibo en `compat/evidence/hdb-30/receipt.json`.

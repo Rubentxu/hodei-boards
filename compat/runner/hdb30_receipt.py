@@ -4,7 +4,8 @@
 Runs the pure context-capsule tests in hodei-boards-core, the
 cross-surface integration suite (CLI, local API, local MCP, hosted MCP
 and TUI rendering), the TUI unit test and the regression suites the
-change touches (api_local, cli, hosted_authorization, evidence_hosted),
+change touches (api_local, cli, hosted_authorization, hosted_isolation,
+semantic_query, claims, evidence, evidence_hosted),
 checks formatting, builds the binary and drives the CLI end-to-end in a
 temporary project under /tmp: deterministic capsule JSON, structured
 BUDGET_INSUFFICIENT without content leaks, checkpoint delta and resync.
@@ -49,6 +50,10 @@ SUITES = [
     ("api_local", ["cargo", "test", "-p", "hodei-boards", "--test", "api_local"]),
     ("cli", ["cargo", "test", "-p", "hodei-boards", "--test", "cli"]),
     ("hosted_authorization", ["cargo", "test", "-p", "hodei-boards", "--test", "hosted_authorization"]),
+    ("hosted_isolation", ["cargo", "test", "-p", "hodei-boards", "--test", "hosted_isolation"]),
+    ("semantic_query", ["cargo", "test", "-p", "hodei-boards", "--test", "semantic_query"]),
+    ("claims", ["cargo", "test", "-p", "hodei-boards", "--test", "claims"]),
+    ("evidence", ["cargo", "test", "-p", "hodei-boards", "--test", "evidence"]),
     ("evidence_hosted", ["cargo", "test", "-p", "hodei-boards", "--test", "evidence_hosted"]),
 ]
 
@@ -331,7 +336,8 @@ def main():
             "Per-source revisions are kept without a single monotonic counter: the manifest digest is a provenance hash, not an ordering. External generations are composed through the same manifest entry point but no external generation source is composed by the local CLI in this cut.",
             "The TUI panel renders the same DTO through the shared plain renderer with the default budget; interactive budget/checkpoint parameters are exposed through the CLI, API and MCP surfaces.",
             "The hosted API context route shares the gated corpus and evidence confinement of the other hosted routes; the hosted MCP capsule is proven here, and cross-tenant checkpoint rejection is proven in the pure suite and exercised in the hosted MCP test.",
-            "Delta compares exactly two explicit snapshots; there is no server-side checkpoint store and no merging of snapshots.",
+            "Delta compares exactly two explicit snapshots bound by manifest and snapshot digests; there is no server-side checkpoint store and no merging of snapshots.",
+            "Equivalence across requests is the content digest over the measured body plus omissions; the checkpoint issuedAt reflects the request instant and is not part of that digest.",
             "Hosted capsules never name withheld dependencies: hidden blockers are counted anonymously and visible evidence is limited to the visible task store record.",
         ],
     }

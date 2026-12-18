@@ -1223,8 +1223,9 @@ permisos del handoff. La cápsula es contexto autorizado, nunca una
 credencial, un grant ni un claim.
 
 El presupuesto se declara en la unidad y el contador publicados (`bytes` /
-`canonical-json-bytes`) y mide el cuerpo de la cápsula sin omitir el bloque
-obligatorio: si no cabe, se responde `BUDGET_INSUFFICIENT` con el mínimo
+`canonical-json-bytes`) y mide el cuerpo de la cápsula (sin omisiones,
+presupuesto, procedencia ni checkpoint); el bloque obligatorio nunca se
+trunca: si no cabe, se responde `BUDGET_INSUFFICIENT` con el mínimo
 aceptado, el contador, las referencias autorizadas y sin contenido oculto.
 Los campos opcionales que no caben se listan en `omissions`. El manifiesto
 conserva las revisiones por fuente (SHA de Git y revisiones/generaciones
