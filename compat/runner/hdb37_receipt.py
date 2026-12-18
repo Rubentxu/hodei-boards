@@ -370,6 +370,12 @@ def scenario(binary):
             clamped = semantic("--max-depth", "99")
             assert clamped["budget"]["maxDepth"] == 5
             assert "maxDepth" in clamped["budget"]["clamped"]
+            nodes_clamped = semantic("--max-nodes", "9999")
+            assert nodes_clamped["budget"]["maxNodes"] == 200
+            assert "maxNodes" in nodes_clamped["budget"]["clamped"]
+            nodes_under = semantic("--max-nodes", "10")
+            assert nodes_under["budget"]["maxNodes"] == 10
+            assert "maxNodes" not in nodes_under["budget"]["clamped"]
         case("scenario_budgets_partial", "AC3",
              "depth/nodes/time/pagination exhaustion yields explicit partiality; over-cap values clamped and reported", check_budgets)
 

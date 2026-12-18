@@ -98,14 +98,14 @@ fn clamp_budget(request: SemanticBudgetRequest) -> SemanticBudget {
         MAX_SEMANTIC_DEPTH,
         "maxDepth",
     );
-    let max_nodes = take(
-        request
-            .max_nodes
-            .map(|value| value.min(MAX_SEMANTIC_NODES) as u32),
-        DEFAULT_SEMANTIC_NODES as u32,
-        MAX_SEMANTIC_NODES as u32,
-        "maxNodes",
-    ) as usize;
+    let max_nodes = {
+        let value = request.max_nodes.unwrap_or(DEFAULT_SEMANTIC_NODES);
+        let effective = value.min(MAX_SEMANTIC_NODES);
+        if effective != value {
+            clamped.push("maxNodes");
+        }
+        effective
+    };
     let max_time_ms = {
         let value = request.max_time_ms.unwrap_or(DEFAULT_SEMANTIC_TIME_MS);
         let effective = value.min(MAX_SEMANTIC_TIME_MS);
