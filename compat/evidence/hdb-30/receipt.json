@@ -1,10 +1,10 @@
 {
   "task": "HDB-30",
   "milestone": "AG-02",
-  "generatedAt": "2026-12-18T07:52:20.810472+00:00",
-  "head": "4f35fb436116021a0278ff878701c2c55c0f1348",
+  "generatedAt": "2026-12-18T08:08:06.317678+00:00",
+  "head": "639c929c670486a1e34549376af0fd0676db6779",
   "treeDirtyAtGeneration": false,
-  "targetDir": "/tmp/hdb-30-target",
+  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-30",
   "commands": [
     "cargo test -p hodei-boards-core context",
     "cargo test -p hodei-boards --test context_capsule",
@@ -12,6 +12,10 @@
     "cargo test -p hodei-boards --test api_local",
     "cargo test -p hodei-boards --test cli",
     "cargo test -p hodei-boards --test hosted_authorization",
+    "cargo test -p hodei-boards --test hosted_isolation",
+    "cargo test -p hodei-boards --test semantic_query",
+    "cargo test -p hodei-boards --test claims",
+    "cargo test -p hodei-boards --test evidence",
     "cargo test -p hodei-boards --test evidence_hosted",
     "cargo build -p hodei-boards",
     "cargo fmt --all -- --check"
@@ -23,6 +27,10 @@
     "api_local": 0,
     "cli": 0,
     "hosted_authorization": 0,
+    "hosted_isolation": 0,
+    "semantic_query": 0,
+    "claims": 0,
+    "evidence": 0,
     "evidence_hosted": 0,
     "cargo_build": 0,
     "cargo_fmt_check": 0
@@ -62,6 +70,30 @@
       "id": "hosted_authorization_suite",
       "ac": "AC1",
       "title": "suite hosted_authorization green (24 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_isolation_suite",
+      "ac": "AC1",
+      "title": "suite hosted_isolation green (38 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "semantic_query_suite",
+      "ac": "AC1",
+      "title": "suite semantic_query green (5 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "claims_suite",
+      "ac": "AC1",
+      "title": "suite claims green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence_suite",
+      "ac": "AC1",
+      "title": "suite evidence green (6 tests parsed)",
       "status": "PASS"
     },
     {
@@ -188,7 +220,8 @@
     "Per-source revisions are kept without a single monotonic counter: the manifest digest is a provenance hash, not an ordering. External generations are composed through the same manifest entry point but no external generation source is composed by the local CLI in this cut.",
     "The TUI panel renders the same DTO through the shared plain renderer with the default budget; interactive budget/checkpoint parameters are exposed through the CLI, API and MCP surfaces.",
     "The hosted API context route shares the gated corpus and evidence confinement of the other hosted routes; the hosted MCP capsule is proven here, and cross-tenant checkpoint rejection is proven in the pure suite and exercised in the hosted MCP test.",
-    "Delta compares exactly two explicit snapshots; there is no server-side checkpoint store and no merging of snapshots.",
+    "Delta compares exactly two explicit snapshots bound by manifest and snapshot digests; there is no server-side checkpoint store and no merging of snapshots.",
+    "Equivalence across requests is the content digest over the measured body plus omissions; the checkpoint issuedAt reflects the request instant and is not part of that digest.",
     "Hosted capsules never name withheld dependencies: hidden blockers are counted anonymously and visible evidence is limited to the visible task store record."
   ]
 }
