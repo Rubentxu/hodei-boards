@@ -139,38 +139,238 @@ pub fn run_board_command(args: &[String]) -> ExitCode {
     }
 }
 
+/// Prints a Commander-style option error and its help hint, as the snapshot
+/// CLI does for unknown options and missing values.
+fn export_option_error(message: &str) -> ExitCode {
+    eprintln!("error: {message}");
+    eprintln!("Run with --help to see accepted fields and examples.");
+    ExitCode::from(1)
+}
+
+/// The duplicate-task integrity warning that blocks board and browser
+/// exports, formatted like the snapshot formatter (without the repair
+/// preview, which only `doctor` prints).
+pub(crate) fn duplicate_task_warning(project: &ProjectContext) -> Option<String> {
+    let report = hodei_boards_backlog::doctor::diagnose(project).ok()?;
+    if report.duplicate_tasks.is_empty() {
+        return None;
+    }
+    let files: usize = report
+        .duplicate_tasks
+        .iter()
+        .map(|group| group.paths.len())
+        .sum();
+    let mut lines = vec![
+        format!(
+            "WARNING: {} duplicate task ID {} {} files.",
+            report.duplicate_tasks.len(),
+            if report.duplicate_tasks.len() == 1 {
+                "group affects"
+            } else {
+                "groups affect"
+            },
+            files
+        ),
+        "Until the duplicates are repaired, 'backlog task list', 'backlog search' and 'backlog board export' exit with an error, and their output may be incomplete.".to_string(),
+        "A command that names an ID listed below is refused as ambiguous; commands that name other task IDs keep working.".to_string(),
+    ];
+    for group in &report.duplicate_tasks {
+        lines.push(format!("  {}:", group.id));
+        for path in &group.paths {
+            lines.push(format!("    - {path}"));
+        }
+    }
+    lines.push("Run 'backlog doctor' to preview a safe, human-readable repair.".to_string());
+    Some(lines.join("\n"))
+}
+
+/// Loads the tasks a board export renders: the cross-branch corpus the
+/// snapshot `loadTasks` resolves (working copy plus other branches), with
+/// the branch progress lines the snapshot prints while loading.
+/// Filesystem-only projects and repositories without other branches read
+/// only the working copy and print no branch lines.
+fn load_board_export_tasks(project: &ProjectContext) -> Result<(Vec<Task>, Vec<String>), String> {
+    let local = load_tasks(project).map_err(|error| error.to_string())?;
+    if project.config.filesystem_only == Some(true) {
+        return Ok((local, Vec::new()));
+    }
+    let Some(index_root) = hodei_boards_backlog::branch_view::repository_root(&project.root) else {
+        return Ok((local, Vec::new()));
+    };
+    let config = &project.config;
+    let prefix = config
+        .task_prefix
+        .clone()
+        .unwrap_or_else(|| "task".to_string());
+    let options = hodei_boards_backlog::branch_view::BranchReadOptions {
+        active_branch_days: config
+            .active_branch_days
+            .clone()
+            .unwrap_or(hodei_boards_backlog::ConfigNumber::Int(30)),
+        include_remote: config.remote_operations != Some(false),
+        filesystem_only: false,
+        check_active_branches: config.check_active_branches != Some(false),
+        task_prefix: prefix.clone(),
+    };
+    let backlog_dir =
+        hodei_boards_backlog::branch_view::relative_backlog_dir(&index_root, &project.backlog_path);
+    let mut index = hodei_boards_backlog::branch_view::build_branch_index(
+        &index_root,
+        &backlog_dir,
+        &options,
+        &config.statuses,
+    );
+    let working: Vec<hodei_boards_backlog::branch_view::BranchTask> = local
+        .iter()
+        .map(|task| {
+            let last_modified = task
+                .file_path
+                .as_ref()
+                .and_then(|path| std::fs::metadata(path).ok())
+                .and_then(|metadata| metadata.modified().ok())
+                .and_then(|moment| {
+                    moment
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .ok()
+                        .map(|delta| delta.as_millis() as i64)
+                })
+                .unwrap_or_default();
+            let path = task
+                .file_path
+                .as_ref()
+                .map(|path| {
+                    path.strip_prefix(&index_root).map_or_else(
+                        |_| path.to_string_lossy().replace('\\', "/"),
+                        |relative| relative.to_string_lossy().replace('\\', "/"),
+                    )
+                })
+                .unwrap_or_default();
+            hodei_boards_backlog::branch_view::BranchTask {
+                id: task.id.clone(),
+                title: task.title.clone(),
+                status: task.status.clone(),
+                kind: hodei_boards_backlog::branch_view::BranchTaskKind::Task,
+                path,
+                source: hodei_boards_backlog::branch_view::BranchSource {
+                    kind: hodei_boards_backlog::branch_view::BranchSourceKind::WorkingCopy,
+                    name: "working-copy".to_string(),
+                    commit: String::new(),
+                    committed_at: 0,
+                },
+                last_modified,
+                created_date: task.created_date.clone(),
+            }
+        })
+        .collect();
+    hodei_boards_backlog::branch_view::merge_working_copy(
+        &mut index,
+        "",
+        working,
+        &config.statuses,
+    );
+    let other_branches = index
+        .sources
+        .iter()
+        .filter(|source| {
+            source.kind != hodei_boards_backlog::branch_view::BranchSourceKind::WorkingCopy
+        })
+        .count();
+    let mut tasks = Vec::new();
+    for winner in &index.tasks {
+        let task = match winner.source.kind {
+            hodei_boards_backlog::branch_view::BranchSourceKind::WorkingCopy => local
+                .iter()
+                .find(|task| {
+                    hodei_boards_backlog::task::canonical_task_id(&task.id, &prefix)
+                        == hodei_boards_backlog::task::canonical_task_id(&winner.id, &prefix)
+                })
+                .cloned(),
+            _ => {
+                let blob = std::process::Command::new("git")
+                    .args(["cat-file", "blob"])
+                    .arg(format!("{}:{}", winner.source.commit, winner.path))
+                    .current_dir(&index_root)
+                    .output()
+                    .ok()
+                    .filter(|output| output.status.success())
+                    .and_then(|output| String::from_utf8(output.stdout).ok());
+                blob.and_then(|content| hodei_boards_backlog::task::parse_task(&content, None).ok())
+            }
+        };
+        if let Some(task) = task {
+            tasks.push(task);
+        }
+    }
+    let progress = if other_branches > 0 {
+        // The snapshot wording follows the remote-operations setting:
+        // with remotes disabled it scans local branches only.
+        let loading = if config.remote_operations != Some(false) {
+            "  Loading tasks from local and remote branches......"
+        } else {
+            "  Loading tasks from local branches......"
+        };
+        vec![
+            loading.to_string(),
+            format!("  Indexing {other_branches} other local branches......"),
+            "  Applying latest task states from branch scans......".to_string(),
+        ]
+    } else {
+        Vec::new()
+    };
+    Ok((tasks, progress))
+}
+
 fn run_board_export(args: &[String]) -> ExitCode {
-    let mut filename: Option<String> = None;
+    let mut positionals: Vec<String> = Vec::new();
+    let mut force = false;
     let mut readme = false;
     let mut export_version: Option<String> = None;
     let mut index = 0;
+    let mut after_separator = false;
     while index < args.len() {
         let arg = &args[index];
+        if after_separator {
+            positionals.push(arg.clone());
+            index += 1;
+            continue;
+        }
         match arg.as_str() {
             "-h" | "--help" => {
-                print!("Usage: hodei-boards board export [filename] [--force] [--readme] [--export-version <version>]\n\nExport the kanban board to a Markdown file (default Backlog.md), or update README.md between the BOARD markers with --readme.\n");
+                print!("Usage: hodei-boards board export [options] [filename]\n\nexport kanban board to markdown file\n\nOptions:\n  --force                     overwrite existing file without confirmation\n  --readme                    export to README.md with markers\n  --export-version <version>  version to include in the export\n  -h, --help                  display help for command\n");
                 return ExitCode::SUCCESS;
             }
-            "--force" => {}
+            "--" => after_separator = true,
+            "--force" => force = true,
             "--readme" => readme = true,
             "--export-version" => {
                 index += 1;
                 match args.get(index) {
                     Some(value) => export_version = Some(value.clone()),
                     None => {
-                        eprintln!("error: --export-version requires a value");
-                        return ExitCode::from(1);
+                        return export_option_error(
+                            "option '--export-version <version>' argument missing",
+                        )
                     }
                 }
             }
             other if other.starts_with("--export-version=") => {
                 export_version = Some(other["--export-version=".len()..].to_string());
             }
-            other if other.starts_with('-') => {}
-            other => filename = Some(other.to_string()),
+            other if other.starts_with('-') => {
+                return export_option_error(&format!("unknown option '{other}'"));
+            }
+            other => positionals.push(other.to_string()),
         }
         index += 1;
     }
+    if positionals.len() > 1 {
+        return export_option_error(&format!(
+            "too many arguments for 'export'. Expected 1 argument but got {}: {}.",
+            positionals.len(),
+            positionals.join(", ")
+        ));
+    }
+    let filename = positionals.into_iter().next();
     let project = match ProjectContext::open_runtime(None) {
         Ok(project) => project,
         Err(error) => {
@@ -178,17 +378,27 @@ fn run_board_export(args: &[String]) -> ExitCode {
             return ExitCode::from(1);
         }
     };
-    let tasks = match load_tasks(&project) {
-        Ok(tasks) => tasks,
+    if let Some(warning) = duplicate_task_warning(&project) {
+        eprintln!("{warning}");
+        return ExitCode::from(1);
+    }
+    let (tasks, progress) = match load_board_export_tasks(&project) {
+        Ok(loaded) => loaded,
         Err(error) => {
             eprintln!("error: {error}");
             return ExitCode::from(1);
         }
     };
-    let markdown = render_board_markdown(&project, &tasks);
+    println!("Loading tasks for export...");
+    for line in &progress {
+        println!("{line}");
+    }
+    println!("  Total tasks: {}...", tasks.len());
+    let document = render_board_export_document(&project, &tasks);
     if readme {
         // Snapshot seam (src/readme.ts): refresh the marked board section
-        // of README.md, inserting it before `## License` or appending it.
+        // of README.md in the working directory, inserting it before
+        // `## License` or appending it at the end.
         // --export-version only labels the section title; without it the
         // CLI version is used, like the snapshot.
         let version = export_version.unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
@@ -198,12 +408,12 @@ fn run_board_export(args: &[String]) -> ExitCode {
                 .map(|d| d.as_secs())
                 .unwrap_or(0),
         );
-        let section = readme_board_section(&project, &markdown, &version, &timestamp);
-        let readme_path = project.root.join("README.md");
+        let section = readme_board_section(&project, &document, &version, &timestamp);
+        let readme_path = std::env::current_dir()
+            .unwrap_or_else(|_| project.root.clone())
+            .join("README.md");
         let existing = std::fs::read_to_string(&readme_path).unwrap_or_default();
         let updated = update_readme_with_board(&existing, &section);
-        println!("Loading tasks for export...");
-        println!("  Total tasks: {}...", tasks.len());
         if let Err(error) = std::fs::write(&readme_path, updated) {
             eprintln!("error: {error}");
             return ExitCode::from(1);
@@ -211,13 +421,37 @@ fn run_board_export(args: &[String]) -> ExitCode {
         println!("Updated README.md with Kanban board.");
         return ExitCode::SUCCESS;
     }
-    let body = markdown
-        .strip_prefix("Loading tasks...\n")
-        .unwrap_or(&markdown);
     let output = filename.unwrap_or_else(|| "Backlog.md".to_string());
     let path = project.root.join(&output);
-    let body = format!("{}\n", body.trim_end());
-    if let Err(error) = std::fs::write(&path, &body) {
+    if path.exists() && !force {
+        // The snapshot readline prompt only reaches a terminal; on a pipe
+        // the answer is still read, and EOF cancels silently.
+        if std::io::stdin().is_terminal() {
+            print!(
+                "File \"{}\" already exists. Overwrite? (y/N): ",
+                path.display()
+            );
+            let _ = std::io::stdout().flush();
+        }
+        let mut answer = String::new();
+        match std::io::stdin().read_line(&mut answer) {
+            Ok(0) => return ExitCode::SUCCESS,
+            Ok(_) => {
+                if !answer.to_lowercase().starts_with('y') {
+                    println!("Export cancelled.");
+                    return ExitCode::SUCCESS;
+                }
+            }
+            Err(_) => return ExitCode::SUCCESS,
+        }
+    }
+    if let Some(parent) = path.parent() {
+        if let Err(error) = std::fs::create_dir_all(parent) {
+            eprintln!("error: {error}");
+            return ExitCode::from(1);
+        }
+    }
+    if let Err(error) = std::fs::write(&path, &document) {
         eprintln!("error: {error}");
         return ExitCode::from(1);
     }
@@ -229,17 +463,14 @@ fn run_board_export(args: &[String]) -> ExitCode {
 /// title/subtitle/timestamp shape around the Markdown table.
 fn readme_board_section(
     project: &ProjectContext,
-    markdown: &str,
+    document: &str,
     version: &str,
     timestamp: &str,
 ) -> String {
-    let body = markdown
-        .strip_prefix("Loading tasks...\n")
-        .unwrap_or(markdown);
-    let table = body
+    let table = document
         .split_once("\n\n")
         .map(|(_, rest)| rest.trim_end())
-        .unwrap_or_else(|| body.trim_end());
+        .unwrap_or_else(|| document.trim_end());
     format!(
         "## 📊 {} Project Status ({})\n\nThis board was automatically generated by [Backlog.md](https://backlog.md)\n\nGenerated on: {}\n\n{}",
         project.config.project_name, version, timestamp, table
@@ -269,20 +500,131 @@ fn update_readme_with_board(existing: &str, section: &str) -> String {
 /// Help for the `board` command.
 pub const BOARD_COMMAND_HELP: &str = "Usage: hodei-boards board [options]\n\nDisplay tasks in a Kanban board. On a terminal this opens the unified\ntask list/board view (Tab switches); on a pipe it prints the Markdown\nkanban board, like the snapshot.\n\nOptions:\n  -l, --layout <horizontal|vertical>  Board layout (default horizontal)\n  --vertical                          Vertical layout shortcut\n  -m, --milestones                    Group columns by milestone\n  -h, --help                          Display this help\n";
 
-/// Renders the pipe-mode Markdown board (the snapshot export shape).
-pub fn render_board_markdown(project: &ProjectContext, tasks: &[Task]) -> String {
+/// Parses a stored task timestamp to Unix seconds for board ordering.
+/// Accepts the normalized shapes the store writes (`YYYY-MM-DD`,
+/// `YYYY-MM-DDTHH:MM:SS[.fff]Z` and numeric offsets); anything else
+/// sorts as the epoch, mirroring the snapshot reader's null date.
+fn stored_timestamp_seconds(value: &str) -> i64 {
+    let bytes = value.trim().as_bytes();
+    let digits =
+        |range: std::ops::Range<usize>| -> Option<i64> { value.get(range)?.parse::<i64>().ok() };
+    let (Some(year), Some(month), Some(day)) = (digits(0..4), digits(5..7), digits(8..10)) else {
+        return 0;
+    };
+    let mut hour = 0i64;
+    let mut minute = 0i64;
+    let mut second = 0i64;
+    if bytes.len() >= 19 {
+        hour = digits(11..13).unwrap_or(0);
+        minute = digits(14..16).unwrap_or(0);
+        second = digits(17..19).unwrap_or(0);
+    }
+    // Days from civil date (Howard Hinnant's algorithm).
+    let adjusted_year = if month <= 2 { year - 1 } else { year };
+    let era = if adjusted_year >= 0 {
+        adjusted_year
+    } else {
+        adjusted_year - 399
+    } / 400;
+    let year_of_era = adjusted_year - era * 400;
+    let shifted_month = if month > 2 { month - 3 } else { month + 9 };
+    let day_of_year = (153 * shifted_month + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    let days = era * 146_097 + day_of_era - 719_468;
+    let mut instant = days * 86_400 + hour * 3_600 + minute * 60 + second;
+    // Apply a trailing numeric offset (`+HH:MM` / `-HHMM`) when present.
+    if let Some(sign_index) = value.rfind(['+', '-']) {
+        if sign_index >= 19 {
+            let sign = if value.as_bytes()[sign_index] == b'-' {
+                -1i64
+            } else {
+                1i64
+            };
+            let offset = &value[sign_index + 1..];
+            let offset_digits: String = offset.chars().filter(|ch| ch.is_ascii_digit()).collect();
+            if offset_digits.len() >= 3 {
+                let hours: i64 = offset_digits[..2].parse().unwrap_or(0);
+                let minutes: i64 = offset_digits[2..4].parse().unwrap_or(0);
+                instant -= sign * (hours * 3_600 + minutes * 60);
+            }
+        }
+    }
+    instant
+}
+
+/// Renders one board table cell with the snapshot shape: optional subtask
+/// prefix, uppercase ID, `@assignee` list and `#label` list.
+fn board_export_cell(task: &Task) -> String {
+    let prefix = if task.parent_task_id.is_some() {
+        "└─ "
+    } else {
+        ""
+    };
+    let assignees = if task.assignee.is_empty() {
+        String::new()
+    } else {
+        let names: Vec<String> = task
+            .assignee
+            .iter()
+            .map(|name| {
+                if name.starts_with('@') {
+                    name.clone()
+                } else {
+                    format!("@{name}")
+                }
+            })
+            .collect();
+        format!(" [{}]", names.join(", "))
+    };
+    let labels = if task.labels.is_empty() {
+        String::new()
+    } else {
+        let tags: Vec<String> = task
+            .labels
+            .iter()
+            .map(|label| format!("#{label}"))
+            .collect();
+        format!("<br>*{}*", tags.join(" "))
+    };
+    format!(
+        "{prefix}**{}** - {}{}{}",
+        task.id.to_uppercase(),
+        task.title,
+        assignees,
+        labels
+    )
+}
+
+/// Renders the export document (header plus Markdown table) exactly as the
+/// snapshot `generateKanbanBoardWithMetadata` writes it to a file.
+pub fn render_board_export_document(project: &ProjectContext, tasks: &[Task]) -> String {
     let config = &project.config;
     let seconds = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    // The snapshot Markdown export sorts each column by updated/created
-    // date descending with ID descending as secondary (src/board.ts),
-    // unlike the interactive board columns. Mirror that stated order;
-    // with equal second-precision stamps the snapshot's async load makes
-    // its own order unstable, recorded in the HDB-18 receipt.
-    let mut columns: Vec<BoardColumn> = config
-        .statuses
+    // Status grouping follows `buildKanbanStatusGroups`: configured
+    // statuses trimmed and deduplicated, tasks matched case-insensitively
+    // to the first configured spelling, unknown statuses appended in
+    // first-seen order, and blank-status tasks left out of the board.
+    let mut canonical: Vec<(String, String)> = Vec::new();
+    let mut ordered: Vec<String> = Vec::new();
+    for status in &config.statuses {
+        let trimmed = status.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if !canonical
+            .iter()
+            .any(|(lower, _)| lower == &trimmed.to_lowercase())
+        {
+            canonical.push((trimmed.to_lowercase(), trimmed.to_string()));
+        }
+        if !ordered.iter().any(|seen| seen == trimmed) {
+            ordered.push(trimmed.to_string());
+        }
+    }
+    let mut columns: Vec<BoardColumn> = ordered
         .iter()
         .map(|status| BoardColumn {
             title: status.clone(),
@@ -291,37 +633,105 @@ pub fn render_board_markdown(project: &ProjectContext, tasks: &[Task]) -> String
         })
         .collect();
     for task in tasks {
-        let index = columns
+        let raw = task.status.trim();
+        if raw.is_empty() {
+            continue;
+        }
+        let name = canonical
             .iter()
-            .position(|c| c.status.eq_ignore_ascii_case(&task.status))
-            .unwrap_or_else(|| {
+            .find(|(lower, _)| lower == &raw.to_lowercase())
+            .map_or_else(|| raw.to_string(), |(_, spelling)| spelling.clone());
+        let index = match columns.iter().position(|column| column.title == name) {
+            Some(index) => index,
+            None => {
                 columns.push(BoardColumn {
-                    title: task.status.clone(),
-                    status: task.status.clone(),
+                    title: name.clone(),
+                    status: name,
                     tasks: Vec::new(),
                 });
                 columns.len() - 1
-            });
+            }
+        };
         columns[index].tasks.push(task.clone());
     }
+    // The snapshot Markdown export sorts each column by updated/created
+    // date descending with ID descending as secondary (src/board.ts),
+    // unlike the interactive board columns. Mirror that stated order;
+    // with equal second-precision stamps the snapshot's async load makes
+    // its own order unstable, recorded in the HDB-18 receipt.
+    let by_id: std::collections::HashMap<&str, &Task> =
+        tasks.iter().map(|task| (task.id.as_str(), task)).collect();
     for column in &mut columns {
         column.tasks.sort_by(|a, b| {
             let date_of = |t: &Task| {
-                t.updated_date
-                    .clone()
-                    .unwrap_or_else(|| t.created_date.clone())
+                stored_timestamp_seconds(t.updated_date.as_deref().unwrap_or(&t.created_date))
             };
             date_of(b)
                 .cmp(&date_of(a))
                 .then_with(|| compare_task_ids(&b.id, &a.id))
         });
+        // Subtasks sharing their parent's status nest directly under the
+        // parent, depth-first; other subtasks stay top-level rows.
+        let mut children: std::collections::HashMap<String, Vec<Task>> =
+            std::collections::HashMap::new();
+        let mut top: Vec<Task> = Vec::new();
+        for task in column.tasks.drain(..) {
+            let grouped = task.parent_task_id.as_ref().and_then(|parent_id| {
+                by_id.get(parent_id.as_str()).and_then(|parent| {
+                    if parent.status == task.status {
+                        Some(parent.id.clone())
+                    } else {
+                        None
+                    }
+                })
+            });
+            match grouped {
+                Some(parent_id) => children.entry(parent_id).or_default().push(task),
+                None => top.push(task),
+            }
+        }
+        let mut ordered_tasks: Vec<Task> = Vec::new();
+        let mut emitted: Vec<String> = Vec::new();
+        fn push_with_children(
+            task: &Task,
+            children: &std::collections::HashMap<String, Vec<Task>>,
+            ordered: &mut Vec<Task>,
+            emitted: &mut Vec<String>,
+        ) {
+            if emitted.contains(&task.id) {
+                return;
+            }
+            emitted.push(task.id.clone());
+            ordered.push(task.clone());
+            if let Some(subtasks) = children.get(&task.id) {
+                for subtask in subtasks {
+                    push_with_children(subtask, children, ordered, emitted);
+                }
+            }
+        }
+        for task in &top {
+            push_with_children(task, &children, &mut ordered_tasks, &mut emitted);
+        }
+        column.tasks = ordered_tasks;
     }
     let mut out = String::new();
-    out.push_str("Loading tasks...\n");
     out.push_str("# Kanban Board Export (powered by Backlog.md)\n");
     out.push_str(&format!("Generated on: {}\n", format_utc_seconds(seconds)));
     out.push_str(&format!("Project: {}\n\n", config.project_name));
-    let header: Vec<String> = columns.iter().map(|c| c.title.clone()).collect();
+    if columns.is_empty() {
+        out.push_str("No tasks found.");
+        return out;
+    }
+    let header: Vec<String> = columns
+        .iter()
+        .map(|c| {
+            if c.title.is_empty() {
+                "No Status".to_string()
+            } else {
+                c.title.clone()
+            }
+        })
+        .collect();
     out.push_str(&format!("| {} |\n", header.join(" | ")));
     out.push_str(&format!("| {} |\n", vec!["---"; header.len()].join(" | ")));
     let height = columns.iter().map(|c| c.tasks.len()).max().unwrap_or(0);
@@ -332,15 +742,23 @@ pub fn render_board_markdown(project: &ProjectContext, tasks: &[Task]) -> String
             let cells: Vec<String> = columns
                 .iter()
                 .map(|c| match c.tasks.get(row) {
-                    Some(task) => format!("**{}** - {}", task.id, task.title),
+                    Some(task) => board_export_cell(task),
                     None => String::new(),
                 })
                 .collect();
             out.push_str(&format!("| {} |\n", cells.join(" | ")));
         }
-        out.push('\n');
     }
     out
+}
+
+/// Renders the pipe-mode Markdown board (the snapshot export shape).
+/// The snapshot prints the document with a trailing newline of its own.
+pub fn render_board_markdown(project: &ProjectContext, tasks: &[Task]) -> String {
+    format!(
+        "Loading tasks...\n{}\n",
+        render_board_export_document(project, tasks)
+    )
 }
 
 /// One board column: a status lane, or a milestone group in milestone mode.

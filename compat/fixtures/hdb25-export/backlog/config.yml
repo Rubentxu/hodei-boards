@@ -1,0 +1,26 @@
+project_name: "hdb25proj"
+default_status: "To Do"
+statuses: ["To Do", "In Progress", "Done"]
+labels: []
+date_format: "yyyy-mm-dd"
+max_column_width: 20
+default_editor: '/usr/bin/msedit'
+auto_open_browser: true
+default_port: 6420
+browser_hostname: "127.0.0.1"
+remote_operations: false
+auto_commit: false
+filesystem_only: true
+bypass_git_hooks: false
+check_active_branches: false
+active_branch_days: 30
+task_prefix: "task"
+decision_statuses: ["proposed", "accepted", "rejected"]
+types: ["feature", "bug", "chore"]
+priorities: ["low", "medium", "high"]
+projects: ["web", "api"]
+definition_of_done:
+  - 'Tests pass'
+  - 'Docs updated'
+hide_empty_columns: true
+zero_padded_ids: 3

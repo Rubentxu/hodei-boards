@@ -1574,7 +1574,8 @@ tareas `PAR-*` las ejecuten contra el oráculo fijado.
   de ratatui frente a los temas de blessed; composer reducido a
   título/estado/prioridad/tipo (resto de campos `NOT_RUN`); mouse limitado a
   clic/rueda (arrastre `NOT_RUN`); `Shift+H` sin persistencia en config;
-  `board export --readme/--export-version` no implementados. El orden del
+  `board export --readme/--export-version` ya implementados sobre el
+  export compartido (completados en PAR-18/HDB-25). El orden del
   export con marcas iguales es inestable en el propio oráculo (carrera de su
   carga asíncrona); el candidato aplica el comparador declarado en
   `src/board.ts`. Detalle en `compat/evidence/hdb-18/README.md`.
@@ -1583,3 +1584,36 @@ tareas `PAR-*` las ejecuten contra el oráculo fijado.
   no presente en caché; se publica la 0.2.3 cacheada como 0.2.0) y
   `signal-hook 0.3.18` (ausente de la caché). `cargo build --offline` pasa en
   limpio con el `Cargo.lock` versionado.
+
+## PAR-18: exportaciones reproducibles (HDB-25)
+
+- **Board export completo.** `board export [filename] [--force] [--readme]
+  [--export-version <v>]` reproduce el contrato del snapshot
+  (`src/cli.ts`, `src/board.ts`, `src/readme.ts`): fichero con prompt de
+  sobreescritura (en pipe el prompt solo llega a TTY y el EOF cancela en
+  silencio), README con marcadores preservando el texto ajeno (la ruta
+  es el directorio de trabajo del proceso, como en el snapshot),
+  agrupación de subtareas bajo el padre con el mismo estado, bloqueo por
+  duplicados antes de escribir y carga cross-branch con sus líneas de
+  progreso cuando `check_active_branches` está activo. Lo ya verificado
+  en HDB-18 (export Markdown del pipe y reglas de marcadores) se conserva
+  y se completa.
+- **Browser export estático.** `browser export <directory>
+  [--tasks|--docs|--decisions|--milestones]` escribe el sitio de solo
+  lectura del snapshot (`src/server/browser-export.ts`): snapshot JSON
+  embebido con el subconjunto de config publicado, shell transformada
+  (sin `<base>` ni shell-refresh, rutas relativas, `noindex`), assets
+  del bundle byte a byte y adjuntos `assets/` referenciados con
+  manifiesto y poda. Escritura deshabilitada como upstream: sin
+  controles de escritura ni peticiones API en el cliente.
+- **Workspace acotado.** Sin proyecto seleccionado se rechaza en la raíz
+  del workspace; con `--workspace-project` todo se resuelve dentro del
+  proyecto; `--file` rechaza con el mensaje del snapshot.
+- **Evidencia.** `compat/runner/hdb25_receipt.py` genera
+  `compat/evidence/hdb-25/receipt.json` (40/40 PASS) sobre
+  `compat/fixtures/hdb25-export/`: comparación por bytes del
+  fichero/README/shell/assets (salvo timestamp y versión declarados) y
+  semántica del snapshot, navegación del sitio en Chromium headless sin
+  servidor (0 peticiones externas y 0 `/api/`), prompt por pipe y caso
+  PTY del candidato. Detalle y limitaciones en
+  `compat/evidence/hdb-25/README.md`.
