@@ -68,14 +68,8 @@ pub async fn favicon() -> Response {
 pub(crate) fn export_files() -> Vec<(String, &'static [u8])> {
     vec![
         ("index.html".to_string(), INDEX_HTML),
-        (
-            APP_JS_PATH.trim_start_matches('/').to_string(),
-            APP_JS,
-        ),
-        (
-            APP_CSS_PATH.trim_start_matches('/').to_string(),
-            APP_CSS,
-        ),
+        (APP_JS_PATH.trim_start_matches('/').to_string(), APP_JS),
+        (APP_CSS_PATH.trim_start_matches('/').to_string(), APP_CSS),
         (
             FAVICON_PATH.trim_start_matches('/').to_string(),
             FAVICON_PNG,

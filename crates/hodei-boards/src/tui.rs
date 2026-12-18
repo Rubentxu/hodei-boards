@@ -194,9 +194,7 @@ fn load_board_export_tasks(project: &ProjectContext) -> Result<(Vec<Task>, Vec<S
     if project.config.filesystem_only == Some(true) {
         return Ok((local, Vec::new()));
     }
-    let Some(index_root) =
-        hodei_boards_backlog::branch_view::repository_root(&project.root)
-    else {
+    let Some(index_root) = hodei_boards_backlog::branch_view::repository_root(&project.root) else {
         return Ok((local, Vec::new()));
     };
     let config = &project.config;
@@ -211,18 +209,17 @@ fn load_board_export_tasks(project: &ProjectContext) -> Result<(Vec<Task>, Vec<S
             .unwrap_or(hodei_boards_backlog::ConfigNumber::Int(30)),
         include_remote: config.remote_operations != Some(false),
         filesystem_only: false,
-        check_active_branches: true,
+        check_active_branches: config.check_active_branches != Some(false),
         task_prefix: prefix.clone(),
     };
     let backlog_dir =
         hodei_boards_backlog::branch_view::relative_backlog_dir(&index_root, &project.backlog_path);
-    let mut index =
-        hodei_boards_backlog::branch_view::build_branch_index(
-            &index_root,
-            &backlog_dir,
-            &options,
-            &config.statuses,
-        );
+    let mut index = hodei_boards_backlog::branch_view::build_branch_index(
+        &index_root,
+        &backlog_dir,
+        &options,
+        &config.statuses,
+    );
     let working: Vec<hodei_boards_backlog::branch_view::BranchTask> = local
         .iter()
         .map(|task| {
@@ -297,9 +294,7 @@ fn load_board_export_tasks(project: &ProjectContext) -> Result<(Vec<Task>, Vec<S
                     .ok()
                     .filter(|output| output.status.success())
                     .and_then(|output| String::from_utf8(output.stdout).ok());
-                blob.and_then(|content| {
-                    hodei_boards_backlog::task::parse_task(&content, None).ok()
-                })
+                blob.and_then(|content| hodei_boards_backlog::task::parse_task(&content, None).ok())
             }
         };
         if let Some(task) = task {
@@ -307,8 +302,15 @@ fn load_board_export_tasks(project: &ProjectContext) -> Result<(Vec<Task>, Vec<S
         }
     }
     let progress = if other_branches > 0 {
+        // The snapshot wording follows the remote-operations setting:
+        // with remotes disabled it scans local branches only.
+        let loading = if config.remote_operations != Some(false) {
+            "  Loading tasks from local and remote branches......"
+        } else {
+            "  Loading tasks from local branches......"
+        };
         vec![
-            "  Loading tasks from local and remote branches......".to_string(),
+            loading.to_string(),
             format!("  Indexing {other_branches} other local branches......"),
             "  Applying latest task states from branch scans......".to_string(),
         ]
@@ -422,13 +424,25 @@ fn run_board_export(args: &[String]) -> ExitCode {
     let output = filename.unwrap_or_else(|| "Backlog.md".to_string());
     let path = project.root.join(&output);
     if path.exists() && !force {
-        print!("File \"{}\" already exists. Overwrite? (y/N): ", path.display());
-        let _ = std::io::stdout().flush();
+        // The snapshot readline prompt only reaches a terminal; on a pipe
+        // the answer is still read, and EOF cancels silently.
+        if std::io::stdin().is_terminal() {
+            print!(
+                "File \"{}\" already exists. Overwrite? (y/N): ",
+                path.display()
+            );
+            let _ = std::io::stdout().flush();
+        }
         let mut answer = String::new();
-        let _ = std::io::stdin().read_line(&mut answer);
-        if !answer.to_lowercase().starts_with('y') {
-            println!("Export cancelled.");
-            return ExitCode::SUCCESS;
+        match std::io::stdin().read_line(&mut answer) {
+            Ok(0) => return ExitCode::SUCCESS,
+            Ok(_) => {
+                if !answer.to_lowercase().starts_with('y') {
+                    println!("Export cancelled.");
+                    return ExitCode::SUCCESS;
+                }
+            }
+            Err(_) => return ExitCode::SUCCESS,
         }
     }
     if let Some(parent) = path.parent() {
@@ -492,14 +506,9 @@ pub const BOARD_COMMAND_HELP: &str = "Usage: hodei-boards board [options]\n\nDis
 /// sorts as the epoch, mirroring the snapshot reader's null date.
 fn stored_timestamp_seconds(value: &str) -> i64 {
     let bytes = value.trim().as_bytes();
-    let digits = |range: std::ops::Range<usize>| -> Option<i64> {
-        value.get(range)?.parse::<i64>().ok()
-    };
-    let (Some(year), Some(month), Some(day)) = (
-        digits(0..4),
-        digits(5..7),
-        digits(8..10),
-    ) else {
+    let digits =
+        |range: std::ops::Range<usize>| -> Option<i64> { value.get(range)?.parse::<i64>().ok() };
+    let (Some(year), Some(month), Some(day)) = (digits(0..4), digits(5..7), digits(8..10)) else {
         return 0;
     };
     let mut hour = 0i64;
@@ -532,8 +541,7 @@ fn stored_timestamp_seconds(value: &str) -> i64 {
                 1i64
             };
             let offset = &value[sign_index + 1..];
-            let offset_digits: String =
-                offset.chars().filter(|ch| ch.is_ascii_digit()).collect();
+            let offset_digits: String = offset.chars().filter(|ch| ch.is_ascii_digit()).collect();
             if offset_digits.len() >= 3 {
                 let hours: i64 = offset_digits[..2].parse().unwrap_or(0);
                 let minutes: i64 = offset_digits[2..4].parse().unwrap_or(0);
@@ -571,7 +579,11 @@ fn board_export_cell(task: &Task) -> String {
     let labels = if task.labels.is_empty() {
         String::new()
     } else {
-        let tags: Vec<String> = task.labels.iter().map(|label| format!("#{label}")).collect();
+        let tags: Vec<String> = task
+            .labels
+            .iter()
+            .map(|label| format!("#{label}"))
+            .collect();
         format!("<br>*{}*", tags.join(" "))
     };
     format!(
@@ -652,9 +664,7 @@ pub fn render_board_export_document(project: &ProjectContext, tasks: &[Task]) ->
     for column in &mut columns {
         column.tasks.sort_by(|a, b| {
             let date_of = |t: &Task| {
-                stored_timestamp_seconds(
-                    t.updated_date.as_deref().unwrap_or(&t.created_date),
-                )
+                stored_timestamp_seconds(t.updated_date.as_deref().unwrap_or(&t.created_date))
             };
             date_of(b)
                 .cmp(&date_of(a))
@@ -738,14 +748,17 @@ pub fn render_board_export_document(project: &ProjectContext, tasks: &[Task]) ->
                 .collect();
             out.push_str(&format!("| {} |\n", cells.join(" | ")));
         }
-        out.push('\n');
     }
     out
 }
 
 /// Renders the pipe-mode Markdown board (the snapshot export shape).
+/// The snapshot prints the document with a trailing newline of its own.
 pub fn render_board_markdown(project: &ProjectContext, tasks: &[Task]) -> String {
-    format!("Loading tasks...\n{}", render_board_export_document(project, tasks))
+    format!(
+        "Loading tasks...\n{}\n",
+        render_board_export_document(project, tasks)
+    )
 }
 
 /// One board column: a status lane, or a milestone group in milestone mode.

@@ -21,9 +21,7 @@ use hodei_boards_backlog::milestones::{
     milestone_key,
 };
 use hodei_boards_backlog::project::ProjectContext;
-use hodei_boards_backlog::task::{
-    canonical_task_id, load_archived_tasks, load_tasks, Task,
-};
+use hodei_boards_backlog::task::{canonical_task_id, load_archived_tasks, load_tasks, Task};
 use serde_json::{json, Map, Value};
 
 use crate::interfaces::local_api::{
@@ -186,10 +184,7 @@ fn open_export_project() -> Result<ProjectContext, String> {
     let workspace_file = std::env::var("HODEI_BOARDS_WORKSPACE_FILE")
         .ok()
         .filter(|value| !value.trim().is_empty());
-    match hodei_boards_backlog::workspace::find_backlog_context(
-        &cwd,
-        workspace_file.as_deref(),
-    ) {
+    match hodei_boards_backlog::workspace::find_backlog_context(&cwd, workspace_file.as_deref()) {
         Ok(Some(hodei_boards_backlog::workspace::BacklogContext::Workspace(_))) => {
             return Err(PROJECT_SELECTION_REQUIRED.to_string());
         }
@@ -251,9 +246,7 @@ fn build_snapshot(
             .flat_map(|task| task.dependencies.iter())
             .map(|id| canonical_task_id(id, &prefix))
             .collect();
-        for archived in
-            load_archived_tasks(project).map_err(|error| error.to_string())?
-        {
+        for archived in load_archived_tasks(project).map_err(|error| error.to_string())? {
             if dependency_ids.contains(&canonical_task_id(&archived.id, &prefix)) {
                 archived_dependency_statuses.push(json!({
                     "id": archived.id,
@@ -280,10 +273,7 @@ fn build_snapshot(
 
     let mut markdowns: Vec<String> = Vec::new();
     let mut snapshot = Map::new();
-    snapshot.insert(
-        "version".to_string(),
-        json!(env!("CARGO_PKG_VERSION")),
-    );
+    snapshot.insert("version".to_string(), json!(env!("CARGO_PKG_VERSION")));
     snapshot.insert(
         "config".to_string(),
         snapshot_config_json(project, sections.decisions),
@@ -292,12 +282,7 @@ fn build_snapshot(
         markdowns.extend(task_values.iter().map(|task| task.raw_content.clone()));
         snapshot.insert(
             "tasks".to_string(),
-            Value::Array(
-                task_values
-                    .iter()
-                    .map(snapshot_task_json)
-                    .collect(),
-            ),
+            Value::Array(task_values.iter().map(snapshot_task_json).collect()),
         );
         snapshot.insert(
             "archivedDependencyStatuses".to_string(),
@@ -312,12 +297,14 @@ fn build_snapshot(
         );
     }
     if sections.decisions {
-        markdowns.extend(decisions.iter().map(|decision| decision.raw_content.clone()));
+        markdowns.extend(
+            decisions
+                .iter()
+                .map(|decision| decision.raw_content.clone()),
+        );
         snapshot.insert(
             "decisions".to_string(),
-            Value::Array(
-                decisions.iter().map(snapshot_decision_json).collect(),
-            ),
+            Value::Array(decisions.iter().map(snapshot_decision_json).collect()),
         );
     }
     if sections.milestones {
@@ -611,7 +598,11 @@ fn markdown_links(markdown: &str) -> Vec<String> {
 }
 
 fn normalize_label(label: &str) -> String {
-    label.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+    label
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
 }
 
 fn find_char(chars: &[char], start: usize, wanted: char) -> Option<usize> {
@@ -654,11 +645,7 @@ fn parse_inline_target(chars: &[char], start: usize) -> Option<(String, usize)> 
                         .and_then(|inner| inner.split('>').next())
                         .map(str::to_string)
                         .unwrap_or_else(|| {
-                            trimmed
-                                .split_whitespace()
-                                .next()
-                                .unwrap_or("")
-                                .to_string()
+                            trimmed.split_whitespace().next().unwrap_or("").to_string()
                         });
                     return Some((target, index + 1));
                 }
@@ -718,11 +705,14 @@ fn read_asset_manifest(path: &Path) -> Result<Vec<String>, String> {
         Err(error) => return Err(error.to_string()),
     };
     if !meta.is_file() {
-        return Err(format!("Cannot use the export asset list at {}", path.display()));
+        return Err(format!(
+            "Cannot use the export asset list at {}",
+            path.display()
+        ));
     }
     let text = std::fs::read_to_string(path).map_err(|error| error.to_string())?;
-    let parsed: Value =
-        serde_json::from_str(&text).map_err(|_| format!("Invalid export asset list at {}", path.display()))?;
+    let parsed: Value = serde_json::from_str(&text)
+        .map_err(|_| format!("Invalid export asset list at {}", path.display()))?;
     let Value::Array(items) = parsed else {
         return Err(format!("Invalid export asset list at {}", path.display()));
     };
@@ -751,8 +741,11 @@ fn write_asset_manifest(path: &Path, names: &[String]) -> Result<(), String> {
     );
     let temporary = PathBuf::from(format!("{}.{unique}.tmp", path.display()));
     let result = (|| -> Result<(), String> {
-        std::fs::write(&temporary, serde_json::to_string(names).map_err(|e| e.to_string())?)
-            .map_err(|error| error.to_string())?;
+        std::fs::write(
+            &temporary,
+            serde_json::to_string(names).map_err(|e| e.to_string())?,
+        )
+        .map_err(|error| error.to_string())?;
         std::fs::rename(&temporary, path).map_err(|error| error.to_string())
     })();
     let _ = std::fs::remove_file(&temporary);
@@ -860,4 +853,59 @@ fn copy_browser_attachments(
             Ok(())
         }
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn asset_names_reject_traversal_and_foreign_paths() {
+        assert_eq!(
+            asset_name_for("assets/note.png"),
+            Some("note.png".to_string())
+        );
+        assert_eq!(
+            asset_name_for("./assets/sub/diagram.svg?v=2#frag"),
+            Some("sub/diagram.svg".to_string())
+        );
+        assert_eq!(
+            asset_name_for("/assets/a%20b.png"),
+            Some("a b.png".to_string())
+        );
+        assert_eq!(asset_name_for("assets/../secret"), None);
+        assert_eq!(asset_name_for("assets//x.png"), None);
+        assert_eq!(asset_name_for("https://example.com/assets/x.png"), None);
+        assert_eq!(asset_name_for("other/x.png"), None);
+    }
+
+    #[test]
+    fn markdown_links_cover_inline_reference_and_fence_rules() {
+        let markdown = "# T\n\n![inline](assets/one.png) and [ref][d1] and [shortcut].\n\n[d1]: assets/two.svg\n[shortcut]: <assets/three.png>\n\n```\n![fenced](assets/fenced.png)\n```\n";
+        let mut names = published_asset_names(&[markdown.to_string()]);
+        names.sort();
+        assert_eq!(
+            names,
+            vec![
+                "one.png".to_string(),
+                "three.png".to_string(),
+                "two.svg".to_string()
+            ]
+        );
+    }
+
+    #[test]
+    fn manifest_round_trips_and_rejects_garbage() {
+        let dir = std::env::temp_dir().join(format!("hdb25-manifest-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("manifest.json");
+        write_asset_manifest(&path, &["note.png".to_string()]).expect("write manifest");
+        assert_eq!(
+            read_asset_manifest(&path).expect("read manifest"),
+            vec!["note.png"]
+        );
+        std::fs::write(&path, "[\"../escape\"]").expect("plant invalid manifest");
+        assert!(read_asset_manifest(&path).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

@@ -5991,7 +5991,14 @@ pub(crate) fn snapshot_task_json(task: &Task) -> Value {
     let Value::Object(mut map) = value else {
         return value;
     };
-    for key in ["revision", "filePath", "lastModified", "onStatusChange", "source", "subtasks"] {
+    for key in [
+        "revision",
+        "filePath",
+        "lastModified",
+        "onStatusChange",
+        "source",
+        "subtasks",
+    ] {
         map.shift_remove(key);
     }
     reorder_json_keys(
@@ -6029,8 +6036,13 @@ pub(crate) fn snapshot_task_json(task: &Task) -> Value {
     )
 }
 
-/// Renders one document for the static browser snapshot.
+/// Renders one document for the static browser snapshot. Ordinary
+/// Markdown files keep the read shape order; managed documents follow
+/// the snapshot record order.
 pub(crate) fn snapshot_document_json(document: &Document) -> Value {
+    if document.kind == DocumentKind::File {
+        return document_read_json(document);
+    }
     reorder_json_keys(
         document_read_json(document),
         &[
@@ -6048,7 +6060,9 @@ pub(crate) fn snapshot_document_json(document: &Document) -> Value {
 }
 
 /// Renders one decision for the static browser snapshot.
-pub(crate) fn snapshot_decision_json(decision: &hodei_boards_backlog::decisions::Decision) -> Value {
+pub(crate) fn snapshot_decision_json(
+    decision: &hodei_boards_backlog::decisions::Decision,
+) -> Value {
     reorder_json_keys(
         decision_full_json(decision),
         &[
