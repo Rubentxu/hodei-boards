@@ -1,0 +1,17 @@
+
+running 1 test
+test concurrent_edits_never_lose_successful_updates ... FAILED
+
+failures:
+
+failures:
+    concurrent_edits_never_lose_successful_updates
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.06s
+
+
+thread 'concurrent_edits_never_lose_successful_updates' (3202691) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:
+unexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.
+No changes were applied.
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

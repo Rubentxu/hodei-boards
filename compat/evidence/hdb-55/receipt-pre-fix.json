@@ -1,0 +1,388 @@
+{
+  "task": "HDB-55",
+  "label": "pre-fix",
+  "generated_at": "2026-12-18T16:26:56.516187+00:00",
+  "test": "concurrent_edits_never_lose_successful_updates",
+  "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb55/target/debug/deps/task_mutations-035df0d879807f72",
+  "tmpdir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb55/tmp",
+  "sequential": {
+    "runs": 20,
+    "passed": 19,
+    "failed": 1,
+    "failed_tags": [
+      "seq-003"
+    ],
+    "failure_outputs": [
+      {
+        "tag": "seq-003",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.02s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3197307) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task 1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      }
+    ]
+  },
+  "parallel": {
+    "runs": 80,
+    "passed": 9,
+    "failed": 71,
+    "failed_tags": [
+      "par-b00-00",
+      "par-b00-02",
+      "par-b00-03",
+      "par-b00-04",
+      "par-b00-05",
+      "par-b00-06",
+      "par-b00-07",
+      "par-b01-01",
+      "par-b01-02",
+      "par-b01-03",
+      "par-b01-04",
+      "par-b01-05",
+      "par-b01-06",
+      "par-b01-07",
+      "par-b02-00",
+      "par-b02-01",
+      "par-b02-02",
+      "par-b02-03",
+      "par-b02-04",
+      "par-b02-05",
+      "par-b02-06",
+      "par-b02-07",
+      "par-b03-00",
+      "par-b03-01",
+      "par-b03-02",
+      "par-b03-03",
+      "par-b03-04",
+      "par-b03-05",
+      "par-b03-06",
+      "par-b03-07",
+      "par-b04-00",
+      "par-b04-02",
+      "par-b04-03",
+      "par-b04-04",
+      "par-b04-05",
+      "par-b04-06",
+      "par-b04-07",
+      "par-b05-02",
+      "par-b05-03",
+      "par-b05-04",
+      "par-b05-05",
+      "par-b05-06",
+      "par-b05-07",
+      "par-b06-00",
+      "par-b06-01",
+      "par-b06-02",
+      "par-b06-03",
+      "par-b06-05",
+      "par-b06-06",
+      "par-b06-07",
+      "par-b07-01",
+      "par-b07-02",
+      "par-b07-03",
+      "par-b07-04",
+      "par-b07-05",
+      "par-b07-07",
+      "par-b08-00",
+      "par-b08-01",
+      "par-b08-02",
+      "par-b08-03",
+      "par-b08-04",
+      "par-b08-05",
+      "par-b08-06",
+      "par-b08-07",
+      "par-b09-00",
+      "par-b09-02",
+      "par-b09-03",
+      "par-b09-04",
+      "par-b09-05",
+      "par-b09-06",
+      "par-b09-07"
+    ],
+    "failure_outputs": [
+      {
+        "tag": "par-b00-00",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.05s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3198500) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b00-02",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.05s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3198506) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task 1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b00-03",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.05s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3198511) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task 1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b00-04",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.05s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3198516) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b00-05",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.05s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3198519) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b00-06",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.05s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3198524) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b00-07",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.05s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3198526) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b01-01",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.06s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3198953) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b01-02",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.05s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3198959) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task 1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b01-03",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.05s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3198963) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task 1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b01-04",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.05s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3198966) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b01-05",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.05s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3198971) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b01-06",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.05s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3198972) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b01-07",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.05s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3198974) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b02-00",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.06s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3199399) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b02-01",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.06s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3199407) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b02-02",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.06s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3199404) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b02-03",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.06s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3199412) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b02-04",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.06s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3199409) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b02-05",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.06s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3199417) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b02-06",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.05s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3199420) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b02-07",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.06s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3199419) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b03-00",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.06s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3199852) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b03-01",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.05s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3199853) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b03-02",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.06s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3199859) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b03-03",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.05s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3199866) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b03-04",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.05s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3199862) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task 1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b03-05",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.05s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3199875) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b03-06",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.05s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3199870) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b03-07",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.05s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3199872) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b04-00",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.04s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3200299) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b04-02",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.05s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3200306) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b04-03",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.05s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3200310) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b04-04",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.05s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3200314) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b04-05",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.05s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3200317) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b04-06",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.05s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3200319) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b04-07",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.05s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3200320) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b05-02",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.06s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3200777) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b05-03",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.04s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3200770) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b05-04",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.06s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3200771) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b05-05",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.04s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3200775) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b05-06",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.05s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3200782) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b05-07",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.05s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3200783) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b06-00",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.06s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3201250) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task 1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b06-01",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.06s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3201252) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task 1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b06-02",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.07s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3201254) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task 1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b06-03",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.06s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3201260) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task 1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b06-05",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.06s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3201271) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b06-06",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.06s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3201274) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b06-07",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.06s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3201282) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b07-01",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.06s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3201730) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b07-02",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.05s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3201734) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b07-03",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.06s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3201738) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b07-04",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.06s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3201740) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b07-05",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.06s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3201745) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b07-07",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.06s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3201749) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b08-00",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.07s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3202181) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b08-01",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.07s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3202183) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b08-02",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.06s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3202188) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b08-03",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.06s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3202191) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b08-04",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.06s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3202196) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b08-05",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.07s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3202198) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b08-06",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.06s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3202205) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b08-07",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.07s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3202201) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b09-00",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.05s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3202678) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b09-02",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.06s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3202691) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b09-03",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.06s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3202685) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b09-04",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.06s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3202701) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b09-05",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.07s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3202695) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b09-06",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.06s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3202698) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task TASK-1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      },
+      {
+        "tag": "par-b09-07",
+        "output": "\nrunning 1 test\ntest concurrent_edits_never_lose_successful_updates ... FAILED\n\nfailures:\n\nfailures:\n    concurrent_edits_never_lose_successful_updates\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.06s\n\n\nthread 'concurrent_edits_never_lose_successful_updates' (3202696) panicked at crates/hodei-boards/tests/task_mutations.rs:657:13:\nunexpected contention error: Task 1 not found. Task lookups read only the local working copy; use 'backlog browser' to see tasks from other branches.\nNo changes were applied.\n\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+      }
+    ]
+  },
+  "total_runs": 100,
+  "total_failed": 72
+}
