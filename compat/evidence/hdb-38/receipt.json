@@ -1,8 +1,8 @@
 {
   "task": "HDB-38",
   "milestone": "INT-02",
-  "generatedAt": "2026-12-18T10:28:47.348998+00:00",
-  "head": "a1796c11732e0a3f02badb9ff555b9c931c7a455",
+  "generatedAt": "2026-12-18T11:55:12.937244+00:00",
+  "head": "63dbc70d869dfc9b72004a71b5cb8c1e86e7b7f0",
   "treeDirtyAtGeneration": false,
   "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-38",
   "protoRevision": "7f9da6bf505add115a3eb386b913135f66fbea59",
@@ -66,7 +66,7 @@
       9224,
       9232,
       16443,
-      17662,
+      17337,
       18001,
       18002,
       18765,
@@ -88,6 +88,7 @@
       41397,
       41737,
       42605,
+      43215,
       44467,
       44595,
       46135,
@@ -101,6 +102,114 @@
     ],
     "protoRevisionPinned": "7f9da6bf505add115a3eb386b913135f66fbea59"
   },
+  "liveInterop": {
+    "attempted": true,
+    "fabricCheckout": "/var/mnt/DiscoAgentic/Proyectos/20-kotlin/pipelinek-platform/PipelinekFabric",
+    "serverRebuild": null,
+    "fabricHead": "a77cbd088189080c70e770c22eb428ae943da8d7",
+    "fabricDirtyFiles": 908,
+    "protoRevisionPinned": "7f9da6bf505add115a3eb386b913135f66fbea59",
+    "protoSha256Checkout": "812949e01e66c2c3b444bc386b926eb74a8bd3aa5e41eda7d531055c6f587b56",
+    "protoSha256Vendored": "812949e01e66c2c3b444bc386b926eb74a8bd3aa5e41eda7d531055c6f587b56",
+    "serverBin": "/var/mnt/DiscoAgentic/Proyectos/20-kotlin/pipelinek-platform/PipelinekFabric/adapters/fabric-server/build/install/fabric-server/bin/fabric-server",
+    "serverBinBuiltAt": "2026-12-18T10:52:10.323673+00:00",
+    "endpoint": "http://127.0.0.1:33635",
+    "northPort": 33635,
+    "workerPort": 38527,
+    "serverBanner": "fabric-server-with-workers listening on 33635 for control surfaces",
+    "factsObserved": [
+      {
+        "sequence": 1,
+        "kind": "run_registered",
+        "origin": {
+          "kind": "fabric-only"
+        }
+      },
+      {
+        "sequence": 2,
+        "kind": "run_concluded",
+        "origin": {
+          "kind": "fabric-only"
+        }
+      }
+    ],
+    "operations": [
+      {
+        "op": "start",
+        "rpc": "StartRun",
+        "commandId": "boards-fabric-cmd-3c24d33bd6e8b06c9f47747053fdc1e5",
+        "correlation": "exec-live-1",
+        "outcome": "accepted",
+        "runId": "run-0001",
+        "rejected": null
+      },
+      {
+        "op": "status",
+        "rpc": "GetRunStatus",
+        "outcome": "snapshot",
+        "runId": "run-0001",
+        "revision": "f0.280e3e40",
+        "state": "queued",
+        "observedThrough": 0
+      },
+      {
+        "op": "observe-queued",
+        "rpc": "ObserveRun",
+        "pages": 3,
+        "newFacts": 0,
+        "cursorToken": "CAESCHJ1bi0wMDAx",
+        "complete": false
+      },
+      {
+        "op": "status-wait-terminal",
+        "rpc": "GetRunStatus",
+        "outcome": "terminal",
+        "waitedSeconds": 60,
+        "state": "terminal",
+        "revision": "f2.10711fb2"
+      },
+      {
+        "op": "observe-after-wait",
+        "rpc": "ObserveRun",
+        "pages": 2,
+        "newFacts": 2,
+        "cursorToken": "CAESCHJ1bi0wMDAxGAI",
+        "complete": true,
+        "gaps": []
+      },
+      {
+        "op": "status-final",
+        "rpc": "GetRunStatus",
+        "outcome": "unchanged",
+        "revision": "f2.10711fb2",
+        "state": "terminal"
+      },
+      {
+        "op": "start-tolerated",
+        "rpc": "StartReexecutableRun",
+        "commandId": "boards-fabric-cmd-12f780ee3e9d45e9fa4a041cb07e140a",
+        "outcome": "rejected-body",
+        "runId": null,
+        "rejected": {
+          "kind": "conflict",
+          "id": "hodei-boards",
+          "detail": "this worker provider cannot re-execute a run"
+        }
+      },
+      {
+        "op": "start-factory-guard",
+        "rpc": "StartRun (not sent)",
+        "outcome": "refused",
+        "detail": "error: fabric start forbidden on the Factory route (observe only)"
+      },
+      {
+        "op": "custody",
+        "rpc": "ReadCustody",
+        "outcome": "transport-refused",
+        "detail": "error: fabric transport: ReadCustody: status: Unauthenticated, message: \"Custody requires an authenticated principal\", details: [], metadata: MetadataMap { headers: {\"content-type\": \"application/grpc\"} }"
+      }
+    ]
+  },
   "commands": [
     "cargo test -p hodei-boards-core fabric",
     "cargo test -p hodei-boards --test fabric_adapter",
@@ -110,7 +219,8 @@
     "cargo test -p hodei-boards --test semantic_query",
     "cargo test -p hodei-boards --test context_capsule",
     "cargo test -p hodei-boards --test evidence",
-    "cargo build -p hodei-boards",
+    "cargo test -p hodei-boards --features fabric-wire --lib fabric_wire",
+    "cargo build -p hodei-boards --features fabric-wire",
     "cargo fmt --all -- --check"
   ],
   "exitCodes": {
@@ -122,6 +232,7 @@
     "semantic_query": 0,
     "context_capsule": 0,
     "evidence": 0,
+    "fabric_wire": 0,
     "cargo_build": 0,
     "cargo_fmt_check": 0
   },
@@ -172,6 +283,12 @@
       "id": "evidence_suite",
       "ac": "AC1",
       "title": "suite evidence green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "fabric_wire_suite",
+      "ac": "AC1",
+      "title": "suite fabric_wire green (7 tests parsed)",
       "status": "PASS"
     },
     {
@@ -301,6 +418,48 @@
       "status": "PASS"
     },
     {
+      "id": "fabric_wire::tests::start_request_to_proto_carries_exact_pinned_fields",
+      "ac": "AC5",
+      "title": "wire: StartRunRequest carries exactly the pinned proto fields; tolerated form is its own RPC value",
+      "status": "PASS"
+    },
+    {
+      "id": "fabric_wire::tests::command_reply_arms_decode_to_typed_rejections",
+      "ac": "AC5",
+      "title": "wire: CommandReply accepted/rejected arms decode to typed rejections, never transport statuses",
+      "status": "PASS"
+    },
+    {
+      "id": "fabric_wire::tests::observe_page_decodes_origins_causation_and_report",
+      "ac": "AC5",
+      "title": "wire: ObserveRun page decodes envelope origins (absent=Unknown), causation, ReportPublished bundle and run_registered refs",
+      "status": "PASS"
+    },
+    {
+      "id": "fabric_wire::tests::observe_refusals_decode_each_arm",
+      "ac": "AC5",
+      "title": "wire: all five FactReadRefused arms decode distinctly; unset oneof is a transport failure",
+      "status": "PASS"
+    },
+    {
+      "id": "fabric_wire::tests::status_snapshot_unchanged_and_refused_decode",
+      "ac": "AC5",
+      "title": "wire: GetRunStatus snapshot/unchanged/refused arms decode with revision and coverage preserved",
+      "status": "PASS"
+    },
+    {
+      "id": "fabric_wire::tests::custody_snapshot_decodes_metadata_only",
+      "ac": "AC5",
+      "title": "wire: ReadCustody snapshot decodes sealed/held/takes_more/expired as metadata only",
+      "status": "PASS"
+    },
+    {
+      "id": "fabric_wire::tests::endpoint_normalization_and_empty_refusal",
+      "ac": "AC5",
+      "title": "wire: endpoint host:port normalizes to http URL; empty endpoint refused, never a default dial",
+      "status": "PASS"
+    },
+    {
       "id": "cargo_fmt_check",
       "ac": "DoD",
       "title": "cargo fmt --check clean",
@@ -310,24 +469,24 @@
       "id": "live_interop_endpoint",
       "ac": "AC5",
       "title": "live Fabric interoperability against a configured endpoint",
-      "status": "NOT_RUN",
-      "detail": "no configured Fabric endpoint found on this host (local PipelinekFabric checkouts exist but no Fabric service is running/listening and no endpoint is configured) and this build ships no wire transport; fixture evidence is not a live receipt",
-      "endpointFound": false
+      "status": "PASS",
+      "detail": "live Fabric interop against http://127.0.0.1:33635 (server HEAD a77cbd088189080c70e770c22eb428ae943da8d7, proto 7f9da6bf505add115a3eb386b913135f66fbea59 sha256 812949e01e66c2c3...): StartRun accepted run-0001 for command boards-fabric-cmd-3c24d33bd6e8b06c9f47747053fdc1e5; status queued@f0.280e3e40; observed 2 fact(s) ['run_registered', 'run_concluded'] complete=True; tolerated outcome recorded; custody outcome recorded",
+      "endpoint": "http://127.0.0.1:33635"
     }
   ],
   "acVerdicts": {
     "AC1": "PASS",
-    "AC5": "NOT_RUN",
+    "AC5": "PASS",
     "AC3": "PASS",
     "AC2": "PASS",
     "AC4": "PASS",
     "AC6": "PASS",
     "AC5-fixture": "PASS",
-    "AC5-interop": "NOT_RUN"
+    "AC5-interop": "PASS"
   },
   "limits": [
-    "Live Fabric interoperability is NOT_RUN: bounded host search (env names, shallow checkouts, process cmdlines, listening ports; see hostSearch) found no configured Fabric Control endpoint, and this build ships no gRPC wire transport. The proto-shaped JSON fixture driver exercises the adapter hermetically; it is not a live receipt and does not close AC5.",
-    "Transport seam is FabricDriver over DTOs mirroring the pinned proto exactly (StartRunRequest has no external_refs; there is no ListReports RPC - publications arrive as ReportPublished facts in ObserveRun). A future wire client must implement that seam against the pinned proto revision; Fabric will not be changed to fit an invented endpoint.",
+    "Live Fabric interoperability is recorded in the liveInterop block: endpoint (127.0.0.1 ephemeral ports), Fabric checkout HEAD and dirty-file count, pinned proto revision with sha256 of both the checkout file and the vendored copy, server binary build time, and per-operation outcomes with the command/run ids exchanged (StartRun, GetRunStatus snapshot + conditional, ObserveRun queued pages and post-wait paginated facts with FactToken cursors, tolerated start, Factory guard, ReadCustody as the server answers it). The server is the checkout's own installDist fabric-server on LoopbackPlaintext, env-configured with temporary stores/scripts/certificates; the Fabric repo sources are not modified (offline Gradle rebuild only when its install tree is absent). A queued run without workers has no facts until placed; in this no-fleet deployment the server concludes it after its worker patience (~60s, observed by polling GetRunStatus until terminal), which is where the observed run_registered/run_concluded facts come from. A graceful server restart instead resumes it still queued.",
+    "Transport seam is FabricDriver over DTOs mirroring the pinned proto exactly (StartRunRequest has no external_refs; there is no ListReports RPC - publications arrive as ReportPublished facts in ObserveRun). The wire client (feature fabric-wire: tonic 0.13.1 + prost 0.13.5 generated from the vendored pinned proto) implements that seam against the pinned proto revision; a refusal is a body and a failure is a transport status, never conflated. Fabric will not be changed to fit an invented endpoint. On the loopback-plaintext profile ReadCustody requires an authenticated principal, so its live outcome is recorded as answered instead of gated.",
     "Boards without any Fabric endpoint keeps working: register/link/show and all local surfaces are endpoint-independent; driver operations fail honest not-run (exit 1) instead of fabricating receipts.",
     "Publications are declared references only: ReportPublished never accredits a criterion and listing never downloads bytes; availability comes solely from ReadCustody metadata (sealed/held/takes_more/expired preserved). Reports are linked, not copied into the backlog.",
     "StartRun exists only behind endpoint+authorization guards and never on the Factory route (observe-only there); observing a run grants no start capability. Receipts keep provider identities (command/run/producer/publication/capture/sha256) typed and distinct, with no automatic acceptance.",
