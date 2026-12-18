@@ -682,27 +682,12 @@ impl LocalApiState {
     /// archived), the lock store (`.locks`, its create-lock
     /// directory and the claim records that live directly under
     /// `.locks`), and the document/decision stores (active and
-    /// archived `docs/` and `decisions/`). One escaped directory
+    /// archived `docs/` and `decisions/`). The evidence store
+    /// (`.evidence`) has its own gated read/write confinement and
+    /// is fenced on the project-file route. One escaped directory
     /// poisons the whole gated corpus (fail-closed).
     fn store_dirs_confined(&self, project: &ProjectContext) -> bool {
-        let backlog = &project.backlog_path;
-        let document_store = DocumentStore::from_project(project);
-        let decision_store = DecisionStore::from_project(project);
-        let mut dirs = vec![
-            project.tasks_dir(),
-            project.archived_tasks_dir(),
-            backlog.join("completed"),
-            project.drafts_dir(),
-            project.archived_drafts_dir(),
-            backlog.join("milestones"),
-            backlog.join("archive").join("milestones"),
-            document_store.docs_dir(),
-            document_store.archive_docs_dir(),
-            decision_store.decisions_dir(),
-            decision_store.archive_decisions_dir(),
-            backlog.join(".locks"),
-            backlog.join(".locks").join("create"),
-        ];
+        let mut dirs = record_store_dirs(project);
         // Git-mode create lock (third fix wave): with
         // `filesystem_only: false` the project create lock lives
         // at `<git-common-dir>/backlog.md/locks/create`, outside
@@ -5441,6 +5426,37 @@ fn canonical_decision_owner(
         .or_else(|| matches.into_iter().next())
 }
 
+/// Backlog directories whose files belong to a record store
+/// (tasks active, archived and legacy `completed/`; drafts active
+/// and archived; milestones active and archived; documents and
+/// decisions active and archived; claim locks). Shared by the
+/// hosted store guard and the project-file gate so both apply the
+/// same fence: an escaped directory refuses every gated `/api`
+/// route, and a file under a record-owned directory fails closed
+/// unless its canonical owner is found and authorized. The
+/// `.evidence` store is added by the project-file fence only; its
+/// gated read/write confinement lives in its own handlers.
+fn record_store_dirs(project: &ProjectContext) -> Vec<PathBuf> {
+    let backlog = &project.backlog_path;
+    let document_store = DocumentStore::from_project(project);
+    let decision_store = DecisionStore::from_project(project);
+    vec![
+        project.tasks_dir(),
+        project.archived_tasks_dir(),
+        backlog.join("completed"),
+        project.drafts_dir(),
+        project.archived_drafts_dir(),
+        backlog.join("milestones"),
+        backlog.join("archive").join("milestones"),
+        document_store.docs_dir(),
+        document_store.archive_docs_dir(),
+        decision_store.decisions_dir(),
+        decision_store.archive_decisions_dir(),
+        backlog.join(".locks"),
+        backlog.join(".locks").join("create"),
+    ]
+}
+
 /// Whether the gated principal may read the record that owns a
 /// project file (reopening criterion 2, hardened by canonical
 /// resolution). The user path is canonicalized first (following
@@ -5496,21 +5512,19 @@ fn hosted_project_file_allows(
             return state.hosted_can_read_decision(context, decision);
         }
     }
-    let dir = project.backlog_dir_name.as_str();
-    let record_prefixes = [
-        format!("{dir}/tasks/"),
-        format!("{dir}/archive/tasks/"),
-        format!("{dir}/drafts/"),
-        format!("{dir}/docs/"),
-        format!("{dir}/archive/docs/"),
-        format!("{dir}/decisions/"),
-        format!("{dir}/archive/decisions/"),
-    ];
-    if record_prefixes
-        .iter()
-        .any(|prefix| relative.starts_with(prefix.as_str()))
-    {
-        return false;
+    // Any remaining file under a record-owned directory has no
+    // authorized owner (evidence, locks, milestones, legacy
+    // completed tasks, ...) and fails closed at the same shared
+    // directory family the store guard uses, plus the evidence
+    // store whose handlers own its read/write confinement.
+    let mut project_file_dirs = record_store_dirs(project);
+    project_file_dirs.push(project.backlog_path.join(".evidence"));
+    for dir in project_file_dirs {
+        if let Some(prefix) = canonical_relative_string(&root, &dir) {
+            if relative == prefix || relative.starts_with(&format!("{prefix}/")) {
+                return false;
+            }
+        }
     }
     true
 }

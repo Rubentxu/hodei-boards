@@ -2796,6 +2796,365 @@ async fn ac2_evidence_record_symlink_no_path_leak_hosted() {
     }
 }
 
+// ---- HDB-33 fifth fix wave: record-family, MCP root, artifact oracle ----
+
+#[cfg(unix)]
+#[tokio::test]
+async fn ac2_project_file_record_family_fail_closed_hosted() {
+    // Fifth fix wave F2: a file under a record-owned directory
+    // (evidence, locks, milestones, archived milestones/drafts,
+    // legacy completed tasks) must fail closed on project-file
+    // unless an authorized record owner matches it.
+    let root = copy_fixture("fix5-project-file-family");
+    let sink = Arc::new(InMemoryAuditSink::new());
+    let app = gated_app(
+        &root,
+        "acme",
+        POLICY,
+        HostedLimits::default(),
+        Arc::clone(&sink),
+    );
+    // Control: authorized task file stays readable.
+    let (status, _, body) = call(
+        app.clone(),
+        "GET",
+        Some("tok-alice-SECRET"),
+        "/api/project-file?path=backlog%2Ftasks%2Ftask-1%20-%20Alpha.md",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    // Withheld task evidence record: endpoint 403, project-file 404.
+    let evidence_dir = root.join("backlog/.evidence");
+    std::fs::create_dir_all(&evidence_dir).expect("evidence dir");
+    std::fs::write(
+        evidence_dir.join("TASK-2.json"),
+        r#"{"schemaVersion":1,"taskId":"TASK-2","records":[{"note":"FIX5WITHHELDEVIDENCE"}]}"#,
+    )
+    .expect("evidence file");
+    let (status, _, body) = call(
+        app.clone(),
+        "GET",
+        Some("tok-alice-SECRET"),
+        "/api/tasks/TASK-2/evidence",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+
+    let locks = root.join("backlog/.locks");
+    std::fs::create_dir_all(&locks).expect("locks dir");
+    std::fs::write(locks.join("task-TASK-2.lock"), "FIX5LOCKMARKER").expect("lock");
+    let milestones = root.join("backlog/milestones");
+    std::fs::write(
+        milestones.join("m-9 - Hidden.md"),
+        "---\nid: m-9\ntitle: Hidden\n---\n\nFIX5MILEMARKER\n",
+    )
+    .expect("milestone");
+    let archived_milestones = root.join("backlog/archive/milestones");
+    std::fs::create_dir_all(&archived_milestones).expect("archive milestones");
+    std::fs::write(
+        archived_milestones.join("m-8 - Hidden.md"),
+        "---\nid: m-8\ntitle: Hidden\n---\n\nFIX5ARCHMILEMARKER\n",
+    )
+    .expect("archived milestone");
+    let archived_drafts = root.join("backlog/archive/drafts");
+    std::fs::create_dir_all(&archived_drafts).expect("archive drafts");
+    std::fs::write(
+        archived_drafts.join("draft-9 - Hidden.md"),
+        "---\nid: DRAFT-9\ntitle: Hidden\n---\n\nFIX5ARCHDRAFTMARKER\n",
+    )
+    .expect("archived draft");
+    let completed = root.join("backlog/completed");
+    std::fs::create_dir_all(&completed).expect("completed");
+    let mut hidden_task =
+        std::fs::read_to_string(root.join("backlog/tasks/task-2 - Beta.md")).expect("task-2");
+    hidden_task = hidden_task
+        .replace("id: TASK-2", "id: TASK-20")
+        .replace("title: Beta", "title: Hidden");
+    hidden_task.push_str("\nFIX5COMPLETEDMARKER\n");
+    std::fs::write(completed.join("task-20 - Hidden.md"), &hidden_task).expect("completed task");
+
+    for (path, marker) in [
+        ("backlog%2F.evidence%2FTASK-2.json", "FIX5WITHHELDEVIDENCE"),
+        ("backlog%2F.locks%2Ftask-TASK-2.lock", "FIX5LOCKMARKER"),
+        (
+            "backlog%2Fmilestones%2Fm-9%20-%20Hidden.md",
+            "FIX5MILEMARKER",
+        ),
+        (
+            "backlog%2Farchive%2Fmilestones%2Fm-8%20-%20Hidden.md",
+            "FIX5ARCHMILEMARKER",
+        ),
+        (
+            "backlog%2Farchive%2Fdrafts%2Fdraft-9%20-%20Hidden.md",
+            "FIX5ARCHDRAFTMARKER",
+        ),
+        (
+            "backlog%2Fcompleted%2Ftask-20%20-%20Hidden.md",
+            "FIX5COMPLETEDMARKER",
+        ),
+    ] {
+        let (status, _, body) = call(
+            app.clone(),
+            "GET",
+            Some("tok-alice-SECRET"),
+            &format!("/api/project-file?path={path}"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path}: {body}");
+        assert!(!body.contains(marker), "project-file leaked {path}: {body}");
+    }
+    // The editor-open surface shares the same gate and fails closed.
+    let (status, _, body) = call(
+        app.clone(),
+        "POST",
+        Some("tok-alice-SECRET"),
+        "/api/project-file/open-in-editor",
+        Some("{\"path\":\"backlog/.evidence/TASK-2.json\"}"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert!(!body.contains("FIX5WITHHELDEVIDENCE"), "{body}");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn ac2_mcp_evidence_list_confined_project_root_and_legacy_completed() {
+    // Fifth fix wave F1: the hosted MCP evidence store derives from
+    // the configured project root (never from task file-path
+    // ancestors), stays inside the root, and supports the legacy
+    // `completed/` layout.
+    use hodei_boards::interfaces::mcp::{call_hosted_tool, HostedToolCall};
+
+    fn add_note_evidence(root: &Path, note: &str) {
+        let project = ProjectContext::open(root).expect("project");
+        let tasks = hodei_boards_backlog::task::load_all_tasks(&project).expect("load tasks");
+        let task = tasks
+            .into_iter()
+            .find(|task| task.id == "TASK-1")
+            .expect("TASK-1");
+        hodei_boards::task_evidence::add_support(
+            &project,
+            &task,
+            hodei_boards::task_evidence::AddSupportInput {
+                criterion: hodei_boards::task_evidence::CriterionSelector::Index(1),
+                producer: "fix5".to_string(),
+                method: "manual".to_string(),
+                knowledge_class: hodei_boards_core::KnowledgeClass::Declared,
+                result: Some(hodei_boards_core::ExecutionResult::Pass),
+                run_command: None,
+                code_revision: None,
+                artifacts: Vec::new(),
+                note: Some(note.to_string()),
+                recorded_at: 1_700_000_000,
+            },
+        )
+        .expect("add support");
+    }
+
+    let tool_call = |task_id: &str| HostedToolCall {
+        source_hrn: source_hrn("acme").canonical(),
+        name: "task_evidence_list".to_string(),
+        arguments: serde_json::json!({ "taskId": task_id }),
+    };
+
+    // Escape: ancestor directory named `tasks` outside the project
+    // root with an outside `.evidence` store. The configured root
+    // is <base>/tasks/proj, so the outside store is never read.
+    {
+        let base = temp_root("fix5-mcp-ancestor");
+        let copied = copy_fixture("fix5-mcp-ancestor-proj");
+        std::fs::create_dir_all(base.join("tasks")).expect("tasks ancestor");
+        let root = base.join("tasks").join("proj");
+        std::fs::rename(&copied, &root).expect("move project under tasks");
+        add_note_evidence(&root, "FIX5MCPOUTSIDEEVIDENCEMARKER");
+        std::fs::rename(root.join("backlog/.evidence"), base.join(".evidence"))
+            .expect("move evidence outside");
+        let completed = root.join("backlog/completed");
+        std::fs::create_dir_all(&completed).expect("completed");
+        std::fs::rename(
+            root.join("backlog/tasks/task-1 - Alpha.md"),
+            completed.join("task-1 - Legacy.md"),
+        )
+        .expect("legacy task");
+        let (service, _ctx, _scope) = corpus_service(&root).await;
+        let value = call_hosted_tool(
+            &TestAuthenticator,
+            &Credentials::bearer("tok-alice-SECRET"),
+            &service,
+            tool_call("TASK-1"),
+        )
+        .await
+        .expect("visible task evidence view");
+        let text = value.to_string();
+        assert!(
+            !text.contains("FIX5MCPOUTSIDEEVIDENCEMARKER"),
+            "hosted MCP evidence read outside the configured root: {text}"
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    // Legacy `completed/` layout inside the root still serves the
+    // in-root evidence store.
+    {
+        let root = copy_fixture("fix5-mcp-legacy");
+        add_note_evidence(&root, "FIX5MCPINSIDEEVIDENCEMARKER");
+        let completed = root.join("backlog/completed");
+        std::fs::create_dir_all(&completed).expect("completed");
+        std::fs::rename(
+            root.join("backlog/tasks/task-1 - Alpha.md"),
+            completed.join("task-1 - Legacy.md"),
+        )
+        .expect("legacy task");
+        let (service, _ctx, _scope) = corpus_service(&root).await;
+        let value = call_hosted_tool(
+            &TestAuthenticator,
+            &Credentials::bearer("tok-alice-SECRET"),
+            &service,
+            tool_call("TASK-1"),
+        )
+        .await
+        .expect("legacy completed task evidence view");
+        let text = value.to_string();
+        assert!(
+            text.contains("FIX5MCPINSIDEEVIDENCEMARKER"),
+            "legacy completed task did not read in-root evidence: {text}"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    // A symlinked `.evidence` directory outside the root fails
+    // closed instead of serving the outside record.
+    {
+        let root = copy_fixture("fix5-mcp-link");
+        let outside = temp_root("fix5-mcp-link-out");
+        add_note_evidence(&root, "FIX5MCPLINKMARKER");
+        let outside_store = outside.join("store");
+        std::fs::rename(root.join("backlog/.evidence"), &outside_store)
+            .expect("move store outside");
+        std::os::unix::fs::symlink(&outside_store, root.join("backlog/.evidence"))
+            .expect("store symlink");
+        let (service, _ctx, _scope) = corpus_service(&root).await;
+        let error = call_hosted_tool(
+            &TestAuthenticator,
+            &Credentials::bearer("tok-alice-SECRET"),
+            &service,
+            tool_call("TASK-1"),
+        )
+        .await
+        .expect_err("symlinked evidence directory must fail closed");
+        let text = error.to_string();
+        assert!(!text.contains("FIX5MCPLINKMARKER"), "{text}");
+        assert!(!text.contains(&root.display().to_string()), "{text}");
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&outside);
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn ac2_hosted_evidence_artifact_locator_confined_hosted() {
+    // Fifth fix wave F3: artifact locators outside the root
+    // (absolute, `..`, or a planted symlink) never stat the
+    // external path and always report unavailable, while an
+    // in-root relative artifact still resolves.
+    let root = copy_fixture("fix5-artifact");
+    let outside = temp_root("fix5-artifact-out");
+    let outside_file = outside.join("artifact.txt");
+    std::fs::write(&outside_file, "outside artifact").expect("outside artifact");
+    let outside_name = outside
+        .file_name()
+        .expect("outside name")
+        .to_string_lossy()
+        .to_string();
+    std::fs::write(root.join("fix5-inroot.txt"), "in-root artifact").expect("in-root artifact");
+    std::os::unix::fs::symlink(&outside_file, root.join("fix5-link.txt"))
+        .expect("artifact symlink");
+
+    let project = ProjectContext::open(&root).expect("project");
+    let tasks = hodei_boards_backlog::task::load_all_tasks(&project).expect("load tasks");
+    let task = tasks
+        .into_iter()
+        .find(|task| task.id == "TASK-1")
+        .expect("TASK-1");
+    for (artifact, note) in [
+        ("/etc/hostname".to_string(), "FIX5ABS"),
+        ("/nonexistent-fix5-artifact-xyz".to_string(), "FIX5MISS"),
+        (format!("../{outside_name}/artifact.txt"), "FIX5DOTDOT"),
+        ("fix5-link.txt".to_string(), "FIX5SYMLINK"),
+        ("fix5-inroot.txt".to_string(), "FIX5INROOT"),
+    ] {
+        hodei_boards::task_evidence::add_support(
+            &project,
+            &task,
+            hodei_boards::task_evidence::AddSupportInput {
+                criterion: hodei_boards::task_evidence::CriterionSelector::Index(1),
+                producer: "fix5".to_string(),
+                method: "manual".to_string(),
+                knowledge_class: hodei_boards_core::KnowledgeClass::Declared,
+                result: Some(hodei_boards_core::ExecutionResult::Pass),
+                run_command: None,
+                code_revision: None,
+                artifacts: vec![artifact],
+                note: Some(note.to_string()),
+                recorded_at: 1_700_000_000,
+            },
+        )
+        .expect("add support");
+    }
+
+    let sink = Arc::new(InMemoryAuditSink::new());
+    let app = gated_app(
+        &root,
+        "acme",
+        POLICY,
+        HostedLimits::default(),
+        Arc::clone(&sink),
+    );
+    let (status, _, body) = call(
+        app,
+        "GET",
+        Some("tok-alice-SECRET"),
+        "/api/tasks/TASK-1/evidence",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let value: serde_json::Value = serde_json::from_str(&body).expect("evidence report json");
+    let mut observed = BTreeMap::new();
+    for criterion in value["criteria"].as_array().expect("criteria") {
+        for support in criterion["supports"].as_array().into_iter().flatten() {
+            let note = support["record"]["note"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string();
+            let derived = support["derivedState"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string();
+            observed.insert(note, derived);
+        }
+    }
+    for note in ["FIX5ABS", "FIX5MISS", "FIX5DOTDOT", "FIX5SYMLINK"] {
+        assert_eq!(
+            observed.get(note).map(String::as_str),
+            Some("not-available"),
+            "{note} derived state must not reveal external existence: {observed:?}"
+        );
+    }
+    assert_eq!(
+        observed.get("FIX5INROOT").map(String::as_str),
+        Some("available"),
+        "{observed:?}"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::remove_dir_all(&outside);
+}
+
 #[tokio::test]
 async fn ac3_chunked_payload_without_content_length_rejected() {
     let root = copy_fixture("quota-chunked");

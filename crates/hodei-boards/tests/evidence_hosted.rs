@@ -16,7 +16,7 @@ use hodei_authz::{
     PrincipalClaims, PrincipalId, VerifiedContext,
 };
 use hodei_boards::hosted::{
-    EffectiveBundle, HostedAuthorizer, HostedCorpus, HostedQueryService, InMemoryCorpusLoader,
+    EffectiveBundle, FilesystemCorpusLoader, HostedAuthorizer, HostedQueryService,
     PolicyBundleDraft, TrustedScope,
 };
 use hodei_boards::interfaces::mcp::{call_hosted_tool, HostedToolCall};
@@ -185,10 +185,10 @@ async fn hosted_evidence_list_follows_visibility_without_existence_oracle() {
     );
 
     let authorizer = Arc::new(HostedAuthorizer::new(effective()));
-    let loader = Arc::new(InMemoryCorpusLoader::new());
-    let mut corpus = HostedCorpus::default();
-    corpus.tasks = vec![task.clone()];
-    loader.insert(&source_hrn(), corpus);
+    // The evidence store derives from the configured project root,
+    // so the hosted composition binds the filesystem loader to it.
+    let loader = Arc::new(FilesystemCorpusLoader::new());
+    loader.insert(&source_hrn(), root.clone());
     let registry = Arc::new(hodei_boards::registry::RegistryService::new(
         Arc::new(hodei_boards_store::registry::InMemoryRegistryStore::new()),
         Arc::new(hodei_boards::audit::InMemoryAuditSink::new()),

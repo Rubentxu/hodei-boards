@@ -212,26 +212,51 @@ pub async fn call_hosted_tool(
             // generic not-found for withheld tasks, so a withheld
             // task's evidence file is never even opened here.
             let task = service.get_task(&context, &scope, task_id)?;
-            let Some(backlog_path) = evidence_backlog_path(&task) else {
-                return Ok(json!({
+            // The evidence store derives from the configured project
+            // root of the trusted source, never from task file-path
+            // ancestors (fifth fix wave): an ancestor directory named
+            // `tasks` outside the root must not move `.evidence`
+            // outside the checkout, and legacy `completed/` tasks
+            // still resolve the in-root store. Confinement uses the
+            // same canonical criterion as the other hosted seams.
+            let empty_view = |task: &hodei_boards_backlog::task::Task| {
+                json!({
                     "taskId": task.id,
                     "taskStatus": task.status,
                     "criteria": [],
                     "historical": [],
                     "note": "evidence store not resolvable for this source in the hosted profile"
-                }));
+                })
             };
-            let store =
-                hodei_boards_backlog::evidence::FileEvidenceStore::new(backlog_path.clone());
+            let Some(root) = service.project_root(&scope) else {
+                return Ok(empty_view(&task));
+            };
+            let Ok(project) = hodei_boards_backlog::project::ProjectContext::open(&root) else {
+                return Ok(empty_view(&task));
+            };
+            let store = hodei_boards_backlog::evidence::FileEvidenceStore::for_project(&project);
+            let evidence_dir = store.evidence_dir_path();
+            if std::fs::symlink_metadata(&evidence_dir).is_ok()
+                && !crate::hosted_isolation::dir_within_root(&project.root, &evidence_dir)
+            {
+                return Err(HostedToolError::Hosted(HostedError::NotFound));
+            }
+            let record_path = store.record_path(&task.id);
+            if std::fs::symlink_metadata(&record_path).is_ok()
+                && !crate::hosted_isolation::file_confined_to_root(
+                    &project.root,
+                    &record_path,
+                    &[evidence_dir],
+                )
+            {
+                return Err(HostedToolError::Hosted(HostedError::NotFound));
+            }
             let records = store
                 .load(&task.id)
                 .map_err(|_| HostedToolError::Hosted(HostedError::NotFound))?;
             // The store file holds only this (visible) task's
             // records, so nothing about withheld tasks can leak.
-            let artifact_root = backlog_path
-                .parent()
-                .map_or_else(|| backlog_path.clone(), std::path::Path::to_path_buf);
-            let report = crate::task_evidence::view_with_records(&task, &records, &artifact_root);
+            let report = crate::task_evidence::view_with_records(&task, &records, &project.root);
             Ok(serde_json::to_value(&report).unwrap_or(Value::Null))
         }
         "counts" => {
@@ -346,22 +371,4 @@ pub async fn call_hosted_tool(
         }
         _ => Err(HostedToolError::UnsupportedTool),
     }
-}
-
-/// Derives the backlog directory of a hosted task from its file
-/// path (`<backlog>/tasks/<file>.md`, archived variants included).
-/// Returns `None` when the layout does not match, so the caller can
-/// answer an empty view instead of guessing a store location.
-fn evidence_backlog_path(task: &hodei_boards_backlog::task::Task) -> Option<std::path::PathBuf> {
-    let file = task.file_path.as_deref()?;
-    for ancestor in file.ancestors() {
-        if ancestor.file_name().is_some_and(|name| name == "tasks") {
-            let parent = ancestor.parent()?;
-            if parent.file_name().is_some_and(|name| name == "archive") {
-                return parent.parent().map(std::path::Path::to_path_buf);
-            }
-            return Some(parent.to_path_buf());
-        }
-    }
-    None
 }

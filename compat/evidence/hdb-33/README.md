@@ -319,6 +319,56 @@ Controles positivos alojados verificados: corpus limpio con
 nuevo creado por API (201) y evidence limpia (200); el
 perfil local sin puerta sigue leyendo enlazados como hoy.
 
+## Quinta corrección adversarial (cuarto orden: familia de registros, MCP y oráculo de artefactos)
+
+La reverificación sobre `6da7933` cerró la cuarta ola pero reprodujo
+tres hallazgos en costuras adyacentes que contradecían AC2:
+
+- **F2 — `/api/project-file` alojado con `.evidence` de tarea no
+  autorizada.** Un lector con permiso de fuente pero sin
+  `ReadWorkItem` sobre `TASK-2` recibía 200 con su registro de
+  evidencia; la lista de prefijos de registro de
+  `hosted_project_file_allows` omitía `.evidence/`, `.locks/`,
+  `milestones/`, `archive/milestones/`, `archive/drafts/` y
+  `completed/`, y caía a la decisión source-level. Ahora la familia
+  de directorios de registro es única y compartida
+  (`record_store_dirs`): alimenta el guard del store y el gate de
+  `project-file` (lectura y open-in-editor comparten
+  `hosted_project_file_allows`), que además añade `.evidence`
+  (su confinamiento de lectura/escritura sigue en sus handlers).
+  Cualquier fichero bajo un
+  directorio de registro sin dueño autorizado falla cerrado
+  (404 uniforme), mientras los ficheros de tareas/documentos/
+  decisiones autorizados siguen sirviéndose.
+- **F1 — MCP alojado `task_evidence_list` derivaba `.evidence`
+  de ancestros del fichero de tarea.** Recorría `file.ancestors()`
+  buscando cualquier componente `tasks` sin límite de raíz: con un
+  proyecto en `<base>/tasks/proj` servía `<base>/.evidence` de
+  fuera de la raíz, y las tareas legacy en `backlog/completed/`
+  no resolvían el store. Ahora `TrustedCorpusLoader` expone la
+  raíz configurada del proyecto (`project_root`, implementada por
+  `FilesystemCorpusLoader` y accesible en `HostedQueryService`),
+  y `task_evidence_list` abre `ProjectContext::open` sobre esa
+  raíz, confina `.evidence` y el registro con el mismo criterio
+  canónico compartido (`dir_within_root`/`file_confined_to_root`,
+  fallo cerrado en symlinks) y sirve también las tareas legacy
+  `completed/` dentro de la raíz. Nunca sale de la raíz.
+- **F3 — Oráculo de existencia de artefactos fuera de la raíz.**
+  `artifact_state` aceptaba locators absolutos o con `..` y hacía
+  `is_file()` sin confinar, de modo que el informe de evidencia
+  exponía `available`/`not-available` según existiera una ruta del
+  servidor exterior. Ahora resuelve solo dentro de la raíz canónica:
+  rechaza locators absolutos y componentes `..` léxicamente antes
+  de tocar el filesystem, inspecciona cada componente con
+  `symlink_metadata` sin seguir symlinks y nunca hace `stat` de
+  rutas exteriores (un locator fuera de raíz es siempre
+  `not-available`, sin oráculo); los artefactos relativos internos
+  siguen resolviendo `available`.
+
+Controles positivos: fichero de tarea autorizado por `project-file`
+(200), evidencia de tarea legacy `completed/` dentro de la raíz
+servida por MCP, y artefacto relativo interno `available`.
+
 ## Límites declarados
 
 - Sin sandbox remoto genérico dentro de Boards.
