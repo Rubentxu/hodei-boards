@@ -25,4 +25,6 @@ pub use journal::{
     OperationStore, OperationalReceipt, OperationalReceiptInput, PrepareOperation, ProjectionEntry,
     ProjectionHead, RebuildProjection, Receipt, SourceProfile, WriterLease,
 };
+#[cfg(feature = "hosted-postgres")]
+pub use postgres::PgOperationStore;
 pub use sqlite::SqliteOperationStore;
