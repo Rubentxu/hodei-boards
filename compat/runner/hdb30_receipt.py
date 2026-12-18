@@ -28,13 +28,13 @@ REPO = Path(__file__).resolve().parents[2]
 EVIDENCE = REPO / "compat" / "evidence" / "hdb-30" / "receipt.json"
 
 CASES = [
-    ("accepted_capsule_preserves_authority_identity_revision_criteria_and_blockers", "AC1/AC7", "core: authority, identity, revisions, criteria and blockers preserved"),
-    ("deterministic_content_and_provenance_and_manifest_composition", "AC1/AC2", "core: deterministic content, manifest per source and provenance digest"),
-    ("budget_insufficient_reports_minimum_without_leaking_content", "AC6", "core: BUDGET_INSUFFICIENT reports minimum unit/counter without hidden content"),
-    ("delta_explains_changes_and_does_not_mix_snapshots", "AC2", "core: delta explains modified criteria, dependency changes and retired evidence"),
-    ("checkpoint_other_scope_rejected_and_old_checkpoint_resyncs", "AC3", "core: other tenant/source checkpoint rejected, old checkpoint resyncs explicitly"),
-    ("embedded_instructions_are_untrusted_data_and_do_not_change_handoff", "AC5", "core: embedded instructions stay untrusted data and never change handoff"),
-    ("resources_distinguish_consulted_delivered_cited_and_authorization_boundary", "AC7", "core: consulted/delivered/cited kept distinct; capsule is context, not grant"),
+    ("context::tests::accepted_capsule_preserves_authority_identity_revision_criteria_and_blockers", "AC1/AC7", "core: authority, identity, revisions, criteria and blockers preserved"),
+    ("context::tests::deterministic_content_and_provenance_and_manifest_composition", "AC1/AC2", "core: deterministic content, manifest per source and provenance digest"),
+    ("context::tests::budget_insufficient_reports_minimum_without_leaking_content", "AC6", "core: BUDGET_INSUFFICIENT reports minimum unit/counter without hidden content"),
+    ("context::tests::delta_explains_changes_and_does_not_mix_snapshots", "AC2", "core: delta explains modified criteria, dependency changes and retired evidence"),
+    ("context::tests::checkpoint_other_scope_rejected_and_old_checkpoint_resyncs", "AC3", "core: other tenant/source checkpoint rejected, old checkpoint resyncs explicitly"),
+    ("context::tests::embedded_instructions_are_untrusted_data_and_do_not_change_handoff", "AC5", "core: embedded instructions stay untrusted data and never change handoff"),
+    ("context::tests::resources_distinguish_consulted_delivered_cited_and_authorization_boundary", "AC7", "core: consulted/delivered/cited kept distinct; capsule is context, not grant"),
     ("cli_capsule_is_deterministic_and_budget_failure_names_minimum", "AC1/AC6", "cli: deterministic capsule JSON and structured budget error without leaks"),
     ("checkpoint_delta_resync_and_scope_rejection", "AC2/AC3", "cli: checkpoint delta, explicit resync and scope rejection"),
     ("cli_api_mcp_and_tui_share_the_same_dto_and_omissions", "AC4", "surfaces: CLI, local API, local MCP and TUI render the same DTO and omissions"),
