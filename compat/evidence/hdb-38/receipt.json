@@ -1,8 +1,8 @@
 {
   "task": "HDB-38",
   "milestone": "INT-02",
-  "generatedAt": "2026-12-18T10:26:12.115171+00:00",
-  "head": "c3252487648fc68500c8bc7ec0e611e8ca1c6aba",
+  "generatedAt": "2026-12-18T10:28:47.348998+00:00",
+  "head": "a1796c11732e0a3f02badb9ff555b9c931c7a455",
   "treeDirtyAtGeneration": false,
   "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-38",
   "protoRevision": "7f9da6bf505add115a3eb386b913135f66fbea59",
@@ -40,12 +40,7 @@
       "/var/mnt/DiscoAgentic/Proyectos/10-rust/IkasForge/ikasforge/.muse/worktrees/subagent-v2-01a254a1-2781-7152-8db6-86eb3ea529c9-01a27f0e-a46d-77c2-a5d8-49d9a964685b/extensions/fabric-lab/vendor/fabric_control.proto",
       "/var/mnt/DiscoAgentic/Proyectos/20-kotlin/pipelinek-platform/PipelinekFabric/adapters/control-api/proto/src/main/proto/fabric_control.proto"
     ],
-    "fabricControlProcessesFound": [
-      {
-        "pid": 3189456,
-        "cmdline_head": "/bin/sh -c WT=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-39\necho ===ANCESTOR-FABRIC===\ngit -C $WT merge-base --is-ancestor 913aed7 HEAD && echo \"913aed7 ES ancestro (CONTAM"
-      }
-    ],
+    "fabricControlProcessesFound": [],
     "listeningTcpPorts": [
       22,
       53,
@@ -317,7 +312,7 @@
       "title": "live Fabric interoperability against a configured endpoint",
       "status": "NOT_RUN",
       "detail": "no configured Fabric endpoint found on this host (local PipelinekFabric checkouts exist but no Fabric service is running/listening and no endpoint is configured) and this build ships no wire transport; fixture evidence is not a live receipt",
-      "endpointFound": true
+      "endpointFound": false
     }
   ],
   "acVerdicts": {
