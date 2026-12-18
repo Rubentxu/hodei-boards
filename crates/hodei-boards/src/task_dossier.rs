@@ -81,6 +81,12 @@ pub struct DossierParts {
     pub decisions: Vec<DossierDecisionInput>,
     /// Whether the decision store was actually read.
     pub decisions_known: bool,
+    /// External finding references read from caller-supplied
+    /// producer documents (HDB-48), already parsed as
+    /// references only.
+    pub external_findings: Vec<hodei_boards_core::ExternalFindingInput>,
+    /// Whether a findings document was actually read.
+    pub external_findings_known: bool,
     /// Whether the caller may emit executions here.
     pub may_request: bool,
     /// Whether a delivery adapter is composed here.
@@ -106,6 +112,8 @@ pub fn assemble_dossier(parts: DossierParts) -> DossierView {
         questions: parts.questions,
         decisions: parts.decisions,
         decisions_known: parts.decisions_known,
+        external_findings: parts.external_findings,
+        external_findings_known: parts.external_findings_known,
         may_request: parts.may_request,
         adapter_offers_delivery: parts.adapter_offers_delivery,
         now_unix: parts.now_unix,
@@ -380,6 +388,22 @@ pub async fn dossier_local_async(
     request_ids: &[String],
     now_unix: i64,
 ) -> Result<DossierView, DossierError> {
+    dossier_local_async_with_findings(project, task_id, request_ids, now_unix, Vec::new(), false)
+        .await
+}
+
+/// Local dossier with caller-supplied external finding
+/// references (HDB-48): the findings arrive already parsed as
+/// references only and never change any other plane.
+#[allow(clippy::too_many_arguments)]
+pub async fn dossier_local_async_with_findings(
+    project: &ProjectContext,
+    task_id: &str,
+    request_ids: &[String],
+    now_unix: i64,
+    external_findings: Vec<hodei_boards_core::ExternalFindingInput>,
+    external_findings_known: bool,
+) -> Result<DossierView, DossierError> {
     let all = task::load_all_tasks(project).map_err(|error| DossierError::Io(error.to_string()))?;
     let task = task::resolve_task_for_view(project, &all, task_id)
         .map_err(|error| DossierError::Io(error.to_string()))?
@@ -405,6 +429,8 @@ pub async fn dossier_local_async(
         questions,
         decisions,
         decisions_known,
+        external_findings,
+        external_findings_known,
         may_request: true,
         adapter_offers_delivery: true,
         now_unix,
@@ -418,11 +444,31 @@ pub fn dossier_local(
     request_ids: &[String],
     now_unix: i64,
 ) -> Result<DossierView, DossierError> {
+    dossier_local_with_findings(project, task_id, request_ids, now_unix, Vec::new(), false)
+}
+
+/// Synchronous local dossier with caller-supplied external
+/// finding references (HDB-48) for CLI-style callers.
+pub fn dossier_local_with_findings(
+    project: &ProjectContext,
+    task_id: &str,
+    request_ids: &[String],
+    now_unix: i64,
+    external_findings: Vec<hodei_boards_core::ExternalFindingInput>,
+    external_findings_known: bool,
+) -> Result<DossierView, DossierError> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .map_err(|error| DossierError::Io(error.to_string()))?;
-    runtime.block_on(dossier_local_async(project, task_id, request_ids, now_unix))
+    runtime.block_on(dossier_local_async_with_findings(
+        project,
+        task_id,
+        request_ids,
+        now_unix,
+        external_findings,
+        external_findings_known,
+    ))
 }
 
 /// Plain-text form of a dossier: the three planes with their
@@ -519,6 +565,37 @@ pub fn render_plain(view: &DossierView) -> String {
         out.push_str(&format!(
             "  decision {} [{}] {}\n",
             decision.id, decision.status, decision.title
+        ));
+    }
+    if view.observed.external_findings.is_empty() {
+        out.push_str(&format!(
+            "  external findings: none referenced (document {})\n",
+            if view.coverage.external_findings_status == "unknown" {
+                "unknown"
+            } else {
+                "readable"
+            }
+        ));
+    }
+    for finding in &view.observed.external_findings {
+        let anchor = format!(
+            "{}{} symbol={} hash={}",
+            finding.anchor_file.as_deref().unwrap_or("-"),
+            finding
+                .anchor_line
+                .map(|line| format!(":{line}"))
+                .unwrap_or_default(),
+            finding.anchor_symbol.as_deref().unwrap_or("-"),
+            finding.anchor_hash.as_deref().unwrap_or("-")
+        );
+        out.push_str(&format!(
+            "  finding {} producer={} anchor={} status={} resolution={} resolves-to={}\n",
+            finding.finding_id,
+            finding.producer,
+            anchor,
+            finding.status,
+            finding.resolution,
+            finding.resolves_to.as_deref().unwrap_or("-")
         ));
     }
     out.push_str("Evidence/acceptance:\n");
@@ -638,12 +715,13 @@ pub fn render_plain(view: &DossierView) -> String {
         out.push_str(&format!("  next-check: {next}\n"));
     }
     out.push_str(&format!(
-        "Coverage: capsule={} evidence={} executions={} claims={} decisions={} withheld={}\n",
+        "Coverage: capsule={} evidence={} executions={} claims={} decisions={} external-findings={} withheld={}\n",
         view.coverage.capsule_status,
         view.coverage.evidence_status,
         view.coverage.executions_status,
         view.coverage.claims_status,
         view.coverage.decisions_status,
+        view.coverage.external_findings_status,
         view.coverage.withheld_executions
     ));
     out

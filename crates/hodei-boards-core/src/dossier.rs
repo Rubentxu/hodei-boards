@@ -34,6 +34,18 @@
 //! - Handoff consumes the capsule checkpoint and the observed
 //!   receipts; it creates no reservation and re-executes nothing
 //!   (AC5).
+//! - External findings (HDB-48 / A06) are read-only references in
+//!   the observed plane: producer, producer finding identity,
+//!   anchor (file, line, symbol, content hash) and the producer
+//!   declared status (`vigencia`) are carried verbatim, never
+//!   re-derived, and no producer body or message is copied. A
+//!   finding never creates a task, never blocks closure, never
+//!   feeds gaps, interventions or fulfillment, and its authority
+//!   stays with its producer; Boards only references it. When a
+//!   finding names an evidence record of this dossier, the
+//!   reference resolves inside the same already-authorized view;
+//!   otherwise it stays an external reference whose content is
+//!   never fetched (AC1-AC3).
 
 use std::collections::BTreeMap;
 
@@ -179,6 +191,49 @@ pub struct DossierDecisionInput {
     pub source_index: Option<u32>,
 }
 
+/// Resolution of one external finding reference: it names an
+/// evidence record of this same dossier (`internal`, navigable
+/// through the evidence plane and semantic references) or it
+/// points outside Boards (`external`, shown as a reference only;
+/// its producer content is never fetched).
+pub const FINDING_RESOLUTION_INTERNAL: &str = "internal";
+/// External finding resolution: outside the Boards store.
+pub const FINDING_RESOLUTION_EXTERNAL: &str = "external";
+
+/// One external finding reference as read by the adapter
+/// (HDB-48 / A06): the producer, its own finding identity, the
+/// anchor and its declared status (`vigencia`), verbatim.
+/// Bodies, messages and severities of the producer are never
+/// part of this input; the adapter drops them at parse time.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExternalFindingInput {
+    /// Producer identifier as declared by the source document
+    /// (for example `cognicode-guard`, `agentchanges` or an
+    /// independent review producer).
+    pub producer: String,
+    /// Producer finding identity: fingerprint, note id or the
+    /// reference document identifier, verbatim.
+    pub finding_id: String,
+    /// Anchor file path as declared by the producer, when any.
+    pub anchor_file: Option<String>,
+    /// Anchor line as declared by the producer, when any.
+    pub anchor_line: Option<u32>,
+    /// Anchor symbol as declared by the producer, when any.
+    pub anchor_symbol: Option<String>,
+    /// Anchor content hash as declared by the producer, when any.
+    pub anchor_hash: Option<String>,
+    /// Producer declared status (`vigencia`), verbatim; Boards
+    /// never re-derives it and never acts on it.
+    pub status: String,
+    /// Observation instant declared by the producer, Unix
+    /// seconds, when the source document carries one.
+    pub observed_at_unix: Option<i64>,
+    /// Boards evidence record this finding points at, when the
+    /// caller binds it inside the store; the only path that
+    /// resolves internally (AC3).
+    pub evidence_record_id: Option<String>,
+}
+
 /// Everything the pure builder composes. The adapter assembles
 /// each field from its owning service over an already-authorized
 /// slice; nothing here is read from a dossier store (there is
@@ -210,6 +265,12 @@ pub struct DossierInput {
     pub decisions: Vec<DossierDecisionInput>,
     /// Whether the project decision store was actually read.
     pub decisions_known: bool,
+    /// External finding references already read from producer
+    /// documents by the adapter (HDB-48); never a Boards store.
+    pub external_findings: Vec<ExternalFindingInput>,
+    /// Whether a findings document was actually read for this
+    /// dossier; `false` declares the dimension unknown.
+    pub external_findings_known: bool,
     /// Whether the caller may emit executions in this profile.
     pub may_request: bool,
     /// Whether the composed adapter offers delivery operations.
@@ -417,6 +478,64 @@ pub struct DossierObservedPlane {
     pub decisions: Vec<DossierDecisionRef>,
     /// Whether the decision store was actually read.
     pub decisions_known: bool,
+    /// External finding references (HDB-48): producer, anchor
+    /// and declared status only. Advisory by construction: a
+    /// finding creates no task and blocks no closure (AC1).
+    #[serde(default)]
+    pub external_findings: Vec<DossierExternalFinding>,
+}
+
+/// One external finding projected into the dossier (HDB-48 /
+/// A06). Producer, anchor and status are verbatim from the
+/// producer document (AC2); the reference identity digests
+/// producer + finding + anchor, so rebuilding over the same
+/// document reproduces the same projection without duplicates.
+/// `creates_task` and `blocks_closure` are always false: the
+/// authority of the finding stays with its producer and Boards
+/// only references it (AC1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DossierExternalFinding {
+    /// Deterministic projection identity (`ext-…` digest).
+    pub reference_id: String,
+    /// Producer identifier, verbatim.
+    pub producer: String,
+    /// Producer finding identity, verbatim.
+    pub finding_id: String,
+    /// Anchor file as declared by the producer, when any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anchor_file: Option<String>,
+    /// Anchor line as declared by the producer, when any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anchor_line: Option<u32>,
+    /// Anchor symbol as declared by the producer, when any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anchor_symbol: Option<String>,
+    /// Anchor content hash as declared by the producer, when any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anchor_hash: Option<String>,
+    /// Producer declared status (`vigencia`), verbatim.
+    pub status: String,
+    /// Observation instant declared by the producer, Unix
+    /// seconds, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observed_at_unix: Option<i64>,
+    /// Boards evidence record named by the caller, when any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evidence_record_id: Option<String>,
+    /// `internal` when the named record exists in this dossier
+    /// evidence plane (navigable through the existing evidence
+    /// and semantic references), else `external`.
+    pub resolution: String,
+    /// Evidence record id the finding resolves to, internal
+    /// resolutions only; the navigation target inside the
+    /// already-authorized view (AC3).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolves_to: Option<String>,
+    /// Always false: a finding never creates a task (AC1).
+    pub creates_task: bool,
+    /// Always false: a finding never blocks closure (AC1).
+    pub blocks_closure: bool,
 }
 
 /// One question reference in the observed plane.
@@ -570,7 +689,8 @@ pub struct DossierChronologyEntry {
     pub at_label: Option<String>,
     /// Entry kind (`task-revision`, `evidence-record`,
     /// `execution-request`, `execution-receipt`,
-    /// `task-question`, `project-decision`).
+    /// `task-question`, `project-decision`,
+    /// `external-finding`).
     pub kind: String,
     /// Owning source service identifier.
     pub source: String,
@@ -701,8 +821,15 @@ pub struct DossierCoverage {
     pub claims_status: String,
     /// `present` or `unknown`.
     pub decisions_status: String,
+    /// `present`, `absent` or `unknown` (findings document read).
+    #[serde(default = "coverage_unknown")]
+    pub external_findings_status: String,
     /// Anonymous count of executions withheld by identity guard.
     pub withheld_executions: usize,
+}
+
+fn coverage_unknown() -> String {
+    "unknown".to_string()
 }
 
 /// The complete work dossier: three distinguished planes, each
@@ -762,6 +889,96 @@ pub fn dossier_intervention_id(
         "int-{}",
         &crate::evidence::sha256_hex(seed.as_bytes())[..24]
     )
+}
+
+/// Deduplication identity of one external finding projection:
+/// digest of producer, finding identity and anchor (file, line,
+/// symbol, hash). Rebuilding over the same producer document
+/// reproduces the same id; a moved anchor mints a new one,
+/// while the producer declared status stays verbatim beside it
+/// (AC2).
+#[must_use]
+pub fn external_finding_reference_id(input: &ExternalFindingInput) -> String {
+    let seed = format!(
+        "{}\n{}\n{}\n{}\n{}\n{}",
+        input.producer,
+        input.finding_id,
+        input.anchor_file.as_deref().unwrap_or(""),
+        input.anchor_line.unwrap_or_default(),
+        input.anchor_symbol.as_deref().unwrap_or(""),
+        input.anchor_hash.as_deref().unwrap_or("")
+    );
+    format!(
+        "ext-{}",
+        &crate::evidence::sha256_hex(seed.as_bytes())[..24]
+    )
+}
+
+/// Evidence record ids present in one report (supports, claims,
+/// evaluations and acceptances of every group). Only these ids
+/// can resolve an external finding internally (AC3).
+fn evidence_record_ids(report: &EvidenceReport) -> std::collections::BTreeSet<String> {
+    let mut ids = std::collections::BTreeSet::new();
+    for group in report.criteria.iter().chain(report.historical.iter()) {
+        for support in &group.supports {
+            ids.insert(support.record.id.clone());
+        }
+        for record in group.claims.iter().chain(group.evaluations.iter()) {
+            ids.insert(record.id.clone());
+        }
+        for acceptance in &group.acceptances {
+            ids.insert(acceptance.record.id.clone());
+        }
+    }
+    ids
+}
+
+/// Projects already-read finding references into the observed
+/// plane (HDB-48): verbatim producer/anchor/status, deterministic
+/// identity, deduplicated and sorted. Findings never enter
+/// gaps, interventions or fulfillment, and both authority flags
+/// stay false (AC1).
+fn project_external_findings(input: &DossierInput) -> Vec<DossierExternalFinding> {
+    let known_ids = evidence_record_ids(&input.evidence);
+    let mut projected: Vec<DossierExternalFinding> = input
+        .external_findings
+        .iter()
+        .map(|finding| {
+            let resolves_to = finding
+                .evidence_record_id
+                .as_ref()
+                .filter(|record_id| known_ids.contains(*record_id))
+                .cloned();
+            DossierExternalFinding {
+                reference_id: external_finding_reference_id(finding),
+                producer: finding.producer.clone(),
+                finding_id: finding.finding_id.clone(),
+                anchor_file: finding.anchor_file.clone(),
+                anchor_line: finding.anchor_line,
+                anchor_symbol: finding.anchor_symbol.clone(),
+                anchor_hash: finding.anchor_hash.clone(),
+                status: finding.status.clone(),
+                observed_at_unix: finding.observed_at_unix,
+                evidence_record_id: finding.evidence_record_id.clone(),
+                resolution: if resolves_to.is_some() {
+                    FINDING_RESOLUTION_INTERNAL.to_string()
+                } else {
+                    FINDING_RESOLUTION_EXTERNAL.to_string()
+                },
+                resolves_to,
+                creates_task: false,
+                blocks_closure: false,
+            }
+        })
+        .collect();
+    projected.sort_by(|left, right| {
+        left.producer
+            .cmp(&right.producer)
+            .then_with(|| left.finding_id.cmp(&right.finding_id))
+            .then_with(|| left.reference_id.cmp(&right.reference_id))
+    });
+    projected.dedup_by(|left, right| left.reference_id == right.reference_id);
+    projected
 }
 
 fn status_class_of(status: &str, terminal: Option<&str>) -> &'static str {
@@ -1153,6 +1370,7 @@ fn criterion_dossiers(
 fn build_chronology(
     input: &DossierInput,
     executions: &[DossierObservedExecution],
+    external_findings: &[DossierExternalFinding],
 ) -> Vec<DossierChronologyEntry> {
     let mut entries = Vec::new();
     entries.push(DossierChronologyEntry {
@@ -1253,6 +1471,20 @@ fn build_chronology(
             revision: None,
             reference_id: decision.id.clone(),
             summary: format!("project-decision {}", decision.id),
+        });
+    }
+    for finding in external_findings {
+        entries.push(DossierChronologyEntry {
+            at_unix: finding.observed_at_unix,
+            at_label: None,
+            kind: "external-finding".to_string(),
+            source: finding.producer.clone(),
+            revision: finding.anchor_hash.clone(),
+            reference_id: finding.finding_id.clone(),
+            summary: format!(
+                "external-finding {} ({})",
+                finding.finding_id, finding.status
+            ),
         });
     }
     entries.sort_by(|left, right| {
@@ -1874,6 +2106,7 @@ pub fn build_dossier(input: DossierInput) -> DossierView {
             })
             .collect(),
         decisions_known: input.decisions_known,
+        external_findings: project_external_findings(&input),
     };
     let mut criteria = criterion_dossiers(
         input.evidence_known,
@@ -1887,7 +2120,7 @@ pub fn build_dossier(input: DossierInput) -> DossierView {
         true,
         &executions,
     ));
-    let chronology = build_chronology(&input, &executions);
+    let chronology = build_chronology(&input, &executions, &observed.external_findings);
     let interventions = build_interventions(&input, &executions, &claim, &criteria);
     let controls = build_controls(&input, &executions);
     let capsule_ref = input.capsule.as_ref().map(|capsule| DossierCapsuleRef {
@@ -1968,6 +2201,13 @@ pub fn build_dossier(input: DossierInput) -> DossierView {
             "present".to_string()
         } else {
             "unknown".to_string()
+        },
+        external_findings_status: if !input.external_findings_known {
+            "unknown".to_string()
+        } else if input.external_findings.is_empty() {
+            "absent".to_string()
+        } else {
+            "present".to_string()
         },
         withheld_executions,
     };
@@ -2136,6 +2376,8 @@ mod tests {
             questions: Vec::new(),
             decisions: Vec::new(),
             decisions_known: true,
+            external_findings: Vec::new(),
+            external_findings_known: true,
             may_request: true,
             adapter_offers_delivery: true,
             now_unix: NOW,
@@ -2332,6 +2574,111 @@ mod tests {
             .any(|entry| entry.cause_code == "claim-quarantined"));
         let rendered = format!("{:?}", view.observed.claim);
         assert!(!rendered.contains("stopped"));
+    }
+
+    fn finding(producer: &str, id: &str, status: &str) -> ExternalFindingInput {
+        ExternalFindingInput {
+            producer: producer.to_string(),
+            finding_id: id.to_string(),
+            anchor_file: Some("crates/x/src/lib.rs".to_string()),
+            anchor_line: Some(42),
+            anchor_symbol: Some("run_local".to_string()),
+            anchor_hash: Some(
+                "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".to_string(),
+            ),
+            status: status.to_string(),
+            observed_at_unix: Some(NOW - 60),
+            evidence_record_id: None,
+        }
+    }
+
+    #[test]
+    fn external_findings_are_advisory_references_never_gates() {
+        // AC1/AC2: open findings over a Done task change nothing
+        // derived: no intervention, no gap, Done stays Done, and
+        // producer/anchor/status survive verbatim.
+        let mut input = base_input("Done", &["Holds"], Vec::new());
+        input.external_findings = vec![
+            finding("cognicode-guard", "fp-1", "observed"),
+            finding("agentchanges", "n-01", "open"),
+            finding("agentchanges", "n-01", "open"),
+        ];
+        let view = build_dossier(input);
+        assert_eq!(view.native.status, "Done");
+        assert_eq!(view.native.status_class, NATIVE_COMPLETED);
+        assert_eq!(view.observed.external_findings.len(), 2);
+        assert_eq!(view.coverage.external_findings_status, "present");
+        for projected in &view.observed.external_findings {
+            assert!(!projected.creates_task);
+            assert!(!projected.blocks_closure);
+            assert_eq!(projected.anchor_line, Some(42));
+            assert_eq!(projected.anchor_symbol.as_deref(), Some("run_local"));
+        }
+        let guard = view
+            .observed
+            .external_findings
+            .iter()
+            .find(|entry| entry.producer == "cognicode-guard")
+            .expect("guard finding projected");
+        assert_eq!(guard.status, "observed");
+        assert_eq!(guard.resolution, FINDING_RESOLUTION_EXTERNAL);
+        assert!(guard.resolves_to.is_none());
+        assert!(view
+            .interventions
+            .iter()
+            .all(|entry| !entry.cause.contains("fp-1") && !entry.cause.contains("n-01")));
+        assert!(view
+            .chronology
+            .iter()
+            .any(|entry| { entry.kind == "external-finding" && entry.reference_id == "n-01" }));
+        let serialized = serde_json::to_string(&view.observed.external_findings).unwrap();
+        assert!(!serialized.contains("createsTask\":true"));
+    }
+
+    #[test]
+    fn external_finding_resolves_only_inside_the_evidence_plane() {
+        // AC3: a finding naming a record of this dossier resolves
+        // internally; an unknown record id stays external.
+        let text = "Holds";
+        let record = support("sup-ext", text, NOW - 10);
+        let mut input = base_input("To Do", &[text], vec![record]);
+        let mut internal = finding("independent-review", "rev-1", "open");
+        internal.evidence_record_id = Some("sup-ext".to_string());
+        let mut dangling = finding("independent-review", "rev-2", "open");
+        dangling.evidence_record_id = Some("nope".to_string());
+        input.external_findings = vec![internal, dangling];
+        let view = build_dossier(input);
+        let by_id = |id: &str| {
+            view.observed
+                .external_findings
+                .iter()
+                .find(|entry| entry.finding_id == id)
+                .expect("finding projected")
+        };
+        assert_eq!(by_id("rev-1").resolution, FINDING_RESOLUTION_INTERNAL);
+        assert_eq!(by_id("rev-1").resolves_to.as_deref(), Some("sup-ext"));
+        assert_eq!(by_id("rev-2").resolution, FINDING_RESOLUTION_EXTERNAL);
+        assert!(by_id("rev-2").resolves_to.is_none());
+        // Rebuild over the same document reproduces the same ids.
+        let mut again = base_input("To Do", &[text], Vec::new());
+        again.external_findings = vec![finding("independent-review", "rev-1", "open")];
+        let rebuilt = build_dossier(again);
+        assert_eq!(
+            rebuilt.observed.external_findings[0].reference_id,
+            external_finding_reference_id(&finding("independent-review", "rev-1", "open"))
+        );
+    }
+
+    #[test]
+    fn external_findings_coverage_distinguishes_unknown_from_absent() {
+        let mut input = base_input("To Do", &["Holds"], Vec::new());
+        input.external_findings_known = false;
+        let unknown = build_dossier(input.clone());
+        assert_eq!(unknown.coverage.external_findings_status, "unknown");
+        assert!(unknown.observed.external_findings.is_empty());
+        input.external_findings_known = true;
+        let absent = build_dossier(input);
+        assert_eq!(absent.coverage.external_findings_status, "absent");
     }
 
     #[test]

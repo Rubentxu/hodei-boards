@@ -5598,6 +5598,8 @@ async fn get_work_dossier(
             questions: crate::task_dossier::question_inputs(&task),
             decisions: Vec::new(),
             decisions_known: false,
+            external_findings: Vec::new(),
+            external_findings_known: false,
             may_request: false,
             adapter_offers_delivery: false,
             now_unix: now,

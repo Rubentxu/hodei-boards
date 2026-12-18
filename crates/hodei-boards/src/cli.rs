@@ -8221,11 +8221,12 @@ fn run_extension(args: &[String]) -> ExitCode {
     }
 }
 
-const DOSSIER_HELP: &str = "Usage: hodei-boards dossier <id> [options]\n\nWork dossier (HDB-42 / UX-04): one read-only projection of one task\nthat keeps three planes apart with source and revision each:\n(a) the native task exactly as written, (b) observed execution\nand coordination as references (INT-01 requests/receipts/claims),\nand (c) criterion evidence and acceptance (AG-03). A natively\nDone task stays visible even without an acceptance receipt; no\napproval is invented and no task is reopened. The dossier also\nprojects a material chronology, an intervention tray (cause +\nnext action, deduplicated by cause and revision), honest adapter\ncontrols (pause/cancel/adopt are unavailable in the INT-01\nreference base) and a handoff from capsule checkpoint and\nreceipts that reserves and re-executes nothing. The shared AG-02\ncapsule is embedded verbatim in the JSON view where built.\n\nOptions:\n  --request <id> (repeatable) Also observe this execution request\n  --now <unix-seconds>        Observation instant (default: now)\n  --plain / --json            Plain text (default) or versioned JSON\n  -h, --help\n\nExit 1 on a missing task (uniform not-found) or malformed options.\nReading never writes a task byte.\n";
+const DOSSIER_HELP: &str = "Usage: hodei-boards dossier <id> [options]\n\nWork dossier (HDB-42 / UX-04): one read-only projection of one task\nthat keeps three planes apart with source and revision each:\n(a) the native task exactly as written, (b) observed execution\nand coordination as references (INT-01 requests/receipts/claims),\nand (c) criterion evidence and acceptance (AG-03). A natively\nDone task stays visible even without an acceptance receipt; no\napproval is invented and no task is reopened. The dossier also\nprojects a material chronology, an intervention tray (cause +\nnext action, deduplicated by cause and revision), honest adapter\ncontrols (pause/cancel/adopt are unavailable in the INT-01\nreference base) and a handoff from capsule checkpoint and\nreceipts that reserves and re-executes nothing. The shared AG-02\ncapsule is embedded verbatim in the JSON view where built.\n\nOptions:\n  --request <id> (repeatable) Also observe this execution request\n  --findings <file> (repeatable) Project external finding references from a producer document (Guard scan report, AgentChanges notes or generic findings document). Only producer, anchor and declared status are kept; a finding never creates a task and never blocks closure.\n  --now <unix-seconds>        Observation instant (default: now)\n  --plain / --json            Plain text (default) or versioned JSON\n  -h, --help\n\nExit 1 on a missing task (uniform not-found) or malformed options.\nReading never writes a task byte.\n";
 
 fn run_dossier(args: &[String]) -> ExitCode {
     let mut task_id: Option<String> = None;
     let mut request_ids: Vec<String> = Vec::new();
+    let mut findings_paths: Vec<String> = Vec::new();
     let mut now: Option<i64> = None;
     let mut json_output = false;
     let mut index = 0usize;
@@ -8251,6 +8252,10 @@ fn run_dossier(args: &[String]) -> ExitCode {
             "--plain" => json_output = false,
             "--request" => match take_value("--request", &mut index) {
                 Ok(value) => request_ids.push(value),
+                Err(message) => return fail(&message),
+            },
+            "--findings" => match take_value("--findings", &mut index) {
+                Ok(value) => findings_paths.push(value),
                 Err(message) => return fail(&message),
             },
             "--now" => match take_value("--now", &mut index) {
@@ -8280,7 +8285,25 @@ fn run_dossier(args: &[String]) -> ExitCode {
         Err(code) => return code,
     };
     let now = now.unwrap_or_else(crate::task_claims::claim_now);
-    match crate::task_dossier::dossier_local(&project, &task_id, &request_ids, now) {
+    let mut external_findings = Vec::new();
+    let mut external_findings_known = false;
+    for findings_path in &findings_paths {
+        match crate::external_findings::load_findings_file(std::path::Path::new(findings_path)) {
+            Ok(mut parsed) => {
+                external_findings.append(&mut parsed);
+                external_findings_known = true;
+            }
+            Err(error) => return fail(&format!("error: {error}")),
+        }
+    }
+    match crate::task_dossier::dossier_local_with_findings(
+        &project,
+        &task_id,
+        &request_ids,
+        now,
+        external_findings,
+        external_findings_known,
+    ) {
         Ok(view) => {
             if json_output {
                 match serde_json::to_string_pretty(&view) {

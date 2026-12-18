@@ -16,6 +16,10 @@ pub mod build_info;
 pub mod cli;
 /// Shell completion scripts and the internal completion protocol.
 pub mod completion;
+/// External finding reference adapter (HDB-48 / A06): Guard,
+/// AgentChanges and generic reference documents read as
+/// references only, never as gates or tasks.
+pub mod external_findings;
 /// Fabric control adapter over the INT-01 execution outbox (HDB-38).
 pub mod fabric_adapter;
 /// Real gRPC wire transport behind the Fabric driver seam
