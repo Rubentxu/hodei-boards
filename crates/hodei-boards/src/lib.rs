@@ -14,6 +14,8 @@ pub mod build_identity;
 pub mod build_info;
 /// Local CLI commands for initialization, configuration and task reading.
 pub mod cli;
+/// Shell completion scripts and the internal completion protocol.
+pub mod completion;
 pub mod hosted;
 pub mod interfaces;
 /// MCP stdio server for the project surface.

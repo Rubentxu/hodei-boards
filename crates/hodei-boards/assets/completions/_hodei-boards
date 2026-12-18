@@ -1,0 +1,25 @@
+#compdef hodei-boards
+
+# Zsh completion script for hodei-boards CLI
+#
+# Installation:
+#   1. Copy this file to a directory in your $fpath
+#   2. Run: compinit
+#
+# Or use: hodei-boards completion install --shell zsh
+
+_hodei_boards() {
+	local line=$BUFFER
+	local point=$CURSOR
+
+	local -a completions
+	completions=(${(f)"$(hodei-boards completion __complete "$line" "$point" 2>/dev/null)"})
+
+	if (( ${#completions[@]} == 0 )); then
+		return 1
+	fi
+
+	_describe 'hodei-boards commands' completions
+}
+
+compdef _hodei_boards hodei-boards
