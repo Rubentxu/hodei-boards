@@ -14,6 +14,7 @@ pub mod execution;
 pub mod experience;
 pub mod extension;
 pub mod federation;
+pub mod planning;
 pub mod proposal;
 pub mod registry;
 pub mod work_item;
@@ -57,7 +58,8 @@ pub use experience::{
     build_my_work, claim_role_view, execute_saved_query, normalize_principal, project_work_item,
     AgentExecutionRef, ClaimRoleView, DeepLink, DeepLinkError, ExperienceScope, FocusList,
     NavState, PanelMeta, SavedQuery, ShellState, WorkFilter, WorkItemView, WorkTaskInput,
-    DEEP_LINK_SCHEME, EXPERIENCE_SCHEMA_VERSION,
+    DEEP_LINK_SCHEME, EXPERIENCE_SCHEMA_VERSION, PLANNING_STATE_ABSENT, PLANNING_STATE_KNOWN,
+    PLANNING_STATE_UNKNOWN_VERSION, PLANNING_STATE_UNPARSEABLE,
 };
 pub use extension::{
     ExtensionDocument, ExtensionError, ImportExportReport, LinkRelation, PlanningFields,
@@ -69,6 +71,12 @@ pub use federation::{
     FederationModelError, GlobalWorkItemId, IndexDecision, NavigationEntry, NavigationKind,
     ProviderFailure, ProviderStatus, RefCheck, RevisionKind, SourceFreshness, SourceRevision,
     REVISION_KIND_GIT_SHA, REVISION_KIND_PROVIDER_GENERATION,
+};
+pub use planning::{
+    build_hierarchy_view, build_planning_view, cyclic_task_ids, find_dependency_cycle,
+    find_link_cycles, find_parent_cycle, preview_bulk_iteration_change, BulkPreview,
+    BulkPreviewEntry, DependencyRef, HierarchyView, LinkCycle, PlanningError, PlanningGroup,
+    PlanningItem, PlanningView, ABSENT_PLANNING_DATA, PLANNING_SCHEMA_VERSION,
 };
 pub use proposal::{
     item_operation_id, mint_preview_token, observe_effect, preview_fingerprint, receipt_id,

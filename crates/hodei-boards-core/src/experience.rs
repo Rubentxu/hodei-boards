@@ -73,6 +73,29 @@ impl ExperienceScope {
     }
 }
 
+/// Planning extension state of a task whose portable block was read:
+/// `absent` (no block), `known` (version 1 interpreted),
+/// `unknown-version` or `unparseable` (declared, never interpreted
+/// as empty planning).
+pub const PLANNING_STATE_ABSENT: &str = "absent";
+
+/// Planning state for a version-1 block that was interpreted.
+pub const PLANNING_STATE_KNOWN: &str = "known";
+
+/// Planning state for a block declaring an unsupported version.
+pub const PLANNING_STATE_UNKNOWN_VERSION: &str = "unknown-version";
+
+/// Planning state for a block that could not be parsed.
+pub const PLANNING_STATE_UNPARSEABLE: &str = "unparseable";
+
+fn default_planning_state() -> String {
+    PLANNING_STATE_ABSENT.to_string()
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 /// One task adapted from an already-authorized corpus.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -92,6 +115,27 @@ pub struct WorkTaskInput {
     pub milestone: Option<String>,
     /// Scope that owns the task.
     pub scope: ExperienceScope,
+    /// Optional team from the portable planning extension (UX-02).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team: Option<String>,
+    /// Optional work type from the portable planning extension.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work_type: Option<String>,
+    /// Optional iteration identifier from the portable extension.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iteration: Option<String>,
+    /// Whether the planning extension was absent, known, an unknown
+    /// version or unparseable. Only `known` fields may be grouped;
+    /// any other state declares the dimension not interpreted.
+    #[serde(default = "default_planning_state")]
+    pub planning_state: String,
+    /// Native parent task identifier (hierarchy), when any. This is
+    /// the baseline `parent_task_id`, never a dependency.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_task_id: Option<String>,
+    /// Direct native dependency identifiers, as written.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dependencies: Vec<String>,
 }
 
 /// Filter of a work listing or a saved query. An empty filter
@@ -114,6 +158,18 @@ pub struct WorkFilter {
     /// Case-insensitive text matched against id and title.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    /// Required planning team (UX-02), when any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team: Option<String>,
+    /// Required planning work type (UX-02), when any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work_type: Option<String>,
+    /// Required planning iteration (UX-02), when any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iteration: Option<String>,
+    /// Only tasks without a planning iteration (UX-02), when true.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub unassigned_iteration_only: bool,
 }
 
 /// Normalizes a principal or assignee spelling for comparison:
@@ -123,7 +179,7 @@ pub fn normalize_principal(value: &str) -> String {
     value.trim().trim_start_matches('@').to_lowercase()
 }
 
-fn eq_ci(left: &str, right: &str) -> bool {
+pub(crate) fn eq_ci(left: &str, right: &str) -> bool {
     left.trim().eq_ignore_ascii_case(right.trim())
 }
 
@@ -168,6 +224,27 @@ impl WorkFilter {
             {
                 return false;
             }
+        }
+        if let Some(team) = &self.team {
+            match &task.team {
+                Some(candidate) if eq_ci(candidate, team) => {}
+                _ => return false,
+            }
+        }
+        if let Some(work_type) = &self.work_type {
+            match &task.work_type {
+                Some(candidate) if eq_ci(candidate, work_type) => {}
+                _ => return false,
+            }
+        }
+        if let Some(iteration) = &self.iteration {
+            match &task.iteration {
+                Some(candidate) if eq_ci(candidate, iteration) => {}
+                _ => return false,
+            }
+        }
+        if self.unassigned_iteration_only && task.iteration.is_some() {
+            return false;
         }
         true
     }
@@ -258,6 +335,27 @@ pub struct WorkItemView {
     /// Distinct role entries: `assignee`, `claim-holder`,
     /// `agent-execution`.
     pub roles: Vec<String>,
+    /// Optional planning team (UX-02), when interpreted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team: Option<String>,
+    /// Optional planning work type (UX-02), when interpreted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work_type: Option<String>,
+    /// Optional planning iteration (UX-02), when interpreted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iteration: Option<String>,
+    /// Planning extension state (`absent`, `known`,
+    /// `unknown-version`, `unparseable`).
+    #[serde(default = "default_planning_state")]
+    pub planning_state: String,
+    /// Native parent task identifier (hierarchy), when any. Kept
+    /// apart from dependencies: a parent is not a blocker.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_task_id: Option<String>,
+    /// Direct native dependency identifiers, as written. Kept
+    /// apart from the parent link.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dependencies: Vec<String>,
 }
 
 /// Projects the claim dimension for `principal` at `now_unix`.
@@ -353,6 +451,12 @@ pub fn project_work_item(
         claim_role,
         agent_execution,
         roles,
+        team: task.team.clone(),
+        work_type: task.work_type.clone(),
+        iteration: task.iteration.clone(),
+        planning_state: task.planning_state.clone(),
+        parent_task_id: task.parent_task_id.clone(),
+        dependencies: task.dependencies.clone(),
     }
 }
 
@@ -948,6 +1052,12 @@ mod tests {
             labels: Vec::new(),
             milestone: None,
             scope: scope.clone(),
+            team: None,
+            work_type: None,
+            iteration: None,
+            planning_state: PLANNING_STATE_ABSENT.to_string(),
+            parent_task_id: None,
+            dependencies: Vec::new(),
         }
     }
 
