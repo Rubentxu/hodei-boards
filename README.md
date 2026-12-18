@@ -1167,6 +1167,48 @@ Detalle y evidencia: [`compat/README.md`](compat/README.md) y
 `compat/evidence/hdb-17/receipt.json` (149 casos diferenciales contra el
 oráculo fijado).
 
+## Evidencia de criterios AG-03 (HDB-31)
+
+La evidencia se vincula a cada criterio por el hash SHA-256 de su
+texto observado, nunca por su número de presentación: renumerar un
+criterio conserva la identidad y su evidencia; editar el texto, aunque
+sea un carácter, produce otra identidad y deja la anterior como
+historia visible sin reasignar. Los registros viven fuera de los
+ficheros de tarea, en `<backlog>/.evidence/<tarea>.json`, y añadirlos
+nunca modifica el fichero ni el estado de la tarea: el cierre sigue el
+flujo canónico habitual y un `Done` externo se muestra como estado
+observado, sin inventar recibos.
+
+Hay cuatro tipos de registro distintos —afirmación, soporte,
+evaluación de pertinencia y decisión de aceptación— y cada uno
+conserva productor, método, fuente/revisión cuando aplica y clase de
+conocimiento (`declared`, `observed`, `derived`, `proposed`). El
+estado derivado de un soporte es uno solo entre `verified` (pass
+realmente ejecutado aquí, con artefactos que resuelven), `declared`
+(declarado), `available` (artefactos disponibles sin ejecución
+verificada aquí), `not-available`, `stale`, `not-run`, `blocked` y
+`failed`; solo `verified` cumple un criterio. La disponibilidad nunca
+se presume por tener una URL. La exportación es portable (identidades
+y localizadores, sin autoridad operativa) y al importar se revalida
+contra el destino: lo importado nace como mucho `declared`/`available`,
+nunca `verified` por la importación. Una aceptación solo se presenta
+como confirmada con un recibo de la mutación canónica registrado; sin
+él queda `recorded-pending` u `observed-external`.
+
+Comandos: `task evidence list|add|claim|evaluate|accept|export|import`.
+`add --run "<comando>"` ejecuta de verdad y registra el código de
+salida como conocimiento `observed`; sin `--run` el resultado es
+declarado. Las mismas vistas están en MCP (`task_evidence_list`,
+`task_evidence_add`, `task_evidence_accept`), en la API local
+(`GET|POST /api/tasks/{id}/evidence`) y, en solo lectura y tras la
+puerta de visibilidad, en el MCP alojado (`task_evidence_list`); un
+principal sin visibilidad sobre la tarea recibe el mismo «no
+encontrado» que ante una tarea inexistente. No hay almacén de binarios
+(las referencias apuntan, no copian artefactos), ni event-sourcing de
+cada byte, ni scoring, ni cierre automático. La retirada de un soporte
+por su autoridad dueña se demuestra en SEM-01; aquí se refleja como
+estado derivado `not-available`/`stale`.
+
 ## Herramienta de porting (rust-anything)
 
 `compat/locks/rust-anything.lock` fija la identidad observada de

@@ -8,6 +8,7 @@
 
 pub mod claims;
 pub mod compat;
+pub mod evidence;
 pub mod extension;
 pub mod registry;
 pub mod work_item;
@@ -18,6 +19,13 @@ pub use claims::{
     ClaimError, ClaimRecord, ClaimRequest, ClaimToken, DelegationGrant, VerifiedPrincipal,
     PRINCIPAL_LOCAL, PRINCIPAL_SERVICE_ACCOUNT, PRINCIPAL_USER, PROVIDER_COMPATIBLE_FILE,
     PROVIDER_HOSTED_SQL,
+};
+pub use evidence::{
+    acceptance_confirmation, build_report, criterion_identity, derive_support_state, is_sha256_hex,
+    normalize_criterion_text, sha256_hex, validate_references, AcceptanceConfirmation,
+    AcceptanceView, ArtifactState, CriterionGroup, CurrentCriterion, EvaluationVerdict,
+    EvidenceError, EvidenceExport, EvidenceRecord, EvidenceReport, ExecutionResult, KnowledgeClass,
+    RecordKind, RecordOrigin, SupportDerivedState, SupportView, EVIDENCE_SCHEMA_VERSION,
 };
 pub use extension::{
     ExtensionDocument, ExtensionError, ImportExportReport, LinkRelation, PlanningFields,

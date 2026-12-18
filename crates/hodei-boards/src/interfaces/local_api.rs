@@ -1245,6 +1245,10 @@ pub fn router(state: LocalApiState) -> Router {
         .route("/api/tasks/{id}/claim", post(post_task_claim))
         .route("/api/tasks/{id}/renew", post(post_task_claim_renew))
         .route("/api/tasks/{id}/release", post(post_task_claim_release))
+        .route(
+            "/api/tasks/{id}/evidence",
+            get(get_task_evidence).post(post_task_evidence),
+        )
         .route("/api/tasks/{id}/archive", post(archive_task))
         .route("/api/tasks/{id}/demote", post(demote_task))
         .route("/api/tasks/{id}/promote-answer", post(promote_answer))
@@ -3388,6 +3392,143 @@ async fn claim_renew_release(
 }
 
 /// Updates one task through the shared write protocol.
+
+/// Criterion evidence view (HDB-31). The task is resolved inside
+/// the caller's visible corpus first (`claim_route_load`): in the
+/// hosted gate a task outside the caller's visibility answers the
+/// same generic not-found as a missing one, and its evidence file
+/// is never read. Records come from that one task's own store file,
+/// so no other task's evidence can leak into the view.
+async fn get_task_evidence(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+) -> Response {
+    let (project, _visible, task) = match claim_route_load(&state, &context, &id) {
+        Ok(loaded) => loaded,
+        Err(response) => return response,
+    };
+    let store = hodei_boards_backlog::evidence::FileEvidenceStore::for_project(&project);
+    let records = match store.load(&task.id) {
+        Ok(records) => records,
+        Err(error) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
+    };
+    let report = crate::task_evidence::view_with_records(&task, &records, &project.root);
+    json_response(
+        StatusCode::OK,
+        serde_json::to_value(&report).unwrap_or(Value::Null),
+    )
+}
+
+/// Declared support evidence write (HDB-31), local profile only:
+/// the hosted gate composes no evidence provider, so writes there
+/// fail closed instead of silently landing in the compat files.
+/// Recording never changes the task status on any profile.
+async fn post_task_evidence(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+    body: Bytes,
+) -> Response {
+    use hodei_boards_core::{ExecutionResult, KnowledgeClass};
+    let (project, _visible, task) = match claim_route_load(&state, &context, &id) {
+        Ok(loaded) => loaded,
+        Err(response) => return response,
+    };
+    if state.hosted.is_some() {
+        return error_response(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "hosted evidence provider is not composed for this scope",
+        );
+    }
+    let body_value = match claim_body_fields(&body) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let selector = if let Some(hash) = body_value.get("criterionHash").and_then(Value::as_str) {
+        if !hodei_boards_core::is_sha256_hex(hash) {
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                "criterionHash must be 64 lowercase hex chars",
+            );
+        }
+        crate::task_evidence::CriterionSelector::Hash(hash.to_string())
+    } else if let Some(index) = body_value.get("criterionIndex").and_then(Value::as_u64) {
+        crate::task_evidence::CriterionSelector::Index(index as u32)
+    } else {
+        return error_response(
+            StatusCode::BAD_REQUEST,
+            "criterionIndex or criterionHash is required",
+        );
+    };
+    let Some(result) = body_value
+        .get("result")
+        .and_then(Value::as_str)
+        .and_then(ExecutionResult::parse)
+    else {
+        return error_response(
+            StatusCode::BAD_REQUEST,
+            "result must be pass|fail|not-run|blocked",
+        );
+    };
+    let knowledge = match body_value.get("knowledgeClass").and_then(Value::as_str) {
+        Some(raw) => match KnowledgeClass::parse(raw) {
+            Some(KnowledgeClass::Observed) | None => {
+                return error_response(
+                    StatusCode::BAD_REQUEST,
+                    "knowledgeClass observed is reserved for executed evidence",
+                )
+            }
+            Some(class) => class,
+        },
+        None => KnowledgeClass::Declared,
+    };
+    let artifacts: Vec<String> = body_value
+        .get("artifacts")
+        .and_then(Value::as_array)
+        .map(|values| {
+            values
+                .iter()
+                .filter_map(Value::as_str)
+                .map(ToString::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    let input = crate::task_evidence::AddSupportInput {
+        criterion: selector,
+        producer: body_value
+            .get("producer")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
+        method: body_value
+            .get("method")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
+        knowledge_class: knowledge,
+        result: Some(result),
+        run_command: None,
+        code_revision: body_value
+            .get("codeRevision")
+            .and_then(Value::as_str)
+            .map(ToString::to_string),
+        artifacts,
+        note: body_value
+            .get("note")
+            .and_then(Value::as_str)
+            .map(ToString::to_string),
+        recorded_at: crate::task_claims::claim_now(),
+    };
+    match crate::task_evidence::add_support(&project, &task, input) {
+        Ok(record) => json_response(
+            StatusCode::OK,
+            serde_json::to_value(&record).unwrap_or(Value::Null),
+        ),
+        Err(error) => error_response(StatusCode::BAD_REQUEST, &error.to_string()),
+    }
+}
+
 async fn put_task(
     State(state): State<LocalApiState>,
     context: Option<Extension<VerifiedContext>>,

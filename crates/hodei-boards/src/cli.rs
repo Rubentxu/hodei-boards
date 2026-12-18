@@ -116,7 +116,7 @@ fn perf_phase(label: &str, start: Instant, load_before: (f64, f64, f64)) {
 
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  draft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task evidence <op> <id>     Link criterion evidence without changing status\n  draft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -2384,7 +2384,7 @@ fn config_set(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-const TASK_HELP: &str = "Usage: hodei-boards task <command> [options]\n\nRead, create, edit or move tasks in the local working copy.\n\nCommands:\n  list [options]            List tasks grouped by status\n  view <id> [options]       Show one task\n  create <title> [options]  Create one task or draft preserving format and IDs\n  edit <id> [options]       Edit one task with preserving, locked writes\n  archive <id>              Move a task off the board into the archive, keeping its ID and links\n  delete <id>               Permanently delete an archived task and clean links to its ID\n  restore <id>              Move an archived task back to the board, keeping its ID and status\n  demote <id>               Move a task back to drafts and release its task ID\n  explain <id> [options]    Explain eligibility (state, dependencies, claim, freshness)\n  claim <id> --actor <name> Reserve a task with a native claim\n  renew <id> --actor <name> --generation <n> Renew a claim lease\n  release <id> --actor <name> --generation <n> Release a claim\n  ask <id> <question>       Ask a numbered question on a task\n  answer <id> <n> <answer>  Answer an open question on a task\n  promote-answer <id> <n>   Promote an answered question to a project decision\n\nUse --plain for text output or --json for versioned machine-readable output.\n";
+const TASK_HELP: &str = "Usage: hodei-boards task <command> [options]\n\nRead, create, edit or move tasks in the local working copy.\n\nCommands:\n  list [options]            List tasks grouped by status\n  view <id> [options]       Show one task\n  create <title> [options]  Create one task or draft preserving format and IDs\n  edit <id> [options]       Edit one task with preserving, locked writes\n  archive <id>              Move a task off the board into the archive, keeping its ID and links\n  delete <id>               Permanently delete an archived task and clean links to its ID\n  restore <id>              Move an archived task back to the board, keeping its ID and status\n  demote <id>               Move a task back to drafts and release its task ID\n  explain <id> [options]    Explain eligibility (state, dependencies, claim, freshness)\n  claim <id> --actor <name> Reserve a task with a native claim\n  renew <id> --actor <name> --generation <n> Renew a claim lease\n  release <id> --actor <name> --generation <n> Release a claim\n  evidence <op> <id>          Link criterion evidence (list|add|claim|evaluate|accept|export|import)\n  ask <id> <question>       Ask a numbered question on a task\n  answer <id> <n> <answer>  Answer an open question on a task\n  promote-answer <id> <n>   Promote an answered question to a project decision\n\nUse --plain for text output or --json for versioned machine-readable output.\n";
 
 const TASK_ARCHIVE_HELP: &str = "Usage: hodei-boards task archive <taskId>\n\nMove a task off the board into the archive, keeping its ID and links.\n\nOptions:\n  -h, --help  Display this help\n";
 const TASK_DELETE_HELP: &str = "Usage: hodei-boards task delete <taskId>\n\nPermanently delete an archived task and release its ID once no other branch\nor worktree still holds the task. Dependencies and references that other\ntasks and drafts hold to it are removed. A task must be archived first, and a\ntask whose subtasks still exist, as tasks or as drafts, is not deleted.\n\nOptions:\n  -h, --help  Display this help\n";
@@ -3340,6 +3340,7 @@ fn run_task(args: &[String]) -> ExitCode {
                 | "claim"
                 | "renew"
                 | "release"
+                | "evidence"
         )
     {
         let subcommand = args[cursor].as_str();
@@ -3375,13 +3376,14 @@ fn run_task(args: &[String]) -> ExitCode {
                     | "claim"
                     | "renew"
                     | "release"
+                    | "evidence"
             )
         {
             rest.push("--plain".to_string());
         }
         if json {
             match subcommand {
-                "list" | "view" | "explain" | "claim" | "renew" | "release" => {
+                "list" | "view" | "explain" | "claim" | "renew" | "release" | "evidence" => {
                     rest.push("--json".to_string())
                 }
                 "create" => return create_usage_error("error: unknown option '--json'"),
@@ -3407,6 +3409,7 @@ fn run_task(args: &[String]) -> ExitCode {
             "claim" => task_claim_cmd(&rest, "claim"),
             "renew" => task_claim_cmd(&rest, "renew"),
             "release" => task_claim_cmd(&rest, "release"),
+            "evidence" => task_evidence_cmd(&rest),
             _ => task_lifecycle_simple(&rest, "demote"),
         };
     }
@@ -4451,6 +4454,403 @@ fn task_claim_cmd(args: &[String], operation: &str) -> ExitCode {
         );
     }
     ExitCode::SUCCESS
+}
+
+const TASK_EVIDENCE_HELP: &str = "Usage: hodei-boards task evidence <operation> <id> [options]\n\nLink evidence to acceptance criteria without touching the task file or\nits status. A criterion is bound by the hash of its observed text, not\nby its presentation number: renumbering keeps the link, editing the\ntext moves old evidence to history and never accredits the new text.\nDerived states stay distinct: verified (really executed here),\ndeclared (asserted), available (artifact resolves), not-available,\nstale, not-run, blocked, failed. Only verified fulfills a criterion.\nRecording evidence never changes the task status and never closes it.\n\nOperations:\n  list <id>                  Show current and historical evidence\n  add <id> [options]         Add support evidence (--run executes for real)\n  claim <id> [options]       Record an affirmation over support records\n  evaluate <id> [options]    Record a relevance evaluation\n  accept <id> [options]      Record an acceptance decision\n  export <id> [--out <file>] Export portable evidence references\n  import <id> <file>         Import and revalidate exported references\n\nCommon options:\n  --criterion <n|hash:<sha256>>  Criterion by current number or text hash\n  --producer <name>          Who/what produced the record\n  --method <text>            How it was produced\n  --knowledge <class>        declared|observed|derived|proposed\n  --support <record-id>      Referenced support record (repeatable)\n  --note <text>              Producer note\n  --plain | --json           Output format\n  -h, --help                 Display this help\n\nAdd options:\n  --run <command>            Execute for real; result comes from the exit code\n  --result <pass|fail|not-run|blocked>  Declared result (without --run)\n  --code-revision <rev>      Code revision the evidence speaks about\n  --artifact <locator>       Artifact path or URL (repeatable; never copied)\n\nEvaluate options:\n  --verdict <relevant|not-relevant|indeterminate>  Relevance verdict\n\nAccept options:\n  --accept-by <actor>        Declared acceptor (required; assignee never substitutes)\n  --scope <text>             Acceptance scope\n  --policy <text>            Policy applied\n  --target-status <status>   Native status the decision targets\n  --receipt <id>             Canonical mutation receipt, when one exists\n\nExit 1 on validation errors, unknown criterion/record references,\nmissing task or store failures. Task files are never modified.\n";
+
+#[derive(Default)]
+struct TaskEvidenceArgs {
+    operation: String,
+    id: String,
+    file: Option<String>,
+    criterion: Option<String>,
+    producer: Option<String>,
+    method: Option<String>,
+    knowledge: Option<String>,
+    result: Option<String>,
+    run: Option<String>,
+    verdict: Option<String>,
+    code_revision: Option<String>,
+    artifacts: Vec<String>,
+    supports: Vec<String>,
+    accept_by: Option<String>,
+    scope: Option<String>,
+    policy: Option<String>,
+    target_status: Option<String>,
+    receipt: Option<String>,
+    note: Option<String>,
+    out: Option<String>,
+    plain: bool,
+    json: bool,
+}
+
+fn parse_task_evidence_args(args: &[String]) -> Result<TaskEvidenceArgs, ExitCode> {
+    let mut parsed = TaskEvidenceArgs::default();
+    let mut positionals: Vec<String> = Vec::new();
+    let mut index = 0usize;
+    while index < args.len() {
+        match args[index].as_str() {
+            "-h" | "--help" => return Err(print_help(TASK_EVIDENCE_HELP)),
+            "--plain" => parsed.plain = true,
+            "--json" => parsed.json = true,
+            "--criterion" => parsed.criterion = Some(next_value(args, &mut index, "--criterion")?),
+            "--producer" => parsed.producer = Some(next_value(args, &mut index, "--producer")?),
+            "--method" => parsed.method = Some(next_value(args, &mut index, "--method")?),
+            "--knowledge" => parsed.knowledge = Some(next_value(args, &mut index, "--knowledge")?),
+            "--result" => parsed.result = Some(next_value(args, &mut index, "--result")?),
+            "--run" => parsed.run = Some(next_value(args, &mut index, "--run")?),
+            "--verdict" => parsed.verdict = Some(next_value(args, &mut index, "--verdict")?),
+            "--code-revision" => {
+                parsed.code_revision = Some(next_value(args, &mut index, "--code-revision")?)
+            }
+            "--artifact" => parsed
+                .artifacts
+                .push(next_value(args, &mut index, "--artifact")?),
+            "--support" => parsed
+                .supports
+                .push(next_value(args, &mut index, "--support")?),
+            "--accept-by" => parsed.accept_by = Some(next_value(args, &mut index, "--accept-by")?),
+            "--scope" => parsed.scope = Some(next_value(args, &mut index, "--scope")?),
+            "--policy" => parsed.policy = Some(next_value(args, &mut index, "--policy")?),
+            "--target-status" => {
+                parsed.target_status = Some(next_value(args, &mut index, "--target-status")?)
+            }
+            "--receipt" => parsed.receipt = Some(next_value(args, &mut index, "--receipt")?),
+            "--note" => parsed.note = Some(next_value(args, &mut index, "--note")?),
+            "--out" => parsed.out = Some(next_value(args, &mut index, "--out")?),
+            other if other.starts_with('-') => {
+                return Err(task_usage_error(&format!(
+                    "error: unknown option '{other}'"
+                )));
+            }
+            positional => positionals.push(positional.to_string()),
+        }
+        index += 1;
+    }
+    if parsed.json && parsed.plain {
+        return Err(fail("--json cannot be combined with --plain."));
+    }
+    if positionals.is_empty() {
+        return Err(task_usage_error(
+            "error: missing required argument 'operation'",
+        ));
+    }
+    parsed.operation = positionals.remove(0);
+    if positionals.is_empty() {
+        return Err(task_usage_error(
+            "error: missing required argument 'taskId'",
+        ));
+    }
+    parsed.id = positionals.remove(0);
+    if parsed.operation == "import" {
+        if positionals.is_empty() {
+            return Err(task_usage_error("error: missing required argument 'file'"));
+        }
+        parsed.file = Some(positionals.remove(0));
+    }
+    if !positionals.is_empty() {
+        return Err(task_usage_error(&format!(
+            "error: too many arguments: {}",
+            positionals.join(", ")
+        )));
+    }
+    Ok(parsed)
+}
+
+fn parse_criterion_selector(
+    raw: Option<&str>,
+) -> Result<crate::task_evidence::CriterionSelector, ExitCode> {
+    let Some(raw) = raw else {
+        return Err(fail(
+            "error: --criterion is required (current number or hash:<sha256>)",
+        ));
+    };
+    if let Some(hash) = raw.strip_prefix("hash:") {
+        if !hodei_boards_core::is_sha256_hex(hash) {
+            return Err(fail(
+                "error: --criterion hash must be 64 lowercase hex chars",
+            ));
+        }
+        return Ok(crate::task_evidence::CriterionSelector::Hash(
+            hash.to_string(),
+        ));
+    }
+    raw.parse::<u32>()
+        .map(crate::task_evidence::CriterionSelector::Index)
+        .map_err(|_| fail("error: --criterion must be a 1-based number or hash:<sha256>"))
+}
+
+fn print_evidence_record(record: &hodei_boards_core::EvidenceRecord, json: bool) {
+    if json {
+        let value = serde_json::to_value(record).unwrap_or(serde_json::Value::Null);
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&value).unwrap_or_else(|_| value.to_string())
+        );
+    } else {
+        println!(
+            "Recorded {} {} for criterion #{} [{}] task {} (status unchanged)",
+            record.kind.as_str(),
+            record.id,
+            record.criterion_index.unwrap_or(0),
+            record.criterion_hash,
+            record.task_id
+        );
+    }
+}
+
+fn task_evidence_cmd(args: &[String]) -> ExitCode {
+    use hodei_boards_core::{EvaluationVerdict, EvidenceExport, ExecutionResult, KnowledgeClass};
+    let parsed = match parse_task_evidence_args(args) {
+        Ok(parsed) => parsed,
+        Err(code) => return code,
+    };
+    let known_operations = [
+        "list", "add", "claim", "evaluate", "accept", "export", "import",
+    ];
+    if !known_operations.contains(&parsed.operation.as_str()) {
+        return task_usage_error(&format!(
+            "error: unknown evidence operation '{}'",
+            parsed.operation
+        ));
+    }
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let task = match resolve_task_for_claim(&project, &parsed.id) {
+        Ok(task) => task,
+        Err(code) => return code,
+    };
+    let now = crate::task_claims::claim_now();
+    let evidence_fail = |error: &hodei_boards_backlog::evidence::EvidenceStoreError| {
+        fail(&format!("error: {error}"))
+    };
+    match parsed.operation.as_str() {
+        "list" => match crate::task_evidence::view(&project, &task) {
+            Ok(report) => {
+                if parsed.json {
+                    let value = serde_json::to_value(&report).unwrap_or(serde_json::Value::Null);
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&value).unwrap_or_else(|_| value.to_string())
+                    );
+                } else {
+                    println!(
+                        "{}",
+                        hodei_boards_backlog::evidence::render_report_plain(&report)
+                    );
+                }
+                ExitCode::SUCCESS
+            }
+            Err(error) => evidence_fail(&error),
+        },
+        "export" => match crate::task_evidence::export(&project, &task) {
+            Ok(export) => {
+                let text = match serde_json::to_string_pretty(&export) {
+                    Ok(text) => text,
+                    Err(error) => return fail(&error.to_string()),
+                };
+                match &parsed.out {
+                    Some(path) => match std::fs::write(path, format!("{text}\n")) {
+                        Ok(()) => {
+                            println!(
+                                "Exported {} evidence records to {path}",
+                                export.records.len()
+                            );
+                            ExitCode::SUCCESS
+                        }
+                        Err(error) => fail(&format!("error: cannot write {path}: {error}")),
+                    },
+                    None => {
+                        println!("{text}");
+                        ExitCode::SUCCESS
+                    }
+                }
+            }
+            Err(error) => evidence_fail(&error),
+        },
+        "import" => {
+            let file = parsed.file.as_deref().unwrap_or_default();
+            let content = match std::fs::read_to_string(file) {
+                Ok(content) => content,
+                Err(error) => return fail(&format!("error: cannot read {file}: {error}")),
+            };
+            let export: EvidenceExport = match serde_json::from_str(&content) {
+                Ok(export) => export,
+                Err(error) => return fail(&format!("error: invalid evidence export: {error}")),
+            };
+            match crate::task_evidence::import(&project, &parsed.id, &export) {
+                Ok(records) => {
+                    if parsed.json {
+                        let value =
+                            serde_json::to_value(&records).unwrap_or(serde_json::Value::Null);
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&value)
+                                .unwrap_or_else(|_| value.to_string())
+                        );
+                    } else {
+                        println!(
+                            "Imported {} evidence records for {} as declared/imported (none verified by the import; task status unchanged)",
+                            records.len(),
+                            parsed.id
+                        );
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(error) => evidence_fail(&error),
+            }
+        }
+        operation => {
+            let selector = match parse_criterion_selector(parsed.criterion.as_deref()) {
+                Ok(selector) => selector,
+                Err(code) => return code,
+            };
+            let knowledge = |fallback: KnowledgeClass| -> Result<KnowledgeClass, ExitCode> {
+                match &parsed.knowledge {
+                    None => Ok(fallback),
+                    Some(raw) => KnowledgeClass::parse(raw).ok_or_else(|| {
+                        fail("error: --knowledge must be declared|observed|derived|proposed")
+                    }),
+                }
+            };
+            let result = match operation {
+                "add" => {
+                    let Some(producer) =
+                        parsed.producer.as_deref().filter(|v| !v.trim().is_empty())
+                    else {
+                        return fail("error: --producer is required");
+                    };
+                    let Some(method) = parsed.method.as_deref().filter(|v| !v.trim().is_empty())
+                    else {
+                        return fail("error: --method is required");
+                    };
+                    let declared_result = match (&parsed.run, &parsed.result) {
+                        (Some(_), _) => None,
+                        (None, Some(raw)) => match ExecutionResult::parse(raw) {
+                            Some(parsed_result) => Some(parsed_result),
+                            None => {
+                                return fail("error: --result must be pass|fail|not-run|blocked")
+                            }
+                        },
+                        (None, None) => return fail("error: --result is required without --run"),
+                    };
+                    let class = match knowledge(KnowledgeClass::Declared) {
+                        Ok(class) => class,
+                        Err(code) => return code,
+                    };
+                    crate::task_evidence::add_support(
+                        &project,
+                        &task,
+                        crate::task_evidence::AddSupportInput {
+                            criterion: selector,
+                            producer: producer.to_string(),
+                            method: method.to_string(),
+                            knowledge_class: class,
+                            result: declared_result,
+                            run_command: parsed.run.clone(),
+                            code_revision: parsed.code_revision.clone(),
+                            artifacts: parsed.artifacts.clone(),
+                            note: parsed.note.clone(),
+                            recorded_at: now,
+                        },
+                    )
+                }
+                "claim" => {
+                    let Some(producer) =
+                        parsed.producer.as_deref().filter(|v| !v.trim().is_empty())
+                    else {
+                        return fail("error: --producer is required");
+                    };
+                    let Some(method) = parsed.method.as_deref().filter(|v| !v.trim().is_empty())
+                    else {
+                        return fail("error: --method is required");
+                    };
+                    let class = match knowledge(KnowledgeClass::Declared) {
+                        Ok(class) => class,
+                        Err(code) => return code,
+                    };
+                    crate::task_evidence::add_claim(
+                        &project,
+                        &task,
+                        &selector,
+                        producer,
+                        method,
+                        class,
+                        parsed.supports.clone(),
+                        parsed.note.clone(),
+                        now,
+                    )
+                }
+                "evaluate" => {
+                    let Some(producer) =
+                        parsed.producer.as_deref().filter(|v| !v.trim().is_empty())
+                    else {
+                        return fail("error: --producer is required");
+                    };
+                    let Some(method) = parsed.method.as_deref().filter(|v| !v.trim().is_empty())
+                    else {
+                        return fail("error: --method is required");
+                    };
+                    let Some(raw_verdict) = parsed.verdict.as_deref() else {
+                        return fail("error: --verdict is required");
+                    };
+                    let Some(verdict) = EvaluationVerdict::parse(raw_verdict) else {
+                        return fail(
+                            "error: --verdict must be relevant|not-relevant|indeterminate",
+                        );
+                    };
+                    let class = match knowledge(KnowledgeClass::Derived) {
+                        Ok(class) => class,
+                        Err(code) => return code,
+                    };
+                    crate::task_evidence::add_evaluation(
+                        &project,
+                        &task,
+                        &selector,
+                        producer,
+                        method,
+                        class,
+                        verdict,
+                        parsed.supports.clone(),
+                        parsed.note.clone(),
+                        now,
+                    )
+                }
+                _ => {
+                    let Some(actor) = parsed.accept_by.as_deref().filter(|v| !v.trim().is_empty())
+                    else {
+                        return fail(
+                            "error: --accept-by is required; assignee, session and claim references do not substitute the acceptor",
+                        );
+                    };
+                    let method = parsed.method.as_deref().unwrap_or("acceptance");
+                    crate::task_evidence::accept(
+                        &project,
+                        &task,
+                        &selector,
+                        actor,
+                        method,
+                        parsed.scope.clone(),
+                        parsed.policy.clone(),
+                        parsed.target_status.clone(),
+                        parsed.supports.clone(),
+                        parsed.receipt.clone(),
+                        parsed.note.clone(),
+                        now,
+                    )
+                }
+            };
+            match result {
+                Ok(record) => {
+                    print_evidence_record(&record, parsed.json);
+                    ExitCode::SUCCESS
+                }
+                Err(error) => evidence_fail(&error),
+            }
+        }
+    }
 }
 
 const CREATE_HELP: &str = "Usage: hodei-boards task create <title> [options]\n\nCreate one task in the local working copy. The ID is allocated under the\nproject create lock and the file is written atomically.\n\nOptions:\n  -d, --description <text>      Task description\n  -a, --assignee <names>        Assignees (comma-separated or repeatable; \"\" clears)\n  -s, --status <status>         Project status (case-insensitive)\n  -l, --labels <labels>         Labels (comma-separated or repeatable)\n  --priority <priority>         Configured priority\n  --type <type>                 Configured task type\n  --project <project>           Configured project\n  --due-date <date>             Due date (YYYY-MM-DD)\n  --ac <criteria>               Acceptance criterion (repeatable, single-line)\n  --dod <item>                  Definition of Done item (repeatable)\n  --no-dod-defaults             Disable configured Definition of Done defaults\n  --plan <text>                 Implementation plan body\n  --notes <text>                Implementation notes body\n  --final-summary <text>        Final summary body\n  --ordinal <number>            Non-negative ordering ordinal\n  -m, --milestone <value>       Milestone ID or title\n  -p, --parent <taskId>         Existing parent task for subtasks\n  --depends-on, --dep <ids>     Existing dependency IDs\n  --ref <reference>             Reference URL or path (repeatable)\n  --doc <documentation>         Documentation link (repeatable)\n  --modified-file <path>        Modified file path (repeatable)\n  --plain                       Plain text output after creating\n  -h, --help                    Display this help\n\nExit 1 on validation errors, missing title, unknown options or contention.\n";

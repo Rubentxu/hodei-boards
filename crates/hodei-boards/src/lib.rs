@@ -25,6 +25,8 @@ pub mod mcp;
 pub mod registry;
 /// Local-profile claim use cases shared by CLI, MCP and the API.
 pub mod task_claims;
+/// Local-profile criterion-evidence use cases shared by CLI, MCP and the API.
+pub mod task_evidence;
 /// Interactive terminal UI for tasks and the kanban board.
 pub mod tui;
 /// Persistent driver for JSON watch streams.
