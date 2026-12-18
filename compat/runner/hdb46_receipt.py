@@ -398,12 +398,15 @@ def cognicode_leg(env):
         block["versionError"] = str(error)
 
     before = set(git_porcelain())
+    # explain_task_semantic is ambiguous in this workspace (hosted.rs
+    # wrapper vs semantic_query.rs definition) and CogniCode trace
+    # rightly refuses it; build_semantic_explanation is unambiguous.
     queries = [
         (["find", "--symbol", "build_capsule", "--format", "json"], "build_capsule", 900),
         (["inspect", "--file", "crates/hodei-boards-core/src/context.rs",
           "--format", "json"], "build_capsule", 300),
-        (["trace", "--symbol", "explain_task_semantic", "--top-k", "3",
-          "--budget", "50", "--format", "json"], "explain_task_semantic", 600),
+        (["trace", "--symbol", "build_semantic_explanation", "--top-k", "3",
+          "--budget", "50", "--format", "json"], "build_semantic_explanation", 600),
     ]
     all_ok = True
     for args, needle, timeout in queries:
@@ -429,6 +432,9 @@ def cognicode_leg(env):
                 pass
             entry["state"] = state
             entry["graphSource"] = graph_source
+            stderr_tail = " ".join(proc.stderr.split())[-300:]
+            if stderr_tail:
+                entry["stderrTail"] = stderr_tail
             if proc.returncode != 0 or proc.stdout.count(needle) == 0:
                 all_ok = False
         except subprocess.TimeoutExpired:
