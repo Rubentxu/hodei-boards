@@ -455,6 +455,47 @@ pub fn dir_confined_or_creatable(root: &Path, dir: &Path) -> bool {
     }
 }
 
+/// One canonical read criterion for a hosted record file,
+/// shared by the compat-API visible loaders and the hosted
+/// corpus loader (fourth HDB-33 fix wave): the final component
+/// must not be a symlink, the canonical file and its canonical
+/// containing directory must stay inside the canonical project
+/// root, and the canonical file must live under one of the
+/// canonical allowed store directories (each itself inside the
+/// root). A record reached through a symlinked subdirectory of
+/// an allowed directory fails the containing/canonical tests
+/// even when its final component is a regular file. Callers
+/// apply it only in the hosted profile; local loads stay
+/// untouched. A hardlink planted inside the root still passes
+/// this canonical test (declared residual: planting one needs
+/// write access to the server filesystem and git does not
+/// transport hardlinks).
+#[must_use]
+pub fn file_confined_to_root(root: &Path, file_path: &Path, allowed_dirs: &[PathBuf]) -> bool {
+    if std::fs::symlink_metadata(file_path).is_ok_and(|metadata| metadata.file_type().is_symlink())
+    {
+        return false;
+    }
+    let Some(canonical_root) = canonical_root(root) else {
+        return false;
+    };
+    let Ok(canonical) = std::fs::canonicalize(file_path) else {
+        return false;
+    };
+    if !canonical.starts_with(&canonical_root) {
+        return false;
+    }
+    match canonical.parent() {
+        Some(parent) if parent.starts_with(&canonical_root) => {}
+        _ => return false,
+    }
+    allowed_dirs.iter().any(|dir| {
+        std::fs::canonicalize(dir).is_ok_and(|canonical_dir| {
+            canonical_dir.starts_with(&canonical_root) && canonical.starts_with(&canonical_dir)
+        })
+    })
+}
+
 /// Returns `Some(url)` only for inert link targets: http, https and
 /// mailto URLs plus scheme-less relative references. Executable
 /// schemes (`javascript:`, `data:`, `vbscript:`, `file:`),
@@ -775,6 +816,58 @@ mod tests {
         assert!(!dir_confined_or_creatable(
             &root,
             &root.join("backlog/broken")
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&outside);
+    }
+
+    #[test]
+    fn file_confined_to_root_rejects_symlink_file_and_subdir_escape() {
+        let root = temp_root("file-confined");
+        let outside = temp_root("file-confined-outside");
+        let docs = root.join("backlog/docs");
+        std::fs::create_dir_all(docs.join("real")).expect("real subdir");
+        std::fs::write(docs.join("ok.md"), "ok").expect("ok doc");
+        std::fs::write(docs.join("real/ok2.md"), "ok").expect("ok2 doc");
+        std::fs::write(outside.join("doc.md"), "secret").expect("outside doc");
+        std::os::unix::fs::symlink(docs.join("ok.md"), docs.join("alias-inside.md"))
+            .expect("inside alias");
+        std::os::unix::fs::symlink(outside.join("doc.md"), docs.join("link.md"))
+            .expect("file link");
+        std::os::unix::fs::symlink(&outside, docs.join("link")).expect("subdir link");
+        let allowed = vec![docs.clone()];
+        assert!(file_confined_to_root(&root, &docs.join("ok.md"), &allowed));
+        assert!(file_confined_to_root(
+            &root,
+            &docs.join("real/ok2.md"),
+            &allowed
+        ));
+        // Final symlink is refused even when it points back inside.
+        assert!(!file_confined_to_root(
+            &root,
+            &docs.join("alias-inside.md"),
+            &allowed
+        ));
+        assert!(!file_confined_to_root(
+            &root,
+            &docs.join("link.md"),
+            &allowed
+        ));
+        // Regular file reached through a symlinked subdirectory.
+        assert!(!file_confined_to_root(
+            &root,
+            &docs.join("link/doc.md"),
+            &allowed
+        ));
+        assert!(!file_confined_to_root(
+            &root,
+            &outside.join("doc.md"),
+            &allowed
+        ));
+        assert!(!file_confined_to_root(
+            &root,
+            &docs.join("missing.md"),
+            &allowed
         ));
         let _ = std::fs::remove_dir_all(&root);
         let _ = std::fs::remove_dir_all(&outside);
