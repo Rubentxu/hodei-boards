@@ -1707,6 +1707,15 @@ pub fn hosted_export(
 pub trait TrustedCorpusLoader: Send + Sync {
     /// Loads the corpus of one trusted scope.
     fn load_corpus(&self, scope: &TrustedScope) -> Result<HostedCorpus, HostedError>;
+
+    /// Configured project root backing a trusted scope, when the
+    /// loader reads a filesystem checkout. Surfaces that resolve a
+    /// store outside the task corpus (evidence reads) derive its
+    /// location from this configured root instead of guessing from
+    /// a task file path.
+    fn project_root(&self, _scope: &TrustedScope) -> Option<std::path::PathBuf> {
+        None
+    }
 }
 
 /// In-memory loader used by composition tests and seeded deployments.
@@ -1768,6 +1777,14 @@ impl FilesystemCorpusLoader {
 }
 
 impl TrustedCorpusLoader for FilesystemCorpusLoader {
+    fn project_root(&self, scope: &TrustedScope) -> Option<std::path::PathBuf> {
+        self.roots
+            .lock()
+            .expect("loader lock")
+            .get(&scope.source_hrn.canonical())
+            .cloned()
+    }
+
     fn load_corpus(&self, scope: &TrustedScope) -> Result<HostedCorpus, HostedError> {
         let root = self
             .roots
@@ -1923,6 +1940,13 @@ impl HostedQueryService {
     #[must_use]
     pub fn claims(&self) -> Option<Arc<crate::hosted_claims::HostedClaimService>> {
         self.claims.clone()
+    }
+
+    /// Configured project root for a trusted scope, when the
+    /// composed loader is bound to a filesystem checkout.
+    #[must_use]
+    pub fn project_root(&self, scope: &TrustedScope) -> Option<std::path::PathBuf> {
+        self.loader.project_root(scope)
     }
 
     /// Shared evaluator handle (for gates built on the same revision).

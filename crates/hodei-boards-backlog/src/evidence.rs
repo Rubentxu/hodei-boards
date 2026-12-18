@@ -451,20 +451,46 @@ pub fn current_criteria(task: &Task) -> Vec<CurrentCriterion> {
 /// Resolves one artifact locator against the current destination
 /// root. Remote URLs are `Unchecked` in the local profile:
 /// availability is never presumed from having a URL (AC5).
+///
+/// Confinement (HDB-33 / HST-05): a locator resolves only inside
+/// the canonical root. Absolute locators and parent components are
+/// refused lexically before any filesystem call, and each existing
+/// component is inspected without following symbolic links, so a
+/// locator naming a path outside the root (directly or through a
+/// planted symlink) is never stat'ed and always reports
+/// `Unavailable` — no existence oracle for external paths.
 #[must_use]
 pub fn artifact_state(root: &Path, locator: &str) -> ArtifactState {
     if locator.starts_with("http://") || locator.starts_with("https://") {
         return ArtifactState::Unchecked;
     }
-    let candidate = if Path::new(locator).is_absolute() {
-        PathBuf::from(locator)
-    } else {
-        root.join(locator)
+    let locator_path = Path::new(locator);
+    if locator_path.is_absolute() {
+        return ArtifactState::Unavailable;
+    }
+    let Ok(canonical_root) = fs::canonicalize(root) else {
+        return ArtifactState::Unavailable;
     };
-    if candidate.is_file() {
-        ArtifactState::Available
-    } else {
-        ArtifactState::Unavailable
+    let mut candidate = canonical_root;
+    for component in locator_path.components() {
+        match component {
+            std::path::Component::Normal(part) => {
+                candidate.push(part);
+                match fs::symlink_metadata(&candidate) {
+                    Ok(metadata) if metadata.file_type().is_symlink() => {
+                        return ArtifactState::Unavailable;
+                    }
+                    Ok(_) => {}
+                    Err(_) => return ArtifactState::Unavailable,
+                }
+            }
+            std::path::Component::CurDir => {}
+            _ => return ArtifactState::Unavailable,
+        }
+    }
+    match fs::symlink_metadata(&candidate) {
+        Ok(metadata) if metadata.is_file() => ArtifactState::Available,
+        _ => ArtifactState::Unavailable,
     }
 }
 
