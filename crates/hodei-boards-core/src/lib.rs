@@ -6,11 +6,19 @@
 
 #![forbid(unsafe_code)]
 
+pub mod claims;
 pub mod compat;
 pub mod extension;
 pub mod registry;
 pub mod work_item;
 
+pub use claims::{
+    check_confirmation, decide_claim, decide_release, decide_renew, is_claim_provider,
+    is_principal_kind, provider_supports_verified_delegation, verify_delegation, with_unresolved,
+    ClaimError, ClaimRecord, ClaimRequest, ClaimToken, DelegationGrant, VerifiedPrincipal,
+    PRINCIPAL_LOCAL, PRINCIPAL_SERVICE_ACCOUNT, PRINCIPAL_USER, PROVIDER_COMPATIBLE_FILE,
+    PROVIDER_HOSTED_SQL,
+};
 pub use extension::{
     ExtensionDocument, ExtensionError, ImportExportReport, LinkRelation, PlanningFields,
     TaskIdentity, TypedLink, BASELINE_FORMAT, EXTENSION_KEY, EXTENSION_NAMESPACE,
