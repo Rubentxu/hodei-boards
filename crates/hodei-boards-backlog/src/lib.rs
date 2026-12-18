@@ -34,6 +34,7 @@ pub mod milestone_filter;
 /// Milestone files and planning operations.
 pub mod milestones;
 pub mod mutate;
+pub mod planning;
 pub mod project;
 pub mod promotion;
 /// Change proposal sidecar store (HDB-34 / AG-04).
@@ -66,9 +67,10 @@ pub use evidence::{
 };
 pub use extension::{
     build_export_document, existing_extension_fields, extension_import_blocker, parse_extension,
-    prepare_import, prepare_import_for_task, render_extension_block, BaselinePayload,
-    ExistingExtensionFields, ExportDocument, ExtensionPayload, ExtensionStatus, IdentityResolution,
-    ImportOutcome, NamespaceInfo, ParsedExtension, RawField, RawSection, EXPORT_SCHEMA,
+    prepare_import, prepare_import_for_task, read_planning_fields, render_extension_block,
+    BaselinePayload, ExistingExtensionFields, ExportDocument, ExtensionPayload, ExtensionStatus,
+    IdentityResolution, ImportOutcome, NamespaceInfo, ParsedExtension, PlanningPatch,
+    PlanningPatchError, PlanningRead, RawField, RawSection, EXPORT_SCHEMA,
 };
 pub use git_port::{GitPort, LocalGitPort, NoGitPort};
 pub use git_write::{CommitFailure, GitWriteError};
@@ -77,6 +79,7 @@ pub use lifecycle::{
     list_drafts, names_task_exactly, promote_draft, resolve_draft_path, restore_task, view_draft,
     LifecycleError, VacatedOutcome,
 };
+pub use planning::{assign_planning, PlanningAssignError, PlanningAssignment};
 pub use project::{
     find_project_root, has_git_repository, initialize_project, normalize_project_backlog_directory,
     resolve_backlog_directory, resolve_runtime_cwd, BacklogDirectoryResolution, ConfigLocation,
