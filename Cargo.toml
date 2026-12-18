@@ -23,3 +23,14 @@ lto = "thin"
 # ratatui 0.29 pins unicode-width =0.2.0; the offline cache only carries
 # 0.2.2/0.2.3, so the vendored 0.2.3 sources are patched in as 0.2.0.
 unicode-width = { path = "vendor/unicode-width" }
+# rusqlite (local SQLite profile) needs fallible-iterator 0.3 and
+# fallible-streaming-iterator 0.1; the offline cache carries their
+# extracted sources without the .crate files cargo would download, so
+# the vendored copies are patched in (same pattern as unicode-width).
+fallible-iterator = { path = "vendor/fallible-iterator" }
+fallible-streaming-iterator = { path = "vendor/fallible-streaming-iterator" }
+# sqlx-core (hosted PostgreSQL profile) needs hashlink 0.10; only its
+# extracted sources are in the offline cache, so it is vendored too.
+hashlink = { path = "vendor/hashlink" }
+# Same offline-cache gap for unicode-bidi (via url in sqlx-core).
+unicode-bidi = { path = "vendor/unicode-bidi" }

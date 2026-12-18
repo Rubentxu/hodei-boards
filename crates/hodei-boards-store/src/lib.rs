@@ -1,10 +1,30 @@
 //! Durable operational state for Hodei Boards.
 //!
-//! This crate will own projections and operational records (journal,
-//! receipts, coordination) derived from or alongside the canonical
-//! Git-native source. It is a bootstrap placeholder: no persistence is
-//! implemented yet and none may be claimed from its mere presence.
+//! This crate owns the operational journal, receipts, writer
+//! coordination, projections and audit outbox derived from or alongside
+//! the canonical Git-native source. Git/Markdown remains the authority
+//! for tasks and documents; nothing here confirms a canonical mutation
+//! by itself, and no cross-system (Git/SQL) atomicity is claimed.
+//!
+//! Two profiles implement the same [`journal::OperationStore`] contract:
+//! the local Hodei profile ([`sqlite`], SQLite file outside the
+//! canonical tree) and, behind the `hosted-postgres` feature, the
+//! hosted profile ([`postgres`], PostgreSQL).
 
 #![forbid(unsafe_code)]
 
+pub mod journal;
+#[cfg(feature = "hosted-postgres")]
+pub mod postgres;
 pub mod registry;
+pub mod sqlite;
+
+pub use journal::{
+    canonical_source_key, payload_hash, ActorProvenance, AuditOutboxEvent, AuditOutboxRecord,
+    ConfirmOperation, ObservedOutcome, OpStoreError, OperationRecord, OperationState,
+    OperationStore, OperationalReceipt, OperationalReceiptInput, PrepareOperation, ProjectionEntry,
+    ProjectionHead, RebuildProjection, Receipt, SourceProfile, WriterLease,
+};
+#[cfg(feature = "hosted-postgres")]
+pub use postgres::PgOperationStore;
+pub use sqlite::SqliteOperationStore;

@@ -8,6 +8,20 @@ description = "Durable operational projections and store adapters for Hodei Boar
 [lints]
 workspace = true
 
+[features]
+# Hosted PostgreSQL profile. Off by default so the local profile builds
+# without the sqlx dependency tree; the evidence runner enables it
+# against a real temporary PostgreSQL instance.
+hosted-postgres = ["dep:sqlx"]
+
 [dependencies]
+async-trait = "0.1"
 hodei-boards-core = { path = "../hodei-boards-core" }
 hodei-hrn = "=0.2.1"
+rusqlite = { version = "0.41", default-features = false, features = ["bundled"] }
+sha2 = "0.10"
+sqlx = { version = "0.8", default-features = false, features = ["postgres", "runtime-tokio", "tls-none"], optional = true }
+
+[dev-dependencies]
+sqlx = { version = "0.8", default-features = false, features = ["postgres", "runtime-tokio", "tls-none"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
