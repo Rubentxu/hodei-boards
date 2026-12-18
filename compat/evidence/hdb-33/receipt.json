@@ -1,10 +1,10 @@
 {
   "task": "HDB-33",
   "milestone": "HST-05",
-  "generatedAt": "2026-12-18T07:16:44.679002+00:00",
-  "head": "34be64008f1d450525c4e331ddfcbdcf357d68fe",
+  "generatedAt": "2026-12-18T07:19:57.750103+00:00",
+  "head": "7ff21c5a5355b23c84d8aa2dbefb274c7a3e361b",
   "treeDirtyAtGeneration": false,
-  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-33-fix4",
+  "targetDir": "/var/mnt/DiscoChino2-fast/cargo-targets-main",
   "commands": [
     "cargo test -p hodei-boards --lib",
     "cargo test -p hodei-boards --test hosted_isolation",
