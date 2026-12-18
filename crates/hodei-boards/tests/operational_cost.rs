@@ -476,8 +476,9 @@ async fn not_visible_execution_source_never_reaches_cost_projection() {
     assert!(executions_known);
     assert_eq!(missing, 0);
     assert_eq!(executions.len(), 1);
-    let questions = task_dossier::question_inputs(task);
-    let (decisions, decisions_known) = task_dossier::decision_inputs(&project, task, &questions);
+    let (all_decisions, decisions_known) = task_dossier::decisions_with_known(&project);
+    let questions = task_dossier::question_inputs(task, &all_decisions);
+    let decisions = task_dossier::decision_inputs(task, &all_decisions);
     let (evidence, evidence_known) = task_dossier::evidence_for(&project, task);
     let (claim, claim_known) = task_dossier::claim_for(&project, task);
 
