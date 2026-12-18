@@ -1,0 +1,11 @@
+backlog
+backlog/.locks
+backlog/archive
+backlog/archive/drafts
+backlog/archive/milestones
+backlog/archive/tasks
+backlog/decisions
+backlog/docs
+backlog/drafts
+backlog/milestones
+backlog/tasks

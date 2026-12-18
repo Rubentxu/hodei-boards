@@ -1,0 +1,11 @@
+AGENTS.md 0644
+backlog/archive/drafts/.gitkeep 0644
+backlog/archive/milestones/.gitkeep 0644
+backlog/archive/tasks/.gitkeep 0644
+backlog/config.yml 0644
+backlog/decisions/.gitkeep 0644
+backlog/docs/.gitkeep 0644
+backlog/drafts/.gitkeep 0644
+backlog/milestones/.gitkeep 0644
+backlog/tasks/.gitkeep 0644
+backlog/tasks/task-1 - Compat-scenario-task.md 0644

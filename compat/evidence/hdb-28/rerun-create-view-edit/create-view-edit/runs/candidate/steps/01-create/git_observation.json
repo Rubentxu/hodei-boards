@@ -1,0 +1,41 @@
+{
+  "head": "compat",
+  "hooks": [],
+  "index": [
+    "100644 0 AGENTS.md 3b173c8e3e79304b38b24437c772fe16106b74cd910142dfa50541caaf6566f4",
+    "100644 0 backlog/archive/drafts/.gitkeep e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "100644 0 backlog/archive/milestones/.gitkeep e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "100644 0 backlog/archive/tasks/.gitkeep e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "100644 0 backlog/config.yml 3f8038bf03cb622418e193353519a2485ed4d8dfad1107cf1846f0f1a81f4610",
+    "100644 0 backlog/decisions/.gitkeep e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "100644 0 backlog/docs/.gitkeep e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "100644 0 backlog/drafts/.gitkeep e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "100644 0 backlog/milestones/.gitkeep e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "100644 0 backlog/tasks/.gitkeep e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  ],
+  "refs": {
+    "refs/heads/compat": [
+      {
+        "changes": [
+          "A\tAGENTS.md",
+          "A\tbacklog/archive/drafts/.gitkeep",
+          "A\tbacklog/archive/milestones/.gitkeep",
+          "A\tbacklog/archive/tasks/.gitkeep",
+          "A\tbacklog/config.yml",
+          "A\tbacklog/decisions/.gitkeep",
+          "A\tbacklog/docs/.gitkeep",
+          "A\tbacklog/drafts/.gitkeep",
+          "A\tbacklog/milestones/.gitkeep",
+          "A\tbacklog/tasks/.gitkeep"
+        ],
+        "subject": "fixture baseline"
+      }
+    ]
+  },
+  "repository": true,
+  "worktrees": [
+    "worktree <WORKDIR>",
+    "branch refs/heads/compat",
+    ""
+  ]
+}

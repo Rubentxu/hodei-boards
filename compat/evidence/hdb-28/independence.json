@@ -1,0 +1,117 @@
+{
+ "schema": "hodei-boards/hdb28-independence@1",
+ "task": "HDB-28",
+ "corpus_subset": [
+  "CLI --version",
+  "task create/list/view (minimal-project fixture copy)",
+  "search",
+  "completion __complete",
+  "MCP stdio initialize + tools/list",
+  "embedded web index over loopback"
+ ],
+ "oracle_executed": false,
+ "environment": {
+  "PATH": "/tmp/hdb28-install/bin:/usr/bin:/bin",
+  "bun_found_in_restricted_path": null,
+  "node_found_in_restricted_path": null,
+  "bun_found_in_inherited_path": "/home/rubentxu/.asdf/shims/bun",
+  "node_found_in_inherited_path": "/var/home/rubentxu/.asdf/installs/nodejs/25.9.0/bin/node"
+ },
+ "binary": "/tmp/hdb28-install/bin/hodei-boards",
+ "binary_sha256": "85d8f414f1955c59805d4614b1427c56904e0244b33a518812500a554a52e131",
+ "steps": [
+  {
+   "argv": [
+    "--version"
+   ],
+   "exit_code": 0,
+   "stdout_head": "hodei-boards 0.1.0 (revision ba72091b0d8b, profile release)\n",
+   "stderr_head": "",
+   "ok": true,
+   "name": "version"
+  },
+  {
+   "argv": [
+    "task",
+    "create",
+    "Independence probe task",
+    "--plain"
+   ],
+   "exit_code": 0,
+   "stdout_head": "File: /tmp/hdb28-independence-kwnklrgn/project/backlog/tasks/task-1 - Independence-probe-task.md\n\nTask TASK-1 - Independence probe task\n==================================================\n\nStatus: ○ To Do\nOrdinal: 1000\nCreated: 2026-12-18 04:29 (UTC)\n\nDescription:\n--------------------------------------------------\nNo description provided\n\nAcceptance Criteria:\n--------------------------------------------------\nNo acceptance criteria defined\n\nDefinition of Done:\n--------------------------------------------------\nNo Definition of Done items defined\n\n",
+   "stderr_head": "",
+   "ok": true,
+   "name": "task_create"
+  },
+  {
+   "argv": [
+    "task",
+    "list",
+    "--plain"
+   ],
+   "exit_code": 0,
+   "stdout_head": "To Do:\n  TASK-1 - Independence probe task\n\n",
+   "stderr_head": "",
+   "ok": true,
+   "name": "task_list"
+  },
+  {
+   "argv": [
+    "task",
+    "view",
+    "TASK-1",
+    "--plain"
+   ],
+   "exit_code": 0,
+   "stdout_head": "File: /tmp/hdb28-independence-kwnklrgn/project/backlog/tasks/task-1 - Independence-probe-task.md\n\nTask TASK-1 - Independence probe task\n==================================================\n\nStatus: ○ To Do\nOrdinal: 1000\nCreated: 2026-12-18 04:29 (UTC)\n\nDescription:\n--------------------------------------------------\nNo description provided\n\nAcceptance Criteria:\n--------------------------------------------------\nNo acceptance criteria defined\n\nDefinition of Done:\n--------------------------------------------------\nNo Definition of Done items defined\n\n",
+   "stderr_head": "",
+   "ok": true,
+   "name": "task_view"
+  },
+  {
+   "argv": [
+    "search",
+    "independence",
+    "--plain"
+   ],
+   "exit_code": 0,
+   "stdout_head": "Tasks:\n  TASK-1 - Independence probe task (To Do) [score 0.703]\n",
+   "stderr_head": "",
+   "ok": true,
+   "name": "search"
+  },
+  {
+   "argv": [
+    "completion",
+    "__complete",
+    "hodei-boards task ",
+    "19"
+   ],
+   "exit_code": 0,
+   "stdout_head": "answer\narchive\nask\ncreate\ndelete\ndemote\nedit\nlist\npromote-answer\nrestore\nview\n",
+   "stderr_head": "",
+   "ok": true,
+   "name": "completion_complete"
+  },
+  {
+   "argv": [
+    "mcp",
+    "start"
+   ],
+   "exit_code": 0,
+   "stdout_head": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{\"tools\":{\"listChanged\":true},\"resources\":{\"listChanged\":true},\"prompts\":{\"listChanged\":true},\"logging\":{}},\"serverInfo\":{\"name\":\"backlog.md\",\"version\":\"1.57.4\"},\"instructions\":\"At the beginning of each session, list the available resources and read the first one to understand how to use Backlog.md for task management. Additional detailed guides are available as resources when needed.\"}}\n{\"jsonrpc\":\"2.0\",\"method\":\"notifications/message\",\"params\":{\"level\":\"info\",\"logger\":\"backlog\",\"data\":\"Client does not support MCP roots capability, staying in fallback mode.\"}}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"tools\":[{\"name\":\"get_backlog_instructions\",\"description\":\"Retrieve Backlog.md workflow guidance in markdown format. D",
+   "stderr_head": "",
+   "ok": true,
+   "name": "mcp_tools_list",
+   "tools_present": true
+  },
+  {
+   "name": "web_index_loopback",
+   "ok": true,
+   "port": 47633,
+   "index_bytes": 4351
+  }
+ ],
+ "fallback_zero": true,
+ "note": "Candidate executed with Bun/Node absent from PATH (restricted PATH recorded above). React client assets are embedded in the candidate binary and served by it; no Node/Bun runtime participates."
+}
