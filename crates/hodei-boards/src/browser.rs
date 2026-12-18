@@ -24,6 +24,15 @@ const BROWSER_HELP: &str = "Usage: hodei-boards browser [options]\n\nServe the l
 
 /// Runs the browser command.
 pub fn run(args: &[String]) -> ExitCode {
+    // The browser command serves the local single-user API and has
+    // no credential channel. In hosted mode it must refuse instead
+    // of serving unfiltered records (HDB-27); hosted deployments
+    // compose `LocalApiState::with_hosted_gate` programmatically.
+    if crate::hosted::hosted_mode_requested() {
+        return fail(
+            "hosted profile: the browser command is a local-profile surface; compose the gated local API instead",
+        );
+    }
     let mut port: Option<u16> = None;
     let mut host = String::new();
     let mut workspace_file: Option<PathBuf> = None;

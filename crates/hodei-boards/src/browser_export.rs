@@ -69,7 +69,14 @@ pub fn route(args: &[String]) -> Option<ExitCode> {
             }
             other if other.starts_with("--file=") => file_before = true,
             "--port" | "--host" => index += 1,
-            "export" => return Some(run_export(&args[index + 1..], file_before)),
+            "export" => {
+                if crate::hosted::hosted_mode_requested() {
+                    return Some(fail(
+                        "hosted profile: static export is a local-profile surface; use the hosted export route",
+                    ));
+                }
+                return Some(run_export(&args[index + 1..], file_before));
+            }
             other if other.starts_with('-') => return None,
             _ => return None,
         }

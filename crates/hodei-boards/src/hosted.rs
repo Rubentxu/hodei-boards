@@ -1077,6 +1077,17 @@ pub fn query_fingerprint(parts: &[&str]) -> String {
     sha256_hex(parts.join("\u{1f}").as_bytes())
 }
 
+/// Whether this process is marked as hosted-mode
+/// (`HODEI_BOARDS_HOSTED_MODE`). Local-profile surfaces that cannot
+/// authenticate principals (stdio MCP, the `browser` command) refuse
+/// to serve records in that mode instead of silently bypassing the
+/// hosted filter; the on-disk HDB-21 cache is bypassed as well.
+#[must_use]
+pub fn hosted_mode_requested() -> bool {
+    std::env::var_os("HODEI_BOARDS_HOSTED_MODE")
+        .is_some_and(|value| !value.is_empty() && value != "0")
+}
+
 /// Generates a per-process cursor secret. Cursors are not portable
 /// across restarts: a reconnect after restart must resync without a
 /// cursor, which is fail-closed by construction.

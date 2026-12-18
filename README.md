@@ -128,6 +128,64 @@ ni `hodei-graph-client` de Artifacts.
   directorio nuevo de credenciales ni roles globales. No se importan
   `hodei-iam`, el kernel ni `hodei-graph-client`.
 
+## Perfil alojado HST-03: autorización antes de serializar (HDB-27)
+
+El perfil alojado comparte un único evaluador y un único orden de
+filtrado en todas las superficies habilitadas (HTTP alojado de
+consultas, entrada MCP alojada y la API local de compatibilidad con
+puerta): el caso de uso carga el ámbito confiable (cuenta, proyecto y
+fuente desde el registro y el principal verificado) y el corpus
+fuera del evaluador, decide por registro con `Authorizer::decide`
+síncrono y sin IO, y solo entonces serializa tareas, documentos,
+decisiones, búsqueda (con snippets), conteos/facets, readiness,
+exportaciones y eventos. Ninguna ruta pública de compatibilidad
+evita el filtro en perfil alojado y la interfaz de usuario nunca es
+la frontera: la TUI y el cliente React consumen resultados ya
+filtrados por el servidor en perfil alojado.
+
+Claves de la frontera:
+
+- **Esquema declarado** (`boards-authz-1`): entidades `Project`,
+  `BacklogSource`, `WorkItem` (tarea), `Document` y `Decision`;
+  acciones de lectura/escritura de cada entidad; principales
+  `Iam::User` e `Iam::ServiceAccount`. La conversión entre
+  `hodei_hrn::ActionId` y `hodei_authz::ActionId` es explícita en el
+  adaptador (`hosted.rs`). Los atributos de cada decisión (cuenta,
+  proyecto, fuente) proceden solo del ámbito confiable cargado por
+  el caso de uso: el texto de una tarea no le concede un proyecto, y
+  relaciones, asignación o claims no conceden permisos.
+- **Bundle efectivo:** un borrador administrativo no decide hasta
+  publicarse. Publicar valida revisión, versión de esquema y
+  sintaxis; el diagnóstico observable expone revisión, esquema,
+  cuenta/ámbito y conteo de políticas, nunca texto de políticas.
+  Las decisiones, la caché alojada y las suscripciones se ligan a la
+  revisión efectiva: publicar purga la caché obsoleta y deja
+  obsoletos cursores y suscripciones anteriores.
+- **Cursores y eventos:** cursores opacos ligados a principal,
+  cuenta y revisión; reconectar con un cursor de otra revisión no
+  reproduce eventos. Las suscripciones SSE/WebSocket se revalidan
+  contra la revisión vigente y se cortan al revocar.
+- **Caché:** la caché en disco de HDB-21 se omite por completo en
+  modo alojado (`HODEI_BOARDS_HOSTED_MODE`); la caché alojada usa
+  claves cuenta+principal+fuente+revisión+consulta. Sin la variable,
+  el perfil local y su evidencia PERF no cambian.
+- **Exportación:** solo recursos autorizados, con cobertura parcial
+  declarada mediante conteos anónimos por tipo, sin nombres de
+  recursos denegados; las referencias a registros retenidos se lavan
+  en lo serializado.
+- **Readiness:** una dependencia no visible no cuenta como resuelta
+  ni filtra su título o ID en las explicaciones alojadas.
+
+Superficies locales sin canal de credenciales (CLI, TUI, MCP stdio,
+`browser` y su exportación estática) son perfil local mono-principal:
+en un proceso marcado como alojado se niegan fail-closed en vez de
+servir sin filtro. El journal de HDB-22 no se usa como garantía
+sobre mutaciones CLI (aún no está compuesto en esos flujos). No se
+emplea RLS de PostgreSQL en este corte: no hay despliegue alojado
+compuesto que lo refuerce y nunca sustituiría la autorización por
+actor/acción/fuente/recurso. La matriz adversa reproducible vive en
+`compat/evidence/hdb-27/` con su runner.
+
 ## Corte local PAR-02 (2026-12-16)
 
 El binario `hodei-boards` incorpora la primera superficie local no
