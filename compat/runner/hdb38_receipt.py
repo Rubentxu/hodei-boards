@@ -498,11 +498,30 @@ def java_home():
     if env and (Path(env) / "bin" / "java").is_file():
         return env
     java = shutil.which("java")
-    if not java:
-        return None
-    resolved = Path(java).resolve()
-    if resolved.parent.name == "bin":
-        return str(resolved.parent.parent)
+    if java:
+        # Version-manager shims (asdf) are scripts, not symlinks:
+        # ask the JVM itself where its home is.
+        try:
+            probe = subprocess.run(
+                [java, "-XshowSettings:properties", "-version"],
+                capture_output=True, text=True, timeout=60,
+            )
+            for line in (probe.stderr + probe.stdout).splitlines():
+                line = line.strip()
+                if line.startswith("java.home ="):
+                    home = line.split("=", 1)[1].strip()
+                    if (Path(home) / "bin" / "java").is_file():
+                        return home
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        resolved = Path(java).resolve()
+        if resolved.parent.name == "bin":
+            return str(resolved.parent.parent)
+    for candidate in sorted(Path.home().glob(".asdf/installs/java/*/bin/java")):
+        return str(candidate.parent.parent)
+    for base in (Path("/var/home"), Path.home()):
+        for candidate in sorted(base.glob("*/.asdf/installs/java/*/bin/java")):
+            return str(candidate.parent.parent)
     return None
 
 
