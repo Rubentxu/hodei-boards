@@ -20,7 +20,7 @@ use std::collections::BTreeSet;
 use crate::task_context;
 use crate::task_execution;
 use hodei_boards_backlog::claims::{task_revision, FileClaimStore};
-use hodei_boards_backlog::decisions::DecisionStore;
+use hodei_boards_backlog::decisions::{linked_promoted_decision, Decision, DecisionStore};
 use hodei_boards_backlog::evidence::current_criteria;
 use hodei_boards_backlog::project::ProjectContext;
 use hodei_boards_backlog::task::{self, Task};
@@ -194,58 +194,67 @@ pub fn task_input(project: &ProjectContext, task: &Task) -> DossierTaskInput {
     )
 }
 
-/// Question inputs of one loaded task (answer state + links).
+/// Active and archived project decisions of the project. A
+/// failure of the active listing declares the dimension unknown;
+/// an archived listing failure keeps the active records, like
+/// the task views.
 #[must_use]
-pub fn question_inputs(task: &Task) -> Vec<DossierQuestionInput> {
+pub fn decisions_with_known(project: &ProjectContext) -> (Vec<Decision>, bool) {
+    let store = DecisionStore::from_project(project);
+    match store.list_decisions() {
+        Ok(mut decisions) => {
+            if let Ok(mut archived) = store.list_archived_decisions() {
+                decisions.append(&mut archived);
+            }
+            (decisions, true)
+        }
+        Err(_) => (Vec::new(), false),
+    }
+}
+
+/// Question inputs of one loaded task (answer state + links).
+/// A question carries a linked decision only when the shared
+/// promotion criterion (`linked_promoted_decision`) accepts it
+/// over the given active and archived decisions, exactly like
+/// the task views: a reused or ambiguous id links nothing.
+#[must_use]
+pub fn question_inputs(task: &Task, decisions: &[Decision]) -> Vec<DossierQuestionInput> {
     task.questions
         .iter()
         .map(|question| DossierQuestionInput {
             index: question.index,
             created_date: question.created_date.clone(),
             answered: question.answer.is_some(),
-            decision_id: question
-                .decision_id
-                .clone()
-                .or_else(|| task.question_decision_links.get(&question.index).cloned()),
+            decision_id: if linked_promoted_decision(decisions, &task.id, question).is_ok() {
+                question.decision_id.clone()
+            } else {
+                None
+            },
         })
         .collect()
 }
 
-/// Linked project decisions of one task: decisions promoted
-/// from its questions plus decisions its validated question
-/// links name. A store failure declares the dimension unknown.
+/// Linked project decisions of one task: exactly the decisions
+/// the shared promotion criterion links to its questions, in
+/// question order without duplicates.
 #[must_use]
-pub fn decision_inputs(
-    project: &ProjectContext,
-    task: &Task,
-    questions: &[DossierQuestionInput],
-) -> (Vec<DossierDecisionInput>, bool) {
-    let linked: BTreeSet<&str> = questions
-        .iter()
-        .filter_map(|question| question.decision_id.as_deref())
-        .collect();
-    match DecisionStore::from_project(project).list_decisions() {
-        Ok(decisions) => {
-            let out = decisions
-                .into_iter()
-                .filter(|decision| {
-                    linked.contains(decision.id.as_str())
-                        || decision.source_question.as_ref().is_some_and(|source| {
-                            task::task_ids_equal(&source.task_id, &task.id, "task")
-                        })
-                })
-                .map(|decision| DossierDecisionInput {
+pub fn decision_inputs(task: &Task, decisions: &[Decision]) -> Vec<DossierDecisionInput> {
+    let mut seen: BTreeSet<(bool, String)> = BTreeSet::new();
+    let mut out = Vec::new();
+    for question in &task.questions {
+        if let Ok(decision) = linked_promoted_decision(decisions, &task.id, question) {
+            if seen.insert((decision.archived, decision.path.clone())) {
+                out.push(DossierDecisionInput {
                     id: decision.id.clone(),
                     title: decision.title.clone(),
                     status: decision.status.clone(),
                     date: decision.date.clone(),
                     source_index: decision.source_question.as_ref().map(|source| source.index),
-                })
-                .collect();
-            (out, true)
+                });
+            }
         }
-        Err(_) => (Vec::new(), false),
     }
+    out
 }
 
 /// Evidence report of one task; a store failure degrades to an
@@ -410,8 +419,9 @@ pub async fn dossier_local_async_with_findings(
         .ok_or(DossierError::NotFound)?;
     let capsule = capsule_local(project, &task.id, now_unix)?;
     let task_in = task_input(project, &task);
-    let questions = question_inputs(&task);
-    let (decisions, decisions_known) = decision_inputs(project, &task, &questions);
+    let (all_decisions, decisions_known) = decisions_with_known(project);
+    let questions = question_inputs(&task, &all_decisions);
+    let decisions = decision_inputs(&task, &all_decisions);
     let (evidence, evidence_known) = evidence_for(project, &task);
     let (claim, claim_known) = claim_for(project, &task);
     let (executions, executions_known, missing) =

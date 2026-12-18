@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 use serde_json::{json, Map, Value};
 
 use hodei_boards_backlog::decisions::{
-    decision_ids_equal, decision_matches_answer, DecisionCreateInput, DecisionError, DecisionStore,
+    validated_question_decision_links, DecisionCreateInput, DecisionError, DecisionStore,
     DecisionUpdateInput,
 };
 use hodei_boards_backlog::documents::{
@@ -178,18 +178,12 @@ fn render_task(project: &ProjectContext, task: &task::Task, all: &[task::Task]) 
     if let Ok(mut archived) = store.list_archived_decisions() {
         decisions.append(&mut archived);
     }
-    for question in &task.questions {
-        if let Some(decision_id) = question.decision_id.as_deref() {
-            let matches: Vec<_> = decisions
-                .iter()
-                .filter(|decision| decision_ids_equal(&decision.id, decision_id))
-                .collect();
-            if matches.len() == 1 && decision_matches_answer(matches[0], &task.id, question) {
-                task.question_decision_links
-                    .insert(question.index, decision_id.to_string());
-            }
-        }
-    }
+    task.question_decision_links
+        .extend(validated_question_decision_links(
+            &task.id,
+            &task.questions,
+            &decisions,
+        ));
     hodei_boards_backlog::render::render_task_view_plain(
         &task,
         all,

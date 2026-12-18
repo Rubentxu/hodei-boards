@@ -336,6 +336,69 @@ pub fn decision_matches_answer(
         })
 }
 
+/// Why a promoted answer is not linked to any project decision.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PromotedDecisionRejection {
+    /// The question records no promoted decision id.
+    NoPromotedId,
+    /// No active or archived decision carries the promoted id.
+    NotFound,
+    /// More than one active or archived decision carries the id.
+    Ambiguous,
+    /// The single match does not point back to this question and
+    /// promotion identity (for example a reused id).
+    PromotionMismatch,
+}
+
+/// The single promotion-link criterion shared by every surface
+/// that presents a promoted answer as linked to a project
+/// decision (task views, dossier and capsule): the promoted id
+/// resolves by canonical equality to exactly one decision among
+/// the active and archived records supplied, and that decision
+/// matches the answer (`decision_matches_answer`). Any other
+/// outcome is not linked, with the rejection reason.
+pub fn linked_promoted_decision<'a>(
+    decisions: &'a [Decision],
+    task_id: &str,
+    question: &TaskQuestion,
+) -> Result<&'a Decision, PromotedDecisionRejection> {
+    let Some(decision_id) = question.decision_id.as_deref() else {
+        return Err(PromotedDecisionRejection::NoPromotedId);
+    };
+    let matches: Vec<&Decision> = decisions
+        .iter()
+        .filter(|decision| decision_ids_equal(&decision.id, decision_id))
+        .collect();
+    match matches.len() {
+        0 => Err(PromotedDecisionRejection::NotFound),
+        1 if decision_matches_answer(matches[0], task_id, question) => Ok(matches[0]),
+        1 => Err(PromotedDecisionRejection::PromotionMismatch),
+        _ => Err(PromotedDecisionRejection::Ambiguous),
+    }
+}
+
+/// Validated promoted-decision links of one task: question index
+/// to the promoted decision id exactly as the question records
+/// it, for every question `linked_promoted_decision` accepts.
+/// Callers merging this into a task record keep the stored id
+/// spelling, like the task views always did.
+#[must_use]
+pub fn validated_question_decision_links(
+    task_id: &str,
+    questions: &[TaskQuestion],
+    decisions: &[Decision],
+) -> std::collections::BTreeMap<u32, String> {
+    let mut links = std::collections::BTreeMap::new();
+    for question in questions {
+        if linked_promoted_decision(decisions, task_id, question).is_ok() {
+            if let Some(decision_id) = &question.decision_id {
+                links.insert(question.index, decision_id.clone());
+            }
+        }
+    }
+    links
+}
+
 /// Parses one decision Markdown source into its record model.
 pub fn parse_decision(source: &str) -> Result<Decision, DecisionError> {
     let cleaned = source.strip_prefix('\u{feff}').unwrap_or(source);
@@ -1980,5 +2043,96 @@ fn json_nullable_option(value: Option<&str>) -> String {
     match value.filter(|text| !text.is_empty()) {
         Some(text) => json_string(text),
         None => "null".to_string(),
+    }
+}
+
+#[cfg(test)]
+mod promoted_link_tests {
+    use super::*;
+
+    fn question(decision_id: Option<&str>, promotion_id: Option<&str>) -> TaskQuestion {
+        TaskQuestion {
+            index: 1,
+            body: "Which store?".to_string(),
+            created_date: "2026-01-01T00:00:00Z".to_string(),
+            author: None,
+            answer: None,
+            decision_id: decision_id.map(str::to_string),
+            pending_decision_id: None,
+            promotion_id: promotion_id.map(str::to_string),
+        }
+    }
+
+    fn decision(source_task: &str, promotion_id: Option<&str>, archived: bool) -> Decision {
+        Decision {
+            id: "decision-1".to_string(),
+            title: "Shared store".to_string(),
+            date: "2026-01-02T00:00:00Z".to_string(),
+            status: "accepted".to_string(),
+            updated_date: None,
+            superseded_by: None,
+            context: String::new(),
+            decision: String::new(),
+            consequences: String::new(),
+            alternatives: None,
+            source_question: Some(SourceQuestion {
+                task_id: source_task.to_string(),
+                index: 1,
+            }),
+            source_project: None,
+            source_decision_id: None,
+            promotion_id: promotion_id.map(str::to_string),
+            raw_content: String::new(),
+            archived,
+            path: format!("decision-1-{archived:?}.md"),
+        }
+    }
+
+    #[test]
+    fn linked_only_for_the_single_matching_promotion() {
+        let question = question(Some("decision-1"), Some("promo-1"));
+        let decisions = vec![decision("TASK-1", Some("promo-1"), false)];
+        let linked = linked_promoted_decision(&decisions, "TASK-1", &question)
+            .expect("valid promotion links");
+        assert_eq!(linked.id, "decision-1");
+        assert_eq!(
+            validated_question_decision_links("TASK-1", &[question.clone()], &decisions)
+                .get(&1)
+                .map(String::as_str),
+            Some("decision-1")
+        );
+
+        let reused = vec![decision("TASK-2", Some("promo-other"), false)];
+        assert_eq!(
+            linked_promoted_decision(&reused, "TASK-1", &question),
+            Err(PromotedDecisionRejection::PromotionMismatch)
+        );
+
+        let ambiguous = vec![
+            decision("TASK-1", Some("promo-1"), false),
+            decision("TASK-1", Some("promo-1"), true),
+        ];
+        assert_eq!(
+            linked_promoted_decision(&ambiguous, "TASK-1", &question),
+            Err(PromotedDecisionRejection::Ambiguous)
+        );
+        assert!(validated_question_decision_links("TASK-1", &[question], &ambiguous).is_empty());
+    }
+
+    #[test]
+    fn unpromoted_and_missing_ids_link_nothing() {
+        let decisions = vec![decision("TASK-1", Some("promo-1"), false)];
+        assert_eq!(
+            linked_promoted_decision(&decisions, "TASK-1", &question(None, None)),
+            Err(PromotedDecisionRejection::NoPromotedId)
+        );
+        assert_eq!(
+            linked_promoted_decision(
+                &decisions,
+                "TASK-1",
+                &question(Some("decision-9"), Some("promo-9"))
+            ),
+            Err(PromotedDecisionRejection::NotFound)
+        );
     }
 }

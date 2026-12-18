@@ -5595,7 +5595,7 @@ async fn get_work_dossier(
             missing_request_count: 0,
             claim: claims_map.get(&task.id).cloned().flatten(),
             claim_known: claims_known,
-            questions: crate::task_dossier::question_inputs(&task),
+            questions: crate::task_dossier::question_inputs(&task, &[]),
             decisions: Vec::new(),
             decisions_known: false,
             external_findings: Vec::new(),
