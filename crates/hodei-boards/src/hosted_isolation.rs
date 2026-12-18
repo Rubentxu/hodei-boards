@@ -28,7 +28,8 @@ pub struct HostedLimits {
     pub window: Duration,
     /// Maximum simultaneously in-flight requests per tenant.
     pub max_concurrent: usize,
-    /// Maximum request payload bytes (Content-Length when present).
+    /// Maximum request payload bytes, counted on the actual body
+    /// bytes (declared Content-Length or chunked frames alike).
     pub max_payload_bytes: u64,
     /// Maximum files one indexing operation may scan.
     pub max_index_files_per_op: usize,
@@ -438,6 +439,22 @@ pub fn dir_within_root(root: &Path, dir: &Path) -> bool {
     confine_existing(root, dir).is_some()
 }
 
+/// Whether `dir` may be used as a hosted store directory: an
+/// existing directory (including a planted symlink, broken or not)
+/// must canonicalize inside `root`, while a not-yet-created
+/// directory passes only when its nearest existing ancestor
+/// canonicalizes inside `root` (the [`confine_write`] test), so a
+/// first write that creates the directory stays inside the scope
+/// and a symlinked parent outside refuses before anything is made.
+#[must_use]
+pub fn dir_confined_or_creatable(root: &Path, dir: &Path) -> bool {
+    if std::fs::symlink_metadata(dir).is_ok() {
+        dir_within_root(root, dir)
+    } else {
+        confine_write(root, dir).is_some()
+    }
+}
+
 /// Returns `Some(url)` only for inert link targets: http, https and
 /// mailto URLs plus scheme-less relative references. Executable
 /// schemes (`javascript:`, `data:`, `vbscript:`, `file:`),
@@ -722,6 +739,43 @@ mod tests {
         assert_eq!(confine_existing(&root, &root.join("docs/link.md")), None);
         assert!(dir_within_root(&root, &root.join("docs")));
         assert!(!dir_within_root(&root, &root.join("escape")));
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&outside);
+    }
+
+    #[test]
+    fn dir_confined_or_creatable_accepts_missing_inside_rejects_escape() {
+        let root = temp_root("dir-confined");
+        let outside = temp_root("dir-confined-outside");
+        std::fs::create_dir_all(root.join("backlog")).expect("backlog");
+        std::os::unix::fs::symlink(&outside, root.join("backlog/tasks")).expect("tasks link");
+        // Existing directory inside passes; escaping symlink dir fails.
+        assert!(dir_confined_or_creatable(&root, &root.join("backlog")));
+        assert!(!dir_confined_or_creatable(
+            &root,
+            &root.join("backlog/tasks")
+        ));
+        // Missing directory under a confined parent may be created.
+        assert!(dir_confined_or_creatable(
+            &root,
+            &root.join("backlog/.locks")
+        ));
+        assert!(dir_confined_or_creatable(
+            &root,
+            &root.join("backlog/.locks/create")
+        ));
+        // Missing directory under an escaping parent may not.
+        assert!(!dir_confined_or_creatable(
+            &root,
+            &root.join("backlog/tasks/task-1")
+        ));
+        // Broken symlink: lstat sees it, canonicalization fails closed.
+        std::os::unix::fs::symlink(root.join("nowhere"), root.join("backlog/broken"))
+            .expect("broken link");
+        assert!(!dir_confined_or_creatable(
+            &root,
+            &root.join("backlog/broken")
+        ));
         let _ = std::fs::remove_dir_all(&root);
         let _ = std::fs::remove_dir_all(&outside);
     }

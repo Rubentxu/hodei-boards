@@ -1763,15 +1763,44 @@ impl TrustedCorpusLoader for FilesystemCorpusLoader {
             .cloned()
             .ok_or(HostedError::Storage)?;
         let project = ProjectContext::open(&root).map_err(|_| HostedError::Storage)?;
+        // Store confinement (HDB-33 fix wave): a store directory
+        // that canonicalizes outside the trusted project root
+        // refuses the whole corpus load instead of letting the
+        // hosted queries read through a planted symlink. Missing
+        // directories that can be created inside the root pass.
+        let document_store = hodei_boards_backlog::documents::DocumentStore::from_project(&project);
+        let decision_store = hodei_boards_backlog::decisions::DecisionStore::from_project(&project);
+        let store_dirs = [
+            project.tasks_dir(),
+            project.archived_tasks_dir(),
+            document_store.docs_dir(),
+            document_store.archive_docs_dir(),
+            decision_store.decisions_dir(),
+            decision_store.archive_decisions_dir(),
+        ];
+        if store_dirs
+            .iter()
+            .any(|dir| !crate::hosted_isolation::dir_confined_or_creatable(&project.root, dir))
+        {
+            return Err(HostedError::Storage);
+        }
         let mut tasks = task::load_tasks(&project).map_err(|_| HostedError::Storage)?;
         tasks.extend(
             hodei_boards_backlog::task::load_archived_tasks(&project)
                 .map_err(|_| HostedError::Storage)?,
         );
-        let documents = hodei_boards_backlog::documents::DocumentStore::from_project(&project)
+        // A task file that is itself a symlink never enters a
+        // hosted corpus; its content belongs to its owner record.
+        tasks.retain(|task| {
+            task.file_path.as_ref().is_none_or(|path| {
+                std::fs::symlink_metadata(path)
+                    .is_ok_and(|metadata| !metadata.file_type().is_symlink())
+            })
+        });
+        let documents = document_store
             .list_documents()
             .map_err(|_| HostedError::Storage)?;
-        let decisions = hodei_boards_backlog::decisions::DecisionStore::from_project(&project)
+        let decisions = decision_store
             .list_decisions()
             .map_err(|_| HostedError::Storage)?;
         Ok(HostedCorpus {
