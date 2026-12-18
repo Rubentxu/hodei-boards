@@ -12,6 +12,13 @@ async fn sqlite_in_memory_passes_contract_suite() {
     common::run_contract_suite(Arc::new(store)).await;
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn sqlite_concurrent_prepare_replays_one_record() {
+    let store: Arc<dyn OperationStore> =
+        Arc::new(SqliteOperationStore::in_memory().expect("in-memory store"));
+    common::run_concurrent_prepare_suite(store.clone(), store).await;
+}
+
 #[test]
 fn local_state_path_inside_canonical_tree_is_rejected() {
     let inside = std::env::temp_dir()

@@ -16,11 +16,11 @@ use async_trait::async_trait;
 use sqlx::{PgConnection, PgPool, Row};
 
 use crate::journal::{
-    canonical_source_key, check_actor, check_key, check_ref_value, payload_hash, ActorProvenance,
-    AuditOutboxEvent, AuditOutboxRecord, ConfirmOperation, ObservedOutcome, OpStoreError,
-    OperationRecord, OperationState, OperationStore, OperationalReceipt, OperationalReceiptInput,
-    PrepareOperation, ProjectionEntry, ProjectionHead, RebuildProjection, SourceProfile,
-    WriterLease, MAX_REF_LEN,
+    canonical_source_key, check_actor, check_key, check_prepare_identity, check_ref_value,
+    payload_hash, ActorProvenance, AuditOutboxEvent, AuditOutboxRecord, ConfirmOperation,
+    ObservedOutcome, OpStoreError, OperationRecord, OperationState, OperationStore,
+    OperationalReceipt, OperationalReceiptInput, PrepareOperation, ProjectionEntry, ProjectionHead,
+    RebuildProjection, SourceProfile, WriterLease, MAX_REF_LEN,
 };
 
 const SCHEMA: &str = "
@@ -413,16 +413,12 @@ impl OperationStore for PgOperationStore {
         let hash = payload_hash(&request.payload);
         let mut tx = self.pool.begin().await.map_err(backend)?;
         if let Some(existing) = get_op_on(&mut tx, &request.idempotency_key).await? {
-            if existing.payload_hash == hash
-                && existing.source_key == source_key
-                && existing.ref_name == request.ref_name
-            {
-                tx.commit().await.map_err(backend)?;
-                return Ok(existing);
+            check_prepare_identity(&existing, &request, &source_key, &hash)?;
+            if let Some(event) = &audit {
+                enqueue_audit_on(&mut tx, event).await?;
             }
-            return Err(OpStoreError::PayloadMismatch {
-                key: request.idempotency_key.clone(),
-            });
+            tx.commit().await.map_err(backend)?;
+            return Ok(existing);
         }
         check_writer(
             &mut tx,
@@ -432,11 +428,36 @@ impl OperationStore for PgOperationStore {
             request.generation,
         )
         .await?;
-        sqlx::query("INSERT INTO operations (idempotency_key, source_key, ref_name, payload_hash, profile, state, writer_id, generation, expected_old_ref_value, publication_state) VALUES ($1, $2, $3, $4, $5, 'prepared', $6, $7, $8, 'not-applicable')")
+        let inserted = sqlx::query("INSERT INTO operations (idempotency_key, source_key, ref_name, payload_hash, profile, state, writer_id, generation, expected_old_ref_value, publication_state) VALUES ($1, $2, $3, $4, $5, 'prepared', $6, $7, $8, 'not-applicable')")
             .bind(&request.idempotency_key).bind(&source_key).bind(&request.ref_name).bind(&hash)
             .bind(request.profile.as_str()).bind(&request.writer_id).bind(request.generation)
             .bind(&request.expected_old_ref_value)
-            .execute(&mut *tx).await.map_err(backend)?;
+            .execute(&mut *tx).await;
+        if let Err(insert_err) = inserted {
+            // SQLSTATE 23505: a concurrent prepare on another connection
+            // won the identity race after our lookup. Roll the aborted
+            // transaction back, re-read the stored record and replay it
+            // exactly like a sequential repeat, instead of leaking the
+            // raw uniqueness violation as a backend failure.
+            let is_unique_violation = matches!(
+                &insert_err,
+                sqlx::Error::Database(db) if db.code().as_deref() == Some("23505")
+            );
+            if !is_unique_violation {
+                return Err(backend(insert_err));
+            }
+            tx.rollback().await.map_err(backend)?;
+            let mut tx = self.pool.begin().await.map_err(backend)?;
+            let Some(existing) = get_op_on(&mut tx, &request.idempotency_key).await? else {
+                return Err(backend(insert_err));
+            };
+            check_prepare_identity(&existing, &request, &source_key, &hash)?;
+            if let Some(event) = &audit {
+                enqueue_audit_on(&mut tx, event).await?;
+            }
+            tx.commit().await.map_err(backend)?;
+            return Ok(existing);
+        }
         if let Some(event) = &audit {
             enqueue_audit_on(&mut tx, event).await?;
         }
@@ -503,6 +524,33 @@ impl OperationStore for PgOperationStore {
             confirmation.generation,
         )
         .await?;
+        // Re-read the operation now that the lease row lock is held:
+        // the record read before blocking on `FOR UPDATE` may have been
+        // confirmed or otherwise moved by the previous lease holder
+        // while this confirmation waited, and writing from that stale
+        // snapshot would overwrite the outcome already recorded.
+        let record = get_op_on(&mut tx, &confirmation.idempotency_key)
+            .await?
+            .ok_or_else(|| not_found(&confirmation.idempotency_key))?;
+        if record.state == OperationState::Confirmed {
+            let same = record.confirmed_commit.as_deref()
+                == Some(confirmation.confirmed_commit.as_str())
+                && record.confirmed_ref_value.as_deref()
+                    == Some(confirmation.confirmed_ref_value.as_str())
+                && record.writer_id == confirmation.writer_id
+                && record.generation == confirmation.generation;
+            if !same {
+                return Err(transition(&confirmation.idempotency_key, record.state));
+            }
+            if let Some(event) = &audit {
+                enqueue_audit_on(&mut tx, event).await?;
+            }
+            tx.commit().await.map_err(backend)?;
+            return Ok(record);
+        }
+        if record.state != OperationState::Prepared {
+            return Err(transition(&confirmation.idempotency_key, record.state));
+        }
         if record.writer_id != confirmation.writer_id
             || record.generation != confirmation.generation
         {

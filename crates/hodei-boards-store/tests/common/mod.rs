@@ -189,6 +189,178 @@ pub async fn run_contract_suite(store: Arc<dyn OperationStore>) {
         "unexpected: {err:?}"
     );
 
+    // Prepare replay identity: a NEW audit event on an identical replay
+    // is enqueued like on a first prepare, while a replay presenting a
+    // different profile or expected-old value is rejected as a payload
+    // mismatch with no state change and no event enqueued.
+    let ev_ra = audit_event(
+        "ev-opra-prepare",
+        "op-replay-audit",
+        "prepared",
+        &src,
+        None,
+        None,
+    );
+    let ra = store
+        .prepare_and_enqueue_audit(
+            prepare(
+                "op-replay-audit",
+                &src,
+                b"payload-ra",
+                "writer-a",
+                1,
+                None,
+                SourceProfile::ExternalRemote,
+            ),
+            Some(ev_ra),
+        )
+        .await
+        .expect("prepare op-replay-audit");
+    let pending_before = store.pending_audit().await.expect("pending").len();
+    let ev_ra_late = audit_event(
+        "ev-opra-late",
+        "op-replay-audit",
+        "prepared-late",
+        &src,
+        None,
+        None,
+    );
+    let ra_replay = store
+        .prepare_and_enqueue_audit(
+            prepare(
+                "op-replay-audit",
+                &src,
+                b"payload-ra",
+                "writer-a",
+                1,
+                None,
+                SourceProfile::ExternalRemote,
+            ),
+            Some(ev_ra_late.clone()),
+        )
+        .await
+        .expect("replay with new audit event");
+    assert_eq!(ra_replay, ra, "identical replay returns the stored record");
+    assert!(
+        store
+            .audit_event("ev-opra-late")
+            .await
+            .expect("lookup late event")
+            .is_some(),
+        "prepare replay must enqueue its new audit event"
+    );
+    assert_eq!(
+        store.pending_audit().await.expect("pending").len(),
+        pending_before + 1,
+        "exactly the new event was enqueued"
+    );
+    let ra_replay_again = store
+        .prepare_and_enqueue_audit(
+            prepare(
+                "op-replay-audit",
+                &src,
+                b"payload-ra",
+                "writer-a",
+                1,
+                None,
+                SourceProfile::ExternalRemote,
+            ),
+            Some(ev_ra_late),
+        )
+        .await
+        .expect("replay with same audit event again");
+    assert_eq!(ra_replay_again, ra);
+    assert_eq!(
+        store.pending_audit().await.expect("pending").len(),
+        pending_before + 1,
+        "identical event stays stored once"
+    );
+    let ev_bad_profile = audit_event(
+        "ev-opra-bad-profile",
+        "op-replay-audit",
+        "prepared",
+        &src,
+        None,
+        None,
+    );
+    let err = store
+        .prepare_and_enqueue_audit(
+            prepare(
+                "op-replay-audit",
+                &src,
+                b"payload-ra",
+                "writer-a",
+                1,
+                None,
+                SourceProfile::ServiceManaged,
+            ),
+            Some(ev_bad_profile),
+        )
+        .await
+        .expect_err("different profile on replay must fail");
+    assert!(
+        matches!(err, OpStoreError::PayloadMismatch { .. }),
+        "unexpected: {err:?}"
+    );
+    assert!(
+        store
+            .audit_event("ev-opra-bad-profile")
+            .await
+            .expect("lookup rejected event")
+            .is_none(),
+        "rejected replay enqueues no audit event"
+    );
+    assert_eq!(
+        store.get("op-replay-audit").await.expect("get").as_ref(),
+        Some(&ra),
+        "rejected replay changes no state"
+    );
+    let ev_bad_expected = audit_event(
+        "ev-opra-bad-expected",
+        "op-replay-audit",
+        "prepared",
+        &src,
+        None,
+        None,
+    );
+    let err = store
+        .prepare_and_enqueue_audit(
+            prepare(
+                "op-replay-audit",
+                &src,
+                b"payload-ra",
+                "writer-a",
+                1,
+                Some("rX"),
+                SourceProfile::ExternalRemote,
+            ),
+            Some(ev_bad_expected),
+        )
+        .await
+        .expect_err("different expected-old on replay must fail");
+    assert!(
+        matches!(err, OpStoreError::PayloadMismatch { .. }),
+        "unexpected: {err:?}"
+    );
+    assert!(
+        store
+            .audit_event("ev-opra-bad-expected")
+            .await
+            .expect("lookup rejected event")
+            .is_none(),
+        "rejected replay enqueues no audit event"
+    );
+    assert_eq!(
+        store.get("op-replay-audit").await.expect("get").as_ref(),
+        Some(&ra),
+        "rejected replay changes no state"
+    );
+    let ra_failed = store
+        .fail("op-replay-audit", "writer-a", 1, "replay probe cleanup")
+        .await
+        .expect("fail replay probe");
+    assert_eq!(ra_failed.state, OperationState::Failed);
+
     // AC2/AC3: external confirmation advances the confirmed head once.
     let ev_confirm = audit_event(
         "ev-op1-confirm",
@@ -685,4 +857,86 @@ pub async fn run_contract_suite(store: Arc<dyn OperationStore>) {
         }
         other => panic!("declared author became verified: {other:?}"),
     }
+}
+
+/// Concurrent identical prepares (possibly through two store handles over
+/// one backend) must all replay the single stored record: a loser of the
+/// insert race replays instead of surfacing the raw uniqueness failure,
+/// and every distinct audit event carried by a caller is enqueued once.
+pub async fn run_concurrent_prepare_suite(
+    store_a: Arc<dyn OperationStore>,
+    store_b: Arc<dyn OperationStore>,
+) {
+    let src = source("conc-repo-hdb");
+    let lease = store_a
+        .acquire_writer(&src, REF, "writer-conc")
+        .await
+        .expect("acquire conc writer");
+    assert_eq!(lease.generation, 1);
+
+    let mut tasks = tokio::task::JoinSet::new();
+    for i in 0..8 {
+        let store = if i % 2 == 0 {
+            store_a.clone()
+        } else {
+            store_b.clone()
+        };
+        let event = audit_event(
+            &format!("ev-conc-{i}"),
+            "op-conc",
+            "prepared",
+            &src,
+            None,
+            None,
+        );
+        let src_c = src.clone();
+        tasks.spawn(async move {
+            store
+                .prepare_and_enqueue_audit(
+                    prepare(
+                        "op-conc",
+                        &src_c,
+                        b"conc-payload",
+                        "writer-conc",
+                        1,
+                        None,
+                        SourceProfile::ExternalRemote,
+                    ),
+                    Some(event),
+                )
+                .await
+        });
+    }
+    let mut records = Vec::new();
+    while let Some(joined) = tasks.join_next().await {
+        let result = joined.expect("concurrent prepare task panicked");
+        records.push(result.expect("concurrent identical prepare must replay, not fail raw"));
+    }
+    assert_eq!(records.len(), 8);
+    assert!(
+        records.iter().all(|record| record == &records[0]),
+        "every concurrent prepare replays the one stored record: {records:?}"
+    );
+    assert_eq!(records[0].state, OperationState::Prepared);
+    let stored = store_a
+        .get("op-conc")
+        .await
+        .expect("get conc")
+        .expect("one stored operation");
+    assert_eq!(stored, records[0]);
+    for i in 0..8 {
+        assert!(
+            store_a
+                .audit_event(&format!("ev-conc-{i}"))
+                .await
+                .expect("lookup conc event")
+                .is_some(),
+            "audit event ev-conc-{i} from a concurrent prepare was enqueued"
+        );
+    }
+    let failed = store_a
+        .fail("op-conc", "writer-conc", 1, "concurrent probe cleanup")
+        .await
+        .expect("fail conc probe");
+    assert_eq!(failed.state, OperationState::Failed);
 }
