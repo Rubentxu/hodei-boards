@@ -645,6 +645,53 @@ fn budget_exhaustion_is_explicit_partiality_never_absent() {
         .expect("clamped")
         .iter()
         .any(|name| name == "maxDepth"));
+
+    // maxNodes follows the same rule symmetrically: over the cap it
+    // is clamped to 200 and reported; at or under the cap (and when
+    // absent, falling back to the default) it is not reported.
+    let nodes_clamped = semantic_cli(&root, "TASK-1", &["--max-nodes", "9999"]);
+    assert_eq!(nodes_clamped["budget"]["maxNodes"], json!(200));
+    assert!(nodes_clamped["budget"]["clamped"]
+        .as_array()
+        .expect("clamped")
+        .iter()
+        .any(|name| name == "maxNodes"));
+    for extra in [
+        vec!["--max-nodes", "10"],
+        vec!["--max-nodes", "200"],
+        vec![],
+    ] {
+        let unclamped = semantic_cli(&root, "TASK-1", &extra);
+        assert!(
+            !unclamped["budget"]["clamped"]
+                .as_array()
+                .expect("clamped")
+                .iter()
+                .any(|name| name == "maxNodes"),
+            "maxNodes must not be reported clamped for {extra:?}: {}",
+            unclamped["budget"]["clamped"]
+        );
+    }
+    assert_eq!(
+        semantic_cli(&root, "TASK-1", &["--max-nodes", "10"])["budget"]["maxNodes"],
+        json!(10)
+    );
+
+    // The remaining budget fields report clamps the same way.
+    let time_clamped = semantic_cli(&root, "TASK-1", &["--max-time-ms", "99999"]);
+    assert_eq!(time_clamped["budget"]["maxTimeMs"], json!(5_000));
+    assert!(time_clamped["budget"]["clamped"]
+        .as_array()
+        .expect("clamped")
+        .iter()
+        .any(|name| name == "maxTimeMs"));
+    let page_clamped = semantic_cli(&root, "TASK-1", &["--page-size", "999"]);
+    assert_eq!(page_clamped["budget"]["pageSize"], json!(50));
+    assert!(page_clamped["budget"]["clamped"]
+        .as_array()
+        .expect("clamped")
+        .iter()
+        .any(|name| name == "pageSize"));
 }
 
 #[test]

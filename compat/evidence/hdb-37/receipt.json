@@ -1,10 +1,10 @@
 {
   "task": "HDB-37",
   "milestone": "SEM-01",
-  "generatedAt": "2026-12-18T07:48:41.737434+00:00",
-  "head": "929564b69e7e5becc3b0013c2c3d882b61dc6448",
+  "generatedAt": "2026-12-18T07:58:54.057472+00:00",
+  "head": "2e212ea63715e67f46bd25677abc20a91a794aa5",
   "treeDirtyAtGeneration": false,
-  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-37",
+  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-37-fix",
   "commands": [
     "cargo test -p hodei-boards --test semantic_query",
     "cargo test -p hodei-boards --test claims",
