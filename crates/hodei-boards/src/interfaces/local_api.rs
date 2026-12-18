@@ -1520,7 +1520,7 @@ pub fn router(state: LocalApiState) -> Router {
         )
         .route(
             "/api/work/saved-queries/{id}/execute",
-            post(post_work_saved_query_execute),
+            get(get_work_saved_query_execute),
         )
         .route(
             "/api/work/saved-queries/{id}",
@@ -4928,7 +4928,7 @@ async fn post_work_saved_query(State(state): State<LocalApiState>, body: Bytes) 
     }
 }
 
-async fn post_work_saved_query_execute(
+async fn get_work_saved_query_execute(
     State(state): State<LocalApiState>,
     context: Option<Extension<VerifiedContext>>,
     AxPath(id): AxPath<String>,
@@ -5125,10 +5125,18 @@ async fn get_work_panels(
     if let Some(gate) = &state.hosted {
         let (project, visible, task) = match claim_route_load(&state, &context, &id) {
             Ok(loaded) => loaded,
-            Err(response) => return response,
+            Err(response) => {
+                // Uniform absence on this route: withheld and
+                // missing tasks answer byte-identical, without
+                // echoing the requested id back.
+                if response.status() == StatusCode::NOT_FOUND {
+                    return error_response(StatusCode::NOT_FOUND, "task not found");
+                }
+                return response;
+            }
         };
         let Some(ctx) = LocalApiState::hosted_context(&context) else {
-            return error_response(StatusCode::NOT_FOUND, "Task not found");
+            return error_response(StatusCode::NOT_FOUND, "task not found");
         };
         let input = match context_authorized_input(&state, &context, &project, &visible, &task) {
             Ok(input) => input,
