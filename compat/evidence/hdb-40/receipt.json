@@ -1,8 +1,8 @@
 {
   "task": "HDB-40",
   "milestone": "UX-02",
-  "generatedAt": "2026-12-18T10:46:36.842592+00:00",
-  "head": "6cb1a1402dbc46609be6607b5ff66a8ca13b168f",
+  "generatedAt": "2026-12-18T10:57:49.316205+00:00",
+  "head": "04e20d44628df70eb2d8b9226a2ac47b54ea2eb7",
   "treeDirtyAtGeneration": false,
   "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-40",
   "commands": [
@@ -47,7 +47,7 @@
     {
       "id": "planning_work_suite",
       "ac": "AC1",
-      "title": "suite planning_work green (7 tests parsed)",
+      "title": "suite planning_work green (9 tests parsed)",
       "status": "PASS"
     },
     {
@@ -65,7 +65,7 @@
     {
       "id": "extension_writer_suite",
       "ac": "AC1",
-      "title": "suite extension_writer green (19 tests parsed)",
+      "title": "suite extension_writer green (20 tests parsed)",
       "status": "PASS"
     },
     {
@@ -258,6 +258,24 @@
       "id": "bulk_move_preview_and_per_task_conflicts",
       "ac": "AC5",
       "title": "cli: preview writes nothing; apply moves only applicable tasks; conflicts per task; retry idempotent",
+      "status": "PASS"
+    },
+    {
+      "id": "bulk_preview_conflicts_on_surgical_shapes",
+      "ac": "AC5",
+      "title": "cli: bulk preview simulates the surgical writer (flow, duplicated, nested) and previews conflict with the apply reason without writing (P2-1)",
+      "status": "PASS"
+    },
+    {
+      "id": "backlog_declares_flow_tabs_and_duplicate_root_not_interpreted",
+      "ac": "AC4",
+      "title": "cli: flow, tab-indented and duplicate-root planning declared planning-not-interpreted, never unassigned, and never written (P2-2/P2-3)",
+      "status": "PASS"
+    },
+    {
+      "id": "extension::tests::planning_reader_declares_surgical_shapes_uninterpretable",
+      "ac": "AC2/AC4",
+      "title": "unit: planning reader declares flow/duplicated/nested/tab/duplicate-root uninterpretable while unknown extension fields stay known and patchable",
       "status": "PASS"
     },
     {
