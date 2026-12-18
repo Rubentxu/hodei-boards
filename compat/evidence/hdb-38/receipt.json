@@ -1,13 +1,15 @@
 {
   "task": "HDB-38",
   "milestone": "INT-02",
-  "generatedAt": "2026-12-18T11:55:12.937244+00:00",
-  "head": "63dbc70d869dfc9b72004a71b5cb8c1e86e7b7f0",
+  "generatedAt": "2026-12-18T15:07:47.831729+00:00",
+  "head": "d01759e29b0328fc6616f70ca85d38971e89a629",
   "treeDirtyAtGeneration": false,
-  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-38",
+  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-42",
   "protoRevision": "7f9da6bf505add115a3eb386b913135f66fbea59",
   "hostSearch": {
-    "envFabricNames": [],
+    "envFabricNames": [
+      "HDB38_FABRIC_HOME"
+    ],
     "envEndpointConfigured": false,
     "checkoutsFound": [
       "/home/rubentxu/.claude/projects/-var-home-rubentxu-Proyectos-kotlin-PipelinekFabric",
@@ -40,7 +42,16 @@
       "/var/mnt/DiscoAgentic/Proyectos/10-rust/IkasForge/ikasforge/.muse/worktrees/subagent-v2-01a254a1-2781-7152-8db6-86eb3ea529c9-01a27f0e-a46d-77c2-a5d8-49d9a964685b/extensions/fabric-lab/vendor/fabric_control.proto",
       "/var/mnt/DiscoAgentic/Proyectos/20-kotlin/pipelinek-platform/PipelinekFabric/adapters/control-api/proto/src/main/proto/fabric_control.proto"
     ],
-    "fabricControlProcessesFound": [],
+    "fabricControlProcessesFound": [
+      {
+        "pid": 3795617,
+        "cmdline_head": "/var/home/rubentxu/.local/bin/git-control git --git-exe /usr/bin/git -C /var/mnt/DiscoAgentic/Proyectos/20-kotlin/pipelinek-platform/PipelinekFabric fetch origin main --force "
+      },
+      {
+        "pid": 3795627,
+        "cmdline_head": "/usr/bin/git -C /var/mnt/DiscoAgentic/Proyectos/20-kotlin/pipelinek-platform/PipelinekFabric fetch origin main --force "
+      }
+    ],
     "listeningTcpPorts": [
       22,
       53,
@@ -63,19 +74,20 @@
       7720,
       7721,
       8080,
+      9222,
       9224,
       9232,
       16443,
-      17337,
       18001,
       18002,
+      18059,
       18765,
       32000,
       33665,
-      33799,
       33907,
       34427,
       35117,
+      36825,
       37147,
       37195,
       38231,
@@ -85,10 +97,8 @@
       40133,
       40921,
       41093,
-      41397,
       41737,
       42605,
-      43215,
       44467,
       44595,
       46135,
@@ -113,10 +123,10 @@
     "protoSha256Vendored": "812949e01e66c2c3b444bc386b926eb74a8bd3aa5e41eda7d531055c6f587b56",
     "serverBin": "/var/mnt/DiscoAgentic/Proyectos/20-kotlin/pipelinek-platform/PipelinekFabric/adapters/fabric-server/build/install/fabric-server/bin/fabric-server",
     "serverBinBuiltAt": "2026-12-18T10:52:10.323673+00:00",
-    "endpoint": "http://127.0.0.1:33635",
-    "northPort": 33635,
-    "workerPort": 38527,
-    "serverBanner": "fabric-server-with-workers listening on 33635 for control surfaces",
+    "endpoint": "http://127.0.0.1:44571",
+    "northPort": 44571,
+    "workerPort": 32935,
+    "serverBanner": "fabric-server-with-workers listening on 44571 for control surfaces",
     "factsObserved": [
       {
         "sequence": 1,
@@ -470,8 +480,8 @@
       "ac": "AC5",
       "title": "live Fabric interoperability against a configured endpoint",
       "status": "PASS",
-      "detail": "live Fabric interop against http://127.0.0.1:33635 (server HEAD a77cbd088189080c70e770c22eb428ae943da8d7, proto 7f9da6bf505add115a3eb386b913135f66fbea59 sha256 812949e01e66c2c3...): StartRun accepted run-0001 for command boards-fabric-cmd-3c24d33bd6e8b06c9f47747053fdc1e5; status queued@f0.280e3e40; observed 2 fact(s) ['run_registered', 'run_concluded'] complete=True; tolerated outcome recorded; custody outcome recorded",
-      "endpoint": "http://127.0.0.1:33635"
+      "detail": "live Fabric interop against http://127.0.0.1:44571 (server HEAD a77cbd088189080c70e770c22eb428ae943da8d7, proto 7f9da6bf505add115a3eb386b913135f66fbea59 sha256 812949e01e66c2c3...): StartRun accepted run-0001 for command boards-fabric-cmd-3c24d33bd6e8b06c9f47747053fdc1e5; status queued@f0.280e3e40; observed 2 fact(s) ['run_registered', 'run_concluded'] complete=True; tolerated outcome recorded; custody outcome recorded",
+      "endpoint": "http://127.0.0.1:44571"
     }
   ],
   "acVerdicts": {
