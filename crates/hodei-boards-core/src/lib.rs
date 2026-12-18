@@ -8,6 +8,7 @@
 
 pub mod claims;
 pub mod compat;
+pub mod context;
 pub mod evidence;
 pub mod extension;
 pub mod registry;
@@ -19,6 +20,19 @@ pub use claims::{
     ClaimError, ClaimRecord, ClaimRequest, ClaimToken, DelegationGrant, VerifiedPrincipal,
     PRINCIPAL_LOCAL, PRINCIPAL_SERVICE_ACCOUNT, PRINCIPAL_USER, PROVIDER_COMPATIBLE_FILE,
     PROVIDER_HOSTED_SQL,
+};
+pub use context::{
+    build_capsule, context_hrn, BudgetInsufficient, CheckpointRejection, ContextAuthority,
+    ContextBlocker, ContextBlockers, ContextBudgetReport, ContextBuildError, ContextBuildOptions,
+    ContextCapsule, ContextCheckpoint, ContextCitation, ContextCriterion, ContextDelta,
+    ContextDependency, ContextErrorDocument, ContextEvidence, ContextEvidenceRef, ContextHandoff,
+    ContextIdentity, ContextManifest, ContextOmission, ContextProvenance, ContextResource,
+    ContextResources, ContextRevisionEntry, ContextScope, ContextSnapshot, ContextSource,
+    ContextSourceRevisions, ContextTaskData, CriteriaDelta, CriterionModification, CriterionMove,
+    DependencyChange, DependencyDelta, EvidenceDelta, TrustClass, AUTHORIZATION_BOUNDARY,
+    BUDGET_COUNTER, BUDGET_UNIT, CONTEXT_CHECKPOINT_SCHEMA_VERSION, CONTEXT_ERROR_SCHEMA_VERSION,
+    CONTEXT_SCHEMA_VERSION, DEFAULT_BUDGET_BYTES, DEFAULT_CHECKPOINT_MAX_AGE_SECS,
+    EMBEDDED_INSTRUCTION_POLICY,
 };
 pub use evidence::{
     acceptance_confirmation, build_report, criterion_identity, derive_support_state, is_sha256_hex,

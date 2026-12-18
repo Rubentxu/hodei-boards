@@ -1133,6 +1133,8 @@ enum View {
     Records,
     /// Single record detail.
     RecordDetail,
+    /// Context capsule of the active task (HDB-30).
+    Context,
 }
 
 /// Record families reachable from the records surfaces.
@@ -1434,6 +1436,10 @@ pub struct App {
     /// Surface restored when the records menu closes (set only when the
     /// menu is opened from outside the records surfaces).
     pub records_return: View,
+    /// Plain-text rendering of the loaded context capsule (HDB-30).
+    pub context_plain: Option<String>,
+    /// Task identifier whose context capsule is shown.
+    pub context_task_id: String,
 }
 
 /// Side effect requested by a key transition, executed by the event loop.
@@ -1574,6 +1580,8 @@ impl App {
             overview_drafts: 0,
             overview_is_root: matches!(entry, Entry::Overview),
             records_return: View::List,
+            context_plain: None,
+            context_task_id: String::new(),
         };
         if let Some(id) = selected_id {
             if let Some(index) = app.visible_tasks().iter().position(|t| t.id == id) {
@@ -1743,7 +1751,7 @@ impl App {
         if self.view != View::Records && self.view != View::RecordDetail {
             self.return_view = match self.view {
                 View::Board => View::Board,
-                View::Detail => View::Detail,
+                View::Detail | View::Context => View::Detail,
                 _ => View::List,
             };
             self.records_return = self.return_view;
@@ -1767,7 +1775,7 @@ impl App {
         {
             self.return_view = match self.view {
                 View::Board => View::Board,
-                View::Detail => View::Detail,
+                View::Detail | View::Context => View::Detail,
                 _ => View::List,
             };
             self.records_return = self.return_view;
@@ -1846,6 +1854,8 @@ pub enum Effect {
         /// Source project path.
         path: PathBuf,
     },
+    /// Load and render the context capsule of one task (HDB-30).
+    LoadContext(String),
 }
 
 pub(crate) fn page_size() -> usize {
@@ -2125,6 +2135,7 @@ impl App {
             View::Overview => self.handle_overview_key(key),
             View::Records => self.handle_records_key(key, config),
             View::RecordDetail => self.handle_record_detail_key(key, config),
+            View::Context => self.handle_context_key(key),
             View::Composer => Effect::None,
         }
     }
@@ -2496,6 +2507,11 @@ impl App {
                     }
                 }
             }
+            KeyCode::Char('c') | KeyCode::Char('C') => {
+                if let Some(task) = self.active_task(config) {
+                    return Effect::LoadContext(task.id);
+                }
+            }
             KeyCode::Char('o') | KeyCode::Char('O') => {
                 self.open_overview();
             }
@@ -2519,6 +2535,30 @@ impl App {
                 };
                 self.sync_board_to_list(config);
             }
+            _ => {}
+        }
+        Effect::None
+    }
+
+    fn handle_context_key(&mut self, key: KeyEvent) -> Effect {
+        match key.code {
+            KeyCode::Esc | KeyCode::Char('q') | KeyCode::Left | KeyCode::Char('h') => {
+                self.view = View::Detail;
+            }
+            KeyCode::Down | KeyCode::Char('j') => {
+                self.detail_scroll = self.detail_scroll.saturating_add(1);
+            }
+            KeyCode::Up | KeyCode::Char('k') => {
+                self.detail_scroll = self.detail_scroll.saturating_sub(1);
+            }
+            KeyCode::PageDown | KeyCode::Char(' ') => {
+                self.detail_scroll = self.detail_scroll.saturating_add(10);
+            }
+            KeyCode::PageUp | KeyCode::Char('b') => {
+                self.detail_scroll = self.detail_scroll.saturating_sub(10);
+            }
+            KeyCode::Home | KeyCode::Char('g') => self.detail_scroll = 0,
+            KeyCode::End | KeyCode::Char('G') => self.detail_scroll = u16::MAX,
             _ => {}
         }
         Effect::None
@@ -2925,6 +2965,7 @@ fn header_line(app: &App, config: &BacklogConfig) -> String {
             None => "Records",
         },
         View::RecordDetail => "Record detail",
+        View::Context => "Context capsule",
     };
     let layout = match app.layout {
         BoardLayout::Horizontal => "horizontal",
@@ -2982,12 +3023,13 @@ fn footer_line(app: &App) -> String {
     match app.view {
         View::List => "j/k move · Enter detail · n new · e editor · / search · s/p/t/u filters · o overview · r records · Tab board · ? help · q quit".into(),
         View::Board => "j/k/h/l move · Enter detail · m move · M recruit · n new · e editor · o overview · r records · v layout · Tab list · ? help · q quit".into(),
-        View::Detail => "j/k scroll · e editor · w questions · o overview · r records · Esc back · ? help".into(),
+        View::Detail => "j/k scroll · e editor · w questions · c context · o overview · r records · Esc back · ? help".into(),
         View::Composer => "Tab/Up/Down/Enter field · Left/Right value · Enter on Create creates · Esc cancel".into(),
         View::Help => "Esc/q back".into(),
         View::Overview => "j/k scroll · Esc back".into(),
         View::Records => "j/k move · Enter open · e editor · a archive · p promote draft · / search records · Esc back · q quit".into(),
         View::RecordDetail => "j/k scroll · e editor · a archive · Esc back".into(),
+        View::Context => "j/k scroll · Esc back".into(),
     }
 }
 
@@ -3194,6 +3236,26 @@ fn draw_detail(frame: &mut Frame, area: Rect, app: &mut App, config: &BacklogCon
     frame.render_widget(paragraph, area);
 }
 
+fn draw_context(frame: &mut Frame, area: Rect, app: &mut App) {
+    let text = app
+        .context_plain
+        .clone()
+        .unwrap_or_else(|| "No context capsule loaded.".to_string());
+    let height = area.height.saturating_sub(2) as usize;
+    let max_scroll = text.lines().count().saturating_sub(height.max(1)) as u16;
+    if app.detail_scroll > max_scroll {
+        app.detail_scroll = max_scroll;
+    }
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .title(format!(" context {} ", app.context_task_id));
+    let paragraph = Paragraph::new(text)
+        .block(block)
+        .wrap(Wrap { trim: false })
+        .scroll((app.detail_scroll, 0));
+    frame.render_widget(paragraph, area);
+}
+
 fn draw_composer(frame: &mut Frame, area: Rect, app: &App, config: &BacklogConfig) {
     let Some(composer) = &app.composer else {
         return;
@@ -3374,6 +3436,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, config: &BacklogConfig) {
         View::List => draw_list(frame, rows[1], app, config),
         View::Board => draw_board(frame, rows[1], app, config),
         View::Detail => draw_detail(frame, rows[1], app, config),
+        View::Context => draw_context(frame, rows[1], app),
         View::Overview => draw_overview(frame, rows[1], app, config),
         View::Records => draw_records(frame, rows[1], app, config),
         View::RecordDetail => draw_record_detail(frame, rows[1], app, config),
@@ -4124,12 +4187,16 @@ fn run_loop(
 fn handle_mouse(app: &mut App, mouse: event::MouseEvent, config: &BacklogConfig) {
     match mouse.kind {
         MouseEventKind::ScrollDown => match app.view {
-            View::Detail => app.detail_scroll = app.detail_scroll.saturating_add(3),
+            View::Detail | View::Context => {
+                app.detail_scroll = app.detail_scroll.saturating_add(3);
+            }
             View::Board => app.board_move_row(1, config),
             _ => app.move_selection(1, config),
         },
         MouseEventKind::ScrollUp => match app.view {
-            View::Detail => app.detail_scroll = app.detail_scroll.saturating_sub(3),
+            View::Detail | View::Context => {
+                app.detail_scroll = app.detail_scroll.saturating_sub(3);
+            }
             View::Board => app.board_move_row(-1, config),
             _ => app.move_selection(-1, config),
         },
@@ -4183,6 +4250,17 @@ fn apply_effect(
     match effect {
         Effect::None => Ok(true),
         Effect::Quit => Ok(false),
+        Effect::LoadContext(task_id) => {
+            let request = crate::task_context::ContextRequestParams::new(
+                task_id.clone(),
+                crate::task_claims::claim_now(),
+            );
+            app.context_plain = Some(crate::task_context::local_context_plain(project, &request));
+            app.context_task_id = task_id;
+            app.detail_scroll = 0;
+            app.view = View::Context;
+            Ok(true)
+        }
         Effect::CopyText(text) => {
             copy_osc52(terminal.backend_mut(), &text);
             app.message = Some(format!("Copied {text} to clipboard"));
@@ -4975,6 +5053,21 @@ mod tests {
         assert_eq!(by_label.apply(&tasks)[0].id, "TASK-2");
         assert!(by_milestone.is_active() && by_label.is_active());
         assert!(by_milestone.summary().contains("milestone:m1"));
+    }
+
+    #[test]
+    fn detail_c_requests_context_capsule_and_context_returns_to_detail() {
+        let config = config();
+        let mut app = App::new(fixture(), &config, &Entry::List { selected_id: None });
+        app.view = View::Detail;
+        match app.handle_key(key(KeyCode::Char('c')), &config) {
+            Effect::LoadContext(task_id) => assert!(!task_id.is_empty()),
+            other => panic!("expected LoadContext, got {other:?}"),
+        }
+        app.view = View::Context;
+        app.context_plain = Some("Context capsule ctx-demo".into());
+        assert_eq!(app.handle_key(key(KeyCode::Esc), &config), Effect::None);
+        assert_eq!(app.view, View::Detail);
     }
 
     #[test]

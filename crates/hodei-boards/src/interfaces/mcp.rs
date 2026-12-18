@@ -80,6 +80,9 @@ pub enum HostedToolError {
     /// The shared claim contract refused the operation; the message
     /// carries only coordination facts, never policy content.
     Claim(String),
+    /// The context builder returned a structured, content-free error
+    /// document (BUDGET_INSUFFICIENT or CHECKPOINT_REJECTED).
+    Context(hodei_boards_core::ContextErrorDocument),
 }
 
 impl std::fmt::Display for HostedToolError {
@@ -90,6 +93,7 @@ impl std::fmt::Display for HostedToolError {
             Self::UnsupportedTool => f.write_str("unsupported hosted tool"),
             Self::InvalidArguments => f.write_str("invalid tool arguments"),
             Self::Claim(message) => write!(f, "{message}"),
+            Self::Context(document) => write!(f, "{}: {}", document.code, document.message),
         }
     }
 }
@@ -233,6 +237,116 @@ pub async fn call_hosted_tool(
                 .map_or_else(|| backlog_path.clone(), std::path::Path::to_path_buf);
             let report = crate::task_evidence::view_with_records(&task, &records, &artifact_root);
             Ok(serde_json::to_value(&report).unwrap_or(Value::Null))
+        }
+        "task_context_capsule" => {
+            let task_id = call
+                .arguments
+                .get("taskId")
+                .or_else(|| call.arguments.get("id"))
+                .and_then(Value::as_str)
+                .ok_or(HostedToolError::InvalidArguments)?;
+            // Visibility first: a withheld task answers like a missing
+            // one and its evidence file is never opened.
+            let task = service.get_task(&context, &scope, task_id)?;
+            let visible: Vec<hodei_boards_backlog::task::Task> = service
+                .list_tasks(&context, &scope)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(visible_task, _)| visible_task)
+                .collect();
+            let backlog_path = evidence_backlog_path(&task);
+            let project = backlog_path
+                .as_ref()
+                .and_then(|backlog| backlog.parent())
+                .and_then(|root| hodei_boards_backlog::project::ProjectContext::open(root).ok());
+            let config_revision = project.as_ref().map_or_else(
+                || "absent".to_string(),
+                crate::task_context::config_revision,
+            );
+            let terminal_status = project.as_ref().and_then(|project| {
+                hodei_boards_backlog::task::terminal_status(&project.config).map(str::to_string)
+            });
+            let prefix = project
+                .as_ref()
+                .and_then(|project| project.config.task_prefix.clone())
+                .unwrap_or_else(|| "task".to_string());
+            let evidence_records = backlog_path
+                .as_ref()
+                .map(|backlog| {
+                    hodei_boards_backlog::evidence::FileEvidenceStore::new(backlog.clone())
+                        .load(&task.id)
+                        .unwrap_or_default()
+                })
+                .unwrap_or_default();
+            let visible_documents = service.list_documents(&context, &scope).unwrap_or_default();
+            let visible_ids: Vec<String> = visible
+                .iter()
+                .map(|candidate| candidate.id.clone())
+                .collect();
+            let citations = crate::task_context::hosted_documentation_citations(
+                &task,
+                &visible_ids,
+                &visible_documents,
+                &prefix,
+            );
+            let diagnostic = service.diagnostic();
+            let input = crate::task_context::AuthorizedContextInput {
+                account: scope.account().to_string(),
+                source_id: scope.source_hrn().resource_path().to_string(),
+                project_id: scope
+                    .project_hrn()
+                    .map(|hrn| hrn.resource_path().to_string()),
+                profile: crate::task_context::ContextAuthorityProfile::Hosted {
+                    subject: context.principal().subject().as_str().to_string(),
+                    policy_revision: diagnostic.revision.clone(),
+                    policy_schema: diagnostic.schema_version.clone(),
+                    policy_count: diagnostic.policy_count,
+                },
+                task_bytes: crate::task_context::task_file_bytes(&task),
+                task,
+                authorized_tasks: visible,
+                evidence_records,
+                config_revision,
+                citations,
+                terminal_status,
+                hosted: true,
+                git_revision: None,
+                git_dirty: None,
+                external_generations: Vec::new(),
+            };
+            let mut request = crate::task_context::ContextRequestParams::new(
+                String::new(),
+                crate::task_claims::claim_now(),
+            );
+            request.budget = call
+                .arguments
+                .get("budget")
+                .and_then(Value::as_u64)
+                .and_then(|value| u32::try_from(value).ok())
+                .unwrap_or(hodei_boards_core::DEFAULT_BUDGET_BYTES);
+            request.max_checkpoint_age_secs = call
+                .arguments
+                .get("maxAgeSeconds")
+                .and_then(Value::as_i64)
+                .filter(|value| *value > 0)
+                .unwrap_or(hodei_boards_core::DEFAULT_CHECKPOINT_MAX_AGE_SECS);
+            request.checkpoint = match call.arguments.get("checkpoint") {
+                None | Some(Value::Null) => None,
+                Some(value) => Some(
+                    serde_json::from_value::<hodei_boards_core::ContextCheckpoint>(value.clone())
+                        .map_err(|_| HostedToolError::InvalidArguments)?,
+                ),
+            };
+            match crate::task_context::build_hosted(input, &request) {
+                Ok(capsule) => Ok(serde_json::to_value(&capsule).unwrap_or(Value::Null)),
+                Err(crate::task_context::TaskContextError::NotFound) => {
+                    Err(HostedToolError::Hosted(HostedError::NotFound))
+                }
+                Err(error) => match crate::task_context::error_document(&error) {
+                    Some(document) => Err(HostedToolError::Context(document)),
+                    None => Err(HostedToolError::Hosted(HostedError::Storage)),
+                },
+            }
         }
         "counts" => {
             let counts = service.counts(&context, &scope)?;

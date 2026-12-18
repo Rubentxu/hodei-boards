@@ -116,7 +116,7 @@ fn perf_phase(label: &str, start: Instant, load_before: (f64, f64, f64)) {
 
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task evidence <op> <id>     Link criterion evidence without changing status\n  draft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task evidence <op> <id>     Link criterion evidence without changing status\n  draft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id> [options]         Build a deterministic context capsule (HDB-30)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -1554,6 +1554,7 @@ pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
         "cleanup" => return run_cleanup(&args[1..]),
         "milestone" | "milestones" => return run_milestone(first, &args[1..]),
         "extension" => return run_extension(&args[1..]),
+        "context" => return run_context(&args[1..]),
         "board" => return crate::tui::run_board_command(&args[1..]),
         "overview" => return run_overview_cmd(&args[1..]),
         "browser" => {
@@ -7939,6 +7940,165 @@ fn run_extension(args: &[String]) -> ExitCode {
             "error: unknown command '{other}'\nRun 'hodei-boards extension --help' to see available commands."
         )),
     }
+}
+
+const CONTEXT_HELP: &str = "Usage: hodei-boards context <id> [options]\n\nBuild a deterministic, versioned context capsule (HDB-30) for one task.\nThe capsule carries authorized context only: never a credential, grant or claim.\n\nOptions:\n  --budget <bytes>           Explicit budget in the declared unit (default 16384)\n  --checkpoint <file>        Incremental checkpoint from a previous capsule\n  --save-checkpoint <file>   Write the next checkpoint as JSON\n  --max-age <seconds>        Maximum accepted checkpoint age (default 3600)\n  --json                     Print the versioned capsule as JSON\n  --plain                    Print the plain-text rendering (default)\n  -h, --help                 Display this help\n\nExit 1 with a structured error document on BUDGET_INSUFFICIENT or CHECKPOINT_REJECTED.\n";
+
+fn run_context(args: &[String]) -> ExitCode {
+    let mut task_id: Option<String> = None;
+    let mut budget: u32 = hodei_boards_core::DEFAULT_BUDGET_BYTES;
+    let mut checkpoint_path: Option<String> = None;
+    let mut save_checkpoint: Option<String> = None;
+    let mut max_age: i64 = hodei_boards_core::DEFAULT_CHECKPOINT_MAX_AGE_SECS;
+    let mut json_output = false;
+    let mut index = 0usize;
+    while index < args.len() {
+        let arg = &args[index];
+        let (name, inline_value) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
+            _ => (arg.as_str(), None),
+        };
+        let take_value = |label: &str, index: &mut usize| -> Result<String, String> {
+            if let Some(value) = inline_value.clone() {
+                return Ok(value);
+            }
+            *index += 1;
+            match args.get(*index) {
+                Some(value) if !value.starts_with("--") => Ok(value.clone()),
+                _ => Err(format!("error: option '{label}' argument missing")),
+            }
+        };
+        match name {
+            "-h" | "--help" => return print_help(CONTEXT_HELP),
+            "--json" => json_output = true,
+            "--plain" => json_output = false,
+            "--budget" => match take_value("--budget", &mut index) {
+                Ok(value) => match value.trim().parse::<u32>() {
+                    Ok(parsed) => budget = parsed,
+                    Err(_) => return fail("error: --budget must be a non-negative integer"),
+                },
+                Err(message) => return fail(&message),
+            },
+            "--max-age" => match take_value("--max-age", &mut index) {
+                Ok(value) => match value.trim().parse::<i64>() {
+                    Ok(parsed) if parsed > 0 => max_age = parsed,
+                    _ => return fail("error: --max-age must be a positive integer"),
+                },
+                Err(message) => return fail(&message),
+            },
+            "--checkpoint" => match take_value("--checkpoint", &mut index) {
+                Ok(value) => checkpoint_path = Some(value),
+                Err(message) => return fail(&message),
+            },
+            "--save-checkpoint" => match take_value("--save-checkpoint", &mut index) {
+                Ok(value) => save_checkpoint = Some(value),
+                Err(message) => return fail(&message),
+            },
+            other if other.starts_with('-') => {
+                return fail(&format!("error: unknown option '{other}'"));
+            }
+            positional => {
+                if task_id.is_some() {
+                    return fail(&format!("error: unexpected argument '{positional}'"));
+                }
+                task_id = Some(positional.to_string());
+            }
+        }
+        index += 1;
+    }
+    let Some(task_id) = task_id else {
+        return fail("error: missing required argument 'taskId'");
+    };
+    let checkpoint = match checkpoint_path {
+        Some(path) => match fs::read_to_string(&path) {
+            Ok(content) => {
+                match serde_json::from_str::<hodei_boards_core::ContextCheckpoint>(&content) {
+                    Ok(checkpoint) => Some(checkpoint),
+                    Err(_) => {
+                        return fail(
+                            "error: CHECKPOINT_REJECTED: checkpoint document is malformed",
+                        );
+                    }
+                }
+            }
+            Err(error) => {
+                return fail(&format!("error: cannot read checkpoint {path}: {error}"));
+            }
+        },
+        None => None,
+    };
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let mut request =
+        crate::task_context::ContextRequestParams::new(task_id, crate::task_claims::claim_now());
+    request.budget = budget;
+    request.checkpoint = checkpoint;
+    request.max_checkpoint_age_secs = max_age;
+    let capsule = match crate::task_context::build_local(&project, &request) {
+        Ok(capsule) => capsule,
+        Err(error) => {
+            if let Some(document) = crate::task_context::error_document(&error) {
+                if json_output {
+                    match serde_json::to_string_pretty(&document) {
+                        Ok(json) => println!("{json}"),
+                        Err(_) => println!("{}", document.message),
+                    }
+                } else {
+                    println!("error: {}", document.code);
+                    println!("message: {}", document.message);
+                    if let Some(hrn) = &document.task_hrn {
+                        println!("task: {hrn}");
+                    }
+                    if let Some(minimum) = document.minimum_budget {
+                        println!("minimumBudget: {minimum}");
+                    }
+                    if let Some(unit) = &document.unit {
+                        println!("unit: {unit}");
+                    }
+                    if let Some(counter) = &document.counter {
+                        println!("counter: {counter}");
+                    }
+                    if let Some(requested) = document.requested_budget {
+                        println!("requestedBudget: {requested}");
+                    }
+                    if !document.authorized_references.is_empty() {
+                        println!("authorizedReferences:");
+                        for reference in &document.authorized_references {
+                            let target = reference
+                                .hrn
+                                .clone()
+                                .or_else(|| reference.locator.clone())
+                                .unwrap_or_default();
+                            println!("  - {}: {}", reference.kind, target);
+                        }
+                    }
+                }
+                return ExitCode::from(1);
+            }
+            return fail(&format!("error: {error}"));
+        }
+    };
+    if let Some(path) = save_checkpoint {
+        match serde_json::to_string_pretty(&capsule.checkpoint) {
+            Ok(json) => {
+                if let Err(error) = fs::write(&path, format!("{json}\n")) {
+                    return fail(&format!("error: cannot write checkpoint {path}: {error}"));
+                }
+            }
+            Err(error) => return fail(&format!("error: cannot serialize checkpoint: {error}")),
+        }
+    }
+    if json_output {
+        match serde_json::to_string_pretty(&capsule) {
+            Ok(json) => println!("{json}"),
+            Err(error) => return fail(&format!("error: cannot serialize capsule: {error}")),
+        }
+    } else {
+        print!("{}", crate::task_context::render_plain(&capsule));
+    }
+    ExitCode::SUCCESS
 }
 
 fn resolve_task_local(project: &ProjectContext, id: &str) -> Result<Task, String> {

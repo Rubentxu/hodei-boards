@@ -1152,6 +1152,43 @@
     ],
     "additionalProperties": false
    }
+  },
+  {
+   "name": "task_context_capsule",
+   "description": "Build a deterministic, versioned context capsule for one task: authority, identity, per-source revisions, acceptance criteria, decisive blockers, declared omissions and explicit delta or resync. The capsule is authorized context only, never a credential, grant or claim.",
+   "annotations": {
+    "title": "Task Context Capsule",
+    "readOnlyHint": true,
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 50
+     },
+     "budget": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Explicit budget in the declared unit (bytes / canonical-json-bytes)."
+     },
+     "checkpoint": {
+      "type": "object",
+      "description": "Incremental checkpoint from a previous capsule of the same scope."
+     },
+     "maxAgeSeconds": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Maximum accepted checkpoint age in seconds."
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "additionalProperties": false
+   }
   }
  ]
 }

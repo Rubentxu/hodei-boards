@@ -1209,6 +1209,51 @@ cada byte, ni scoring, ni cierre automático. La retirada de un soporte
 por su autoridad dueña se demuestra en SEM-01; aquí se refleja como
 estado derivado `not-available`/`stale`.
 
+## Contexto compartido por agentes y personas (HDB-30)
+
+La cápsula de contexto es un DTO versionado y determinista
+(`hodei-boards/context-capsule@1`, `crates/hodei-boards-core/src/context.rs`)
+que reúne autoridad confiable, identidad HRN, revisiones por fuente,
+criterios de aceptación completos y bloqueos decisivos, con omisiones
+declaradas. El bloque de autoridad se construye solo desde el perfil y la
+política confiables: `handoff.grants` siempre está vacío, `contextOnly` es
+`true`, `requiresVerificationBeforeEffect` es `true` y las instrucciones
+embebidas en tareas se etiquetan como `untrusted-data` sin modificar los
+permisos del handoff. La cápsula es contexto autorizado, nunca una
+credencial, un grant ni un claim.
+
+El presupuesto se declara en la unidad y el contador publicados (`bytes` /
+`canonical-json-bytes`) y mide el cuerpo de la cápsula sin omitir el bloque
+obligatorio: si no cabe, se responde `BUDGET_INSUFFICIENT` con el mínimo
+aceptado, el contador, las referencias autorizadas y sin contenido oculto.
+Los campos opcionales que no caben se listan en `omissions`. El manifiesto
+conserva las revisiones por fuente (SHA de Git y revisiones/generaciones
+externas) y su digest es procedencia, no un contador único.
+
+Un checkpoint incremental está ligado a cuenta, fuente, tarea e
+encarnación: otro ámbito, otro esquema o un checkpoint alterado se rechaza
+con `CHECKPOINT_REJECTED`; si es demasiado antiguo se responde una cápsula
+completa con `resync` explícito (`checkpoint-too-old`) y sin delta. Un
+checkpoint fresco produce un delta que explica criterios modificados,
+dependencias cambiadas y evidencia retirada sin mezclar snapshots. Los
+recursos distinguen `consulted`, `delivered` y `cited`.
+
+Superficies:
+
+- CLI: `hodei-boards context <id> [--budget N] [--checkpoint file]
+  [--save-checkpoint file] [--max-age secs] [--json|--plain]`.
+- MCP local: herramienta `task_context_capsule`.
+- MCP alojado: `task_context_capsule` sobre la puerta de visibilidad, con
+  autoridad alojada y bloqueos ocultos contados de forma anónima.
+- API local/alojada: `GET|POST /api/tasks/{id}/context`; en el perfil
+  alojado reutiliza la carga filtrada y el confinamiento de evidencia, y una
+  tarea no visible responde el mismo `404` que una inexistente.
+- TUI: tecla `c` en el detalle abre el panel que renderiza el mismo DTO.
+
+Evidencia: `compat/runner/hdb30_receipt.py` genera
+`compat/evidence/hdb-30/receipt.json` (casos puros, integración entre
+superficies, MCP alojado y escenarios sobre el binario).
+
 ## Herramienta de porting (rust-anything)
 
 `compat/locks/rust-anything.lock` fija la identidad observada de

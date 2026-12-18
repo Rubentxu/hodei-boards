@@ -1617,3 +1617,28 @@ tareas `PAR-*` las ejecuten contra el oráculo fijado.
   servidor (0 peticiones externas y 0 `/api/`), prompt por pipe y caso
   PTY del candidato. Detalle y limitaciones en
   `compat/evidence/hdb-25/README.md`.
+
+## AG-02: capsulas de contexto compartidas (HDB-30)
+
+- **Cápsula determinista y versionada.** `hodei-boards-core::context`
+  construye `ContextCapsule` (`hodei-boards/context-capsule@1`) con
+  autoridad confiable, identidad HRN, manifiesto por fuente, criterios y
+  bloqueos decisivos, omisiones declaradas y procedencia SHA-256; el cuerpo
+  medido excluye `omissions`, `budget`, `provenance` y `checkpoint`, y el
+  bloque obligatorio nunca se trunca (`BUDGET_INSUFFICIENT` con mínimo,
+  unidad, contador y referencias autorizadas).
+- **Checkpoints y delta.** Un checkpoint de otro tenant, fuente, esquema o
+  tarea se rechaza (`CHECKPOINT_REJECTED`); uno demasiado antiguo produce
+  `resync` explícito sin delta; uno fresco explica criterios modificados,
+  dependencias cambiadas y evidencia retirada sobre dos snapshots exactos.
+- **Superficies compartidas.** CLI `context`, MCP local `task_context_capsule`,
+  MCP alojado `task_context_capsule`, API `GET|POST /api/tasks/{id}/context`
+  y el panel TUI (`c` en el detalle) serializan el mismo DTO y las mismas
+  omisiones; el perfil alojado aplica la puerta de visibilidad, cuenta
+  bloqueos ocultos sin nombrarlos y reutiliza el confinamiento de evidencia.
+- **Evidencia.** `python3 compat/runner/hdb30_receipt.py` ejecuta las suites
+  puras (`hodei-boards-core context`), la integración `context_capsule`, el
+  test unitario TUI, las regresiones (`api_local`, `cli`,
+  `hosted_authorization`, `evidence_hosted`), `cargo fmt --check` y
+  escenarios end-to-end con el binario en un proyecto temporal, y deja el
+  recibo en `compat/evidence/hdb-30/receipt.json`.

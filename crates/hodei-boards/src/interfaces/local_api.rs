@@ -1495,6 +1495,10 @@ pub fn router(state: LocalApiState) -> Router {
             "/api/tasks/{id}/evidence",
             get(get_task_evidence).post(post_task_evidence),
         )
+        .route(
+            "/api/tasks/{id}/context",
+            get(get_task_context).post(post_task_context),
+        )
         .route("/api/tasks/{id}/archive", post(archive_task))
         .route("/api/tasks/{id}/demote", post(demote_task))
         .route("/api/tasks/{id}/promote-answer", post(promote_answer))
@@ -4067,6 +4071,251 @@ async fn get_task_evidence(
     json_response(
         StatusCode::OK,
         serde_json::to_value(&report).unwrap_or(Value::Null),
+    )
+}
+
+/// Builds the authorized context input of one visible task for the
+/// shared capsule use case, mirroring evidence-store gating in the
+/// hosted profile (HDB-33 confinement).
+fn context_authorized_input(
+    state: &LocalApiState,
+    context: &Option<Extension<VerifiedContext>>,
+    project: &hodei_boards_backlog::project::ProjectContext,
+    visible: &[Task],
+    task: &Task,
+) -> Result<crate::task_context::AuthorizedContextInput, Response> {
+    use crate::task_context::{
+        config_revision, default_source_id, hosted_documentation_citations, project_identifier,
+        repository_revision, task_citations, task_file_bytes, AuthorizedContextInput,
+        ContextAuthorityProfile, LOCAL_ACCOUNT,
+    };
+    if state.hosted_is_gated()
+        && !state.hosted_dir_confined(project, &project.backlog_path.join(".evidence"))
+    {
+        state.hosted_audit(context, "task.context.read", "traversal_denied");
+        return Err(error_response(StatusCode::NOT_FOUND, "Task not found"));
+    }
+    let store = hodei_boards_backlog::evidence::FileEvidenceStore::for_project(project);
+    if state.hosted_is_gated() {
+        let record_path = store.record_path(&task.id);
+        if std::fs::symlink_metadata(&record_path).is_ok()
+            && !crate::hosted_isolation::file_confined_to_root(
+                &project.root,
+                &record_path,
+                &[store.evidence_dir_path()],
+            )
+        {
+            state.hosted_audit(context, "task.context.read", "traversal_denied");
+            return Err(error_response(StatusCode::NOT_FOUND, "Task not found"));
+        }
+    }
+    let evidence_records = store.load(&task.id).map_err(|error| {
+        if state.hosted_is_gated() {
+            error_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "evidence store unavailable",
+            )
+        } else {
+            error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string())
+        }
+    })?;
+    let prefix = project
+        .config
+        .task_prefix
+        .clone()
+        .unwrap_or_else(|| "task".to_string());
+    let hosted_composition = match (&state.hosted, LocalApiState::hosted_context(context)) {
+        (Some(gate), Some(ctx)) => Some((gate, ctx)),
+        _ => None,
+    };
+    if state.hosted_is_gated() && hosted_composition.is_none() {
+        return Err(error_response(StatusCode::NOT_FOUND, "Task not found"));
+    }
+    let (profile, account, source_id, project_id, hosted, citations, git_revision, git_dirty) =
+        match hosted_composition {
+            Some((gate, ctx)) => {
+                let diagnostic = gate.authorizer().diagnostic();
+                let visible_documents = state.hosted_visible_documents_in(context, project);
+                let visible_ids: Vec<String> = visible
+                    .iter()
+                    .map(|candidate| candidate.id.clone())
+                    .collect();
+                let citations =
+                    hosted_documentation_citations(task, &visible_ids, &visible_documents, &prefix);
+                (
+                    ContextAuthorityProfile::Hosted {
+                        subject: ctx.principal().subject().as_str().to_string(),
+                        policy_revision: gate.revision(),
+                        policy_schema: diagnostic.schema_version,
+                        policy_count: diagnostic.policy_count,
+                    },
+                    gate.scope().account().to_string(),
+                    gate.scope().source_hrn().resource_path().to_string(),
+                    gate.scope()
+                        .project_hrn()
+                        .map(|hrn| hrn.resource_path().to_string()),
+                    true,
+                    citations,
+                    None,
+                    None,
+                )
+            }
+            None => {
+                let (git_revision, git_dirty) = repository_revision(&project.root);
+                (
+                    ContextAuthorityProfile::Local,
+                    LOCAL_ACCOUNT.to_string(),
+                    default_source_id(project),
+                    project_identifier(project),
+                    false,
+                    task_citations(task),
+                    git_revision,
+                    git_dirty,
+                )
+            }
+        };
+    Ok(AuthorizedContextInput {
+        account,
+        source_id,
+        project_id,
+        profile,
+        task: task.clone(),
+        task_bytes: task_file_bytes(task),
+        authorized_tasks: visible.to_vec(),
+        evidence_records,
+        config_revision: config_revision(project),
+        citations,
+        terminal_status: hodei_boards_backlog::task::terminal_status(&project.config)
+            .map(str::to_string),
+        hosted,
+        git_revision,
+        git_dirty,
+        external_generations: Vec::new(),
+    })
+}
+
+fn context_response(
+    state: &LocalApiState,
+    context: &Option<Extension<VerifiedContext>>,
+    project: &hodei_boards_backlog::project::ProjectContext,
+    visible: &[Task],
+    task: &Task,
+    budget: u32,
+    max_age: i64,
+    checkpoint: Option<Value>,
+) -> Response {
+    let input = match context_authorized_input(state, context, project, visible, task) {
+        Ok(input) => input,
+        Err(response) => return response,
+    };
+    let checkpoint = match checkpoint {
+        None | Some(Value::Null) => None,
+        Some(value) => {
+            match serde_json::from_value::<hodei_boards_core::ContextCheckpoint>(value) {
+                Ok(checkpoint) => Some(checkpoint),
+                Err(_) => {
+                    return json_response(
+                        StatusCode::BAD_REQUEST,
+                        json!({
+                            "schemaVersion": hodei_boards_core::CONTEXT_ERROR_SCHEMA_VERSION,
+                            "code": "CHECKPOINT_REJECTED",
+                            "message": "checkpoint document is malformed"
+                        }),
+                    );
+                }
+            }
+        }
+    };
+    let request = crate::task_context::ContextRequestParams {
+        task_id: task.id.clone(),
+        budget,
+        checkpoint,
+        now_unix: crate::task_claims::claim_now(),
+        max_checkpoint_age_secs: max_age,
+    };
+    match crate::task_context::build_hosted(input, &request) {
+        Ok(capsule) => json_response(
+            StatusCode::OK,
+            serde_json::to_value(&capsule).unwrap_or(Value::Null),
+        ),
+        Err(error) => match crate::task_context::error_document(&error) {
+            Some(document) => json_response(
+                StatusCode::BAD_REQUEST,
+                serde_json::to_value(&document).unwrap_or(Value::Null),
+            ),
+            None => {
+                let status = match &error {
+                    crate::task_context::TaskContextError::NotFound => StatusCode::NOT_FOUND,
+                    _ => StatusCode::INTERNAL_SERVER_ERROR,
+                };
+                let message = if state.hosted_is_gated() {
+                    "context unavailable".to_string()
+                } else {
+                    error.to_string()
+                };
+                error_response(status, &message)
+            }
+        },
+    }
+}
+
+/// Deterministic context capsule (HDB-30) over the shared use case.
+/// Human and agent surfaces serialize the same versioned DTO and the
+/// same declared omissions.
+async fn get_task_context(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
+) -> Response {
+    let (project, visible, task) = match claim_route_load(&state, &context, &id) {
+        Ok(loaded) => loaded,
+        Err(response) => return response,
+    };
+    let budget = params
+        .get("budget")
+        .and_then(|value| value.trim().parse::<u32>().ok())
+        .unwrap_or(hodei_boards_core::DEFAULT_BUDGET_BYTES);
+    let max_age = params
+        .get("maxAgeSeconds")
+        .or_else(|| params.get("maxAge"))
+        .and_then(|value| value.trim().parse::<i64>().ok())
+        .filter(|value| *value > 0)
+        .unwrap_or(hodei_boards_core::DEFAULT_CHECKPOINT_MAX_AGE_SECS);
+    context_response(
+        &state, &context, &project, &visible, &task, budget, max_age, None,
+    )
+}
+
+/// Deterministic context capsule (HDB-30) accepting an explicit budget,
+/// checkpoint and maximum age in the request body.
+async fn post_task_context(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+    body: Bytes,
+) -> Response {
+    let (project, visible, task) = match claim_route_load(&state, &context, &id) {
+        Ok(loaded) => loaded,
+        Err(response) => return response,
+    };
+    let body_value = match claim_body_fields(&body) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let budget = body_value
+        .get("budget")
+        .and_then(Value::as_u64)
+        .and_then(|value| u32::try_from(value).ok())
+        .unwrap_or(hodei_boards_core::DEFAULT_BUDGET_BYTES);
+    let max_age = body_value
+        .get("maxAgeSeconds")
+        .and_then(Value::as_i64)
+        .filter(|value| *value > 0)
+        .unwrap_or(hodei_boards_core::DEFAULT_CHECKPOINT_MAX_AGE_SECS);
+    let checkpoint = body_value.get("checkpoint").cloned();
+    context_response(
+        &state, &context, &project, &visible, &task, budget, max_age, checkpoint,
     )
 }
 

@@ -268,6 +268,7 @@ fn dispatch(
         "task_promote_answer" => Ok(task_promote_answer(project, args)),
         "task_explain_eligibility" => Ok(task_explain_eligibility(project, args)),
         "task_semantic_explain" => Ok(task_semantic_explain(project, args)),
+        "task_context_capsule" => Ok(task_context_capsule(project, args)),
         "task_claim" => Ok(task_claim(project, args)),
         "task_renew" => Ok(task_renew_release(project, args, true)),
         "task_release" => Ok(task_renew_release(project, args, false)),
@@ -612,6 +613,64 @@ fn task_semantic_explain(project: &ProjectContext, args: &Map<String, Value>) ->
         crate::semantic_query::render_semantic_plain(&explanation),
         value,
     )
+}
+
+/// Deterministic context capsule (HDB-30): same shared use case as CLI/API.
+fn task_context_capsule(project: &ProjectContext, args: &Map<String, Value>) -> Value {
+    let requested = str_arg(args, "id").unwrap_or_default();
+    let task = match claim_task_target(project, &requested) {
+        Ok(task) => task,
+        Err(error) => return error,
+    };
+    let budget = args
+        .get("budget")
+        .and_then(Value::as_u64)
+        .and_then(|value| u32::try_from(value).ok())
+        .unwrap_or(hodei_boards_core::DEFAULT_BUDGET_BYTES);
+    let max_age = args
+        .get("maxAgeSeconds")
+        .and_then(Value::as_i64)
+        .unwrap_or(hodei_boards_core::DEFAULT_CHECKPOINT_MAX_AGE_SECS);
+    let checkpoint = match args.get("checkpoint") {
+        Some(Value::Null) | None => None,
+        Some(value) => {
+            match serde_json::from_value::<hodei_boards_core::ContextCheckpoint>(value.clone()) {
+                Ok(checkpoint) => Some(checkpoint),
+                Err(_) => {
+                    return error_result(
+                        "CHECKPOINT_REJECTED",
+                        "checkpoint document is malformed",
+                        None,
+                    );
+                }
+            }
+        }
+    };
+    let mut request = crate::task_context::ContextRequestParams::new(
+        task.id.clone(),
+        crate::task_claims::claim_now(),
+    );
+    request.budget = budget;
+    request.checkpoint = checkpoint;
+    request.max_checkpoint_age_secs = max_age;
+    match crate::task_context::build_local(project, &request) {
+        Ok(capsule) => {
+            let text = crate::task_context::render_plain(&capsule);
+            let value = serde_json::to_value(&capsule).unwrap_or(Value::Null);
+            structured_result(text, value)
+        }
+        Err(crate::task_context::TaskContextError::NotFound) => {
+            error_result("NOT_FOUND", &format!("Task {requested} not found"), None)
+        }
+        Err(error) => {
+            if let Some(document) = crate::task_context::error_document(&error) {
+                let details = serde_json::to_value(&document).unwrap_or(Value::Null);
+                error_result(&document.code, &document.message, Some(details))
+            } else {
+                error_result("CONTEXT_UNAVAILABLE", &error.to_string(), None)
+            }
+        }
+    }
 }
 
 fn task_explain_eligibility(project: &ProjectContext, args: &Map<String, Value>) -> Value {

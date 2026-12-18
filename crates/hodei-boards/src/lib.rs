@@ -31,6 +31,8 @@ pub mod registry;
 pub mod semantic_query;
 /// Local-profile claim use cases shared by CLI, MCP and the API.
 pub mod task_claims;
+/// Context capsule use cases shared by CLI, MCP, local API and TUI (HDB-30).
+pub mod task_context;
 /// Local-profile criterion-evidence use cases shared by CLI, MCP and the API.
 pub mod task_evidence;
 /// Interactive terminal UI for tasks and the kanban board.
