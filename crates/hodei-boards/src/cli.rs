@@ -116,7 +116,7 @@ fn perf_phase(label: &str, start: Instant, load_before: (f64, f64, f64)) {
 
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n  draft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id> [options]         Build a deterministic context capsule (HDB-30)\n  work my-work|saved-queries|open|panels|sources|shell Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n    task fabric <op> <id>     Associate Fabric runs/publications as Boards evidence (HDB-38)\ndraft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id> [options]         Build a deterministic context capsule (HDB-30)\n  work my-work|saved-queries|open|panels|sources|shell Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -2388,8 +2388,7 @@ fn config_set(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-const TASK_HELP: &str = "Usage: hodei-boards task <command> [options]\n\nRead, create, edit or move tasks in the local working copy.\n\nCommands:\n  list [options]            List tasks grouped by status\n  view <id> [options]       Show one task\n  create <title> [options]  Create one task or draft preserving format and IDs\n  edit <id> [options]       Edit one task with preserving, locked writes\n  archive <id>              Move a task off the board into the archive, keeping its ID and links\n  delete <id>               Permanently delete an archived task and clean links to its ID\n  restore <id>              Move an archived task back to the board, keeping its ID and status\n  demote <id>               Move a task back to drafts and release its task ID\n  explain <id> [options]    Explain eligibility (state, dependencies, claim, freshness)\n  semantic-explain <id> [options] Explain why work cannot continue and what evidence is missing or stale, under a bounded budget\n  claim <id> --actor <name> Reserve a task with a native claim\n  renew <id> --actor <name> --generation <n> Renew a claim lease\n  release <id> --actor <name> --generation <n> Release a claim\n  evidence <op> <id>          Link criterion evidence (list|add|claim|evaluate|accept|export|import)\n  execution <op> <id>         Emit execution requests and delivery receipts (request|deliver|reconcile|state|demo)\n  ask <id> <question>       Ask a numbered question on a task\n  answer <id> <n> <answer>  Answer an open question on a task\n  promote-answer <id> <n>   Promote an answered question to a project decision\n\nUse --plain for text output or --json for versioned machine-readable output.\n";
-
+const TASK_HELP: &str = "Usage: hodei-boards task <command> [options]\n\nRead, create, edit or move tasks in the local working copy.\n\nCommands:\n  list [options]            List tasks grouped by status\n  view <id> [options]       Show one task\n  create <title> [options]  Create one task or draft preserving format and IDs\n  edit <id> [options]       Edit one task with preserving, locked writes\n  archive <id>              Move a task off the board into the archive, keeping its ID and links\n  delete <id>               Permanently delete an archived task and clean links to its ID\n  restore <id>              Move an archived task back to the board, keeping its ID and status\n  demote <id>               Move a task back to drafts and release its task ID\n  explain <id> [options]    Explain eligibility (state, dependencies, claim, freshness)\n  semantic-explain <id> [options] Explain why work cannot continue and what evidence is missing or stale, under a bounded budget\n  claim <id> --actor <name> Reserve a task with a native claim\n  renew <id> --actor <name> --generation <n> Renew a claim lease\n  release <id> --actor <name> --generation <n> Release a claim\n  evidence <op> <id>          Link criterion evidence (list|add|claim|evaluate|accept|export|import)\n  execution <op> <id>         Emit execution requests and delivery receipts (request|deliver|reconcile|state|demo)\n  fabric <op> <id>            Associate Fabric runs/publications with execution requests (register|link|start|observe|status|custody|show)\n  ask <id> <question>       Ask a numbered question on a task\n  answer <id> <n> <answer>  Answer an open question on a task\n  promote-answer <id> <n>   Promote an answered question to a project decision\n\nUse --plain for text output or --json for versioned machine-readable output.\n";
 const TASK_ARCHIVE_HELP: &str = "Usage: hodei-boards task archive <taskId>\n\nMove a task off the board into the archive, keeping its ID and links.\n\nOptions:\n  -h, --help  Display this help\n";
 const TASK_DELETE_HELP: &str = "Usage: hodei-boards task delete <taskId>\n\nPermanently delete an archived task and release its ID once no other branch\nor worktree still holds the task. Dependencies and references that other\ntasks and drafts hold to it are removed. A task must be archived first, and a\ntask whose subtasks still exist, as tasks or as drafts, is not deleted.\n\nOptions:\n  -h, --help  Display this help\n";
 const TASK_RESTORE_HELP: &str = "Usage: hodei-boards task restore <taskId>\n\nMove an archived task back to the board, keeping its ID and status.\nArchived tasks are read-only, so restore a task before editing it.\n\nOptions:\n  -h, --help  Display this help\n";
@@ -3348,6 +3347,7 @@ fn run_task(args: &[String]) -> ExitCode {
                 | "evidence"
                 | "change"
                 | "execution"
+                | "fabric"
         )
     {
         let subcommand = args[cursor].as_str();
@@ -3387,6 +3387,7 @@ fn run_task(args: &[String]) -> ExitCode {
                     | "evidence"
                     | "change"
                     | "execution"
+                    | "fabric"
             )
         {
             rest.push("--plain".to_string());
@@ -3394,7 +3395,7 @@ fn run_task(args: &[String]) -> ExitCode {
         if json {
             match subcommand {
                 "list" | "view" | "explain" | "semantic-explain" | "claim" | "renew"
-                | "release" | "evidence" | "change" | "execution" => {
+                | "release" | "evidence" | "change" | "execution" | "fabric" => {
                     rest.push("--json".to_string())
                 }
                 "create" => return create_usage_error("error: unknown option '--json'"),
@@ -3424,6 +3425,7 @@ fn run_task(args: &[String]) -> ExitCode {
             "evidence" => task_evidence_cmd(&rest),
             "change" => task_change_cmd(&rest),
             "execution" => task_execution_cmd(&rest),
+            "fabric" => task_fabric_cmd(&rest),
             _ => task_lifecycle_simple(&rest, "demote"),
         };
     }
@@ -11347,5 +11349,281 @@ fn task_execution_cmd(args: &[String]) -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(error) => fail_exec(&error),
+    }
+}
+
+const TASK_FABRIC_HELP: &str = "Usage: hodei-boards task fabric <operation> <id> [options]\n\
+\n\
+Associate Fabric runs and their publications with an issued INT-01
+execution request (HDB-38 / INT-02), over the pinned Fabric control
+proto: own mapping (command_id/correlation), paginated ObserveRun
+with durable cursor, dedup and visible gaps, GetRunStatus, and
+ReportPublished as declared references assessed by custody
+metadata — never by downloading bytes to list them.\n\
+\n\
+Operations:\n\
+  register <id>              Register the mapping for an issued request\n\
+  link <id> --run <run-id>   Link an already-admitted Fabric run (observed)\n\
+  start <id>                 Start a run (only with --fixture/endpoint + --authorize; never on the Factory route)\n\
+  observe <id>               Observe pages from the stored cursor [--fixture <path>]\n\
+  status <id>                Refresh the conditional run status [--fixture <path>]\n\
+  custody <id>               Consult custody metadata once [--fixture <path>]\n\
+  show <id>                  Show the stored Fabric projection (read-only)\n\
+\n\
+Without --fixture there is no live Fabric transport in this build:\n\
+driver operations fail honest not-run instead of fabricating a\n\
+receipt. Observing never authorizes starting; a Factory-route\n\
+request is observed, never re-started. Task files are never\n\
+modified by these commands.\n\
+\n\
+Options:\n\
+  --request <request-id>     Issued INT-01 request to bind (required)\n\
+  --run <run-id>             Fabric run identity to link (link)\n\
+  --fixture <path>           JSON fixture driver document (proto-shaped)\n\
+  --authorize                Present current start authorization (start only)\n\
+  --reexecutable             Use StartReexecutableRun tolerance (start only)\n\
+  --pipeline-key <key>       Pipeline key for start (default hodei-boards)\n\
+  --limit <n>                ObserveRun page limit (default 100)\n\
+  --max-pages <n>            Observation loop bound (default 100)\n\
+  --plain | --json           Output format\n\
+  -h, --help                 Display this help\n\
+\n\
+Exit 1 on usage, guard, refusal or store failures. NOT_RUN (no\n\
+endpoint) is an error here, never a success exit.\n";
+
+struct TaskFabricArgs {
+    operation: String,
+    id: String,
+    request: Option<String>,
+    run: Option<String>,
+    fixture: Option<String>,
+    pipeline_key: Option<String>,
+    authorize: bool,
+    reexecutable: bool,
+    limit: i32,
+    max_pages: u64,
+}
+
+fn parse_task_fabric_args(args: &[String]) -> Result<TaskFabricArgs, ExitCode> {
+    let mut parsed = TaskFabricArgs {
+        operation: String::new(),
+        id: String::new(),
+        request: None,
+        run: None,
+        fixture: None,
+        pipeline_key: None,
+        authorize: false,
+        reexecutable: false,
+        limit: 100,
+        max_pages: 100,
+    };
+    let mut positionals: Vec<String> = Vec::new();
+    let mut index = 0usize;
+    while index < args.len() {
+        match args[index].as_str() {
+            "-h" | "--help" => return Err(print_help(TASK_FABRIC_HELP)),
+            "--plain" | "--json" => {}
+            "--authorize" => parsed.authorize = true,
+            "--reexecutable" => parsed.reexecutable = true,
+            "--request" => {
+                parsed.request = Some(next_value(args, &mut index, "--request")?);
+            }
+            "--run" => {
+                parsed.run = Some(next_value(args, &mut index, "--run")?);
+            }
+            "--fixture" => {
+                parsed.fixture = Some(next_value(args, &mut index, "--fixture")?);
+            }
+            "--pipeline-key" => {
+                parsed.pipeline_key = Some(next_value(args, &mut index, "--pipeline-key")?);
+            }
+            "--limit" => {
+                let value = next_value(args, &mut index, "--limit")?;
+                parsed.limit = value
+                    .parse()
+                    .map_err(|_| task_usage_error("error: --limit must be an integer"))?;
+            }
+            "--max-pages" => {
+                let value = next_value(args, &mut index, "--max-pages")?;
+                parsed.max_pages = value.parse().map_err(|_| {
+                    task_usage_error("error: --max-pages must be a positive number")
+                })?;
+            }
+            other if other.starts_with('-') => {
+                return Err(task_usage_error(&format!(
+                    "error: unknown option '{other}'"
+                )));
+            }
+            positional => positionals.push(positional.to_string()),
+        }
+        index += 1;
+    }
+    if positionals.len() != 2 {
+        return Err(task_usage_error(
+            "error: usage: task fabric <operation> <id> [options]",
+        ));
+    }
+    parsed.operation = positionals[0].clone();
+    parsed.id = positionals[1].clone();
+    Ok(parsed)
+}
+
+fn fabric_driver_or_not_run(
+    parsed: &TaskFabricArgs,
+) -> Result<crate::fabric_adapter::JsonFixtureFabricDriver, crate::fabric_adapter::FabricServiceError>
+{
+    use crate::fabric_adapter::{FabricServiceError, JsonFixtureFabricDriver};
+    match &parsed.fixture {
+        Some(path) => JsonFixtureFabricDriver::from_file(std::path::Path::new(path)),
+        None => {
+            let reason = if std::env::var_os("HODEI_BOARDS_FABRIC_ENDPOINT").is_some() {
+                "fabric endpoint configured but no wire transport in this build (not-run)"
+            } else {
+                "no fabric endpoint configured (not-run): pass --fixture for hermetic exercise"
+            };
+            Err(FabricServiceError::Transport(reason.to_string()))
+        }
+    }
+}
+
+fn task_fabric_cmd(args: &[String]) -> ExitCode {
+    let parsed = match parse_task_fabric_args(args) {
+        Ok(parsed) => parsed,
+        Err(code) => return code,
+    };
+    let known = [
+        "register", "link", "start", "observe", "status", "custody", "show",
+    ];
+    if !known.contains(&parsed.operation.as_str()) {
+        return task_usage_error(&format!(
+            "error: unknown fabric operation '{}'",
+            parsed.operation
+        ));
+    }
+    let request_id = match &parsed.request {
+        Some(id) => id.clone(),
+        None => {
+            return task_usage_error("error: --request <request-id> is required");
+        }
+    };
+    if parsed.operation == "link" && parsed.run.is_none() {
+        return task_usage_error("error: --run <run-id> is required for link");
+    }
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    if let Err(code) = resolve_task_for_claim(&project, &parsed.id) {
+        return code;
+    }
+    let runtime = match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(error) => return fail(&error.to_string()),
+    };
+    let work = async {
+        let service = crate::fabric_adapter::open_local(&project)?;
+        match parsed.operation.as_str() {
+            "register" => {
+                let report = service.register(&request_id).await?;
+                Ok::<serde_json::Value, crate::fabric_adapter::FabricServiceError>(
+                    serde_json::to_value(&report).unwrap_or(serde_json::Value::Null),
+                )
+            }
+            "link" => {
+                service.register(&request_id).await?;
+                let link = service
+                    .link_run(
+                        &request_id,
+                        parsed.run.as_deref().expect("checked above"),
+                        "observed",
+                    )
+                    .await?;
+                Ok::<serde_json::Value, crate::fabric_adapter::FabricServiceError>(
+                    serde_json::to_value(&link).unwrap_or(serde_json::Value::Null),
+                )
+            }
+            "show" => {
+                let projection = service.projection(&request_id).await?;
+                Ok::<serde_json::Value, crate::fabric_adapter::FabricServiceError>(
+                    serde_json::to_value(&projection).unwrap_or(serde_json::Value::Null),
+                )
+            }
+            "start" => {
+                let driver = fabric_driver_or_not_run(&parsed)?;
+                let spec = hodei_boards_core::FabricStartSpec {
+                    pipeline_key: parsed
+                        .pipeline_key
+                        .clone()
+                        .unwrap_or_else(|| "hodei-boards".to_string()),
+                    display_name: "Hodei Boards execution".to_string(),
+                    parameters: Vec::new(),
+                    job_id: None,
+                    reexecution: if parsed.reexecutable {
+                        hodei_boards_core::FabricReexecution::Tolerated
+                    } else {
+                        hodei_boards_core::FabricReexecution::NotTolerated
+                    },
+                };
+                let report = service
+                    .start_run(
+                        &request_id,
+                        &hodei_boards_core::FabricStartAuthorization {
+                            endpoint_configured: true,
+                            authorized: parsed.authorize,
+                        },
+                        spec,
+                        &driver,
+                    )
+                    .await?;
+                Ok::<serde_json::Value, crate::fabric_adapter::FabricServiceError>(
+                    serde_json::to_value(&report).unwrap_or(serde_json::Value::Null),
+                )
+            }
+            "observe" => {
+                let driver = fabric_driver_or_not_run(&parsed)?;
+                let report = service
+                    .observe_all(&request_id, &driver, parsed.limit, parsed.max_pages)
+                    .await?;
+                let projection = service.projection(&request_id).await?;
+                Ok::<serde_json::Value, crate::fabric_adapter::FabricServiceError>(
+                    serde_json::json!({
+                        "observation": report,
+                        "projection": projection,
+                    }),
+                )
+            }
+            "status" => {
+                let driver = fabric_driver_or_not_run(&parsed)?;
+                let report = service.refresh_status(&request_id, &driver).await?;
+                let projection = service.projection(&request_id).await?;
+                Ok::<serde_json::Value, crate::fabric_adapter::FabricServiceError>(
+                    serde_json::json!({
+                        "status": report,
+                        "projection": projection,
+                    }),
+                )
+            }
+            _ => {
+                let driver = fabric_driver_or_not_run(&parsed)?;
+                let report = service.refresh_custody(&request_id, &driver).await?;
+                let projection = service.projection(&request_id).await?;
+                Ok::<serde_json::Value, crate::fabric_adapter::FabricServiceError>(
+                    serde_json::json!({
+                        "custody": report,
+                        "projection": projection,
+                    }),
+                )
+            }
+        }
+    };
+    match runtime.block_on(work) {
+        Ok(value) => {
+            print_execution_json(&value);
+            ExitCode::SUCCESS
+        }
+        Err(error) => fail(&format!("error: {error}")),
     }
 }

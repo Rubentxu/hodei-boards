@@ -3,7 +3,11 @@
 //! observation with cursor resume/dedup/gaps, start guards, and
 //! declared publications assessed by custody without downloads.
 
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use hodei_boards::fabric_adapter::{FabricService, FabricServiceError, JsonFixtureFabricDriver};
 use hodei_boards::task_execution::ExecutionService;
@@ -646,4 +650,225 @@ async fn observe_refusal_is_visible_and_advances_nothing() {
     let projection = fabric.projection("exec-ref").await.expect("projection");
     assert!(projection.facts.is_empty());
     assert!(projection.coverage.partial);
+}
+
+fn unique_project(label: &str) -> PathBuf {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0);
+    let root = std::env::temp_dir().join(format!(
+        "hdb38-fabric-{label}-{}-{nanos}",
+        std::process::id()
+    ));
+    for dir in [
+        "backlog/tasks",
+        "backlog/archive/tasks",
+        "backlog/milestones",
+        "backlog/archive/milestones",
+        "backlog/drafts",
+        "backlog/docs",
+        "backlog/decisions",
+    ] {
+        fs::create_dir_all(root.join(dir)).expect("create project dir");
+    }
+    fs::write(
+        root.join("backlog/config.yml"),
+        "\"project_name\": \"Fabric Tests\"\ndefault_status: \"To Do\"\nstatuses: [\"To Do\", \"In Progress\", \"Done\"]\nlabels: []\ndate_format: \"yyyy-mm-dd\"\ntask_prefix: \"task\"\n",
+    )
+    .expect("write config");
+    fs::write(
+        root.join("backlog/tasks/task-1 - Fabric Work.md"),
+        "---\nid: TASK-1\ntitle: Fabric Work\nstatus: To Do\nassignee:\n  - alice\ncreated_date: '2026-01-01T00:00:00Z'\nlabels: []\ndependencies: []\n---\n\n## Description\n\nBody.\n\n## Acceptance Criteria\n<!-- AC:BEGIN -->\n- [ ] #1 Fabric evidence associates without closing\n<!-- AC:END -->\n",
+    )
+    .expect("write task");
+    root
+}
+
+fn run_bin(project: &Path, args: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_hodei-boards"))
+        .current_dir(project)
+        .env_remove("BACKLOG_CWD")
+        .env_remove("HODEI_BOARDS_FABRIC_ENDPOINT")
+        .env("NO_COLOR", "1")
+        .env("TZ", "UTC")
+        .env("LC_ALL", "C.UTF-8")
+        .args(args)
+        .output()
+        .expect("run binary")
+}
+
+fn run_ok(project: &Path, args: &[&str]) -> serde_json::Value {
+    let output = run_bin(project, args);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "args {args:?} stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    serde_json::from_slice(&output.stdout).expect("json stdout")
+}
+
+#[test]
+fn cli_fabric_flow_never_touches_task_and_reports_not_run_without_endpoint() {
+    let root = unique_project("cli");
+    let task_file = root.join("backlog/tasks/task-1 - Fabric Work.md");
+    let before = fs::read(&task_file).expect("task bytes");
+    let fixture = root.join("fixture.json");
+    fs::write(
+        &fixture,
+        serde_json::to_string_pretty(&fixture_value(None)).expect("fixture json"),
+    )
+    .expect("write fixture");
+    let fixture_arg = fixture.to_str().expect("fixture path");
+
+    let _issued = run_ok(
+        &root,
+        &[
+            "task",
+            "execution",
+            "request",
+            "TASK-1",
+            "--criterion",
+            "1",
+            "--actor",
+            "alice",
+            "--route",
+            "external-runner",
+            "--request-id",
+            "exec-cli-fabric",
+            "--now",
+            "1900000000",
+            "--json",
+        ],
+    );
+
+    // Without a fixture/endpoint, driver operations are honest NOT_RUN errors.
+    let not_run = run_bin(
+        &root,
+        &[
+            "task",
+            "fabric",
+            "observe",
+            "TASK-1",
+            "--request",
+            "exec-cli-fabric",
+            "--json",
+        ],
+    );
+    assert_ne!(not_run.status.code(), Some(0));
+    assert!(
+        String::from_utf8_lossy(&not_run.stderr).contains("not-run"),
+        "stderr: {}",
+        String::from_utf8_lossy(&not_run.stderr)
+    );
+
+    let registered = run_ok(
+        &root,
+        &[
+            "task",
+            "fabric",
+            "register",
+            "TASK-1",
+            "--request",
+            "exec-cli-fabric",
+            "--json",
+        ],
+    );
+    assert_eq!(registered["replayed"], false);
+    assert_eq!(registered["mapping"]["requestId"], "exec-cli-fabric");
+    assert_eq!(registered["mapping"]["correlation"], "exec-cli-fabric");
+
+    let linked = run_ok(
+        &root,
+        &[
+            "task",
+            "fabric",
+            "link",
+            "TASK-1",
+            "--request",
+            "exec-cli-fabric",
+            "--run",
+            "run-1",
+            "--json",
+        ],
+    );
+    assert_eq!(linked["fabricRunId"], "run-1");
+    assert_eq!(linked["via"], "observed");
+
+    // Start without --authorize fails before any driver-built start.
+    let unauthorized = run_bin(
+        &root,
+        &[
+            "task",
+            "fabric",
+            "start",
+            "TASK-1",
+            "--request",
+            "exec-cli-fabric",
+            "--fixture",
+            fixture_arg,
+            "--json",
+        ],
+    );
+    assert_ne!(unauthorized.status.code(), Some(0));
+    assert!(
+        String::from_utf8_lossy(&unauthorized.stderr).contains("not authorized"),
+        "stderr: {}",
+        String::from_utf8_lossy(&unauthorized.stderr)
+    );
+
+    let observed = run_ok(
+        &root,
+        &[
+            "task",
+            "fabric",
+            "observe",
+            "TASK-1",
+            "--request",
+            "exec-cli-fabric",
+            "--fixture",
+            fixture_arg,
+            "--json",
+        ],
+    );
+    assert_eq!(
+        observed["projection"]["facts"]
+            .as_array()
+            .expect("facts")
+            .len(),
+        5
+    );
+    assert_eq!(
+        observed["projection"]["coverage"]["gaps"],
+        serde_json::json!([3])
+    );
+    assert_eq!(observed["projection"]["coverage"]["partial"], true);
+    assert_eq!(observed["projection"]["liveFabricInterop"], "not-run");
+    assert_eq!(
+        observed["projection"]["publications"][0]["availability"],
+        "declared-unverified"
+    );
+    assert_eq!(
+        observed["projection"]["publications"][0]["accreditsCriterion"],
+        false
+    );
+
+    let shown = run_ok(
+        &root,
+        &[
+            "task",
+            "fabric",
+            "show",
+            "TASK-1",
+            "--request",
+            "exec-cli-fabric",
+            "--json",
+        ],
+    );
+    assert_eq!(shown["fabricRunId"], "run-1");
+    assert_eq!(shown["facts"].as_array().expect("facts").len(), 5);
+
+    assert_eq!(fs::read(&task_file).expect("after"), before);
+    let _ = fs::remove_dir_all(&root);
 }
