@@ -28,8 +28,11 @@ roles o claims globales.
 ## Política de ejemplo
 
 `policy.cedar` contiene permisos concretos para las acciones implementadas y
-evaluadas por Boards (`ReadWorkItem`, `ReadProject`, `ReadSource`) sobre
-tipos de recurso reales. No inventa roles, grupos ni claims. Las pruebas de
+evaluadas por Boards (`ReadWorkItem`, `ReadProject`, `ReadSource`,
+`ReadDocument`, `ReadDecision`) sobre tipos de recurso reales del esquema
+declarado `boards-authz-1` (HST-03). No inventa roles, grupos ni claims.
+Editar el fichero es un borrador: solo decide al publicarse como un bundle
+efectivo con revisión nueva. Las pruebas de
 integración de `crates/hodei-boards/tests/interfaces.rs` cargan este mismo
 fichero para ejercitar la ruta HTTP alojada.
 

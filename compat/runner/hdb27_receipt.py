@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""HDB-27 (HST-03) receipt: hosted authorization adverse matrix.
+
+Runs the Rust integration suite for the hosted profile
+(`hosted_authorization`) plus the local compat API suite
+(`api_local`, proving the local profile is unchanged without a
+gate), checks formatting, and writes
+`compat/evidence/hdb-27/receipt.json` with a per-AC verdict.
+No test result is ever reported as PASS unless cargo ran it here.
+
+Usage: python3 compat/runner/hdb27_receipt.py
+Environment: CARGO_TARGET_DIR overrides the build directory
+(default: <workspace>/lab/targets/hdb-27 when reachable, else
+<repo>/target).
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+EVIDENCE = REPO / "compat" / "evidence" / "hdb-27" / "receipt.json"
+
+CASES = [
+    ("ac1_two_tenants_same_id_title_query_search_counts_facets_isolated",
+     "AC1", "two tenants, identical ids/titles/query: search, counts and facets isolated (service)"),
+    ("ac1_http_hosted_surfaces_never_cross_tenants",
+     "AC1/AC2/AC3", "hosted HTTP tasks/search/export/diagnostics/events never cross tenants"),
+    ("ac1_ac2_local_api_hosted_gate_filters_compat_routes",
+     "AC1/AC2", "compat local API under hosted gate: auth, per-record filter, search, statistics"),
+    ("ac2_mcp_hosted_entry_shares_filter",
+     "AC2", "hosted MCP entry shares the evaluator and filter"),
+    ("ac3_revocation_cuts_subscription_cursor_and_cache",
+     "AC3", "publication revokes: subscription cut, cursor stale, cache purged; draft != effective"),
+    ("ac3_cursor_tamper_and_principal_binding",
+     "AC3", "opaque cursors are principal/account/revision bound and tamper-evident"),
+    ("ac4_export_only_authorized_with_anonymous_coverage",
+     "AC4", "hosted export contains only authorized records; coverage names no denied resource"),
+    ("ac5_hidden_dependency_never_resolved_nor_leaked",
+     "AC5", "hidden dependency is not resolved and leaks no id/title in readiness"),
+    ("ac6_schema_trusted_attributes_and_negative_grants",
+     "AC6", "schema declares Project/Source/Task + Iam::User/ServiceAccount; text/assignee/relations grant nothing"),
+    ("ac7_bundle_diagnostic_no_policy_content_and_action_conversion",
+     "AC7", "effective bundle diagnostic exposes revision/schema/account without policy content; ActionId conversion"),
+]
+
+
+def target_dir():
+    env = os.environ.get("CARGO_TARGET_DIR")
+    if env:
+        return Path(env)
+    for ancestor in [REPO, *REPO.parents]:
+        candidate = ancestor / "lab" / "targets" / "hdb-27"
+        if candidate.is_dir():
+            return candidate
+    return REPO / "target"
+
+
+def run_cargo(args, env):
+    proc = subprocess.run(args, cwd=str(REPO), env=env, capture_output=True, text=True, timeout=1800)
+    return proc.returncode, proc.stdout + proc.stderr
+
+
+def parse_tests(output):
+    results = {}
+    for line in output.splitlines():
+        match = re.match(r"test (\S+) \.\.\. (ok|FAILED)$", line.strip())
+        if match:
+            results[match.group(1)] = "PASS" if match.group(2) == "ok" else "FAIL"
+    return results
+
+
+def main():
+    env = dict(os.environ)
+    env["CARGO_TARGET_DIR"] = str(target_dir())
+    cases = []
+    test_results = {}
+    commands = []
+
+    hosted_args = ["cargo", "test", "-p", "hodei-boards", "--test", "hosted_authorization"]
+    commands.append(" ".join(hosted_args))
+    code, out = run_cargo(hosted_args, env)
+    hosted_exit = code
+    test_results.update(parse_tests(out))
+
+    local_args = ["cargo", "test", "-p", "hodei-boards", "--test", "api_local"]
+    commands.append(" ".join(local_args))
+    code, out_local = run_cargo(local_args, env)
+    local_exit = code
+    local_results = parse_tests(out_local)
+    test_results.update(local_results)
+
+    fmt_args = ["cargo", "fmt", "--all", "--", "--check"]
+    commands.append(" ".join(fmt_args))
+    fmt_code, _fmt_out = run_cargo(fmt_args, env)
+
+    for name, ac, title in CASES:
+        status = test_results.get(name, "NOT_RUN")
+        cases.append({"id": name, "ac": ac, "title": title, "status": status})
+
+    local_parity = (
+        "PASS" if local_exit == 0 and local_results and all(v == "PASS" for v in local_results.values())
+        else "FAIL" if local_results else "NOT_RUN"
+    )
+    cases.append({
+        "id": "api_local_suite",
+        "ac": "AC2",
+        "title": "local compat API parity without hosted gate (api_local suite)",
+        "status": local_parity,
+    })
+    cases.append({
+        "id": "cargo_fmt_check",
+        "ac": "DoD",
+        "title": "cargo fmt --check clean",
+        "status": "PASS" if fmt_code == 0 else "FAIL",
+    })
+
+    head = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=str(REPO), capture_output=True, text=True
+    ).stdout.strip()
+    dirty = subprocess.run(
+        ["git", "status", "--porcelain"], cwd=str(REPO), capture_output=True, text=True
+    ).stdout.strip()
+
+    acs = {}
+    for case in cases:
+        for part in case["ac"].split("/"):
+            if part.startswith("AC"):
+                if part not in acs:
+                    acs[part] = case["status"]
+                elif acs[part] == "PASS" and case["status"] != "PASS":
+                    acs[part] = case["status"]
+                elif acs[part] == "NOT_RUN" and case["status"] == "FAIL":
+                    acs[part] = "FAIL"
+    finished = datetime.now(timezone.utc).isoformat()
+
+    receipt = {
+        "task": "HDB-27",
+        "milestone": "HST-03",
+        "generatedAt": finished,
+        "head": head,
+        "treeDirtyAtGeneration": bool(dirty),
+        "targetDir": str(env["CARGO_TARGET_DIR"]),
+        "commands": commands,
+        "exitCodes": {
+            "hosted_authorization": hosted_exit,
+            "api_local": local_exit,
+            "cargo_fmt_check": fmt_code,
+        },
+        "cases": cases,
+        "acVerdicts": acs,
+    }
+    EVIDENCE.parent.mkdir(parents=True, exist_ok=True)
+    EVIDENCE.write_text(json.dumps(receipt, indent=2, ensure_ascii=False) + "\n")
+
+    overall_fail = any(c["status"] != "PASS" for c in cases)
+    for case in cases:
+        print(f"{case['status']:8} {case['ac']:10} {case['id']}")
+    print(f"receipt: {EVIDENCE}")
+    print(f"verdicts: {acs}")
+    return 1 if overall_fail else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -29,6 +29,7 @@ use axum::response::sse::Event as SseEvent;
 use axum::response::{IntoResponse, Response, Sse};
 use axum::routing::{get, post};
 use axum::Router;
+use hodei_authz::VerifiedContext;
 use hodei_boards_backlog::config::ConfigNumber;
 use hodei_boards_backlog::decisions::{
     DecisionCreateInput, DecisionError, DecisionStore, DecisionUpdateInput,
@@ -181,6 +182,9 @@ pub struct LocalApiState {
     workspace_file: Option<PathBuf>,
     /// Workspace key of this state, used to wrap WebSocket messages.
     project_id: Option<String>,
+    /// HST-03 hosted gate. `None` in the local single-user profile,
+    /// where behavior is byte-identical to the oracle surface.
+    hosted: Option<Arc<crate::hosted::HostedGate>>,
 }
 
 /// Cached metadata of the oracle content store.
@@ -228,6 +232,7 @@ impl LocalApiState {
             ws_state: Arc::new(Mutex::new(WsState::default())),
             workspace_file: None,
             project_id: None,
+            hosted: None,
         }
     }
 
@@ -259,6 +264,7 @@ impl LocalApiState {
             ws_state: Arc::new(Mutex::new(WsState::default())),
             workspace_file: None,
             project_id: None,
+            hosted: None,
         }
     }
 
@@ -411,6 +417,86 @@ impl LocalApiState {
     /// Emits one event to every attached client.
     pub fn emit(&self, event: &str) {
         let _ = self.events.send(event.to_string());
+    }
+
+    /// Enables the HST-03 hosted gate on this state: the compat API
+    /// then authenticates bearer credentials and filters every record
+    /// surface through the shared hosted evaluator before serializing.
+    /// Without a gate the local profile is unchanged.
+    #[must_use]
+    pub fn with_hosted_gate(mut self, gate: Arc<crate::hosted::HostedGate>) -> Self {
+        self.hosted = Some(gate);
+        self
+    }
+
+    fn hosted_context(context: &Option<Extension<VerifiedContext>>) -> Option<&VerifiedContext> {
+        context.as_ref().map(|extension| &extension.0)
+    }
+
+    fn hosted_visible_tasks(
+        &self,
+        context: &Option<Extension<VerifiedContext>>,
+        tasks: Vec<Task>,
+    ) -> Vec<Task> {
+        match (&self.hosted, Self::hosted_context(context)) {
+            (Some(gate), Some(ctx)) => gate.visible_tasks(ctx, &tasks),
+            (Some(_), None) => Vec::new(),
+            (None, _) => tasks,
+        }
+    }
+
+    fn hosted_visible_documents(
+        &self,
+        context: &Option<Extension<VerifiedContext>>,
+        documents: Vec<Document>,
+    ) -> Vec<Document> {
+        match (&self.hosted, Self::hosted_context(context)) {
+            (Some(gate), Some(ctx)) => gate.visible_documents(ctx, &documents),
+            (Some(_), None) => Vec::new(),
+            (None, _) => documents,
+        }
+    }
+
+    fn hosted_visible_decisions(
+        &self,
+        context: &Option<Extension<VerifiedContext>>,
+        decisions: Vec<hodei_boards_backlog::decisions::Decision>,
+    ) -> Vec<hodei_boards_backlog::decisions::Decision> {
+        match (&self.hosted, Self::hosted_context(context)) {
+            (Some(gate), Some(ctx)) => gate.visible_decisions(ctx, &decisions),
+            (Some(_), None) => Vec::new(),
+            (None, _) => decisions,
+        }
+    }
+
+    fn hosted_can_read_document(
+        &self,
+        context: &Option<Extension<VerifiedContext>>,
+        document: &Document,
+    ) -> bool {
+        match (&self.hosted, Self::hosted_context(context)) {
+            (Some(gate), Some(ctx)) => {
+                gate.authorizer()
+                    .can_read_document(ctx, gate.scope(), document)
+            }
+            (Some(_), None) => false,
+            (None, _) => true,
+        }
+    }
+
+    fn hosted_can_read_decision(
+        &self,
+        context: &Option<Extension<VerifiedContext>>,
+        decision: &hodei_boards_backlog::decisions::Decision,
+    ) -> bool {
+        match (&self.hosted, Self::hosted_context(context)) {
+            (Some(gate), Some(ctx)) => {
+                gate.authorizer()
+                    .can_read_decision(ctx, gate.scope(), decision)
+            }
+            (Some(_), None) => false,
+            (None, _) => true,
+        }
     }
 
     /// Marks this state as the workspace project `project_id` of `workspace_file`.
@@ -942,10 +1028,110 @@ pub fn router(state: LocalApiState) -> Router {
 }
 
 /// Rejects requests whose authority does not belong to this machine.
+/// Maps one compat-API route to its hosted decision target.
+///
+/// Returns `None` for the public SPA shell (index page and bundle
+/// assets carry no records). Project attachments under `/assets/`
+/// and every `/api/` route are gated: single-record routes decide on
+/// that record's HRN inside the trusted scope, collection and batch
+/// routes decide on the trusted source. Per-record filtering of
+/// lists still happens in the handlers before serialization.
+fn hosted_route_target(
+    scope: &crate::hosted::TrustedScope,
+    method: &axum::http::Method,
+    path: &str,
+    asks_websocket: bool,
+) -> Option<(&'static str, hodei_hrn::Hrn)> {
+    use crate::hosted::{
+        scoped_hrn, ACTION_READ_DECISION, ACTION_READ_DOCUMENT, ACTION_WRITE_DECISION,
+        ACTION_WRITE_DOCUMENT, ENTITY_DECISION, ENTITY_DOCUMENT, ENTITY_TASK,
+    };
+    let read = matches!(*method, axum::http::Method::GET | axum::http::Method::HEAD);
+    let source = scope.source_hrn().clone();
+    if asks_websocket || path == "/ws" {
+        return Some((crate::authz::ACTION_READ_SOURCE, source));
+    }
+    if path.starts_with("/assets/") {
+        return Some((
+            if read {
+                crate::authz::ACTION_READ_SOURCE
+            } else {
+                crate::authz::ACTION_WRITE_SOURCE
+            },
+            source,
+        ));
+    }
+    if !path.starts_with("/api/") {
+        return None;
+    }
+    let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
+    let collection = |read: bool| {
+        if read {
+            crate::authz::ACTION_READ_SOURCE
+        } else {
+            crate::authz::ACTION_WRITE_SOURCE
+        }
+    };
+    match segments.get(1).copied() {
+        Some("tasks") | Some("task") => {
+            let literal = matches!(
+                segments.get(2).copied(),
+                Some("reorder" | "move" | "cleanup" | "duplicates")
+            );
+            match (literal, segments.get(2).copied()) {
+                (false, Some(id)) => scoped_hrn(scope, ENTITY_TASK, id).map(|hrn| {
+                    (
+                        if read {
+                            crate::authz::ACTION_READ
+                        } else {
+                            crate::authz::ACTION_WRITE
+                        },
+                        hrn,
+                    )
+                }),
+                _ => Some((collection(read), source)),
+            }
+        }
+        Some("docs") | Some("doc") => match segments.get(2).copied() {
+            Some(id) => scoped_hrn(scope, ENTITY_DOCUMENT, id).map(|hrn| {
+                (
+                    if read {
+                        ACTION_READ_DOCUMENT
+                    } else {
+                        ACTION_WRITE_DOCUMENT
+                    },
+                    hrn,
+                )
+            }),
+            None => Some((collection(read), source)),
+        },
+        Some("decisions") | Some("decision") => match segments.get(2).copied() {
+            Some(id) => scoped_hrn(scope, ENTITY_DECISION, id).map(|hrn| {
+                (
+                    if read {
+                        ACTION_READ_DECISION
+                    } else {
+                        ACTION_WRITE_DECISION
+                    },
+                    hrn,
+                )
+            }),
+            None => Some((collection(read), source)),
+        },
+        Some("drafts") => match segments.get(2).copied() {
+            Some(id) if !read => {
+                scoped_hrn(scope, ENTITY_TASK, id).map(|hrn| (crate::authz::ACTION_WRITE, hrn))
+            }
+            _ => Some((collection(read), source)),
+        },
+        _ => Some((collection(read), source)),
+    }
+}
+
 async fn guard_host(
     State(state): State<LocalApiState>,
     headers: HeaderMap,
-    request: axum::extract::Request,
+    mut request: axum::extract::Request,
     next: Next,
 ) -> Response {
     let host = headers
@@ -961,6 +1147,69 @@ async fn guard_host(
             "Forbidden",
         )
             .into_response();
+    }
+    if let Some(gate) = &state.hosted {
+        let asks_websocket = headers
+            .get(header::UPGRADE)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|value| value.eq_ignore_ascii_case("websocket"));
+        let target = hosted_route_target(
+            gate.scope(),
+            request.method(),
+            request.uri().path(),
+            asks_websocket,
+        );
+        if target.is_some() {
+            let token = headers
+                .get(header::AUTHORIZATION)
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| value.strip_prefix("Bearer "))
+                .filter(|value| !value.trim().is_empty());
+            let Some(token) = token else {
+                return (
+                    StatusCode::UNAUTHORIZED,
+                    [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
+                    "unauthorized",
+                )
+                    .into_response();
+            };
+            let context = match gate.authenticate(token.trim()).await {
+                Ok(context) => context,
+                Err(_) => {
+                    return (
+                        StatusCode::UNAUTHORIZED,
+                        [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
+                        "unauthorized",
+                    )
+                        .into_response()
+                }
+            };
+            if !gate.account_matches(&context) {
+                return (
+                    StatusCode::NOT_FOUND,
+                    [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
+                    "Not Found",
+                )
+                    .into_response();
+            }
+            let Some((action, hrn)) = target else {
+                return (
+                    StatusCode::NOT_FOUND,
+                    [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
+                    "Not Found",
+                )
+                    .into_response();
+            };
+            if !gate.can(&context, action, &hrn) {
+                return (
+                    StatusCode::FORBIDDEN,
+                    [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
+                    "Forbidden",
+                )
+                    .into_response();
+            }
+            request.extensions_mut().insert(context);
+        }
     }
     if request.method() == axum::http::Method::HEAD {
         let mut response = Response::new(axum::body::Body::empty());
@@ -1052,6 +1301,85 @@ async fn get_decision_statuses(State(state): State<LocalApiState>) -> Response {
     json_response(StatusCode::OK, json!(statuses))
 }
 
+/// Hosted variant of the workspace project overview: counts and
+/// records are computed only from the visible subset, so withheld
+/// tasks move no count and appear in no record list (AC1/AC2). The
+/// git branch is not exposed in hosted mode.
+async fn hosted_project_overview(
+    state: &LocalApiState,
+    context: &Option<Extension<VerifiedContext>>,
+    with_records: bool,
+    with_draft_count: bool,
+) -> Response {
+    let project = state.project.read().expect("project lock");
+    let tasks = state.hosted_visible_tasks(context, task::load_tasks(&project).unwrap_or_default());
+    let archived =
+        state.hosted_visible_tasks(context, load_archived_tasks(&project).unwrap_or_default());
+    let drafts = state.hosted_visible_tasks(context, lifecycle::list_drafts(&project));
+    let open_tasks = tasks
+        .iter()
+        .filter(|task| !task::is_terminal_status(&task.status, &project.config))
+        .count();
+    if !with_records {
+        let mut body = Map::new();
+        body.insert(
+            "projectName".to_string(),
+            json!(project.config.project_name),
+        );
+        body.insert("openTasks".to_string(), json!(open_tasks));
+        if with_draft_count {
+            body.insert("draftCount".to_string(), json!(drafts.len()));
+        }
+        return json_response(StatusCode::OK, Value::Object(body));
+    }
+    let mut corpus = tasks.clone();
+    corpus.extend(archived);
+    let task_values: Vec<Value> = tasks
+        .iter()
+        .map(|item| {
+            let mut body = task_detail_json(item, &corpus, &project.config, None, None);
+            let readiness = task_readiness(item, &corpus, &project.config);
+            if let Value::Object(map) = &mut body {
+                map.insert("isReady".to_string(), json!(readiness.is_ready));
+                map.insert("isBlocked".to_string(), json!(readiness.is_blocked));
+            }
+            body
+        })
+        .collect();
+    let mut status_counts: std::collections::BTreeMap<String, usize> =
+        std::collections::BTreeMap::new();
+    for item in &tasks {
+        *status_counts.entry(item.status.clone()).or_default() += 1;
+    }
+    let counts_json: Vec<Value> = status_counts
+        .into_iter()
+        .map(|(status, count)| json!([status, count]))
+        .collect();
+    let decisions: Vec<Value> = state
+        .hosted_visible_decisions(
+            context,
+            DecisionStore::from_project(&project)
+                .list_decisions()
+                .unwrap_or_default(),
+        )
+        .iter()
+        .map(decision_full_json)
+        .collect();
+    let draft_values: Vec<Value> = drafts.iter().map(task_json).collect();
+    json_response(
+        StatusCode::OK,
+        json!({
+            "config": config_json(&project),
+            "openTasks": open_tasks,
+            "statusCounts": counts_json,
+            "tasks": task_values,
+            "branch": Value::Null,
+            "decisions": decisions,
+            "drafts": draft_values,
+        }),
+    )
+}
+
 /// Serves one workspace project's overview: counts, or with `records=true`
 /// the full project data the workspace overview page renders.
 ///
@@ -1059,6 +1387,7 @@ async fn get_decision_statuses(State(state): State<LocalApiState>) -> Response {
 /// answers it as not found, like the oracle.
 async fn get_project_overview(
     State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
     RawQuery(raw_query): RawQuery,
 ) -> Response {
     if !state.is_workspace_project() {
@@ -1069,6 +1398,9 @@ async fn get_project_overview(
         first_query_param(raw_query.as_deref(), "records").is_some_and(|v| v == "true");
     let with_draft_count =
         first_query_param(raw_query.as_deref(), "draftCount").is_some_and(|v| v == "true");
+    if state.hosted.is_some() {
+        return hosted_project_overview(&state, &context, with_records, with_draft_count).await;
+    }
     let (context, counts, open_tasks) =
         match hodei_boards_backlog::workspace::read_project_counts(&root) {
             Ok(read) => read,
@@ -1941,7 +2273,11 @@ fn ensure_prefix_like(id: &str) -> String {
 }
 
 /// Lists the tasks of the project.
-async fn list_tasks(State(state): State<LocalApiState>, RawQuery(raw_query): RawQuery) -> Response {
+async fn list_tasks(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    RawQuery(raw_query): RawQuery,
+) -> Response {
     let pairs = query_pairs(raw_query.as_deref());
     let project = state.project.read().expect("project lock");
     let tasks = match task::load_tasks(&project) {
@@ -1950,6 +2286,7 @@ async fn list_tasks(State(state): State<LocalApiState>, RawQuery(raw_query): Raw
     };
     let mut tasks = tasks;
     tasks.sort_by(|left, right| task::compare_task_ids(&left.id, &right.id));
+    let tasks = state.hosted_visible_tasks(&context, tasks);
     let status = query_first(&pairs, "status").filter(|value| !value.is_empty());
     let assignee = query_first(&pairs, "assignee").filter(|value| !value.is_empty());
     let parent = query_first(&pairs, "parent").filter(|value| !value.is_empty());
@@ -2263,7 +2600,11 @@ async fn create_task(State(state): State<LocalApiState>, body: Bytes) -> Respons
 }
 
 /// Reads one task or draft.
-async fn get_task(State(state): State<LocalApiState>, AxPath(id): AxPath<String>) -> Response {
+async fn get_task(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+) -> Response {
     let project = state.project.read().expect("project lock");
     let tasks = match task::load_tasks(&project) {
         Ok(tasks) => tasks,
@@ -2271,6 +2612,9 @@ async fn get_task(State(state): State<LocalApiState>, AxPath(id): AxPath<String>
     };
     let drafts = lifecycle::list_drafts(&project);
     let archived = load_archived_tasks(&project).unwrap_or_default();
+    let tasks = state.hosted_visible_tasks(&context, tasks);
+    let archived = state.hosted_visible_tasks(&context, archived);
+    let drafts = state.hosted_visible_tasks(&context, drafts);
     let mut corpus = tasks.clone();
     corpus.extend(archived.clone());
     if let Some(task) = tasks
@@ -2657,10 +3001,14 @@ async fn demote_task(State(state): State<LocalApiState>, AxPath(id): AxPath<Stri
 }
 
 /// Lists the drafts of the project.
-async fn list_drafts(State(state): State<LocalApiState>) -> Response {
+async fn list_drafts(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+) -> Response {
     let project = state.project.read().expect("project lock");
     let mut drafts = lifecycle::list_drafts(&project);
     drafts.sort_by(|left, right| task::compare_task_ids(&left.id, &right.id));
+    let drafts = state.hosted_visible_tasks(&context, drafts);
     let body: Vec<Value> = drafts
         .iter()
         .map(|task| task_json_with(task, TaskJsonOptions::draft()))
@@ -2692,13 +3040,17 @@ async fn promote_draft(State(state): State<LocalApiState>, AxPath(id): AxPath<St
 }
 
 /// Reports the corpus statistics of the project.
-async fn get_statistics(State(state): State<LocalApiState>) -> Response {
+async fn get_statistics(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+) -> Response {
     let project = state.project.read().expect("project lock");
     let mut tasks = task::load_tasks(&project).unwrap_or_default();
     tasks.extend(load_archived_tasks(&project).unwrap_or_default());
     tasks.sort_by(|left, right| task::compare_task_ids(&left.id, &right.id));
+    let tasks = state.hosted_visible_tasks(&context, tasks);
     let metadata = state.service_read_metadata(&tasks);
-    let drafts = lifecycle::list_drafts(&project);
+    let drafts = state.hosted_visible_tasks(&context, lifecycle::list_drafts(&project));
     let statuses = project.config.statuses.clone();
     let priorities: Vec<String> = hodei_boards_backlog::config::priority_options(&project.config)
         .into_iter()
@@ -2867,16 +3219,25 @@ async fn get_statistics(State(state): State<LocalApiState>) -> Response {
 }
 
 /// Searches the corpus of the project.
-async fn search(State(state): State<LocalApiState>, RawQuery(raw_query): RawQuery) -> Response {
+async fn search(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    RawQuery(raw_query): RawQuery,
+) -> Response {
     let pairs = query_pairs(raw_query.as_deref());
     let project = state.project.read().expect("project lock");
     let mut tasks = task::load_tasks(&project).unwrap_or_default();
     tasks.sort_by(|left, right| task::compare_task_ids(&left.id, &right.id));
+    let tasks = state.hosted_visible_tasks(&context, tasks);
     let store = DocumentStore::from_project(&project);
-    let documents = store.list_documents().unwrap_or_default();
-    let decisions = DecisionStore::from_project(&project)
-        .list_decisions()
-        .unwrap_or_default();
+    let documents =
+        state.hosted_visible_documents(&context, store.list_documents().unwrap_or_default());
+    let decisions = state.hosted_visible_decisions(
+        &context,
+        DecisionStore::from_project(&project)
+            .list_decisions()
+            .unwrap_or_default(),
+    );
     let term = query_first(&pairs, "query").unwrap_or_default();
     let mut limit: Option<usize> = None;
     if let Some(raw) = query_first(&pairs, "limit").filter(|value| !value.is_empty()) {
@@ -3788,11 +4149,15 @@ async fn archive_milestone(
 }
 
 /// Lists the documents of the project.
-async fn list_documents(State(state): State<LocalApiState>) -> Response {
+async fn list_documents(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+) -> Response {
     let project = state.project.read().expect("project lock");
     let store = DocumentStore::from_project(&project);
     match store.list_documents() {
         Ok(documents) => {
+            let documents = state.hosted_visible_documents(&context, documents);
             let body: Vec<Value> = documents.iter().map(document_list_json).collect();
             json_response(StatusCode::OK, Value::Array(body))
         }
@@ -3803,6 +4168,7 @@ async fn list_documents(State(state): State<LocalApiState>) -> Response {
 /// Reads one ordinary Markdown file by its exact docs-relative path.
 async fn get_document_file(
     State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
     RawQuery(raw_query): RawQuery,
 ) -> Response {
     let path = first_query_param(raw_query.as_deref(), "path").unwrap_or_default();
@@ -3818,21 +4184,31 @@ async fn get_document_file(
         &path,
         Some(hodei_boards_backlog::documents::DocumentSelectorKind::File),
     ) {
-        Ok(Some(document)) => json_response(StatusCode::OK, file_document_json(&document)),
+        Ok(Some(document)) if state.hosted_can_read_document(&context, &document) => {
+            json_response(StatusCode::OK, file_document_json(&document))
+        }
+        Ok(Some(_)) => error_response(StatusCode::NOT_FOUND, "Document not found"),
         Ok(None) => error_response(StatusCode::NOT_FOUND, "Document not found"),
         Err(_) => error_response(StatusCode::NOT_FOUND, "Document not found"),
     }
 }
 
 /// Reads one managed document.
-async fn get_document(State(state): State<LocalApiState>, AxPath(id): AxPath<String>) -> Response {
+async fn get_document(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+) -> Response {
     let project = state.project.read().expect("project lock");
     let store = DocumentStore::from_project(&project);
     match store.get_document(
         &id,
         Some(hodei_boards_backlog::documents::DocumentSelectorKind::Managed),
     ) {
-        Ok(Some(document)) => json_response(StatusCode::OK, managed_document_json(&document)),
+        Ok(Some(document)) if state.hosted_can_read_document(&context, &document) => {
+            json_response(StatusCode::OK, managed_document_json(&document))
+        }
+        Ok(Some(_)) => error_response(StatusCode::NOT_FOUND, "Document not found"),
         Ok(None) => error_response(StatusCode::NOT_FOUND, "Document not found"),
         Err(error) => error.http_response(),
     }
@@ -4173,11 +4549,15 @@ async fn open_document_files_in_editor(
 }
 
 /// Lists the decisions of the project.
-async fn list_decisions(State(state): State<LocalApiState>) -> Response {
+async fn list_decisions(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+) -> Response {
     let project = state.project.read().expect("project lock");
     let store = DecisionStore::from_project(&project);
     match store.list_decisions() {
         Ok(decisions) => {
+            let decisions = state.hosted_visible_decisions(&context, decisions);
             let body: Vec<Value> = decisions.iter().map(decision_list_json).collect();
             json_response(StatusCode::OK, Value::Array(body))
         }
@@ -4186,11 +4566,18 @@ async fn list_decisions(State(state): State<LocalApiState>) -> Response {
 }
 
 /// Reads one decision.
-async fn get_decision(State(state): State<LocalApiState>, AxPath(id): AxPath<String>) -> Response {
+async fn get_decision(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+) -> Response {
     let project = state.project.read().expect("project lock");
     let store = DecisionStore::from_project(&project);
     match store.get_decision(&id) {
-        Ok(Some(decision)) => json_response(StatusCode::OK, decision_full_json(&decision)),
+        Ok(Some(decision)) if state.hosted_can_read_decision(&context, &decision) => {
+            json_response(StatusCode::OK, decision_full_json(&decision))
+        }
+        Ok(Some(_)) => error_response(StatusCode::NOT_FOUND, "Decision not found"),
         Ok(None) => error_response(StatusCode::NOT_FOUND, "Decision not found"),
         Err(error) => error.http_response(),
     }
@@ -4989,10 +5376,12 @@ async fn websocket(
     ws: WebSocketUpgrade,
     Query(params): Query<HashMap<String, String>>,
     State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
 ) -> Response {
     let overview =
         params.get("view").is_some_and(|value| value == "overview") && state.project_id.is_some();
-    ws.on_upgrade(move |socket| handle_socket(socket, state, overview))
+    let hosted_context = context.map(|extension| extension.0);
+    ws.on_upgrade(move |socket| handle_socket(socket, state, overview, hosted_context))
 }
 
 /// Wraps one broadcast message for a workspace overview socket, dropping
@@ -5017,9 +5406,11 @@ async fn root_or_websocket(State(state): State<LocalApiState>, request: Request)
         .and_then(|value| value.to_str().ok())
         .is_some_and(|value| value.eq_ignore_ascii_case("websocket"));
     if asks_websocket {
+        let hosted_context = request.extensions().get::<VerifiedContext>().cloned();
         let (mut parts, _body) = request.into_parts();
         return match WebSocketUpgrade::from_request_parts(&mut parts, &state).await {
-            Ok(upgrade) => upgrade.on_upgrade(move |socket| handle_socket(socket, state, false)),
+            Ok(upgrade) => upgrade
+                .on_upgrade(move |socket| handle_socket(socket, state, false, hosted_context)),
             Err(rejection) => rejection.into_response(),
         };
     }
@@ -5030,7 +5421,15 @@ async fn handle_socket(
     mut socket: axum::extract::ws::WebSocket,
     state: LocalApiState,
     overview: bool,
+    hosted_context: Option<VerifiedContext>,
 ) {
+    // Hosted subscriptions bind to the effective bundle revision at
+    // connect time and are revalidated before every delivery and on
+    // a timer tick below; publication or revocation cuts the socket.
+    let hosted_subscription = match (&state.hosted, &hosted_context) {
+        (Some(gate), Some(ctx)) => Some(gate.subscribe(ctx)),
+        _ => None,
+    };
     let mut events = state.events.subscribe();
     state.connections.fetch_add(1, Ordering::SeqCst);
     if overview {
@@ -5048,6 +5447,15 @@ async fn handle_socket(
             tokio::select! {
                 event = events.recv() => match event {
                     Ok(message) => {
+                        if let (Some(gate), Some(ctx), Some(subscription)) = (
+                            &state.hosted,
+                            &hosted_context,
+                            &hosted_subscription,
+                        ) {
+                            if !gate.subscription_allows(subscription, ctx) {
+                                break;
+                            }
+                        }
                         let Some(text) = wrap_workspace_message(&project_id, &message) else {
                             continue;
                         };
@@ -5118,6 +5526,15 @@ async fn handle_socket(
         tokio::select! {
             event = events.recv() => match event {
                 Ok(message) => {
+                    if let (Some(gate), Some(ctx), Some(subscription)) = (
+                        &state.hosted,
+                        &hosted_context,
+                        &hosted_subscription,
+                    ) {
+                        if !gate.subscription_allows(subscription, ctx) {
+                            break;
+                        }
+                    }
                     if socket
                         .send(axum::extract::ws::Message::Text(message.into()))
                         .await
@@ -5129,6 +5546,17 @@ async fn handle_socket(
                 Err(broadcast::error::RecvError::Lagged(_)) => continue,
                 Err(broadcast::error::RecvError::Closed) => break,
             },
+            _ = tokio::time::sleep(Duration::from_millis(500)) => {
+                    if let (Some(gate), Some(ctx), Some(subscription)) = (
+                        &state.hosted,
+                        &hosted_context,
+                        &hosted_subscription,
+                    ) {
+                        if !gate.subscription_allows(subscription, ctx) {
+                            break;
+                        }
+                    }
+                },
             incoming = socket.recv() => match incoming {
                 Some(Ok(axum::extract::ws::Message::Text(_))) => {
                     if socket

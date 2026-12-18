@@ -1,0 +1,101 @@
+{
+  "task": "HDB-27",
+  "milestone": "HST-03",
+  "generatedAt": "2026-12-18T03:09:14.695833+00:00",
+  "head": "2813640437651246fd9b8a09bf2ac797ff705369",
+  "treeDirtyAtGeneration": true,
+  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-27",
+  "commands": [
+    "cargo test -p hodei-boards --test hosted_authorization",
+    "cargo test -p hodei-boards --test api_local",
+    "cargo fmt --all -- --check"
+  ],
+  "exitCodes": {
+    "hosted_authorization": 0,
+    "api_local": 0,
+    "cargo_fmt_check": 0
+  },
+  "cases": [
+    {
+      "id": "ac1_two_tenants_same_id_title_query_search_counts_facets_isolated",
+      "ac": "AC1",
+      "title": "two tenants, identical ids/titles/query: search, counts and facets isolated (service)",
+      "status": "PASS"
+    },
+    {
+      "id": "ac1_http_hosted_surfaces_never_cross_tenants",
+      "ac": "AC1/AC2/AC3",
+      "title": "hosted HTTP tasks/search/export/diagnostics/events never cross tenants",
+      "status": "PASS"
+    },
+    {
+      "id": "ac1_ac2_local_api_hosted_gate_filters_compat_routes",
+      "ac": "AC1/AC2",
+      "title": "compat local API under hosted gate: auth, per-record filter, search, statistics",
+      "status": "PASS"
+    },
+    {
+      "id": "ac2_mcp_hosted_entry_shares_filter",
+      "ac": "AC2",
+      "title": "hosted MCP entry shares the evaluator and filter",
+      "status": "PASS"
+    },
+    {
+      "id": "ac3_revocation_cuts_subscription_cursor_and_cache",
+      "ac": "AC3",
+      "title": "publication revokes: subscription cut, cursor stale, cache purged; draft != effective",
+      "status": "PASS"
+    },
+    {
+      "id": "ac3_cursor_tamper_and_principal_binding",
+      "ac": "AC3",
+      "title": "opaque cursors are principal/account/revision bound and tamper-evident",
+      "status": "PASS"
+    },
+    {
+      "id": "ac4_export_only_authorized_with_anonymous_coverage",
+      "ac": "AC4",
+      "title": "hosted export contains only authorized records; coverage names no denied resource",
+      "status": "PASS"
+    },
+    {
+      "id": "ac5_hidden_dependency_never_resolved_nor_leaked",
+      "ac": "AC5",
+      "title": "hidden dependency is not resolved and leaks no id/title in readiness",
+      "status": "PASS"
+    },
+    {
+      "id": "ac6_schema_trusted_attributes_and_negative_grants",
+      "ac": "AC6",
+      "title": "schema declares Project/Source/Task + Iam::User/ServiceAccount; text/assignee/relations grant nothing",
+      "status": "PASS"
+    },
+    {
+      "id": "ac7_bundle_diagnostic_no_policy_content_and_action_conversion",
+      "ac": "AC7",
+      "title": "effective bundle diagnostic exposes revision/schema/account without policy content; ActionId conversion",
+      "status": "PASS"
+    },
+    {
+      "id": "api_local_suite",
+      "ac": "AC2",
+      "title": "local compat API parity without hosted gate (api_local suite)",
+      "status": "PASS"
+    },
+    {
+      "id": "cargo_fmt_check",
+      "ac": "DoD",
+      "title": "cargo fmt --check clean",
+      "status": "PASS"
+    }
+  ],
+  "acVerdicts": {
+    "AC1": "PASS",
+    "AC2": "PASS",
+    "AC3": "PASS",
+    "AC4": "PASS",
+    "AC5": "PASS",
+    "AC6": "PASS",
+    "AC7": "PASS"
+  }
+}

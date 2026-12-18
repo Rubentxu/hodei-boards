@@ -5,8 +5,13 @@
 //! claim) that are deliberately ignored for identity and tenant derivation.
 
 use hodei_authz::{Credentials, PrincipalAuthenticator};
+use hodei_boards_backlog::search::{SearchTypes, TaskFilterOptions};
+use hodei_hrn::Hrn;
+use serde_json::{json, Value};
 
 use super::{authenticate, InterfaceError, ScopeRequest, ScopeResolution};
+use crate::hosted::{HostedError, HostedQueryService};
+use crate::interfaces::local_api::snapshot_task_json;
 use crate::registry::RegistryService;
 
 /// Tool call received over MCP.
@@ -37,4 +42,148 @@ pub async fn call_tool(
     call.request
         .execute(registry, &context)
         .map_err(InterfaceError::Scope)
+}
+
+/// One hosted MCP tool call over the HST-03 query service.
+///
+/// The stdio MCP server remains a local-profile surface (it has no
+/// credential channel and runs as the filesystem owner). Hosted MCP
+/// calls arrive here with verified credentials and share the hosted
+/// evaluator and filters; writes are authorized first and then
+/// refused as unsupported in this entry, because hosted mutations are
+/// composed through the gated compat API, not through journal
+/// receipts (HDB-22 is not composed into CLI mutation flows).
+#[derive(Debug, Clone, PartialEq)]
+pub struct HostedToolCall {
+    /// Canonical source HRN the tool acts on. Account hints inside
+    /// `arguments` never override the verified account.
+    pub source_hrn: String,
+    /// Tool name.
+    pub name: String,
+    /// Tool arguments as a JSON object.
+    pub arguments: Value,
+}
+
+/// Failure of a hosted MCP tool call. Messages never carry policy
+/// content or withheld-record identifiers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HostedToolError {
+    /// Credentials were missing or rejected.
+    Unauthenticated,
+    /// The hosted use case denied or could not serve the call.
+    Hosted(HostedError),
+    /// The named tool is a write tool; hosted writes are not composed
+    /// in this entry point (after the authorization check).
+    UnsupportedTool,
+    /// Arguments or the source reference are malformed.
+    InvalidArguments,
+}
+
+impl std::fmt::Display for HostedToolError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Unauthenticated => f.write_str("unauthenticated"),
+            Self::Hosted(error) => error.fmt(f),
+            Self::UnsupportedTool => f.write_str("unsupported hosted tool"),
+            Self::InvalidArguments => f.write_str("invalid tool arguments"),
+        }
+    }
+}
+
+impl std::error::Error for HostedToolError {}
+
+impl From<HostedError> for HostedToolError {
+    fn from(error: HostedError) -> Self {
+        Self::Hosted(error)
+    }
+}
+
+fn hosted_search_types(task: bool, document: bool, decision: bool) -> SearchTypes {
+    SearchTypes {
+        task,
+        document,
+        decision,
+    }
+}
+
+/// Executes one hosted MCP read tool through the shared query service.
+pub async fn call_hosted_tool(
+    authenticator: &dyn PrincipalAuthenticator,
+    credentials: &Credentials,
+    service: &HostedQueryService,
+    call: HostedToolCall,
+) -> Result<Value, HostedToolError> {
+    let context = authenticate(authenticator, credentials)
+        .await
+        .map_err(|_| HostedToolError::Unauthenticated)?;
+    let source_hrn: Hrn = call
+        .source_hrn
+        .parse()
+        .map_err(|_| HostedToolError::InvalidArguments)?;
+    let scope = service.scope_for_source(&context, &source_hrn)?;
+    let query = call
+        .arguments
+        .get("query")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    match call.name.as_str() {
+        "task_search" => {
+            let hits = service.search(
+                &context,
+                &scope,
+                query,
+                hosted_search_types(true, false, false),
+                &TaskFilterOptions::default(),
+                None,
+            )?;
+            Ok(Value::Array(
+                hits.iter()
+                    .map(|hit| json!({"id": hit.id, "title": hit.title, "score": hit.score}))
+                    .collect(),
+            ))
+        }
+        "document_search" => {
+            let hits = service.search(
+                &context,
+                &scope,
+                query,
+                hosted_search_types(false, true, true),
+                &TaskFilterOptions::default(),
+                None,
+            )?;
+            Ok(Value::Array(
+                hits.iter()
+                    .map(|hit| {
+                        json!({"kind": hit.kind, "id": hit.id, "title": hit.title, "score": hit.score})
+                    })
+                    .collect(),
+            ))
+        }
+        "get_task" => {
+            let task_id = call
+                .arguments
+                .get("taskId")
+                .and_then(Value::as_str)
+                .ok_or(HostedToolError::InvalidArguments)?;
+            let task = service.get_task(&context, &scope, task_id)?;
+            Ok(snapshot_task_json(&task))
+        }
+        "counts" => {
+            let counts = service.counts(&context, &scope)?;
+            Ok(json!({
+                "totalTasks": counts.total_tasks,
+                "byStatus": counts.by_status,
+                "byPriority": counts.by_priority,
+                "withheld": counts.withheld.to_json(),
+            }))
+        }
+        "diagnostics" => Ok(service.diagnostic().to_json()),
+        "create_task" | "update_task" | "archive_task" | "delete_task" => {
+            if !service.authorizer().can_write_source(&context, &scope) {
+                return Err(HostedToolError::Hosted(HostedError::NotFound));
+            }
+            Err(HostedToolError::UnsupportedTool)
+        }
+        _ => Err(HostedToolError::UnsupportedTool),
+    }
 }

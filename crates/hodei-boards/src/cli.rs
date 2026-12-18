@@ -1528,6 +1528,17 @@ pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
         print!("{}", root_entry());
         return ExitCode::SUCCESS;
     };
+    // HDB-27: the local CLI (and the TUI commands behind it) are
+    // single-user filesystem surfaces with no credential channel.
+    // In a hosted-mode process they refuse outright instead of
+    // serving records outside the hosted filter.
+    if crate::hosted::hosted_mode_requested()
+        && !matches!(first.as_str(), "-h" | "--help" | "-V" | "--version")
+    {
+        return fail(
+            "error: hosted profile: the local CLI is a local-profile surface and refuses to serve records in hosted mode",
+        );
+    }
     match first.as_str() {
         "-h" | "--help" => print!("{}", top_usage()),
         "-V" | "--version" => println!("{}", version_line()),

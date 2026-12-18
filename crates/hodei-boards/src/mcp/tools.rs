@@ -206,6 +206,15 @@ fn call_tool_inner(
     name: &str,
     args: &Map<String, Value>,
 ) -> Result<Value, ToolFailure> {
+    // The stdio server has no credential channel: in hosted mode it
+    // must not serve records unfiltered (HDB-27). Hosted MCP calls
+    // go through `interfaces::mcp::call_hosted_tool` instead.
+    if crate::hosted::hosted_mode_requested() {
+        return Err(ToolFailure::Tool(
+            "hosted profile: stdio MCP is a local-profile surface; use the hosted MCP entry point"
+                .to_string(),
+        ));
+    }
     let Some(entry) = catalog()
         .iter()
         .find(|entry| entry.get("name").and_then(Value::as_str) == Some(name))

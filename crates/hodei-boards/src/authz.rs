@@ -105,25 +105,37 @@ pub struct ScopeTarget;
 impl AuthorizationTarget for ScopeTarget {
     fn resolve(&self, request: &Request<Body>) -> Result<Target, TargetError> {
         let path = request.uri().path();
-        let (rest, resource_type, read_action, write_action) =
+        let (rest, resource_type, read_action, write_action, first_segment_only) =
             if let Some(rest) = path.strip_prefix("/projects/") {
                 (
                     rest,
                     HRN_PROJECT_TYPE,
                     ACTION_READ_PROJECT,
                     ACTION_WRITE_PROJECT,
+                    false,
                 )
             } else if let Some(rest) = path.strip_prefix("/sources/") {
+                // Hosted collection routes append `/tasks`, `/search`,
+                // `/export`, `/events` below the source. A sourceId
+                // cannot contain '/', so the collection decision is
+                // taken on the source HRN (first segment) and per-record
+                // decisions happen in the use case.
                 (
                     rest,
                     HRN_BACKLOG_SOURCE_TYPE,
                     ACTION_READ_SOURCE,
                     ACTION_WRITE_SOURCE,
+                    true,
                 )
             } else {
                 return Err(TargetError::BadRequest);
             };
         let (account, resource_path) = rest.split_once('/').ok_or(TargetError::BadRequest)?;
+        let resource_path = if first_segment_only {
+            resource_path.split('/').next().unwrap_or(resource_path)
+        } else {
+            resource_path
+        };
         if account.is_empty() || resource_path.is_empty() {
             return Err(TargetError::BadRequest);
         }
