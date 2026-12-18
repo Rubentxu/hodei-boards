@@ -37,6 +37,8 @@ pub mod task_claims;
 pub mod task_context;
 /// Local-profile criterion-evidence use cases shared by CLI, MCP and the API.
 pub mod task_evidence;
+/// Execution outbox and reference delivery use cases (HDB-35).
+pub mod task_execution;
 /// Interactive terminal UI for tasks and the kanban board.
 pub mod tui;
 /// Persistent driver for JSON watch streams.

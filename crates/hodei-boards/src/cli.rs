@@ -116,7 +116,7 @@ fn perf_phase(label: &str, start: Instant, load_before: (f64, f64, f64)) {
 
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task evidence <op> <id>     Link criterion evidence without changing status\n  draft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id> [options]         Build a deterministic context capsule (HDB-30)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n  draft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id> [options]         Build a deterministic context capsule (HDB-30)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -2385,7 +2385,7 @@ fn config_set(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-const TASK_HELP: &str = "Usage: hodei-boards task <command> [options]\n\nRead, create, edit or move tasks in the local working copy.\n\nCommands:\n  list [options]            List tasks grouped by status\n  view <id> [options]       Show one task\n  create <title> [options]  Create one task or draft preserving format and IDs\n  edit <id> [options]       Edit one task with preserving, locked writes\n  archive <id>              Move a task off the board into the archive, keeping its ID and links\n  delete <id>               Permanently delete an archived task and clean links to its ID\n  restore <id>              Move an archived task back to the board, keeping its ID and status\n  demote <id>               Move a task back to drafts and release its task ID\n  explain <id> [options]    Explain eligibility (state, dependencies, claim, freshness)\n  semantic-explain <id> [options] Explain why work cannot continue and what evidence is missing or stale, under a bounded budget\n  claim <id> --actor <name> Reserve a task with a native claim\n  renew <id> --actor <name> --generation <n> Renew a claim lease\n  release <id> --actor <name> --generation <n> Release a claim\n  evidence <op> <id>          Link criterion evidence (list|add|claim|evaluate|accept|export|import)\n  ask <id> <question>       Ask a numbered question on a task\n  answer <id> <n> <answer>  Answer an open question on a task\n  promote-answer <id> <n>   Promote an answered question to a project decision\n\nUse --plain for text output or --json for versioned machine-readable output.\n";
+const TASK_HELP: &str = "Usage: hodei-boards task <command> [options]\n\nRead, create, edit or move tasks in the local working copy.\n\nCommands:\n  list [options]            List tasks grouped by status\n  view <id> [options]       Show one task\n  create <title> [options]  Create one task or draft preserving format and IDs\n  edit <id> [options]       Edit one task with preserving, locked writes\n  archive <id>              Move a task off the board into the archive, keeping its ID and links\n  delete <id>               Permanently delete an archived task and clean links to its ID\n  restore <id>              Move an archived task back to the board, keeping its ID and status\n  demote <id>               Move a task back to drafts and release its task ID\n  explain <id> [options]    Explain eligibility (state, dependencies, claim, freshness)\n  semantic-explain <id> [options] Explain why work cannot continue and what evidence is missing or stale, under a bounded budget\n  claim <id> --actor <name> Reserve a task with a native claim\n  renew <id> --actor <name> --generation <n> Renew a claim lease\n  release <id> --actor <name> --generation <n> Release a claim\n  evidence <op> <id>          Link criterion evidence (list|add|claim|evaluate|accept|export|import)\n  execution <op> <id>         Emit execution requests and delivery receipts (request|deliver|reconcile|state|demo)\n  ask <id> <question>       Ask a numbered question on a task\n  answer <id> <n> <answer>  Answer an open question on a task\n  promote-answer <id> <n>   Promote an answered question to a project decision\n\nUse --plain for text output or --json for versioned machine-readable output.\n";
 
 const TASK_ARCHIVE_HELP: &str = "Usage: hodei-boards task archive <taskId>\n\nMove a task off the board into the archive, keeping its ID and links.\n\nOptions:\n  -h, --help  Display this help\n";
 const TASK_DELETE_HELP: &str = "Usage: hodei-boards task delete <taskId>\n\nPermanently delete an archived task and release its ID once no other branch\nor worktree still holds the task. Dependencies and references that other\ntasks and drafts hold to it are removed. A task must be archived first, and a\ntask whose subtasks still exist, as tasks or as drafts, is not deleted.\n\nOptions:\n  -h, --help  Display this help\n";
@@ -3344,6 +3344,7 @@ fn run_task(args: &[String]) -> ExitCode {
                 | "release"
                 | "evidence"
                 | "change"
+                | "execution"
         )
     {
         let subcommand = args[cursor].as_str();
@@ -3382,6 +3383,7 @@ fn run_task(args: &[String]) -> ExitCode {
                     | "release"
                     | "evidence"
                     | "change"
+                    | "execution"
             )
         {
             rest.push("--plain".to_string());
@@ -3389,7 +3391,9 @@ fn run_task(args: &[String]) -> ExitCode {
         if json {
             match subcommand {
                 "list" | "view" | "explain" | "semantic-explain" | "claim" | "renew"
-                | "release" | "evidence" | "change" => rest.push("--json".to_string()),
+                | "release" | "evidence" | "change" | "execution" => {
+                    rest.push("--json".to_string())
+                }
                 "create" => return create_usage_error("error: unknown option '--json'"),
                 "edit" => return edit_usage_error("error: unknown option '--json'"),
                 _ => return task_usage_error("error: unknown option '--json'"),
@@ -3416,6 +3420,7 @@ fn run_task(args: &[String]) -> ExitCode {
             "release" => task_claim_cmd(&rest, "release"),
             "evidence" => task_evidence_cmd(&rest),
             "change" => task_change_cmd(&rest),
+            "execution" => task_execution_cmd(&rest),
             _ => task_lifecycle_simple(&rest, "demote"),
         };
     }
@@ -9939,4 +9944,317 @@ fn run_cleanup(args: &[String]) -> ExitCode {
     }
     println!("Archived {} tasks.", outcome.archived.len());
     ExitCode::SUCCESS
+}
+
+const TASK_EXECUTION_HELP: &str = "Usage: hodei-boards task execution <operation> <id> [options]\n\
+\n\
+Emit a typed ExecutionRequest (HDB-35 / INT-01) through the durable\n\
+operational outbox (journal HST-02), deliver it to the deterministic\n\
+reference executor and read back the delivery projection. Delivery is\n\
+at-least-once; the reference consumer deduplicates by request identity.\n\
+Receiving a result never changes the task status and never accredits a\n\
+criterion by itself. No LLM, no Factory and no scheduler participate:\n\
+a Factory-route request is rejected explicitly by the reference harness.\n\
+\n\
+Operations:\n\
+  request <id>               Issue the request for a criterion (idempotent)\n\
+  deliver <id>               Deliver once to a fresh reference harness*\n\
+  reconcile <id>             Reconcile a lost response via harness lookup*\n\
+  state <id>                 Show the delivery projection\n\
+  demo <id>                  Run the full in-process reference demo\n\
+\n\
+  *Each CLI invocation is its own consumer process: across invocations\n\
+  Boards still deduplicates receipts, but harness effect counts are\n\
+  per-process. The demo command keeps one harness for the whole run.\n\
+\n\
+Options:\n\
+  --criterion <n>            Criterion by current number (default 1)\n\
+  --actor <name>             Declared local actor (default local)\n\
+  --route <route>            reference-harness|factory|external-runner\n\
+  --request <request-id>     Target an issued request (deliver/reconcile/state)\n\
+  --request-id <id>          Request identity to mint (request/demo derived)\n\
+  --max-deliveries <n>       Authorized delivery budget (default 3)\n\
+  --lose-response            Simulate a lost consumer response (deliver)\n\
+  --now <unix-seconds>       Explicit instant for deterministic runs\n\
+  --plain | --json           Output format\n\
+  -h, --help                 Display this help\n\
+\n\
+Exit 1 on validation, binding, deadline, budget or store failures.\n\
+Task files are never modified by these commands.\n";
+
+struct TaskExecutionArgs {
+    operation: String,
+    id: String,
+    criterion: u32,
+    actor: String,
+    route: Option<String>,
+    request: Option<String>,
+    request_id: Option<String>,
+    max_deliveries: u32,
+    lose_response: bool,
+    now: Option<i64>,
+    json: bool,
+}
+
+fn parse_task_execution_args(args: &[String]) -> Result<TaskExecutionArgs, ExitCode> {
+    let mut parsed = TaskExecutionArgs {
+        operation: String::new(),
+        id: String::new(),
+        criterion: 1,
+        actor: "local".to_string(),
+        route: None,
+        request: None,
+        request_id: None,
+        max_deliveries: 3,
+        lose_response: false,
+        now: None,
+        json: false,
+    };
+    let mut positionals: Vec<String> = Vec::new();
+    let mut index = 0usize;
+    while index < args.len() {
+        match args[index].as_str() {
+            "-h" | "--help" => return Err(print_help(TASK_EXECUTION_HELP)),
+            "--plain" => {}
+            "--json" => parsed.json = true,
+            "--lose-response" => parsed.lose_response = true,
+            "--criterion" => {
+                let value = next_value(args, &mut index, "--criterion")?;
+                parsed.criterion = value.parse().map_err(|_| {
+                    task_usage_error("error: --criterion must be a positive number")
+                })?;
+            }
+            "--actor" => parsed.actor = next_value(args, &mut index, "--actor")?,
+            "--route" => parsed.route = Some(next_value(args, &mut index, "--route")?),
+            "--request" => parsed.request = Some(next_value(args, &mut index, "--request")?),
+            "--request-id" => {
+                parsed.request_id = Some(next_value(args, &mut index, "--request-id")?)
+            }
+            "--max-deliveries" => {
+                let value = next_value(args, &mut index, "--max-deliveries")?;
+                parsed.max_deliveries = value.parse().map_err(|_| {
+                    task_usage_error("error: --max-deliveries must be a positive number")
+                })?;
+            }
+            "--now" => {
+                let value = next_value(args, &mut index, "--now")?;
+                parsed.now = Some(
+                    value
+                        .parse()
+                        .map_err(|_| task_usage_error("error: --now must be unix seconds"))?,
+                );
+            }
+            other if other.starts_with('-') => {
+                return Err(task_usage_error(&format!(
+                    "error: unknown option '{other}'"
+                )));
+            }
+            positional => positionals.push(positional.to_string()),
+        }
+        index += 1;
+    }
+    if positionals.len() != 2 {
+        return Err(task_usage_error(
+            "error: usage: task execution <operation> <id> [options]",
+        ));
+    }
+    parsed.operation = positionals[0].clone();
+    parsed.id = positionals[1].clone();
+    if parsed.criterion == 0 {
+        return Err(task_usage_error(
+            "error: --criterion must be a positive number",
+        ));
+    }
+    Ok(parsed)
+}
+
+fn print_execution_json(value: &serde_json::Value) {
+    println!(
+        "{}",
+        serde_json::to_string_pretty(value).unwrap_or_else(|_| value.to_string())
+    );
+}
+
+fn task_execution_cmd(args: &[String]) -> ExitCode {
+    use hodei_boards_core::ExecutionRoute;
+    let parsed = match parse_task_execution_args(args) {
+        Ok(parsed) => parsed,
+        Err(code) => return code,
+    };
+    let known = ["request", "deliver", "reconcile", "state", "demo"];
+    if !known.contains(&parsed.operation.as_str()) {
+        return task_usage_error(&format!(
+            "error: unknown execution operation '{}'",
+            parsed.operation
+        ));
+    }
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let task = match resolve_task_for_claim(&project, &parsed.id) {
+        Ok(task) => task,
+        Err(code) => return code,
+    };
+    let now = parsed.now.unwrap_or_else(crate::task_claims::claim_now);
+    let route = match parsed.route.as_deref() {
+        None => ExecutionRoute::ReferenceHarness,
+        Some("reference-harness") => ExecutionRoute::ReferenceHarness,
+        Some("factory") => ExecutionRoute::Factory,
+        Some("external-runner") => ExecutionRoute::ExternalRunner,
+        Some(other) => {
+            return task_usage_error(&format!("error: unknown execution route '{other}'"));
+        }
+    };
+    let runtime = match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(error) => return fail(&error.to_string()),
+    };
+    let fail_exec =
+        |error: &crate::task_execution::ExecutionServiceError| fail(&format!("error: {error}"));
+    let work = async {
+        let service = crate::task_execution::open_local(&project)?;
+        let current = crate::task_execution::current_binding(&project, &task)?;
+        match parsed.operation.as_str() {
+            "request" => {
+                let request = crate::task_execution::build_local_request(
+                    &project,
+                    &task,
+                    parsed.criterion,
+                    &parsed.actor,
+                    route,
+                    None,
+                    parsed.request_id.clone(),
+                    parsed.max_deliveries,
+                    now,
+                )?;
+                let issued = service.issue(&request, false, now).await?;
+                Ok(serde_json::json!({
+                    "request": issued.request,
+                    "replayed": issued.replayed,
+                    "generation": issued.generation,
+                }))
+            }
+            "deliver" | "reconcile" | "state" => {
+                let request_id = match &parsed.request {
+                    Some(id) => id.clone(),
+                    None => {
+                        let built = crate::task_execution::build_local_request(
+                            &project,
+                            &task,
+                            parsed.criterion,
+                            &parsed.actor,
+                            route,
+                            None,
+                            parsed.request_id.clone(),
+                            parsed.max_deliveries,
+                            now,
+                        )?;
+                        service.issue(&built, false, now).await?;
+                        built.request_id
+                    }
+                };
+                if parsed.operation == "state" {
+                    let projection = service
+                        .projection(&request_id, &current, false, now)
+                        .await?;
+                    return Ok(serde_json::to_value(&projection).unwrap_or(serde_json::Value::Null));
+                }
+                let mut harness = hodei_boards_core::ReferenceExecutor::new();
+                let value = if parsed.operation == "deliver" {
+                    let report = service
+                        .deliver(
+                            &request_id,
+                            &mut harness,
+                            &current,
+                            false,
+                            now,
+                            parsed.lose_response,
+                        )
+                        .await?;
+                    let projection = service
+                        .projection(&request_id, &current, false, now)
+                        .await?;
+                    serde_json::json!({
+                        "delivery": report,
+                        "projection": projection,
+                        "harness": {
+                            "deliveries": harness.delivery_count(&request_id),
+                            "effects": harness.effect_count(&request_id),
+                            "perProcess": true,
+                        },
+                    })
+                } else {
+                    let _ = service
+                        .deliver(
+                            &request_id,
+                            &mut harness,
+                            &current,
+                            false,
+                            now,
+                            parsed.lose_response,
+                        )
+                        .await?;
+                    let report = service
+                        .reconcile(&request_id, &harness, &current, false, now)
+                        .await?;
+                    let projection = service
+                        .projection(&request_id, &current, false, now)
+                        .await?;
+                    serde_json::json!({
+                        "reconcile": report,
+                        "projection": projection,
+                        "harness": {
+                            "deliveries": harness.delivery_count(&request_id),
+                            "effects": harness.effect_count(&request_id),
+                            "perProcess": true,
+                        },
+                    })
+                };
+                Ok(value)
+            }
+            _ => {
+                crate::task_execution::run_demo(
+                    &service,
+                    &project,
+                    &task,
+                    parsed.criterion,
+                    &parsed.actor,
+                    now,
+                )
+                .await
+            }
+        }
+    };
+    match runtime.block_on(work) {
+        Ok(value) => {
+            if parsed.json || parsed.operation == "demo" {
+                print_execution_json(&value);
+            } else {
+                match value.get("request") {
+                    Some(request) => println!(
+                        "Execution request {} route={} replayed={}",
+                        request
+                            .get("requestId")
+                            .and_then(serde_json::Value::as_str)
+                            .unwrap_or("?"),
+                        request
+                            .get("route")
+                            .and_then(serde_json::Value::as_str)
+                            .unwrap_or("?"),
+                        value
+                            .get("replayed")
+                            .and_then(serde_json::Value::as_bool)
+                            .unwrap_or(false)
+                    ),
+                    None => print_execution_json(&value),
+                }
+            }
+            ExitCode::SUCCESS
+        }
+        Err(error) => fail_exec(&error),
+    }
 }
