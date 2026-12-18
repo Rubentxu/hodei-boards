@@ -439,7 +439,22 @@ impl LocalApiState {
         tasks: Vec<Task>,
     ) -> Vec<Task> {
         match (&self.hosted, Self::hosted_context(context)) {
-            (Some(gate), Some(ctx)) => gate.visible_tasks(ctx, &tasks),
+            (Some(gate), Some(ctx)) => gate
+                .visible_tasks(ctx, &tasks)
+                .into_iter()
+                // A task file that is itself a symlink never
+                // surfaces in the gated profile (HDB-33 fix wave):
+                // its content is decided by its canonical owner,
+                // not by the alias the corpus loader followed. The
+                // directory-level escape is refused earlier by the
+                // guard; this filter covers the planted single
+                // file. Ungated local loads are untouched.
+                .filter(|task| {
+                    task.file_path
+                        .as_ref()
+                        .is_none_or(|path| !path_is_symlink(path))
+                })
+                .collect(),
             (Some(_), None) => Vec::new(),
             (None, _) => tasks,
         }
@@ -595,6 +610,56 @@ impl LocalApiState {
     fn hosted_docs_dir_confined(&self, project: &ProjectContext, store: &DocumentStore) -> bool {
         !self.hosted_is_gated()
             || crate::hosted_isolation::dir_within_root(&project.root, &store.docs_dir())
+    }
+
+    /// Whether one store directory stays inside the canonical
+    /// project root in the gated profile (HDB-33 fix wave). An
+    /// existing directory must canonicalize inside the root; a
+    /// missing one passes only when it can be created there. Always
+    /// true without a gate, so legitimate local symlinks keep
+    /// working exactly as before.
+    fn hosted_dir_confined(&self, project: &ProjectContext, dir: &Path) -> bool {
+        !self.hosted_is_gated()
+            || crate::hosted_isolation::dir_confined_or_creatable(&project.root, dir)
+    }
+
+    /// Whether every directory of the task-store family stays
+    /// inside the canonical project root: active and archived
+    /// tasks (including the legacy `completed/` load directory),
+    /// drafts (active and archived), milestones (active and
+    /// archived) and the lock store (`.locks`, its create-lock
+    /// directory and the claim records that live directly under
+    /// `.locks`). One escaped directory poisons the whole gated
+    /// corpus (fail-closed): the guard answers the uniform 404
+    /// before any handler loads, writes or locks through it.
+    fn hosted_task_store_confined(&self, project: &ProjectContext) -> bool {
+        if !self.hosted_is_gated() {
+            return true;
+        }
+        let backlog = &project.backlog_path;
+        let dirs = [
+            project.tasks_dir(),
+            project.archived_tasks_dir(),
+            backlog.join("completed"),
+            project.drafts_dir(),
+            project.archived_drafts_dir(),
+            backlog.join("milestones"),
+            backlog.join("archive").join("milestones"),
+            backlog.join(".locks"),
+            backlog.join(".locks").join("create"),
+        ];
+        dirs.iter()
+            .all(|dir| self.hosted_dir_confined(project, dir))
+    }
+
+    /// Whether one write destination passes the canonical
+    /// confinement of the gated profile: the resolved destination
+    /// must stay inside the canonical project root and a final
+    /// component that is a symlink is refused outright, exactly
+    /// like the documents write seam. Always true without a gate.
+    fn hosted_write_confined(&self, project: &ProjectContext, destination: &Path) -> bool {
+        !self.hosted_is_gated()
+            || crate::hosted_isolation::confine_write(&project.root, destination).is_some()
     }
 
     /// Per-record write decision for one task id. Without a gate
@@ -922,12 +987,7 @@ async fn guard_workspace_host(
     {
         // Hosted mode without any authorizer composed fails closed
         // instead of serving records open (criterion 6).
-        return (
-            StatusCode::FORBIDDEN,
-            [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
-            "Forbidden",
-        )
-            .into_response();
+        return hosted_rejection(StatusCode::FORBIDDEN, "Forbidden");
     }
     let mut _request_permit: Option<crate::hosted_isolation::RequestPermit> = None;
     if let Some(gate) = &gate {
@@ -950,47 +1010,44 @@ async fn guard_workspace_host(
                 .filter(|value| !value.trim().is_empty());
             let Some(token) = token else {
                 gate.audit_event(None, "hosted.request", "unauthenticated");
-                return (
-                    StatusCode::UNAUTHORIZED,
-                    [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
-                    "unauthorized",
-                )
-                    .into_response();
+                return hosted_rejection(StatusCode::UNAUTHORIZED, "unauthorized");
             };
             let context = match gate.authenticate(token.trim()).await {
                 Ok(context) => context,
                 Err(_) => {
                     gate.audit_event(None, "hosted.request", "unauthenticated");
-                    return (
-                        StatusCode::UNAUTHORIZED,
-                        [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
-                        "unauthorized",
-                    )
-                        .into_response();
+                    return hosted_rejection(StatusCode::UNAUTHORIZED, "unauthorized");
                 }
             };
             if !gate.account_matches(&context) {
                 gate.audit_event(Some(&context), "hosted.request", "tenant_mismatch");
-                return (
-                    StatusCode::NOT_FOUND,
-                    [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
-                    "Not Found",
-                )
-                    .into_response();
+                return hosted_rejection(StatusCode::NOT_FOUND, "Not Found");
             }
             if !gate.can(&context, action, &hrn) {
                 gate.audit_event(Some(&context), "hosted.request", "denied");
-                return (
-                    StatusCode::FORBIDDEN,
-                    [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
-                    "Forbidden",
-                )
-                    .into_response();
+                return hosted_rejection(StatusCode::FORBIDDEN, "Forbidden");
             }
-            let payload_len = headers
+            // Payload quota counts the actual body bytes here too
+            // (fix wave, P2): declared oversize refuses from the
+            // header, everything else is read under the bound.
+            let declared_len = headers
                 .get(header::CONTENT_LENGTH)
                 .and_then(|value| value.to_str().ok())
                 .and_then(|value| value.parse::<u64>().ok());
+            let max_payload = gate.limits().max_payload_bytes;
+            let payload_len = if declared_len.is_some_and(|len| len > max_payload) {
+                declared_len
+            } else {
+                match read_bounded_body(&mut request, max_payload).await {
+                    Ok(actual) => Some(actual),
+                    Err(error) => {
+                        gate.audit_event(Some(&context), "hosted.request", error.audit_outcome());
+                        let status = StatusCode::from_u16(error.http_status())
+                            .unwrap_or(StatusCode::TOO_MANY_REQUESTS);
+                        return hosted_rejection(status, &error.to_string());
+                    }
+                }
+            };
             match gate.try_acquire_request(&context, payload_len) {
                 Ok(permit) => _request_permit = Some(permit),
                 Err(error) => {
@@ -1518,14 +1575,45 @@ fn add_hosted_security_headers(response: &mut Response) {
     );
 }
 
-/// Builds the plain-text body of a hosted guard rejection.
+/// Builds the plain-text body of a hosted guard rejection. The
+/// rejection carries the same browser hardening headers as every
+/// other hosted response (HDB-33 fix wave, P3): a bare text/plain
+/// refusal must not become a headerless downgrade surface.
 fn hosted_rejection(status: StatusCode, message: &str) -> Response {
-    (
+    let mut response = (
         status,
         [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
         message.to_string(),
     )
-        .into_response()
+        .into_response();
+    add_hosted_security_headers(&mut response);
+    response
+}
+
+/// Reads the actual request body under the hosted payload bound
+/// (HDB-33 fix wave, P2) and puts the buffered bytes back for the
+/// handler. The count is over the real frames, so a chunked body
+/// without Content-Length — or a header that understates the
+/// upload — is charged by what arrives, never by what was
+/// declared. Collection stops at the bound: an oversized or
+/// aborted upload fails closed with
+/// [`crate::hosted_isolation::QuotaError::PayloadTooLarge`]
+/// before the handler runs, so nothing is ever written from it.
+/// Memory stays bounded by the configured limit plus one frame.
+async fn read_bounded_body(
+    request: &mut axum::extract::Request,
+    max_payload_bytes: u64,
+) -> Result<u64, crate::hosted_isolation::QuotaError> {
+    let limit = usize::try_from(max_payload_bytes).unwrap_or(usize::MAX);
+    let body = std::mem::take(request.body_mut());
+    match axum::body::to_bytes(body, limit).await {
+        Ok(bytes) => {
+            let len = bytes.len() as u64;
+            *request.body_mut() = axum::body::Body::from(bytes);
+            Ok(len)
+        }
+        Err(_) => Err(crate::hosted_isolation::QuotaError::PayloadTooLarge),
+    }
 }
 
 async fn guard_host(
@@ -1570,59 +1658,66 @@ async fn guard_host(
                 .filter(|value| !value.trim().is_empty());
             let Some(token) = token else {
                 gate.audit_event(None, "hosted.request", "unauthenticated");
-                return (
-                    StatusCode::UNAUTHORIZED,
-                    [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
-                    "unauthorized",
-                )
-                    .into_response();
+                return hosted_rejection(StatusCode::UNAUTHORIZED, "unauthorized");
             };
             let context = match gate.authenticate(token.trim()).await {
                 Ok(context) => context,
                 Err(_) => {
                     gate.audit_event(None, "hosted.request", "unauthenticated");
-                    return (
-                        StatusCode::UNAUTHORIZED,
-                        [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
-                        "unauthorized",
-                    )
-                        .into_response();
+                    return hosted_rejection(StatusCode::UNAUTHORIZED, "unauthorized");
                 }
             };
             if !gate.account_matches(&context) {
                 gate.audit_event(Some(&context), "hosted.request", "tenant_mismatch");
-                return (
-                    StatusCode::NOT_FOUND,
-                    [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
-                    "Not Found",
-                )
-                    .into_response();
+                return hosted_rejection(StatusCode::NOT_FOUND, "Not Found");
             }
             let Some((action, hrn)) = target else {
-                return (
-                    StatusCode::NOT_FOUND,
-                    [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
-                    "Not Found",
-                )
-                    .into_response();
+                return hosted_rejection(StatusCode::NOT_FOUND, "Not Found");
             };
             if !gate.can(&context, action, &hrn) {
                 gate.audit_event(Some(&context), "hosted.request", "denied");
-                return (
-                    StatusCode::FORBIDDEN,
-                    [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
-                    "Forbidden",
-                )
-                    .into_response();
+                return hosted_rejection(StatusCode::FORBIDDEN, "Forbidden");
+            }
+            // Task-store confinement (HDB-33 fix wave, P1): when a
+            // store directory of the task family canonicalizes
+            // outside the project root, every gated route answers
+            // the same uniform 404 before any handler can load,
+            // write or lock through the planted symlink. Local
+            // profiles never reach this branch.
+            let store_confined = {
+                let project = state.project.read().expect("project lock");
+                state.hosted_task_store_confined(&project)
+            };
+            if !store_confined {
+                gate.audit_event(Some(&context), "hosted.request", "traversal_denied");
+                return error_response(StatusCode::NOT_FOUND, "Not Found");
             }
             // Per-tenant quota (HDB-33): payload, rate and
             // concurrency are charged to the verified account
             // before the handler runs; rejection is clean and has
-            // no partial effect on the corpus.
-            let payload_len = headers
+            // no partial effect on the corpus. The payload charge
+            // counts the actual body bytes (fix wave, P2): a
+            // declared oversize is refused from the header alone,
+            // anything else is read under the bound first, so a
+            // chunked or understated upload cannot slip past.
+            let declared_len = headers
                 .get(header::CONTENT_LENGTH)
                 .and_then(|value| value.to_str().ok())
                 .and_then(|value| value.parse::<u64>().ok());
+            let max_payload = gate.limits().max_payload_bytes;
+            let payload_len = if declared_len.is_some_and(|len| len > max_payload) {
+                declared_len
+            } else {
+                match read_bounded_body(&mut request, max_payload).await {
+                    Ok(actual) => Some(actual),
+                    Err(error) => {
+                        gate.audit_event(Some(&context), "hosted.request", error.audit_outcome());
+                        let status = StatusCode::from_u16(error.http_status())
+                            .unwrap_or(StatusCode::TOO_MANY_REQUESTS);
+                        return hosted_rejection(status, &error.to_string());
+                    }
+                }
+            };
             match gate.try_acquire_request(&context, payload_len) {
                 Ok(permit) => _request_permit = Some(permit),
                 Err(error) => {
@@ -3047,6 +3142,21 @@ async fn create_task(
             .and_then(Value::as_str)
             .map(str::to_string),
     };
+    // Gated store confinement (HDB-33 fix wave): the create core
+    // writes a new file into the tasks directory under the create
+    // lock, so an escaped tasks/lock directory — or a planted
+    // symlink file inside the tasks directory that a new record
+    // could land on — refuses before any byte is created.
+    if state.hosted_is_gated() {
+        let project = state.project.read().expect("project lock");
+        let planted_file_link = std::fs::read_dir(project.tasks_dir())
+            .map(|entries| entries.flatten().any(|entry| entry.path().is_symlink()))
+            .unwrap_or(false);
+        if !state.hosted_task_store_confined(&project) || planted_file_link {
+            state.hosted_audit(&context, "task.create", "traversal_denied");
+            return error_response(StatusCode::NOT_FOUND, "Task not found");
+        }
+    }
     // Creating a task waits on the project create lock (up to 30 s of
     // contention). The wait runs on the blocking pool so a contended create
     // never stalls unrelated requests served by the async runtime.
@@ -3217,6 +3327,17 @@ fn claim_route_load(
     Response,
 > {
     let project = state.project.read().expect("project lock").clone();
+    // Gated store confinement (HDB-33 fix wave): a task-store or
+    // lock directory escaping the project root answers exactly
+    // like a missing task, before any corpus or claim record is
+    // read through the planted symlink.
+    if !state.hosted_task_store_confined(&project) {
+        state.hosted_audit(context, "task.claim", "traversal_denied");
+        return Err(error_response(
+            StatusCode::NOT_FOUND,
+            &format!("Task {id} not found"),
+        ));
+    }
     let tasks = task::load_tasks(&project)
         .map_err(|error| error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()))?;
     let visible = state.hosted_visible_tasks(context, tasks);
@@ -3518,6 +3639,16 @@ async fn get_task_evidence(
         Ok(loaded) => loaded,
         Err(response) => return response,
     };
+    // The evidence store directory itself must stay inside the
+    // project root in the gated profile; an escaped `.evidence`
+    // answers like a missing task instead of a storage error
+    // that names the outside path.
+    if state.hosted_is_gated()
+        && !state.hosted_dir_confined(&project, &project.backlog_path.join(".evidence"))
+    {
+        state.hosted_audit(&context, "task.evidence.read", "traversal_denied");
+        return error_response(StatusCode::NOT_FOUND, "Task not found");
+    }
     let store = hodei_boards_backlog::evidence::FileEvidenceStore::for_project(&project);
     let records = match store.load(&task.id) {
         Ok(records) => records,
@@ -3850,6 +3981,13 @@ async fn put_task(
         ..EditTaskInput::default()
     };
     let project = state.project.read().expect("project lock");
+    // Gated store confinement (HDB-33 fix wave): refuse before
+    // the mutation core loads or writes through an escaped store
+    // directory; the uniform answer matches a missing task.
+    if !state.hosted_task_store_confined(&project) {
+        state.hosted_audit(&context, "task.write", "traversal_denied");
+        return error_response(StatusCode::NOT_FOUND, "Task not found");
+    }
     let loaded = task::load_tasks(&project).ok().unwrap_or_default();
     // With a gate, dependency validation sees only visible tasks:
     // a withheld dependency fails exactly like a missing one.
@@ -3857,6 +3995,28 @@ async fn put_task(
     let previous_task = loaded
         .iter()
         .find(|task| task::task_ids_equal(&task.id, &id, "task"));
+    // Per-file write confinement (HDB-33 fix wave): a planted
+    // symlink at the target task (or draft) file itself refuses
+    // the edit before the core writes, leaving the link and its
+    // outside target untouched — the same seam documents use.
+    if state.hosted_is_gated() {
+        let target_path = previous_task
+            .and_then(|task| task.file_path.as_ref())
+            .cloned()
+            .or_else(|| {
+                lifecycle::list_drafts(&project)
+                    .into_iter()
+                    .find(|draft| task::task_ids_equal(&draft.id, &id, "draft"))
+                    .and_then(|draft| draft.file_path)
+            });
+        if target_path
+            .as_ref()
+            .is_some_and(|path| !state.hosted_write_confined(&project, path))
+        {
+            state.hosted_audit(&context, "task.write", "traversal_denied");
+            return error_response(StatusCode::NOT_FOUND, "Task not found");
+        }
+    }
     let previous = previous_task.map(|task| task.raw_content.clone());
     let previous_digest = previous_task
         .and_then(|task| task.file_path.as_ref())
@@ -3932,10 +4092,31 @@ async fn put_task(
 }
 
 /// Archives one task.
-async fn archive_task(State(state): State<LocalApiState>, AxPath(id): AxPath<String>) -> Response {
+async fn archive_task(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+) -> Response {
     let project = state.project.read().expect("project lock");
     let tasks = task::load_tasks(&project).unwrap_or_default();
     state.ensure_store_metadata(&tasks);
+    // Per-file write confinement (fix wave): a planted symlink at
+    // the task file refuses the move before anything is displaced,
+    // with the same uniform not-found as a missing task.
+    if state.hosted_is_gated() {
+        let confined = tasks
+            .iter()
+            .find(|task| task::task_ids_equal(&task.id, &id, "task"))
+            .is_none_or(|task| {
+                task.file_path
+                    .as_ref()
+                    .is_some_and(|path| state.hosted_write_confined(&project, path))
+            });
+        if !confined {
+            state.hosted_audit(&context, "task.archive", "traversal_denied");
+            return error_response(StatusCode::NOT_FOUND, &format!("Task {id} not found."));
+        }
+    }
     match lifecycle::archive_task(&project, &id) {
         Ok(_) => {
             state.forget_last_modified(std::slice::from_ref(&id));
@@ -3979,6 +4160,22 @@ async fn demote_task(
     let project = state.project.read().expect("project lock");
     let tasks = task::load_tasks(&project).unwrap_or_default();
     state.ensure_store_metadata(&tasks);
+    // Per-file write confinement (fix wave): a planted symlink at
+    // the task file refuses the demotion before any byte moves.
+    if state.hosted_is_gated() {
+        let confined = tasks
+            .iter()
+            .find(|task| task::task_ids_equal(&task.id, &id, "task"))
+            .is_none_or(|task| {
+                task.file_path
+                    .as_ref()
+                    .is_some_and(|path| state.hosted_write_confined(&project, path))
+            });
+        if !confined {
+            state.hosted_audit(&context, "task.demote", "traversal_denied");
+            return error_response(StatusCode::NOT_FOUND, &format!("Task {id} not found."));
+        }
+    }
     // Gated profile: demotion also cleans references to the vacated
     // id in other records. Snapshot the withheld candidates first
     // (files naming the vacated task without a write decision) so
@@ -4090,8 +4287,34 @@ async fn list_drafts(
 }
 
 /// Promotes one draft to a task.
-async fn promote_draft(State(state): State<LocalApiState>, AxPath(id): AxPath<String>) -> Response {
+async fn promote_draft(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+) -> Response {
     let project = state.project.read().expect("project lock");
+    // Per-file confinement (fix wave): promotion copies the draft
+    // content into the task store, so a planted symlink at the
+    // draft file must refuse here instead of importing outside
+    // bytes as a trusted task. Same uniform not-found as a
+    // missing draft.
+    if state.hosted_is_gated() {
+        let confined = lifecycle::list_drafts(&project)
+            .iter()
+            .find(|draft| {
+                task::task_ids_equal(&draft.id, &id, "draft") || draft.id.eq_ignore_ascii_case(&id)
+            })
+            .is_none_or(|draft| {
+                draft
+                    .file_path
+                    .as_ref()
+                    .is_some_and(|path| state.hosted_write_confined(&project, path))
+            });
+        if !confined {
+            state.hosted_audit(&context, "draft.promote", "traversal_denied");
+            return error_response(StatusCode::NOT_FOUND, "Draft not found");
+        }
+    }
     match lifecycle::promote_draft(&project, &id) {
         Ok(_) => {
             state.request_watch();
@@ -5139,10 +5362,28 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
+/// Gated milestone list: a milestone file that is itself a
+/// symlink never surfaces in the hosted profile (HDB-33 fix
+/// wave), mirroring the task-file filter. Directory escapes are
+/// refused earlier by the guard. Unchanged without a gate.
+fn hosted_visible_milestones(
+    state: &LocalApiState,
+    milestones: Vec<milestones::Milestone>,
+) -> Vec<milestones::Milestone> {
+    if !state.hosted_is_gated() {
+        return milestones;
+    }
+    milestones
+        .into_iter()
+        .filter(|milestone| !path_is_symlink(&milestone.file_path))
+        .collect()
+}
+
 /// Lists the milestones of the project.
 async fn list_milestones(State(state): State<LocalApiState>) -> Response {
     let project = state.project.read().expect("project lock");
-    let milestones = milestones::list_active_milestones(&project);
+    let milestones =
+        hosted_visible_milestones(&state, milestones::list_active_milestones(&project));
     let body: Vec<Value> = milestones.iter().map(milestone_json).collect();
     json_response(StatusCode::OK, Value::Array(body))
 }
@@ -5150,7 +5391,8 @@ async fn list_milestones(State(state): State<LocalApiState>) -> Response {
 /// Lists the archived milestones of the project.
 async fn list_archived_milestones(State(state): State<LocalApiState>) -> Response {
     let project = state.project.read().expect("project lock");
-    let milestones = milestones::list_archived_milestones(&project);
+    let milestones =
+        hosted_visible_milestones(&state, milestones::list_archived_milestones(&project));
     let body: Vec<Value> = milestones.iter().map(milestone_json).collect();
     json_response(StatusCode::OK, Value::Array(body))
 }
@@ -5158,8 +5400,9 @@ async fn list_archived_milestones(State(state): State<LocalApiState>) -> Respons
 /// Reads one milestone.
 async fn get_milestone(State(state): State<LocalApiState>, AxPath(id): AxPath<String>) -> Response {
     let project = state.project.read().expect("project lock");
-    let all = milestones::list_active_milestones(&project);
-    let archived = milestones::list_archived_milestones(&project);
+    let all = hosted_visible_milestones(&state, milestones::list_active_milestones(&project));
+    let archived =
+        hosted_visible_milestones(&state, milestones::list_archived_milestones(&project));
     let selected = all
         .iter()
         .chain(archived.iter())
@@ -5208,7 +5451,11 @@ fn milestone_title_taken(milestones: &[milestones::Milestone], title: &str) -> b
 }
 
 /// Creates one milestone.
-async fn create_milestone(State(state): State<LocalApiState>, body: Bytes) -> Response {
+async fn create_milestone(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    body: Bytes,
+) -> Response {
     let failed = || {
         json_response(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -5245,6 +5492,20 @@ async fn create_milestone(State(state): State<LocalApiState>, body: Bytes) -> Re
         Some(_) => return error_response(StatusCode::BAD_REQUEST, "Due date must be a string."),
     };
     let project = state.project.read().expect("project lock");
+    // Gated store confinement (HDB-33 fix wave): an escaped
+    // milestones/archive/lock directory — or a planted symlink
+    // file inside milestones/ — refuses the create with the
+    // uniform milestone not-found before anything is written.
+    if state.hosted_is_gated() {
+        let milestones_dir = project.backlog_path.join("milestones");
+        let planted_file_link = std::fs::read_dir(&milestones_dir)
+            .map(|entries| entries.flatten().any(|entry| entry.path().is_symlink()))
+            .unwrap_or(false);
+        if !state.hosted_task_store_confined(&project) || planted_file_link {
+            state.hosted_audit(&context, "milestone.create", "traversal_denied");
+            return error_response(StatusCode::NOT_FOUND, "Milestone not found");
+        }
+    }
     let existing = milestones::list_active_milestones(&project);
     if milestone_title_taken(&existing, &title) {
         return error_response(
@@ -5423,6 +5684,46 @@ fn hosted_milestone_withheld_count(
         .count()
 }
 
+/// Whether a gated milestone write must refuse before the core
+/// runs (HDB-33 fix wave): the store family escaped the project
+/// root, the target milestone file itself is a planted symlink,
+/// or a write-authorized task the rename/remove would rewrite
+/// sits on a symlinked file. Rename/remove also rewrite task
+/// files through the mutation core, so authorized targets pass
+/// the same per-file confinement as a direct task edit.
+fn hosted_milestone_write_blocked(
+    state: &LocalApiState,
+    project: &ProjectContext,
+    id: &str,
+    tasks: &[Task],
+    allowed: &Option<Vec<String>>,
+) -> bool {
+    if !state.hosted_is_gated() {
+        return false;
+    }
+    if !state.hosted_task_store_confined(project) {
+        return true;
+    }
+    let target_blocked = milestones::list_active_milestones(project)
+        .into_iter()
+        .chain(milestones::list_archived_milestones(project))
+        .find(|milestone| milestone.id == id || milestone.title == id)
+        .is_some_and(|milestone| !state.hosted_write_confined(project, &milestone.file_path));
+    if target_blocked {
+        return true;
+    }
+    let Some(allowed_ids) = allowed else {
+        return false;
+    };
+    tasks.iter().any(|task| {
+        allowed_ids.iter().any(|allowed_id| allowed_id == &task.id)
+            && task
+                .file_path
+                .as_ref()
+                .is_some_and(|path| !state.hosted_write_confined(project, path))
+    })
+}
+
 /// Renames one milestone.
 async fn put_milestone(
     State(state): State<LocalApiState>,
@@ -5469,6 +5770,10 @@ async fn put_milestone(
     let tasks = task::load_tasks(&project).unwrap_or_default();
     state.ensure_store_metadata(&tasks);
     let allowed = hosted_milestone_allowed_tasks(&state, &context, &tasks);
+    if hosted_milestone_write_blocked(&state, &project, &id, &tasks, &allowed) {
+        state.hosted_audit(&context, "milestone.write", "traversal_denied");
+        return error_response(StatusCode::NOT_FOUND, "Milestone not found");
+    }
     match milestones::rename_milestone_filtered(&project, &id, &title, &options, allowed.as_deref())
     {
         Ok(outcome) => {
@@ -5534,6 +5839,10 @@ async fn delete_milestone(
     let tasks = task::load_tasks(&project).unwrap_or_default();
     state.ensure_store_metadata(&tasks);
     let allowed = hosted_milestone_allowed_tasks(&state, &context, &tasks);
+    if hosted_milestone_write_blocked(&state, &project, &id, &tasks, &allowed) {
+        state.hosted_audit(&context, "milestone.write", "traversal_denied");
+        return error_response(StatusCode::NOT_FOUND, "Milestone not found");
+    }
     match milestones::remove_milestone_filtered(
         &project,
         &id,
@@ -5569,9 +5878,14 @@ async fn delete_milestone(
 /// Archives one milestone.
 async fn archive_milestone(
     State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
     AxPath(id): AxPath<String>,
 ) -> Response {
     let project = state.project.read().expect("project lock");
+    if hosted_milestone_write_blocked(&state, &project, &id, &[], &None) {
+        state.hosted_audit(&context, "milestone.archive", "traversal_denied");
+        return error_response(StatusCode::NOT_FOUND, "Milestone not found");
+    }
     match milestones::archive_milestone(&project, &id) {
         Ok(outcome) => {
             state.request_watch();
