@@ -1,0 +1,295 @@
+{
+  "task": "HDB-40",
+  "milestone": "UX-02",
+  "generatedAt": "2026-12-18T10:46:36.842592+00:00",
+  "head": "6cb1a1402dbc46609be6607b5ff66a8ca13b168f",
+  "treeDirtyAtGeneration": false,
+  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-40",
+  "commands": [
+    "cargo test -p hodei-boards --test planning_work",
+    "cargo test -p hodei-boards-core planning::",
+    "cargo test -p hodei-boards-core experience::",
+    "cargo test -p hodei-boards-backlog extension::",
+    "cargo test -p hodei-boards --test work_experience",
+    "cargo test -p hodei-boards --test extension",
+    "cargo test -p hodei-boards --test planning",
+    "cargo test -p hodei-boards --test api_local",
+    "cargo test -p hodei-boards --test execution_receipts",
+    "cargo test -p hodei-boards --test ops_recovery",
+    "cargo test -p hodei-boards --test hosted_authorization",
+    "cargo test -p hodei-boards --test hosted_claims",
+    "cargo test -p hodei-boards --test hosted_isolation",
+    "cargo test -p hodei-boards --test semantic_query",
+    "cargo test -p hodei-boards --test context_capsule",
+    "cargo build -p hodei-boards",
+    "cargo fmt --all -- --check"
+  ],
+  "exitCodes": {
+    "planning_work": 0,
+    "planning_core": 0,
+    "experience_core": 0,
+    "extension_writer": 0,
+    "work_experience": 0,
+    "extension_cli": 0,
+    "planning_hdb11": 0,
+    "api_local": 0,
+    "execution_receipts": 0,
+    "ops_recovery": 0,
+    "hosted_authorization": 0,
+    "hosted_claims": 0,
+    "hosted_isolation": 0,
+    "semantic_query": 0,
+    "context_capsule": 0,
+    "cargo_build": 0,
+    "cargo_fmt_check": 0
+  },
+  "cases": [
+    {
+      "id": "planning_work_suite",
+      "ac": "AC1",
+      "title": "suite planning_work green (7 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "planning_core_suite",
+      "ac": "AC1",
+      "title": "suite planning_core green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "experience_core_suite",
+      "ac": "AC1",
+      "title": "suite experience_core green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "extension_writer_suite",
+      "ac": "AC1",
+      "title": "suite extension_writer green (19 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "work_experience_suite",
+      "ac": "AC1",
+      "title": "suite work_experience green (9 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "extension_cli_suite",
+      "ac": "AC1",
+      "title": "suite extension_cli green (16 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "planning_hdb11_suite",
+      "ac": "AC1",
+      "title": "suite planning_hdb11 green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "api_local_suite",
+      "ac": "AC1",
+      "title": "suite api_local green (23 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "execution_receipts_suite",
+      "ac": "AC1",
+      "title": "suite execution_receipts green (14 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "ops_recovery_suite",
+      "ac": "AC1",
+      "title": "suite ops_recovery green (2 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_authorization_suite",
+      "ac": "AC1",
+      "title": "suite hosted_authorization green (24 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_claims_suite",
+      "ac": "AC1",
+      "title": "suite hosted_claims green (8 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_isolation_suite",
+      "ac": "AC1",
+      "title": "suite hosted_isolation green (41 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "semantic_query_suite",
+      "ac": "AC1",
+      "title": "suite semantic_query green (5 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "context_capsule_suite",
+      "ac": "AC1",
+      "title": "suite context_capsule green (4 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_kanban_armed_and_oracle_roundtrip",
+      "ac": "AC1/AC2",
+      "title": "Kanban armed by one assignment (only extension lines); oracle edit preserves hodei.planning verbatim and Rust still reads it",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_hierarchy_vs_dependencies",
+      "ac": "AC3",
+      "title": "hierarchy separates native parent from direct dependencies",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_bulk_preview_apply_idempotent",
+      "ac": "AC5",
+      "title": "bulk preview writes nothing; apply moves only applicable tasks; retry is byte-idempotent",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_api_scope_switch_no_leak",
+      "ac": "AC1/AC4",
+      "title": "browser API: planning views follow shell scope; foreign scope returns empty views and 404 hierarchy",
+      "status": "PASS"
+    },
+    {
+      "id": "planning::tests::iteration_view_groups_by_configured_statuses_without_scope_leak",
+      "ac": "AC4",
+      "title": "unit: iteration view groups by configured statuses; foreign scope never appears",
+      "status": "PASS"
+    },
+    {
+      "id": "planning::tests::backlog_view_shows_unassigned_and_not_interpreted_separately",
+      "ac": "AC4",
+      "title": "unit: backlog shows unassigned apart from not-interpreted extension",
+      "status": "PASS"
+    },
+    {
+      "id": "planning::tests::filter_matches_planning_clauses",
+      "ac": "AC4",
+      "title": "unit: team/iteration/unassigned filter clauses over the shared WorkFilter",
+      "status": "PASS"
+    },
+    {
+      "id": "planning::tests::hierarchy_distinguishes_parent_from_dependencies",
+      "ac": "AC3",
+      "title": "unit: parent/children apart from dependencies/dependents",
+      "status": "PASS"
+    },
+    {
+      "id": "planning::tests::parent_and_dependency_cycles_are_rejected_with_paths",
+      "ac": "AC3",
+      "title": "unit: circular parent and dependency links rejected naming the path",
+      "status": "PASS"
+    },
+    {
+      "id": "planning::tests::bulk_preview_keeps_conflicts_per_task_and_is_idempotent_input",
+      "ac": "AC5",
+      "title": "unit: bulk preview per-task outcomes; foreign and absent ids answer identically; completed/cyclic conflict",
+      "status": "PASS"
+    },
+    {
+      "id": "extension::tests::patch_inserts_extension_block_without_touching_other_lines",
+      "ac": "AC1/AC2",
+      "title": "unit: inserting the extension preserves every baseline line and is idempotent",
+      "status": "PASS"
+    },
+    {
+      "id": "extension::tests::patch_updates_existing_planning_preserving_unknown_extension_fields",
+      "ac": "AC2",
+      "title": "unit: updating planning changes only its line; unknown extension fields survive",
+      "status": "PASS"
+    },
+    {
+      "id": "extension::tests::patch_clears_fields_and_drops_the_empty_planning_block",
+      "ac": "AC2",
+      "title": "unit: clearing fields drops the empty block and keeps identity/links",
+      "status": "PASS"
+    },
+    {
+      "id": "extension::tests::patch_refuses_unknown_version_flow_duplicates_and_bad_values",
+      "ac": "AC2/AC3",
+      "title": "unit: unknown version, flow style, duplicates and bad values refused fail-closed",
+      "status": "PASS"
+    },
+    {
+      "id": "kanban_project_without_iterations_is_untouched_by_planning",
+      "ac": "AC1",
+      "title": "cli: Kanban project works with no iterations; arming planning changes only extension lines of one task",
+      "status": "PASS"
+    },
+    {
+      "id": "assign_preserves_foreign_extension_and_document",
+      "ac": "AC2",
+      "title": "cli: assignment + portable export preserve foreign frontmatter, identity, links, unknown fields and body",
+      "status": "PASS"
+    },
+    {
+      "id": "hierarchy_cli_distinguishes_parent_from_dependencies",
+      "ac": "AC3",
+      "title": "cli: hierarchy view keeps parent/children apart from dependencies/dependents",
+      "status": "PASS"
+    },
+    {
+      "id": "circular_parent_and_dependency_links_are_rejected_without_writes",
+      "ac": "AC3",
+      "title": "cli: circular parent view, circular CLI dependency edit and hand-written dependency cycle rejected without writes",
+      "status": "PASS"
+    },
+    {
+      "id": "iteration_view_uses_configured_statuses_and_declares_absent_data",
+      "ac": "AC4",
+      "title": "cli: configured statuses (Spanish project), unconfigured group, absent metrics declared, unassigned never own work",
+      "status": "PASS"
+    },
+    {
+      "id": "iteration_view_in_other_project_does_not_show_foreign_tasks",
+      "ac": "AC1/AC4",
+      "title": "cli: same iteration name in another project shows none of the foreign tasks",
+      "status": "PASS"
+    },
+    {
+      "id": "bulk_move_preview_and_per_task_conflicts",
+      "ac": "AC5",
+      "title": "cli: preview writes nothing; apply moves only applicable tasks; conflicts per task; retry idempotent",
+      "status": "PASS"
+    },
+    {
+      "id": "cargo_fmt_check",
+      "ac": "DoD",
+      "title": "cargo fmt --all -- --check clean",
+      "status": "PASS"
+    }
+  ],
+  "acVerdicts": {
+    "AC1": "PASS",
+    "AC2": "PASS",
+    "AC3": "PASS",
+    "AC5": "PASS",
+    "AC4": "PASS"
+  },
+  "residualsAfterStop": [
+    {
+      "oracle": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/oracle-bin/backlog-oracle-236629be"
+    },
+    {
+      "serverExit": 0
+    }
+  ],
+  "limits": [
+    "Extensión: equipo/tipo/iteración viven solo en hodei.planning (EXT-01 v1) de la propia tarea; el escritor quirúrgico edita solo esas líneas y rechaza sin escribir versión desconocida, bloque no parseable, estilo flow, duplicados y valores anidados bajo campos tocados.",
+    "IDEMPOTENCIA Y COMPLETADAS: repetir assign/massive no cambia bytes; en la masiva una tarea completada (estado terminal configurado) es conflicto y nunca se mueve, mientras que la asignación individual explícita a una tarea completada no archivada sí se permite y así se declara; las archivadas se rechazan como solo lectura.",
+    "JERARQUÍA: se reutiliza parent_task_id nativo tal cual (crear con --parent o editar con el original); no se añadió reasignación de padre por CLI en esta tarea, y los ciclos de padre solo pueden venir de ficheros editados a mano o por el original: las vistas y la masiva los detectan y rechazan/preservan sin escrituras parciales.",
+    "VISTAS: leen el corpus activo (las archivadas quedan fuera, igual que My Work); la proyección hosted sin bytes de fichero lee raw_content y declara planificación ausente en vez de interpretarla; la ruta hosted de planificación se ejercitó solo a nivel de composición/scope puro, sin servidor alojado real en este runner.",
+    "SIN TUI: no hay superficie de planificación en la TUI; CLI y API local consumen el mismo motor puro de core. La superficie React preconstruida no se tocó (sin fuente editable en el repo).",
+    "ORÁCULO: la ida/vuelta original->Rust->original se ejercitó con el binario fijado backlog-oracle-236629be (edit --add-label) solo si el binario está presente (HDB40_ORACLE_BIN o lab/oracle-bin); si falta, ese escenario se registra FAIL/NOT_RUN y nunca PASS.",
+    "TEMPORALES: los proyectos del escenario viven bajo $TMPDIR (en esta corrida, lab/tmp-hdb40) porque /tmp estaba al 99%; el runner respeta TMPDIR cuando está definido.",
+    "SIN MÉTRICAS: ninguna vista calcula capacidad, puntos, velocidad ni productividad; absentData los declara ausentes en cada vista y ningún ítem lleva esos campos."
+  ]
+}
