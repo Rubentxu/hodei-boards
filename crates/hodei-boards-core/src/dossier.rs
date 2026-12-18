@@ -916,6 +916,14 @@ fn gap_for_state(
                 criterion.criterion_hash
             )),
         ),
+        SupportDerivedState::StaleRevision => (
+            "stale-revision",
+            "the support was verified, but its recorded task or code revision differs from the current revision demanded for this view; it accredits nothing current under that demand",
+            Some(format!(
+                "re-run support {reference_id} against the current revisions and record new observed support for criterion identity {}",
+                criterion.criterion_hash
+            )),
+        ),
         SupportDerivedState::Declared => (
             "declared",
             "support is asserted but was not executed and checked here; a declaration alone never fulfills",

@@ -4811,7 +4811,7 @@ fn task_change_cmd(args: &[String]) -> ExitCode {
     }
 }
 
-const TASK_EVIDENCE_HELP: &str = "Usage: hodei-boards task evidence <operation> <id> [options]\n\nLink evidence to acceptance criteria without touching the task file or\nits status. A criterion is bound by the hash of its observed text, not\nby its presentation number: renumbering keeps the link, editing the\ntext moves old evidence to history and never accredits the new text.\nDerived states stay distinct: verified (really executed here),\ndeclared (asserted), available (artifact resolves), not-available,\nstale, not-run, blocked, failed. Only verified fulfills a criterion.\nRecording evidence never changes the task status and never closes it.\n\nOperations:\n  list <id>                  Show current and historical evidence\n  add <id> [options]         Add support evidence (--run executes for real)\n  claim <id> [options]       Record an affirmation over support records\n  evaluate <id> [options]    Record a relevance evaluation\n  accept <id> [options]      Record an acceptance decision\n  export <id> [--out <file>] Export portable evidence references\n  import <id> <file>         Import and revalidate exported references\n\nCommon options:\n  --criterion <n|hash:<sha256>>  Criterion by current number or text hash\n  --producer <name>          Who/what produced the record\n  --method <text>            How it was produced\n  --knowledge <class>        declared|observed|derived|proposed\n  --support <record-id>      Referenced support record (repeatable)\n  --note <text>              Producer note\n  --plain | --json           Output format\n  -h, --help                 Display this help\n\nAdd options:\n  --run <command>            Execute for real; result comes from the exit code\n  --result <pass|fail|not-run|blocked>  Declared result (without --run)\n  --code-revision <rev>      Code revision the evidence speaks about\n  --artifact <locator>       Artifact path or URL (repeatable; never copied)\n\nEvaluate options:\n  --verdict <relevant|not-relevant|indeterminate>  Relevance verdict\n\nAccept options:\n  --accept-by <actor>        Declared acceptor (required; assignee never substitutes)\n  --scope <text>             Acceptance scope\n  --policy <text>            Policy applied\n  --target-status <status>   Native status the decision targets\n  --receipt <id>             Canonical mutation receipt, when one exists\n\nExit 1 on validation errors, unknown criterion/record references,\nmissing task or store failures. Task files are never modified.\n";
+const TASK_EVIDENCE_HELP: &str = "Usage: hodei-boards task evidence <operation> <id> [options]\n\nLink evidence to acceptance criteria without touching the task file or\nits status. A criterion is bound by the hash of its observed text, not\nby its presentation number: renumbering keeps the link, editing the\ntext moves old evidence to history and never accredits the new text.\nDerived states stay distinct: verified (really executed here),\ndeclared (asserted), available (artifact resolves), not-available,\nstale, not-run, blocked, failed. Only verified fulfills a criterion.\nRecording evidence never changes the task status and never closes it.\n\nOperations:\n  list <id>                  Show current and historical evidence\n  add <id> [options]         Add support evidence (--run executes for real)\n  claim <id> [options]       Record an affirmation over support records\n  evaluate <id> [options]    Record a relevance evaluation\n  accept <id> [options]      Record an acceptance decision\n  export <id> [--out <file>] Export portable evidence references\n  import <id> <file>         Import and revalidate exported references\n\nCommon options:\n  --criterion <n|hash:<sha256>>  Criterion by current number or text hash\n  --producer <name>          Who/what produced the record\n  --method <text>            How it was produced\n  --knowledge <class>        declared|observed|derived|proposed\n  --support <record-id>      Referenced support record (repeatable)\n  --note <text>              Producer note\n  --plain | --json           Output format\n  -h, --help                 Display this help\n\nAdd options:\n  --run <command>            Execute for real; result comes from the exit code\n  --result <pass|fail|not-run|blocked>  Declared result (without --run)\n  --code-revision <rev>      Code revision the evidence speaks about\n  --artifact <locator>       Artifact path or URL (repeatable; never copied)\n\nList freshness options (HDB-53):\n  --current-code-revision <rev>  Code revision observed now; exposed as\n                               currentCodeRevision and compared with each\n                               support's recorded codeRevision\n  --require-freshness        Demand recorded task/code provenance match the\n                               observed current revisions to accredit; a\n                               differing support derives stale-revision\n                               instead of verified. Without it, states are\n                               unchanged and freshness is only reported\n\nEvaluate options:\n  --verdict <relevant|not-relevant|indeterminate>  Relevance verdict\n\nAccept options:\n  --accept-by <actor>        Declared acceptor (required; assignee never substitutes)\n  --scope <text>             Acceptance scope\n  --policy <text>            Policy applied\n  --target-status <status>   Native status the decision targets\n  --receipt <id>             Canonical mutation receipt, when one exists\n\nExit 1 on validation errors, unknown criterion/record references,\nmissing task or store failures. Task files are never modified.\n";
 
 #[derive(Default)]
 struct TaskEvidenceArgs {
@@ -4826,6 +4826,8 @@ struct TaskEvidenceArgs {
     run: Option<String>,
     verdict: Option<String>,
     code_revision: Option<String>,
+    current_code_revision: Option<String>,
+    require_freshness: bool,
     artifacts: Vec<String>,
     supports: Vec<String>,
     accept_by: Option<String>,
@@ -4858,6 +4860,11 @@ fn parse_task_evidence_args(args: &[String]) -> Result<TaskEvidenceArgs, ExitCod
             "--code-revision" => {
                 parsed.code_revision = Some(next_value(args, &mut index, "--code-revision")?)
             }
+            "--current-code-revision" => {
+                parsed.current_code_revision =
+                    Some(next_value(args, &mut index, "--current-code-revision")?)
+            }
+            "--require-freshness" => parsed.require_freshness = true,
             "--artifact" => parsed
                 .artifacts
                 .push(next_value(args, &mut index, "--artifact")?),
@@ -4982,7 +4989,12 @@ fn task_evidence_cmd(args: &[String]) -> ExitCode {
         fail(&format!("error: {error}"))
     };
     match parsed.operation.as_str() {
-        "list" => match crate::task_evidence::view(&project, &task) {
+        "list" => match crate::task_evidence::view_with_freshness(
+            &project,
+            &task,
+            parsed.current_code_revision.clone(),
+            parsed.require_freshness,
+        ) {
             Ok(report) => {
                 if parsed.json {
                     let value = serde_json::to_value(&report).unwrap_or(serde_json::Value::Null);

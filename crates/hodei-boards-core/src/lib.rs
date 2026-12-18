@@ -57,11 +57,13 @@ pub use dossier::{
     PHASE_UNKNOWN_RESULT,
 };
 pub use evidence::{
-    acceptance_confirmation, build_report, criterion_identity, derive_support_state, is_sha256_hex,
-    normalize_criterion_text, sha256_hex, validate_references, AcceptanceConfirmation,
-    AcceptanceView, ArtifactState, CriterionGroup, CurrentCriterion, EvaluationVerdict,
-    EvidenceError, EvidenceExport, EvidenceRecord, EvidenceReport, ExecutionResult, KnowledgeClass,
-    RecordKind, RecordOrigin, SupportDerivedState, SupportView, EVIDENCE_SCHEMA_VERSION,
+    acceptance_confirmation, build_report, build_report_with_freshness, criterion_identity,
+    derive_support_state, derive_support_state_with_freshness, is_sha256_hex,
+    normalize_criterion_text, sha256_hex, support_freshness, validate_references,
+    AcceptanceConfirmation, AcceptanceView, ArtifactState, CriterionGroup, CurrentCriterion,
+    EvaluationVerdict, EvidenceError, EvidenceExport, EvidenceRecord, EvidenceReport,
+    ExecutionResult, FreshnessRequirement, KnowledgeClass, RecordKind, RecordOrigin,
+    SupportDerivedState, SupportFreshness, SupportView, EVIDENCE_SCHEMA_VERSION,
 };
 pub use execution::{
     derive_delivery_state, evaluate_receipt, latest_result_receipt, ConsumedRequest,

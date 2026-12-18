@@ -22,9 +22,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use hodei_boards_core::{
-    build_report, criterion_identity, validate_references, ArtifactState, CurrentCriterion,
-    EvidenceError, EvidenceExport, EvidenceRecord, EvidenceReport, ExecutionResult, RecordKind,
-    RecordOrigin, EVIDENCE_SCHEMA_VERSION,
+    build_report, build_report_with_freshness, criterion_identity, validate_references,
+    ArtifactState, CurrentCriterion, EvidenceError, EvidenceExport, EvidenceRecord, EvidenceReport,
+    ExecutionResult, FreshnessRequirement, RecordKind, RecordOrigin, SupportFreshness,
+    EVIDENCE_SCHEMA_VERSION,
 };
 use serde::{Deserialize, Serialize};
 
@@ -524,6 +525,53 @@ pub fn report_for(
     Ok(report_with(task, &records, &project.root))
 }
 
+/// Builds the report for already-loaded records observing
+/// `current_code_revision` and optionally demanding revision
+/// freshness (HDB-53). `current_code_revision` is observed by the
+/// caller context; passing `None` observes none and never presumes
+/// one. With `freshness = None` the derived states are exactly
+/// those of [`report_with`].
+#[must_use]
+pub fn report_with_freshness(
+    task: &Task,
+    records: &[EvidenceRecord],
+    artifact_root: &Path,
+    current_code_revision: Option<String>,
+    freshness: Option<&FreshnessRequirement>,
+) -> EvidenceReport {
+    let current = current_criteria(task);
+    build_report_with_freshness(
+        &task.id,
+        task_revision(task),
+        &task.status,
+        &current,
+        records,
+        |locator| artifact_state(artifact_root, locator),
+        current_code_revision,
+        freshness,
+    )
+}
+
+/// Loads the store of `project` and builds the report for `task`
+/// observing `current_code_revision` and optionally demanding
+/// revision freshness (HDB-53).
+pub fn report_for_with_freshness(
+    project: &ProjectContext,
+    task: &Task,
+    current_code_revision: Option<String>,
+    freshness: Option<&FreshnessRequirement>,
+) -> Result<EvidenceReport, EvidenceStoreError> {
+    let store = FileEvidenceStore::for_project(project);
+    let records = store.load(&task.id)?;
+    Ok(report_with_freshness(
+        task,
+        &records,
+        &project.root,
+        current_code_revision,
+        freshness,
+    ))
+}
+
 /// Executes one support command in `cwd` under a trust profile
 /// and maps its process exit to a result. This is the only path
 /// that may mint `observed` knowledge: the PASS identifies a
@@ -625,11 +673,19 @@ fn render_record_line(record: &EvidenceRecord) -> String {
 pub fn render_report_plain(report: &EvidenceReport) -> String {
     let mut lines = Vec::new();
     lines.push(format!(
-        "Evidence for {} (status {}, revision {})",
+        "Evidence for {} (status {}, revision {}, code-revision {})",
         report.task_id,
         report.task_status,
-        report.task_revision.as_deref().unwrap_or("unknown")
+        report.task_revision.as_deref().unwrap_or("unknown"),
+        report.current_code_revision.as_deref().unwrap_or("unknown")
     ));
+    if let Some(required) = &report.required_freshness {
+        lines.push(format!(
+            "Freshness required: task-revision={} code-revision={}",
+            required.task_revision.as_deref().unwrap_or("any"),
+            required.code_revision.as_deref().unwrap_or("any")
+        ));
+    }
     for group in &report.criteria {
         let index = group.current_index.unwrap_or(0);
         lines.push(format!(
@@ -662,11 +718,18 @@ pub fn render_report_plain(report: &EvidenceReport) -> String {
 
 fn render_group_body(lines: &mut Vec<String>, group: &hodei_boards_core::CriterionGroup) {
     for support in &group.supports {
-        lines.push(format!(
+        let mut line = format!(
             "{} state={}",
             render_record_line(&support.record),
             support.derived_state.as_str()
-        ));
+        );
+        if support.freshness != SupportFreshness::Unknown {
+            line.push_str(&format!(" freshness={}", support.freshness.as_str()));
+        }
+        if let Some(code_revision) = &support.record.code_revision {
+            line.push_str(&format!(" code-revision={code_revision}"));
+        }
+        lines.push(line);
     }
     for claim in &group.claims {
         lines.push(format!(

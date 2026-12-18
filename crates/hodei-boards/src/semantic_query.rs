@@ -707,6 +707,7 @@ fn aggregate_status(group: &CriterionGroup, historical: bool) -> String {
         SupportDerivedState::NotRun,
         SupportDerivedState::NotAvailable,
         SupportDerivedState::Stale,
+        SupportDerivedState::StaleRevision,
     ] {
         if group
             .supports
@@ -787,6 +788,13 @@ fn explain_criterion(
         };
         match state {
             SupportDerivedState::Verified | SupportDerivedState::Stale => {}
+            SupportDerivedState::StaleRevision => causes.push(ref_cause(
+                "support-stale-revision",
+                format!(
+                    "re-run support {} against the current task and code revisions for criterion {hash}; the stale-revision support accredits nothing current",
+                    record.id
+                ),
+            )),
             SupportDerivedState::Declared => causes.push(ref_cause(
                 "support-declared-not-verified",
                 format!(

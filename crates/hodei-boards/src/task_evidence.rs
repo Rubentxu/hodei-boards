@@ -10,15 +10,16 @@
 //! substitutes it (AC7).
 
 use hodei_boards_backlog::evidence::{
-    criterion_at, current_criteria, execute_command, mint_record_id, report_for, report_with,
-    EvidenceStoreError, FileEvidenceStore,
+    criterion_at, current_criteria, execute_command, mint_record_id, report_for,
+    report_for_with_freshness, report_with, report_with_freshness, EvidenceStoreError,
+    FileEvidenceStore,
 };
 use hodei_boards_backlog::project::ProjectContext;
 use hodei_boards_backlog::task::Task;
 use hodei_boards_core::{
     criterion_identity, EvaluationVerdict, EvidenceError, EvidenceExport, EvidenceRecord,
-    EvidenceReport, ExecutionResult, KnowledgeClass, RecordKind, RecordOrigin, VerifiedPrincipal,
-    EVIDENCE_SCHEMA_VERSION,
+    EvidenceReport, ExecutionResult, FreshnessRequirement, KnowledgeClass, RecordKind,
+    RecordOrigin, VerifiedPrincipal, EVIDENCE_SCHEMA_VERSION,
 };
 
 /// Selector for the criterion a record binds to: by current
@@ -297,6 +298,32 @@ pub fn accept(
 /// Builds the evidence report for `task` in the local profile.
 pub fn view(project: &ProjectContext, task: &Task) -> Result<EvidenceReport, EvidenceStoreError> {
     report_for(project, task)
+}
+
+/// Builds the evidence report for `task` observing
+/// `current_code_revision` and, when `require_freshness` is set,
+/// demanding freshness against the revisions observed now: the
+/// current task-file revision and, when supplied, the current code
+/// revision (HDB-53). Without the demand this is [`view`] plus
+/// descriptive freshness exposure; with it, a support whose
+/// recorded provenance differs derives `stale-revision` and
+/// accredits nothing in current. Default surfaces keep calling
+/// [`view`] and stay verbatim.
+pub fn view_with_freshness(
+    project: &ProjectContext,
+    task: &Task,
+    current_code_revision: Option<String>,
+    require_freshness: bool,
+) -> Result<EvidenceReport, EvidenceStoreError> {
+    let freshness = if require_freshness {
+        Some(FreshnessRequirement {
+            task_revision: hodei_boards_backlog::claims::task_revision(task),
+            code_revision: current_code_revision.clone(),
+        })
+    } else {
+        None
+    };
+    report_for_with_freshness(project, task, current_code_revision, freshness.as_ref())
 }
 
 /// Builds the report of an already visibility-checked task against

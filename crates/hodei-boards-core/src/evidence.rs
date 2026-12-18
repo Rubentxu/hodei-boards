@@ -25,6 +25,19 @@
 //! current task text), `not-run`, `blocked` and `failed`. Only
 //! `verified` fulfills a criterion. Adding evidence never changes the
 //! task status (AC4): this module has no status mutation at all.
+//!
+//! Revision freshness (HDB-53) is exposed separately from that
+//! derivation: every support view carries a descriptive
+//! [`SupportFreshness`] comparing the record's recorded
+//! `taskRevision`/`codeRevision` provenance with the revisions
+//! observed now, and derives `stale-revision` only when the caller
+//! explicitly demands freshness via [`FreshnessRequirement`]. By
+//! default nothing degrades: renumbering or editing the task body
+//! keeps the criterion identity (HDB-31) and a still-current
+//! verified support keeps fulfilling, exactly as before (HDB-47).
+//! A consumer that needs code- or body-fresh accreditation demands
+//! it; a support whose provenance then differs (or is absent where
+//! demanded) stops accrediting in current.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -625,6 +638,13 @@ pub enum SupportDerivedState {
     /// Criterion identity absent from the current text: deleted or
     /// edited. History, never a pass for the new text (AC2).
     Stale,
+    /// Otherwise `verified`, but the caller demanded revision
+    /// freshness (HDB-53) and the recorded `taskRevision` and/or
+    /// `codeRevision` provenance differs from the demanded current
+    /// revision (or is absent where demanded). Never fulfills:
+    /// it accredits nothing in current, while the record itself
+    /// stays preserved verbatim as history.
+    StaleRevision,
     /// Nothing was executed.
     NotRun,
     /// Execution blocked.
@@ -643,6 +663,7 @@ impl SupportDerivedState {
             Self::Available => "available",
             Self::NotAvailable => "not-available",
             Self::Stale => "stale",
+            Self::StaleRevision => "stale-revision",
             Self::NotRun => "not-run",
             Self::Blocked => "blocked",
             Self::Failed => "failed",
@@ -697,6 +718,161 @@ pub fn derive_support_state(
     SupportDerivedState::Declared
 }
 
+/// Descriptive freshness of one support record's recorded
+/// provenance against the revisions observed now (HDB-53).
+///
+/// This is exposure, not derivation: it never changes the derived
+/// state by itself. `unknown` means some compared revision is not
+/// known (the record declared no provenance for that dimension, or
+/// no current revision was supplied), so no currency is claimed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SupportFreshness {
+    /// Both compared dimensions are known and match the current
+    /// task and code revisions.
+    Current,
+    /// At least one compared dimension cannot be compared.
+    #[default]
+    Unknown,
+    /// The recorded task revision differs from the current one:
+    /// the task file changed since recording (body edit,
+    /// renumbering or any other byte change), while the criterion
+    /// identity itself may still be present (HDB-31).
+    StaleTaskRevision,
+    /// The recorded code revision differs from the current one.
+    StaleCodeRevision,
+    /// Both dimensions differ from the current revisions.
+    StaleRevision,
+}
+
+impl SupportFreshness {
+    /// Canonical wire name.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Current => "current",
+            Self::Unknown => "unknown",
+            Self::StaleTaskRevision => "stale-task-revision",
+            Self::StaleCodeRevision => "stale-code-revision",
+            Self::StaleRevision => "stale-revision",
+        }
+    }
+
+    /// Whether freshness is affirmatively current (both dimensions
+    /// known and matching). `unknown` is never current.
+    #[must_use]
+    pub const fn is_current(self) -> bool {
+        matches!(self, Self::Current)
+    }
+}
+
+fn dimension_stale(recorded: &Option<String>, current: Option<&str>) -> Option<bool> {
+    match (recorded.as_deref(), current) {
+        (Some(recorded), Some(current)) => Some(recorded != current),
+        _ => None,
+    }
+}
+
+/// Compares a record's recorded provenance with the revisions
+/// observed now. Either current revision may be `None` (not
+/// observed by this caller), which yields `unknown` for that
+/// dimension rather than a presumed match.
+#[must_use]
+pub fn support_freshness(
+    record: &EvidenceRecord,
+    current_task_revision: Option<&str>,
+    current_code_revision: Option<&str>,
+) -> SupportFreshness {
+    let task = dimension_stale(&record.task_revision, current_task_revision);
+    let code = dimension_stale(&record.code_revision, current_code_revision);
+    match (task, code) {
+        (Some(true), Some(true)) => SupportFreshness::StaleRevision,
+        (Some(true), _) => SupportFreshness::StaleTaskRevision,
+        (_, Some(true)) => SupportFreshness::StaleCodeRevision,
+        (Some(false), Some(false)) => SupportFreshness::Current,
+        _ => SupportFreshness::Unknown,
+    }
+}
+
+/// Optional freshness demanded by the caller of the derivation
+/// (HDB-53). Each `Some` dimension demands that the support's
+/// recorded provenance equal that current revision to accredit;
+/// a `None` dimension is unconstrained. Demanding a dimension the
+/// record never declared provenance for cannot be satisfied:
+/// unknown provenance never accredits as current (fail closed).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FreshnessRequirement {
+    /// Demanded current task-file revision, when body freshness
+    /// is required.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_revision: Option<String>,
+    /// Demanded current code revision, when code freshness is
+    /// required.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code_revision: Option<String>,
+}
+
+impl FreshnessRequirement {
+    /// Demands nothing: every support satisfies it vacuously.
+    /// Equivalent to passing no requirement at all.
+    #[must_use]
+    pub const fn none() -> Self {
+        Self {
+            task_revision: None,
+            code_revision: None,
+        }
+    }
+
+    /// Whether any dimension is demanded.
+    #[must_use]
+    pub const fn requires_any(&self) -> bool {
+        self.task_revision.is_some() || self.code_revision.is_some()
+    }
+
+    /// Whether `record` provenance satisfies every demanded
+    /// dimension. A demanded dimension with absent recorded
+    /// provenance is not satisfied.
+    #[must_use]
+    pub fn is_satisfied_by(&self, record: &EvidenceRecord) -> bool {
+        let task_ok = self
+            .task_revision
+            .as_deref()
+            .is_none_or(|demanded| record.task_revision.as_deref() == Some(demanded));
+        let code_ok = self
+            .code_revision
+            .as_deref()
+            .is_none_or(|demanded| record.code_revision.as_deref() == Some(demanded));
+        task_ok && code_ok
+    }
+}
+
+/// Derives the state of one support record, optionally demanding
+/// revision freshness (HDB-53).
+///
+/// With `freshness = None` (or a requirement demanding nothing)
+/// this is exactly [`derive_support_state`]. With a requirement, an
+/// otherwise fulfilling (`verified`) support whose recorded
+/// provenance does not satisfy it derives `stale-revision` instead
+/// and fulfills nothing. Non-fulfilling states keep their precise
+/// meaning (`declared`, `failed`, ...): freshness gates
+/// accreditation only, it does not rewrite why a support was
+/// already not accrediting.
+pub fn derive_support_state_with_freshness(
+    record: &EvidenceRecord,
+    criterion_present: bool,
+    artifact_state: impl Fn(&str) -> ArtifactState,
+    freshness: Option<&FreshnessRequirement>,
+) -> SupportDerivedState {
+    let state = derive_support_state(record, criterion_present, artifact_state);
+    match freshness {
+        Some(requirement) if state.fulfills() && !requirement.is_satisfied_by(record) => {
+            SupportDerivedState::StaleRevision
+        }
+        _ => state,
+    }
+}
+
 /// Presentation state of an acceptance decision (AC7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -748,6 +924,10 @@ pub fn acceptance_confirmation(
     AcceptanceConfirmation::RecordedPending
 }
 
+fn freshness_is_unknown(freshness: &SupportFreshness) -> bool {
+    *freshness == SupportFreshness::Unknown
+}
+
 /// One support record with its derived presentation state.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -756,6 +936,13 @@ pub struct SupportView {
     pub record: EvidenceRecord,
     /// Derived state against the current text and artifacts.
     pub derived_state: SupportDerivedState,
+    /// Descriptive freshness of the recorded provenance against
+    /// the revisions observed for this report (HDB-53). Absent
+    /// from the wire when `unknown`, so reports without comparable
+    /// provenance keep their previous shape; old documents without
+    /// the field still deserialize as `unknown`.
+    #[serde(default, skip_serializing_if = "freshness_is_unknown")]
+    pub freshness: SupportFreshness,
 }
 
 /// One acceptance decision with its presentation confirmation.
@@ -807,6 +994,16 @@ pub struct EvidenceReport {
     /// Current observed task-file revision, when readable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task_revision: Option<String>,
+    /// Current observed code revision supplied by the caller
+    /// context (HDB-53), when known. Absent when this caller does
+    /// not observe one: no code revision is ever presumed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_code_revision: Option<String>,
+    /// Freshness this report was derived under, when the caller
+    /// demanded any (HDB-53). Absent for the default derivation,
+    /// whose states are exactly the pre-HDB-53 ones.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub required_freshness: Option<FreshnessRequirement>,
     /// Current native task status, observed verbatim. Evidence
     /// never writes it (AC4).
     pub task_status: String,
@@ -831,6 +1028,12 @@ pub struct CurrentCriterion {
 /// Builds the full report from the *current* task text and the
 /// stored records. Identities are recomputed from the observed text
 /// on every call: no cache can carry a stale hash (AC1).
+///
+/// This is the default derivation (HDB-31/HDB-47): no freshness is
+/// demanded, so derived states and fulfillment are exactly the
+/// pre-HDB-53 ones. Each support still carries its descriptive
+/// [`SupportFreshness`] against `task_revision` (no current code
+/// revision is observed here).
 pub fn build_report(
     task_id: &str,
     task_revision: Option<String>,
@@ -839,6 +1042,45 @@ pub fn build_report(
     records: &[EvidenceRecord],
     artifact_state: impl Fn(&str) -> ArtifactState,
 ) -> EvidenceReport {
+    build_report_with_freshness(
+        task_id,
+        task_revision,
+        task_status,
+        current,
+        records,
+        artifact_state,
+        None,
+        None,
+    )
+}
+
+/// Builds the full report optionally demanding revision freshness
+/// and observing a current code revision (HDB-53).
+///
+/// `current_code_revision` is the code revision observed now by
+/// the caller context (never presumed); when it is `None` but the
+/// requirement demands a code revision, the demanded value is the
+/// observed current one. The requirement, when it demands any
+/// dimension, gates accreditation only: an otherwise verified
+/// support with differing or absent demanded provenance derives
+/// `stale-revision` and fulfills nothing. Passing `None` (or a
+/// vacuous requirement) reproduces [`build_report`] states.
+#[allow(clippy::too_many_arguments)]
+pub fn build_report_with_freshness(
+    task_id: &str,
+    task_revision: Option<String>,
+    task_status: &str,
+    current: &[CurrentCriterion],
+    records: &[EvidenceRecord],
+    artifact_state: impl Fn(&str) -> ArtifactState,
+    current_code_revision: Option<String>,
+    freshness: Option<&FreshnessRequirement>,
+) -> EvidenceReport {
+    let current_code_revision =
+        current_code_revision.or_else(|| freshness.and_then(|req| req.code_revision.clone()));
+    let required_freshness = freshness
+        .filter(|requirement| requirement.requires_any())
+        .cloned();
     let mut by_hash: BTreeMap<String, CriterionGroup> = BTreeMap::new();
     let mut current_hashes: BTreeSet<String> = BTreeSet::new();
     for criterion in current {
@@ -883,13 +1125,23 @@ pub fn build_report(
         }
         match record.kind {
             RecordKind::Support => {
-                let state = derive_support_state(record, present, &artifact_state);
+                let state = derive_support_state_with_freshness(
+                    record,
+                    present,
+                    &artifact_state,
+                    required_freshness.as_ref(),
+                );
                 if present && state.fulfills() {
                     group.fulfilled_by_verified_support = true;
                 }
                 group.supports.push(SupportView {
                     record: record.clone(),
                     derived_state: state,
+                    freshness: support_freshness(
+                        record,
+                        task_revision.as_deref(),
+                        current_code_revision.as_deref(),
+                    ),
                 });
             }
             RecordKind::Claim => group.claims.push(record.clone()),
@@ -911,6 +1163,8 @@ pub fn build_report(
     EvidenceReport {
         task_id: task_id.to_string(),
         task_revision,
+        current_code_revision,
+        required_freshness,
         task_status: task_status.to_string(),
         criteria,
         historical,
@@ -1257,5 +1511,279 @@ mod tests {
             record.validate(),
             Err(EvidenceError::InvalidField("acceptor"))
         );
+    }
+
+    fn revision_hex(pair: &str) -> String {
+        pair.repeat(32)
+    }
+
+    fn executed_with_provenance(
+        hash: &str,
+        text: &str,
+        task_revision: Option<String>,
+        code_revision: Option<String>,
+    ) -> EvidenceRecord {
+        let mut record = executed(hash, text);
+        record.task_revision = task_revision;
+        record.code_revision = code_revision;
+        record
+    }
+
+    #[test]
+    fn freshness_exposure_distinguishes_dimensions_without_degrading() {
+        let text = "Freshness criterion holds";
+        let hash = criterion_identity(text);
+        let task_then = revision_hex("a1");
+        let task_now = revision_hex("b2");
+        let record = executed_with_provenance(
+            &hash,
+            text,
+            Some(task_then.clone()),
+            Some("code-a".to_string()),
+        );
+        record.validate().expect("valid provenance");
+        // Both dimensions match: affirmatively current.
+        assert_eq!(
+            support_freshness(&record, Some(&task_then), Some("code-a")),
+            SupportFreshness::Current
+        );
+        assert!(support_freshness(&record, Some(&task_then), Some("code-a")).is_current());
+        // Body/task dimension moved only.
+        assert_eq!(
+            support_freshness(&record, Some(&task_now), Some("code-a")),
+            SupportFreshness::StaleTaskRevision
+        );
+        // Code dimension moved only.
+        assert_eq!(
+            support_freshness(&record, Some(&task_then), Some("code-b")),
+            SupportFreshness::StaleCodeRevision
+        );
+        // Both moved.
+        assert_eq!(
+            support_freshness(&record, Some(&task_now), Some("code-b")),
+            SupportFreshness::StaleRevision
+        );
+        // Unobserved current code revision: unknown, never presumed.
+        assert_eq!(
+            support_freshness(&record, Some(&task_then), None),
+            SupportFreshness::Unknown
+        );
+        // Record without declared provenance: unknown.
+        let bare = executed(&hash, text);
+        assert_eq!(
+            support_freshness(&bare, Some(&task_then), Some("code-a")),
+            SupportFreshness::Unknown
+        );
+    }
+
+    #[test]
+    fn required_freshness_degrades_only_accreditation() {
+        let text = "Freshness criterion holds";
+        let hash = criterion_identity(text);
+        let task_then = revision_hex("a1");
+        let task_now = revision_hex("b2");
+        let record = executed_with_provenance(
+            &hash,
+            text,
+            Some(task_then.clone()),
+            Some("code-a".to_string()),
+        );
+        let unchecked = |_: &str| ArtifactState::Unchecked;
+        // Before: default derivation accredits verbatim.
+        assert_eq!(
+            derive_support_state(&record, true, unchecked),
+            SupportDerivedState::Verified
+        );
+        assert_eq!(
+            derive_support_state_with_freshness(&record, true, unchecked, None),
+            SupportDerivedState::Verified
+        );
+        assert_eq!(
+            derive_support_state_with_freshness(
+                &record,
+                true,
+                unchecked,
+                Some(&FreshnessRequirement::none())
+            ),
+            SupportDerivedState::Verified
+        );
+        // Body changed under a demanded current task revision:
+        // no longer accredits in current.
+        let body_fresh = FreshnessRequirement {
+            task_revision: Some(task_now.clone()),
+            code_revision: None,
+        };
+        let degraded =
+            derive_support_state_with_freshness(&record, true, unchecked, Some(&body_fresh));
+        assert_eq!(degraded, SupportDerivedState::StaleRevision);
+        assert!(!degraded.fulfills());
+        // Code changed under a demanded current code revision.
+        let code_fresh = FreshnessRequirement {
+            task_revision: None,
+            code_revision: Some("code-b".to_string()),
+        };
+        assert_eq!(
+            derive_support_state_with_freshness(&record, true, unchecked, Some(&code_fresh)),
+            SupportDerivedState::StaleRevision
+        );
+        // Demanded revisions equal to the recorded provenance:
+        // still accredits.
+        let satisfied = FreshnessRequirement {
+            task_revision: Some(task_then.clone()),
+            code_revision: Some("code-a".to_string()),
+        };
+        assert_eq!(
+            derive_support_state_with_freshness(&record, true, unchecked, Some(&satisfied)),
+            SupportDerivedState::Verified
+        );
+        // Demanding a dimension the record never declared fails
+        // closed instead of presuming currency.
+        let bare = executed(&hash, text);
+        assert_eq!(
+            derive_support_state_with_freshness(&bare, true, unchecked, Some(&code_fresh)),
+            SupportDerivedState::StaleRevision
+        );
+        // Non-accrediting states keep their precise meaning.
+        let text2 = "Declared criterion text";
+        let hash2 = criterion_identity(text2);
+        let mut declared = support(
+            &hash2,
+            text2,
+            ExecutionResult::Pass,
+            KnowledgeClass::Declared,
+            RecordOrigin::Local,
+        );
+        declared.task_revision = Some(task_then.clone());
+        assert_eq!(
+            derive_support_state_with_freshness(&declared, true, unchecked, Some(&body_fresh)),
+            SupportDerivedState::Declared
+        );
+        let failed = support(
+            &hash2,
+            text2,
+            ExecutionResult::Fail,
+            KnowledgeClass::Observed,
+            RecordOrigin::Local,
+        );
+        assert_eq!(
+            derive_support_state_with_freshness(&failed, true, unchecked, Some(&body_fresh)),
+            SupportDerivedState::Failed
+        );
+    }
+
+    #[test]
+    fn report_freshness_before_after_and_renumber_reuse() {
+        let text = "Freshness criterion holds";
+        let hash = criterion_identity(text);
+        let task_then = revision_hex("a1");
+        let task_now = revision_hex("b2");
+        let record = executed_with_provenance(
+            &hash,
+            text,
+            Some(task_then.clone()),
+            Some("code-a".to_string()),
+        );
+        let current = vec![CurrentCriterion {
+            index: 1,
+            text: text.to_string(),
+        }];
+        // Before: without demanding freshness the report accredits
+        // exactly as before, but exposes the moved task dimension
+        // and the observed current code revision.
+        let exposed = build_report_with_freshness(
+            "TASK-1",
+            Some(task_now.clone()),
+            "To Do",
+            &current,
+            std::slice::from_ref(&record),
+            |_| ArtifactState::Unchecked,
+            Some("code-b".to_string()),
+            None,
+        );
+        assert_eq!(exposed.current_code_revision.as_deref(), Some("code-b"));
+        assert!(exposed.required_freshness.is_none());
+        let support = &exposed.criteria[0].supports[0];
+        assert_eq!(support.derived_state, SupportDerivedState::Verified);
+        assert_eq!(support.freshness, SupportFreshness::StaleRevision);
+        assert!(exposed.criteria[0].fulfilled_by_verified_support);
+        // After: demanding the current revisions stops accrediting
+        // in current (body and code both moved here).
+        let demanded = FreshnessRequirement {
+            task_revision: Some(task_now.clone()),
+            code_revision: Some("code-b".to_string()),
+        };
+        let degraded = build_report_with_freshness(
+            "TASK-1",
+            Some(task_now.clone()),
+            "To Do",
+            &current,
+            std::slice::from_ref(&record),
+            |_| ArtifactState::Unchecked,
+            Some("code-b".to_string()),
+            Some(&demanded),
+        );
+        assert_eq!(
+            degraded.required_freshness.as_ref(),
+            Some(&demanded),
+            "the report states the freshness it was derived under"
+        );
+        let support = &degraded.criteria[0].supports[0];
+        assert_eq!(support.derived_state, SupportDerivedState::StaleRevision);
+        assert!(!degraded.criteria[0].fulfilled_by_verified_support);
+        // Renumbering keeps the identity and the default reuse
+        // (HDB-31); only the descriptive task freshness notes the
+        // file bytes moved.
+        let renumbered = vec![
+            CurrentCriterion {
+                index: 1,
+                text: "Inserted first".to_string(),
+            },
+            CurrentCriterion {
+                index: 2,
+                text: text.to_string(),
+            },
+        ];
+        let reused = build_report(
+            "TASK-1",
+            Some(task_now),
+            "To Do",
+            &renumbered,
+            std::slice::from_ref(&record),
+            |_| ArtifactState::Unchecked,
+        );
+        let group = &reused.criteria[1];
+        assert_eq!(group.current_index, Some(2));
+        assert!(group.fulfilled_by_verified_support);
+        assert_eq!(
+            group.supports[0].derived_state,
+            SupportDerivedState::Verified
+        );
+        assert_eq!(
+            group.supports[0].freshness,
+            SupportFreshness::StaleTaskRevision
+        );
+        assert!(reused.current_code_revision.is_none());
+        assert!(reused.required_freshness.is_none());
+    }
+
+    #[test]
+    fn support_view_without_freshness_still_deserializes() {
+        // Documents written before HDB-53 carry no freshness field.
+        let text = "Freshness criterion holds";
+        let hash = criterion_identity(text);
+        let record = executed(&hash, text);
+        let view = SupportView {
+            record,
+            derived_state: SupportDerivedState::Verified,
+            freshness: SupportFreshness::Unknown,
+        };
+        let wire = serde_json::to_value(&view).expect("serialize view");
+        assert!(
+            wire.get("freshness").is_none(),
+            "unknown stays off the wire"
+        );
+        let reparsed: SupportView =
+            serde_json::from_value(wire).expect("view without freshness parses");
+        assert_eq!(reparsed.freshness, SupportFreshness::Unknown);
     }
 }
