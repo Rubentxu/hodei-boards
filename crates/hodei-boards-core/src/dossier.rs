@@ -46,6 +46,23 @@
 //!   reference resolves inside the same already-authorized view;
 //!   otherwise it stays an external reference whose content is
 //!   never fetched (AC1-AC3).
+//! - Operational cost (HDB-51 / A10) is a read-time derivation
+//!   over this same dossier, never a store: the INT-01 execution
+//!   journal (requests, receipts, delivery attempts), the AG-03
+//!   evidence store and the claim record contribute only the
+//!   instants and counts they actually recorded. Wall-clock
+//!   spans (first to last observed instant), waiting (request to
+//!   first receipt) and accumulated observed execution
+//!   (admitted to result, summed over result-bearing executions)
+//!   are distinct labeled metrics and are never merged into one
+//!   number (AC2). What no source recorded — executed process
+//!   duration, evidence run duration, operation-journal times,
+//!   claim held time — is declared `unknown` with its cause,
+//!   never zero and never estimated (AC1). A source the caller
+//!   is not authorized for is declared `not-visible` and
+//!   contributes no count, instant or identifier at all (AC3).
+//!   Nothing is persisted: there is no cost file or table, and
+//!   `creates_cost_ledger` stays false (AC4).
 
 use std::collections::BTreeMap;
 
@@ -234,6 +251,46 @@ pub struct ExternalFindingInput {
     pub evidence_record_id: Option<String>,
 }
 
+/// Caller authorization over one operational-cost source
+/// (HDB-51 / A10, AC3). The adapter declares it from the same
+/// visibility gate that assembled the slice: a source the caller
+/// may not see is `NotVisible`, and the builder then projects
+/// neither its counts nor its instants nor its identifiers —
+/// only the declaration that it was withheld. Store readability
+/// stays in the per-plane `*_known` flags: readable but
+/// unauthorized is `NotVisible`; authorized but unreadable is
+/// the corresponding `known == false` (declared `unknown`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CostSourceAccess {
+    /// The caller is authorized for this source in this view.
+    Visible,
+    /// The caller is not authorized for this source here; its
+    /// content must not reach the cost projection at all.
+    NotVisible,
+}
+
+/// Per-source cost authorization declared by the adapter
+/// (HDB-51). Defaults to fully visible, the local profile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CostAccessInput {
+    /// INT-01 execution journal (requests and receipts).
+    pub executions: CostSourceAccess,
+    /// AG-03 evidence store.
+    pub evidence: CostSourceAccess,
+    /// AG-01 claim record (work experience).
+    pub claim: CostSourceAccess,
+}
+
+impl Default for CostAccessInput {
+    fn default() -> Self {
+        Self {
+            executions: CostSourceAccess::Visible,
+            evidence: CostSourceAccess::Visible,
+            claim: CostSourceAccess::Visible,
+        }
+    }
+}
+
 /// Everything the pure builder composes. The adapter assembles
 /// each field from its owning service over an already-authorized
 /// slice; nothing here is read from a dossier store (there is
@@ -271,6 +328,10 @@ pub struct DossierInput {
     /// Whether a findings document was actually read for this
     /// dossier; `false` declares the dimension unknown.
     pub external_findings_known: bool,
+    /// Caller authorization over each operational-cost source
+    /// (HDB-51); a `NotVisible` source contributes nothing to
+    /// the cost projection, whatever slice was assembled.
+    pub cost_access: CostAccessInput,
     /// Whether the caller may emit executions in this profile.
     pub may_request: bool,
     /// Whether the composed adapter offers delivery operations.
@@ -824,12 +885,325 @@ pub struct DossierCoverage {
     /// `present`, `absent` or `unknown` (findings document read).
     #[serde(default = "coverage_unknown")]
     pub external_findings_status: String,
+    /// `present`, `not-visible` or `unknown` (HDB-51: at least
+    /// one cost source projected, every cost source withheld,
+    /// or no cost source readable).
+    #[serde(default = "coverage_unknown")]
+    pub operational_cost_status: String,
     /// Anonymous count of executions withheld by identity guard.
     pub withheld_executions: usize,
 }
 
 fn coverage_unknown() -> String {
     "unknown".to_string()
+}
+
+/// Cost metric state: a value derived from recorded instants,
+/// or an explicit declaration of why none exists (AC1).
+pub const COST_KNOWN: &str = "known";
+/// Cost metric state: the source recorded nothing to derive
+/// this value from; the cause says what is missing.
+pub const COST_UNKNOWN: &str = "unknown";
+/// Cost metric state: the source was read and holds nothing.
+pub const COST_ABSENT: &str = "absent";
+/// Cost metric state: the caller is not authorized for the
+/// source; nothing from it is projected (AC3).
+pub const COST_NOT_VISIBLE: &str = "not-visible";
+
+/// One labeled operational-cost quantity (HDB-51 / A10): seconds
+/// derived only from instants the source actually recorded, or
+/// an `unknown`/`absent`/`not-visible` declaration with its
+/// cause. `seconds` is present only under `known`; an unknown
+/// value is never rendered as zero and never estimated (AC1).
+/// Wall-clock spans, waiting and accumulated observed execution
+/// are separate metrics and are never fused into one number
+/// (AC2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CostMetric {
+    /// `known`, `unknown`, `absent` or `not-visible`.
+    pub status: String,
+    /// Derived seconds; `known` only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seconds: Option<i64>,
+    /// Why no value exists, whenever not `known`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<String>,
+}
+
+impl CostMetric {
+    fn known(seconds: i64) -> Self {
+        Self {
+            status: COST_KNOWN.to_string(),
+            seconds: Some(seconds),
+            cause: None,
+        }
+    }
+
+    fn unknown(cause: &str) -> Self {
+        Self {
+            status: COST_UNKNOWN.to_string(),
+            seconds: None,
+            cause: Some(cause.to_string()),
+        }
+    }
+
+    fn not_visible() -> Self {
+        Self {
+            status: COST_NOT_VISIBLE.to_string(),
+            seconds: None,
+            cause: Some(
+                "caller is not authorized for this source in this view; nothing from it is projected"
+                    .to_string(),
+            ),
+        }
+    }
+}
+
+/// Sum of a per-execution metric over the executions that carry
+/// a bounded value, with the basis stated as counts (HDB-51):
+/// `included` executions contributed a recorded span, `excluded`
+/// executions did not (no receipt, no result, or out-of-order
+/// issuer instants) and contribute nothing — they are counted,
+/// never silently dropped and never filled in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CostSum {
+    /// The summed metric (`known` only when at least one
+    /// execution carries a bounded value).
+    pub metric: CostMetric,
+    /// Executions included in the sum.
+    pub included: usize,
+    /// Executions excluded for lack of a bounded value.
+    pub excluded: usize,
+}
+
+impl Default for CostSum {
+    fn default() -> Self {
+        Self {
+            metric: CostMetric::unknown("no bounded values observed"),
+            included: 0,
+            excluded: 0,
+        }
+    }
+}
+
+/// Per-execution operational cost (HDB-51): waiting and spans
+/// derived from the request and receipt instants already in the
+/// observed plane. `observed_execution_seconds` is the
+/// admitted-to-result span between issuer instants; the
+/// runtime's internal executed duration is recorded by no
+/// source in this base and is declared unknown at block level.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExecutionCostEntry {
+    /// Request identity (visible executions only).
+    pub request_id: String,
+    /// Journaled delivery attempts for this request.
+    pub delivery_attempts: u32,
+    /// Stored receipts observed for this request.
+    pub receipt_count: usize,
+    /// Request issuance to first receipt issuance (waiting).
+    pub waiting_seconds: CostMetric,
+    /// Admitted receipt issuance to latest result receipt
+    /// issuance (observed execution span).
+    pub observed_execution_seconds: CostMetric,
+    /// Request issuance to last receipt issuance (this
+    /// execution's own wall-clock span).
+    pub wall_span_seconds: CostMetric,
+    /// Observation age while no result is observed
+    /// (`now - issued`); labeled as age, never as a completed
+    /// duration or as waiting already elapsed in full.
+    pub open_age_seconds: CostMetric,
+}
+
+/// Operational cost of the INT-01 execution journal (HDB-51):
+/// attempts, waits and spans aggregated at read time over the
+/// identity-guarded visible executions. `recorded_duration_seconds`
+/// is always unknown in this base — receipts carry issuance
+/// instants only — and says so instead of borrowing a span as
+/// an executed duration (AC1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExecutionCost {
+    /// `present`, `absent`, `unknown` or `not-visible`.
+    pub status: String,
+    /// Declaration cause for non-`present` states.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<String>,
+    /// Visible executions considered; absent when the source
+    /// was not projected (never a borrowed zero).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub execution_count: Option<usize>,
+    /// Anonymous count of identity-guarded withheld executions,
+    /// mirroring the observed plane (never named here either).
+    pub withheld_executions: usize,
+    /// Per-execution derivations, issuance order.
+    #[serde(default)]
+    pub entries: Vec<ExecutionCostEntry>,
+    /// First to last timed execution event (requests and
+    /// receipts) across the visible executions.
+    pub wall_clock_seconds: CostMetric,
+    /// Sum of request-to-first-receipt waiting over executions
+    /// with an observed receipt.
+    pub waiting_seconds: CostSum,
+    /// Sum of admitted-to-result spans over executions with an
+    /// observed result. Distinct from wall-clock: it excludes
+    /// queue waiting and gaps between executions (AC2).
+    pub accumulated_observed_seconds: CostSum,
+    /// Executed process duration as recorded by a source: no
+    /// source records it in this base, so it is unknown, never
+    /// a span re-labelled as duration (AC1).
+    pub recorded_duration_seconds: CostMetric,
+}
+
+/// Operational cost of the AG-03 evidence store (HDB-51):
+/// record counts by role and the recorded-at wall span. Evidence
+/// records carry a single `recorded_at` instant and no executed
+/// duration, so accumulated evidence work is unknown (AC1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EvidenceCost {
+    /// `present`, `absent`, `unknown` or `not-visible`.
+    pub status: String,
+    /// Declaration cause for non-`present` states.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<String>,
+    /// Support records observed; absent when not projected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub support_count: Option<usize>,
+    /// Evaluation records observed; absent when not projected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evaluation_count: Option<usize>,
+    /// Acceptance records observed; absent when not projected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acceptance_count: Option<usize>,
+    /// Claim records observed; absent when not projected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claim_count: Option<usize>,
+    /// First to last `recorded_at` across observed records. A
+    /// single observed instant yields a derived zero span
+    /// (first equals last); no records yields unknown, never a
+    /// borrowed zero (AC1).
+    pub wall_clock_seconds: CostMetric,
+    /// Accumulated executed evidence duration: not recorded by
+    /// any evidence source in this base (AC1).
+    pub accumulated_seconds: CostMetric,
+}
+
+/// Operational cost of the HST-02 operation journal (HDB-51).
+/// Consumed honestly as a non-source in this base:
+/// `OperationRecord` and audit outbox events carry no instants,
+/// and the dossier adapter lists no operations by task, so no
+/// operation time is derived and none is estimated (AC1). The
+/// INT-01 execution journal above is the journal this
+/// projection actually reads.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OperationJournalCost {
+    /// Always `unknown` in this base.
+    pub status: String,
+    /// Why no operation time exists here.
+    pub cause: String,
+    /// Operation wall-clock: unknown (no instants recorded).
+    pub wall_clock_seconds: CostMetric,
+    /// Accumulated operation work: unknown (no durations or
+    /// instants recorded).
+    pub accumulated_seconds: CostMetric,
+}
+
+/// Operational cost of the work-experience claim record
+/// (HDB-51): the claim store records lease expiry without a
+/// grant instant, so held time is not derivable and is never
+/// estimated backwards from expiry (AC1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkExperienceCost {
+    /// `present`, `absent`, `unknown` or `not-visible`.
+    pub status: String,
+    /// Declaration cause for non-`present` states.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<String>,
+    /// Claim-held duration: unknown in this base.
+    pub held_seconds: CostMetric,
+}
+
+/// Complete operational-cost projection (HDB-51 / A10): a
+/// read-time aggregation over the sources above, per source
+/// authorized and per source declared. `wall_clock_seconds`
+/// spans the union of timed events of the contributing visible
+/// sources and is known only when every contributing source
+/// was actually read and authorized; the operation journal and
+/// the claim record contribute no instants in this base and are
+/// excluded by that recorded fact, not by omission. There is no
+/// dossier-wide accumulated total: only the execution journal
+/// yields bounded observed spans today, and presenting its sum
+/// as a grand total would mislabel a subset as the whole (AC2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OperationalCost {
+    /// INT-01 execution journal cost.
+    pub executions: ExecutionCost,
+    /// AG-03 evidence store cost.
+    pub evidence: EvidenceCost,
+    /// HST-02 operation journal cost (declared non-source).
+    pub operation_journal: OperationJournalCost,
+    /// Claim-record (work experience) cost.
+    pub work_experience: WorkExperienceCost,
+    /// Union wall-clock span over timed events of the
+    /// contributing visible sources, when fully derivable.
+    pub wall_clock_seconds: CostMetric,
+    /// Always false: cost is aggregated in memory at read time;
+    /// no cost file, table or ledger is created (AC4).
+    pub creates_cost_ledger: bool,
+}
+
+impl Default for OperationalCost {
+    fn default() -> Self {
+        let journal_cause = "operation journal records carry no instants and operations are not listed by task for this projection; no operation time is derived";
+        Self {
+            executions: ExecutionCost {
+                status: COST_UNKNOWN.to_string(),
+                cause: Some("operational cost was not projected".to_string()),
+                execution_count: None,
+                withheld_executions: 0,
+                entries: Vec::new(),
+                wall_clock_seconds: CostMetric::unknown("operational cost was not projected"),
+                waiting_seconds: CostSum::default(),
+                accumulated_observed_seconds: CostSum::default(),
+                recorded_duration_seconds: CostMetric::unknown(
+                    "execution receipts record issuance instants only; no executed duration is recorded",
+                ),
+            },
+            evidence: EvidenceCost {
+                status: COST_UNKNOWN.to_string(),
+                cause: Some("operational cost was not projected".to_string()),
+                support_count: None,
+                evaluation_count: None,
+                acceptance_count: None,
+                claim_count: None,
+                wall_clock_seconds: CostMetric::unknown("operational cost was not projected"),
+                accumulated_seconds: CostMetric::unknown(
+                    "evidence records store a single recorded_at instant and no executed duration",
+                ),
+            },
+            operation_journal: OperationJournalCost {
+                status: COST_UNKNOWN.to_string(),
+                cause: journal_cause.to_string(),
+                wall_clock_seconds: CostMetric::unknown(journal_cause),
+                accumulated_seconds: CostMetric::unknown(journal_cause),
+            },
+            work_experience: WorkExperienceCost {
+                status: COST_UNKNOWN.to_string(),
+                cause: Some("operational cost was not projected".to_string()),
+                held_seconds: CostMetric::unknown(
+                    "claim record stores lease expiry without a grant instant; held duration is not derivable",
+                ),
+            },
+            wall_clock_seconds: CostMetric::unknown("operational cost was not projected"),
+            creates_cost_ledger: false,
+        }
+    }
 }
 
 /// The complete work dossier: three distinguished planes, each
@@ -861,6 +1235,10 @@ pub struct DossierView {
     /// Shared AG-02 capsule verbatim, where built (AC6).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capsule: Option<ContextCapsule>,
+    /// Operational-cost projection derived at read time from
+    /// the planes above (HDB-51); never persisted (AC4).
+    #[serde(default)]
+    pub operational_cost: OperationalCost,
     /// Per-plane coverage.
     pub coverage: DossierCoverage,
     /// Always true: the dossier is a read projection.
@@ -2010,6 +2388,433 @@ fn build_controls(
     ]
 }
 
+/// Span between two issuer instants, or an honest unknown:
+/// a negative span (issuer clocks out of order) is declared
+/// with its cause, never clamped to zero (HDB-51, AC1).
+fn span_metric(from: i64, to: i64) -> CostMetric {
+    match to.checked_sub(from) {
+        Some(seconds) if seconds >= 0 => CostMetric::known(seconds),
+        _ => CostMetric::unknown(
+            "issuer instants are out of order (negative span); not clamped to zero",
+        ),
+    }
+}
+
+fn cost_sum(values: Vec<Option<i64>>, excluded_cause: &str) -> CostSum {
+    let mut seconds: i64 = 0;
+    let mut included = 0usize;
+    let mut excluded = 0usize;
+    for value in values {
+        match value {
+            Some(value) => {
+                seconds = seconds.saturating_add(value);
+                included += 1;
+            }
+            None => excluded += 1,
+        }
+    }
+    let metric = if included > 0 {
+        CostMetric::known(seconds)
+    } else {
+        CostMetric::unknown(excluded_cause)
+    };
+    CostSum {
+        metric,
+        included,
+        excluded,
+    }
+}
+
+/// Per-execution cost derivation (HDB-51) over one observed
+/// execution of the already identity-guarded plane. Receipt
+/// order follows consumer sequence; instants are the issuers'
+/// declared `issued_at_unix` values, never the observation time.
+fn execution_cost_entry(execution: &DossierObservedExecution, now_unix: i64) -> ExecutionCostEntry {
+    let first_receipt = execution.receipts.iter().min_by_key(|r| r.sequence);
+    let admitted = execution
+        .receipts
+        .iter()
+        .filter(|r| r.kind == "admitted")
+        .min_by_key(|r| r.sequence);
+    let result = execution
+        .receipts
+        .iter()
+        .filter(|r| r.kind == "result")
+        .max_by_key(|r| r.sequence);
+    let waiting_seconds = match first_receipt {
+        Some(receipt) => span_metric(execution.issued_at_unix, receipt.issued_at_unix),
+        None => CostMetric::unknown(
+            "no receipt observed yet; waiting is open-ended and has no bounded value",
+        ),
+    };
+    let observed_execution_seconds = match (admitted, result) {
+        (Some(admitted), Some(result)) => {
+            span_metric(admitted.issued_at_unix, result.issued_at_unix)
+        }
+        (None, Some(_)) => CostMetric::unknown(
+            "result observed without any admitted receipt; observed execution span has no start instant",
+        ),
+        (Some(_), None) => CostMetric::unknown(
+            "admitted without an observed result; observed execution span is open-ended",
+        ),
+        (None, None) => CostMetric::unknown(
+            "no admitted and result receipts observed; observed execution span does not exist yet",
+        ),
+    };
+    let wall_span_seconds = match execution.receipts.iter().map(|r| r.issued_at_unix).max() {
+        Some(last) => span_metric(execution.issued_at_unix, last),
+        None => CostMetric::unknown(
+            "no receipt observed yet; this execution has no completed wall-clock span",
+        ),
+    };
+    let open_age_seconds = if result.is_some() {
+        CostMetric::unknown("a result is observed; open age does not apply")
+    } else {
+        span_metric(execution.issued_at_unix, now_unix)
+    };
+    ExecutionCostEntry {
+        request_id: execution.request_id.clone(),
+        delivery_attempts: execution.delivery_attempts,
+        receipt_count: execution.receipts.len(),
+        waiting_seconds,
+        observed_execution_seconds,
+        wall_span_seconds,
+        open_age_seconds,
+    }
+}
+
+/// Builds the operational-cost projection (HDB-51 / A10) from
+/// the already-authorized dossier inputs. Pure read-time
+/// aggregation: a source contributes only when the caller is
+/// authorized for it (`cost_access`) and its store was actually
+/// read (the `*_known` flags); otherwise the dimension declares
+/// `not-visible` or `unknown` and no count, instant or
+/// identifier from that source reaches the projection (AC3).
+/// Every metric is derived from recorded instants or declared
+/// unknown with cause (AC1); wall-clock, waiting and
+/// accumulated observed execution stay separate labeled
+/// quantities (AC2); nothing is persisted (AC4).
+fn build_operational_cost(
+    input: &DossierInput,
+    executions: &[DossierObservedExecution],
+    withheld_executions: usize,
+    evidence_instants: &[i64],
+) -> OperationalCost {
+    let journal_cause = "operation journal records carry no instants and operations are not listed by task for this projection; no operation time is derived";
+    let recorded_duration = || {
+        CostMetric::unknown(
+            "execution receipts record issuance instants only; no executed duration is recorded by any source in this base",
+        )
+    };
+    // Execution journal (INT-01).
+    let executions_cost = if input.cost_access.executions == CostSourceAccess::NotVisible {
+        ExecutionCost {
+            status: COST_NOT_VISIBLE.to_string(),
+            cause: Some(
+                "caller is not authorized for the execution journal in this view; nothing from it is projected"
+                    .to_string(),
+            ),
+            execution_count: None,
+            withheld_executions,
+            entries: Vec::new(),
+            wall_clock_seconds: CostMetric::not_visible(),
+            waiting_seconds: CostSum {
+                metric: CostMetric::not_visible(),
+                included: 0,
+                excluded: 0,
+            },
+            accumulated_observed_seconds: CostSum {
+                metric: CostMetric::not_visible(),
+                included: 0,
+                excluded: 0,
+            },
+            recorded_duration_seconds: CostMetric::not_visible(),
+        }
+    } else if !input.executions_known {
+        ExecutionCost {
+            status: COST_UNKNOWN.to_string(),
+            cause: Some(
+                "execution journal could not be read for this dossier; cost is not derived from an unread source"
+                    .to_string(),
+            ),
+            execution_count: None,
+            withheld_executions,
+            entries: Vec::new(),
+            wall_clock_seconds: CostMetric::unknown(
+                "execution journal unread; wall-clock cannot be derived",
+            ),
+            waiting_seconds: CostSum {
+                metric: CostMetric::unknown("execution journal unread; waiting cannot be derived"),
+                included: 0,
+                excluded: 0,
+            },
+            accumulated_observed_seconds: CostSum {
+                metric: CostMetric::unknown(
+                    "execution journal unread; accumulated observed execution cannot be derived",
+                ),
+                included: 0,
+                excluded: 0,
+            },
+            recorded_duration_seconds: recorded_duration(),
+        }
+    } else if executions.is_empty() {
+        ExecutionCost {
+            status: COST_ABSENT.to_string(),
+            cause: Some("execution journal read; no execution bound to this task".to_string()),
+            execution_count: Some(0),
+            withheld_executions,
+            entries: Vec::new(),
+            wall_clock_seconds: CostMetric::unknown(
+                "no execution events observed; a wall-clock span of an empty set does not exist",
+            ),
+            waiting_seconds: CostSum {
+                metric: CostMetric::unknown("no executions observed; waiting does not exist"),
+                included: 0,
+                excluded: 0,
+            },
+            accumulated_observed_seconds: CostSum {
+                metric: CostMetric::unknown(
+                    "no executions observed; accumulated observed execution does not exist",
+                ),
+                included: 0,
+                excluded: 0,
+            },
+            recorded_duration_seconds: recorded_duration(),
+        }
+    } else {
+        let entries: Vec<ExecutionCostEntry> = executions
+            .iter()
+            .map(|execution| execution_cost_entry(execution, input.now_unix))
+            .collect();
+        let mut instants: Vec<i64> = Vec::new();
+        for execution in executions {
+            instants.push(execution.issued_at_unix);
+            instants.extend(execution.receipts.iter().map(|r| r.issued_at_unix));
+        }
+        let wall_clock_seconds = match (instants.iter().min(), instants.iter().max()) {
+            (Some(first), Some(last)) => span_metric(*first, *last),
+            _ => CostMetric::unknown("no timed execution events observed"),
+        };
+        let waiting_seconds = cost_sum(
+            entries
+                .iter()
+                .map(|entry| entry.waiting_seconds.seconds)
+                .collect(),
+            "no execution has a bounded request-to-first-receipt waiting value",
+        );
+        let accumulated_observed_seconds = cost_sum(
+            entries
+                .iter()
+                .map(|entry| entry.observed_execution_seconds.seconds)
+                .collect(),
+            "no execution has both an admitted and a result receipt; accumulated observed execution does not exist yet",
+        );
+        ExecutionCost {
+            status: "present".to_string(),
+            cause: None,
+            execution_count: Some(entries.len()),
+            withheld_executions,
+            entries,
+            wall_clock_seconds,
+            waiting_seconds,
+            accumulated_observed_seconds,
+            recorded_duration_seconds: recorded_duration(),
+        }
+    };
+    // Evidence store (AG-03).
+    let evidence_cost = if input.cost_access.evidence == CostSourceAccess::NotVisible {
+        EvidenceCost {
+            status: COST_NOT_VISIBLE.to_string(),
+            cause: Some(
+                "caller is not authorized for the evidence store in this view; nothing from it is projected"
+                    .to_string(),
+            ),
+            support_count: None,
+            evaluation_count: None,
+            acceptance_count: None,
+            claim_count: None,
+            wall_clock_seconds: CostMetric::not_visible(),
+            accumulated_seconds: CostMetric::not_visible(),
+        }
+    } else if !input.evidence_known {
+        EvidenceCost {
+            status: COST_UNKNOWN.to_string(),
+            cause: Some(
+                "evidence store could not be read for this dossier; cost is not derived from an unread source"
+                    .to_string(),
+            ),
+            support_count: None,
+            evaluation_count: None,
+            acceptance_count: None,
+            claim_count: None,
+            wall_clock_seconds: CostMetric::unknown(
+                "evidence store unread; wall-clock cannot be derived",
+            ),
+            accumulated_seconds: CostMetric::unknown(
+                "evidence records store a single recorded_at instant and no executed duration",
+            ),
+        }
+    } else {
+        let (mut supports, mut evaluations, mut acceptances, mut claims) =
+            (0usize, 0usize, 0usize, 0usize);
+        for group in input
+            .evidence
+            .criteria
+            .iter()
+            .chain(input.evidence.historical.iter())
+        {
+            supports += group.supports.len();
+            evaluations += group.evaluations.len();
+            acceptances += group.acceptances.len();
+            claims += group.claims.len();
+        }
+        let total = supports + evaluations + acceptances + claims;
+        if total == 0 {
+            EvidenceCost {
+                status: COST_ABSENT.to_string(),
+                cause: Some("evidence store read; no record bound to this task".to_string()),
+                support_count: Some(0),
+                evaluation_count: Some(0),
+                acceptance_count: Some(0),
+                claim_count: Some(0),
+                wall_clock_seconds: CostMetric::unknown(
+                    "no evidence records observed; a wall-clock span of an empty set does not exist",
+                ),
+                accumulated_seconds: CostMetric::unknown(
+                    "evidence records store a single recorded_at instant and no executed duration",
+                ),
+            }
+        } else {
+            let wall_clock_seconds = match (
+                evidence_instants.iter().min(),
+                evidence_instants.iter().max(),
+            ) {
+                (Some(first), Some(last)) => span_metric(*first, *last),
+                _ => CostMetric::unknown("no timed evidence events observed"),
+            };
+            EvidenceCost {
+                status: "present".to_string(),
+                cause: None,
+                support_count: Some(supports),
+                evaluation_count: Some(evaluations),
+                acceptance_count: Some(acceptances),
+                claim_count: Some(claims),
+                wall_clock_seconds,
+                accumulated_seconds: CostMetric::unknown(
+                    "evidence records store a single recorded_at instant and no executed duration",
+                ),
+            }
+        }
+    };
+    // Work experience (claim record).
+    let work_experience = if input.cost_access.claim == CostSourceAccess::NotVisible {
+        WorkExperienceCost {
+            status: COST_NOT_VISIBLE.to_string(),
+            cause: Some(
+                "caller is not authorized for the claim record in this view; nothing from it is projected"
+                    .to_string(),
+            ),
+            held_seconds: CostMetric::not_visible(),
+        }
+    } else if !input.claim_known {
+        WorkExperienceCost {
+            status: COST_UNKNOWN.to_string(),
+            cause: Some("claim store could not be read for this dossier".to_string()),
+            held_seconds: CostMetric::unknown(
+                "claim record stores lease expiry without a grant instant; held duration is not derivable",
+            ),
+        }
+    } else if input.claim.is_none() {
+        WorkExperienceCost {
+            status: COST_ABSENT.to_string(),
+            cause: Some("claim store read; no claim record for this task".to_string()),
+            held_seconds: CostMetric::unknown(
+                "no claim record observed; held duration does not exist",
+            ),
+        }
+    } else {
+        WorkExperienceCost {
+            status: "present".to_string(),
+            cause: None,
+            held_seconds: CostMetric::unknown(
+                "claim record stores lease expiry without a grant instant; held duration is not derivable and is never estimated from expiry",
+            ),
+        }
+    };
+    // Union wall-clock over the contributing timed sources.
+    let contributing_readable = input.cost_access.executions == CostSourceAccess::Visible
+        && input.executions_known
+        && input.cost_access.evidence == CostSourceAccess::Visible
+        && input.evidence_known;
+    let wall_clock_seconds = if !contributing_readable {
+        CostMetric::unknown(
+            "a contributing source is unknown or not visible; the union wall-clock span is not derived from a subset",
+        )
+    } else {
+        let mut union: Vec<i64> = evidence_instants.to_vec();
+        for execution in executions {
+            union.push(execution.issued_at_unix);
+            union.extend(execution.receipts.iter().map(|r| r.issued_at_unix));
+        }
+        match (union.iter().min(), union.iter().max()) {
+            (Some(first), Some(last)) => span_metric(*first, *last),
+            _ => CostMetric::unknown(
+                "no timed events observed in any visible source; union wall-clock span does not exist",
+            ),
+        }
+    };
+    OperationalCost {
+        executions: executions_cost,
+        evidence: evidence_cost,
+        operation_journal: OperationJournalCost {
+            status: COST_UNKNOWN.to_string(),
+            cause: journal_cause.to_string(),
+            wall_clock_seconds: CostMetric::unknown(journal_cause),
+            accumulated_seconds: CostMetric::unknown(journal_cause),
+        },
+        work_experience,
+        wall_clock_seconds,
+        creates_cost_ledger: false,
+    }
+}
+
+/// Coverage status of the cost projection (HDB-51):
+/// `present` when at least one timed source was projected,
+/// `not-visible` when every timed source was withheld from
+/// this caller, else `unknown`.
+fn operational_cost_status(cost: &OperationalCost) -> String {
+    let timed = [&cost.executions.status, &cost.evidence.status];
+    if timed
+        .iter()
+        .any(|status| *status == "present" || *status == "absent")
+    {
+        "present".to_string()
+    } else if timed.iter().all(|status| *status == COST_NOT_VISIBLE) {
+        COST_NOT_VISIBLE.to_string()
+    } else {
+        COST_UNKNOWN.to_string()
+    }
+}
+
+/// Evidence `recorded_at` instants of one report, in report
+/// order (supports, claims, evaluations, acceptances of every
+/// group). Only used when the evidence source is projected.
+fn evidence_recorded_instants(report: &EvidenceReport) -> Vec<i64> {
+    let mut instants = Vec::new();
+    for group in report.criteria.iter().chain(report.historical.iter()) {
+        for support in &group.supports {
+            instants.push(support.record.recorded_at);
+        }
+        for record in group.claims.iter().chain(group.evaluations.iter()) {
+            instants.push(record.recorded_at);
+        }
+        for acceptance in &group.acceptances {
+            instants.push(acceptance.record.recorded_at);
+        }
+    }
+    instants
+}
+
 /// Builds the complete dossier from already-authorized inputs.
 /// Pure and read-only: it writes nothing and executes nothing.
 #[must_use]
@@ -2209,8 +3014,14 @@ pub fn build_dossier(input: DossierInput) -> DossierView {
         } else {
             "present".to_string()
         },
+        operational_cost_status: "unknown".to_string(),
         withheld_executions,
     };
+    let evidence_instants = evidence_recorded_instants(&input.evidence);
+    let operational_cost =
+        build_operational_cost(&input, &executions, withheld_executions, &evidence_instants);
+    let mut coverage = coverage;
+    coverage.operational_cost_status = operational_cost_status(&operational_cost);
     DossierView {
         schema_version: DOSSIER_SCHEMA_VERSION,
         task_id: task.identity.task_id.clone(),
@@ -2223,6 +3034,7 @@ pub fn build_dossier(input: DossierInput) -> DossierView {
         controls,
         handoff,
         capsule: input.capsule.clone(),
+        operational_cost,
         coverage,
         read_only_projection: true,
     }
@@ -2378,6 +3190,7 @@ mod tests {
             decisions_known: true,
             external_findings: Vec::new(),
             external_findings_known: true,
+            cost_access: CostAccessInput::default(),
             may_request: true,
             adapter_offers_delivery: true,
             now_unix: NOW,
@@ -2535,6 +3348,277 @@ mod tests {
         let registered = build_dossier(input);
         assert_eq!(registered.observed.executions[0].phase, PHASE_REGISTERED);
         assert!(registered.handoff.pending_request_ids == ["exec-phase"]);
+    }
+
+    fn cost_receipt(
+        request: &ExecutionRequest,
+        sequence: u64,
+        kind: crate::execution::ReceiptKind,
+        issued_at_unix: i64,
+    ) -> crate::execution::ExecutionReceipt {
+        use crate::evidence::ExecutionResult as ExecOutcome;
+        use crate::execution::{RunRef, EXECUTION_RECEIPT_SCHEMA_VERSION};
+        ExecutionReceipt {
+            schema_version: EXECUTION_RECEIPT_SCHEMA_VERSION.to_string(),
+            receipt_id: format!("{}:receipt:{sequence}", request.request_id),
+            request_id: request.request_id.clone(),
+            sequence,
+            kind,
+            identity: request.identity.clone(),
+            task_revision: request.task_revision.clone(),
+            criterion_hash: request.criterion.criterion_hash.clone(),
+            requester: request.requester.clone(),
+            issuer: request.effective_actor.clone(),
+            delegation: None,
+            work_order_ref: None,
+            run_ref: Some(RunRef {
+                run_id: format!("run:{}", request.request_id),
+                runtime: "reference-harness".to_string(),
+            }),
+            result: if kind == crate::execution::ReceiptKind::Result {
+                Some(ExecOutcome::Pass)
+            } else {
+                None
+            },
+            reason: None,
+            delivery_attempt: 1,
+            issued_at_unix,
+        }
+    }
+
+    fn cost_execution(
+        id: &str,
+        issued: i64,
+        admitted_at: Option<i64>,
+        result_at: Option<i64>,
+    ) -> DossierExecutionInput {
+        let mut req = request(id, "Holds");
+        req.issued_at_unix = issued;
+        let mut receipts = Vec::new();
+        if let Some(at) = admitted_at {
+            receipts.push(DossierReceiptInput {
+                receipt: cost_receipt(&req, 1, crate::execution::ReceiptKind::Admitted, at),
+                verdict: "current".to_string(),
+            });
+        }
+        if let Some(at) = result_at {
+            receipts.push(DossierReceiptInput {
+                receipt: cost_receipt(
+                    &req,
+                    if admitted_at.is_some() { 2 } else { 1 },
+                    crate::execution::ReceiptKind::Result,
+                    at,
+                ),
+                verdict: "current".to_string(),
+            });
+        }
+        DossierExecutionInput {
+            request: req,
+            receipts,
+            delivery_attempts: 1,
+            unknown_result: false,
+        }
+    }
+
+    #[test]
+    fn operational_cost_distinguishes_wall_waiting_and_accumulated() {
+        // AC2: two executions separated by a long idle gap.
+        // A: issued 1000, admitted 1100 (wait 100), result 1130
+        // (observed execution 30). B: issued 2000, admitted 2010
+        // (wait 10), result 2060 (observed 50). Wall-clock spans
+        // the 1000..2060 union (1060) and includes waits and the
+        // inter-execution gap; accumulated observed work sums
+        // only admitted-to-result spans (80); waiting sums only
+        // request-to-first-receipt latencies (110). None of the
+        // three may be presented as another.
+        let mut input = base_input("To Do", &["Holds"], Vec::new());
+        input.executions = vec![
+            cost_execution("exec-a", 1000, Some(1100), Some(1130)),
+            cost_execution("exec-b", 2000, Some(2010), Some(2060)),
+        ];
+        let view = build_dossier(input);
+        let cost = &view.operational_cost;
+        assert_eq!(cost.executions.status, "present");
+        assert_eq!(cost.executions.execution_count, Some(2));
+        assert_eq!(cost.executions.wall_clock_seconds.status, COST_KNOWN);
+        assert_eq!(cost.executions.wall_clock_seconds.seconds, Some(1060));
+        assert_eq!(cost.executions.waiting_seconds.metric.seconds, Some(110));
+        assert_eq!(cost.executions.waiting_seconds.included, 2);
+        assert_eq!(cost.executions.waiting_seconds.excluded, 0);
+        assert_eq!(
+            cost.executions.accumulated_observed_seconds.metric.seconds,
+            Some(80)
+        );
+        assert_eq!(cost.executions.accumulated_observed_seconds.included, 2);
+        let entry_a = &cost.executions.entries[0];
+        assert_eq!(entry_a.waiting_seconds.seconds, Some(100));
+        assert_eq!(entry_a.observed_execution_seconds.seconds, Some(30));
+        assert_eq!(entry_a.wall_span_seconds.seconds, Some(130));
+        // Recorded process duration is recorded by no source:
+        // declared unknown, never the observed span re-labelled.
+        assert_eq!(
+            cost.executions.recorded_duration_seconds.status,
+            COST_UNKNOWN
+        );
+        assert_eq!(cost.executions.recorded_duration_seconds.seconds, None);
+        assert!(cost.executions.recorded_duration_seconds.cause.is_some());
+        // Union wall-clock with no evidence records: executions
+        // alone bound the union (evidence read and absent).
+        assert_eq!(cost.wall_clock_seconds.seconds, Some(1060));
+        assert!(!cost.creates_cost_ledger);
+        assert_eq!(view.coverage.operational_cost_status, "present");
+    }
+
+    #[test]
+    fn operational_cost_unknown_is_never_zero_for_unrecorded_sources() {
+        // AC1: stores read, nothing recorded anywhere. Every
+        // time metric declares unknown with cause; none is a
+        // borrowed zero. The only zeros are observed-absence
+        // counts (Some(0) under an explicit absent status).
+        let view = build_dossier(base_input("To Do", &["Holds"], Vec::new()));
+        let cost = &view.operational_cost;
+        assert_eq!(cost.executions.status, COST_ABSENT);
+        assert_eq!(cost.executions.wall_clock_seconds.status, COST_UNKNOWN);
+        assert_eq!(cost.executions.wall_clock_seconds.seconds, None);
+        assert_eq!(cost.executions.waiting_seconds.metric.status, COST_UNKNOWN);
+        assert_eq!(cost.executions.waiting_seconds.metric.seconds, None);
+        assert_eq!(
+            cost.executions.accumulated_observed_seconds.metric.seconds,
+            None
+        );
+        assert_eq!(cost.evidence.status, COST_ABSENT);
+        assert_eq!(cost.evidence.support_count, Some(0));
+        assert_eq!(cost.evidence.wall_clock_seconds.status, COST_UNKNOWN);
+        assert_eq!(cost.evidence.wall_clock_seconds.seconds, None);
+        assert_eq!(cost.evidence.accumulated_seconds.status, COST_UNKNOWN);
+        assert_eq!(cost.wall_clock_seconds.status, COST_UNKNOWN);
+        assert_eq!(cost.wall_clock_seconds.seconds, None);
+        assert_eq!(cost.operation_journal.status, COST_UNKNOWN);
+        assert_eq!(cost.operation_journal.wall_clock_seconds.seconds, None);
+        assert_eq!(cost.work_experience.status, COST_ABSENT);
+        assert_eq!(cost.work_experience.held_seconds.status, COST_UNKNOWN);
+        assert_eq!(cost.work_experience.held_seconds.seconds, None);
+        let encoded = serde_json::to_value(cost).expect("cost encodes");
+        assert_eq!(
+            encoded["executions"]["wallClockSeconds"]["status"],
+            "unknown"
+        );
+        assert!(encoded["executions"]["wallClockSeconds"]
+            .get("seconds")
+            .is_none());
+
+        // Out-of-order issuer instants: negative waiting is
+        // declared unknown, never clamped to zero (AC1).
+        let mut input = base_input("To Do", &["Holds"], Vec::new());
+        input.executions = vec![cost_execution("exec-neg", 1000, Some(900), Some(950))];
+        let view = build_dossier(input);
+        let entry = &view.operational_cost.executions.entries[0];
+        assert_eq!(entry.waiting_seconds.status, COST_UNKNOWN);
+        assert_eq!(entry.waiting_seconds.seconds, None);
+        assert!(entry
+            .waiting_seconds
+            .cause
+            .as_deref()
+            .is_some_and(|cause| cause.contains("not clamped")));
+        // Admitted-to-result stays bounded and positive here.
+        assert_eq!(entry.observed_execution_seconds.seconds, Some(50));
+    }
+
+    #[test]
+    fn operational_cost_not_visible_and_unread_sources_leak_nothing() {
+        // AC3: with the execution source withheld, its request
+        // ids, receipt ids and instants never reach the cost
+        // projection — only the not-visible declaration does.
+        let mut input = base_input(
+            "To Do",
+            &["Holds"],
+            vec![support("ev-cost", "Holds", NOW - 500)],
+        );
+        input.executions = vec![cost_execution("exec-secret", 1000, Some(1100), Some(1130))];
+        input.cost_access.executions = CostSourceAccess::NotVisible;
+        let view = build_dossier(input);
+        let cost = &view.operational_cost;
+        assert_eq!(cost.executions.status, COST_NOT_VISIBLE);
+        assert_eq!(cost.executions.execution_count, None);
+        assert!(cost.executions.entries.is_empty());
+        assert_eq!(cost.executions.wall_clock_seconds.status, COST_NOT_VISIBLE);
+        assert_eq!(cost.wall_clock_seconds.status, COST_UNKNOWN);
+        let encoded = serde_json::to_string(&cost.executions).expect("encode executions cost");
+        assert!(!encoded.contains("exec-secret"), "leaked: {encoded}");
+        assert!(!encoded.contains("1130"), "leaked instant: {encoded}");
+        // The authorized evidence source still projects.
+        assert_eq!(cost.evidence.status, "present");
+        assert_eq!(cost.evidence.support_count, Some(1));
+
+        // Unread store (known == false) with data mistakenly
+        // passed: the dimension declares unknown and the passed
+        // identifiers still never reach the cost projection.
+        let mut input = base_input("To Do", &["Holds"], Vec::new());
+        input.executions = vec![cost_execution("exec-unread", 1000, Some(1100), Some(1130))];
+        input.executions_known = false;
+        let view = build_dossier(input);
+        assert_eq!(view.operational_cost.executions.status, COST_UNKNOWN);
+        assert!(view.operational_cost.executions.entries.is_empty());
+        let encoded =
+            serde_json::to_string(&view.operational_cost.executions).expect("encode unread");
+        assert!(!encoded.contains("exec-unread"), "leaked: {encoded}");
+    }
+
+    #[test]
+    fn operational_cost_open_execution_has_age_not_a_duration() {
+        // AC1/AC2: a registered-only execution has open age at
+        // the observation instant, but waiting and observed
+        // execution stay unknown (open-ended), never zero and
+        // never the age re-labelled as a completed wait.
+        let mut input = base_input("To Do", &["Holds"], Vec::new());
+        input.executions = vec![cost_execution("exec-open", 1000, None, None)];
+        let view = build_dossier(input);
+        let entry = &view.operational_cost.executions.entries[0];
+        assert_eq!(entry.waiting_seconds.status, COST_UNKNOWN);
+        assert_eq!(entry.observed_execution_seconds.status, COST_UNKNOWN);
+        assert_eq!(entry.wall_span_seconds.status, COST_UNKNOWN);
+        assert_eq!(entry.open_age_seconds.seconds, Some(NOW - 1000));
+        assert_eq!(
+            view.operational_cost
+                .executions
+                .waiting_seconds
+                .metric
+                .status,
+            COST_UNKNOWN
+        );
+        assert_eq!(view.operational_cost.executions.waiting_seconds.excluded, 1);
+        // Evidence wall span from two recorded instants.
+        let mut input = base_input(
+            "To Do",
+            &["Holds"],
+            vec![
+                support("ev-1", "Holds", NOW - 300),
+                support("ev-2", "Holds", NOW - 100),
+            ],
+        );
+        input.executions = Vec::new();
+        let view = build_dossier(input);
+        assert_eq!(view.operational_cost.evidence.status, "present");
+        assert_eq!(view.operational_cost.evidence.support_count, Some(2));
+        assert_eq!(
+            view.operational_cost.evidence.wall_clock_seconds.seconds,
+            Some(200)
+        );
+        assert_eq!(
+            view.operational_cost.evidence.accumulated_seconds.status,
+            COST_UNKNOWN
+        );
+        // Rebuilding over unchanged sources reproduces the
+        // identical derivation; nothing accumulates (AC4).
+        let again = build_dossier(base_input(
+            "To Do",
+            &["Holds"],
+            vec![
+                support("ev-1", "Holds", NOW - 300),
+                support("ev-2", "Holds", NOW - 100),
+            ],
+        ));
+        assert_eq!(view.operational_cost, again.operational_cost);
     }
 
     #[test]

@@ -87,6 +87,12 @@ pub struct DossierParts {
     pub external_findings: Vec<hodei_boards_core::ExternalFindingInput>,
     /// Whether a findings document was actually read.
     pub external_findings_known: bool,
+    /// Caller authorization over each operational-cost source
+    /// (HDB-51): the hosted gate declares the execution journal
+    /// not visible; the local profile declares every source
+    /// visible. A withheld source reaches the pure builder only
+    /// as this declaration, never as data.
+    pub cost_access: hodei_boards_core::CostAccessInput,
     /// Whether the caller may emit executions here.
     pub may_request: bool,
     /// Whether a delivery adapter is composed here.
@@ -114,6 +120,7 @@ pub fn assemble_dossier(parts: DossierParts) -> DossierView {
         decisions_known: parts.decisions_known,
         external_findings: parts.external_findings,
         external_findings_known: parts.external_findings_known,
+        cost_access: parts.cost_access,
         may_request: parts.may_request,
         adapter_offers_delivery: parts.adapter_offers_delivery,
         now_unix: parts.now_unix,
@@ -441,6 +448,7 @@ pub async fn dossier_local_async_with_findings(
         decisions_known,
         external_findings,
         external_findings_known,
+        cost_access: hodei_boards_core::CostAccessInput::default(),
         may_request: true,
         adapter_offers_delivery: true,
         now_unix,
@@ -724,15 +732,122 @@ pub fn render_plain(view: &DossierView) -> String {
     if let Some(next) = &view.handoff.next_check {
         out.push_str(&format!("  next-check: {next}\n"));
     }
+    out.push_str("Operational cost (derived at read time; no cost ledger is created):\n");
+    out.push_str(&render_operational_cost_plain(&view.operational_cost));
     out.push_str(&format!(
-        "Coverage: capsule={} evidence={} executions={} claims={} decisions={} external-findings={} withheld={}\n",
+        "Coverage: capsule={} evidence={} executions={} claims={} decisions={} external-findings={} operational-cost={} withheld={}\n",
         view.coverage.capsule_status,
         view.coverage.evidence_status,
         view.coverage.executions_status,
         view.coverage.claims_status,
         view.coverage.decisions_status,
         view.coverage.external_findings_status,
+        view.coverage.operational_cost_status,
         view.coverage.withheld_executions
+    ));
+    out
+}
+
+fn cost_metric_plain(metric: &hodei_boards_core::CostMetric) -> String {
+    match metric.seconds {
+        Some(seconds) => format!("{seconds}s"),
+        None => format!(
+            "{} ({})",
+            metric.status,
+            metric.cause.as_deref().unwrap_or("no cause recorded")
+        ),
+    }
+}
+
+/// Plain-text form of the operational-cost projection
+/// (HDB-51): per source, the labeled metrics the source
+/// actually recorded; unknown and not-visible values render
+/// as their declaration with cause, never as zero.
+#[must_use]
+pub fn render_operational_cost_plain(cost: &hodei_boards_core::OperationalCost) -> String {
+    use hodei_boards_core::CostSum;
+    fn sum_plain(sum: &CostSum) -> String {
+        format!(
+            "{} (included={} excluded={})",
+            cost_metric_plain(&sum.metric),
+            sum.included,
+            sum.excluded
+        )
+    }
+    let mut out = String::new();
+    let executions = &cost.executions;
+    out.push_str(&format!(
+        "  executions [{}]: count={} wall-clock={} waiting={} accumulated-observed={} recorded-duration={}\n",
+        executions.status,
+        executions
+            .execution_count
+            .map(|count| count.to_string())
+            .unwrap_or_else(|| executions.status.clone()),
+        cost_metric_plain(&executions.wall_clock_seconds),
+        sum_plain(&executions.waiting_seconds),
+        sum_plain(&executions.accumulated_observed_seconds),
+        cost_metric_plain(&executions.recorded_duration_seconds)
+    ));
+    if let Some(cause) = &executions.cause {
+        out.push_str(&format!("    executions cause: {cause}\n"));
+    }
+    for entry in &executions.entries {
+        out.push_str(&format!(
+            "    request {} attempts={} receipts={} waiting={} observed-execution={} wall-span={} open-age={}\n",
+            entry.request_id,
+            entry.delivery_attempts,
+            entry.receipt_count,
+            cost_metric_plain(&entry.waiting_seconds),
+            cost_metric_plain(&entry.observed_execution_seconds),
+            cost_metric_plain(&entry.wall_span_seconds),
+            cost_metric_plain(&entry.open_age_seconds)
+        ));
+    }
+    let evidence = &cost.evidence;
+    out.push_str(&format!(
+        "  evidence [{}]: supports={} evaluations={} acceptances={} claims={} wall-clock={} accumulated={}\n",
+        evidence.status,
+        evidence
+            .support_count
+            .map(|count| count.to_string())
+            .unwrap_or_else(|| evidence.status.clone()),
+        evidence.evaluation_count.map_or_else(
+            || evidence.status.clone(),
+            |count| count.to_string()
+        ),
+        evidence.acceptance_count.map_or_else(
+            || evidence.status.clone(),
+            |count| count.to_string()
+        ),
+        evidence
+            .claim_count
+            .map(|count| count.to_string())
+            .unwrap_or_else(|| evidence.status.clone()),
+        cost_metric_plain(&evidence.wall_clock_seconds),
+        cost_metric_plain(&evidence.accumulated_seconds)
+    ));
+    if let Some(cause) = &evidence.cause {
+        out.push_str(&format!("    evidence cause: {cause}\n"));
+    }
+    out.push_str(&format!(
+        "  operation-journal [{}]: wall-clock={} accumulated={} cause: {}\n",
+        cost.operation_journal.status,
+        cost_metric_plain(&cost.operation_journal.wall_clock_seconds),
+        cost_metric_plain(&cost.operation_journal.accumulated_seconds),
+        cost.operation_journal.cause
+    ));
+    out.push_str(&format!(
+        "  work-experience [{}]: held={}",
+        cost.work_experience.status,
+        cost_metric_plain(&cost.work_experience.held_seconds)
+    ));
+    if let Some(cause) = &cost.work_experience.cause {
+        out.push_str(&format!(" cause: {cause}"));
+    }
+    out.push_str(&format!(
+        "\n  union wall-clock={} creates-cost-ledger={}\n",
+        cost_metric_plain(&cost.wall_clock_seconds),
+        cost.creates_cost_ledger
     ));
     out
 }

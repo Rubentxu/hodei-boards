@@ -5600,6 +5600,11 @@ async fn get_work_dossier(
             decisions_known: false,
             external_findings: Vec::new(),
             external_findings_known: false,
+            cost_access: hodei_boards_core::CostAccessInput {
+                executions: hodei_boards_core::CostSourceAccess::NotVisible,
+                evidence: hodei_boards_core::CostSourceAccess::Visible,
+                claim: hodei_boards_core::CostSourceAccess::Visible,
+            },
             may_request: false,
             adapter_offers_delivery: false,
             now_unix: now,
