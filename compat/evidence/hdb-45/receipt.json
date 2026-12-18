@@ -1,8 +1,8 @@
 {
   "task": "HDB-45",
   "milestone": "A03",
-  "generatedAt": "2026-12-18T16:11:48.329078+00:00",
-  "head": "b4a4fa19753c37df167c11e45920a38eb280d841",
+  "generatedAt": "2026-12-18T16:56:58.493485+00:00",
+  "head": "7867c0807c16ad29688d4ec181dd1f481da84c97",
   "treeDirtyAtGeneration": true,
   "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb45/target",
   "commands": [
@@ -45,7 +45,7 @@
     {
       "id": "cross_harness_claims_suite",
       "ac": "AC5",
-      "title": "suite cross_harness_claims green (9 tests parsed)",
+      "title": "suite cross_harness_claims green (13 tests parsed)",
       "status": "PASS"
     },
     {
@@ -76,6 +76,24 @@
       "id": "second_hosted_instance_cannot_steal_live_lease_unknown_expiry",
       "ac": "AC1/AC3",
       "title": "una segunda instancia alojada no roba una lease viva cuya expiración no puede probar; el mismo principal adopta la generación",
+      "status": "PASS"
+    },
+    {
+      "id": "stale_registry_key_cannot_steal_successor_lease",
+      "ac": "AC1",
+      "title": "una clave obsoleta del registro no roba la lease viva del sucesor (secuencia secuencial entre instancias)",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_processes_race_exactly_one_claim_wins",
+      "ac": "AC1",
+      "title": "dos procesos del sistema reclaman el mismo scope alojado vacío a la vez sobre el mismo sqlite compartido (8 rondas): gana exactamente uno",
+      "status": "PASS"
+    },
+    {
+      "id": "durable_expiry_and_renewal_survive_holder_crash",
+      "ac": "AC1/AC3",
+      "title": "la expiración durable y su renovación sobreviven a la caída del titular: una instancia fresca contiende antes y sucede después de expirar",
       "status": "PASS"
     },
     {
