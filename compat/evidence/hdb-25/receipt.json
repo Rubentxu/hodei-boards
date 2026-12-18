@@ -1,15 +1,15 @@
 {
   "task": "HDB-25",
-  "generated_at": "2026-12-18T00:49:28Z",
+  "generated_at": "2026-12-18T00:53:06Z",
   "oracle": {
     "path": "lab/oracle-bin/backlog-oracle-236629be",
     "version": "1.57.4",
     "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
   },
   "candidate": {
-    "version_line": "hodei-boards 0.1.0 (revision af403a9b341f, profile release)",
-    "sha256": "2083d105f76edd0dc909dcb32556a7068be370be84d91808b444a4fa5c02fd15",
-    "git_head": "1663edcc6ae3c75fd9710ffac453cfcb150c7913",
+    "version_line": "hodei-boards 0.1.0 (revision a901e301a76c, profile release)",
+    "sha256": "7e0c4d953debc39905558bed8ed1fb59f87ac6a0a1668434ca53fb89ebcf2690",
+    "git_head": "a901e301a76c70da5e1d3d1fb54a500944055ada",
     "git_dirty": false
   },
   "fixture": "compat/fixtures/hdb25-export",
