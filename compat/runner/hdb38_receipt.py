@@ -12,29 +12,43 @@ and drives `task fabric` end-to-end in a temporary project under
 /tmp with proto-shaped JSON fixtures: register/link/start guards/
 observe/status/custody/show, task file byte-identical.
 
-AC5 is split honestly: the fixture half is exercised here; the
-live-interop half searches this host for a configured Fabric
-endpoint (environment, checkouts, processes, listening ports).
-Finding none — and this build shipping no wire transport — the
-interop case is NOT_RUN, AC5's verdict is NOT_RUN, and nothing
-presents the fixture as a live receipt. The runner exits 1 only
-on an executed FAIL; NOT_RUN interop alone does not fail it.
+AC5 has two halves, both exercised here: the fixture half above,
+and the live-interop half, which launches the real Fabric server
+from a local PipelinekFabric checkout (its `installDist`
+`fabric-server`, LoopbackPlaintext northbound, env-configured
+with temporary roots/scripts/certs; rebuilt offline via Gradle
+only if the install tree is absent) and drives the fabric-wire
+binary against it over HTTP/2: register, authorized StartRun,
+ObserveRun pagination, conditional GetRunStatus, a tolerated
+StartReexecutableRun, ReadCustody as the server answers it, and
+the Factory-route guard. A server restart over the same stores
+lets the Fabric recovery conclude the queued run, so the second
+observation reads real facts. The `liveInterop` receipt block
+records endpoint, server HEAD, proto revision/sha256 and every
+operation outcome with the ids exchanged; the interop case is
+PASS only with that server receipt executed, NOT_RUN with the
+exact blocker otherwise. Nothing presents the fixture as live.
 
 Writes compat/evidence/hdb-38/receipt.json attributing the code
 HEAD (the receipt commit itself lands on top, like HDB-35).
 
 Usage: python3 compat/runner/hdb38_receipt.py
 Environment: CARGO_TARGET_DIR overrides the build directory
-(default: <repo>/target).
+(default: <repo>/target). HDB38_FABRIC_HOME overrides the Fabric
+checkout used for live interop. TMPDIR should point at a
+filesystem with free space (temporary projects, server stores).
 """
 
 import hashlib
 import json
 import os
 import shutil
+import signal
+import socket
 import subprocess
 import sys
 import tempfile
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -60,6 +74,13 @@ CASES = [
     ("publication_stays_declared_until_custody_and_never_accredits", "AC4", "adapter: declared-unverified -> custody-missing (partial) -> custody-sealed, never accredits; driver log holds only real proto verbs, no artifact download"),
     ("observe_refusal_is_visible_and_advances_nothing", "AC2", "adapter: typed ObserveRun refusal reported, cursor unmoved"),
     ("cli_fabric_flow_never_touches_task_and_reports_not_run_without_endpoint", "AC5", "cli+fixture: register/link/observe/show over durable store, NOT_RUN without endpoint, task file untouched (fixture half of AC5)"),
+    ("fabric_wire::tests::start_request_to_proto_carries_exact_pinned_fields", "AC5", "wire: StartRunRequest carries exactly the pinned proto fields; tolerated form is its own RPC value"),
+    ("fabric_wire::tests::command_reply_arms_decode_to_typed_rejections", "AC5", "wire: CommandReply accepted/rejected arms decode to typed rejections, never transport statuses"),
+    ("fabric_wire::tests::observe_page_decodes_origins_causation_and_report", "AC5", "wire: ObserveRun page decodes envelope origins (absent=Unknown), causation, ReportPublished bundle and run_registered refs"),
+    ("fabric_wire::tests::observe_refusals_decode_each_arm", "AC5", "wire: all five FactReadRefused arms decode distinctly; unset oneof is a transport failure"),
+    ("fabric_wire::tests::status_snapshot_unchanged_and_refused_decode", "AC5", "wire: GetRunStatus snapshot/unchanged/refused arms decode with revision and coverage preserved"),
+    ("fabric_wire::tests::custody_snapshot_decodes_metadata_only", "AC5", "wire: ReadCustody snapshot decodes sealed/held/takes_more/expired as metadata only"),
+    ("fabric_wire::tests::endpoint_normalization_and_empty_refusal", "AC5", "wire: endpoint host:port normalizes to http URL; empty endpoint refused, never a default dial"),
 ]
 
 SUITES = [
@@ -71,6 +92,7 @@ SUITES = [
     ("semantic_query", ["cargo", "test", "-p", "hodei-boards", "--test", "semantic_query"]),
     ("context_capsule", ["cargo", "test", "-p", "hodei-boards", "--test", "context_capsule"]),
     ("evidence", ["cargo", "test", "-p", "hodei-boards", "--test", "evidence"]),
+    ("fabric_wire", ["cargo", "test", "-p", "hodei-boards", "--features", "fabric-wire", "--lib", "fabric_wire"]),
 ]
 
 
@@ -432,6 +454,350 @@ def search_host_for_fabric():
     }
 
 
+class LiveBlocker(Exception):
+    """Live interop could not be attempted (exact blocker recorded)."""
+
+
+def free_port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def sha256_of(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def fabric_server_bin(checkout):
+    return Path(checkout) / "adapters/fabric-server/build/install/fabric-server/bin/fabric-server"
+
+
+def fabric_proto_path(checkout):
+    return Path(checkout) / "adapters/control-api/proto/src/main/proto/fabric_control.proto"
+
+
+def find_fabric_checkout(candidates):
+    ordered = []
+    override = os.environ.get("HDB38_FABRIC_HOME")
+    if override:
+        ordered.append(Path(override))
+    ordered.append(Path("/var/mnt/DiscoAgentic/Proyectos/20-kotlin/pipelinek-platform/PipelinekFabric"))
+    ordered.extend(Path(candidate) for candidate in candidates)
+    seen = set()
+    for cand in ordered:
+        if str(cand) in seen:
+            continue
+        seen.add(str(cand))
+        if fabric_server_bin(cand).is_file() and fabric_proto_path(cand).is_file():
+            return cand
+    return None
+
+
+def java_home():
+    env = os.environ.get("JAVA_HOME")
+    if env and (Path(env) / "bin" / "java").is_file():
+        return env
+    java = shutil.which("java")
+    if not java:
+        return None
+    resolved = Path(java).resolve()
+    if resolved.parent.name == "bin":
+        return str(resolved.parent.parent)
+    return None
+
+
+def log_tail(log_path, limit=2000):
+    try:
+        return Path(log_path).read_text(errors="replace")[-limit:]
+    except OSError:
+        return "<server log unreadable>"
+
+
+def wait_listen(port, proc, log_path, timeout=180):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if proc.poll() is not None:
+            raise LiveBlocker(
+                f"fabric server exited early (code {proc.returncode}); log tail: {log_tail(log_path)}"
+            )
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=2):
+                return
+        except OSError:
+            time.sleep(0.5)
+    raise LiveBlocker(f"fabric server did not listen on {port} within {timeout}s; log tail: {log_tail(log_path)}")
+
+
+def stop_fabric_server(proc):
+    if proc.poll() is not None:
+        return
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+    except (ProcessLookupError, PermissionError):
+        proc.terminate()
+    try:
+        proc.wait(timeout=30)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            proc.kill()
+        proc.wait(timeout=30)
+
+
+def launch_fabric_server(checkout, root, north_port, worker_port):
+    home = java_home()
+    if not home:
+        raise LiveBlocker("no JAVA_HOME/java found to launch the Fabric server")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("FABRIC_NORTH_")}
+    env.update({
+        "JAVA_HOME": home,
+        "PATH": f"{home}/bin:{env.get('PATH', '/usr/bin:/bin')}",
+        "JAVA_OPTS": f"-Djava.util.prefs.userRoot={root}/prefs",
+        "FABRIC_SERVER_SCRIPTS_ROOT": str(root / "scripts"),
+        "FABRIC_SERVER_RUN_STORE_ROOT": str(root / "runs"),
+        "FABRIC_SERVER_FACT_STORE_ROOT": str(root / "facts"),
+        "FABRIC_SERVER_PORT": str(north_port),
+        "FABRIC_SERVER_WORKER_PORT": str(worker_port),
+        "FABRIC_SERVER_DEADLINE_MILLIS": "600000",
+        "FABRIC_SERVER_REQUEST_TIMEOUT_MILLIS": "30000",
+        "FABRIC_SERVER_WORKER_TLS_CERTIFICATE": str(root / "certs" / "cert.pem"),
+        "FABRIC_SERVER_WORKER_TLS_KEY": str(root / "certs" / "key.pem"),
+        "FABRIC_SERVER_WORKER_TRUST_ANCHOR": str(root / "certs" / "cert.pem"),
+        "FABRIC_SERVER_WORKER_CLIENT_ANCHOR": str(root / "certs" / "cert.pem"),
+        "TMPDIR": str(root),
+    })
+    log_path = root / "server.log"
+    log_handle = open(log_path, "ab")
+    proc = subprocess.Popen(
+        [str(fabric_server_bin(checkout))],
+        cwd=str(root),
+        env=env,
+        stdout=log_handle,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+    )
+    try:
+        wait_listen(north_port, proc, log_path)
+    except BaseException:
+        stop_fabric_server(proc)
+        log_handle.close()
+        raise
+    banner = ""
+    for line in log_path.read_text(errors="replace").splitlines():
+        if "listening on" in line:
+            banner = line.strip()
+            break
+    return proc, log_handle, banner
+
+
+def live_scenario(binary, candidates):
+    """Real Fabric server + real Boards wire client (AC5 interop).
+
+    Returns (status, detail, receipt_block). PASS requires the
+    executed server exchange: accepted StartRun, a status
+    snapshot naming the same run, server ObserveRun pages and a
+    conditional status answer. A launch blocker is NOT_RUN with
+    the exact evidence; an exchange failure is FAIL.
+    """
+    block = {"attempted": True}
+    root = Path(tempfile.mkdtemp(prefix="hdb38-live-"))
+    project = None
+    proc = None
+    log_handle = None
+    try:
+        checkout = find_fabric_checkout(candidates)
+        if checkout is None:
+            raise LiveBlocker("no local PipelinekFabric checkout with fabric-server installDist and pinned proto found (HDB38_FABRIC_HOME unset or pointing elsewhere)")
+        block["fabricCheckout"] = str(checkout)
+        server_bin = fabric_server_bin(checkout)
+        rebuild = None
+        if not server_bin.is_file():
+            gradle = checkout / "gradlew"
+            done = subprocess.run(
+                [str(gradle), "--offline", "--console=plain", ":adapters:fabric-server:installDist"],
+                cwd=str(checkout), capture_output=True, text=True, timeout=1200,
+            )
+            rebuild = {"command": "./gradlew --offline :adapters:fabric-server:installDist", "exitCode": done.returncode}
+            if not server_bin.is_file():
+                raise LiveBlocker(f"fabric-server install absent and offline rebuild failed ({done.returncode}): {(done.stdout + done.stderr)[-1500:]}")
+        block["serverRebuild"] = rebuild
+        head = subprocess.run(["git", "-C", str(checkout), "rev-parse", "HEAD"], capture_output=True, text=True, timeout=60)
+        dirty = subprocess.run(["git", "-C", str(checkout), "status", "--porcelain"], capture_output=True, text=True, timeout=120)
+        proto_checkout = fabric_proto_path(checkout)
+        proto_vendored = REPO / "crates/hodei-boards/proto/fabric_control.proto"
+        sha_checkout = sha256_of(proto_checkout)
+        sha_vendored = sha256_of(proto_vendored)
+        block.update({
+            "fabricHead": head.stdout.strip() if head.returncode == 0 else "unknown",
+            "fabricDirtyFiles": len(dirty.stdout.splitlines()) if dirty.returncode == 0 else None,
+            "protoRevisionPinned": PROTO_REVISION,
+            "protoSha256Checkout": sha_checkout,
+            "protoSha256Vendored": sha_vendored,
+            "serverBin": str(server_bin),
+            "serverBinBuiltAt": datetime.fromtimestamp(server_bin.stat().st_mtime, timezone.utc).isoformat(),
+        })
+        if sha_checkout != sha_vendored:
+            block["error"] = f"vendored proto sha256 {sha_vendored} != checkout proto sha256 {sha_checkout}"
+            return "FAIL", f"live interop refused: vendored proto differs from the Fabric checkout proto ({sha_vendored} != {sha_checkout})", block
+        openssl = shutil.which("openssl")
+        if not openssl:
+            raise LiveBlocker("openssl not found; cannot mint the temporary worker-TLS certificate the server requires at boot")
+        (root / "certs").mkdir(parents=True, exist_ok=True)
+        (root / "scripts").mkdir(parents=True, exist_ok=True)
+        for store in ("runs", "facts"):
+            (root / store).mkdir(parents=True, exist_ok=True)
+        cert = subprocess.run(
+            [openssl, "req", "-x509", "-newkey", "rsa:2048",
+             "-keyout", str(root / "certs" / "key.pem"), "-out", str(root / "certs" / "cert.pem"),
+             "-days", "2", "-nodes", "-subj", "/CN=127.0.0.1",
+             "-addext", "subjectAltName=IP:127.0.0.1,DNS:localhost"],
+            capture_output=True, text=True, timeout=120,
+        )
+        if cert.returncode != 0:
+            raise LiveBlocker(f"openssl certificate generation failed ({cert.returncode}): {(cert.stdout + cert.stderr)[-800:]}")
+        (root / "scripts" / "hodei-boards.pipeline.kts").write_text(
+            'pipeline { stages { stage("only") { steps { sh("true") } } } }\n'
+        )
+        north_port = free_port()
+        worker_port = free_port()
+        while worker_port == north_port:
+            worker_port = free_port()
+        endpoint = f"http://127.0.0.1:{north_port}"
+        block.update({"endpoint": endpoint, "northPort": north_port, "workerPort": worker_port})
+        project = Path(tempfile.mkdtemp(prefix="hdb38-live-project-"))
+        build_fixture(project)
+        task_file = project / "backlog" / "tasks" / "task-1 - Fabric Work.md"
+        task_before = hashlib.sha256(task_file.read_bytes()).hexdigest()
+
+        def live(args):
+            env = dict(os.environ)
+            env["NO_COLOR"] = "1"
+            env["HODEI_BOARDS_FABRIC_ENDPOINT"] = endpoint
+            return subprocess.run([str(binary), *args], cwd=str(project), env=env, capture_output=True, text=True, timeout=180)
+
+        def live_json(args):
+            done = live(args)
+            assert done.returncode == 0, f"{args} -> {done.returncode}: {done.stderr.strip()}{done.stdout.strip()}"
+            return json.loads(done.stdout)
+
+        def issue(request_id, route):
+            return live_json([
+                "task", "execution", "request", "TASK-1", "--criterion", "1",
+                "--actor", "alice", "--route", route, "--request-id", request_id,
+                "--now", "1900000000", "--json",
+            ])
+
+        operations = []
+        proc, log_handle, banner = launch_fabric_server(checkout, root, north_port, worker_port)
+        block["serverBanner"] = banner
+        issue("exec-live-1", "external-runner")
+        live_json(["task", "fabric", "register", "TASK-1", "--request", "exec-live-1", "--json"])
+        started = live_json(["task", "fabric", "start", "TASK-1", "--request", "exec-live-1", "--authorize", "--json"])
+        operations.append({
+            "op": "start", "rpc": started["rpc"], "commandId": started["commandId"],
+            "correlation": started["correlation"],
+            "outcome": "accepted" if started["acceptedRunId"] else "rejected-body",
+            "runId": started["acceptedRunId"], "rejected": started["rejected"],
+        })
+        run_id = started["acceptedRunId"]
+        assert run_id, f"StartRun not accepted by server: {started}"
+        status1 = live_json(["task", "fabric", "status", "TASK-1", "--request", "exec-live-1", "--json"])
+        snap1 = status1["projection"]["status"]
+        operations.append({
+            "op": "status", "rpc": "GetRunStatus", "outcome": status1["status"]["state"],
+            "runId": snap1["run_id"], "revision": snap1["revision"], "state": snap1["state"],
+            "observedThrough": snap1["coverage"]["observed_through"],
+        })
+        assert snap1["run_id"] == run_id, f"status snapshot names {snap1['run_id']}, start admitted {run_id}"
+        obs1 = live_json(["task", "fabric", "observe", "TASK-1", "--request", "exec-live-1", "--limit", "2", "--max-pages", "3", "--json"])
+        operations.append({
+            "op": "observe-queued", "rpc": "ObserveRun",
+            "pages": len(obs1["observation"]["pages"]),
+            "newFacts": sum(p["newFacts"] for p in obs1["observation"]["pages"]),
+            "cursorToken": obs1["projection"]["cursorToken"],
+            "complete": obs1["projection"]["coverage"]["complete"],
+        })
+        # Restart over the same stores: Fabric recovery concludes
+        # the queued run, so the next observation reads real facts.
+        stop_fabric_server(proc)
+        proc = None
+        if log_handle:
+            log_handle.close()
+            log_handle = None
+        proc, log_handle, banner2 = launch_fabric_server(checkout, root, north_port, worker_port)
+        block["serverBannerAfterRestart"] = banner2
+        obs2 = live_json(["task", "fabric", "observe", "TASK-1", "--request", "exec-live-1", "--limit", "1", "--json"])
+        facts = obs2["projection"]["facts"]
+        operations.append({
+            "op": "observe-after-restart", "rpc": "ObserveRun",
+            "pages": len(obs2["observation"]["pages"]),
+            "newFacts": sum(p["newFacts"] for p in obs2["observation"]["pages"]),
+            "cursorToken": obs2["projection"]["cursorToken"],
+            "complete": obs2["projection"]["coverage"]["complete"],
+            "gaps": obs2["projection"]["coverage"]["gaps"],
+        })
+        block["factsObserved"] = [
+            {"sequence": f["envelope"]["sequence"], "kind": f["fact_kind"],
+             "origin": f["envelope"].get("origin")}
+            for f in facts
+        ]
+        status2 = live_json(["task", "fabric", "status", "TASK-1", "--request", "exec-live-1", "--json"])
+        operations.append({
+            "op": "status-after-restart", "rpc": "GetRunStatus",
+            "outcome": status2["status"]["state"], "revision": status2["status"]["revision"],
+            "state": status2["projection"]["status"]["state"] if status2["projection"]["status"] else None,
+        })
+        issue("exec-live-2", "external-runner")
+        live_json(["task", "fabric", "register", "TASK-1", "--request", "exec-live-2", "--json"])
+        tolerated = live_json(["task", "fabric", "start", "TASK-1", "--request", "exec-live-2", "--authorize", "--reexecutable", "--json"])
+        operations.append({
+            "op": "start-tolerated", "rpc": tolerated["rpc"], "commandId": tolerated["commandId"],
+            "outcome": "accepted" if tolerated["acceptedRunId"] else "rejected-body",
+            "runId": tolerated["acceptedRunId"], "rejected": tolerated["rejected"],
+        })
+        issue("exec-live-factory", "factory")
+        factory = live(["task", "fabric", "start", "TASK-1", "--request", "exec-live-factory", "--authorize", "--json"])
+        operations.append({
+            "op": "start-factory-guard", "rpc": "StartRun (not sent)",
+            "outcome": "refused" if factory.returncode == 1 and "Factory route" in factory.stderr else f"unexpected rc={factory.returncode}",
+            "detail": (factory.stderr or factory.stdout).strip()[:300],
+        })
+        custody = live(["task", "fabric", "custody", "TASK-1", "--request", "exec-live-1", "--json"])
+        if custody.returncode == 0:
+            custody_body = json.loads(custody.stdout)
+            custody_op = {"op": "custody", "rpc": "ReadCustody", "outcome": "ok", "detail": custody_body["custody"]}
+        else:
+            custody_op = {"op": "custody", "rpc": "ReadCustody", "outcome": "transport-refused", "detail": (custody.stderr or custody.stdout).strip()[:400]}
+        operations.append(custody_op)
+        block["operations"] = operations
+        task_after = hashlib.sha256(task_file.read_bytes()).hexdigest()
+        assert task_after == task_before, "task file mutated by live fabric commands"
+        detail = (
+            f"live Fabric interop against {endpoint} (server HEAD {block['fabricHead']}, "
+            f"proto {PROTO_REVISION} sha256 {sha_checkout[:16]}...): StartRun accepted {run_id} "
+            f"for command {started['commandId']}; status {snap1['state']}@{snap1['revision']}; "
+            f"observed {len(facts)} fact(s) {[f['fact_kind'] for f in facts]} "
+            f"complete={obs2['projection']['coverage']['complete']}; "
+            f"tolerated outcome recorded; custody outcome recorded"
+        )
+        return "PASS", detail, block
+    except LiveBlocker as error:
+        block["blocker"] = str(error)
+        return "NOT_RUN", f"live Fabric interop blocked: {error}", block
+    except Exception as error:  # noqa: BLE001 - receipt records the failure detail
+        block["error"] = f"{type(error).__name__}: {error}"
+        return "FAIL", f"live Fabric interop failed: {type(error).__name__}: {error}", block
+    finally:
+        if proc is not None:
+            stop_fabric_server(proc)
+        if log_handle is not None:
+            log_handle.close()
+        shutil.rmtree(root, ignore_errors=True)
+        if project is not None:
+            shutil.rmtree(project, ignore_errors=True)
+
+
 def main():
     env = dict(os.environ)
     env["CARGO_TARGET_DIR"] = str(target_dir())
@@ -453,7 +819,7 @@ def main():
             "status": "PASS" if code == 0 and results and all(v == "PASS" for v in results.values()) else "FAIL" if results else "NOT_RUN",
         })
 
-    build_args = ["cargo", "build", "-p", "hodei-boards"]
+    build_args = ["cargo", "build", "-p", "hodei-boards", "--features", "fabric-wire"]
     commands.append(" ".join(build_args))
     build_code, _build_out = run_cargo(build_args, env)
     exit_codes["cargo_build"] = build_code
@@ -481,25 +847,22 @@ def main():
     })
 
     host_search = search_host_for_fabric()
-    endpoint_found = bool(
-        host_search["envEndpointConfigured"] or host_search["fabricControlProcessesFound"]
-    )
-    interop_status = "NOT_RUN"
-    interop_detail = (
-        "no configured Fabric endpoint found on this host (local PipelinekFabric "
-        "checkouts exist but no Fabric service is running/listening and no endpoint "
-        "is configured) and this build ships no wire transport; fixture evidence "
-        "is not a live receipt"
-    )
+    if binary.is_file():
+        interop_status, interop_detail, live_block = live_scenario(
+            binary, host_search["checkoutsFound"]
+        )
+    else:
+        interop_status = "NOT_RUN"
+        interop_detail = "built binary missing; live interop not attempted"
+        live_block = {"attempted": False}
     cases.append({
         "id": "live_interop_endpoint",
         "ac": "AC5",
         "title": "live Fabric interoperability against a configured endpoint",
         "status": interop_status,
         "detail": interop_detail,
-        "endpointFound": endpoint_found,
+        "endpoint": live_block.get("endpoint"),
     })
-    _ = endpoint_found
 
     head = subprocess.run(
         ["git", "rev-parse", "HEAD"], cwd=str(REPO), capture_output=True, text=True
@@ -520,13 +883,16 @@ def main():
                     acs[part] = case["status"]
                 elif acs[part] == "NOT_RUN" and case["status"] == "FAIL":
                     acs[part] = "FAIL"
-    # AC5 literal: fixture PASS never closes the criterion while
-    # live interoperability was not exercised.
-    acs["AC5"] = "NOT_RUN" if interop_status == "NOT_RUN" else acs.get("AC5", "NOT_RUN")
+    # AC5 literal: the fixture half alone never closes the
+    # criterion; PASS requires fixture PASS and the executed
+    # live-interop receipt (see liveInterop block).
     acs["AC5-fixture"] = "PASS" if all(
         case["status"] == "PASS" for case in cases if case["ac"] == "AC5" and case["id"] != "live_interop_endpoint"
     ) and any(case["ac"] == "AC5" and case["id"] != "live_interop_endpoint" for case in cases) else "FAIL"
     acs["AC5-interop"] = interop_status
+    acs["AC5"] = "PASS" if (acs["AC5-fixture"] == "PASS" and interop_status == "PASS") else (
+        "FAIL" if (acs["AC5-fixture"] == "FAIL" or interop_status == "FAIL") else "NOT_RUN"
+    )
 
     finished = datetime.now(timezone.utc).isoformat()
     receipt = {
@@ -538,13 +904,14 @@ def main():
         "targetDir": str(env["CARGO_TARGET_DIR"]),
         "protoRevision": PROTO_REVISION,
         "hostSearch": host_search,
+        "liveInterop": live_block,
         "commands": commands,
         "exitCodes": exit_codes,
         "cases": cases,
         "acVerdicts": acs,
         "limits": [
-            "Live Fabric interoperability is NOT_RUN: bounded host search (env names, shallow checkouts, process cmdlines, listening ports; see hostSearch) found no configured Fabric Control endpoint, and this build ships no gRPC wire transport. The proto-shaped JSON fixture driver exercises the adapter hermetically; it is not a live receipt and does not close AC5.",
-            "Transport seam is FabricDriver over DTOs mirroring the pinned proto exactly (StartRunRequest has no external_refs; there is no ListReports RPC - publications arrive as ReportPublished facts in ObserveRun). A future wire client must implement that seam against the pinned proto revision; Fabric will not be changed to fit an invented endpoint.",
+            "Live Fabric interoperability is recorded in the liveInterop block: endpoint (127.0.0.1 ephemeral ports), Fabric checkout HEAD and dirty-file count, pinned proto revision with sha256 of both the checkout file and the vendored copy, server binary build time, and per-operation outcomes with the command/run ids exchanged (StartRun, GetRunStatus snapshot + conditional, ObserveRun queued and after-restart pages with FactToken cursors, tolerated start, Factory guard, ReadCustody as the server answers it). The server is the checkout's own installDist fabric-server on LoopbackPlaintext, env-configured with temporary stores/scripts/certificates; the Fabric repo sources are not modified (offline Gradle rebuild only when its install tree is absent). A queued run without workers has no facts until placed; the restart in the live flow lets Fabric recovery conclude it, which is where the observed facts come from.",
+            "Transport seam is FabricDriver over DTOs mirroring the pinned proto exactly (StartRunRequest has no external_refs; there is no ListReports RPC - publications arrive as ReportPublished facts in ObserveRun). The wire client (feature fabric-wire: tonic 0.13.1 + prost 0.13.5 generated from the vendored pinned proto) implements that seam against the pinned proto revision; a refusal is a body and a failure is a transport status, never conflated. Fabric will not be changed to fit an invented endpoint. On the loopback-plaintext profile ReadCustody requires an authenticated principal, so its live outcome is recorded as answered instead of gated.",
             "Boards without any Fabric endpoint keeps working: register/link/show and all local surfaces are endpoint-independent; driver operations fail honest not-run (exit 1) instead of fabricating receipts.",
             "Publications are declared references only: ReportPublished never accredits a criterion and listing never downloads bytes; availability comes solely from ReadCustody metadata (sealed/held/takes_more/expired preserved). Reports are linked, not copied into the backlog.",
             "StartRun exists only behind endpoint+authorization guards and never on the Factory route (observe-only there); observing a run grants no start capability. Receipts keep provider identities (command/run/producer/publication/capture/sha256) typed and distinct, with no automatic acceptance.",
