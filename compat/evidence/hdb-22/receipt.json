@@ -1,0 +1,140 @@
+{
+  "task": "HDB-22",
+  "generated_at": "2026-12-18T01:18:14Z",
+  "candidate": {
+    "git_head": "e040afea42f20163610a1e66ee117bbdad490fb9",
+    "git_dirty_at_run": false,
+    "cargo_target_dir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-22-work"
+  },
+  "postgres": {
+    "version": "18.3",
+    "error": null,
+    "ephemeral_port": 34871,
+    "stopped": true,
+    "residual_processes": [],
+    "temp_dirs_removed": true
+  },
+  "commands": [
+    {
+      "id": "sqlite-contract",
+      "command": "test --offline -p hodei-boards-store",
+      "exit_code": 0,
+      "passed": 6,
+      "failed": 0,
+      "tail": [
+        "    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.15s",
+        "     Running unittests src/lib.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-22-work/debug/deps/hodei_boards_store-da6ec4ca44af188b)",
+        "     Running tests/contract.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-22-work/debug/deps/contract-a69a2ebf89c287e1)",
+        "     Running tests/postgres_contract.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-22-work/debug/deps/postgres_contract-50b9daca678598e9)",
+        "   Doc-tests hodei_boards_store"
+      ]
+    },
+    {
+      "id": "audit-adapter",
+      "command": "test --offline -p hodei-boards --lib audit::tests",
+      "exit_code": 0,
+      "passed": 4,
+      "failed": 0,
+      "tail": [
+        "     = note: requested on the command line with `-W missing-docs`",
+        "",
+        "warning: `hodei-boards` (lib test) generated 7 warnings",
+        "    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.20s",
+        "     Running unittests src/lib.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-22-work/debug/deps/hodei_boards-6f341ae85dd3b244)"
+      ]
+    },
+    {
+      "id": "fmt-check",
+      "command": "fmt --all --check",
+      "exit_code": 0,
+      "passed": 1,
+      "failed": 0,
+      "tail": []
+    },
+    {
+      "id": "postgres-contract",
+      "command": "test --offline -p hodei-boards-store --features hosted-postgres --test postgres_contract",
+      "exit_code": 0,
+      "passed": 1,
+      "failed": 0,
+      "tail": [
+        "",
+        "warning: `fallible-iterator` (lib) generated 2 warnings",
+        "   Compiling hodei-boards-store v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-22/crates/hodei-boards-store)",
+        "    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.46s",
+        "     Running tests/postgres_contract.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-22-work/debug/deps/postgres_contract-323d2472d4abc266)"
+      ]
+    }
+  ],
+  "fmt_check": "PASS",
+  "summary": {
+    "total": 8,
+    "pass": 8,
+    "fail": 0
+  },
+  "overall": "PASS",
+  "cases": [
+    {
+      "id": "J1",
+      "ac": "AC1",
+      "title": "same operation identity+payload yields one result and a recoverable receipt; different payload rejected",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "J2",
+      "ac": "AC2",
+      "title": "source profile declares confirmation point: external remote conditional ref update vs service-managed durable ref with separate publication",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "J3",
+      "ac": "AC3",
+      "title": "injected failures at prepare/write/commit/publication boundaries recover as confirmed/failed/indeterminate without duplicated effect or global atomicity claims",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "J4",
+      "ac": "AC4",
+      "title": "successor is refused while prior effects are unresolved; after reconciliation it takes the next generation and the previous writer is fenced (single confirmation)",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "J5",
+      "ac": "AC5",
+      "title": "projections rebuild from confirmed Git revisions without inventing events; operational receipts keep their own authority with no commit",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "J6",
+      "ac": "AC6",
+      "title": "hosted profile persists journal/coordination/requests/receipts in real PostgreSQL; local profile uses SQLite outside the canonical tree with declared local limits",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "J7",
+      "ac": "AC7",
+      "title": "audit adapter preserves canonical HRN over 256 chars intact; outbox enqueue stays pending until the owner sink confirms delivery",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "J8",
+      "ac": "AC8",
+      "title": "audit event links operation identity, verified actor or external declared provenance, source and confirmed commit/ref; crash/redelivery keeps causality and dedupe",
+      "status": "PASS",
+      "diffs": []
+    }
+  ],
+  "limitations": [
+    "Local SQLite profile is single-host: no distributed fencing is claimed for it; cross-process fencing is the PostgreSQL profile's row-locked leases.",
+    "No atomicity across Git and SQL is claimed: indeterminate states are resolved by reconciliation against observed Git outcomes.",
+    "Declaring a commit author is recorded as external-declared provenance, never as a verified IAM principal.",
+    "Vendor patches (fallible-iterator, fallible-streaming-iterator, hashlink, unicode-bidi) exist only because the offline cache lacks those .crate files; sources are the cache's extracted copies."
+  ]
+}
