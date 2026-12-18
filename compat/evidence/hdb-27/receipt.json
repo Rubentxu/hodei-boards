@@ -1,10 +1,10 @@
 {
   "task": "HDB-27",
   "milestone": "HST-03",
-  "generatedAt": "2026-12-18T03:59:49.553191+00:00",
-  "head": "30d97b7d852181d4e4b272c21d0c401d7d63bee3",
+  "generatedAt": "2026-12-18T04:14:34.697031+00:00",
+  "head": "9e00266fde9852e99ef064052dad9f65f74294ae",
   "treeDirtyAtGeneration": false,
-  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-27-fix2",
+  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-27-fix3",
   "commands": [
     "cargo test -p hodei-boards --test hosted_authorization",
     "cargo test -p hodei-boards --test api_local",
@@ -154,6 +154,12 @@
       "id": "local_api_duplicates_references_text_scrubs_withheld_ids",
       "ac": "AC2",
       "title": "gated duplicates preview/repair wash withheld ids out of references[].text as well as ids[]",
+      "status": "PASS"
+    },
+    {
+      "id": "ac1_ac5_gated_reference_validation_has_no_existence_oracle",
+      "ac": "AC1/AC5",
+      "title": "gated create/put parent+dependency validation: withheld reference is indistinguishable from missing (status and text, cyclic or not, no cycle path through withheld nodes); visible references and visible-only cycles unchanged; documentation has no existence validation to distinguish",
       "status": "PASS"
     },
     {
