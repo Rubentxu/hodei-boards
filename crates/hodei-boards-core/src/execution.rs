@@ -72,8 +72,14 @@ pub const REFERENCE_RUNTIME: &str = "reference-harness";
 /// Maximum accepted delivery attempts declared on one request.
 pub const MAX_DELIVERIES_CAP: u32 = 100;
 
-/// Maximum receipt sequence this contract interprets.
-pub const MAX_RECEIPT_SEQUENCE: u64 = 10_000;
+/// Maximum receipt sequence this contract interprets. This single
+/// bound is shared by receipt validation here and by the durable
+/// service, which ingests and enumerates consumer sequences
+/// `1..=MAX_RECEIPT_SEQUENCE` through journal point lookups; a
+/// larger bound would make enumeration probe thousands of absent
+/// keys per projection, so sequences above it are malformed
+/// everywhere, consistently.
+pub const MAX_RECEIPT_SEQUENCE: u64 = 64;
 
 const MAX_ID_LEN: usize = 256;
 const MAX_TEXT_LEN: usize = 2048;
@@ -480,9 +486,10 @@ pub struct ExecutionReceipt {
     pub receipt_id: String,
     /// Request this receipt answers.
     pub request_id: String,
-    /// Consumer sequence for the request, starting at 1. Boards
-    /// deduplicates and orders by it, tolerating out-of-order
-    /// arrival; it never invents a sequence.
+    /// Consumer sequence for the request, starting at 1 and at
+    /// most [`MAX_RECEIPT_SEQUENCE`]. Boards deduplicates and
+    /// orders by it, tolerating out-of-order arrival; it never
+    /// invents a sequence.
     pub sequence: u64,
     /// Role of this receipt.
     pub kind: ReceiptKind,
@@ -700,7 +707,12 @@ pub fn evaluate_receipt(
         && match (&request.work_order_ref, &receipt.work_order_ref) {
             (Some(expected), Some(observed)) => expected == observed,
             (Some(_), None) => false,
-            (None, _) => true,
+            // Only the Factory route may assign a work order after
+            // issuance, so only there may a receipt carry one the
+            // request did not yet name. On every other route an
+            // invented WorkOrderRef never binds.
+            (None, Some(_)) => request.route == ExecutionRoute::Factory,
+            (None, None) => true,
         };
     if !binding_ok {
         return Err(ReceiptRejectionCode::BindingMismatch);
@@ -1207,6 +1219,76 @@ mod tests {
             Some(2)
         );
         assert_eq!(derive_delivery_state(&[]), DeliveryState::Pending);
+    }
+
+    #[test]
+    fn invented_work_order_on_non_factory_route_never_binds() {
+        // Reference route: a receipt inventing a Factory work order
+        // the request never named is a binding mismatch, never a
+        // current association with a false Factory link.
+        let request = sample_request();
+        let mut harness = ReferenceExecutor::new();
+        let mut receipts = harness.consume(&request, true, 1, NOW);
+        receipts[1].work_order_ref = Some(WorkOrderRef::factory("wo-fake-never-admitted"));
+        assert_eq!(
+            evaluate_receipt(&request, &receipts[1], &current(), true, NOW),
+            Err(ReceiptRejectionCode::BindingMismatch)
+        );
+        // External-runner route: same fail-closed rule.
+        let mut external = request.clone();
+        external.route = ExecutionRoute::ExternalRunner;
+        external.destination = "external-runner".to_string();
+        assert_eq!(
+            evaluate_receipt(&external, &receipts[1], &current(), true, NOW),
+            Err(ReceiptRejectionCode::BindingMismatch)
+        );
+    }
+
+    #[test]
+    fn factory_route_receipt_may_carry_work_order_assigned_after_issuance() {
+        // Factory may admit and assign the work order after the
+        // request was issued without one; that link still binds.
+        let mut request = sample_request();
+        request.route = ExecutionRoute::Factory;
+        request.destination = "factory".to_string();
+        let mut harness = ReferenceExecutor::new();
+        let mut receipts = harness.consume(&sample_request(), true, 1, NOW);
+        receipts[1].work_order_ref = Some(WorkOrderRef::factory("wo-assigned-later"));
+        assert_eq!(
+            evaluate_receipt(&request, &receipts[1], &current(), true, NOW),
+            Ok(ReceiptVerdict::Current)
+        );
+        // But a Factory receipt naming a different work order than
+        // the linked one still mismatches.
+        let mut linked = request.clone();
+        linked.work_order_ref = Some(WorkOrderRef::factory("wo-7"));
+        assert_eq!(
+            evaluate_receipt(&linked, &receipts[1], &current(), true, NOW),
+            Err(ReceiptRejectionCode::BindingMismatch)
+        );
+    }
+
+    #[test]
+    fn receipt_sequence_boundary_is_the_shared_limit() {
+        let request = sample_request();
+        let mut harness = ReferenceExecutor::new();
+        let mut receipts = harness.consume(&request, true, 1, NOW);
+        receipts[1].sequence = MAX_RECEIPT_SEQUENCE;
+        receipts[1].receipt_id = format!("{}-at-boundary", receipts[1].receipt_id);
+        receipts[1].validate().expect("sequence at the bound is valid");
+        assert_eq!(
+            evaluate_receipt(&request, &receipts[1], &current(), true, NOW),
+            Ok(ReceiptVerdict::Current)
+        );
+        receipts[1].sequence = MAX_RECEIPT_SEQUENCE + 1;
+        assert_eq!(
+            receipts[1].validate(),
+            Err(ExecutionError::InvalidField("sequence"))
+        );
+        assert_eq!(
+            evaluate_receipt(&request, &receipts[1], &current(), true, NOW),
+            Err(ReceiptRejectionCode::Malformed)
+        );
     }
 
     #[test]
