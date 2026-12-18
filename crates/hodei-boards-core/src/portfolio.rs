@@ -313,6 +313,10 @@ impl PortfolioSourceState {
     }
 }
 
+fn bool_is_false(value: &bool) -> bool {
+    !*value
+}
+
 /// Wire form of a source revision (Git SHA or provider
 /// generation, kept distinct like the federation contract).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -320,7 +324,10 @@ impl PortfolioSourceState {
 pub struct PortfolioRevisionRef {
     /// Revision kind (`git-sha` or `provider-generation`).
     pub kind: String,
-    /// Revision value (SHA or generation).
+    /// Revision value (SHA or generation). For a dirty Git
+    /// source this is still the HEAD SHA; the served content
+    /// is declared distinct by `dirty`, never presented as
+    /// contained in that SHA.
     pub value: String,
     /// Issuing provider, for provider generations.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -328,6 +335,12 @@ pub struct PortfolioRevisionRef {
     /// Git ref the SHA was resolved from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub git_ref: Option<String>,
+    /// Whether the served working tree differs from the
+    /// declared revision in the source path (uncommitted
+    /// content served under a HEAD declaration, explicitly
+    /// marked dirty so the SHA never counts as its revision).
+    #[serde(default, skip_serializing_if = "bool_is_false")]
+    pub dirty: bool,
 }
 
 impl From<&SourceRevision> for PortfolioRevisionRef {
@@ -337,8 +350,18 @@ impl From<&SourceRevision> for PortfolioRevisionRef {
             value: revision.value().to_string(),
             provider: revision.provider().map(str::to_string),
             git_ref: revision.git_ref().map(str::to_string),
+            dirty: false,
         }
     }
+}
+
+/// Revision ref as declared for one served source: the HEAD
+/// (or provider) value plus the dirty mark when the served
+/// working tree differs from it.
+fn declared_revision(revision: &SourceRevision, dirty: bool) -> PortfolioRevisionRef {
+    let mut declared = PortfolioRevisionRef::from(revision);
+    declared.dirty = dirty;
+    declared
 }
 
 /// One task adapted from an already-authorized source corpus:
@@ -372,6 +395,13 @@ pub struct PortfolioSourceInput {
     pub state: PortfolioSourceState,
     /// Revision served by this source, when known.
     pub revision: Option<SourceRevision>,
+    /// Whether the content actually served differs from
+    /// `revision` in the source path (a Git working tree
+    /// dirty against HEAD). The tasks are still served, but
+    /// the revision is declared with the dirty mark and the
+    /// coverage degrades to partial: the new content is
+    /// never claimed to be contained in the declared SHA.
+    pub working_tree_dirty: bool,
     /// Observation instant (Unix seconds), when known.
     pub observed_at_unix: Option<i64>,
     /// Anonymous count of items withheld inside the source.
@@ -530,6 +560,10 @@ pub struct PortfolioSourceCoverage {
     pub age_seconds: Option<u64>,
     /// Whether the observation exceeds the accepted maximum age.
     pub stale: bool,
+    /// Whether the served working tree differs from the
+    /// declared revision (see `PortfolioRevisionRef::dirty`):
+    /// coverage is partial while the tasks remain served.
+    pub dirty: bool,
     /// Visible items this source contributed to the view.
     pub visible_items: usize,
     /// Anonymous withheld items inside the source.
@@ -789,12 +823,18 @@ pub fn build_portfolio_view(
 
     // Transitive closure per node over resolved-not-completed
     // targets; completed targets stop the walk. Unknown refs are
-    // collected distinctly by (owner canonical, written).
+    // collected distinctly by (owner canonical, written). The
+    // root is never its own blocker: in a dependency cycle (or a
+    // self-dependency) the walk still terminates on the visited
+    // set and the entry stays blocked, but the root never
+    // appears in its own transitive blocker list and is never
+    // counted in `unique_blocker_count` for itself.
     let mut all_entries: Vec<PortfolioEntry> = Vec::with_capacity(nodes.len());
     for (position, node) in nodes.iter().enumerate() {
         let completed = node.status_class == "completed";
         let mut blockers: BTreeSet<String> = BTreeSet::new();
         let mut unknowns: BTreeSet<String> = BTreeSet::new();
+        let mut saw_unfinished_edge_to_root = false;
         if !completed {
             let mut visited: BTreeSet<String> = BTreeSet::new();
             let mut stack: Vec<usize> = vec![position];
@@ -808,7 +848,11 @@ pub fn build_portfolio_view(
                         Some(target_key) => {
                             if let Some(&target_pos) = index_by_canonical.get(target_key) {
                                 if nodes[target_pos].status_class != "completed" {
-                                    blockers.insert(target_key.clone());
+                                    if target_key == &node.canonical {
+                                        saw_unfinished_edge_to_root = true;
+                                    } else {
+                                        blockers.insert(target_key.clone());
+                                    }
                                     stack.push(target_pos);
                                 }
                             }
@@ -820,7 +864,7 @@ pub fn build_portfolio_view(
                 }
             }
         }
-        let has_blockers = !blockers.is_empty();
+        let has_blockers = !blockers.is_empty() || saw_unfinished_edge_to_root;
         let has_unknowns = !unknowns.is_empty();
         let state = if completed {
             ENTRY_COMPLETED
@@ -859,7 +903,10 @@ pub fn build_portfolio_view(
             source_id: node.key.source_id.clone(),
             project_id: node.key.project_id.clone(),
             source_hrn: source.source_hrn.clone(),
-            revision: source.revision.as_ref().map(PortfolioRevisionRef::from),
+            revision: source
+                .revision
+                .as_ref()
+                .map(|revision| declared_revision(revision, source.working_tree_dirty)),
             file_revision: node.file_revision.clone(),
             team: node.task.team.clone(),
             work_type: node.task.work_type.clone(),
@@ -878,6 +925,18 @@ pub fn build_portfolio_view(
 
     // Unlockable results over the full slice: a dependent whose
     // sole remaining visible blocker is B, with no unknowns.
+    // A pair inside a dependency cycle is suppressed: when the
+    // blocker itself depends transitively on the dependent (or
+    // is the dependent, a self-dependency), completing the
+    // blocker can never be the step that unblocks the dependent,
+    // so nobody in a cycle is unlockable through the other.
+    let mut transitive_by_canonical: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for entry in &all_entries {
+        transitive_by_canonical
+            .entry(entry.canonical_key.clone())
+            .or_default()
+            .extend(entry.transitive_blocker_keys.iter().cloned());
+    }
     let mut unlockable_all: Vec<PortfolioUnlock> = Vec::new();
     for entry in &all_entries {
         if entry.status_class == "completed" || entry.transitive_unknown_count > 0 {
@@ -890,10 +949,16 @@ pub fn build_portfolio_view(
             .collect();
         if remaining.len() == 1 {
             if let Some(blocker) = &remaining[0].resolved_key {
-                unlockable_all.push(PortfolioUnlock {
-                    blocker_key: blocker.clone(),
-                    dependent_key: entry.canonical_key.clone(),
-                });
+                let cyclic = blocker == &entry.canonical_key
+                    || transitive_by_canonical
+                        .get(blocker.as_str())
+                        .is_some_and(|deps| deps.contains(&entry.canonical_key));
+                if !cyclic {
+                    unlockable_all.push(PortfolioUnlock {
+                        blocker_key: blocker.clone(),
+                        dependent_key: entry.canonical_key.clone(),
+                    });
+                }
             }
         }
     }
@@ -952,7 +1017,7 @@ pub fn build_portfolio_view(
         if state == PortfolioSourceState::PermissionDenied {
             withheld_sources += 1;
         }
-        if !state.is_servable() || input.withheld_items > 0 {
+        if !state.is_servable() || input.withheld_items > 0 || input.working_tree_dirty {
             all_complete = false;
         }
         let denied = state == PortfolioSourceState::PermissionDenied;
@@ -982,11 +1047,15 @@ pub fn build_portfolio_view(
             revision: if denied {
                 None
             } else {
-                input.revision.as_ref().map(PortfolioRevisionRef::from)
+                input
+                    .revision
+                    .as_ref()
+                    .map(|revision| declared_revision(revision, input.working_tree_dirty))
             },
             observed_at_unix: input.observed_at_unix,
             age_seconds: age,
             stale,
+            dirty: !denied && input.working_tree_dirty,
             visible_items,
             withheld_items: input.withheld_items,
         });
@@ -1067,7 +1136,11 @@ pub fn open_portable_link(
         })
         .collect();
     candidates.sort_by(|left, right| left.canonical_key.cmp(&right.canonical_key));
-    candidates.dedup_by(|left, right| left.canonical_key == right.canonical_key);
+    // An exact duplicate key inside one source is ambiguous
+    // (two files, same complete key): opening it answers the
+    // same uniform NotFound as an absent task, never the
+    // first entry in silence — aligned with edit, which
+    // already refuses ambiguous identities without writing.
     if candidates.len() == 1 {
         Ok(candidates[0].clone())
     } else {
@@ -1141,6 +1214,7 @@ mod tests {
             source_hrn: None,
             state,
             revision: SourceRevision::git_sha("abcdef1", "HEAD").ok(),
+            working_tree_dirty: false,
             observed_at_unix: Some(1_000),
             withheld_items: 0,
             configured_statuses: vec![
@@ -1557,6 +1631,179 @@ mod tests {
         assert_eq!(coverage.source_hrn, None);
         assert_eq!(coverage.revision, None);
         assert_eq!(coverage.state, "permission-denied");
+    }
+
+    #[test]
+    fn dependency_cycle_is_blocked_without_self_blocker_or_unlock() {
+        // X <-> Y cycle plus one healthy sole-blocker pair: the
+        // list terminates, both cycle members stay blocked, the
+        // root never lists or counts itself, and no cycle pair
+        // is unlockable. The healthy pair is untouched.
+        let a = source(
+            "acme",
+            "src-a",
+            Some("proj-a"),
+            PortfolioSourceState::Ok,
+            vec![
+                item(
+                    "acme",
+                    "src-a",
+                    Some("proj-a"),
+                    "TASK-20",
+                    "Cycle X",
+                    "To Do",
+                    &["TASK-21"],
+                    None,
+                ),
+                item(
+                    "acme",
+                    "src-a",
+                    Some("proj-a"),
+                    "TASK-21",
+                    "Cycle Y",
+                    "To Do",
+                    &["TASK-20"],
+                    None,
+                ),
+                item(
+                    "acme",
+                    "src-a",
+                    Some("proj-a"),
+                    "TASK-30",
+                    "Healthy dependent",
+                    "To Do",
+                    &["TASK-31"],
+                    None,
+                ),
+                item(
+                    "acme",
+                    "src-a",
+                    Some("proj-a"),
+                    "TASK-31",
+                    "Healthy blocker",
+                    "To Do",
+                    &[],
+                    None,
+                ),
+            ],
+        );
+        let view = build_portfolio_view(&[a], &WorkFilter::default(), 1_100, Some(300));
+        let x = entry(&view, "acme/src-a/proj-a/TASK-20");
+        let y = entry(&view, "acme/src-a/proj-a/TASK-21");
+        assert_eq!(x.state, ENTRY_BLOCKED, "{x:?}");
+        assert_eq!(y.state, ENTRY_BLOCKED, "{y:?}");
+        assert_eq!(
+            x.transitive_blocker_keys,
+            vec!["acme/src-a/proj-a/TASK-21".to_string()],
+            "{x:?}"
+        );
+        assert_eq!(
+            y.transitive_blocker_keys,
+            vec!["acme/src-a/proj-a/TASK-20".to_string()],
+            "{y:?}"
+        );
+        assert!(!x.ready && !x.unblocked && !y.ready && !y.unblocked);
+        // Union is {Y, X, TASK-31}: each cycle member counted
+        // once as the other's blocker, never as its own.
+        assert_eq!(view.unique_blocker_count, 3, "{view:?}");
+        assert_eq!(
+            view.unlockable,
+            vec![PortfolioUnlock {
+                blocker_key: "acme/src-a/proj-a/TASK-31".to_string(),
+                dependent_key: "acme/src-a/proj-a/TASK-30".to_string(),
+            }],
+            "{view:?}"
+        );
+        let blocker = entry(&view, "acme/src-a/proj-a/TASK-31");
+        assert_eq!(
+            blocker.unlocks,
+            vec!["acme/src-a/proj-a/TASK-30".to_string()]
+        );
+    }
+
+    #[test]
+    fn self_dependency_is_blocked_without_counting_itself() {
+        let a = source(
+            "acme",
+            "src-a",
+            Some("proj-a"),
+            PortfolioSourceState::Ok,
+            vec![item(
+                "acme",
+                "src-a",
+                Some("proj-a"),
+                "TASK-22",
+                "Self dep",
+                "To Do",
+                &["TASK-22"],
+                None,
+            )],
+        );
+        let view = build_portfolio_view(&[a], &WorkFilter::default(), 1_100, Some(300));
+        let entry = entry(&view, "acme/src-a/proj-a/TASK-22");
+        assert_eq!(entry.state, ENTRY_BLOCKED, "{entry:?}");
+        assert!(entry.transitive_blocker_keys.is_empty(), "{entry:?}");
+        assert!(!entry.ready && !entry.unblocked, "{entry:?}");
+        assert_eq!(view.unique_blocker_count, 0, "{view:?}");
+        assert!(view.unlockable.is_empty(), "{view:?}");
+        assert!(entry.unlocks.is_empty(), "{entry:?}");
+    }
+
+    #[test]
+    fn exact_duplicate_key_open_is_uniform_not_found() {
+        // Two files carrying the same complete key in one
+        // source: both list, but opening the exact key is the
+        // same uniform NotFound as an absent task, never the
+        // first entry in silence.
+        let a = source(
+            "acme",
+            "src-a",
+            Some("proj-a"),
+            PortfolioSourceState::Ok,
+            vec![
+                item(
+                    "acme",
+                    "src-a",
+                    Some("proj-a"),
+                    "TASK-1",
+                    "Dup A",
+                    "To Do",
+                    &[],
+                    Some("d1"),
+                ),
+                item(
+                    "acme",
+                    "src-a",
+                    Some("proj-a"),
+                    "TASK-1",
+                    "Dup B",
+                    "Done",
+                    &[],
+                    Some("d1"),
+                ),
+            ],
+        );
+        let view = build_portfolio_view(
+            std::slice::from_ref(&a),
+            &WorkFilter::default(),
+            1_100,
+            Some(300),
+        );
+        assert_eq!(view.total_items, 2, "{view:?}");
+        let duplicate = open_portable_link(
+            std::slice::from_ref(&a),
+            "acme/src-a/proj-a/TASK-1@d1",
+            1_100,
+            Some(300),
+        );
+        let missing = open_portable_link(
+            std::slice::from_ref(&a),
+            "acme/src-a/proj-a/TASK-9@d1",
+            1_100,
+            Some(300),
+        );
+        assert_eq!(duplicate, Err(PortfolioError::NotFound));
+        assert_eq!(duplicate, missing);
     }
 
     #[test]
