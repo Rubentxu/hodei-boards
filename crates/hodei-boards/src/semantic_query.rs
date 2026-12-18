@@ -21,9 +21,7 @@ use std::collections::{BTreeSet, VecDeque};
 use std::path::PathBuf;
 use std::time::Instant;
 
-use hodei_boards_backlog::claims::{
-    task_revision, EligibilityReport,
-};
+use hodei_boards_backlog::claims::{task_revision, EligibilityReport};
 use hodei_boards_backlog::config::BacklogConfig;
 use hodei_boards_backlog::evidence::artifact_state;
 use hodei_boards_backlog::project::ProjectContext;
@@ -94,9 +92,16 @@ fn clamp_budget(request: SemanticBudgetRequest) -> SemanticBudget {
         }
         effective
     };
-    let max_depth = take(request.max_depth, DEFAULT_SEMANTIC_DEPTH, MAX_SEMANTIC_DEPTH, "maxDepth");
+    let max_depth = take(
+        request.max_depth,
+        DEFAULT_SEMANTIC_DEPTH,
+        MAX_SEMANTIC_DEPTH,
+        "maxDepth",
+    );
     let max_nodes = take(
-        request.max_nodes.map(|value| value.min(MAX_SEMANTIC_NODES) as u32),
+        request
+            .max_nodes
+            .map(|value| value.min(MAX_SEMANTIC_NODES) as u32),
         DEFAULT_SEMANTIC_NODES as u32,
         MAX_SEMANTIC_NODES as u32,
         "maxNodes",
@@ -359,7 +364,8 @@ pub struct SemanticRelation {
     /// `task-has-criterion`, `evidence-support-for-criterion`,
     /// `evidence-claim-references-support`,
     /// `evidence-evaluation-references-support`,
-    /// `evidence-acceptance-references-support`).
+    /// `evidence-acceptance-references-support`,
+    /// `evidence-support-references-record`).
     pub relation_type: String,
     /// Origin node (`task:<id>`, `evidence:<id>`, `criterion:<hash>`).
     pub from_node: String,
@@ -498,7 +504,15 @@ fn task_cause(
     source: &str,
     revision: &Option<String>,
 ) -> SemanticCause {
-    cause(code, "task", task_id.to_string(), next_check, knowledge_class, source, revision)
+    cause(
+        code,
+        "task",
+        task_id.to_string(),
+        next_check,
+        knowledge_class,
+        source,
+        revision,
+    )
 }
 
 fn eligibility_causes(
@@ -761,7 +775,15 @@ fn explain_criterion(
             .collect();
         let knowledge = record.knowledge_class.as_str();
         let ref_cause = |code: &str, next: String| {
-            cause(code, "evidence-record", record.id.clone(), Some(next), knowledge, source, revision)
+            cause(
+                code,
+                "evidence-record",
+                record.id.clone(),
+                Some(next),
+                knowledge,
+                source,
+                revision,
+            )
         };
         match state {
             SupportDerivedState::Verified | SupportDerivedState::Stale => {}
@@ -1297,7 +1319,10 @@ pub fn build_semantic_explanation(parts: SemanticParts<'_>) -> SemanticExplanati
                 from_node: format!("evidence:{}", support.record_id),
                 to_node: criterion_node.clone(),
                 source: parts.evidence_source.clone(),
-                revision: support.task_revision.clone().or_else(|| focus_revision.clone()),
+                revision: support
+                    .task_revision
+                    .clone()
+                    .or_else(|| focus_revision.clone()),
                 knowledge_class: support.knowledge_class.clone(),
                 supports: support
                     .artifacts
@@ -1575,7 +1600,11 @@ pub fn render_semantic_plain(explanation: &SemanticExplanation) -> String {
             "Criterion {} [{}]{}: {}\n",
             criterion.criterion_hash,
             criterion.status,
-            if criterion.historical { " (historical)" } else { "" },
+            if criterion.historical {
+                " (historical)"
+            } else {
+                ""
+            },
             criterion.criterion_text
         ));
         for item in &criterion.causes {
@@ -1611,11 +1640,3 @@ pub fn render_semantic_plain(explanation: &SemanticExplanation) -> String {
     }
     out
 }
-
-
-
-
-
-
-
-
