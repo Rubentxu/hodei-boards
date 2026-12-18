@@ -492,6 +492,9 @@ pub struct ExecutionReceipt {
     pub task_revision: String,
     /// Echoed criterion identity.
     pub criterion_hash: String,
+    /// Echoed requester who asked for the execution. Kept distinct
+    /// from the issuer on every receipt (AC6).
+    pub requester: VerifiedPrincipal,
     /// Authenticated issuer; must equal the effective actor.
     pub issuer: VerifiedPrincipal,
     /// Echoed delegation grant, when the request was delegated.
@@ -541,6 +544,7 @@ impl ExecutionReceipt {
         if !is_sha256_hex(&self.criterion_hash) {
             return Err(invalid("criterionHash"));
         }
+        check_principal_hygiene(&self.requester, "requester")?;
         check_principal_hygiene(&self.issuer, "issuer")?;
         if let Some(work_order) = &self.work_order_ref {
             work_order.validate()?;
@@ -692,6 +696,7 @@ pub fn evaluate_receipt(
         && receipt.identity == request.identity
         && receipt.task_revision == request.task_revision
         && receipt.criterion_hash == request.criterion.criterion_hash
+        && receipt.requester == request.requester
         && match (&request.work_order_ref, &receipt.work_order_ref) {
             (Some(expected), Some(observed)) => expected == observed,
             (Some(_), None) => false,
@@ -897,6 +902,7 @@ impl ReferenceExecutor {
             identity: request.identity.clone(),
             task_revision: request.task_revision.clone(),
             criterion_hash: request.criterion.criterion_hash.clone(),
+            requester: request.requester.clone(),
             issuer: request.effective_actor.clone(),
             delegation: request.delegation.clone(),
             work_order_ref: request.work_order_ref.clone(),
@@ -1171,6 +1177,14 @@ mod tests {
         assert_eq!(
             evaluate_receipt(&request, &foreign_actor, &current(), true, NOW),
             Err(ReceiptRejectionCode::ActorMismatch)
+        );
+        // A foreign requester echo never binds either.
+        let mut foreign_requester = result.clone();
+        foreign_requester.requester =
+            principal("hrn:hodei:iam:global:acme:User/mallory", PRINCIPAL_USER);
+        assert_eq!(
+            evaluate_receipt(&request, &foreign_requester, &current(), true, NOW),
+            Err(ReceiptRejectionCode::BindingMismatch)
         );
         // Another request's receipt never answers this request.
         let mut other_request = result.clone();

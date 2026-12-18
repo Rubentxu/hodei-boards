@@ -306,6 +306,13 @@ async fn cross_scope_receipts_are_rejected_without_oracles() {
     let mut by_criterion = genuine.clone();
     by_criterion.criterion_hash = criterion_identity("Foreign criterion");
     cases.push(by_criterion);
+    let mut by_requester = genuine.clone();
+    by_requester.requester = VerifiedPrincipal {
+        subject: "hrn:hodei:iam:global:acme:User/mallory".to_string(),
+        kind: PRINCIPAL_USER.to_string(),
+        account: Some("acme".to_string()),
+    };
+    cases.push(by_requester);
 
     let mut errors = Vec::new();
     for forged in &cases {
@@ -416,6 +423,7 @@ async fn factory_linkage_and_receipt_attribution_stay_distinct() {
         identity: request.identity.clone(),
         task_revision: REVISION.to_string(),
         criterion_hash: request.criterion.criterion_hash.clone(),
+        requester: requester(),
         issuer: effective(),
         delegation: Some(delegation()),
         work_order_ref: Some(WorkOrderRef::factory("wo-42")),
@@ -451,6 +459,11 @@ async fn factory_linkage_and_receipt_attribution_stay_distinct() {
     let current_result = projection.current_result.expect("current result");
     // AC6: requester, effective actor, grant, work order and run
     // remain distinct references on the stored receipt.
+    assert_eq!(current_result.requester, requester());
+    assert_ne!(
+        current_result.requester.subject,
+        current_result.issuer.subject
+    );
     assert_eq!(current_result.issuer, effective());
     assert_eq!(
         current_result.delegation.as_ref().expect("grant").grant_id,
