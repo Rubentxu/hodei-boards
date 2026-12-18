@@ -1,0 +1,170 @@
+{
+  "task": "HDB-51",
+  "milestone": "Agent Skills A10",
+  "generatedAt": "2026-12-18T17:14:44.702377+00:00",
+  "head": "8159ef1151962bee774e998fb4e4fca820f99f06",
+  "treeDirtyAtGeneration": true,
+  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb51/target",
+  "commands": [
+    "cargo test --offline -p hodei-boards --test operational_cost",
+    "cargo test --offline -p hodei-boards --test dossier_work",
+    "cargo test --offline -p hodei-boards --test work_experience",
+    "cargo test --offline -p hodei-boards --test semantic_query",
+    "cargo test --offline -p hodei-boards --test evidence",
+    "cargo test --offline -p hodei-boards --test execution_receipts",
+    "cargo test --offline -p hodei-boards --test external_findings",
+    "cargo test --offline -p hodei-boards --test hosted_authorization",
+    "cargo test --offline -p hodei-boards-core --lib -- dossier::",
+    "cargo build --offline -p hodei-boards",
+    "cargo fmt --all -- --check"
+  ],
+  "exitCodes": {
+    "operational_cost": 0,
+    "dossier_work": 0,
+    "work_experience": 0,
+    "semantic_query": 0,
+    "evidence": 0,
+    "execution_receipts": 0,
+    "external_findings": 0,
+    "hosted_authorization": 0,
+    "core_dossier": 0,
+    "cargo_build": 0,
+    "cargo_fmt_check": 0
+  },
+  "cases": [
+    {
+      "id": "operational_cost_suite",
+      "ac": "AC1",
+      "title": "suite operational_cost green (5 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "dossier_work_suite",
+      "ac": "AC1",
+      "title": "suite dossier_work green (9 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "work_experience_suite",
+      "ac": "AC1",
+      "title": "suite work_experience green (9 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "semantic_query_suite",
+      "ac": "AC1",
+      "title": "suite semantic_query green (5 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence_suite",
+      "ac": "AC1",
+      "title": "suite evidence green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "execution_receipts_suite",
+      "ac": "AC1",
+      "title": "suite execution_receipts green (14 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "external_findings_suite",
+      "ac": "AC1",
+      "title": "suite external_findings green (4 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_authorization_suite",
+      "ac": "AC1",
+      "title": "suite hosted_authorization green (24 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "core_dossier_suite",
+      "ac": "AC1",
+      "title": "suite core_dossier green (13 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "dossier::tests::operational_cost_unknown_is_never_zero_for_unrecorded_sources",
+      "ac": "AC1",
+      "title": "núcleo: almacenes leídos sin registros ni ejecuciones; toda métrica temporal unknown con causa y seconds ausente, jamás cero; spans negativos declarados, nunca recortados a cero",
+      "status": "PASS"
+    },
+    {
+      "id": "cli_dossier_declares_unknown_cost_without_inventing_zero",
+      "ac": "AC1",
+      "title": "CLI: tarea sin ejecuciones ni evidencia; estados absent con métricas unknown y sin valor seconds en el JSON",
+      "status": "PASS"
+    },
+    {
+      "id": "dossier::tests::operational_cost_open_execution_has_age_not_a_duration",
+      "ac": "AC1/AC2",
+      "title": "núcleo: ejecución abierta tiene edad de observación etiquetada; waiting y spans completados unknown (abiertos), nunca la edad como duración",
+      "status": "PASS"
+    },
+    {
+      "id": "dossier::tests::operational_cost_distinguishes_wall_waiting_and_accumulated",
+      "ac": "AC2",
+      "title": "núcleo: fixture con dos ejecuciones separadas; reloj 1060s, espera 110s y trabajo acumulado observado 80s son tres métricas etiquetadas distintas; duración ejecutada registrada unknown",
+      "status": "PASS"
+    },
+    {
+      "id": "cli_dossier_derives_cost_and_distinguishes_wall_from_accumulated",
+      "ac": "AC2",
+      "title": "CLI real: dos entregas del arnés de referencia (esperas 120s y 100s, spans admitido-resultado 0s derivados de instantes iguales registrados); reloj de ejecuciones 1100s distinto de espera y de acumulado; evidencia presente con acumulado unknown",
+      "status": "PASS"
+    },
+    {
+      "id": "dossier::tests::operational_cost_not_visible_and_unread_sources_leak_nothing",
+      "ac": "AC3",
+      "title": "núcleo: fuente no autorizada (not-visible) y almacén no leído (unknown) no filtran identificadores ni instantes a la proyección; la fuente autorizada sí proyecta",
+      "status": "PASS"
+    },
+    {
+      "id": "not_visible_execution_source_never_reaches_cost_projection",
+      "ac": "AC3",
+      "title": "adaptador: mismas partes autorizadas con el journal de ejecución visible y not-visible; en not-visible no llega ningún requestId ni recibo al coste y la unión de reloj queda unknown",
+      "status": "PASS"
+    },
+    {
+      "id": "cli_and_api_share_operational_cost_projection",
+      "ac": "AC3",
+      "title": "paridad de superficies: CLI dossier y API local GET /api/work/tasks/{id}/dossier comparten operationalCost byte a byte en el subárbol",
+      "status": "PASS"
+    },
+    {
+      "id": "dossier_read_creates_no_cost_ledger",
+      "ac": "AC4",
+      "title": "sin ledger paralelo: doble lectura del expediente sin cambiar un byte de backlog/, sin fichero de coste nuevo bajo el proyecto y createsCostLedger=false",
+      "status": "PASS"
+    },
+    {
+      "id": "cargo_fmt_check",
+      "ac": "DoD",
+      "title": "cargo fmt --all -- --check clean",
+      "status": "PASS"
+    }
+  ],
+  "acVerdicts": {
+    "AC1": "PASS",
+    "AC2": "PASS",
+    "AC3": "PASS",
+    "AC4": "PASS"
+  },
+  "surfaces": {
+    "cli": "hodei-boards dossier <id> [--request <id>]... [--now <unix>]: operationalCost en JSON y sección «Operational cost» en texto plano; misma vista pura",
+    "api": "GET /api/work/tasks/{id}/dossier: misma vista compartida; en la puerta alojada el journal de ejecución se declara not-visible y no aporta ningún dato al coste",
+    "mcp": "sin herramienta de expediente en esta base (contrato de 45 herramientas intacto); no se crea superficie nueva",
+    "myWork": "work my-work no carga los planos de ejecución ni de evidencia por tarea; no declara coste en vez de derivarlo solo de claims"
+  },
+  "limits": [
+    "DURACIÓN EJECUTADA: ningún recibo INT-01, registro de evidencia ni registro del journal registra cuánto duró la ejecución en proceso; se declara unknown con causa. El trabajo acumulado derivado suma spans admitido→resultado entre instantes registrados por el emisor, etiquetado como observado y nunca como duración de proceso.",
+    "ARNÉS DE REFERENCIA: emite admitido y resultado en el mismo instante de consumo, por lo que su span observado es 0 (derivado de dos instantes registrados iguales). Los spans entre instantes distintos provienen de emisores externos y se demuestran con la fixture pura del núcleo.",
+    "JOURNAL HST-02: OperationRecord y los eventos de auditoría no llevan instantes y el adaptador no lista operaciones por tarea; se proyecta como fuente desconocida declarada. Hueco propuesto: añadir recorded_at al journal y una consulta por tarea antes de derivar cualquier tiempo de operaciones (sin persistir nada de costes).",
+    "CLAIM (experiencia): el registro guarda expiración de lease sin instante de concesión; el tiempo de tenencia queda unknown y nunca se estima hacia atrás desde la expiración.",
+    "SIN TOTAL ACUMULADO GLOBAL: solo el journal de ejecución produce spans hoy; presentar su suma como total del expediente etiquetaría un subconjunto como el todo. El reloj de unión sí se deriva cuando ambas fuentes con instantes fueron leídas y autorizadas.",
+    "TEMPORALES: TMPDIR fuera de /tmp (lab/tmp-hdb51 en esta corrida) porque /tmp estaba al 100%; las suites crean proyectos bajo TMPDIR y el runner no deja artefactos fuera de compat/evidence/hdb-51."
+  ]
+}
