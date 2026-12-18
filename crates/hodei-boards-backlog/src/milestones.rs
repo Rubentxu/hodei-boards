@@ -1443,7 +1443,10 @@ fn canonicalize_milestone_value(
     normalized
 }
 
-fn collect_archived_milestone_keys(
+/// Collects the lookup keys that only archived milestones own, mirroring
+/// the snapshot `collectArchivedMilestoneKeys` rule.
+#[must_use]
+pub fn collect_archived_milestone_keys(
     archived: &[Milestone],
     active: &[Milestone],
 ) -> HashSet<String> {

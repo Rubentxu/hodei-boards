@@ -1444,7 +1444,15 @@ fn apply_workspace_selection(args: &[String]) -> Result<Vec<String>, ExitCode> {
         if command == "mcp" && rest.iter().any(|arg| arg == "--cwd") {
             return Err(fail("Choose either --cwd or --workspace-project."));
         }
-        if command == "browser" && rest.iter().any(|arg| arg == "--file") {
+        // `browser export` keeps its own `--file` refusal (the snapshot
+        // "uses one project" error), so the mutual exclusion below only
+        // guards the serving command.
+        let browser_export = command == "browser"
+            && rest
+                .iter()
+                .find(|arg| !arg.starts_with('-'))
+                .is_some_and(|first| first == "export");
+        if command == "browser" && !browser_export && rest.iter().any(|arg| arg == "--file") {
             return Err(fail("Choose either browser --file or --workspace-project."));
         }
         let manifest = hodei_boards_backlog::workspace::resolve_workspace_file(
@@ -1517,7 +1525,12 @@ pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
         "extension" => return run_extension(&args[1..]),
         "board" => return crate::tui::run_board_command(&args[1..]),
         "overview" => return run_overview_cmd(&args[1..]),
-        "browser" => return crate::browser::run(&args[1..]),
+        "browser" => {
+            if let Some(code) = crate::browser_export::route(&args[1..]) {
+                return code;
+            }
+            return crate::browser::run(&args[1..]);
+        }
         "instructions" => return run_instructions(&args[1..]),
         "agents" => return run_agents(&args[1..]),
         "workspace" => return run_workspace(&args[1..]),

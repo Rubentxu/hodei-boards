@@ -5965,6 +5965,161 @@ fn decision_json(decision: &hodei_boards_backlog::decisions::Decision) -> Value 
     decision_full_json(decision)
 }
 
+/// Reorders a JSON object to the snapshot key order, keeping any extra
+/// keys afterwards in their original order.
+fn reorder_json_keys(value: Value, order: &[&str]) -> Value {
+    let Value::Object(mut map) = value else {
+        return value;
+    };
+    let mut out = Map::new();
+    for key in order {
+        if let Some(entry) = map.shift_remove(*key) {
+            out.insert((*key).to_string(), entry);
+        }
+    }
+    for (key, entry) in map {
+        out.insert(key, entry);
+    }
+    Value::Object(out)
+}
+
+/// Renders one task for the static browser snapshot: the parser shape
+/// without the server-only revision, file path, status hook and computed
+/// subtask list, in the snapshot field order.
+pub(crate) fn snapshot_task_json(task: &Task) -> Value {
+    let value = task_json_with(task, TaskJsonOptions::mutation());
+    let Value::Object(mut map) = value else {
+        return value;
+    };
+    for key in ["revision", "filePath", "lastModified", "onStatusChange", "source", "subtasks"] {
+        map.shift_remove(key);
+    }
+    reorder_json_keys(
+        Value::Object(map),
+        &[
+            "id",
+            "title",
+            "status",
+            "assignee",
+            "reporter",
+            "createdDate",
+            "updatedDate",
+            "dueDate",
+            "labels",
+            "milestone",
+            "dependencies",
+            "references",
+            "documentation",
+            "modifiedFiles",
+            "rawContent",
+            "acceptanceCriteriaItems",
+            "definitionOfDoneItems",
+            "description",
+            "implementationPlan",
+            "implementationNotes",
+            "comments",
+            "questions",
+            "finalSummary",
+            "parentTaskId",
+            "priority",
+            "type",
+            "project",
+            "ordinal",
+        ],
+    )
+}
+
+/// Renders one document for the static browser snapshot.
+pub(crate) fn snapshot_document_json(document: &Document) -> Value {
+    reorder_json_keys(
+        document_read_json(document),
+        &[
+            "path",
+            "id",
+            "title",
+            "type",
+            "createdDate",
+            "updatedDate",
+            "rawContent",
+            "tags",
+            "kind",
+        ],
+    )
+}
+
+/// Renders one decision for the static browser snapshot.
+pub(crate) fn snapshot_decision_json(decision: &hodei_boards_backlog::decisions::Decision) -> Value {
+    reorder_json_keys(
+        decision_full_json(decision),
+        &[
+            "id",
+            "title",
+            "date",
+            "updatedDate",
+            "supersededBy",
+            "status",
+            "context",
+            "decision",
+            "consequences",
+            "alternatives",
+            "rawContent",
+            "path",
+        ],
+    )
+}
+
+/// Renders one milestone for the static browser snapshot.
+pub(crate) fn snapshot_milestone_json(milestone: &milestones::Milestone) -> Value {
+    milestone_json(milestone)
+}
+
+/// Renders the published subset of the project configuration carried by
+/// the static snapshot, in the snapshot order. Decision statuses are
+/// published only when decisions are part of the export.
+pub(crate) fn snapshot_config_json(project: &ProjectContext, include_decisions: bool) -> Value {
+    let config = &project.config;
+    let mut map = Map::new();
+    map.insert("projectName".to_string(), json!(config.project_name));
+    map.insert("statuses".to_string(), json!(config.statuses));
+    if include_decisions {
+        if let Some(value) = &config.decision_statuses {
+            map.insert("decisionStatuses".to_string(), json!(value));
+        }
+    }
+    map.insert("labels".to_string(), json!(config.labels));
+    if let Some(value) = &config.task_types {
+        map.insert("types".to_string(), json!(value));
+    }
+    if let Some(value) = &config.priorities {
+        map.insert("priorities".to_string(), json!(value));
+    }
+    if let Some(value) = &config.projects {
+        map.insert("projects".to_string(), json!(value));
+    }
+    map.insert("dateFormat".to_string(), json!(config.date_format));
+    if let Some(value) = &config.default_status {
+        map.insert("defaultStatus".to_string(), json!(value));
+    }
+    if let Some(value) = &config.definition_of_done {
+        map.insert("definitionOfDone".to_string(), json!(value));
+    }
+    if let Some(value) = config.hide_empty_columns {
+        map.insert("hideEmptyColumns".to_string(), json!(value));
+    }
+    if let Some(value) = &config.max_column_width {
+        map.insert("maxColumnWidth".to_string(), config_number(value));
+    }
+    if let Some(value) = &config.zero_padded_ids {
+        map.insert("zeroPaddedIds".to_string(), config_number(value));
+    }
+    let prefix = config
+        .task_prefix
+        .clone()
+        .unwrap_or_else(|| "task".to_string());
+    map.insert("prefixes".to_string(), json!({ "task": prefix }));
+    Value::Object(map)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

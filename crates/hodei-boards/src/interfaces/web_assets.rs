@@ -61,3 +61,55 @@ pub async fn app_css() -> Response {
 pub async fn favicon() -> Response {
     asset_response(FAVICON_PNG, "image/png")
 }
+
+/// The bundle files written by a static browser export: the shell plus
+/// its hashed assets, by basename.
+#[must_use]
+pub(crate) fn export_files() -> Vec<(String, &'static [u8])> {
+    vec![
+        ("index.html".to_string(), INDEX_HTML),
+        (
+            APP_JS_PATH.trim_start_matches('/').to_string(),
+            APP_JS,
+        ),
+        (
+            APP_CSS_PATH.trim_start_matches('/').to_string(),
+            APP_CSS,
+        ),
+        (
+            FAVICON_PATH.trim_start_matches('/').to_string(),
+            FAVICON_PNG,
+        ),
+    ]
+}
+
+/// Renders the static export page from the served shell: drops the
+/// server base href and the shell-refresh probe, rewrites bundle
+/// references to relative paths, and embeds the snapshot JSON with a
+/// `noindex` robots marker, like the snapshot HTMLRewriter pass.
+#[must_use]
+pub(crate) fn render_export_page(snapshot_json: &str) -> String {
+    let mut html = String::from_utf8_lossy(INDEX_HTML).into_owned();
+    html = html.replace("<base href=\"/\">", "");
+    if let Some(start) = html.find("<script data-backlog-shell-refresh>") {
+        if let Some(end) = html[start..].find("</script>") {
+            let end = start + end + "</script>".len();
+            html.replace_range(start..end, "");
+        }
+    }
+    for (name, _) in export_files() {
+        if name == "index.html" {
+            continue;
+        }
+        html = html.replace(&format!("href=\"/{name}\""), &format!("href=\"./{name}\""));
+        html = html.replace(&format!("src=\"/{name}\""), &format!("src=\"./{name}\""));
+    }
+    let injection = format!(
+        "<meta name=\"robots\" content=\"noindex\"><script type=\"application/json\" id=\"backlog-snapshot\">{snapshot_json}</script>"
+    );
+    match html.find("</head>") {
+        Some(index) => html.insert_str(index, &injection),
+        None => html.push_str(&injection),
+    }
+    html
+}
