@@ -116,7 +116,7 @@ fn perf_phase(label: &str, start: Instant, load_before: (f64, f64, f64)) {
 
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  draft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  draft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -2384,7 +2384,7 @@ fn config_set(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-const TASK_HELP: &str = "Usage: hodei-boards task <command> [options]\n\nRead, create, edit or move tasks in the local working copy.\n\nCommands:\n  list [options]            List tasks grouped by status\n  view <id> [options]       Show one task\n  create <title> [options]  Create one task or draft preserving format and IDs\n  edit <id> [options]       Edit one task with preserving, locked writes\n  archive <id>              Move a task off the board into the archive, keeping its ID and links\n  delete <id>               Permanently delete an archived task and clean links to its ID\n  restore <id>              Move an archived task back to the board, keeping its ID and status\n  demote <id>               Move a task back to drafts and release its task ID\n  ask <id> <question>       Ask a numbered question on a task\n  answer <id> <n> <answer>  Answer an open question on a task\n  promote-answer <id> <n>   Promote an answered question to a project decision\n\nUse --plain for text output or --json for versioned machine-readable output.\n";
+const TASK_HELP: &str = "Usage: hodei-boards task <command> [options]\n\nRead, create, edit or move tasks in the local working copy.\n\nCommands:\n  list [options]            List tasks grouped by status\n  view <id> [options]       Show one task\n  create <title> [options]  Create one task or draft preserving format and IDs\n  edit <id> [options]       Edit one task with preserving, locked writes\n  archive <id>              Move a task off the board into the archive, keeping its ID and links\n  delete <id>               Permanently delete an archived task and clean links to its ID\n  restore <id>              Move an archived task back to the board, keeping its ID and status\n  demote <id>               Move a task back to drafts and release its task ID\n  explain <id> [options]    Explain eligibility (state, dependencies, claim, freshness)\n  claim <id> --actor <name> Reserve a task with a native claim\n  renew <id> --actor <name> --generation <n> Renew a claim lease\n  release <id> --actor <name> --generation <n> Release a claim\n  ask <id> <question>       Ask a numbered question on a task\n  answer <id> <n> <answer>  Answer an open question on a task\n  promote-answer <id> <n>   Promote an answered question to a project decision\n\nUse --plain for text output or --json for versioned machine-readable output.\n";
 
 const TASK_ARCHIVE_HELP: &str = "Usage: hodei-boards task archive <taskId>\n\nMove a task off the board into the archive, keeping its ID and links.\n\nOptions:\n  -h, --help  Display this help\n";
 const TASK_DELETE_HELP: &str = "Usage: hodei-boards task delete <taskId>\n\nPermanently delete an archived task and release its ID once no other branch\nor worktree still holds the task. Dependencies and references that other\ntasks and drafts hold to it are removed. A task must be archived first, and a\ntask whose subtasks still exist, as tasks or as drafts, is not deleted.\n\nOptions:\n  -h, --help  Display this help\n";
@@ -3336,6 +3336,10 @@ fn run_task(args: &[String]) -> ExitCode {
                 | "ask"
                 | "answer"
                 | "promote-answer"
+                | "explain"
+                | "claim"
+                | "renew"
+                | "release"
         )
     {
         let subcommand = args[cursor].as_str();
@@ -3360,14 +3364,26 @@ fn run_task(args: &[String]) -> ExitCode {
         if plain
             && matches!(
                 subcommand,
-                "list" | "view" | "create" | "edit" | "ask" | "answer" | "promote-answer"
+                "list"
+                    | "view"
+                    | "create"
+                    | "edit"
+                    | "ask"
+                    | "answer"
+                    | "promote-answer"
+                    | "explain"
+                    | "claim"
+                    | "renew"
+                    | "release"
             )
         {
             rest.push("--plain".to_string());
         }
         if json {
             match subcommand {
-                "list" | "view" => rest.push("--json".to_string()),
+                "list" | "view" | "explain" | "claim" | "renew" | "release" => {
+                    rest.push("--json".to_string())
+                }
                 "create" => return create_usage_error("error: unknown option '--json'"),
                 "edit" => return edit_usage_error("error: unknown option '--json'"),
                 _ => return task_usage_error("error: unknown option '--json'"),
@@ -3387,6 +3403,10 @@ fn run_task(args: &[String]) -> ExitCode {
             "ask" => task_ask(&rest),
             "answer" => task_answer(&rest),
             "promote-answer" => task_promote_answer(&rest),
+            "explain" => task_explain(&rest),
+            "claim" => task_claim_cmd(&rest, "claim"),
+            "renew" => task_claim_cmd(&rest, "renew"),
+            "release" => task_claim_cmd(&rest, "release"),
             _ => task_lifecycle_simple(&rest, "demote"),
         };
     }
@@ -4211,6 +4231,225 @@ fn task_view(args: &[String]) -> ExitCode {
     // (both renders end with a newline).
     std::mem::forget(task);
     std::mem::forget(all_tasks);
+    ExitCode::SUCCESS
+}
+
+const TASK_EXPLAIN_HELP: &str = "Usage: hodei-boards task explain <id> [options]\n\nExplain eligibility deterministically: status, dependencies, authorization,\nconfirmed claim, freshness and resume condition. Baseline readiness (isReady)\nonly means dependencies resolved; it never means free. A graph suggestion\nnever reserves or authorizes. This is the same explanation the MCP and API\nsurfaces return.\n\nOptions:\n  --actor <name>  Asking local actor (matched against the claim holder)\n  --plain         Plain text output (default)\n  --json          Versioned JSON output\n  -h, --help      Display this help\n\nExit 1 when the task does not exist or the claim record cannot be read.\n";
+
+const TASK_CLAIM_HELP: &str = "Usage: hodei-boards task claim <id> --actor <name> [options]\n       hodei-boards task renew <id> --actor <name> --generation <n> [options]\n       hodei-boards task release <id> --actor <name> --generation <n> [options]\n\nReserve a task with a native claim under the compatible file provider\n(holder, generation, lease, scope). Competing actors never hold valid\nproperty at the same time, and an old generation never confirms after\nsuccession. The assignee, an execution session and claim references do\nnot substitute for --actor, and a claim grants no read/write permission\nby itself. Verified delegation is not offered by this provider.\n\nOptions:\n  --actor <name>      Declared local actor holding the claim (required)\n  --generation <n>    Claim generation (required for renew/release)\n  --ttl <seconds>     Lease time-to-live (default 3600; claim/renew only)\n  --plain             Plain text output (default)\n  --json              Versioned JSON output\n  -h, --help          Display this help\n\nExit 1 on contention, quarantine, stale generation, expiry or lookup\nfailures. No task file is mutated by these commands.\n";
+
+struct TaskClaimArgs {
+    id: String,
+    actor: Option<String>,
+    generation: Option<u64>,
+    ttl_secs: i64,
+    plain: bool,
+    json: bool,
+}
+
+fn parse_task_claim_args(
+    args: &[String],
+    help: &str,
+    needs_generation: bool,
+) -> Result<TaskClaimArgs, ExitCode> {
+    let mut parsed = TaskClaimArgs {
+        id: String::new(),
+        actor: None,
+        generation: None,
+        ttl_secs: crate::task_claims::DEFAULT_CLAIM_TTL_SECS,
+        plain: false,
+        json: false,
+    };
+    let mut positionals: Vec<String> = Vec::new();
+    let mut index = 0usize;
+    while index < args.len() {
+        match args[index].as_str() {
+            "-h" | "--help" => return Err(print_help(help)),
+            "--plain" => parsed.plain = true,
+            "--json" => parsed.json = true,
+            "--actor" => parsed.actor = Some(next_value(args, &mut index, "--actor")?),
+            "--generation" => {
+                let value = next_value(args, &mut index, "--generation")?;
+                parsed.generation = Some(
+                    value
+                        .parse::<u64>()
+                        .map_err(|_| fail("--generation must be a non-negative integer"))?,
+                );
+            }
+            "--ttl" => {
+                let value = next_value(args, &mut index, "--ttl")?;
+                parsed.ttl_secs = value
+                    .parse::<i64>()
+                    .map_err(|_| fail("--ttl must be a positive integer (seconds)"))?;
+            }
+            other if other.starts_with('-') => {
+                return Err(task_usage_error(&format!(
+                    "error: unknown option '{other}'"
+                )));
+            }
+            positional => positionals.push(positional.to_string()),
+        }
+        index += 1;
+    }
+    if positionals.is_empty() {
+        return Err(task_usage_error(
+            "error: missing required argument 'taskId'",
+        ));
+    }
+    if positionals.len() > 1 {
+        return Err(task_usage_error(&format!(
+            "error: too many arguments. Expected 1 argument but got {}: {}.",
+            positionals.len(),
+            positionals.join(", ")
+        )));
+    }
+    if parsed.json && parsed.plain {
+        return Err(fail("--json cannot be combined with --plain."));
+    }
+    if needs_generation && parsed.generation.is_none() {
+        return Err(fail(
+            "error: --generation is required; renew/release must present the held generation",
+        ));
+    }
+    parsed.id = positionals.remove(0);
+    Ok(parsed)
+}
+
+fn resolve_task_for_claim(project: &ProjectContext, id: &str) -> Result<Task, ExitCode> {
+    let all_tasks = load_all_tasks(project).map_err(|error| fail(&error.to_string()))?;
+    let prefix = project
+        .config
+        .task_prefix
+        .clone()
+        .unwrap_or_else(|| "task".to_string());
+    match resolve_task_strict(&all_tasks, id, &prefix) {
+        TaskResolution::Found(task) => Ok(task.clone()),
+        _ => Err(fail(&format!(
+            "Task {id} not found. Task lookups read only the local working copy."
+        ))),
+    }
+}
+
+fn task_explain(args: &[String]) -> ExitCode {
+    let parsed = match parse_task_claim_args(args, TASK_EXPLAIN_HELP, false) {
+        Ok(parsed) => parsed,
+        Err(code) => return code,
+    };
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let all_tasks = match load_all_tasks(&project) {
+        Ok(tasks) => tasks,
+        Err(error) => return fail(&error.to_string()),
+    };
+    let prefix = project
+        .config
+        .task_prefix
+        .clone()
+        .unwrap_or_else(|| "task".to_string());
+    let task = match resolve_task_strict(&all_tasks, &parsed.id, &prefix) {
+        TaskResolution::Found(task) => task.clone(),
+        _ => {
+            return fail(&format!(
+                "Task {} not found. Task lookups read only the local working copy.",
+                parsed.id
+            ))
+        }
+    };
+    let report = match crate::task_claims::explain_task(
+        &project,
+        &task,
+        &all_tasks,
+        parsed.actor.as_deref(),
+        crate::task_claims::claim_now(),
+    ) {
+        Ok(report) => report,
+        Err(error) => return fail(&error.to_string()),
+    };
+    if parsed.json {
+        let value = hodei_boards_backlog::claims::eligibility_json(&report);
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&value).unwrap_or_else(|_| value.to_string())
+        );
+    } else {
+        print!(
+            "{}",
+            hodei_boards_backlog::claims::render_eligibility_plain(&report)
+        );
+    }
+    ExitCode::SUCCESS
+}
+
+fn task_claim_cmd(args: &[String], operation: &str) -> ExitCode {
+    let needs_generation = operation != "claim";
+    let parsed = match parse_task_claim_args(args, TASK_CLAIM_HELP, needs_generation) {
+        Ok(parsed) => parsed,
+        Err(code) => return code,
+    };
+    let Some(actor) = parsed
+        .actor
+        .as_deref()
+        .filter(|actor| !actor.trim().is_empty())
+    else {
+        return fail(
+            "error: --actor is required; assignee, session and claim references do not substitute the acting principal",
+        );
+    };
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let now = crate::task_claims::claim_now();
+    let result = match operation {
+        "claim" => {
+            let task = match resolve_task_for_claim(&project, &parsed.id) {
+                Ok(task) => task,
+                Err(code) => return code,
+            };
+            crate::task_claims::claim_task(&project, &task, actor, parsed.ttl_secs, now)
+        }
+        "renew" => crate::task_claims::renew_task(
+            &project,
+            &parsed.id,
+            actor,
+            parsed.generation.expect("required generation"),
+            parsed.ttl_secs,
+            now,
+        ),
+        _ => crate::task_claims::release_task(
+            &project,
+            &parsed.id,
+            actor,
+            parsed.generation.expect("required generation"),
+        ),
+    };
+    let record = match result {
+        Ok(record) => record,
+        Err(error) => return fail(&error.to_string()),
+    };
+    if parsed.json {
+        let value = hodei_boards_backlog::claims::claim_record_json(&record);
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&value).unwrap_or_else(|_| value.to_string())
+        );
+    } else {
+        let verb = match operation {
+            "claim" => "Claimed",
+            "renew" => "Renewed",
+            _ => "Released",
+        };
+        println!(
+            "{verb} {} generation {} holder {} provider {} lease expires at {}",
+            record.scope,
+            record.generation,
+            record.holder_subject.as_deref().unwrap_or("-"),
+            record.provider,
+            record.lease_expires_at_unix
+        );
+    }
     ExitCode::SUCCESS
 }
 

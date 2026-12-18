@@ -6,6 +6,12 @@ license.workspace = true
 build = "build.rs"
 description = "Hodei Boards application: composition, use cases, CLI/MCP/HTTP surfaces"
 
+[features]
+# Hosted PostgreSQL journal profile (claim provider over
+# PgOperationStore). Off by default; the HDB-29 evidence runner
+# enables it against a temporary PostgreSQL instance.
+hosted-postgres = ["hodei-boards-store/hosted-postgres"]
+
 [lints]
 workspace = true
 

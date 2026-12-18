@@ -83,6 +83,132 @@
    }
   },
   {
+   "name": "task_explain_eligibility",
+   "description": "Explain deterministic eligibility of a task (status, dependencies, authorization, confirmed claim, freshness, resume condition). Readiness is not free; a suggestion never reserves. Same explanation as the CLI and API.",
+   "annotations": {
+    "title": "Explain Task Eligibility",
+    "readOnlyHint": true,
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 50
+     },
+     "actor": {
+      "type": "string",
+      "description": "Optional asking local actor, matched against the claim holder."
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "task_claim",
+   "description": "Reserve a task with a native claim under the compatible file provider. The actor is the declared local principal; the assignee never substitutes it.",
+   "annotations": {
+    "title": "Claim Task",
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 50
+     },
+     "actor": {
+      "type": "string",
+      "minLength": 1
+     },
+     "leaseTtlSeconds": {
+      "type": "integer",
+      "minimum": 1
+     }
+    },
+    "required": [
+     "id",
+     "actor"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "task_renew",
+   "description": "Renew a claim lease presenting holder and generation.",
+   "annotations": {
+    "title": "Renew Task Claim",
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 50
+     },
+     "actor": {
+      "type": "string",
+      "minLength": 1
+     },
+     "generation": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "leaseTtlSeconds": {
+      "type": "integer",
+      "minimum": 1
+     }
+    },
+    "required": [
+     "id",
+     "actor",
+     "generation"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "task_release",
+   "description": "Release a claim presenting holder and generation.",
+   "annotations": {
+    "title": "Release Task Claim",
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 50
+     },
+     "actor": {
+      "type": "string",
+      "minLength": 1
+     },
+     "generation": {
+      "type": "integer",
+      "minimum": 0
+     }
+    },
+    "required": [
+     "id",
+     "actor",
+     "generation"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
    "name": "task_ask",
    "description": "Add a numbered question to the task body. Find tasks with open questions using task_list with needsFeedback.",
    "annotations": {

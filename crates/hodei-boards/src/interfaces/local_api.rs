@@ -1241,6 +1241,10 @@ pub fn router(state: LocalApiState) -> Router {
         .route("/api/tasks", get(list_tasks).post(create_task))
         .route("/api/task/{id}", get(get_task))
         .route("/api/tasks/{id}", get(get_task).put(put_task))
+        .route("/api/tasks/{id}/eligibility", get(get_task_eligibility))
+        .route("/api/tasks/{id}/claim", post(post_task_claim))
+        .route("/api/tasks/{id}/renew", post(post_task_claim_renew))
+        .route("/api/tasks/{id}/release", post(post_task_claim_release))
         .route("/api/tasks/{id}/archive", post(archive_task))
         .route("/api/tasks/{id}/demote", post(demote_task))
         .route("/api/tasks/{id}/promote-answer", post(promote_answer))
@@ -3053,6 +3057,334 @@ async fn get_task(
         return json_response(StatusCode::OK, value);
     }
     error_response(StatusCode::NOT_FOUND, &format!("Task {id} not found"))
+}
+
+/// Maps a hosted claim failure to an HTTP response without leaking
+/// policy content or withheld-record existence.
+fn hosted_claim_error_response(error: crate::hosted_claims::HostedClaimError) -> Response {
+    use crate::hosted_claims::HostedClaimError;
+    use hodei_boards_core::ClaimError;
+    match error {
+        HostedClaimError::NotFound | HostedClaimError::NotAuthorized => {
+            error_response(StatusCode::NOT_FOUND, "Task not found")
+        }
+        HostedClaimError::Claim(
+            ClaimError::Contended { .. }
+            | ClaimError::Quarantined { .. }
+            | ClaimError::StaleGeneration { .. }
+            | ClaimError::ProviderMismatch { .. },
+        ) => error_response(StatusCode::CONFLICT, &error.to_string()),
+        HostedClaimError::Claim(claim_error) => {
+            error_response(StatusCode::BAD_REQUEST, &claim_error.to_string())
+        }
+        HostedClaimError::Storage => error_response(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "hosted claim provider is not composed for this scope",
+        ),
+        HostedClaimError::Hosted(hosted) => {
+            error_response(StatusCode::INTERNAL_SERVER_ERROR, &hosted.to_string())
+        }
+    }
+}
+
+/// Loads the project clone and visible active corpus for claim routes.
+/// Withheld tasks are absent from the gated corpus, so eligibility
+/// and claims on them answer exactly like a missing task.
+fn claim_route_load(
+    state: &LocalApiState,
+    context: &Option<Extension<VerifiedContext>>,
+    id: &str,
+) -> Result<
+    (
+        hodei_boards_backlog::project::ProjectContext,
+        Vec<Task>,
+        Task,
+    ),
+    Response,
+> {
+    let project = state.project.read().expect("project lock").clone();
+    let tasks = task::load_tasks(&project)
+        .map_err(|error| error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()))?;
+    let visible = state.hosted_visible_tasks(context, tasks);
+    let task = crate::task_claims::find_task_in(&visible, id, &project)
+        .ok_or_else(|| error_response(StatusCode::NOT_FOUND, &format!("Task {id} not found")))?;
+    Ok((project, visible, task))
+}
+
+fn claim_body_fields(body: &Bytes) -> Result<Value, Response> {
+    if body.is_empty() {
+        return Ok(json!({}));
+    }
+    serde_json::from_slice(body)
+        .map_err(|error| error_response(StatusCode::BAD_REQUEST, &error.to_string()))
+}
+
+/// Eligibility explanation (HDB-29) through the shared use case:
+/// local profile answers from the file provider; the hosted gate
+/// answers from the filtered corpus and the journal-backed service
+/// when composed (`unknown` claim dimension otherwise).
+async fn get_task_eligibility(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
+) -> Response {
+    let (project, visible, task) = match claim_route_load(&state, &context, &id) {
+        Ok(loaded) => loaded,
+        Err(response) => return response,
+    };
+    let now = crate::task_claims::claim_now();
+    if let Some(gate) = &state.hosted {
+        let Some(ctx) = LocalApiState::hosted_context(&context) else {
+            return error_response(StatusCode::NOT_FOUND, "Task not found");
+        };
+        let report = match gate.claims() {
+            Some(claims) => {
+                claims
+                    .explain_eligibility(
+                        ctx,
+                        gate.scope(),
+                        &task,
+                        &visible,
+                        &project.config,
+                        now,
+                        hodei_boards_backlog::claims::task_revision(&task),
+                    )
+                    .await
+            }
+            None => {
+                let authorization = if gate.can_write_task(ctx, &task.id) {
+                    hodei_boards_backlog::claims::AuthorizationVerdict::Allowed
+                } else {
+                    hodei_boards_backlog::claims::AuthorizationVerdict::Denied
+                };
+                crate::hosted_claims::HostedClaimService::explain_without_service(
+                    ctx,
+                    &task,
+                    &visible,
+                    &project.config,
+                    authorization,
+                    now,
+                    hodei_boards_backlog::claims::task_revision(&task),
+                )
+            }
+        };
+        return match report {
+            Ok(report) => json_response(
+                StatusCode::OK,
+                hodei_boards_backlog::claims::eligibility_json(&report),
+            ),
+            Err(error) => hosted_claim_error_response(error),
+        };
+    }
+    match crate::task_claims::explain_task(
+        &project,
+        &task,
+        &visible,
+        params.get("actor").map(String::as_str),
+        now,
+    ) {
+        Ok(report) => json_response(
+            StatusCode::OK,
+            hodei_boards_backlog::claims::eligibility_json(&report),
+        ),
+        Err(error) => error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
+    }
+}
+
+/// Claim acquisition (HDB-29). Local: declared `--actor`-equivalent
+/// body actor under the file provider. Hosted: the verified context
+/// under the journal-backed service; without one, fail-closed 503.
+async fn post_task_claim(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+    body: Bytes,
+) -> Response {
+    let (project, _visible, task) = match claim_route_load(&state, &context, &id) {
+        Ok(loaded) => loaded,
+        Err(response) => return response,
+    };
+    let body_value = match claim_body_fields(&body) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let ttl = body_value
+        .get("leaseTtlSeconds")
+        .and_then(Value::as_i64)
+        .unwrap_or(crate::task_claims::DEFAULT_CLAIM_TTL_SECS);
+    let now = crate::task_claims::claim_now();
+    if let Some(gate) = &state.hosted {
+        let Some(ctx) = LocalApiState::hosted_context(&context) else {
+            return error_response(StatusCode::NOT_FOUND, "Task not found");
+        };
+        let Some(claims) = gate.claims() else {
+            return error_response(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "hosted claim provider is not composed for this scope",
+            );
+        };
+        return match claims
+            .claim(
+                ctx,
+                gate.scope(),
+                &task.id,
+                ttl,
+                now,
+                hodei_boards_backlog::claims::task_revision(&task),
+                None,
+            )
+            .await
+        {
+            Ok(record) => json_response(
+                StatusCode::OK,
+                hodei_boards_backlog::claims::claim_record_json(&record),
+            ),
+            Err(error) => hosted_claim_error_response(error),
+        };
+    }
+    let actor = body_value
+        .get("actor")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    if actor.trim().is_empty() {
+        return error_response(
+            StatusCode::BAD_REQUEST,
+            "actor is required; assignee, session and claim references do not substitute the acting principal",
+        );
+    }
+    match crate::task_claims::claim_task(&project, &task, actor, ttl, now) {
+        Ok(record) => json_response(
+            StatusCode::OK,
+            hodei_boards_backlog::claims::claim_record_json(&record),
+        ),
+        Err(error) => local_claim_error_response(&error),
+    }
+}
+
+fn local_claim_error_response(error: &hodei_boards_backlog::claims::ClaimStoreError) -> Response {
+    use hodei_boards_backlog::claims::ClaimStoreError;
+    use hodei_boards_core::ClaimError;
+    match error {
+        ClaimStoreError::Claim(
+            ClaimError::Contended { .. }
+            | ClaimError::Quarantined { .. }
+            | ClaimError::StaleGeneration { .. }
+            | ClaimError::ProviderMismatch { .. },
+        ) => error_response(StatusCode::CONFLICT, &error.to_string()),
+        ClaimStoreError::Claim(_) => error_response(StatusCode::BAD_REQUEST, &error.to_string()),
+        ClaimStoreError::LockTimeout { .. } => {
+            error_response(StatusCode::SERVICE_UNAVAILABLE, &error.to_string())
+        }
+        ClaimStoreError::Io { .. } => {
+            error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string())
+        }
+    }
+}
+
+/// Claim renewal (HDB-29) through the shared use cases.
+async fn post_task_claim_renew(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+    body: Bytes,
+) -> Response {
+    claim_renew_release(state, context, id, body, true).await
+}
+
+/// Claim release (HDB-29) through the shared use cases.
+async fn post_task_claim_release(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+    body: Bytes,
+) -> Response {
+    claim_renew_release(state, context, id, body, false).await
+}
+
+async fn claim_renew_release(
+    state: LocalApiState,
+    context: Option<Extension<VerifiedContext>>,
+    id: String,
+    body: Bytes,
+    renew: bool,
+) -> Response {
+    let (project, _visible, task) = match claim_route_load(&state, &context, &id) {
+        Ok(loaded) => loaded,
+        Err(response) => return response,
+    };
+    let body_value = match claim_body_fields(&body) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let Some(generation) = body_value.get("generation").and_then(Value::as_u64) else {
+        return error_response(
+            StatusCode::BAD_REQUEST,
+            "generation is required and must be a non-negative integer",
+        );
+    };
+    let ttl = body_value
+        .get("leaseTtlSeconds")
+        .and_then(Value::as_i64)
+        .unwrap_or(crate::task_claims::DEFAULT_CLAIM_TTL_SECS);
+    let now = crate::task_claims::claim_now();
+    if let Some(gate) = &state.hosted {
+        let Some(ctx) = LocalApiState::hosted_context(&context) else {
+            return error_response(StatusCode::NOT_FOUND, "Task not found");
+        };
+        let Some(claims) = gate.claims() else {
+            return error_response(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "hosted claim provider is not composed for this scope",
+            );
+        };
+        let principal = match crate::hosted_claims::claim_principal(ctx) {
+            Ok(principal) => principal,
+            Err(error) => return hosted_claim_error_response(error),
+        };
+        let token = hodei_boards_core::ClaimToken::new(
+            task.id.clone(),
+            hodei_boards_core::PROVIDER_HOSTED_SQL,
+            &principal,
+            generation,
+        );
+        let result = if renew {
+            claims
+                .renew(ctx, gate.scope(), &task.id, &token, ttl, now)
+                .await
+        } else {
+            claims.release(ctx, gate.scope(), &task.id, &token).await
+        };
+        return match result {
+            Ok(record) => json_response(
+                StatusCode::OK,
+                hodei_boards_backlog::claims::claim_record_json(&record),
+            ),
+            Err(error) => hosted_claim_error_response(error),
+        };
+    }
+    let actor = body_value
+        .get("actor")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    if actor.trim().is_empty() {
+        return error_response(
+            StatusCode::BAD_REQUEST,
+            "actor is required; assignee, session and claim references do not substitute the acting principal",
+        );
+    }
+    let result = if renew {
+        crate::task_claims::renew_task(&project, &task.id, actor, generation, ttl, now)
+    } else {
+        crate::task_claims::release_task(&project, &task.id, actor, generation)
+    };
+    match result {
+        Ok(record) => json_response(
+            StatusCode::OK,
+            hodei_boards_backlog::claims::claim_record_json(&record),
+        ),
+        Err(error) => local_claim_error_response(&error),
+    }
 }
 
 /// Updates one task through the shared write protocol.

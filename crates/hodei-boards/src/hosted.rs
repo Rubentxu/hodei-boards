@@ -1793,6 +1793,7 @@ pub struct HostedQueryService {
     cache: Arc<HostedQueryCache>,
     events: Arc<EventLog>,
     cursor_secret: String,
+    claims: Option<Arc<crate::hosted_claims::HostedClaimService>>,
 }
 
 impl HostedQueryService {
@@ -1811,7 +1812,23 @@ impl HostedQueryService {
             cache: Arc::new(HostedQueryCache::new()),
             events: Arc::new(EventLog::new()),
             cursor_secret: generate_cursor_secret(),
+            claims: None,
         }
+    }
+
+    /// Attaches the hosted claim service (HDB-29). Without one,
+    /// eligibility reports keep the claim dimension `unknown` and
+    /// refuse eligibility instead of guessing a free scope.
+    #[must_use]
+    pub fn with_claims(mut self, claims: Arc<crate::hosted_claims::HostedClaimService>) -> Self {
+        self.claims = Some(claims);
+        self
+    }
+
+    /// Attached hosted claim service, when composed.
+    #[must_use]
+    pub fn claims(&self) -> Option<Arc<crate::hosted_claims::HostedClaimService>> {
+        self.claims.clone()
     }
 
     /// Shared evaluator handle (for gates built on the same revision).
@@ -1945,6 +1962,132 @@ impl HostedQueryService {
             .ok_or(HostedError::NotFound)
     }
 
+    /// Shared eligibility explanation (HDB-29) over the filtered
+    /// visible corpus. An invisible task is `NotFound`, exactly like
+    /// `get_task`; hidden dependencies are counted, never named.
+    pub async fn explain_task_eligibility(
+        &self,
+        context: &VerifiedContext,
+        scope: &TrustedScope,
+        task_id: &str,
+        now_unix: i64,
+        current_revision: Option<String>,
+    ) -> Result<
+        hodei_boards_backlog::claims::EligibilityReport,
+        crate::hosted_claims::HostedClaimError,
+    > {
+        use crate::hosted_claims::{HostedClaimError, HostedClaimService};
+        if !self.authorizer.can_read_task(context, scope, task_id) {
+            return Err(HostedClaimError::NotFound);
+        }
+        let corpus = self.load(scope).map_err(HostedClaimError::Hosted)?;
+        let filtered = filter_owned(&self.authorizer, context, scope, &corpus);
+        let prefix = corpus
+            .config
+            .task_prefix
+            .clone()
+            .unwrap_or_else(|| "task".to_string());
+        let Some(task) = filtered
+            .tasks
+            .iter()
+            .find(|candidate| task::task_ids_equal(task_id, &candidate.id, &prefix))
+        else {
+            return Err(HostedClaimError::NotFound);
+        };
+        match &self.claims {
+            Some(claims) => {
+                claims
+                    .explain_eligibility(
+                        context,
+                        scope,
+                        task,
+                        &filtered.tasks,
+                        &corpus.config,
+                        now_unix,
+                        current_revision,
+                    )
+                    .await
+            }
+            None => {
+                let authorization = if self.authorizer.can_write_task(context, scope, &task.id) {
+                    hodei_boards_backlog::claims::AuthorizationVerdict::Allowed
+                } else {
+                    hodei_boards_backlog::claims::AuthorizationVerdict::Denied
+                };
+                HostedClaimService::explain_without_service(
+                    context,
+                    task,
+                    &filtered.tasks,
+                    &corpus.config,
+                    authorization,
+                    now_unix,
+                    current_revision,
+                )
+            }
+        }
+    }
+
+    /// Hosted claim passthrough (HDB-29). Without a composed claim
+    /// service this fails closed with `Storage`.
+    pub async fn claim_task(
+        &self,
+        context: &VerifiedContext,
+        scope: &TrustedScope,
+        task_id: &str,
+        lease_ttl_secs: i64,
+        now_unix: i64,
+    ) -> Result<hodei_boards_core::ClaimRecord, crate::hosted_claims::HostedClaimError> {
+        let claims = self
+            .claims
+            .clone()
+            .ok_or(crate::hosted_claims::HostedClaimError::Storage)?;
+        claims
+            .claim(
+                context,
+                scope,
+                task_id,
+                lease_ttl_secs,
+                now_unix,
+                None,
+                None,
+            )
+            .await
+    }
+
+    /// Hosted renew passthrough (HDB-29); fails closed uncomposed.
+    pub async fn renew_task(
+        &self,
+        context: &VerifiedContext,
+        scope: &TrustedScope,
+        task_id: &str,
+        token: &hodei_boards_core::ClaimToken,
+        lease_ttl_secs: i64,
+        now_unix: i64,
+    ) -> Result<hodei_boards_core::ClaimRecord, crate::hosted_claims::HostedClaimError> {
+        let claims = self
+            .claims
+            .clone()
+            .ok_or(crate::hosted_claims::HostedClaimError::Storage)?;
+        claims
+            .renew(context, scope, task_id, token, lease_ttl_secs, now_unix)
+            .await
+    }
+
+    /// Hosted release passthrough (HDB-29); fails closed uncomposed.
+    pub async fn release_task(
+        &self,
+        context: &VerifiedContext,
+        scope: &TrustedScope,
+        task_id: &str,
+        token: &hodei_boards_core::ClaimToken,
+    ) -> Result<hodei_boards_core::ClaimRecord, crate::hosted_claims::HostedClaimError> {
+        let claims = self
+            .claims
+            .clone()
+            .ok_or(crate::hosted_claims::HostedClaimError::Storage)?;
+        claims.release(context, scope, task_id, token).await
+    }
+
     /// Visible documents of the trusted corpus, filtered before
     /// any serialization (used to scrub `documentation` entries).
     pub fn list_documents(
@@ -2051,6 +2194,7 @@ pub struct HostedGate {
     authenticator: Arc<dyn hodei_authz::PrincipalAuthenticator>,
     authorizer: Arc<HostedAuthorizer>,
     scope: TrustedScope,
+    claims: Option<Arc<crate::hosted_claims::HostedClaimService>>,
 }
 
 impl HostedGate {
@@ -2066,7 +2210,23 @@ impl HostedGate {
             authenticator,
             authorizer,
             scope,
+            claims: None,
         }
+    }
+
+    /// Attaches the hosted claim service (HDB-29). Without one the
+    /// gated compat API reports claim state `unknown` and refuses
+    /// hosted claims instead of falling back to the file provider.
+    #[must_use]
+    pub fn with_claims(mut self, claims: Arc<crate::hosted_claims::HostedClaimService>) -> Self {
+        self.claims = Some(claims);
+        self
+    }
+
+    /// Attached hosted claim service, when composed.
+    #[must_use]
+    pub fn claims(&self) -> Option<Arc<crate::hosted_claims::HostedClaimService>> {
+        self.claims.clone()
     }
 
     /// Trusted scope this gate protects.

@@ -1,0 +1,279 @@
+{
+  "task": "HDB-29",
+  "milestone": "AG-01",
+  "generatedAt": "2026-12-18T05:08:14.639167+00:00",
+  "head": "3629035969973abfbbe12c7a05feba43a1fd772b",
+  "treeDirtyAtGeneration": false,
+  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-29",
+  "commands": [
+    "cargo test -p hodei-boards-core -p hodei-boards-backlog claims",
+    "cargo test -p hodei-boards --test claims",
+    "cargo test -p hodei-boards --test hosted_claims",
+    "cargo test -p hodei-boards --test api_local",
+    "cargo test -p hodei-boards --test workspace",
+    "cargo test -p hodei-boards --test hosted_authorization",
+    "cargo test -p hodei-boards --test mcp_stdio",
+    "cargo test -p hodei-boards --test planning",
+    "cargo test -p hodei-boards-store --test contract",
+    "cargo test --offline -p hodei-boards --features hosted-postgres --test hosted_claims hosted_claims_on_postgres_journal -- --exact  (HDB29_TEST_DATABASE_URL=<temporary pg>)",
+    "cargo fmt --all -- --check"
+  ],
+  "exitCodes": {
+    "claims_unit": 0,
+    "claims_local": 0,
+    "claims_hosted": 0,
+    "api_local": 0,
+    "workspace": 0,
+    "hosted_authorization": 0,
+    "mcp_stdio": 0,
+    "planning": 0,
+    "store_contract": 0,
+    "claims_postgres": 0,
+    "cargo_fmt_check": 0
+  },
+  "cases": [
+    {
+      "id": "claims_unit_suite",
+      "ac": "AC1",
+      "title": "suite claims_unit green (14 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "claims_local_suite",
+      "ac": "AC1",
+      "title": "suite claims_local green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "claims_hosted_suite",
+      "ac": "AC1",
+      "title": "suite claims_hosted green (8 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "api_local_suite",
+      "ac": "AC5",
+      "title": "suite api_local green (23 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "workspace_suite",
+      "ac": "AC5",
+      "title": "suite workspace green (5 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_authorization_suite",
+      "ac": "AC1",
+      "title": "suite hosted_authorization green (24 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "mcp_stdio_suite",
+      "ac": "AC5",
+      "title": "suite mcp_stdio green (20 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "planning_suite",
+      "ac": "AC5",
+      "title": "suite planning green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "store_contract_suite",
+      "ac": "AC1",
+      "title": "suite store_contract green (4 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_claims_on_postgres_journal",
+      "ac": "AC1/AC2",
+      "title": "hosted claims succession + quarantine over the PostgreSQL journal (temporary instance)",
+      "status": "PASS"
+    },
+    {
+      "id": "cli_claim_race_renew_release_and_stale_generation",
+      "ac": "AC1/AC3/AC7",
+      "title": "CLI claim race, renew/release, stale generation fenced; assignee does not substitute actor; ready is not free",
+      "status": "PASS"
+    },
+    {
+      "id": "stale_token_never_confirms_a_real_edit_task_mutation",
+      "ac": "AC1",
+      "title": "stale token never confirms a real edit_task mutation on disk; current holder does",
+      "status": "PASS"
+    },
+    {
+      "id": "expired_lease_plus_indeterminate_quarantines_until_reconciled",
+      "ac": "AC2",
+      "title": "expired lease + indeterminate operation stays quarantined until explicit reconciliation",
+      "status": "PASS"
+    },
+    {
+      "id": "external_writer_revision_move_is_detected_and_not_fenced",
+      "ac": "AC6",
+      "title": "external writer moving the canonical revision is detected stale and gains no fencing",
+      "status": "PASS"
+    },
+    {
+      "id": "diamond_impact_deduplicates_and_pending_branch_stays_not_ready",
+      "ac": "AC4/AC3",
+      "title": "diamond impact counts each dependent once; pending branch is never ready; hidden dependency counted unnamed",
+      "status": "PASS"
+    },
+    {
+      "id": "same_claim_and_eligibility_query_across_cli_mcp_and_api",
+      "ac": "AC5/AC3",
+      "title": "same eligibility/claim query answered identically by CLI, MCP stdio and local API",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_race_succession_fences_old_token_at_journal_confirmation",
+      "ac": "AC1",
+      "title": "hosted claim race: successor generation fences old token at the journal confirmation point",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_expired_lease_with_indeterminate_stays_quarantined_until_reconcile",
+      "ac": "AC2",
+      "title": "hosted expired lease + indeterminate operation blocks succession until journal reconcile",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_delegation_verifies_and_never_exceeds_grant_or_authorities",
+      "ac": "AC7",
+      "title": "verified delegation: executor/delegator/account/action/resource/validity bounded; read-only agent and foreign account refused",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_eligibility_washes_hidden_dependencies_and_declares_provider",
+      "ac": "AC3/AC6",
+      "title": "hosted eligibility washes hidden dependency ids/titles; uncomposed provider reports unknown claim state",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_mcp_tools_share_the_claim_use_cases",
+      "ac": "AC5",
+      "title": "hosted MCP explain/claim share the journal-backed claim use cases",
+      "status": "PASS"
+    },
+    {
+      "id": "gated_api_eligibility_and_claims_fail_closed_until_composed",
+      "ac": "AC6/AC3",
+      "title": "gated compat API: eligibility unknown and claims 503 until the hosted claim service is composed; then shared use cases answer",
+      "status": "PASS"
+    },
+    {
+      "id": "live_file_claim_blocks_hosted_claim_without_double_reservation",
+      "ac": "AC6",
+      "title": "live compatible-file claim blocks a hosted claim: one valid property, no Git+SQL double reservation",
+      "status": "PASS"
+    },
+    {
+      "id": "claims::tests::competing_claims_never_hold_valid_property_at_once",
+      "ac": "AC1",
+      "title": "pure contract: competing claims never hold valid property at once",
+      "status": "PASS"
+    },
+    {
+      "id": "claims::tests::stale_token_never_confirms_after_succession",
+      "ac": "AC1",
+      "title": "pure contract: stale token never confirms after succession",
+      "status": "PASS"
+    },
+    {
+      "id": "claims::tests::expired_lease_with_unresolved_operations_stays_quarantined",
+      "ac": "AC2",
+      "title": "pure contract: expired lease with unresolved operations stays quarantined",
+      "status": "PASS"
+    },
+    {
+      "id": "claims::tests::provider_change_never_creates_two_independent_reservations",
+      "ac": "AC6",
+      "title": "pure contract: provider change reconciles instead of double-reserving",
+      "status": "PASS"
+    },
+    {
+      "id": "claims::tests::moved_revision_blocks_confirmation_without_fencing_the_mover",
+      "ac": "AC6",
+      "title": "pure contract: moved revision blocks confirmation without fencing the mover",
+      "status": "PASS"
+    },
+    {
+      "id": "claims::tests::delegation_verifies_only_within_grant_and_both_authorities",
+      "ac": "AC7",
+      "title": "pure contract: delegation verifies only within grant and both authorities",
+      "status": "PASS"
+    },
+    {
+      "id": "claims::tests::compatible_provider_declares_delegation_unsupported",
+      "ac": "AC7",
+      "title": "pure contract: compatible provider declares delegation unsupported",
+      "status": "PASS"
+    },
+    {
+      "id": "claims::tests::wrong_holder_and_expired_renewal_fail_closed",
+      "ac": "AC1/AC7",
+      "title": "pure contract: wrong holder and expired renewal fail closed",
+      "status": "PASS"
+    },
+    {
+      "id": "claims::tests::file_store_race_succession_and_stale_confirmation",
+      "ac": "AC1",
+      "title": "file store race, succession and stale confirmation",
+      "status": "PASS"
+    },
+    {
+      "id": "claims::tests::expired_lease_plus_indeterminate_stays_quarantined_until_reconciled",
+      "ac": "AC2",
+      "title": "file store quarantine until reconciliation",
+      "status": "PASS"
+    },
+    {
+      "id": "claims::tests::external_writer_moving_the_revision_is_detected",
+      "ac": "AC6",
+      "title": "file store external writer detection by revision",
+      "status": "PASS"
+    },
+    {
+      "id": "claims::tests::diamond_impact_counts_each_dependent_once",
+      "ac": "AC4",
+      "title": "diamond impact deduplicates descendants",
+      "status": "PASS"
+    },
+    {
+      "id": "claims::tests::ready_is_not_free_when_a_holder_is_live",
+      "ac": "AC3",
+      "title": "ready task with a live holder is not eligible (isReady != free)",
+      "status": "PASS"
+    },
+    {
+      "id": "claims::tests::hidden_dependencies_are_counted_never_named",
+      "ac": "AC3",
+      "title": "hidden dependencies counted, never named",
+      "status": "PASS"
+    },
+    {
+      "id": "cargo_fmt_check",
+      "ac": "DoD",
+      "title": "cargo fmt --check clean",
+      "status": "PASS"
+    }
+  ],
+  "acVerdicts": {
+    "AC1": "PASS",
+    "AC5": "PASS",
+    "AC2": "PASS",
+    "AC3": "PASS",
+    "AC7": "PASS",
+    "AC6": "PASS",
+    "AC4": "PASS"
+  },
+  "postgres": {
+    "version": "18.3",
+    "ok": true,
+    "error": null,
+    "residualsAfterStop": []
+  }
+}
