@@ -355,7 +355,7 @@ fn assign_preserves_foreign_extension_and_document() {
 }
 
 #[test]
-fn hierarchy_distinguishes_parent_from_dependencies() {
+fn hierarchy_cli_distinguishes_parent_from_dependencies() {
     let project = unique_project("hierarchy", CONFIG_EN);
     write_task(
         &project,
