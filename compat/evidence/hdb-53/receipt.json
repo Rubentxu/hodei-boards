@@ -1,0 +1,146 @@
+{
+  "task": "HDB-53",
+  "milestone": "Correctiva de HDB-47 G1",
+  "generatedAt": "2026-12-18T16:37:15.136190+00:00",
+  "head": "4321bdc83c8a6745f2bd799bd58f8fc1044b417b",
+  "treeDirtyAtGeneration": true,
+  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb53/cargo-target",
+  "commands": [
+    "cargo test -p hodei-boards --test evidence_freshness",
+    "cargo test -p hodei-boards --test evidence_delta",
+    "cargo test -p hodei-boards --test evidence",
+    "cargo test -p hodei-boards --test evidence_hosted",
+    "cargo test -p hodei-boards --test execution_receipts",
+    "cargo test -p hodei-boards-core --lib -- evidence:: execution::",
+    "cargo fmt --all -- --check"
+  ],
+  "exitCodes": {
+    "evidence_freshness": 0,
+    "evidence_delta": 0,
+    "evidence": 0,
+    "evidence_hosted": 0,
+    "execution_receipts": 0,
+    "core_evidence_execution": 0,
+    "cargo_fmt_check": 0
+  },
+  "cases": [
+    {
+      "id": "evidence_freshness_suite",
+      "ac": "AC1",
+      "title": "suite evidence_freshness green (2 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence_delta_suite",
+      "ac": "AC1",
+      "title": "suite evidence_delta green (4 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence_suite",
+      "ac": "AC1",
+      "title": "suite evidence green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence_hosted_suite",
+      "ac": "AC1",
+      "title": "suite evidence_hosted green (1 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "execution_receipts_suite",
+      "ac": "AC1",
+      "title": "suite execution_receipts green (14 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "core_evidence_execution_suite",
+      "ac": "AC1",
+      "title": "suite core_evidence_execution green (23 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "freshness_exposure_and_required_freshness_before_after",
+      "ac": "AC1/AC2/AC3",
+      "title": "freshness: default reuse survives renumbering and body-only edit verbatim; descriptive stale-task-revision exposed; --require-freshness degrades to stale-revision and stops accrediting in current; plain report shows the distinction",
+      "status": "PASS"
+    },
+    {
+      "id": "code_change_is_exposed_and_degrades_only_when_freshness_is_required",
+      "ac": "AC1/AC2/AC3",
+      "title": "freshness: current code revision exposed (currentCodeRevision); code move exposed as stale-code-revision without degrading by default, and degrades to stale-revision only when freshness is required",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence::tests::freshness_exposure_distinguishes_dimensions_without_degrading",
+      "ac": "AC1",
+      "title": "core evidence: task/code freshness dimensions distinguished (current/unknown/stale-task/stale-code/stale) without degrading derivation",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence::tests::required_freshness_degrades_only_accreditation",
+      "ac": "AC2/AC3",
+      "title": "core evidence: demanded freshness degrades only verified accreditation; declared/failed keep their meaning; absent demanded provenance fails closed",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence::tests::report_freshness_before_after_and_renumber_reuse",
+      "ac": "AC1/AC2",
+      "title": "core evidence: report before/after (exposed vs required freshness), current code revision and required freshness stated, renumbering keeps default reuse",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence::tests::support_view_without_freshness_still_deserializes",
+      "ac": "AC1",
+      "title": "core evidence: pre-HDB-53 support views without a freshness field still deserialize as unknown",
+      "status": "PASS"
+    },
+    {
+      "id": "verdicts_stay_distinct_stale_stales_and_delta_runs_only_pending",
+      "ac": "AC1/AC2",
+      "title": "regression HDB-47: delta reuse verbatim under the default derivation (evidence_delta suite unchanged)",
+      "status": "PASS"
+    },
+    {
+      "id": "pass_survives_renumbering_but_not_edit_or_delete",
+      "ac": "AC1/AC2",
+      "title": "regression HDB-31: renumber keeps verified; edit/delete stale to history",
+      "status": "PASS"
+    },
+    {
+      "id": "moved_revision_keeps_history_and_accredits_nothing_current",
+      "ac": "AC2",
+      "title": "regression HDB-35: moved revision keeps execution history, accredits nothing current",
+      "status": "PASS"
+    },
+    {
+      "id": "cargo_fmt_check",
+      "ac": "DoD",
+      "title": "cargo fmt --all -- --check clean",
+      "status": "PASS"
+    }
+  ],
+  "acVerdicts": {
+    "AC1": "PASS",
+    "AC2": "PASS",
+    "AC3": "PASS"
+  },
+  "design": {
+    "exposed": [
+      "EvidenceReport.currentCodeRevision: code revision observed now by the caller context (absent when none observed; never presumed)",
+      "EvidenceReport.requiredFreshness: freshness demanded for this derivation (absent by default)",
+      "SupportView.freshness: descriptive current|stale-task-revision|stale-code-revision|stale-revision (absent on the wire when unknown; pre-HDB-53 documents still deserialize)",
+      "plain report: header code-revision, required-freshness line, per-support freshness= and recorded code-revision="
+    ],
+    "optionalEntry": "FreshnessRequirement { taskRevision?, codeRevision? } via derive_support_state_with_freshness / build_report_with_freshness; CLI: task evidence list [--current-code-revision <rev>] [--require-freshness] (demands the observed current task revision and, when supplied, the current code revision)",
+    "degradation": "only an otherwise verified (fulfilling) support degrades, to new non-crediting state stale-revision; declared/available/failed/not-run/blocked/not-available/stale keep their precise meaning",
+    "defaultUnchanged": "derive_support_state and build_report keep their signatures and states; renumbering/body edits keep criterion identity and default reuse (HDB-31), HDB-47 delta assertions unchanged"
+  },
+  "limits": [
+    "TASK-REVISION: la taskRevision es el hash de los bytes del fichero; no distingue renumerar de editar solo el cuerpo (ambos cambian los bytes). Por defecto ambas reutilizan (HDB-31/HDB-47); con frescura exigida, ambas dejan de acreditar por esa dimensión. La identidad del criterio sigue siendo la semántica HDB-31.",
+    "CODE-REVISION CORRIENTE: la observa el llamante (contexto del almacén); la CLI la recibe con --current-code-revision. Ninguna superficie por defecto lee el HEAD de git ni presume una revisión de código.",
+    "SUPERFICIES: solo `task evidence list` (CLI) acepta --require-freshness/--current-code-revision. MCP, API local, hosted y dossier conservan la vista por defecto (sin exigir frescura); la frescura descriptiva por taskRevision fluye en todas ellas vía build_report, y el dossier/query semántica ya manejan el estado stale-revision si una vista futura lo exige.",
+    "TEMPORALES: TMPDIR y CARGO_TARGET_DIR fuera de /tmp (lab/tmp-hdb53 en esta corrida) porque /tmp estaba al 100%; las suites crean proyectos bajo TMPDIR y los borran."
+  ]
+}
