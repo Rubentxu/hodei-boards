@@ -1391,6 +1391,92 @@ Evidencia reproducible: `python3 compat/runner/hdb34_receipt.py`
 escenarios CLI end-to-end); detalle en
 `compat/evidence/hdb-34/README.md`.
 
+## Planificación por equipos e iteraciones UX-02 (HDB-40, 2026-12-18)
+
+Los equipos pueden alternar Kanban continuo e iteraciones sin imponer
+ningún proceso: equipo, tipo de trabajo e iteración son campos
+opcionales que viven solo en la extensión portable EXT-01 de la propia
+tarea (`hodei.planning`, versión 1), sin segunda entidad editable y sin
+registro paralelo de iteraciones:
+
+```yaml
+hodei:
+  schemaVersion: 1
+  planning:
+    team: 'core'
+    workType: 'bug'
+    iteration: '2026-12'
+```
+
+El bloque `hodei` es frontmatter desconocido para el formato baseline
+Backlog.md, que lo conserva verbatim: el original puede seguir editando
+la tarea sin pérdida. Asignar o mover planificación (`plan assign`,
+`plan move-iteration`) edita quirúrgicamente solo las líneas de ese
+sub-bloque, con el lock por tarea habitual y escritura atómica: no
+reescribe `status`, criterios, `updated_date` ni ningún otro campo, y
+repetir la misma asignación no cambia ningún byte. Un bloque con
+versión no interpretada, no parseable, en estilo flow o con campos
+duplicados se rechaza sin escribir. Un proyecto Kanban sin ningún campo
+de planificación funciona intacto; armar la primera iteración solo
+añade el bloque a las tareas asignadas.
+
+Superficies (mismo motor puro y mismo alcance autorizado que la
+experiencia de trabajo UX-01; cambiar de scope no muestra datos del
+scope anterior y el trabajo sin iteración nunca es «mi trabajo» en
+My Work):
+
+- `hodei-boards plan iteration <nombre>`: trabajo de la iteración
+  agrupado por los estados configurados del proyecto (pendiente, y
+  completado para el estado terminal configurado; los estados no
+  configurados se muestran declarados, ni pendientes ni completados).
+- `hodei-boards plan backlog`: todo el trabajo agrupado por iteración
+  conocida, con el grupo `unassigned` siempre visible y, separado, el
+  trabajo cuya extensión no se interpreta (nunca agrupado como sin
+  asignar). Cada vista explica su regla de agrupación y declara los
+  datos ausentes (`capacity`, `storyPoints`, `individualProductivity`,
+  `velocity`): no se calculan ni estiman métricas inexistentes, y nada
+  impone Scrum, puntos ni productividad individual.
+- `hodei-boards plan hierarchy <id>`: la jerarquía nativa
+  (`parent_task_id` y sus descendientes derivados) separada de las
+  dependencias directas y los dependientes; un padre nunca es una
+  dependencia ni al revés. Sin árbol paralelo de epics: es el mismo
+  vínculo padre-hijo del formato.
+- `hodei-boards plan assign <id> --team/--work-type/--iteration`
+  (o `--clear-team/--clear-work-type/--clear-iteration`).
+- `hodei-boards plan move-iteration <nueva> --task <id>... [--apply]`:
+  sin `--apply` solo previsualiza qué cambiaría por tarea; con
+  `--apply` aplica por tarea y conserva los conflictos con su motivo
+  (completada, fuera del alcance autorizado —respuesta uniforme para
+  ausente, retenida o de otro scope—, extensión no interpretada o
+  ciclo), sin bloquear ni contaminar a las demás. Reintentar tras
+  aplicar es idempotente.
+- API local de lectura: `GET /api/work/backlog`,
+  `GET /api/work/iteration?iteration=<nombre>` y
+  `GET /api/work/hierarchy/{id}`, con los mismos filtros
+  (`team`, `workType`, `iteration`, `unassigned`, estado, asignado,
+  etiqueta, hito, texto).
+
+Los ciclos relevantes se rechazan con error claro y sin estado parcial:
+una vista o jerarquía sobre tareas con padre circular o dependencia
+circular falla nombrando el ciclo (las dependencias circulares creadas
+por la CLI ya se rechazaban «would create a cycle»). En la operación
+masiva, la tarea circular queda en conflicto por tarea.
+
+Límites declarados: el escritor quirúrgico no edita un `planning:` en
+estilo flow ni valores con contenido anidado o bloque bajo un campo
+tocado (se rechaza y se declara; reescríbalo como mapping por líneas);
+la reasignación de padre sigue siendo la del formato (crear con
+`--parent` o editar con el original), no se añadió edición de padre en
+esta tarea; las vistas leen el corpus activo (las archivadas quedan
+fuera, como en My Work); en el perfil alojado las tareas sin bytes de
+fichero declaran su planificación ausente en vez de interpretarla; no
+hay superficie de planificación en la TUI (CLI y API consumen el mismo
+motor puro).
+
+Evidencia reproducible: `python3 compat/runner/hdb40_receipt.py`
+(escribe `compat/evidence/hdb-40/receipt.json` con veredicto por AC,
+escenarios CLI/API end-to-end e ida/vuelta con el oráculo fijado).
+
 ## Herramienta de porting (rust-anything)
 
 `compat/locks/rust-anything.lock` fija la identidad observada de

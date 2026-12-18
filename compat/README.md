@@ -1738,3 +1738,42 @@ tareas `PAR-*` las ejecuten contra el oráculo fijado.
   `cargo fmt --all -- --check` y escribe
   `compat/evidence/hdb-34/receipt.json` con veredicto por AC. Ningún caso
   es `PASS` sin haberse ejecutado en el runner.
+
+## UX-02 / HDB-40: planificación por equipos e iteraciones (2026-12-18)
+
+- **Extensión sin segunda entidad.** Equipo, tipo e iteración viven
+  solo en `hodei.planning` (EXT-01 v1) de la propia tarea; el baseline
+  conserva el bloque desconocido verbatim y el original sigue editando
+  la tarea sin pérdida (comprobado con el binario oráculo fijado).
+- **Escritura quirúrgica.** `plan assign` y `plan move-iteration`
+  editan solo las líneas del sub-bloque, con lock por tarea y escritura
+  atómica: ni estado, ni criterios, ni `updated_date`, ni campos
+  ajenos cambian; repetir la asignación es byte-estable. Versión no
+  interpretada, bloque no parseable, estilo flow y duplicados se
+  rechazan sin escribir.
+- **Vistas sobre el motor UX-01.** `plan iteration|backlog|hierarchy`
+  y `GET /api/work/backlog|iteration|hierarchy/{id}` consumen el mismo
+  corpus autorizado y scope que My Work: estados configurados (el
+  terminal es el completado), explicación de agrupación, trabajo sin
+  asignar siempre visible y separado del no interpretado, y
+  `absentData` declarando capacidad/puntos/productividad/velocidad
+  nunca estimados. Sin Scrum, sin puntos y sin productividad individual.
+- **Jerarquía ≠ dependencia.** Se reutiliza `parent_task_id` nativo
+  (sin árbol paralelo de epics) y se muestra aparte de las dependencias
+  directas. Ciclos de padre o de dependencia en una vista se rechazan
+  con error claro y sin escrituras; en la masiva quedan por tarea.
+- **Masiva con preview.** Sin `--apply` no escribe nada y lista por
+  tarea `apply|unchanged|conflict` con su motivo; con `--apply` cada
+  conflicto (completada, fuera del alcance autorizado con respuesta
+  uniforme, extensión no interpretada, ciclo) no bloquea a las demás
+  y reintentar es idempotente.
+- **Límites.** `planning:` en estilo flow no se edita (se rechaza);
+  la reasignación de padre no forma parte de esta tarea; las vistas
+  leen el corpus activo; en alojado sin bytes de fichero la
+  planificación se declara ausente; sin superficie TUI de planificación.
+- **Evidencia.** `compat/runner/hdb40_receipt.py` ejecuta las suites
+  nuevas y de regresión (work experience, extensión, planificación
+  HDB-11, API local), compila el binario, conduce escenarios CLI/API
+  end-to-end e ida/vuelta con el oráculo en proyectos temporales, y
+  escribe `compat/evidence/hdb-40/receipt.json` con veredicto por AC.
+  Ningún caso es `PASS` sin haberse ejecutado en el runner.
