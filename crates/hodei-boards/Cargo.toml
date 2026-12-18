@@ -16,6 +16,7 @@ hosted-postgres = ["hodei-boards-store/hosted-postgres"]
 workspace = true
 
 [dependencies]
+async-trait = "0.1"
 axum = { version = "0.8", features = ["ws"] }
 cedar-policy = "4"
 hodei-authz = "=0.1.2"

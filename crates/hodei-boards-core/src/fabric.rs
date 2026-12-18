@@ -836,12 +836,9 @@ pub struct FabricRejection {
 /// `CommandReply`: Fabric-assigned run id, or a typed refusal.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FabricCommandReply {
-    /// Run admitted; Fabric minted this id (field 1).
+    /// Run admitted; Fabric minted this id (field 1, a string).
     #[serde(rename = "accepted_run_id")]
-    Accepted {
-        /// Fabric-assigned run identity.
-        accepted_run_id: String,
-    },
+    Accepted(String),
     /// Command refused in the body (field 2).
     #[serde(rename = "rejected")]
     Rejected(FabricRejection),
