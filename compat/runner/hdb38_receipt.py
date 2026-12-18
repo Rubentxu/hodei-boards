@@ -399,6 +399,11 @@ def search_host_for_fabric():
             lowered = cmdline.lower()
             if "hdb38_receipt" in lowered or "search_host_for_fabric" in lowered:
                 continue
+            # Shell wrappers running a script that mentions fabric
+            # are not Fabric services; a real control service is a
+            # directly executed binary/JVM, never `sh -c ...`.
+            if lowered.startswith(("/bin/sh", "/bin/bash", "/usr/bin/sh", "sh -c", "bash -c")):
+                continue
             if "fabric" in lowered:
                 processes.append({"pid": int(entry.name), "cmdline_head": cmdline[:200]})
     ports = []
