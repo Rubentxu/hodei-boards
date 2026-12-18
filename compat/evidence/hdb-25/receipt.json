@@ -1,0 +1,313 @@
+{
+  "task": "HDB-25",
+  "generated_at": "2026-12-18T00:44:36Z",
+  "oracle": {
+    "path": "lab/oracle-bin/backlog-oracle-236629be",
+    "version": "1.57.4",
+    "sha256": "16d9b07ee5fded4827002ba065d2638b85377c96bedfde58e3ed52bc02f7b62b"
+  },
+  "candidate": {
+    "version_line": "hodei-boards 0.1.0 (revision fcdc3928afbf-dirty, profile release)",
+    "sha256": "15b80d9cc65b3226e0f062a2965805cd1a115361a7c5cb06a78d8ba4119695ba",
+    "git_head": "fcdc3928afbf737854a3fcb97d7af4a0c42aa759",
+    "git_dirty": false
+  },
+  "fixture": "compat/fixtures/hdb25-export",
+  "summary": {
+    "total": 40,
+    "pass": 40,
+    "fail": 0
+  },
+  "cases": [
+    {
+      "id": "B1",
+      "ac": "AC1",
+      "title": "board export to file reproduces oracle bytes (rich cells, subtask grouping)",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "B2",
+      "ac": "AC1",
+      "title": "board export default filename Backlog.md",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "B3",
+      "ac": "AC1",
+      "title": "existing file, pipe answer n cancels and leaves file untouched",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "B4",
+      "ac": "AC1",
+      "title": "existing file, pipe answer y overwrites",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "B5",
+      "ac": "AC1",
+      "title": "existing file, empty-line answer cancels",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "B6",
+      "ac": "AC1",
+      "title": "existing file, EOF on stdin cancels silently",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "B7",
+      "ac": "AC1",
+      "title": "--force overwrites without prompting",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "B8",
+      "ac": "AC1",
+      "title": "nested output path creates parent directories",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "B9",
+      "ac": "AC1",
+      "title": "README markers replaced, foreign text preserved, explicit version",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "B10",
+      "ac": "AC1",
+      "title": "README without markers inserts before License (explicit version)",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "B11",
+      "ac": "AC1",
+      "title": "README without markers or License appends at end (explicit version)",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "B12",
+      "ac": "AC1",
+      "title": "README created when missing (explicit version)",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "B13",
+      "ac": "AC1",
+      "title": "README default version labels the section (version-normalized compare)",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "B14",
+      "ac": "AC1",
+      "title": "README resolves in the process working directory (subdir)",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "B15",
+      "ac": "AC1/AC5",
+      "title": "empty project board export (no tasks)",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "B16",
+      "ac": "AC1/AC5",
+      "title": "config without statuses exports the no-statuses document",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "B17",
+      "ac": "AC1",
+      "title": "pipe-mode board view prints the export document",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "B18",
+      "ac": "AC1",
+      "title": "Commander-style option errors for board export",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "R1",
+      "ac": "AC2/AC4/AC5",
+      "title": "full browser export: snapshot, shell and assets",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "R2",
+      "ac": "AC2",
+      "title": "browser export --tasks only",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "R3",
+      "ac": "AC2",
+      "title": "browser export --docs only",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "R4",
+      "ac": "AC2",
+      "title": "browser export --decisions only (decisionStatuses published)",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "R5",
+      "ac": "AC2",
+      "title": "browser export --milestones only",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "R6",
+      "ac": "AC2",
+      "title": "browser export --tasks --milestones",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "R7",
+      "ac": "AC2",
+      "title": "foreign index.html in destination is refused untouched",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "R8",
+      "ac": "AC2/AC5",
+      "title": "re-export prunes stale attachments and manifest",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "R9",
+      "ac": "AC2",
+      "title": "unowned existing site asset refuses overwrite",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "R10",
+      "ac": "AC2",
+      "title": "nested output directory is created",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "R11",
+      "ac": "AC6",
+      "title": "browser export --file refuses the workspace form (before and after)",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "R12",
+      "ac": "AC2",
+      "title": "browser export argument errors",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "B19",
+      "ac": "AC1/AC6",
+      "title": "duplicate task IDs block board export before writing",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "R13",
+      "ac": "AC2/AC6",
+      "title": "duplicate task IDs block --tasks browser export, not --docs",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "B20",
+      "ac": "AC1",
+      "title": "cross-branch board export resolves branch tasks (Git fixture)",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "R14",
+      "ac": "AC2",
+      "title": "browser export excludes cross-branch tasks (Git fixture)",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "W1",
+      "ac": "AC6",
+      "title": "workspace root refuses both exports; selected project exports into itself",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "X1",
+      "ac": "AC1/AC2",
+      "title": "no project: both exports fail without writing",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "B22",
+      "ac": "AC1",
+      "title": "candidate overwrite prompt answers over a PTY (oracle TTY loading screen not driven)",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "C1",
+      "ac": "AC2/AC3/AC4",
+      "title": "static site navigation in headless browser over local HTTP (no server APIs, no external requests)",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "C2",
+      "ac": "AC3/AC4",
+      "title": "file:// parity with oracle; fully functional from disk when the browser allows local module loads",
+      "status": "PASS",
+      "diffs": []
+    },
+    {
+      "id": "C3",
+      "ac": "AC2/AC3",
+      "title": "section-limited site (--docs) keeps docs navigation and hides tasks",
+      "status": "PASS",
+      "diffs": []
+    }
+  ],
+  "declared_differences": [
+    "Generated-on timestamps differ per run and are normalized.",
+    "Snapshot and README version labels carry each CLI's own version (oracle 1.57.4, candidate package version); byte comparisons substitute both with a placeholder, and B13 additionally normalizes the default-version README title.",
+    "Oracle error output for browser export failures includes Bun source-dump lines around the final 'error: ...' line; cases compare exit codes and the decisive message, not the dump.",
+    "Oracle TTY loading-screen rendering is not reproduced; prompt behavior is compared over pipes (deterministic) plus a candidate-only PTY functional case (B22).",
+    "Cross-branch progress wording for remote-branch mixes follows the local-branch count wording observed in probes.",
+    "Attachment discovery uses line-based Markdown link extraction (inline, reference and shortcut forms, fenced code excluded) instead of a full Markdown AST; inline code spans are not excluded.",
+    "file:// opening in stock Chromium is blocked by the browser's ES-module CORS policy for the oracle export and the candidate export alike (parity case C2); with --allow-file-access-from-files both navigate from disk, and serving the folder statically always works (C1).",
+    "Board export cross-branch loading follows check_active_branches: with the flag off the snapshot reads only the working copy (pinned by probe and by the B20 template using the flag on)."
+  ]
+}
