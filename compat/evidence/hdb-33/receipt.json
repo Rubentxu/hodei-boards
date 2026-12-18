@@ -1,10 +1,10 @@
 {
   "task": "HDB-33",
   "milestone": "HST-05",
-  "generatedAt": "2026-12-18T05:55:06.647321+00:00",
-  "head": "4c8d1e9a3ea2f306f9d7e5344d2f67f34163412e",
+  "generatedAt": "2026-12-18T06:11:36.011473+00:00",
+  "head": "8e8b7dd02f2cb20ac8a0231db7c43d0db613a1d0",
   "treeDirtyAtGeneration": false,
-  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-33",
+  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-33-fix",
   "commands": [
     "cargo test -p hodei-boards --lib",
     "cargo test -p hodei-boards --test hosted_isolation",
@@ -33,13 +33,13 @@
     {
       "id": "hosted_isolation_unit_suite",
       "ac": "AC1",
-      "title": "suite hosted_isolation_unit green (54 tests parsed)",
+      "title": "suite hosted_isolation_unit green (55 tests parsed)",
       "status": "PASS"
     },
     {
       "id": "hosted_isolation_suite",
       "ac": "AC1",
-      "title": "suite hosted_isolation green (15 tests parsed)",
+      "title": "suite hosted_isolation green (21 tests parsed)",
       "status": "PASS"
     },
     {
@@ -133,6 +133,42 @@
       "status": "PASS"
     },
     {
+      "id": "ac2_task_store_symlink_outside_denied_read_write_create",
+      "ac": "AC2",
+      "title": "fix wave: tasks symlinked outside denies read/list/write/create (404), outside byte-identical",
+      "status": "PASS"
+    },
+    {
+      "id": "ac2_task_file_symlink_outside_denied_read_write",
+      "ac": "AC2",
+      "title": "fix wave: single task file symlink outside denied on read/write, list stays clean",
+      "status": "PASS"
+    },
+    {
+      "id": "ac2_store_family_symlinks_denied_hosted",
+      "ac": "AC2",
+      "title": "fix wave: drafts/archive-tasks/milestones/.locks symlinked outside all denied hosted",
+      "status": "PASS"
+    },
+    {
+      "id": "ac2_completed_and_promote_file_symlinks_denied_hosted",
+      "ac": "AC2",
+      "title": "fix wave: completed/ symlinked outside and symlinked draft file on promote both denied hosted",
+      "status": "PASS"
+    },
+    {
+      "id": "ac2_local_task_store_symlink_still_works",
+      "ac": "AC2",
+      "title": "fix wave: local profile follows the same symlinked store exactly as before",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_isolation::tests::dir_confined_or_creatable_accepts_missing_inside_rejects_escape",
+      "ac": "AC2",
+      "title": "fix wave: missing store dir inside is creatable, escaping or broken-symlink parent refused",
+      "status": "PASS"
+    },
+    {
       "id": "ac3_request_quota_exhausts_one_tenant_other_tenant_continues",
       "ac": "AC3",
       "title": "quotas: tenant A's request budget exhausts (429), tenant B unaffected",
@@ -142,6 +178,12 @@
       "id": "ac3_payload_quota_rejects_cleanly_without_partial_write",
       "ac": "AC3",
       "title": "quotas: oversized payload rejected (413) with no partial write",
+      "status": "PASS"
+    },
+    {
+      "id": "ac3_chunked_payload_without_content_length_rejected",
+      "ac": "AC3",
+      "title": "fix wave: chunked payload without Content-Length rejected (413) on real bytes, small headerless body creates",
       "status": "PASS"
     },
     {
@@ -217,6 +259,8 @@
     "The embedded original React bundle renders Markdown client-side; the hosted profile mitigates with a strict CSP (script-src 'self') instead of rewriting the bundle.",
     "Quota counters are per-gate in-process accounting (the composed hosted deployment boundary); durable cross-process quota stores are out of this cut.",
     "Task-corpus loading itself walks the trusted source root (registry-bound); symlink escapes are refused at the gated read/write seams and the evidence/docs stores proven here.",
+    "Fix wave (adversarial P1/P2): the hosted guard canonicalizes the whole task-store family (tasks, archive/tasks, drafts, archive/drafts, milestones, archive/milestones, .locks and .locks/create) against the canonical project root and answers the uniform 404 before any handler loads, writes or locks when one escapes; payload quota counts actual body bytes under a bounded read, header or chunked alike. Per-source fail-closed: one escaped directory refuses every gated /api route of that source until fixed.",
+    "Per-file lock subdirectories under .locks (task-<id>, content-record locks) ride on the confined .locks directory; a planted symlink at that deeper level is refused by lock acquisition contention rather than followed.",
     "Local compatible profile intentionally keeps every observed callback/hook/editor/--run behaviour; hosted restrictions never leak into it."
   ]
 }
