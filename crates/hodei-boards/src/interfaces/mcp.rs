@@ -166,7 +166,18 @@ pub async fn call_hosted_tool(
                 .and_then(Value::as_str)
                 .ok_or(HostedToolError::InvalidArguments)?;
             let task = service.get_task(&context, &scope, task_id)?;
-            Ok(snapshot_task_json(&task))
+            // References to withheld tasks are scrubbed before
+            // serialization (HDB-27 reopening criterion 4), exactly
+            // as on the hosted HTTP surfaces.
+            let visible_ids: Vec<String> = service
+                .list_tasks(&context, &scope)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(visible, _)| visible.id)
+                .collect();
+            let mut value = snapshot_task_json(&task);
+            crate::hosted::scrub_task_references(&mut value, &visible_ids, "task");
+            Ok(value)
         }
         "counts" => {
             let counts = service.counts(&context, &scope)?;

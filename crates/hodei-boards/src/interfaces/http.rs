@@ -248,29 +248,10 @@ fn json_response(status: StatusCode, value: Value) -> Response {
         .into_response()
 }
 
-/// Scrubs serialized task references to withheld records, mirroring
-/// the hosted export rule for single-task views.
+/// Scrubs serialized task references to withheld records through
+/// the common hosted rule (`hosted::scrub_task_references`).
 fn scrub_task_references(value: &mut Value, visible_ids: &[String], prefix: &str) {
-    let Value::Object(map) = value else {
-        return;
-    };
-    if let Some(Value::Array(deps)) = map.get_mut("dependencies") {
-        deps.retain(|dep| {
-            dep.as_str().is_some_and(|id| {
-                visible_ids
-                    .iter()
-                    .any(|v| hodei_boards_backlog::task::task_ids_equal(id, v, prefix))
-            })
-        });
-    }
-    if let Some(Value::String(parent)) = map.get("parentTaskId").cloned() {
-        let visible = visible_ids
-            .iter()
-            .any(|v| hodei_boards_backlog::task::task_ids_equal(&parent, v, prefix));
-        if !visible {
-            map.insert("parentTaskId".to_string(), Value::Null);
-        }
-    }
+    crate::hosted::scrub_task_references(value, visible_ids, prefix);
 }
 
 async fn hosted_list_tasks(
