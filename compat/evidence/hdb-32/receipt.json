@@ -1,12 +1,13 @@
 {
   "task": "HDB-32",
   "milestone": "HST-04",
-  "generatedAt": "2026-12-18T07:44:48.420534+00:00",
-  "head": "dc1a6a884b88b722b1223de5eb74109da95011ab",
+  "generatedAt": "2026-12-18T08:12:46.561640+00:00",
+  "head": "5f6ee9adb9ddc12679e9fb328c3c9118f76a9955",
   "treeDirtyAtGeneration": false,
-  "targetDir": "/tmp/hdb-32-target",
+  "targetDir": "/var/mnt/DiscoChino2-fast/cargo-targets-hdb-32",
   "commands": [
     "cargo test -p hodei-boards-core federation",
+    "cargo test -p hodei-boards --lib authz::tests",
     "cargo test -p hodei-boards --test federation",
     "cargo test -p hodei-boards --test interfaces",
     "cargo test -p hodei-boards --test registry",
@@ -14,6 +15,7 @@
   ],
   "exitCodes": {
     "federation_core": 0,
+    "authz_unit": 0,
     "federation": 0,
     "interfaces": 0,
     "registry": 0,
@@ -27,9 +29,15 @@
       "status": "PASS"
     },
     {
+      "id": "authz_unit_suite",
+      "ac": "DoD",
+      "title": "suite authz_unit green (4 tests parsed)",
+      "status": "PASS"
+    },
+    {
       "id": "federation_suite",
       "ac": "DoD",
-      "title": "suite federation green (6 tests parsed)",
+      "title": "suite federation green (8 tests parsed)",
       "status": "PASS"
     },
     {
@@ -90,6 +98,24 @@
       "id": "ac2_failures_permission_and_limits_report_partial_or_unknown_coverage_without_false_absence",
       "ac": "AC2",
       "title": "HTTP: provider failure/permission/limit reports partial or unknown coverage without false absence",
+      "status": "PASS"
+    },
+    {
+      "id": "ac2_withheld_item_within_readable_source_reports_partial_without_leaking_title",
+      "ac": "AC2",
+      "title": "HTTP: withheld item inside a readable source reports partial coverage without leaking its title",
+      "status": "PASS"
+    },
+    {
+      "id": "federation_routes_enforce_path_authorization_and_fail_closed",
+      "ac": "AC2/DoD",
+      "title": "HTTP authz: federation routes fail closed and require project/source write scope",
+      "status": "PASS"
+    },
+    {
+      "id": "authz::tests::scope_target_maps_federation_routes_to_project_and_source_actions",
+      "ac": "DoD",
+      "title": "authz: federation routes resolve to project read/write and source write actions",
       "status": "PASS"
     },
     {
