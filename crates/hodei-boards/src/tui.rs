@@ -1135,6 +1135,10 @@ enum View {
     RecordDetail,
     /// Context capsule of the active task (HDB-30).
     Context,
+    /// My Work list of the shell actor (HDB-39).
+    MyWork,
+    /// Detail of one My Work item (HDB-39).
+    MyWorkDetail,
 }
 
 /// Record families reachable from the records surfaces.
@@ -1292,6 +1296,11 @@ pub enum Entry {
         /// Family to list first.
         family: RecordFamily,
     },
+    /// My Work list for one local actor (HDB-39).
+    MyWork {
+        /// Acting principal the work roles are projected for.
+        actor: String,
+    },
     /// Workspace records browser menu for this manifest.
     WorkspaceBrowse {
         /// Absolute workspace manifest path.
@@ -1440,6 +1449,15 @@ pub struct App {
     pub context_plain: Option<String>,
     /// Task identifier whose context capsule is shown.
     pub context_task_id: String,
+    /// Shell actor whose My Work is shown (HDB-39).
+    pub work_actor: String,
+    /// Rows of the My Work list as last loaded (HDB-39).
+    pub work_rows: Vec<crate::work_experience::WorkItemOut>,
+    /// Keyboard focus and bulk marks of the My Work list,
+    /// driven by the shared core `FocusList` rules (HDB-39).
+    pub work_focus: hodei_boards_core::FocusList,
+    /// Surface restored when My Work closes.
+    pub work_return_view: View,
 }
 
 /// Side effect requested by a key transition, executed by the event loop.
@@ -1473,6 +1491,11 @@ pub fn run_overview(project: ProjectContext) -> Result<(), String> {
 /// Opens the records surface for a family of the opened project.
 pub fn run_records(project: ProjectContext, family: RecordFamily) -> Result<(), String> {
     run_app(project, Entry::Records { family })
+}
+
+/// Opens the My Work surface for one local actor (HDB-39).
+pub fn run_my_work(project: ProjectContext, actor: String) -> Result<(), String> {
+    run_app(project, Entry::MyWork { actor })
 }
 
 /// Opens the workspace records browser for an absolute manifest path.
@@ -1539,6 +1562,7 @@ impl App {
             Entry::Overview => (View::Overview, None),
             Entry::Records { .. } => (View::Records, None),
             Entry::WorkspaceBrowse { .. } => (View::Records, None),
+            Entry::MyWork { .. } => (View::MyWork, None),
         };
         let mut app = App {
             view,
@@ -1582,6 +1606,13 @@ impl App {
             records_return: View::List,
             context_plain: None,
             context_task_id: String::new(),
+            work_actor: match entry {
+                Entry::MyWork { actor } => actor.clone(),
+                _ => String::new(),
+            },
+            work_rows: Vec::new(),
+            work_focus: hodei_boards_core::FocusList::new_loading(),
+            work_return_view: View::List,
         };
         if let Some(id) = selected_id {
             if let Some(index) = app.visible_tasks().iter().position(|t| t.id == id) {
@@ -1667,6 +1698,35 @@ impl App {
     /// Currently selected record row, if any.
     pub fn selected_record(&self) -> Option<RecordItem> {
         self.visible_records().get(self.record_selected).cloned()
+    }
+
+    /// Replaces the My Work rows and drives the shared core
+    /// focus list to the ready (or empty) state (HDB-39).
+    pub fn set_work_rows(&mut self, rows: Vec<crate::work_experience::WorkItemOut>) {
+        let ids: Vec<String> = rows.iter().map(|row| row.item.task_id.clone()).collect();
+        self.work_rows = rows;
+        self.work_focus.set_ready(ids);
+    }
+
+    /// Currently focused My Work row, if any.
+    pub fn selected_work_item(&self) -> Option<crate::work_experience::WorkItemOut> {
+        let id = self.work_focus.focused_id()?;
+        self.work_rows
+            .iter()
+            .find(|row| row.item.task_id == id)
+            .cloned()
+    }
+
+    /// Opens My Work for `actor`, requesting a fresh load through
+    /// the shared use case (HDB-39).
+    pub fn open_my_work(&mut self, actor: String) -> Effect {
+        self.work_return_view = View::List;
+        self.work_actor = actor.clone();
+        self.work_rows.clear();
+        self.work_focus.set_loading();
+        self.view = View::MyWork;
+        self.message = None;
+        Effect::LoadMyWork(actor)
     }
 
     /// Replaces the records rows and keeps the selection in range.
@@ -1856,6 +1916,9 @@ pub enum Effect {
     },
     /// Load and render the context capsule of one task (HDB-30).
     LoadContext(String),
+    /// Load My Work rows for one actor through the shared use
+    /// case (HDB-39).
+    LoadMyWork(String),
 }
 
 pub(crate) fn page_size() -> usize {
@@ -2136,6 +2199,8 @@ impl App {
             View::Records => self.handle_records_key(key, config),
             View::RecordDetail => self.handle_record_detail_key(key, config),
             View::Context => self.handle_context_key(key),
+            View::MyWork => self.handle_my_work_key(key),
+            View::MyWorkDetail => self.handle_my_work_detail_key(key),
             View::Composer => Effect::None,
         }
     }
@@ -2564,6 +2629,68 @@ impl App {
         Effect::None
     }
 
+    fn handle_my_work_key(&mut self, key: KeyEvent) -> Effect {
+        match key.code {
+            KeyCode::Esc | KeyCode::Char('q') => {
+                self.view = self.work_return_view;
+            }
+            KeyCode::Down | KeyCode::Char('j') => self.work_focus.move_next(),
+            KeyCode::Up | KeyCode::Char('k') => self.work_focus.move_prev(),
+            KeyCode::PageDown => self.work_focus.move_page(page_size() as i64),
+            KeyCode::PageUp => self.work_focus.move_page(-(page_size() as i64)),
+            KeyCode::Home | KeyCode::Char('g') => self.work_focus.move_home(),
+            KeyCode::End | KeyCode::Char('G') => self.work_focus.move_end(),
+            KeyCode::Char(' ') => {
+                self.work_focus.toggle_mark_focused();
+            }
+            KeyCode::Enter => {
+                if self.selected_work_item().is_some() {
+                    self.view = View::MyWorkDetail;
+                    self.detail_scroll = 0;
+                }
+            }
+            KeyCode::Char('y') | KeyCode::Char('Y') => {
+                let marked = self.work_focus.marked_ids();
+                if !marked.is_empty() {
+                    return Effect::CopyText(marked.join(","));
+                }
+                if let Some(id) = self.work_focus.focused_id() {
+                    return Effect::CopyText(id.to_string());
+                }
+            }
+            KeyCode::Char('?') => {
+                self.return_view = View::MyWork;
+                self.view = View::Help;
+            }
+            _ => {}
+        }
+        Effect::None
+    }
+
+    fn handle_my_work_detail_key(&mut self, key: KeyEvent) -> Effect {
+        match key.code {
+            KeyCode::Esc | KeyCode::Char('q') | KeyCode::Left | KeyCode::Char('h') => {
+                self.view = View::MyWork;
+            }
+            KeyCode::Down | KeyCode::Char('j') => {
+                self.detail_scroll = self.detail_scroll.saturating_add(1);
+            }
+            KeyCode::Up | KeyCode::Char('k') => {
+                self.detail_scroll = self.detail_scroll.saturating_sub(1);
+            }
+            KeyCode::PageDown | KeyCode::Char(' ') => {
+                self.detail_scroll = self.detail_scroll.saturating_add(10);
+            }
+            KeyCode::PageUp | KeyCode::Char('b') => {
+                self.detail_scroll = self.detail_scroll.saturating_sub(10);
+            }
+            KeyCode::Home | KeyCode::Char('g') => self.detail_scroll = 0,
+            KeyCode::End | KeyCode::Char('G') => self.detail_scroll = u16::MAX,
+            _ => {}
+        }
+        Effect::None
+    }
+
     fn handle_composer_key(&mut self, key: KeyEvent, config: &BacklogConfig) -> Effect {
         let Some(composer) = self.composer.as_mut() else {
             self.view = self.return_view;
@@ -2829,6 +2956,16 @@ impl App {
                     return Effect::Archive(task.id);
                 }
             }
+            KeyCode::Char('m') | KeyCode::Char('M') => {
+                if self.work_actor.trim().is_empty() {
+                    self.message = Some(
+                        "My Work needs an actor: hodei-boards work my-work --tui --actor <name>"
+                            .into(),
+                    );
+                } else {
+                    return self.open_my_work(self.work_actor.clone());
+                }
+            }
             KeyCode::Char('?') => {
                 self.return_view = View::List;
                 self.view = View::Help;
@@ -2966,6 +3103,8 @@ fn header_line(app: &App, config: &BacklogConfig) -> String {
         },
         View::RecordDetail => "Record detail",
         View::Context => "Context capsule",
+        View::MyWork => "My Work",
+        View::MyWorkDetail => "My Work detail",
     };
     let layout = match app.layout {
         BoardLayout::Horizontal => "horizontal",
@@ -3021,7 +3160,7 @@ fn footer_line(app: &App) -> String {
         return format!("Title: {title}  (Enter edits body, Esc cancels)");
     }
     match app.view {
-        View::List => "j/k move · Enter detail · n new · e editor · / search · s/p/t/u filters · o overview · r records · Tab board · ? help · q quit".into(),
+        View::List => "j/k move · Enter detail · n new · e editor · m my work · / search · s/p/t/u filters · o overview · r records · Tab board · ? help · q quit".into(),
         View::Board => "j/k/h/l move · Enter detail · m move · M recruit · n new · e editor · o overview · r records · v layout · Tab list · ? help · q quit".into(),
         View::Detail => "j/k scroll · e editor · w questions · c context · o overview · r records · Esc back · ? help".into(),
         View::Composer => "Tab/Up/Down/Enter field · Left/Right value · Enter on Create creates · Esc cancel".into(),
@@ -3030,6 +3169,8 @@ fn footer_line(app: &App) -> String {
         View::Records => "j/k move · Enter open · e editor · a archive · p promote draft · / search records · Esc back · q quit".into(),
         View::RecordDetail => "j/k scroll · e editor · a archive · Esc back".into(),
         View::Context => "j/k scroll · Esc back".into(),
+        View::MyWork => "j/k move · Space mark · Enter detail · y copy marked · Esc back · q quit".into(),
+        View::MyWorkDetail => "j/k scroll · Esc back".into(),
     }
 }
 
@@ -3360,6 +3501,110 @@ fn draw_records(frame: &mut Frame, area: Rect, app: &mut App, config: &BacklogCo
     frame.render_stateful_widget(list, area, &mut state);
 }
 
+fn work_detail_lines(row: &crate::work_experience::WorkItemOut) -> Vec<String> {
+    let item = &row.item;
+    let mut lines = vec![
+        format!("{} — {}", item.task_id, item.title),
+        format!("Status: {}", item.status),
+        format!(
+            "Scope: {}/{}/{}",
+            item.scope.account,
+            item.scope.project_id.as_deref().unwrap_or("-"),
+            item.scope.source_id
+        ),
+        format!("Deep link: {}", row.deep_link),
+        String::new(),
+        format!(
+            "Assignee (human): {}",
+            if item.is_assignee { "yes" } else { "no" }
+        ),
+        format!("Claim holder: {}", item.claim_role.state),
+    ];
+    if let Some(holder) = &item.claim_role.holder_subject {
+        lines.push(format!("Claim holder subject: {holder}"));
+    }
+    if let Some(agent) = &item.agent_execution {
+        lines.push(format!(
+            "Agent execution: {} (generation {})",
+            agent.reference, agent.generation
+        ));
+    }
+    lines.push(format!("Roles: {}", item.roles.join(", ")));
+    lines
+}
+
+fn draw_my_work(frame: &mut Frame, area: Rect, app: &mut App) {
+    let title = format!(
+        " My Work · {} ({}) marked {} ",
+        app.work_actor,
+        app.work_rows.len(),
+        app.work_focus.marked_ids().len()
+    );
+    let block = Block::default().borders(Borders::ALL).title(title);
+    let items: Vec<ListItem> = match app.work_focus.state() {
+        hodei_boards_core::NavState::Loading => vec![ListItem::new("Loading…")],
+        hodei_boards_core::NavState::Error => vec![ListItem::new(format!(
+            "Error: {}",
+            app.work_focus.error().unwrap_or("load failed")
+        ))],
+        hodei_boards_core::NavState::Empty => vec![ListItem::new(format!(
+            "No work for {} in this scope.",
+            app.work_actor
+        ))],
+        hodei_boards_core::NavState::Ready => app
+            .work_rows
+            .iter()
+            .map(|row| {
+                let item = &row.item;
+                let mark = if app.work_focus.is_marked(&item.task_id) {
+                    "[x]"
+                } else {
+                    "[ ]"
+                };
+                ListItem::new(format!(
+                    "{mark} {} {} ({} claim:{})",
+                    item.task_id,
+                    item.title,
+                    if item.roles.is_empty() {
+                        "—".to_string()
+                    } else {
+                        item.roles.join(", ")
+                    },
+                    item.claim_role.state
+                ))
+            })
+            .collect(),
+    };
+    let mut state = ListState::default();
+    state.select(app.work_focus.focused_index());
+    let list = List::new(items)
+        .block(block)
+        .highlight_style(Style::default().add_modifier(Modifier::REVERSED));
+    frame.render_stateful_widget(list, area, &mut state);
+}
+
+fn draw_my_work_detail(frame: &mut Frame, area: Rect, app: &mut App) {
+    let Some(row) = app.selected_work_item() else {
+        let block = Block::default().borders(Borders::ALL).title(" My Work ");
+        frame.render_widget(Paragraph::new("No work item selected.").block(block), area);
+        return;
+    };
+    let lines = work_detail_lines(&row);
+    let height = area.height.saturating_sub(2) as usize;
+    let max_scroll = lines.len().saturating_sub(height.max(1)) as u16;
+    if app.detail_scroll > max_scroll {
+        app.detail_scroll = max_scroll;
+    }
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .title(format!(" {} ", row.item.task_id));
+    let paragraph = Paragraph::new(lines.join("\n"))
+        .block(block)
+        .wrap(Wrap { trim: false })
+        .scroll((app.detail_scroll, 0));
+    frame.render_widget(paragraph, area);
+}
+
 fn draw_record_detail(frame: &mut Frame, area: Rect, app: &mut App, config: &BacklogConfig) {
     let _ = config;
     let Some(item) = app.selected_record() else {
@@ -3440,6 +3685,8 @@ pub fn draw(frame: &mut Frame, app: &mut App, config: &BacklogConfig) {
         View::Overview => draw_overview(frame, rows[1], app, config),
         View::Records => draw_records(frame, rows[1], app, config),
         View::RecordDetail => draw_record_detail(frame, rows[1], app, config),
+        View::MyWork => draw_my_work(frame, rows[1], app),
+        View::MyWorkDetail => draw_my_work_detail(frame, rows[1], app),
         View::Composer => {
             let popup = centered_rect(area);
             frame.render_widget(Clear, popup);
@@ -3636,6 +3883,16 @@ fn reload(app: &mut App, project: &ProjectContext) {
     }
     let config = &project.config;
     app.clamp_selected(config);
+    if !app.work_actor.trim().is_empty() {
+        match crate::work_experience::my_work_local(
+            project,
+            &app.work_actor.clone(),
+            &hodei_boards_core::WorkFilter::default(),
+        ) {
+            Ok(report) => app.set_work_rows(report.items),
+            Err(error) => app.work_focus.set_error(error.to_string()),
+        }
+    }
 }
 
 fn move_message(outcome: &MoveOutcome, target: &str) -> String {
@@ -4130,6 +4387,16 @@ pub fn run_app(mut project: ProjectContext, entry: Entry) -> Result<(), String> 
                 }
             }
         }
+        Entry::MyWork { actor } => {
+            match crate::work_experience::my_work_local(
+                &project,
+                actor,
+                &hodei_boards_core::WorkFilter::default(),
+            ) {
+                Ok(report) => app.set_work_rows(report.items),
+                Err(error) => app.work_focus.set_error(error.to_string()),
+            }
+        }
         Entry::WorkspaceBrowse {
             manifest,
             load_error,
@@ -4259,6 +4526,20 @@ fn apply_effect(
             app.context_task_id = task_id;
             app.detail_scroll = 0;
             app.view = View::Context;
+            Ok(true)
+        }
+        Effect::LoadMyWork(actor) => {
+            match crate::work_experience::my_work_local(
+                project,
+                &actor,
+                &hodei_boards_core::WorkFilter::default(),
+            ) {
+                Ok(report) => {
+                    app.work_actor = actor;
+                    app.set_work_rows(report.items);
+                }
+                Err(error) => app.work_focus.set_error(error.to_string()),
+            }
             Ok(true)
         }
         Effect::CopyText(text) => {
@@ -5053,6 +5334,122 @@ mod tests {
         assert_eq!(by_label.apply(&tasks)[0].id, "TASK-2");
         assert!(by_milestone.is_active() && by_label.is_active());
         assert!(by_milestone.summary().contains("milestone:m1"));
+    }
+
+    fn work_row(
+        task_id: &str,
+        roles: &[&str],
+        claim_state: &str,
+    ) -> crate::work_experience::WorkItemOut {
+        let scope = hodei_boards_core::ExperienceScope {
+            account: "local".to_string(),
+            project_id: Some("proj".to_string()),
+            source_id: "src".to_string(),
+        };
+        crate::work_experience::WorkItemOut {
+            deep_link: format!("boards://local/src/{task_id}"),
+            item: hodei_boards_core::WorkItemView {
+                task_id: task_id.to_string(),
+                title: format!("Title {task_id}"),
+                status: "To Do".to_string(),
+                scope,
+                is_assignee: roles.contains(&"assignee"),
+                claim_role: hodei_boards_core::ClaimRoleView {
+                    state: claim_state.to_string(),
+                    holder_subject: None,
+                    holder_kind: None,
+                    generation: None,
+                    lease_expires_at_unix: None,
+                    provider: None,
+                },
+                agent_execution: None,
+                roles: roles.iter().map(|role| role.to_string()).collect(),
+            },
+        }
+    }
+
+    #[test]
+    fn my_work_keyboard_focus_marks_detail_and_copy() {
+        let config = config();
+        let mut app = App::new(
+            fixture(),
+            &config,
+            &Entry::MyWork {
+                actor: "alice".to_string(),
+            },
+        );
+        assert_eq!(app.view, View::MyWork);
+        assert_eq!(app.work_focus.state(), hodei_boards_core::NavState::Loading);
+        app.set_work_rows(vec![
+            work_row("TASK-1", &["assignee"], "none"),
+            work_row("TASK-2", &["claim-holder"], "held-by-principal"),
+            work_row("TASK-3", &["assignee", "claim-holder"], "held-by-principal"),
+        ]);
+        assert_eq!(app.work_focus.focused_id(), Some("TASK-1"));
+        // Keyboard journey: j/k, End, Home, Space marks (bulk).
+        app.handle_key(key(KeyCode::Char('j')), &config);
+        assert_eq!(app.work_focus.focused_id(), Some("TASK-2"));
+        app.handle_key(key(KeyCode::Char(' ')), &config);
+        app.handle_key(key(KeyCode::End), &config);
+        assert_eq!(app.work_focus.focused_id(), Some("TASK-3"));
+        app.handle_key(key(KeyCode::Char(' ')), &config);
+        assert_eq!(app.work_focus.marked_ids(), ["TASK-2", "TASK-3"]);
+        // Bulk copy carries exactly the marked ids.
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('y')), &config),
+            Effect::CopyText("TASK-2,TASK-3".to_string())
+        );
+        // Enter opens the detail with the three roles apart.
+        app.handle_key(key(KeyCode::Enter), &config);
+        assert_eq!(app.view, View::MyWorkDetail);
+        let lines = work_detail_lines(&app.selected_work_item().expect("row"));
+        let joined = lines.join("\n");
+        assert!(joined.contains("Assignee (human): yes"), "{joined}");
+        assert!(
+            joined.contains("Claim holder: held-by-principal"),
+            "{joined}"
+        );
+        assert!(joined.contains("boards://local/src/TASK-3"), "{joined}");
+        app.handle_key(key(KeyCode::Esc), &config);
+        assert_eq!(app.view, View::MyWork);
+        app.handle_key(key(KeyCode::Esc), &config);
+        assert_eq!(app.view, View::List);
+    }
+
+    #[test]
+    fn my_work_empty_and_error_states_hold_no_stale_rows() {
+        let config = config();
+        let mut app = App::new(
+            fixture(),
+            &config,
+            &Entry::MyWork {
+                actor: "alice".to_string(),
+            },
+        );
+        app.set_work_rows(vec![work_row("TASK-1", &["assignee"], "none")]);
+        assert!(app.work_focus.toggle_mark_focused());
+        app.set_work_rows(Vec::new());
+        assert_eq!(app.work_focus.state(), hodei_boards_core::NavState::Empty);
+        assert_eq!(app.work_focus.focused_index(), None);
+        assert!(app.work_focus.marked_ids().is_empty());
+        assert!(app.selected_work_item().is_none());
+
+        app.work_focus.set_error("load failed");
+        assert_eq!(app.work_focus.state(), hodei_boards_core::NavState::Error);
+        assert_eq!(app.work_focus.error(), Some("load failed"));
+        // Enter on an empty/error list never opens a detail.
+        app.handle_key(key(KeyCode::Enter), &config);
+        assert_eq!(app.view, View::MyWork);
+    }
+
+    #[test]
+    fn list_m_without_actor_explains_how_to_open_my_work() {
+        let config = config();
+        let mut app = App::new(fixture(), &config, &Entry::List { selected_id: None });
+        app.handle_key(key(KeyCode::Char('m')), &config);
+        assert_eq!(app.view, View::List);
+        let message = app.message.clone().expect("message");
+        assert!(message.contains("work my-work --tui --actor"), "{message}");
     }
 
     #[test]

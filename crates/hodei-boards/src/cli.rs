@@ -8344,7 +8344,7 @@ fn run_context(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-const WORK_HELP: &str = "Usage: hodei-boards work <command> [options]\\n\\nWork experience (HDB-39): your own work with tenant/project/source\\nclear, saved queries, authorized deep links and the context,\\nevidence and eligibility panels — the same services agents use.\\n\\nCommands:\\n  my-work --actor <name> [filters]  Tasks assigned to the actor or claimed by them\\n  saved-queries save <id> --actor <name> --title <text> [filters]\\n                                    Save a query with its filters and current scope\\n  saved-queries list              List saved query definitions\\n  saved-queries execute <id> --actor <name>\\n                                    Run a saved query over authorized data only\\n  saved-queries delete <id>       Delete a saved query definition\\n  open <deep-link> --actor <name> Authorize and open a boards:// link at open time\\n  panels <id> [--actor <name>]    Context, eligibility and evidence panels\\n  sources                         Visible sources and their sync state\\n  shell --actor <name>            Scope, counts, saved queries and sources\\n\\nFilters: --status <s> (repeatable), --assignee <n>, --label <l>,\\n--milestone <m>, --text <t>. Use --plain or --json for output.\\n";
+const WORK_HELP: &str = "Usage: hodei-boards work <command> [options]\\n\\nWork experience (HDB-39): your own work with tenant/project/source\\nclear, saved queries, authorized deep links and the context,\\nevidence and eligibility panels — the same services agents use.\\n\\nCommands:\\n  my-work --actor <name> [filters]  Tasks assigned to the actor or claimed by them (--tui terminal view)\\n  saved-queries save <id> --actor <name> --title <text> [filters]\\n                                    Save a query with its filters and current scope\\n  saved-queries list              List saved query definitions\\n  saved-queries execute <id> --actor <name>\\n                                    Run a saved query over authorized data only\\n  saved-queries delete <id>       Delete a saved query definition\\n  open <deep-link> --actor <name> Authorize and open a boards:// link at open time\\n  panels <id> [--actor <name>]    Context, eligibility and evidence panels\\n  sources                         Visible sources and their sync state\\n  shell --actor <name>            Scope, counts, saved queries and sources\\n\\nFilters: --status <s> (repeatable), --assignee <n>, --label <l>,\\n--milestone <m>, --text <t>. Use --plain or --json for output.\\n";
 
 #[derive(Debug, Default)]
 struct WorkOptions {
@@ -8356,6 +8356,7 @@ struct WorkOptions {
     milestone: Option<String>,
     text: Option<String>,
     json: bool,
+    tui: bool,
     positionals: Vec<String>,
 }
 
@@ -8380,6 +8381,7 @@ fn parse_work_options(args: &[String]) -> Result<WorkOptions, String> {
         match name {
             "--json" => options.json = true,
             "--plain" => options.json = false,
+            "--tui" => options.tui = true,
             "--actor" => options.actor = Some(take("--actor", &mut index)?),
             "--title" => options.title = Some(take("--title", &mut index)?),
             "--status" => options.status.push(take("--status", &mut index)?),
@@ -8480,6 +8482,15 @@ fn run_work(args: &[String]) -> ExitCode {
                 Ok(actor) => actor,
                 Err(code) => return code,
             };
+            if options.tui {
+                if !crate::tui::interactive_terminal() {
+                    return fail("error: --tui requires an interactive terminal");
+                }
+                return match crate::tui::run_my_work(project, actor) {
+                    Ok(()) => ExitCode::SUCCESS,
+                    Err(message) => fail(&format!("error: {message}")),
+                };
+            }
             match crate::work_experience::my_work_local(&project, &actor, &work_filter(&options)) {
                 Ok(report) => {
                     if options.json {
