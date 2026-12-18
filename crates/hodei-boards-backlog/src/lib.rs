@@ -21,6 +21,7 @@ mod decisions_sections;
 /// Corpus diagnosis and repair.
 pub mod doctor;
 pub mod documents;
+pub mod evidence;
 pub mod extension;
 /// Fuse-compatible fuzzy search core.
 pub mod fuse;
@@ -55,6 +56,10 @@ pub use documents::{
     normalize_document_relative_path, normalize_document_sub_path, Document, DocumentChange,
     DocumentCreateInput, DocumentError, DocumentKind, DocumentSelectorKind, DocumentStore,
     DocumentUpdateInput, ARCHIVED_DOCUMENT_NOTICE, DOCUMENT_TYPE_VALUES,
+};
+pub use evidence::{
+    artifact_state, build_export, criterion_at, current_criteria, execute_command, mint_record_id,
+    render_report_plain, report_for, report_with, EvidenceStoreError, FileEvidenceStore,
 };
 pub use extension::{
     build_export_document, existing_extension_fields, extension_import_blocker, parse_extension,
