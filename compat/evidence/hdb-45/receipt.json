@@ -1,0 +1,137 @@
+{
+  "task": "HDB-45",
+  "milestone": "A03",
+  "generatedAt": "2026-12-18T16:11:48.329078+00:00",
+  "head": "b4a4fa19753c37df167c11e45920a38eb280d841",
+  "treeDirtyAtGeneration": true,
+  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb45/target",
+  "commands": [
+    "cargo test -p hodei-boards-core -p hodei-boards-backlog claims",
+    "cargo test -p hodei-boards --test claims",
+    "cargo test -p hodei-boards --test hosted_claims",
+    "cargo test -p hodei-boards --test cross_harness_claims",
+    "cargo test -p hodei-boards-store --test contract",
+    "cargo test --offline -p hodei-boards --features hosted-postgres --test hosted_claims hosted_claims_on_postgres_journal -- --exact  (HDB29_TEST_DATABASE_URL=<temporary pg>)",
+    "cargo fmt --all -- --check"
+  ],
+  "exitCodes": {
+    "claims_unit": 0,
+    "claims_local": 0,
+    "claims_hosted": 0,
+    "cross_harness_claims": 0,
+    "store_contract": 0,
+    "claims_postgres": 0,
+    "cargo_fmt_check": 0
+  },
+  "cases": [
+    {
+      "id": "claims_unit_suite",
+      "ac": "AC5",
+      "title": "suite claims_unit green (16 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "claims_local_suite",
+      "ac": "AC5",
+      "title": "suite claims_local green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "claims_hosted_suite",
+      "ac": "AC5",
+      "title": "suite claims_hosted green (8 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "cross_harness_claims_suite",
+      "ac": "AC5",
+      "title": "suite cross_harness_claims green (9 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "store_contract_suite",
+      "ac": "AC5",
+      "title": "suite store_contract green (4 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_claims_on_postgres_journal",
+      "ac": "AC5",
+      "title": "hosted claims succession + quarantine over the PostgreSQL journal (temporary instance)",
+      "status": "PASS"
+    },
+    {
+      "id": "cli_processes_race_exactly_one_claim_wins",
+      "ac": "AC1",
+      "title": "ocho procesos CLI reclaman la misma tarea a la vez: gana exactamente uno (generación 1)",
+      "status": "PASS"
+    },
+    {
+      "id": "concurrent_hosted_instances_exactly_one_claim_wins",
+      "ac": "AC1",
+      "title": "dos instancias alojadas reclaman un scope vacío a la vez: gana exactamente una",
+      "status": "PASS"
+    },
+    {
+      "id": "second_hosted_instance_cannot_steal_live_lease_unknown_expiry",
+      "ac": "AC1/AC3",
+      "title": "una segunda instancia alojada no roba una lease viva cuya expiración no puede probar; el mismo principal adopta la generación",
+      "status": "PASS"
+    },
+    {
+      "id": "live_cli_file_claim_blocks_hosted_instance",
+      "ac": "AC1",
+      "title": "claim de fichero vivo de un proceso CLI bloquea el claim alojado sobre el mismo backlog",
+      "status": "PASS"
+    },
+    {
+      "id": "expiry_succession_other_instance_fences_predecessor",
+      "ac": "AC2",
+      "title": "sucesión por expiración desde otra instancia: el token viejo no confirma ni renueva en ningún harness",
+      "status": "PASS"
+    },
+    {
+      "id": "stale_token_fenced_across_hosted_instances",
+      "ac": "AC2",
+      "title": "tras sucesión legítima vía instancia B, el token de A queda cercado en A y en el journal",
+      "status": "PASS"
+    },
+    {
+      "id": "mutex_timeout_never_releases_live_holder",
+      "ac": "AC3",
+      "title": "timeout del mutex de claim con titular vivo dentro de la confirmación: no libera ni consume generación",
+      "status": "PASS"
+    },
+    {
+      "id": "same_actor_new_instance_adopts_claim_and_live_operation",
+      "ac": "AC3/AC4",
+      "title": "recuperación local: mismo actor en instancia nueva adopta generación y operación viva sin duplicar",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_recovery_adopts_operation_without_duplicating_effects",
+      "ac": "AC3/AC4",
+      "title": "recuperación alojada: la operación indeterminada se adopta por identidad, se reconcilia una vez y no se duplica",
+      "status": "PASS"
+    },
+    {
+      "id": "cargo_fmt_check",
+      "ac": "DoD",
+      "title": "cargo fmt --check clean",
+      "status": "PASS"
+    }
+  ],
+  "acVerdicts": {
+    "AC5": "PASS",
+    "AC1": "PASS",
+    "AC3": "PASS",
+    "AC2": "PASS",
+    "AC4": "PASS"
+  },
+  "postgres": {
+    "version": "18.3",
+    "ok": true,
+    "error": null,
+    "residualsAfterStop": []
+  }
+}
