@@ -1,0 +1,255 @@
+{
+  "task": "HDB-47",
+  "milestone": "Agent Skills A05",
+  "generatedAt": "2026-12-18T16:04:45.466854+00:00",
+  "head": "b34ed56cf5fffdb455c24b2a81ed8f77b859eeb8",
+  "treeDirtyAtGeneration": true,
+  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb47/target",
+  "commands": [
+    "cargo test -p hodei-boards --test evidence_delta",
+    "cargo test -p hodei-boards --test evidence",
+    "cargo test -p hodei-boards --test evidence_hosted",
+    "cargo test -p hodei-boards --test execution_receipts",
+    "cargo test -p hodei-boards --test fabric_adapter",
+    "cargo test -p hodei-boards-core --lib -- evidence:: execution::",
+    "cargo fmt --all -- --check"
+  ],
+  "exitCodes": {
+    "evidence_delta": 0,
+    "evidence": 0,
+    "evidence_hosted": 0,
+    "execution_receipts": 0,
+    "fabric_adapter": 0,
+    "core_evidence_execution": 0,
+    "cargo_fmt_check": 0
+  },
+  "cases": [
+    {
+      "id": "evidence_delta_suite",
+      "ac": "AC1",
+      "title": "suite evidence_delta green (4 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence_suite",
+      "ac": "AC1",
+      "title": "suite evidence green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence_hosted_suite",
+      "ac": "AC1",
+      "title": "suite evidence_hosted green (1 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "execution_receipts_suite",
+      "ac": "AC1",
+      "title": "suite execution_receipts green (14 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "fabric_adapter_suite",
+      "ac": "AC1",
+      "title": "suite fabric_adapter green (8 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "core_evidence_execution_suite",
+      "ac": "AC1",
+      "title": "suite core_evidence_execution green (19 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "verdicts_stay_distinct_stale_stales_and_delta_runs_only_pending",
+      "ac": "AC1/AC2",
+      "title": "delta: PASS/FAIL/BLOCKED/NOT_RUN distinct; criterion edit stales only its binding; untouched verified reused verbatim; only the pending criterion runs fresh",
+      "status": "PASS"
+    },
+    {
+      "id": "receipt_pass_neither_closes_nor_grants_and_destination_is_rechecked",
+      "ac": "AC3/AC4",
+      "title": "receipt: PASS receipt accredits nothing and closes nothing; deterministic binding over another route conflicts; factory delivery to reference harness rejected; demo cross-tenant/actor codes",
+      "status": "PASS"
+    },
+    {
+      "id": "moved_revision_makes_receipt_historical_and_only_the_new_text_runs_fresh",
+      "ac": "AC2",
+      "title": "receipt: moved revision makes PASS receipt historical; only the new text runs fresh and associates current",
+      "status": "PASS"
+    },
+    {
+      "id": "receipt_outcomes_stay_distinct_and_authority_is_rechecked_at_use",
+      "ac": "AC1/AC3",
+      "title": "service: pass/fail/blocked/not-run producer outcomes kept verbatim and distinct; delegation authority rechecked at projection (unverifiable when revoked)",
+      "status": "PASS"
+    },
+    {
+      "id": "pass_survives_renumbering_but_not_edit_or_delete",
+      "ac": "AC1/AC2",
+      "title": "evidence: renumber keeps verified; edit/delete stale to history",
+      "status": "PASS"
+    },
+    {
+      "id": "declared_not_run_blocked_and_missing_artifact_never_fulfill",
+      "ac": "AC1",
+      "title": "evidence: declared pass/not-run/blocked/fail and missing artifact never fulfill",
+      "status": "PASS"
+    },
+    {
+      "id": "adding_evidence_never_changes_task_status",
+      "ac": "AC4",
+      "title": "evidence: support/claim/evaluation/acceptance never change task bytes or status",
+      "status": "PASS"
+    },
+    {
+      "id": "export_import_revalidates_and_never_verifies",
+      "ac": "AC2/AC3",
+      "title": "evidence: import revalidates at destination (not-available/available/stale), never verified by import",
+      "status": "PASS"
+    },
+    {
+      "id": "claim_evaluation_and_acceptance_are_distinct_records",
+      "ac": "AC1/AC4",
+      "title": "evidence: claim/evaluation/acceptance distinct; acceptance without receipt pending",
+      "status": "PASS"
+    },
+    {
+      "id": "same_evidence_across_cli_mcp_and_api",
+      "ac": "AC3",
+      "title": "evidence: same derived view across CLI, MCP stdio and local API",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_evidence_list_follows_visibility_without_existence_oracle",
+      "ac": "AC3",
+      "title": "hosted: evidence follows visibility; withheld equals missing without oracle",
+      "status": "PASS"
+    },
+    {
+      "id": "moved_revision_keeps_history_and_accredits_nothing_current",
+      "ac": "AC2",
+      "title": "execution: moved revision keeps history, accredits nothing current",
+      "status": "PASS"
+    },
+    {
+      "id": "cross_scope_receipts_are_rejected_without_oracles",
+      "ac": "AC3",
+      "title": "execution: cross-tenant/source/task/revision/criterion/actor receipts rejected value-free",
+      "status": "PASS"
+    },
+    {
+      "id": "delegation_and_limits_fail_closed",
+      "ac": "AC3/AC4",
+      "title": "execution: delegation, delivery budget and deadline fail closed; revoked authority unverifiable",
+      "status": "PASS"
+    },
+    {
+      "id": "cli_demo_and_state_never_touch_the_task_file",
+      "ac": "AC4",
+      "title": "execution CLI: demo/state never touch task bytes",
+      "status": "PASS"
+    },
+    {
+      "id": "invented_work_order_on_reference_route_is_rejected",
+      "ac": "AC3",
+      "title": "execution: invented work order on non-factory route never binds",
+      "status": "PASS"
+    },
+    {
+      "id": "factory_linkage_and_receipt_attribution_stay_distinct",
+      "ac": "AC3",
+      "title": "execution: factory linkage and requester/issuer/delegation attribution stay distinct",
+      "status": "PASS"
+    },
+    {
+      "id": "start_guards_route_endpoint_and_authorization_before_driver",
+      "ac": "AC3",
+      "title": "fabric: route/endpoint/authorization guards run before any driver call",
+      "status": "PASS"
+    },
+    {
+      "id": "publication_stays_declared_until_custody_and_never_accredits",
+      "ac": "AC4",
+      "title": "fabric: publication stays declared, never accredits",
+      "status": "PASS"
+    },
+    {
+      "id": "foreign_run_page_is_refused_without_moving_cursor",
+      "ac": "AC3",
+      "title": "fabric: foreign run page refused without moving cursor",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence::tests::not_run_blocked_failed_and_stale_never_fulfill",
+      "ac": "AC1",
+      "title": "core evidence: not-run/blocked/failed/stale never fulfill",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence::tests::report_keeps_history_after_edit_and_delete",
+      "ac": "AC1/AC2",
+      "title": "core evidence: report keeps history after edit/delete; renumber keeps fulfillment",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence::tests::acceptance_confirmation_requires_receipt_for_confirmed",
+      "ac": "AC4",
+      "title": "core evidence: confirmed only with canonical receipt",
+      "status": "PASS"
+    },
+    {
+      "id": "execution::tests::evaluate_distinguishes_current_historical_and_rejected_without_oracles",
+      "ac": "AC1/AC2/AC3",
+      "title": "core execution: current/historical/rejected distinguished without oracles",
+      "status": "PASS"
+    },
+    {
+      "id": "execution::tests::harness_rejects_factory_route_without_impersonating_factory",
+      "ac": "AC3",
+      "title": "core execution: harness rejects factory route without impersonating factory",
+      "status": "PASS"
+    },
+    {
+      "id": "fabric_live_server_tramo",
+      "ac": "AC3",
+      "title": "adopted live fabric tramo from HDB-38 receipt at d01759e29b0328fc6616f70ca85d38971e89a629; fabric diff empty",
+      "status": "PASS",
+      "origin": "adopted:HDB-38"
+    },
+    {
+      "id": "cargo_fmt_check",
+      "ac": "DoD",
+      "title": "cargo fmt --all -- --check clean",
+      "status": "PASS"
+    }
+  ],
+  "acVerdicts": {
+    "AC1": "PASS",
+    "AC2": "PASS",
+    "AC3": "PASS",
+    "AC4": "PASS"
+  },
+  "delta": {
+    "reusedCurrent": [
+      "evidence_delta.verdicts_stay_distinct_stale_stales_and_delta_runs_only_pending: untouched verified/blocked/not-run records (same ids, producers, taskRevision provenance) survive a sibling criterion edit; zero spontaneous executions (record count unchanged)",
+      "execution_receipts.issue_replays_idempotently_and_conflicts_on_different_content / deliver replay guards: stored receipts replay as duplicates without new attempts (suite re-run fresh here)"
+    ],
+    "executedFresh": [
+      "evidence_delta: only the staled criterion (new text) received a fresh --run execution",
+      "evidence_delta.moved_revision_*: only the new criterion text received a fresh request+delivery; the stale PASS receipt stayed historical"
+    ],
+    "adopted": [
+      "fabric live server tramo: HDB-38 receipt (real Fabric server), adopted by empty fabric diff since its HEAD -- see fabric_live_server_tramo case",
+      "HDB-31/HDB-35 mechanisms are NOT adopted blind: their suites were re-executed fresh in this run (evidence, evidence_hosted, execution_receipts above)"
+    ],
+    "producerAndProvenance": "every reused record keeps its original id, producer, method, knowledge class, origin and taskRevision; imported/hosted derivations remain distinct states, never merged into verified"
+  },
+  "limits": [
+    "REVISIONES: la evidencia (HDB-31) liga por identidad de texto del criterio; taskRevision y codeRevision del registro son procedencia declarada y hoy no entran en la derivación (evidence.rs: derive_support_state solo consume presencia del criterio, resultado, ejecución local y artefactos). Un cambio de código no invalida por sí solo un verified; el consumidor compara record.taskRevision/codeRevision si su garantía lo exige. El informe expone la taskRevision corriente pero ningún codeRevision corriente.",
+    "REVISIONES (recibos): la ejecución (HDB-35) es estricta: cualquier cambio de bytes de la tarea (incluido cuerpo sin tocar criterios) vuelve histórico el recibo. Reuso cero ante ediciones cosméticas; reconciliación propuesta solo si algún día molesta: ligar el recibo a la identidad del criterio como hace la evidencia, sin tocar el outbox.",
+    "DESTINO: el recibo no lleva eco de destination; el destino se comprueba al emitir/entregar (ruta única validada, conflicto por payload ante reemisión con otra ruta/destino, rechazo route-not-served en el harness de referencia y guardas de endpoint/autorización en Fabric). No se añade eco nuevo en HDB-47.",
+    "FABRIC LIVE: el tramo con servidor Fabric real no se reejecuta aquí; se adopta del recibo HDB-38 solo si el diff de código Fabric desde su HEAD está vacío (caso fabric_live_server_tramo). La suite fabric_adapter sí se reejecuta en fresco.",
+    "TEMPORALES: TMPDIR fuera de /tmp y fuera de todo repo Git (lab/tmp-hdb47 en esta corrida) porque /tmp estaba al 100%; las suites crean proyectos bajo TMPDIR y los borran."
+  ]
+}
