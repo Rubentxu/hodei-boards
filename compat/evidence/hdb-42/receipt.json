@@ -1,0 +1,299 @@
+{
+  "task": "HDB-42",
+  "milestone": "UX-04",
+  "generatedAt": "2026-12-18T12:03:36.586730+00:00",
+  "head": "b974217b16120d53a246aa260c3c689de8ca12e6",
+  "treeDirtyAtGeneration": false,
+  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-42",
+  "commands": [
+    "cargo test -p hodei-boards --test dossier_work",
+    "cargo test -p hodei-boards-core dossier::",
+    "cargo test -p hodei-boards --test portfolio_work",
+    "cargo test -p hodei-boards --test planning_work",
+    "cargo test -p hodei-boards --test work_experience",
+    "cargo test -p hodei-boards --test planning",
+    "cargo test -p hodei-boards --test evidence",
+    "cargo test -p hodei-boards --test execution_receipts",
+    "cargo test -p hodei-boards --test claims",
+    "cargo test -p hodei-boards --test ops_recovery",
+    "cargo test -p hodei-boards --test hosted_authorization",
+    "cargo test -p hodei-boards --test hosted_claims",
+    "cargo test -p hodei-boards --test hosted_isolation",
+    "cargo test -p hodei-boards --test semantic_query",
+    "cargo test -p hodei-boards --test context_capsule",
+    "cargo test -p hodei-boards --test api_local",
+    "cargo build -p hodei-boards",
+    "cargo fmt --all -- --check"
+  ],
+  "exitCodes": {
+    "dossier_work": 0,
+    "dossier_core": 0,
+    "portfolio_work": 0,
+    "planning_work": 0,
+    "work_experience": 0,
+    "planning_hdb11": 0,
+    "evidence": 0,
+    "execution_receipts": 0,
+    "claims": 0,
+    "ops_recovery": 0,
+    "hosted_authorization": 0,
+    "hosted_claims": 0,
+    "hosted_isolation": 0,
+    "semantic_query": 0,
+    "context_capsule": 0,
+    "api_local": 0,
+    "cargo_build": 0,
+    "cargo_fmt_check": 0
+  },
+  "cases": [
+    {
+      "id": "dossier_work_suite",
+      "ac": "AC1",
+      "title": "suite dossier_work green (9 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "dossier_core_suite",
+      "ac": "AC1",
+      "title": "suite dossier_core green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "portfolio_work_suite",
+      "ac": "AC1",
+      "title": "suite portfolio_work green (11 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "planning_work_suite",
+      "ac": "AC1",
+      "title": "suite planning_work green (9 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "work_experience_suite",
+      "ac": "AC1",
+      "title": "suite work_experience green (9 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "planning_hdb11_suite",
+      "ac": "AC1",
+      "title": "suite planning_hdb11 green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence_suite",
+      "ac": "AC1",
+      "title": "suite evidence green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "execution_receipts_suite",
+      "ac": "AC1",
+      "title": "suite execution_receipts green (14 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "claims_suite",
+      "ac": "AC1",
+      "title": "suite claims green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "ops_recovery_suite",
+      "ac": "AC1",
+      "title": "suite ops_recovery green (2 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_authorization_suite",
+      "ac": "AC1",
+      "title": "suite hosted_authorization green (24 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_claims_suite",
+      "ac": "AC1",
+      "title": "suite hosted_claims green (8 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_isolation_suite",
+      "ac": "AC1",
+      "title": "suite hosted_isolation green (41 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "semantic_query_suite",
+      "ac": "AC1",
+      "title": "suite semantic_query green (5 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "context_capsule_suite",
+      "ac": "AC1",
+      "title": "suite context_capsule green (4 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "api_local_suite",
+      "ac": "AC1",
+      "title": "suite api_local green (23 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_planes_capsule_chronology",
+      "ac": "AC1/AC6",
+      "title": "three planes with revisions; capsule verbatim; chronology ordered; no task byte written",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_done_external_no_approval",
+      "ac": "AC1",
+      "title": "external Done stays visible with no acceptance and no invented approval",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_renumber_edit_history",
+      "ac": "AC2",
+      "title": "renumber keeps fulfillment; edit stales history without accrediting new text",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_unknown_blocks_reconcile",
+      "ac": "AC3/AC4",
+      "title": "lost response is unknown-result; retry/deliver blocked until reconcile; tray stable",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_controls_handoff_no_reservation",
+      "ac": "AC4/AC5",
+      "title": "pause/cancel/adopt unavailable; claim stable; handoff from checkpoint+receipts reserves nothing",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_api_cli_parity_scope",
+      "ac": "AC6",
+      "title": "browser API dossier equals CLI (modulo clock fields); foreign scope answers like missing",
+      "status": "PASS"
+    },
+    {
+      "id": "dossier::tests::external_done_stays_visible_without_invented_approval",
+      "ac": "AC1",
+      "title": "unit: external Done stays visible; no acceptance invented",
+      "status": "PASS"
+    },
+    {
+      "id": "dossier::tests::renumber_keeps_fulfillment_edit_moves_to_history_without_accrediting",
+      "ac": "AC2",
+      "title": "unit: renumber keeps, edit stales without accrediting new text",
+      "status": "PASS"
+    },
+    {
+      "id": "dossier::tests::unknown_result_blocks_retry_and_dedupes_interventions",
+      "ac": "AC3/AC4",
+      "title": "unit: unknown blocks retry; tray deduplicates by cause+revision",
+      "status": "PASS"
+    },
+    {
+      "id": "dossier::tests::phases_distinguish_solicitud_acuse_and_observed",
+      "ac": "AC4",
+      "title": "unit: solicitud registrada / acuse / estado observado phases",
+      "status": "PASS"
+    },
+    {
+      "id": "dossier::tests::foreign_execution_is_withheld_and_expired_lease_is_not_stopped",
+      "ac": "AC4/AC6",
+      "title": "unit: foreign execution withheld; expired lease never reads stopped",
+      "status": "PASS"
+    },
+    {
+      "id": "dossier::tests::pause_cancel_adopt_never_offered_by_reference_base",
+      "ac": "AC4",
+      "title": "unit: pause/cancel/adopt unavailable in the reference base",
+      "status": "PASS"
+    },
+    {
+      "id": "planes_distinguish_native_observed_evidence_and_capsule_verbatim",
+      "ac": "AC1/AC6",
+      "title": "cli: three planes with revisions; capsule verbatim vs context",
+      "status": "PASS"
+    },
+    {
+      "id": "external_done_visible_without_acceptance_or_reopen",
+      "ac": "AC1",
+      "title": "cli: Done visible, acceptance absent then observed-external, bytes unchanged",
+      "status": "PASS"
+    },
+    {
+      "id": "renumber_keeps_edit_stales_without_accrediting_and_keeps_review_history",
+      "ac": "AC2",
+      "title": "cli: renumber #3 fulfilled; edit stales history with evaluation kept",
+      "status": "PASS"
+    },
+    {
+      "id": "unknown_result_blocks_blind_retry_until_reconcile",
+      "ac": "AC3/AC4",
+      "title": "cli: lost response unknown, retry blocked, reconcile resolves, tray stable",
+      "status": "PASS"
+    },
+    {
+      "id": "admitted_phase_is_acuse_not_result",
+      "ac": "AC4",
+      "title": "service: admitted-only receipt is acuse, result receipt is observado",
+      "status": "PASS"
+    },
+    {
+      "id": "controls_only_when_adapter_offers_and_handoff_without_reservation",
+      "ac": "AC4/AC5",
+      "title": "cli: real controls only; claim unchanged; handoff checkpoint+candidate",
+      "status": "PASS"
+    },
+    {
+      "id": "questions_and_decisions_join_chronology_and_tray",
+      "ac": "AC2/AC3",
+      "title": "cli: questions/decisions in chronology; open question in tray",
+      "status": "PASS"
+    },
+    {
+      "id": "api_matches_cli_and_foreign_scope_is_uniform",
+      "ac": "AC6",
+      "title": "api/cli: same view modulo clock; foreign scope equals missing",
+      "status": "PASS"
+    },
+    {
+      "id": "missing_task_is_uniform_not_found",
+      "ac": "AC6",
+      "title": "cli: missing dossier task is uniform not-found",
+      "status": "PASS"
+    },
+    {
+      "id": "cargo_fmt_check",
+      "ac": "DoD",
+      "title": "cargo fmt --all -- --check clean",
+      "status": "PASS"
+    }
+  ],
+  "acVerdicts": {
+    "AC1": "PASS",
+    "AC6": "PASS",
+    "AC2": "PASS",
+    "AC3": "PASS",
+    "AC4": "PASS",
+    "AC5": "PASS"
+  },
+  "residualsAfterStop": [
+    {
+      "serverExit": 0
+    }
+  ],
+  "limits": [
+    "DESCUBRIMIENTO: el journal INT-01 no lista por tarea; el expediente observa los ids --request explicitos, los deterministicos de los criterios actuales ya emitidos y los pendientes del outbox de la tarea (una entrega de revision superada solo entra si se nombra).",
+    "SUPERFICIES: CLI dossier y API local GET /api/work/tasks/{id}/dossier sobre el mismo motor puro; sin herramienta MCP nueva ni superficie TUI de expediente (la capsula AG-02 compartida con MCP viaja verbatim y la bandeja es una lista ordenada consumible por el FocusList de UX-01).",
+    "HOSTED: tras la puerta alojada el expediente compone nativo, capsula, evidencia y claim lavado, y declara ejecuciones y decisiones desconocidas por no componer esos proveedores en esta base; los controles de ejecucion quedan no disponibles alli.",
+    "CONTROLES: pausa, cancelacion y adopcion no existen en el adaptador de referencia INT-01 y se declaran unavailable sin simularlos; deliver/reconcile/retry operan solo contra ese ejecutor (harness en proceso por invocacion CLI, recibos durables en el journal). Sin Factory/Fabric real, como pide el limite literal.",
+    "JOURNAL: abrir el expediente abre el SQLite local del ejecutor (puede crear .hodei-boards/operational-state si ausente, como task execution state) pero no escribe bytes de tarea ni registros nuevos; la capsula usa el budget por defecto y declara sus omissions.",
+    "TEMPORALES: los proyectos del escenario viven bajo $TMPDIR (lab/tmp-hdb42 en esta corrida) porque /tmp estaba al 99%; el runner respeta TMPDIR cuando esta definido y borra sus proyectos al terminar."
+  ]
+}
