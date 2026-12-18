@@ -1,0 +1,274 @@
+{
+  "task": "HDB-39",
+  "milestone": "UX-01",
+  "generatedAt": "2026-12-18T10:22:01.744219+00:00",
+  "head": "3f36123952a1a8c76ce5a2083ff9590887dd7740",
+  "treeDirtyAtGeneration": false,
+  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-39",
+  "commands": [
+    "cargo test -p hodei-boards --test work_experience",
+    "cargo test -p hodei-boards-core experience::",
+    "cargo test -p hodei-boards --lib tui::tests",
+    "cargo test -p hodei-boards --test context_capsule",
+    "cargo test -p hodei-boards --test semantic_query",
+    "cargo test -p hodei-boards --test claims",
+    "cargo test -p hodei-boards --test evidence",
+    "cargo test -p hodei-boards --test hosted_claims",
+    "cargo test -p hodei-boards --test evidence_hosted",
+    "cargo test -p hodei-boards --test federation",
+    "cargo test -p hodei-boards --test task_changes",
+    "cargo test -p hodei-boards --test api_local",
+    "cargo build -p hodei-boards",
+    "cargo fmt --all -- --check"
+  ],
+  "exitCodes": {
+    "work_experience": 0,
+    "experience_core": 0,
+    "tui_unit": 0,
+    "context_capsule": 0,
+    "semantic_query": 0,
+    "claims_local": 0,
+    "evidence_local": 0,
+    "claims_hosted": 0,
+    "evidence_hosted": 0,
+    "federation": 0,
+    "task_changes": 0,
+    "api_local": 0,
+    "cargo_build": 0,
+    "cargo_fmt_check": 0
+  },
+  "cases": [
+    {
+      "id": "work_experience_suite",
+      "ac": "AC1",
+      "title": "suite work_experience green (9 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "experience_core_suite",
+      "ac": "AC1",
+      "title": "suite experience_core green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "tui_unit_suite",
+      "ac": "AC1",
+      "title": "suite tui_unit green (24 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "context_capsule_suite",
+      "ac": "AC1",
+      "title": "suite context_capsule green (4 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "semantic_query_suite",
+      "ac": "AC1",
+      "title": "suite semantic_query green (5 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "claims_local_suite",
+      "ac": "AC1",
+      "title": "suite claims_local green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence_local_suite",
+      "ac": "AC1",
+      "title": "suite evidence_local green (6 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "claims_hosted_suite",
+      "ac": "AC1",
+      "title": "suite claims_hosted green (8 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "evidence_hosted_suite",
+      "ac": "AC1",
+      "title": "suite evidence_hosted green (1 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "federation_suite",
+      "ac": "AC1",
+      "title": "suite federation green (8 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "task_changes_suite",
+      "ac": "AC1",
+      "title": "suite task_changes green (7 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "api_local_suite",
+      "ac": "AC1",
+      "title": "suite api_local green (23 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_my_work_roles_and_open",
+      "ac": "AC1/AC2",
+      "title": "CLI my-work distinguishes assignee/claim-holder; own deep link opens with content",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_foreign_deep_link_no_oracle",
+      "ac": "AC1",
+      "title": "foreign deep link stderr byte-identical to missing task in the other project",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_saved_query_grants_no_access",
+      "ac": "AC3",
+      "title": "saved query executes for another actor over authorized data; copied foreign definition returns zero hits",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_panels_same_services",
+      "ac": "AC5",
+      "title": "panels embed identical capsule/semantic DTOs; evidence verified; no server paths",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_api_scope_switch_purge",
+      "ac": "AC1/AC5",
+      "title": "browser API: scope switch purges caches; previous-scope panels answer 404; switching back restores",
+      "status": "PASS"
+    },
+    {
+      "id": "scenario_tui_requires_terminal",
+      "ac": "AC4",
+      "title": "TUI entry refuses without a TTY (visual journey NOT_RUN here; pure transitions covered by unit tests)",
+      "status": "PASS"
+    },
+    {
+      "id": "experience::tests::shell_scope_switch_purges_caches_and_focus",
+      "ac": "AC1",
+      "title": "unit: shell scope switch purges caches, focus and marks",
+      "status": "PASS"
+    },
+    {
+      "id": "experience::tests::deep_link_authorizes_at_open_without_oracle",
+      "ac": "AC1",
+      "title": "unit: deep link authorized at open; foreign scope and withheld answer identically",
+      "status": "PASS"
+    },
+    {
+      "id": "scope_switch_over_api_purges_derived_views_without_leaking",
+      "ac": "AC1",
+      "title": "api: scope switch over HTTP purges derived views; previous-scope data never served",
+      "status": "PASS"
+    },
+    {
+      "id": "deep_link_from_other_scope_answers_like_missing_task",
+      "ac": "AC1",
+      "title": "cli: foreign deep link stderr identical to missing task in the other project",
+      "status": "PASS"
+    },
+    {
+      "id": "experience::tests::my_work_distinguishes_assignee_claim_holder_and_agent_execution",
+      "ac": "AC2",
+      "title": "unit: assignee, claim holder and agent execution are distinct fields and roles",
+      "status": "PASS"
+    },
+    {
+      "id": "my_work_cli_distinguishes_assignee_and_claim_holder",
+      "ac": "AC2",
+      "title": "cli: My Work includes assigned and claim-held tasks with roles apart",
+      "status": "PASS"
+    },
+    {
+      "id": "my_work_agent_execution_is_reference_never_role",
+      "ac": "AC2",
+      "title": "composition: agent-held task is a reference, never the asker's role or work",
+      "status": "PASS"
+    },
+    {
+      "id": "experience::tests::saved_query_execution_needs_scope_and_authorized_slice",
+      "ac": "AC3",
+      "title": "unit: executing another principal's visible query returns only the authorized in-scope slice",
+      "status": "PASS"
+    },
+    {
+      "id": "saved_query_saved_in_other_scope_returns_no_items_here",
+      "ac": "AC3",
+      "title": "composition: foreign-scope saved query conserves its definition but returns zero hits here",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_work_surfaces_follow_visibility_without_oracle",
+      "ac": "AC1/AC2/AC3/AC5",
+      "title": "hosted api: my-work, panels, deep link and saved execution follow visibility; withheld == missing",
+      "status": "PASS"
+    },
+    {
+      "id": "experience::tests::focus_list_keyboard_journey_and_bulk_marks",
+      "ac": "AC4",
+      "title": "unit: focus movement clamped, focus preserved by id, bulk marks, empty/error states",
+      "status": "PASS"
+    },
+    {
+      "id": "tui::tests::my_work_keyboard_focus_marks_detail_and_copy",
+      "ac": "AC4",
+      "title": "tui: keyboard journey over App transitions, Space marks, Enter detail, bulk copy",
+      "status": "PASS"
+    },
+    {
+      "id": "tui::tests::my_work_empty_and_error_states_hold_no_stale_rows",
+      "ac": "AC4",
+      "title": "tui: empty and error states hold no stale rows or marks",
+      "status": "PASS"
+    },
+    {
+      "id": "panels_embed_same_capsule_and_semantic_sections_as_agents",
+      "ac": "AC5",
+      "title": "cli: panels embed the identical capsule identity/data and semantic sections as agent commands",
+      "status": "PASS"
+    },
+    {
+      "id": "visible_sources_hosted_hides_unreadable_source",
+      "ac": "AC1",
+      "title": "federation composition: only readable/administrable sources listed with sync state; withheld counted",
+      "status": "PASS"
+    },
+    {
+      "id": "shell_cli_reports_scope_saved_queries_and_source_sync",
+      "ac": "AC1",
+      "title": "cli: shell reports scope, saved queries and source sync state",
+      "status": "PASS"
+    },
+    {
+      "id": "cargo_fmt_check",
+      "ac": "DoD",
+      "title": "cargo fmt --check clean",
+      "status": "PASS"
+    }
+  ],
+  "acVerdicts": {
+    "AC1": "PASS",
+    "AC2": "PASS",
+    "AC3": "PASS",
+    "AC5": "PASS",
+    "AC4": "PASS"
+  },
+  "residualsAfterStop": [
+    {
+      "serverExit": 0
+    }
+  ],
+  "limits": [
+    "Superficie elegida: motor puro en hodei-boards-core::experience consumido por CLI (work), API local (/api/work/*) y TUI (vista My Work), sobre los mismos servicios que los agentes (capsula AG-02, claims/eligibilidad AG-01, evidencia AG-03, semantica SEM-01, federacion HST-04). La UI React preconstruida no se toco: en el repo solo existen assets compilados, sin fuente editable.",
+    "AC4 visual/manual: NOT_RUN en este entorno sin TTY. El recorrido de teclado/foco/estados/masas se verifico con tests de transiciones puras (FocusList de core y App de la TUI: j/k, Home/End, pagina, Space, Enter, copia masiva, vacio/error/carga sin filas viejas). Queda pendiente la comprobacion visual real en terminal (foco REVERSED visible, textos de estado y legibilidad a 80x24) en una sesion interactiva.",
+    "Claims hosted: sin servicio de claims compuesto el gate declara claimRole unknown (nunca libre ni retenido inventado); con servicio, el titular ajeno se lava igual que en eligibility (solo se expone el propio), por lo que la referencia de ejecucion de agente de terceros solo es visible en el perfil local y para el propio principal.",
+    "Administracion de fuentes hosted por la API local: una unica fuente del gate con sync unknown declarado (la federacion no esta compuesta en esa superficie). La administracion federada completa (visibles/administrables segun Authz, sync por proveedor, conteo anonimo de retenidas) se ejercito en composicion con un adapter falso etiquetado como fixture local; ningun proveedor remoto real fue ejercido.",
+    "Escrituras de consultas guardadas en hosted: cerradas (el gate exige WriteSource y el handler responde 503); la ejecucion si esta disponible sobre el corpus visible. El almacen local de consultas escribe con rename atomico sin lock de proceso: escritores simultaneos CLI+API pueden pisarse (ultimo gana).",
+    "Deep links: se autorizan al abrir contra el scope actual y el corpus autorizado del momento (local: corpus completo incl. archivadas, paridad con la capsula; hosted: corpus activo visible). Un enlace de otro scope y una tarea ausente responden el mismo 404 uniforme en API y el mismo stderr en CLI.",
+    "Scope por API local: el proceso sirve un solo proyecto; cambiar a un scope foraneo purga caches y deja la vista vacia (no abre otro proyecto). El cambio multi-proyecto real sigue viviendo en el router workspace y en el perfil hosted existentes.",
+    "My Work incluye asignacion humana y claim vigente del principal; la ejecucion de agente ajena no incluye la tarea por si sola (solo se referencia). La actividad autorizada adicional (evidencia producida, claims liberados) no se incluye en esta entrega."
+  ]
+}
