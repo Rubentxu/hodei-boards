@@ -45,13 +45,13 @@ SHA_A = "a" * 64
 SHA_B = "b" * 64
 
 CASES = [
-    ("same_text_in_different_identity_slots_never_collapses", "AC1", "core: command/run/producer/publication/capture/sha256 keys never merge on equal text; digest hygiene"),
-    ("missing_origin_decodes_as_unknown_not_fabric_only", "AC1", "core: absent origin decodes Unknown, never coerced to FabricOnly"),
-    ("start_request_carries_only_real_proto_fields", "AC3", "core: StartRunRequest keys are exactly the proto fields; no external_refs, no ListReports surface"),
-    ("start_guards_factory_route_endpoint_and_authorization", "AC6", "core: Factory route, missing endpoint and missing authorization each refuse start; tolerated form picks its own RPC"),
-    ("cursor_deduplicates_by_origin_and_sequence_and_shows_gaps", "AC2", "core: dedup by (origin, sequence), out-of-order pages, gap at 3 stays visible, foreign page refused whole"),
-    ("publication_is_declared_until_custody_seals_it_and_never_accredits", "AC4", "core: declared-unverified without custody, partial custody missing, sealed custody still never accredits; AG-03 record never verified"),
-    ("publication_partial_states_stay_visible", "AC4", "core: skipped/no-bundle/expired-custody publications stay visible with limitations"),
+    ("fabric::tests::same_text_in_different_identity_slots_never_collapses", "AC1", "core: command/run/producer/publication/capture/sha256 keys never merge on equal text; digest hygiene"),
+    ("fabric::tests::missing_origin_decodes_as_unknown_not_fabric_only", "AC1", "core: absent origin decodes Unknown, never coerced to FabricOnly"),
+    ("fabric::tests::start_request_carries_only_real_proto_fields", "AC3", "core: StartRunRequest keys are exactly the proto fields; no external_refs, no ListReports surface"),
+    ("fabric::tests::start_guards_factory_route_endpoint_and_authorization", "AC6", "core: Factory route, missing endpoint and missing authorization each refuse start; tolerated form picks its own RPC"),
+    ("fabric::tests::cursor_deduplicates_by_origin_and_sequence_and_shows_gaps", "AC2", "core: dedup by (origin, sequence), out-of-order pages, gap at 3 stays visible, foreign page refused whole"),
+    ("fabric::tests::publication_is_declared_until_custody_seals_it_and_never_accredits", "AC4", "core: declared-unverified without custody, partial custody missing, sealed custody still never accredits; AG-03 record never verified"),
+    ("fabric::tests::publication_partial_states_stay_visible", "AC4", "core: skipped/no-bundle/expired-custody publications stay visible with limitations"),
     ("register_preserves_distinct_references_and_replays_across_instances", "AC3", "adapter: mapping binds issued INT-01 request keeping requester/actor/delegation/work-order distinct; replay across instances; unknown request NotFound"),
     ("observe_resumes_by_cursor_deduplicates_and_keeps_gap_visible", "AC2", "adapter: resume from persisted cursor in a fresh instance, page re-delivery deduplicated, gap [3] partial"),
     ("foreign_run_page_is_refused_without_moving_cursor", "AC1", "adapter: foreign run page refused, no facts, cursor unmoved"),
@@ -334,6 +334,17 @@ def scenario(binary):
     return cases
 
 
+def dedup_proto_paths(paths):
+    """One representative proto path per checkout tree (8 parts)."""
+    seen = {}
+    for path in sorted(set(paths)):
+        parts = Path(path).parts
+        key = "/".join(parts[:8])
+        seen.setdefault(key, path)
+    return sorted(seen.values())[:10]
+
+
+
 def search_host_for_fabric():
     """Bounded host search for a real Fabric endpoint (AC5).
 
@@ -347,6 +358,7 @@ def search_host_for_fabric():
         if "FABRIC" in name.upper() and os.environ.get(name)
     )
     checkouts = []
+    proto_paths = []
     search_roots = [
         Path("/var/mnt/DiscoAgentic/Proyectos"),
         Path.home(),
@@ -356,18 +368,22 @@ def search_host_for_fabric():
             continue
         for dirpath, dirnames, filenames in os.walk(root_base):
             depth = len(Path(dirpath).relative_to(root_base).parts)
-            if depth > 4:
-                dirnames[:] = []
-                continue
             dirnames[:] = [
                 name for name in dirnames
-                if name not in {"target", "node_modules", ".git", "lab"}
+                if name not in {"target", "node_modules", ".git", "lab", "build"}
             ]
-            if "pipelinek-fabric" in Path(dirpath).name or (
-                "fabric_control.proto" in filenames
-                and "pipeline" in str(dirpath).lower()
-            ):
+            lowered_path = str(dirpath).lower()
+            is_fabric_dir = "fabric" in Path(dirpath).name.lower()
+            if depth <= 4 and is_fabric_dir:
                 checkouts.append(dirpath)
+            # The pinned proto lives deep under a Fabric checkout
+            # (adapters/control-api/proto/...); look for it only
+            # inside fabric-named trees, bounded by depth.
+            if "fabric_control.proto" in filenames and ("fabric" in lowered_path or "pipeline" in lowered_path):
+                if depth <= 9:
+                    proto_paths.append(str(Path(dirpath) / "fabric_control.proto"))
+            if depth > 9:
+                dirnames[:] = []
     processes = []
     proc_root = Path("/proc")
     if proc_root.is_dir():
@@ -381,7 +397,9 @@ def search_host_for_fabric():
             except OSError:
                 continue
             lowered = cmdline.lower()
-            if "fabric_control" in lowered or "fabriccontrol" in lowered or "pipelinek-fabric" in lowered:
+            if "hdb38_receipt" in lowered or "search_host_for_fabric" in lowered:
+                continue
+            if "fabric" in lowered:
                 processes.append({"pid": int(entry.name), "cmdline_head": cmdline[:200]})
     ports = []
     listing = subprocess.run(
@@ -390,9 +408,9 @@ def search_host_for_fabric():
     if listing.returncode == 0:
         for line in listing.stdout.splitlines()[1:]:
             parts = line.split()
-            if len(parts) >= 5 and ":" in parts[4]:
+            if len(parts) >= 4 and parts[0] == "LISTEN" and ":" in parts[3]:
                 try:
-                    ports.append(int(parts[4].rsplit(":", 1)[1]))
+                    ports.append(int(parts[3].rsplit(":", 1)[1]))
                 except ValueError:
                     pass
     return {
@@ -400,7 +418,8 @@ def search_host_for_fabric():
         "envEndpointConfigured": any(
             "FABRIC" in name.upper() and "ENDPOINT" in name.upper() for name in env_names
         ),
-        "checkoutsFound": sorted(set(checkouts))[:10],
+        "checkoutsFound": sorted(set(checkouts))[:25],
+        "fabricControlProtoPathsFound": dedup_proto_paths(proto_paths),
         "fabricControlProcessesFound": processes[:10],
         "listeningTcpPorts": sorted(set(ports)),
         "searchRoots": [str(path) for path in search_roots],
@@ -462,8 +481,10 @@ def main():
     )
     interop_status = "NOT_RUN"
     interop_detail = (
-        "no configured Fabric endpoint found on this host and this build ships no "
-        "wire transport; fixture evidence is not a live receipt"
+        "no configured Fabric endpoint found on this host (local PipelinekFabric "
+        "checkouts exist but no Fabric service is running/listening and no endpoint "
+        "is configured) and this build ships no wire transport; fixture evidence "
+        "is not a live receipt"
     )
     cases.append({
         "id": "live_interop_endpoint",
