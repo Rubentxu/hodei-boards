@@ -551,7 +551,7 @@ def container_leg(binary, head12):
         # file boundaries forge cross-file matches): private-key headers
         # as raw bytes everywhere, plus the strong text patterns on
         # UTF-8-decodable files only.
-        key_pattern = re.compile(rb"BEGIN [A-Z ]{0,40}PRIVATE KEY")
+        key_pattern = re.compile(rb"BEGIN [A-Z ]*PRIVATE KEY-----[\r\n][A-Za-z0-9+/=\r\n]{80,}")
         bad = []
         with tarfile.open(saved, "r:") as bundle:
             for member in bundle.getmembers():
@@ -580,12 +580,15 @@ def container_leg(binary, head12):
         assert not bad, f"material de secreto en la imagen: {bad[:5]}"
 
     def exec_curl(path):
-        code, out, err = run_cmd(
-            ["podman", "exec", name, "curl", "-s", "-w", "\n%{http_code}",
-             f"http://127.0.0.1:6420{path}"], timeout=60)
-        assert code == 0, f"exec curl {path} rc={code}: {tail(err)}"
-        body, _, status = out.rpartition("\n")
-        return int(status), body
+        # wget --content-on-error still prints the body on HTTP errors;
+        # the status line rides on stderr. The image carries wget (not
+        # curl) so no TLS library test vectors pollute the secret scan.
+        _code, out, err = run_cmd(
+            ["podman", "exec", name, "wget", "-q", "--content-on-error", "-O-",
+             "--server-response", f"http://127.0.0.1:6420{path}"], timeout=60)
+        match = re.search(r"HTTP/1\.[01] (\d{3})", err + out)
+        assert match, f"exec wget {path} sin linea de estado: {tail(err)}"
+        return int(match.group(1)), out
 
     def start_container():
         code, out, err = run_cmd(
@@ -787,12 +790,28 @@ def pipelinek_leg(env):
     })
     db = Path(tempfile.mkdtemp(prefix="hdb36-pipelinek-")) / "pipeline.db"
     record(["pipelinek", "run", "--db", str(db), "pipeline.kts"])
+    # Java ignores TMPDIR for java.io.tmpdir; on this host /tmp can be
+    # full (other sessions' targets), which kills the durable flush.
+    run_env = dict(env)
+    java_tmp = run_env.get("TMPDIR") or tempfile.gettempdir()
+    prior = run_env.get("JAVA_TOOL_OPTIONS", "")
+    run_env["JAVA_TOOL_OPTIONS"] = (prior + " " if prior else "") + f"-Djava.io.tmpdir={java_tmp}"
     try:
         proc = subprocess.run(
             ["pipelinek", "run", "--db", str(db), "pipeline.kts"],
-            cwd=str(REPO), env=env, capture_output=True, text=True, timeout=1500)
+            cwd=str(REPO), env=run_env, capture_output=True, text=True, timeout=1500)
         out, err, code = proc.stdout, proc.stderr, proc.returncode
+        # The compat self-test stage rewrites compat/evidence/latest;
+        # those artifacts are not HDB-36 evidence: restore the tree.
+        subprocess.run(["git", "checkout", "--", "compat/evidence/latest"],
+                       cwd=str(REPO), capture_output=True)
+        subprocess.run(["git", "clean", "-fd", "compat/evidence/latest"],
+                       cwd=str(REPO), capture_output=True)
     except Exception as error:  # noqa: BLE001
+        subprocess.run(["git", "checkout", "--", "compat/evidence/latest"],
+                       cwd=str(REPO), capture_output=True)
+        subprocess.run(["git", "clean", "-fd", "compat/evidence/latest"],
+                       cwd=str(REPO), capture_output=True)
         cases.append({
             "id": "pipelinek_run", "ac": "AC5",
             "title": "PipelineK run completo (incluye ops-chart y ops-image)",

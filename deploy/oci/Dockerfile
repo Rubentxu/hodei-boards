@@ -6,7 +6,11 @@
 # network access to crates.io unless the registry cache is pre-seeded);
 # the runtime stage copies only the binary into a slim base. No secret
 # is baked into the image: configuration arrives by volume, ConfigMap
-# or operator-created Secret references at deploy time.
+# or operator-created Secret references at deploy time. On an empty
+# data directory the entrypoint bootstraps a fresh local project
+# (`hodei-boards init --defaults --no-git`) before serving, so a clean
+# install boots without manual steps; an existing project is served
+# as-is.
 FROM docker.io/library/rust:1-trixie AS builder
 WORKDIR /src
 COPY . .
@@ -18,11 +22,16 @@ RUN groupadd --system --gid 10001 boards \
     && mkdir -p /var/lib/hodei-boards \
     && chown boards:boards /var/lib/hodei-boards \
     && apt-get update \
-    && apt-get install -y --no-install-recommends curl ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+    && apt-get install -y --no-install-recommends wget ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && printf '%s\n' '#!/bin/sh' 'set -eu' \
+        'if [ ! -f backlog/config.yml ]; then hodei-boards init "Hodei Boards" --defaults --no-git >/dev/null 2>&1 || true; fi' \
+        'exec hodei-boards browser --host 0.0.0.0 --port 6420' \
+        > /usr/local/bin/hodei-boards-entrypoint \
+    && chmod 0755 /usr/local/bin/hodei-boards-entrypoint
 COPY --from=builder /src/target/release/hodei-boards /usr/local/bin/hodei-boards
 WORKDIR /var/lib/hodei-boards
 USER boards
 EXPOSE 6420
-HEALTHCHECK --interval=10s --timeout=3s --retries=3 CMD curl -fsS http://127.0.0.1:6420/healthz || exit 1
-ENTRYPOINT ["hodei-boards", "browser", "--host", "0.0.0.0", "--port", "6420"]
+HEALTHCHECK --interval=10s --timeout=3s --retries=3 CMD wget -qO- http://127.0.0.1:6420/healthz >/dev/null || exit 1
+ENTRYPOINT ["/usr/local/bin/hodei-boards-entrypoint"]
