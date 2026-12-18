@@ -1,0 +1,770 @@
+//! Hosted-profile isolation (HDB-33 / HST-05): per-tenant quotas,
+//! cancellation, write-path confinement and safe server-side
+//! rendering for untrusted repository content.
+//!
+//! Everything in this module is composition for the hosted profile
+//! only. The local compatible profile never calls it: local status
+//! callbacks, git hooks, the editor launcher and evidence `--run`
+//! keep their observed behaviour there, while every hosted surface
+//! fails closed through the seams wired in `hosted.rs` and
+//! `interfaces::local_api`.
+//!
+//! Tenant identity for quotas always comes from the verified
+//! principal account, never from a client-supplied value.
+
+use std::collections::HashMap;
+use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+/// Per-tenant hosted limits. Defaults are generous production
+/// bounds; tests override them through the `with_*` builders.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HostedLimits {
+    /// Maximum admitted requests per tenant per window.
+    pub max_requests_per_window: u64,
+    /// Rate window length.
+    pub window: Duration,
+    /// Maximum simultaneously in-flight requests per tenant.
+    pub max_concurrent: usize,
+    /// Maximum request payload bytes (Content-Length when present).
+    pub max_payload_bytes: u64,
+    /// Maximum files one indexing operation may scan.
+    pub max_index_files_per_op: usize,
+    /// Maximum bytes one indexing operation may scan.
+    pub max_index_bytes_per_op: u64,
+    /// Maximum cumulative indexed bytes charged to one tenant.
+    pub max_index_accumulated_bytes: u64,
+}
+
+impl Default for HostedLimits {
+    fn default() -> Self {
+        Self {
+            max_requests_per_window: 10_000,
+            window: Duration::from_secs(60),
+            max_concurrent: 64,
+            max_payload_bytes: 8 * 1024 * 1024,
+            max_index_files_per_op: 100_000,
+            max_index_bytes_per_op: 64 * 1024 * 1024,
+            max_index_accumulated_bytes: 1024 * 1024 * 1024,
+        }
+    }
+}
+
+impl HostedLimits {
+    /// Small bounds for tests that exercise exhaustion quickly.
+    #[must_use]
+    pub fn for_tests() -> Self {
+        Self {
+            max_requests_per_window: 3,
+            window: Duration::from_secs(60),
+            max_concurrent: 1,
+            max_payload_bytes: 64,
+            max_index_files_per_op: 2,
+            max_index_bytes_per_op: 128,
+            max_index_accumulated_bytes: 256,
+        }
+    }
+
+    /// Overrides the per-window request bound.
+    #[must_use]
+    pub fn with_max_requests(mut self, value: u64) -> Self {
+        self.max_requests_per_window = value;
+        self
+    }
+
+    /// Overrides the concurrency bound.
+    #[must_use]
+    pub fn with_max_concurrent(mut self, value: usize) -> Self {
+        self.max_concurrent = value;
+        self
+    }
+
+    /// Overrides the payload bound in bytes.
+    #[must_use]
+    pub fn with_max_payload_bytes(mut self, value: u64) -> Self {
+        self.max_payload_bytes = value;
+        self
+    }
+
+    /// Overrides the per-operation indexing bounds.
+    #[must_use]
+    pub fn with_index_per_op(mut self, files: usize, bytes: u64) -> Self {
+        self.max_index_files_per_op = files;
+        self.max_index_bytes_per_op = bytes;
+        self
+    }
+
+    /// Overrides the accumulated indexing bound in bytes.
+    #[must_use]
+    pub fn with_index_accumulated_bytes(mut self, value: u64) -> Self {
+        self.max_index_accumulated_bytes = value;
+        self
+    }
+
+    /// Observable JSON form of the limits (safe to expose and log).
+    #[must_use]
+    pub fn to_json(&self) -> serde_json::Value {
+        serde_json::json!({
+            "maxRequestsPerWindow": self.max_requests_per_window,
+            "windowSeconds": self.window.as_secs(),
+            "maxConcurrent": self.max_concurrent,
+            "maxPayloadBytes": self.max_payload_bytes,
+            "maxIndexFilesPerOp": self.max_index_files_per_op,
+            "maxIndexBytesPerOp": self.max_index_bytes_per_op,
+            "maxIndexAccumulatedBytes": self.max_index_accumulated_bytes,
+        })
+    }
+}
+
+/// Clean quota/cancellation rejection. Carries no payload, tenant
+/// content or credential material.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QuotaError {
+    /// The tenant exhausted its per-window request budget.
+    RateLimited,
+    /// The tenant already has the maximum in-flight requests.
+    ConcurrencyLimit,
+    /// The declared payload exceeds the size bound.
+    PayloadTooLarge,
+    /// The indexing operation or accumulated budget is exhausted.
+    IndexBudgetExceeded,
+    /// The operation was cancelled by its owner.
+    Cancelled,
+}
+
+impl QuotaError {
+    /// Fixed audit outcome token for this rejection.
+    #[must_use]
+    pub const fn audit_outcome(self) -> &'static str {
+        match self {
+            Self::RateLimited | Self::ConcurrencyLimit | Self::IndexBudgetExceeded => {
+                "quota_denied"
+            }
+            Self::PayloadTooLarge => "payload_too_large",
+            Self::Cancelled => "cancelled",
+        }
+    }
+
+    /// HTTP status a hosted guard maps this rejection to.
+    #[must_use]
+    pub const fn http_status(self) -> u16 {
+        match self {
+            Self::PayloadTooLarge => 413,
+            Self::RateLimited | Self::ConcurrencyLimit | Self::IndexBudgetExceeded => 429,
+            Self::Cancelled => 499,
+        }
+    }
+}
+
+impl std::fmt::Display for QuotaError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::RateLimited => "tenant request quota exceeded",
+            Self::ConcurrencyLimit => "tenant concurrency quota exceeded",
+            Self::PayloadTooLarge => "request payload too large",
+            Self::IndexBudgetExceeded => "tenant indexing quota exceeded",
+            Self::Cancelled => "operation cancelled",
+        })
+    }
+}
+
+impl std::error::Error for QuotaError {}
+
+#[derive(Default)]
+struct TenantState {
+    window_start: Option<Instant>,
+    requests_in_window: u64,
+    concurrent: usize,
+    indexed_bytes_accumulated: u64,
+}
+
+/// Per-tenant quota accounting shared by one hosted gate.
+pub struct TenantQuota {
+    limits: HostedLimits,
+    tenants: Mutex<HashMap<String, TenantState>>,
+}
+
+impl std::fmt::Debug for TenantQuota {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("TenantQuota")
+            .field("limits", &self.limits)
+            .finish_non_exhaustive()
+    }
+}
+
+impl TenantQuota {
+    /// Builds quota accounting over the given limits.
+    #[must_use]
+    pub fn new(limits: HostedLimits) -> Self {
+        Self {
+            limits,
+            tenants: Mutex::new(HashMap::new()),
+        }
+    }
+
+    /// Limits currently enforced.
+    #[must_use]
+    pub fn limits(&self) -> &HostedLimits {
+        &self.limits
+    }
+
+    /// Admits one request for `tenant` (the verified account).
+    ///
+    /// Checks payload size, the fixed-window request budget and the
+    /// in-flight bound atomically; a rejection charges nothing. The
+    /// returned permit releases its concurrency slot on drop, which
+    /// includes cancellation of the owning future.
+    pub fn try_acquire(
+        self: &Arc<Self>,
+        tenant: &str,
+        payload_len: Option<u64>,
+    ) -> Result<RequestPermit, QuotaError> {
+        if let Some(len) = payload_len {
+            if len > self.limits.max_payload_bytes {
+                return Err(QuotaError::PayloadTooLarge);
+            }
+        }
+        let mut tenants = self.tenants.lock().expect("quota lock");
+        let state = tenants.entry(tenant.to_string()).or_default();
+        let now = Instant::now();
+        let window_expired = state
+            .window_start
+            .is_none_or(|start| now.duration_since(start) >= self.limits.window);
+        if window_expired {
+            state.window_start = Some(now);
+            state.requests_in_window = 0;
+        }
+        if state.requests_in_window >= self.limits.max_requests_per_window {
+            return Err(QuotaError::RateLimited);
+        }
+        if state.concurrent >= self.limits.max_concurrent {
+            return Err(QuotaError::ConcurrencyLimit);
+        }
+        state.requests_in_window += 1;
+        state.concurrent += 1;
+        Ok(RequestPermit {
+            quota: Arc::clone(self),
+            tenant: tenant.to_string(),
+        })
+    }
+
+    /// Charges one indexing operation (files + bytes scanned) to
+    /// `tenant`. Per-operation and accumulated bounds are checked
+    /// before charging, so a rejection has no partial effect.
+    pub fn charge_indexing(
+        &self,
+        tenant: &str,
+        files: usize,
+        bytes: u64,
+    ) -> Result<(), QuotaError> {
+        if files > self.limits.max_index_files_per_op || bytes > self.limits.max_index_bytes_per_op
+        {
+            return Err(QuotaError::IndexBudgetExceeded);
+        }
+        let mut tenants = self.tenants.lock().expect("quota lock");
+        let state = tenants.entry(tenant.to_string()).or_default();
+        let accumulated = state
+            .indexed_bytes_accumulated
+            .checked_add(bytes)
+            .ok_or(QuotaError::IndexBudgetExceeded)?;
+        if accumulated > self.limits.max_index_accumulated_bytes {
+            return Err(QuotaError::IndexBudgetExceeded);
+        }
+        state.indexed_bytes_accumulated = accumulated;
+        Ok(())
+    }
+
+    /// Currently in-flight admitted requests of one tenant.
+    #[must_use]
+    pub fn concurrent(&self, tenant: &str) -> usize {
+        self.tenants
+            .lock()
+            .expect("quota lock")
+            .get(tenant)
+            .map_or(0, |state| state.concurrent)
+    }
+
+    /// Cumulative indexed bytes charged to one tenant.
+    #[must_use]
+    pub fn indexed_bytes_accumulated(&self, tenant: &str) -> u64 {
+        self.tenants
+            .lock()
+            .expect("quota lock")
+            .get(tenant)
+            .map_or(0, |state| state.indexed_bytes_accumulated)
+    }
+}
+
+/// RAII concurrency slot of one admitted hosted request. Dropping
+/// it (normal completion or cancellation) frees the slot.
+pub struct RequestPermit {
+    quota: Arc<TenantQuota>,
+    tenant: String,
+}
+
+impl std::fmt::Debug for RequestPermit {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("RequestPermit")
+            .field("tenant", &self.tenant)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Drop for RequestPermit {
+    fn drop(&mut self) {
+        if let Ok(mut tenants) = self.quota.tenants.lock() {
+            if let Some(state) = tenants.get_mut(&self.tenant) {
+                state.concurrent = state.concurrent.saturating_sub(1);
+            }
+        }
+    }
+}
+
+/// Cooperative cancellation flag for long hosted queries. Holders
+/// check it between work units; cancellation releases every permit
+/// through ordinary drop and never fabricates a success result.
+#[derive(Debug, Clone, Default)]
+pub struct CancellationFlag(Arc<AtomicBool>);
+
+impl CancellationFlag {
+    /// Creates an unset flag.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Marks the operation cancelled.
+    pub fn cancel(&self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+
+    /// Whether cancellation was requested.
+    #[must_use]
+    pub fn is_cancelled(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+
+    /// Fails with [`QuotaError::Cancelled`] once cancelled.
+    pub fn check(&self) -> Result<(), QuotaError> {
+        if self.is_cancelled() {
+            Err(QuotaError::Cancelled)
+        } else {
+            Ok(())
+        }
+    }
+}
+
+/// Canonical form of `root`, when it exists.
+#[must_use]
+pub fn canonical_root(root: &Path) -> Option<PathBuf> {
+    std::fs::canonicalize(root).ok()
+}
+
+/// Confines an existing path to `root`: the canonical candidate
+/// (symlinks resolved) must stay inside the canonical root.
+/// Returns the canonical path to use for the actual access.
+#[must_use]
+pub fn confine_existing(root: &Path, candidate: &Path) -> Option<PathBuf> {
+    let canonical_root = canonical_root(root)?;
+    let canonical = std::fs::canonicalize(candidate).ok()?;
+    if canonical == canonical_root || canonical.starts_with(&canonical_root) {
+        Some(canonical)
+    } else {
+        None
+    }
+}
+
+/// Confines a write destination to `root` before any byte is
+/// written. The nearest existing ancestor is canonicalized (so a
+/// planted directory symlink pointing outside fails), the remaining
+/// suffix must be plain normal components, and a final component
+/// that already exists as a symlink is refused outright. Returns
+/// the resolved destination inside the root.
+#[must_use]
+pub fn confine_write(root: &Path, destination: &Path) -> Option<PathBuf> {
+    let canonical_root = canonical_root(root)?;
+    let absolute = if destination.is_absolute() {
+        destination.to_path_buf()
+    } else {
+        root.join(destination)
+    };
+    // A planted symlink at the final component is never followed
+    // or replaced silently in the hosted profile.
+    if let Ok(metadata) = std::fs::symlink_metadata(&absolute) {
+        if metadata.file_type().is_symlink() {
+            return None;
+        }
+    }
+    let mut suffix: Vec<std::ffi::OsString> = Vec::new();
+    let mut current = absolute;
+    let canonical_ancestor = loop {
+        if let Ok(canonical) = std::fs::canonicalize(&current) {
+            break canonical;
+        }
+        let name = current.file_name()?;
+        if name.to_string_lossy().contains('\\') {
+            return None;
+        }
+        suffix.push(name.to_os_string());
+        current = current.parent()?.to_path_buf();
+    };
+    let mut resolved = canonical_ancestor;
+    for part in suffix.iter().rev() {
+        resolved.push(part);
+    }
+    // No traversal component may hide in the rebuilt suffix.
+    for component in resolved.components() {
+        match component {
+            Component::Normal(_) | Component::RootDir | Component::Prefix(_) => {}
+            Component::CurDir | Component::ParentDir => return None,
+        }
+    }
+    if resolved.starts_with(&canonical_root) {
+        Some(resolved)
+    } else {
+        None
+    }
+}
+
+/// Whether `dir` exists and canonicalizes inside `root`. Used to
+/// refuse a store directory (docs, evidence, tasks) that a hostile
+/// checkout replaced with a symlink to the outside.
+#[must_use]
+pub fn dir_within_root(root: &Path, dir: &Path) -> bool {
+    confine_existing(root, dir).is_some()
+}
+
+/// Returns `Some(url)` only for inert link targets: http, https and
+/// mailto URLs plus scheme-less relative references. Executable
+/// schemes (`javascript:`, `data:`, `vbscript:`, `file:`),
+/// protocol-relative URLs, backslash tricks and whitespace/control
+/// smuggling are refused.
+#[must_use]
+pub fn safe_url(raw_url: &str) -> Option<String> {
+    let url = raw_url.trim();
+    if url.is_empty()
+        || url.chars().any(|ch| {
+            ch <= ' ' || ch == '\\' || ch == '"' || ch == '<' || ch == '>' || ch == '\u{7f}'
+        })
+    {
+        return None;
+    }
+    if url.starts_with("//") {
+        return None;
+    }
+    let scheme_end = url.find(':');
+    let first_delimiter = url.find(['/', '?', '#']).unwrap_or(usize::MAX);
+    if let Some(end) = scheme_end {
+        if end < first_delimiter {
+            let scheme = url[..end].to_ascii_lowercase();
+            if !matches!(scheme.as_str(), "http" | "https" | "mailto") {
+                return None;
+            }
+        }
+    }
+    Some(url.to_string())
+}
+
+fn escape_html(text: &str, out: &mut String) {
+    for ch in text.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            _ => out.push(ch),
+        }
+    }
+}
+
+fn render_inline(text: &str, out: &mut String) {
+    let bytes = text.as_bytes();
+    let mut index = 0usize;
+    while index < text.len() {
+        let rest = &text[index..];
+        if rest.starts_with('`') {
+            if let Some(close) = rest[1..].find('`') {
+                out.push_str("<code>");
+                escape_html(&rest[1..1 + close], out);
+                out.push_str("</code>");
+                index += 1 + close + 1;
+                continue;
+            }
+        }
+        let image = rest.starts_with("![");
+        if image || rest.starts_with('[') {
+            let label_start = if image { index + 2 } else { index + 1 };
+            if let Some(label_end_rel) = text[label_start..].find("](") {
+                let label_end = label_start + label_end_rel;
+                let url_start = label_end + 2;
+                if let Some(url_end_rel) = text[url_start..].find(')') {
+                    let url_end = url_start + url_end_rel;
+                    let label = &text[label_start..label_end];
+                    let url = &text[url_start..url_end];
+                    match (image, safe_url(url)) {
+                        (true, Some(safe)) => {
+                            out.push_str("<img src=\"");
+                            escape_html(&safe, out);
+                            out.push_str("\" alt=\"");
+                            escape_html(label, out);
+                            out.push_str("\">");
+                        }
+                        (true, None) => escape_html(label, out),
+                        (false, Some(safe)) => {
+                            out.push_str("<a href=\"");
+                            escape_html(&safe, out);
+                            out.push_str("\" rel=\"noopener noreferrer nofollow\">");
+                            escape_html(label, out);
+                            out.push_str("</a>");
+                        }
+                        (false, None) => escape_html(label, out),
+                    }
+                    index = url_end + 1;
+                    continue;
+                }
+            }
+        }
+        let ch = rest.chars().next().unwrap_or('\0');
+        let mut buffer = [0u8; 4];
+        escape_html(ch.encode_utf8(&mut buffer), out);
+        index += ch.len_utf8();
+        let _ = bytes;
+    }
+}
+
+/// Renders untrusted Markdown to server-side HTML that cannot
+/// execute active content: raw HTML is escaped, scripts, event
+/// handlers and `javascript:`/`data:` links never survive, and
+/// only inert link targets become anchors. Task text rendered
+/// here stays data; it grants nothing.
+#[must_use]
+pub fn render_safe_markdown_html(markdown: &str) -> String {
+    let mut out = String::new();
+    let mut in_code_fence = false;
+    let mut paragraph: Vec<&str> = Vec::new();
+    let flush_paragraph = |paragraph: &mut Vec<&str>, out: &mut String| {
+        if !paragraph.is_empty() {
+            out.push_str("<p>");
+            for (position, line) in paragraph.iter().enumerate() {
+                if position > 0 {
+                    out.push('\n');
+                }
+                render_inline(line, out);
+            }
+            out.push_str("</p>\n");
+            paragraph.clear();
+        }
+    };
+    for line in markdown.lines() {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("```") {
+            if in_code_fence {
+                out.push_str("</code></pre>\n");
+                in_code_fence = false;
+            } else {
+                flush_paragraph(&mut paragraph, &mut out);
+                out.push_str("<pre><code>");
+                in_code_fence = true;
+            }
+            continue;
+        }
+        if in_code_fence {
+            escape_html(line, &mut out);
+            out.push('\n');
+            continue;
+        }
+        if line.trim().is_empty() {
+            flush_paragraph(&mut paragraph, &mut out);
+            continue;
+        }
+        let heading = line
+            .trim_start()
+            .strip_prefix('#')
+            .map(|rest| (line.trim_start().len() - rest.len(), rest));
+        if let Some((level, rest)) = heading.filter(|(_, rest)| rest.starts_with(' ')) {
+            flush_paragraph(&mut paragraph, &mut out);
+            let level = level.min(6).max(1);
+            out.push_str(&format!("<h{level}>"));
+            render_inline(rest.trim_start(), &mut out);
+            out.push_str(&format!("</h{level}>\n"));
+            continue;
+        }
+        paragraph.push(line);
+    }
+    flush_paragraph(&mut paragraph, &mut out);
+    if in_code_fence {
+        out.push_str("</code></pre>\n");
+    }
+    out
+}
+
+/// Strips terminal escape and C0/C1 control characters (except
+/// newline and tab) so hostile record text rendered to a terminal
+/// stays inert data.
+#[must_use]
+pub fn strip_terminal_controls(text: &str) -> String {
+    text.chars()
+        .filter(|ch| *ch == '\n' || *ch == '\t' || (!ch.is_control() && *ch != '\u{9b}'))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_root(label: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!(
+            "hdb33-isolation-{label}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&root).expect("temp root");
+        root
+    }
+
+    #[test]
+    fn quota_isolates_tenants_and_releases_on_drop() {
+        let quota = Arc::new(TenantQuota::new(
+            HostedLimits::for_tests().with_max_concurrent(1),
+        ));
+        let permit = quota.try_acquire("acme", None).expect("first permit");
+        assert_eq!(
+            quota.try_acquire("acme", None).err(),
+            Some(QuotaError::ConcurrencyLimit)
+        );
+        // Another tenant is unaffected by the exhausted one.
+        let other = quota.try_acquire("other", None).expect("other tenant");
+        drop(other);
+        drop(permit);
+        assert_eq!(quota.concurrent("acme"), 0);
+        quota.try_acquire("acme", None).expect("slot freed");
+    }
+
+    #[test]
+    fn quota_rate_and_payload_reject_without_charging() {
+        let quota = Arc::new(TenantQuota::new(HostedLimits::for_tests()));
+        assert_eq!(
+            quota.try_acquire("acme", Some(65)).err(),
+            Some(QuotaError::PayloadTooLarge)
+        );
+        for _ in 0..3 {
+            drop(quota.try_acquire("acme", None).expect("within budget"));
+        }
+        assert_eq!(
+            quota.try_acquire("acme", None).err(),
+            Some(QuotaError::RateLimited)
+        );
+        assert_eq!(quota.concurrent("acme"), 0);
+    }
+
+    #[test]
+    fn indexing_budget_is_atomic_per_operation_and_accumulated() {
+        let quota = TenantQuota::new(HostedLimits::for_tests());
+        quota.charge_indexing("acme", 2, 128).expect("first charge");
+        assert_eq!(
+            quota.charge_indexing("acme", 3, 1),
+            Err(QuotaError::IndexBudgetExceeded)
+        );
+        assert_eq!(
+            quota.charge_indexing("acme", 1, 129),
+            Err(QuotaError::IndexBudgetExceeded)
+        );
+        assert_eq!(
+            quota.charge_indexing("acme", 1, 129),
+            Err(QuotaError::IndexBudgetExceeded),
+            "accumulated 128 + 129 exceeds 256"
+        );
+        assert_eq!(quota.indexed_bytes_accumulated("acme"), 128);
+        quota
+            .charge_indexing("other", 2, 128)
+            .expect("other tenant");
+    }
+
+    #[test]
+    fn cancellation_flag_rejects_and_permits_release() {
+        let quota = Arc::new(TenantQuota::new(
+            HostedLimits::for_tests().with_max_concurrent(1),
+        ));
+        let flag = CancellationFlag::new();
+        let permit = quota.try_acquire("acme", None).expect("permit");
+        flag.cancel();
+        assert_eq!(flag.check(), Err(QuotaError::Cancelled));
+        drop(permit);
+        assert_eq!(quota.concurrent("acme"), 0);
+    }
+
+    #[test]
+    fn confine_write_refuses_symlink_escape_and_accepts_inside() {
+        let root = temp_root("confine");
+        let outside = temp_root("outside");
+        std::fs::write(outside.join("secret.md"), "secret").expect("outside file");
+        std::fs::create_dir_all(root.join("docs")).expect("docs");
+        std::os::unix::fs::symlink(outside.join("secret.md"), root.join("docs/link.md"))
+            .expect("file symlink");
+        std::os::unix::fs::symlink(&outside, root.join("escape")).expect("dir symlink");
+        assert_eq!(confine_write(&root, &root.join("docs/link.md")), None);
+        assert_eq!(confine_write(&root, &root.join("escape/new.md")), None);
+        assert_eq!(confine_write(&root, &outside.join("secret.md")), None);
+        assert_eq!(
+            confine_write(&root, &root.join("docs/new/../evil.md")),
+            None
+        );
+        assert!(confine_write(&root, &root.join("docs/ok.md")).is_some());
+        assert!(confine_write(&root, &root.join("docs/sub/deep.md")).is_some());
+        assert_eq!(confine_existing(&root, &root.join("docs/link.md")), None);
+        assert!(dir_within_root(&root, &root.join("docs")));
+        assert!(!dir_within_root(&root, &root.join("escape")));
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&outside);
+    }
+
+    #[test]
+    fn safe_markdown_neutralizes_active_content() {
+        let hostile = "# Title <script>alert(1)</script>\n\n\
+            <img src=x onerror=alert(1)> and [click](javascript:alert(1)) \
+            and [data](data:text/html;base64,PHNjcmlwdD4=) \
+            and [ok](https://example.invalid/path) \
+            and ![pic](data:image/svg+xml,<svg onload=alert(1)>) `code <b>`";
+        let html = render_safe_markdown_html(hostile);
+        assert!(!html.contains("<script"), "{html}");
+        assert!(!html.contains("javascript:"), "{html}");
+        assert!(!html.contains("<img src=x"), "{html}");
+        assert!(!html.contains("href=\"data:"), "{html}");
+        assert!(!html.contains("src=\"data:"), "{html}");
+        assert!(html.contains("&lt;script&gt;"), "{html}");
+        assert!(
+            html.contains("href=\"https://example.invalid/path\""),
+            "{html}"
+        );
+        assert!(html.contains("<code>code &lt;b&gt;</code>"), "{html}");
+    }
+
+    #[test]
+    fn safe_url_rejects_executable_schemes() {
+        assert_eq!(safe_url("javascript:alert(1)"), None);
+        assert_eq!(safe_url("JaVaScRiPt:alert(1)"), None);
+        assert_eq!(safe_url("data:text/html,x"), None);
+        assert_eq!(safe_url("vbscript:x"), None);
+        assert_eq!(safe_url("//evil.invalid/x"), None);
+        assert_eq!(
+            safe_url("https://example.invalid"),
+            Some("https://example.invalid".to_string())
+        );
+        assert_eq!(safe_url("/tasks/TASK-1"), Some("/tasks/TASK-1".to_string()));
+        assert_eq!(safe_url("docs/note.md"), Some("docs/note.md".to_string()));
+    }
+
+    #[test]
+    fn terminal_controls_are_stripped() {
+        let cleaned = strip_terminal_controls("a\u{1b}[31mred\u{07}\u{9b}b\nc\td");
+        assert_eq!(cleaned, "a[31mredb\nc\td");
+    }
+}

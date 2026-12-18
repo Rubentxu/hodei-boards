@@ -612,7 +612,24 @@ pub fn commit_files(
         return Ok(());
     };
     let bypass_hooks = project.config.bypass_git_hooks == Some(true);
-    commit_files_in_repo(&repo_root, message, paths, bypass_hooks)
+    commit_files_in_repo(&repo_root, message, paths, bypass_hooks, true)
+}
+
+/// Hosted-profile commit (HDB-33 / HST-05): identical path-scoped
+/// commit, but no repository hook ever runs — not `pre-commit`,
+/// `prepare-commit-msg`, `commit-msg` or `post-commit` — because
+/// hook files inside a tenant checkout are untrusted content.
+/// The local profile keeps the observed hook behaviour through
+/// [`commit_files`].
+pub fn commit_files_hosted(
+    project: &ProjectContext,
+    message: &str,
+    paths: &[PathBuf],
+) -> Result<(), GitWriteError> {
+    let Some(repo_root) = repository_root(&project.root) else {
+        return Ok(());
+    };
+    commit_files_in_repo(&repo_root, message, paths, true, false)
 }
 
 fn commit_files_in_repo(
@@ -620,6 +637,7 @@ fn commit_files_in_repo(
     message: &str,
     paths: &[PathBuf],
     bypass_hooks: bool,
+    run_hooks: bool,
 ) -> Result<(), GitWriteError> {
     let mut relative_paths: Vec<String> = Vec::new();
     for path in paths {
@@ -677,7 +695,7 @@ fn commit_files_in_repo(
                 message_path.display()
             ))
         })?;
-        if !bypass_hooks {
+        if run_hooks && !bypass_hooks {
             run_commit_hook(repo_root, "pre-commit", &[], &index_env)?;
         }
         for relative in &relative_paths {
@@ -685,13 +703,15 @@ fn commit_files_in_repo(
             commit_entries.insert(relative.clone(), entries);
         }
         let message_arg = message_path.to_string_lossy().to_string();
-        run_commit_hook(
-            repo_root,
-            "prepare-commit-msg",
-            &[&message_arg, "message"],
-            &index_env,
-        )?;
-        if !bypass_hooks {
+        if run_hooks {
+            run_commit_hook(
+                repo_root,
+                "prepare-commit-msg",
+                &[&message_arg, "message"],
+                &index_env,
+            )?;
+        }
+        if run_hooks && !bypass_hooks {
             run_commit_hook(repo_root, "commit-msg", &[&message_arg], &index_env)?;
         }
         let mut last_head_error: Option<GitWriteError> = None;
@@ -759,7 +779,9 @@ fn commit_files_in_repo(
             );
             match update {
                 Ok(_) => {
-                    let _ = run_commit_hook(repo_root, "post-commit", &[], &[]);
+                    if run_hooks {
+                        let _ = run_commit_hook(repo_root, "post-commit", &[], &[]);
+                    }
                     return Ok(());
                 }
                 Err(error) => {
@@ -840,6 +862,7 @@ fn stage_once_and_commit(
         message,
         &[path.to_path_buf()],
         project.config.bypass_git_hooks == Some(true),
+        true,
     )
 }
 

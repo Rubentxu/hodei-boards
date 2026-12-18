@@ -1492,6 +1492,17 @@
   "declared": true,
   "detail": "El bundle React original del snapshot (src/web) se sirve embebido tal cual (PAR-14/HDB-20, compat/evidence/hdb-20/receipt.json); no es codigo Rust ni WASM. El backend/API/eventos que lo atienden si es Rust. Sin descargas en runtime: fuentes Geist como data URI en el CSS."
  },
+ "politica_alojada_hdb33": {
+  "tarea": "HDB-33 (HST-05)",
+  "perfil_local_compatible": "Conserva por paridad observada (PAR-07) la ejecucion de onStatusChange (sh -c de config/tarea), los hooks Git del repo, el editor configurado (defaultEditor/EDITOR) y evidence --run. Nada de eso cambia en local.",
+  "perfil_alojado": "Nunca ejecuta sh -c ni hooks ni editor ni --run aportados por tarea, config o repo del tenant, en ninguna ruta (mutaciones, git writes, server-side): denegacion fail-closed (403/503/Blocked) con auditoria callback_denied. commit_files_hosted no corre ningun hook del repo.",
+  "diferencia_callbacks": "DELIBERADA y declarada: la igualdad de callbacks existe SOLO en el perfil local compatible; en el alojado la diferencia es la politica de seguridad HST-05. No reabre denominadores de paridad.",
+  "confinamiento_rutas": "Lectura y escritura alojadas deciden sobre la ruta canonica real: traversal (../, absoluto, percent-encoding, backslash), symlink de fichero o directorio plantado dentro del checkout y directorios de almacen (.evidence, docs) que escapan por symlink se deniegan antes de tocar un byte fuera del scope del tenant/fuente.",
+  "cuotas": "Por tenant (cuenta verificada) solo en alojado: peticiones por ventana, concurrencia en vuelo (permit RAII; cancelar libera), bytes de payload y trabajo de indexacion por operacion y acumulado, con rechazos limpios sin efecto parcial. Overrides observables en HostedLimits.",
+  "render": "Sin contenido activo: CSP estricta en el perfil alojado (script-src 'self', object-src 'none'), escape de </script en la exportacion estatica y render Markdown de servidor que neutraliza scripts/handlers y esquemas javascript:/data:. El texto de las tareas es dato en API/MCP/TUI: nunca concede permisos ni ejecuta comandos.",
+  "auditoria": "Actor verificado (o unauthenticated), operacion, fuente, revision de politica y resultado enlazados en cada denegacion de cuota/traversal/callback y cancelacion; sin credenciales ni payloads. Eventos del outbox pendientes no cuentan como entregados hasta el drain.",
+  "evidencia": "compat/evidence/hdb-33/receipt.json (runner compat/runner/hdb33_receipt.py)"
+ },
  "denominators": {
   "surfaces_total": 292,
   "rust_implemented_total": 271,

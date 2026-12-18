@@ -571,6 +571,32 @@ impl LocalApiState {
         self.hosted.is_some()
     }
 
+    /// Records one hosted outcome (denial, quota, traversal,
+    /// callback refusal, cancellation) when the gate carries an
+    /// audit sink. No credentials or payloads are recorded.
+    fn hosted_audit(
+        &self,
+        context: &Option<Extension<VerifiedContext>>,
+        action: &str,
+        outcome: &str,
+    ) {
+        if let Some(gate) = &self.hosted {
+            gate.audit_event(
+                context.as_ref().map(|extension| &extension.0),
+                action,
+                outcome,
+            );
+        }
+    }
+
+    /// Whether the documents directory of this project stays
+    /// inside the canonical project root in the gated profile
+    /// (HDB-33). Always true without a gate (local parity).
+    fn hosted_docs_dir_confined(&self, project: &ProjectContext, store: &DocumentStore) -> bool {
+        !self.hosted_is_gated()
+            || crate::hosted_isolation::dir_within_root(&project.root, &store.docs_dir())
+    }
+
     /// Per-record write decision for one task id. Without a gate
     /// every write is allowed (local profile); with a gate but no
     /// verified context the answer is fail-closed `false`.
@@ -903,6 +929,7 @@ async fn guard_workspace_host(
         )
             .into_response();
     }
+    let mut _request_permit: Option<crate::hosted_isolation::RequestPermit> = None;
     if let Some(gate) = &gate {
         let target: Option<(&'static str, hodei_hrn::Hrn)> = if records_route {
             let stripped = format!("/api{}", &path["/workspace".len()..]);
@@ -922,6 +949,7 @@ async fn guard_workspace_host(
                 .and_then(|value| value.strip_prefix("Bearer "))
                 .filter(|value| !value.trim().is_empty());
             let Some(token) = token else {
+                gate.audit_event(None, "hosted.request", "unauthenticated");
                 return (
                     StatusCode::UNAUTHORIZED,
                     [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
@@ -932,15 +960,17 @@ async fn guard_workspace_host(
             let context = match gate.authenticate(token.trim()).await {
                 Ok(context) => context,
                 Err(_) => {
+                    gate.audit_event(None, "hosted.request", "unauthenticated");
                     return (
                         StatusCode::UNAUTHORIZED,
                         [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
                         "unauthorized",
                     )
-                        .into_response()
+                        .into_response();
                 }
             };
             if !gate.account_matches(&context) {
+                gate.audit_event(Some(&context), "hosted.request", "tenant_mismatch");
                 return (
                     StatusCode::NOT_FOUND,
                     [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
@@ -949,12 +979,26 @@ async fn guard_workspace_host(
                     .into_response();
             }
             if !gate.can(&context, action, &hrn) {
+                gate.audit_event(Some(&context), "hosted.request", "denied");
                 return (
                     StatusCode::FORBIDDEN,
                     [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
                     "Forbidden",
                 )
                     .into_response();
+            }
+            let payload_len = headers
+                .get(header::CONTENT_LENGTH)
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| value.parse::<u64>().ok());
+            match gate.try_acquire_request(&context, payload_len) {
+                Ok(permit) => _request_permit = Some(permit),
+                Err(error) => {
+                    gate.audit_event(Some(&context), "hosted.request", error.audit_outcome());
+                    let status = StatusCode::from_u16(error.http_status())
+                        .unwrap_or(StatusCode::TOO_MANY_REQUESTS);
+                    return hosted_rejection(status, &error.to_string());
+                }
             }
             request.extensions_mut().insert(context);
         }
@@ -973,7 +1017,11 @@ async fn guard_workspace_host(
         headers.insert(header::EXPIRES, "0".parse().expect("header"));
         return response;
     }
-    next.run(request).await
+    let mut response = next.run(request).await;
+    if gate.is_some() {
+        add_hosted_security_headers(&mut response);
+    }
+    response
 }
 
 /// Answers workspace addresses that no project route owns.
@@ -1446,6 +1494,40 @@ fn hosted_route_target(
     }
 }
 
+/// Adds the hosted-profile browser hardening headers (HDB-33):
+/// scripts only from self, no plugins/objects, no framing, no
+/// sniffing. Applied only when a gate is composed, so local
+/// responses stay byte-identical to the oracle surface.
+fn add_hosted_security_headers(response: &mut Response) {
+    let headers = response.headers_mut();
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
+         img-src 'self' data:; font-src 'self' data:; connect-src 'self' ws: wss:; \
+         worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+            .parse()
+            .expect("csp header"),
+    );
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        "nosniff".parse().expect("nosniff header"),
+    );
+    headers.insert(
+        header::REFERRER_POLICY,
+        "no-referrer".parse().expect("referrer header"),
+    );
+}
+
+/// Builds the plain-text body of a hosted guard rejection.
+fn hosted_rejection(status: StatusCode, message: &str) -> Response {
+    (
+        status,
+        [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
+        message.to_string(),
+    )
+        .into_response()
+}
+
 async fn guard_host(
     State(state): State<LocalApiState>,
     headers: HeaderMap,
@@ -1466,6 +1548,9 @@ async fn guard_host(
         )
             .into_response();
     }
+    // Held across the handler future: dropping (completion or
+    // cancellation) releases the tenant concurrency slot.
+    let mut _request_permit: Option<crate::hosted_isolation::RequestPermit> = None;
     if let Some(gate) = &state.hosted {
         let asks_websocket = headers
             .get(header::UPGRADE)
@@ -1484,6 +1569,7 @@ async fn guard_host(
                 .and_then(|value| value.strip_prefix("Bearer "))
                 .filter(|value| !value.trim().is_empty());
             let Some(token) = token else {
+                gate.audit_event(None, "hosted.request", "unauthenticated");
                 return (
                     StatusCode::UNAUTHORIZED,
                     [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
@@ -1494,15 +1580,17 @@ async fn guard_host(
             let context = match gate.authenticate(token.trim()).await {
                 Ok(context) => context,
                 Err(_) => {
+                    gate.audit_event(None, "hosted.request", "unauthenticated");
                     return (
                         StatusCode::UNAUTHORIZED,
                         [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
                         "unauthorized",
                     )
-                        .into_response()
+                        .into_response();
                 }
             };
             if !gate.account_matches(&context) {
+                gate.audit_event(Some(&context), "hosted.request", "tenant_mismatch");
                 return (
                     StatusCode::NOT_FOUND,
                     [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
@@ -1519,12 +1607,30 @@ async fn guard_host(
                     .into_response();
             };
             if !gate.can(&context, action, &hrn) {
+                gate.audit_event(Some(&context), "hosted.request", "denied");
                 return (
                     StatusCode::FORBIDDEN,
                     [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
                     "Forbidden",
                 )
                     .into_response();
+            }
+            // Per-tenant quota (HDB-33): payload, rate and
+            // concurrency are charged to the verified account
+            // before the handler runs; rejection is clean and has
+            // no partial effect on the corpus.
+            let payload_len = headers
+                .get(header::CONTENT_LENGTH)
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| value.parse::<u64>().ok());
+            match gate.try_acquire_request(&context, payload_len) {
+                Ok(permit) => _request_permit = Some(permit),
+                Err(error) => {
+                    gate.audit_event(Some(&context), "hosted.request", error.audit_outcome());
+                    let status = StatusCode::from_u16(error.http_status())
+                        .unwrap_or(StatusCode::TOO_MANY_REQUESTS);
+                    return hosted_rejection(status, &error.to_string());
+                }
             }
             request.extensions_mut().insert(context);
         }
@@ -1543,7 +1649,11 @@ async fn guard_host(
         headers.insert(header::EXPIRES, "0".parse().expect("header"));
         return response;
     }
-    next.run(request).await
+    let mut response = next.run(request).await;
+    if state.hosted.is_some() {
+        add_hosted_security_headers(&mut response);
+    }
+    response
 }
 
 /// Answers an unknown route like the oracle's HTTP router.
@@ -3436,6 +3546,10 @@ async fn post_task_evidence(
         Err(response) => return response,
     };
     if state.hosted.is_some() {
+        // Fail closed (HDB-33): evidence writes — and any future
+        // `--run` execution — never run supplied commands in the
+        // hosted profile; the refusal is audited without payload.
+        state.hosted_audit(&context, "task.evidence.write", "callback_denied");
         return error_response(
             StatusCode::SERVICE_UNAVAILABLE,
             "hosted evidence provider is not composed for this scope",
@@ -4209,6 +4323,30 @@ async fn search(
             .list_decisions()
             .unwrap_or_default(),
     );
+    // Indexing quota (HDB-33): the visible corpus scanned by this
+    // search is charged to the verified tenant before ranking; an
+    // exhausted budget rejects cleanly with no partial result.
+    if state.hosted_is_gated() {
+        let files = tasks.len() + documents.len() + decisions.len();
+        let bytes: u64 = tasks
+            .iter()
+            .map(|task| task.raw_content.len() as u64)
+            .chain(documents.iter().map(|doc| doc.raw_content.len() as u64))
+            .chain(decisions.iter().map(|doc| doc.raw_content.len() as u64))
+            .sum();
+        if let (Some(gate), Some(ctx)) = (
+            state.hosted.as_ref(),
+            context.as_ref().map(|extension| &extension.0),
+        ) {
+            if let Err(error) = gate.charge_indexing(ctx, files, bytes) {
+                gate.audit_event(Some(ctx), "hosted.search", error.audit_outcome());
+                return error_response(
+                    StatusCode::TOO_MANY_REQUESTS,
+                    "Indexing quota exceeded for this tenant",
+                );
+            }
+        }
+    }
     let term = query_first(&pairs, "query").unwrap_or_default();
     let mut limit: Option<usize> = None;
     if let Some(raw) = query_first(&pairs, "limit").filter(|value| !value.is_empty()) {
@@ -4692,6 +4830,20 @@ fn hosted_project_file_allows(
     true
 }
 
+/// Whether a requested project-file path resolves outside the
+/// canonical project root while existing on disk (including via a
+/// planted symlink). Used only to label the hosted audit outcome;
+/// the HTTP answer stays the uniform not-found either way.
+fn hosted_path_escapes(project: &ProjectContext, path: &str) -> bool {
+    let candidate = if Path::new(path).is_absolute() {
+        PathBuf::from(path)
+    } else {
+        project.root.join(path)
+    };
+    std::fs::symlink_metadata(&candidate).is_ok()
+        && crate::hosted_isolation::confine_existing(&project.root, &candidate).is_none()
+}
+
 /// Reads one file of the project, inside the project boundary.
 async fn read_project_file(
     State(state): State<LocalApiState>,
@@ -4701,6 +4853,12 @@ async fn read_project_file(
     let project = state.project.read().expect("project lock");
     let path = first_query_param(raw_query.as_deref(), "path").unwrap_or_default();
     if state.hosted_is_gated() && !hosted_project_file_allows(&state, &context, &project, &path) {
+        let outcome = if hosted_path_escapes(&project, &path) {
+            "traversal_denied"
+        } else {
+            "denied"
+        };
+        state.hosted_audit(&context, "project_file.read", outcome);
         return not_found_response();
     }
     match read_project_text(&project, &path) {
@@ -4709,6 +4867,9 @@ async fn read_project_file(
             if state.hosted_is_gated()
                 && matches!(error.status, StatusCode::NOT_FOUND | StatusCode::FORBIDDEN) =>
         {
+            if error.status == StatusCode::FORBIDDEN {
+                state.hosted_audit(&context, "project_file.read", "traversal_denied");
+            }
             not_found_response()
         }
         Err(error) => error_response(error.status, &error.message),
@@ -4722,11 +4883,27 @@ fn editor_started_response() -> Response {
 
 /// Opens `file_path` with the resolved editor and reports unsupported
 /// editors with the oracle's status and project-relative path.
+///
+/// In the gated (hosted) profile this refuses before resolving or
+/// spawning anything (HDB-33 / HST-05): the editor program comes
+/// from project configuration (`defaultEditor`) or the server
+/// environment, and executing it for a tenant request would run
+/// untrusted configuration inside the hosted server. The local
+/// profile keeps the observed launch behaviour.
 fn open_in_editor_response(
+    state: &LocalApiState,
+    context: &Option<Extension<VerifiedContext>>,
     project: &ProjectContext,
     file_path: &Path,
     project_path: &str,
 ) -> Response {
+    if state.hosted_is_gated() {
+        state.hosted_audit(context, "editor.open", "callback_denied");
+        return error_response(
+            StatusCode::FORBIDDEN,
+            "The hosted profile does not launch editors",
+        );
+    }
     match editor::start_editor_without_terminal(file_path, &project.config, &project.root) {
         Ok(()) => editor_started_response(),
         Err(reason) => json_response(
@@ -4844,10 +5021,16 @@ async fn open_project_file_in_editor(
     };
     let project = state.project.read().expect("project lock");
     if state.hosted_is_gated() && !hosted_project_file_allows(&state, &context, &project, &path) {
+        let outcome = if hosted_path_escapes(&project, &path) {
+            "traversal_denied"
+        } else {
+            "denied"
+        };
+        state.hosted_audit(&context, "project_file.open", outcome);
         return not_found_response();
     }
     match resolve_project_file_path(&project, &path) {
-        Ok((resolved, _)) => open_in_editor_response(&project, &resolved, &path),
+        Ok((resolved, _)) => open_in_editor_response(&state, &context, &project, &resolved, &path),
         Err(error)
             if state.hosted_is_gated()
                 && matches!(error.status, StatusCode::NOT_FOUND | StatusCode::FORBIDDEN) =>
@@ -5636,7 +5819,11 @@ fn parse_document_tags_field(value: Option<&Value>) -> Result<Option<Vec<String>
 }
 
 /// Creates one managed document.
-async fn create_document(State(state): State<LocalApiState>, body: Bytes) -> Response {
+async fn create_document(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    body: Bytes,
+) -> Response {
     let payload: Value = match serde_json::from_slice(&body) {
         Ok(value) => value,
         Err(_) => return error_response(StatusCode::BAD_REQUEST, "Invalid request payload"),
@@ -5681,6 +5868,10 @@ async fn create_document(State(state): State<LocalApiState>, body: Bytes) -> Res
     };
     let project = state.project.read().expect("project lock");
     let store = DocumentStore::from_project(&project);
+    if !state.hosted_docs_dir_confined(&project, &store) {
+        state.hosted_audit(&context, "document.create", "traversal_denied");
+        return error_response(StatusCode::FORBIDDEN, "Document storage is unavailable");
+    }
     match store.create_document(input) {
         Ok(document) => {
             state.request_watch();
@@ -5800,6 +5991,15 @@ async fn put_document(
         if !allowed {
             return error_response(StatusCode::NOT_FOUND, "Document not found");
         }
+        // Write-path confinement (HDB-33), same uniform answer.
+        let confined = resolved.as_ref().is_some_and(|document| {
+            crate::hosted_isolation::confine_write(&project.root, &store.file_path(document))
+                .is_some()
+        }) && state.hosted_docs_dir_confined(&project, &store);
+        if !confined {
+            state.hosted_audit(&context, "document.write", "traversal_denied");
+            return error_response(StatusCode::NOT_FOUND, "Document not found");
+        }
     }
     match store.update_document(input) {
         Ok(document) => {
@@ -5870,7 +6070,7 @@ async fn open_document_in_editor(
             }
             let file_path = store.file_path(&document);
             let project_path = store.content_record_project_path(&document);
-            open_in_editor_response(&project, &file_path, &project_path)
+            open_in_editor_response(&state, &context, &project, &file_path, &project_path)
         }
         Ok(None) => {
             if state.hosted_is_gated() {
@@ -5926,7 +6126,18 @@ async fn put_document_files(
     // owner is required before any byte is written. Denied,
     // missing and ownerless paths share one uniform not-found, so
     // the route is no existence oracle (N1).
+    let mut gated_write_document: Option<Document> = None;
     if state.hosted_is_gated() {
+        // Confinement first (HDB-33): an escaping docs directory
+        // or a planted symlink at the destination refuses before
+        // any owner resolution reads outside the scope.
+        let confined = state.hosted_docs_dir_confined(&project, &store)
+            && crate::hosted_isolation::confine_write(&project.root, &store.docs_dir().join(&path))
+                .is_some();
+        if !confined {
+            state.hosted_audit(&context, "document.write", "traversal_denied");
+            return error_response(StatusCode::NOT_FOUND, "Document not found");
+        }
         let resolved = store
             .get_document(
                 &path,
@@ -5939,6 +6150,7 @@ async fn put_document_files(
         });
         if allowed {
             // File-selector resolution succeeded; keep the input.
+            gated_write_document = resolved;
         } else {
             let managed_owner =
                 canonical_document_owner_by_path(&project, &store, &path).filter(|owner| {
@@ -5948,12 +6160,26 @@ async fn put_document_files(
             match managed_owner {
                 Some(owner) => {
                     // Alias onto a managed document: update the real owner.
+                    gated_write_document = Some(owner.clone());
                     input.id = owner.id.clone();
                     input.selector_kind =
                         Some(hodei_boards_backlog::documents::DocumentSelectorKind::Managed);
                 }
                 None => return error_response(StatusCode::NOT_FOUND, "Document not found"),
             }
+        }
+    }
+    // Write-path confinement (HDB-33): a planted symlink at the
+    // destination or a docs directory escaping the root refuses
+    // the write before any byte lands outside the scope.
+    if state.hosted_is_gated() {
+        let confined = gated_write_document.as_ref().is_some_and(|document| {
+            crate::hosted_isolation::confine_write(&project.root, &store.file_path(document))
+                .is_some()
+        }) && state.hosted_docs_dir_confined(&project, &store);
+        if !confined {
+            state.hosted_audit(&context, "document.write", "traversal_denied");
+            return error_response(StatusCode::NOT_FOUND, "Document not found");
         }
     }
     match store.update_document(input) {
@@ -6002,7 +6228,7 @@ async fn open_document_files_in_editor(
             }
             let file_path = store.file_path(&document);
             let project_path = store.content_record_project_path(&document);
-            open_in_editor_response(&project, &file_path, &project_path)
+            open_in_editor_response(&state, &context, &project, &file_path, &project_path)
         }
         Ok(None) => {
             if state.hosted_is_gated() {
@@ -6010,7 +6236,13 @@ async fn open_document_files_in_editor(
                     Some(owner) if state.hosted_can_write_document(&context, &owner) => {
                         let file_path = store.file_path(&owner);
                         let project_path = store.content_record_project_path(&owner);
-                        open_in_editor_response(&project, &file_path, &project_path)
+                        open_in_editor_response(
+                            &state,
+                            &context,
+                            &project,
+                            &file_path,
+                            &project_path,
+                        )
                     }
                     _ => error_response(StatusCode::NOT_FOUND, "Document not found"),
                 }
@@ -6027,7 +6259,13 @@ async fn open_document_files_in_editor(
                     Some(owner) if state.hosted_can_write_document(&context, &owner) => {
                         let file_path = store.file_path(&owner);
                         let project_path = store.content_record_project_path(&owner);
-                        open_in_editor_response(&project, &file_path, &project_path)
+                        open_in_editor_response(
+                            &state,
+                            &context,
+                            &project,
+                            &file_path,
+                            &project_path,
+                        )
                     }
                     _ => error_response(StatusCode::NOT_FOUND, "Document not found"),
                 }
@@ -6283,7 +6521,7 @@ async fn open_decision_in_editor(
             }
             let file_path = store.file_path(&decision);
             let project_path = store.content_record_project_path(&decision);
-            open_in_editor_response(&project, &file_path, &project_path)
+            open_in_editor_response(&state, &context, &project, &file_path, &project_path)
         }
         Ok(None) => {
             if state.hosted_is_gated() {

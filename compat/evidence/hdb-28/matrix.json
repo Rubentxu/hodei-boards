@@ -43,6 +43,11 @@
    "PASS": 21
   }
  },
+ "politica_alojada_hdb33": {
+  "tarea": "HDB-33 (HST-05)",
+  "declaracion": "El perfil local compatible conserva los callbacks observados (onStatusChange sh -c, hooks Git, editor, evidence --run); el perfil alojado no ejecuta jamas comandos aportados por tarea/config/repo (fail-closed, auditado). Diferencia deliberada de politica alojada: no cambia ningun denominador de paridad de esta matriz.",
+  "evidencia": "compat/evidence/hdb-33/receipt.json"
+ },
  "receipts": {
   "HDB-10": {
    "path": "compat/evidence/hdb-10/receipt.json",

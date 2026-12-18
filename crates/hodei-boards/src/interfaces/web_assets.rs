@@ -98,12 +98,36 @@ pub(crate) fn render_export_page(snapshot_json: &str) -> String {
         html = html.replace(&format!("href=\"/{name}\""), &format!("href=\"./{name}\""));
         html = html.replace(&format!("src=\"/{name}\""), &format!("src=\"./{name}\""));
     }
+    // Hostile record text must never break out of the JSON script
+    // block (HDB-33 / HST-05): escape every `</script` sequence.
+    // `\/` is a valid JSON escape, so clients parse identical data.
+    let mut safe_snapshot = String::with_capacity(snapshot_json.len());
+    let mut rest = snapshot_json;
+    while let Some(found) = rest.to_ascii_lowercase().find("</script") {
+        safe_snapshot.push_str(&rest[..found]);
+        safe_snapshot.push_str("<\\/script");
+        rest = &rest[found + "</script".len()..];
+    }
+    safe_snapshot.push_str(rest);
     let injection = format!(
-        "<meta name=\"robots\" content=\"noindex\"><script type=\"application/json\" id=\"backlog-snapshot\">{snapshot_json}</script>"
+        "<meta name=\"robots\" content=\"noindex\"><script type=\"application/json\" id=\"backlog-snapshot\">{safe_snapshot}</script>"
     );
     match html.find("</head>") {
         Some(index) => html.insert_str(index, &injection),
         None => html.push_str(&injection),
     }
     html
+}
+
+#[cfg(test)]
+mod tests {
+    use super::render_export_page;
+
+    #[test]
+    fn export_snapshot_cannot_break_out_of_the_json_script_block() {
+        let hostile = r#"{"title":"</script><script>alert(1)</script>"}"#;
+        let page = render_export_page(hostile);
+        assert!(!page.contains("</script><script>alert(1)"), "{page}");
+        assert!(page.contains("<\\/script><script>alert(1)"), "{page}");
+    }
 }

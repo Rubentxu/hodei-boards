@@ -50,6 +50,9 @@ pub struct AuditRecord {
     pub confirmed_commit: Option<String>,
     /// Confirmed ref value, when confirmed.
     pub confirmed_ref: Option<String>,
+    /// Effective policy bundle revision that decided the action,
+    /// when the hosted gate stamped it (HDB-33 / HST-05).
+    pub policy_revision: Option<String>,
 }
 
 impl AuditRecord {
@@ -72,6 +75,7 @@ impl AuditRecord {
             operation_key: None,
             confirmed_commit: None,
             confirmed_ref: None,
+            policy_revision: None,
         }
     }
 
@@ -105,7 +109,67 @@ impl AuditRecord {
             operation_key: event.operation_key.clone(),
             confirmed_commit: event.confirmed_commit.clone(),
             confirmed_ref: event.confirmed_ref_value.clone(),
+            policy_revision: None,
         }
+    }
+}
+
+/// Sanitizes one audit token (action or outcome) to a fixed safe
+/// vocabulary shape. Anything outside `[a-z0-9_.:-]` collapses to
+/// `fallback`, so payload text, credentials or record content can
+/// never be smuggled into an audit field through these tokens.
+#[must_use]
+pub fn sanitize_audit_token(token: &str, fallback: &str) -> String {
+    let cleaned: String = token
+        .chars()
+        .filter(|ch| {
+            ch.is_ascii_lowercase() || ch.is_ascii_digit() || matches!(ch, '_' | '.' | ':' | '-')
+        })
+        .collect();
+    if cleaned.is_empty() {
+        fallback.to_string()
+    } else {
+        cleaned.chars().take(64).collect()
+    }
+}
+
+/// Builds a hosted-profile denial record (HDB-33 / HST-05). The
+/// actor and tenant come only from the verified context (or the
+/// fixed `unauthenticated` identity); action and outcome are
+/// sanitized tokens, and no credential, payload or record content
+/// is ever copied into the record.
+#[must_use]
+pub fn denial_record(
+    action: &str,
+    context: Option<&VerifiedContext>,
+    tenant_fallback: &str,
+    source: Option<SourceId>,
+    outcome: &str,
+    policy_revision: Option<String>,
+) -> AuditRecord {
+    let (actor, tenant) = match context {
+        Some(context) => (
+            context.principal().subject().as_str().to_string(),
+            context.account().as_str().to_string(),
+        ),
+        None => ("unauthenticated".to_string(), tenant_fallback.to_string()),
+    };
+    AuditRecord {
+        action: sanitize_audit_token(action, "hosted.request"),
+        actor,
+        actor_kind: if context.is_some() {
+            "verified"
+        } else {
+            "unauthenticated"
+        },
+        tenant,
+        source,
+        outcome: sanitize_audit_token(outcome, "denied"),
+        event_id: None,
+        operation_key: None,
+        confirmed_commit: None,
+        confirmed_ref: None,
+        policy_revision,
     }
 }
 
