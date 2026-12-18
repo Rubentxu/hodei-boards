@@ -1545,6 +1545,36 @@ y `agents`.
   (PAR-13) enlazan estos recorridos pero no sustituyen la evidencia de
   navegador (AC7).
 
+## Evidencia alojada HST-04: federación de fuentes (HDB-32)
+
+El recibo versionado `compat/evidence/hdb-32/receipt.json` se regenera con
+`python3 compat/runner/hdb32_receipt.py`. Ejecuta las pruebas puras del
+núcleo (`hodei-boards-core federation`), la suite de integración alojada
+`federation` sobre el router HTTP real y repositorios Git reales, y las
+suites de regresión tocadas (`interfaces` y `registry`), además de
+`cargo fmt --all -- --check`. La evidencia atribuye `head` y
+`treeDirtyAtGeneration`, y cada AC solo figura como `PASS` si cargo lo
+ejecutó en esa corrida.
+
+Alcance verificado: identidades globales distintas para el mismo ID visible
+en dos fuentes; edición condicional que solo cambia el fichero y la ref del
+propietario; cobertura parcial o desconocida ante fallo, falta de permiso o
+límite agotado sin ausencia falsa y con redacción de fuentes denegadas;
+invalidación del índice por cambio externo (commit o edición sin commit) y
+conflicto recuperable ante ref adelantada antes de sobrescribir; borrado y
+reconstrucción del índice con la misma vista autorizada sin escribir tareas
+ni mover refs; navegación que distingue repositorio de planificación,
+repositorio de código y vista sin copias editables; y respuestas con
+revisiones por fuente distinguiendo SHA de Git de generaciones de proveedor
+sin snapshot global atómico.
+
+Límites declarados: federación de solo lectura en un sentido, sin
+sincronización bidireccional ni atomicidad entre repositorios; sin servicio
+de grafo global ni acceso directo a Dgraph; el índice derivado es en memoria
+y reconstruible desde las fuentes canónicas y el registro. No se modifican
+denominadores de paridad ni manifiestos de compatibilidad: la superficie es
+del perfil alojado HST y no altera el contrato local compatible.
+
 ## Límites honestos
 
 Nada de esto declara paridad completa del port. `NOT_RUN`, `BLOCKED` o

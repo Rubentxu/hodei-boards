@@ -186,6 +186,68 @@ compuesto que lo refuerce y nunca sustituiría la autorización por
 actor/acción/fuente/recurso. La matriz adversa reproducible vive en
 `compat/evidence/hdb-27/` con su runner.
 
+## Perfil alojado HST-04: federación de fuentes con revisión y cobertura (HDB-32)
+
+La federación es una **proyección de solo lectura reconstruible** sobre las
+fuentes de tareas registradas en el registro HST-01; no crea un segundo
+backlog ni una autoridad paralela. Cada elemento se identifica globalmente
+por la HRN de su fuente propietaria y su ID visible
+(`<source-hrn>::<visible-id>`), de modo que dos fuentes con el mismo ID
+visible aparecen como registros distintos y una mutación solo puede
+dirigirse a su propietario editable.
+
+- **Contratos puros** (`hodei-boards-core::federation`):
+  `SourceRevision` distingue por tipo el SHA de Git (`git-sha`, con
+  `gitRef`) de la generación de un proveedor externo
+  (`provider-generation`, con `provider`); `GlobalWorkItemId`,
+  `SourceFreshness`, `CoverageStatus`, `ProviderStatus`/`ProviderFailure`,
+  `index_decision` (invalidación por revisión o digest de contenido),
+  `check_owner_revision` (compare-and-swap recuperable),
+  `project_navigation` y `ExternalReference` (referencias opacas por
+  contrato de su producto propietario).
+- **Servicio y adaptador** (`hodei-boards::federation`): el puerto
+  `FederationSourceAdapter` permite fuentes Git locales o proveedores
+  externos. `LocalGitSourceAdapter` resuelve la revisión Git desde la
+  referencia configurada de cada fuente, lee las tareas del proyecto y
+  calcula un digest de contenido para detectar cambios humanos sin commit.
+  Cada consulta comprueba revisión y digest: si cambiaron, invalida el índice
+  derivado y reconstruye la proyección autorizada; si no, reutiliza el índice
+  en caché. El índice es derivado, en memoria y desechable: borrarlo y
+  reconstruirlo recupera la misma vista autorizada y no escribe tareas ni
+  mueve referencias.
+- **Cobertura y errores parciales**: si un proveedor falla
+  (`unavailable`), agota un límite (`limit-exhausted`) o el principal no
+  puede leer la fuente (`permission-denied`), la respuesta conserva los
+  resultados disponibles y declara cobertura `partial` o `unknown` (nunca
+  ausencia falsa) con la revisión/generación conocida y su antigüedad por
+  proveedor. Una fuente denegada por autorización se cuenta de forma anónima
+  en `coverage.withheldSources` y no expone su identidad ni sus registros.
+- **Mutaciones al propietario único**: solo la fuente de planificación con
+  autoridad `Owner` y capacidad de escritura acepta ediciones; las fuentes
+  federadas, los repositorios de código y las vistas son de solo lectura.
+  Antes de cualquier efecto se revalidan la revisión esperada y el digest del
+  fichero; una referencia adelantada o un fichero cambiado devuelve un
+  conflicto recuperable (409 `ref_conflict` / `stale_file_revision`) sin
+  sobrescribir. Una edición confirmada actualiza solo el fichero y la
+  referencia de la fuente propietaria.
+- **Navegación**: los descriptores `planning-repository`,
+  `code-repository` y `board-view` son distintos; solo el repositorio de
+  planificación puede ser editable, y código y vistas nunca se publican como
+  copias editables.
+- **Superficies consumibles** (router HTTP alojado sobre el mismo evaluador):
+  `GET /projects/{account}/{project}/federation` devuelve la proyección con
+  `atomicSnapshot: false`, `coverage`, `providers`, `navigation` e
+  `items`; `POST /projects/{account}/{project}/federation/rebuild` borra y
+  reconstruye el índice; `PATCH /sources/{account}/{source}/items/{item}`
+  aplica una edición condicional al propietario. Cada respuesta conserva la
+  revisión o generación de cada fuente y no presenta un snapshot global
+  atómico.
+- **Límites declarados**: sin sincronización bidireccional entre autoridades
+  múltiples, sin atomicidad de una operación entre repositorios y sin
+  servicio global de grafo obligatorio; no se accede a Dgraph ni se replica
+  el catálogo de otro producto. La evidencia reproducible vive en
+  `compat/evidence/hdb-32/` con `compat/runner/hdb32_receipt.py`.
+
 ## Corte local PAR-02 (2026-12-16)
 
 El binario `hodei-boards` incorpora la primera superficie local no

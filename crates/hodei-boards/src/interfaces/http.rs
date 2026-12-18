@@ -14,7 +14,7 @@ use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::middleware::from_fn_with_state;
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, patch};
 use axum::Router;
 use hodei_authz::{Authorizer, PrincipalAuthenticator, VerifiedContext};
 use hodei_authz_axum::authorize_with_state;
@@ -39,6 +39,7 @@ pub struct HttpState {
     authorizer: Arc<dyn Authorizer>,
     registry: Arc<RegistryService>,
     hosted: Option<Arc<HostedQueryService>>,
+    federation: Option<Arc<crate::federation::FederationService>>,
     hosted_project: Option<ProjectContext>,
 }
 
@@ -56,6 +57,7 @@ impl HttpState {
             authorizer,
             registry,
             hosted: None,
+            federation: None,
             hosted_project: None,
         }
     }
@@ -69,6 +71,17 @@ impl HttpState {
     pub fn with_hosted_service(mut self, service: Arc<HostedQueryService>) -> Self {
         self.authorizer = service.authorizer();
         self.hosted = Some(service);
+        self
+    }
+
+    /// Enables the HST-04 federated source query and owner-routed edit
+    /// surfaces over the shared evaluator.
+    #[must_use]
+    pub fn with_federation_service(
+        mut self,
+        service: Arc<crate::federation::FederationService>,
+    ) -> Self {
+        self.federation = Some(service);
         self
     }
 
@@ -96,7 +109,10 @@ pub fn router(state: HttpState) -> Router {
     let work_items = Router::new()
         .route("/work-items/{account}/{*path}", get(work_item_handler))
         .route_layer(work_item_layer);
-    let mut scopes = Router::new().route("/projects/{account}/{*path}", get(project_handler));
+    let mut scopes = Router::new().route(
+        "/projects/{account}/{*path}",
+        get(project_handler).post(project_handler),
+    );
     if state.hosted.is_some() {
         // The wildcard source route conflicts with the collection
         // routes below in the axum router; the plain source entry is
@@ -110,6 +126,19 @@ pub fn router(state: HttpState) -> Router {
             .route(
                 "/sources/{account}/{source}/diagnostics",
                 get(hosted_diagnostics),
+            );
+        if state.federation.is_some() {
+            scopes = scopes.route(
+                "/sources/{account}/{source}/items/{item}",
+                patch(hosted_federation_edit),
+            );
+        }
+    } else if state.federation.is_some() {
+        scopes = scopes
+            .route("/sources/{account}/{source}", get(source_handler))
+            .route(
+                "/sources/{account}/{source}/items/{item}",
+                patch(hosted_federation_edit),
             );
     } else {
         scopes = scopes.route("/sources/{account}/{*path}", get(source_handler));
@@ -140,16 +169,51 @@ async fn work_item_handler(
 async fn project_handler(
     State(state): State<HttpState>,
     Extension(context): Extension<VerifiedContext>,
+    method: axum::http::Method,
     Path((account, path)): Path<(String, String)>,
 ) -> Response {
     let path = path.trim_start_matches('/');
+    let (federation_suffix, project_path) = match path.split_once('/') {
+        Some((first, rest)) if rest == "federation" || rest == "federation/rebuild" => {
+            (Some(rest), first)
+        }
+        _ => (None, path),
+    };
+    if let Some(suffix) = federation_suffix {
+        let Some(federation) = &state.federation else {
+            return (StatusCode::NOT_FOUND, "not found").into_response();
+        };
+        let project_hrn = match Hrn::new(
+            DEFAULT_PARTITION,
+            HRN_SERVICE,
+            DEFAULT_REGION,
+            &account,
+            HRN_PROJECT_TYPE,
+            project_path,
+        ) {
+            Ok(hrn) => hrn,
+            Err(_) => return (StatusCode::BAD_REQUEST, "bad request").into_response(),
+        };
+        let now = crate::federation::now_unix();
+        let outcome = match (method.as_str(), suffix) {
+            ("GET", "federation") => federation.query_json(&context, Some(&project_hrn), now),
+            ("POST", "federation/rebuild") => {
+                federation.rebuild_json(&context, Some(&project_hrn), now)
+            }
+            _ => return (StatusCode::METHOD_NOT_ALLOWED, "method not allowed").into_response(),
+        };
+        return match outcome {
+            Ok(value) => json_response(StatusCode::OK, value),
+            Err(error) => federation_error_response(error),
+        };
+    }
     let project_hrn = match Hrn::new(
         DEFAULT_PARTITION,
         HRN_SERVICE,
         DEFAULT_REGION,
         &account,
         HRN_PROJECT_TYPE,
-        path,
+        project_path,
     ) {
         Ok(hrn) => hrn,
         Err(_) => return (StatusCode::BAD_REQUEST, "bad request").into_response(),
@@ -558,6 +622,87 @@ async fn hosted_events(
             }),
         ),
         Err(error) => hosted_error_response(error),
+    }
+}
+
+async fn hosted_federation_edit(
+    State(state): State<HttpState>,
+    Extension(context): Extension<VerifiedContext>,
+    Path((account, source, item)): Path<(String, String, String)>,
+    body: axum::body::Bytes,
+) -> Response {
+    let Some(federation) = &state.federation else {
+        return (StatusCode::NOT_FOUND, "not found").into_response();
+    };
+    let source_hrn = match source_hrn(&account, &source) {
+        Ok(hrn) => hrn,
+        Err(response) => return response,
+    };
+    let payload: Value = match serde_json::from_slice(&body) {
+        Ok(value) => value,
+        Err(_) => return (StatusCode::BAD_REQUEST, "bad request").into_response(),
+    };
+    let request = match crate::federation::parse_edit_request(source_hrn, item, &payload) {
+        Ok(request) => request,
+        Err(error) => return federation_error_response(error),
+    };
+    match federation.edit_json(&context, request) {
+        Ok(value) => json_response(StatusCode::OK, value),
+        Err(error) => federation_error_response(error),
+    }
+}
+
+fn federation_error_response(error: crate::federation::FederationError) -> Response {
+    use crate::federation::FederationError;
+    match error {
+        FederationError::NotFound => {
+            json_response(StatusCode::NOT_FOUND, json!({"error": "not_found"}))
+        }
+        FederationError::InvalidInput(message) => json_response(
+            StatusCode::BAD_REQUEST,
+            json!({"error": "invalid_input", "message": message}),
+        ),
+        FederationError::NotEditable(identity) => json_response(
+            StatusCode::FORBIDDEN,
+            json!({"error": "not_editable", "source": identity}),
+        ),
+        FederationError::RefConflict {
+            expected,
+            actual,
+            recoverable,
+        } => json_response(
+            StatusCode::CONFLICT,
+            json!({
+                "error": "ref_conflict",
+                "recoverable": recoverable,
+                "expected": format!("{expected}"),
+                "actual": format!("{actual}"),
+            }),
+        ),
+        FederationError::StaleFileRevision { recoverable } => json_response(
+            StatusCode::CONFLICT,
+            json!({
+                "error": "stale_file_revision",
+                "recoverable": recoverable,
+            }),
+        ),
+        FederationError::Provider(failure) => {
+            use hodei_boards_core::ProviderFailure;
+            let status = match failure {
+                ProviderFailure::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+                ProviderFailure::PermissionDenied => StatusCode::FORBIDDEN,
+                ProviderFailure::LimitExhausted => StatusCode::TOO_MANY_REQUESTS,
+            };
+            json_response(status, json!({"error": failure.as_str()}))
+        }
+        FederationError::Model(_) => {
+            json_response(StatusCode::BAD_REQUEST, json!({"error": "invalid_input"}))
+        }
+        FederationError::Hosted(error) => hosted_error_response(error),
+        FederationError::Storage => json_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            json!({"error": "storage"}),
+        ),
     }
 }
 

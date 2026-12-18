@@ -10,6 +10,7 @@ pub mod claims;
 pub mod compat;
 pub mod evidence;
 pub mod extension;
+pub mod federation;
 pub mod registry;
 pub mod work_item;
 
@@ -31,6 +32,12 @@ pub use extension::{
     ExtensionDocument, ExtensionError, ImportExportReport, LinkRelation, PlanningFields,
     TaskIdentity, TypedLink, BASELINE_FORMAT, EXTENSION_KEY, EXTENSION_NAMESPACE,
     EXTENSION_VERSION,
+};
+pub use federation::{
+    check_owner_revision, index_decision, project_navigation, CoverageStatus, ExternalReference,
+    FederationModelError, GlobalWorkItemId, IndexDecision, NavigationEntry, NavigationKind,
+    ProviderFailure, ProviderStatus, RefCheck, RevisionKind, SourceFreshness, SourceRevision,
+    REVISION_KIND_GIT_SHA, REVISION_KIND_PROVIDER_GENERATION,
 };
 pub use registry::{
     AuthorityMode, BacklogSource, BoardView, CanonicalLocation, Project, RegistryError,

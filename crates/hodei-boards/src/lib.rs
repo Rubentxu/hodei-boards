@@ -16,6 +16,7 @@ pub mod build_info;
 pub mod cli;
 /// Shell completion scripts and the internal completion protocol.
 pub mod completion;
+pub mod federation;
 pub mod hosted;
 /// Hosted SQL claim provider over the operation journal (HDB-29).
 pub mod hosted_claims;

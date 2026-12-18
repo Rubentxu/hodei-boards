@@ -107,12 +107,17 @@ impl AuthorizationTarget for ScopeTarget {
         let path = request.uri().path();
         let (rest, resource_type, read_action, write_action, first_segment_only) =
             if let Some(rest) = path.strip_prefix("/projects/") {
+                // Federation routes live below the project
+                // (for example /projects/{account}/{project}/federation);
+                // a project path has no '/', so the collection decision
+                // is taken on the first segment and per-source decisions
+                // happen in the federation use case.
                 (
                     rest,
                     HRN_PROJECT_TYPE,
                     ACTION_READ_PROJECT,
                     ACTION_WRITE_PROJECT,
-                    false,
+                    true,
                 )
             } else if let Some(rest) = path.strip_prefix("/sources/") {
                 // Hosted collection routes append `/tasks`, `/search`,
