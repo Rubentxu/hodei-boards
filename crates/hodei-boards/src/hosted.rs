@@ -1625,8 +1625,22 @@ pub fn hosted_export(
         }
     }
     let milestones: Vec<Value> = if source_visible {
+        // Fourth fix wave (P1-2): milestones are listed here
+        // directly from the project, outside the corpus
+        // retain, so the same shared canonical criterion
+        // filters them at this seam — a symlinked milestone
+        // file, or one reached through an escaped container,
+        // never enters a hosted export.
+        let milestones_dir = project.backlog_path.join("milestones");
         hodei_boards_backlog::milestones::list_active_milestones(project)
             .iter()
+            .filter(|milestone| {
+                crate::hosted_isolation::file_confined_to_root(
+                    &project.root,
+                    &milestone.file_path,
+                    std::slice::from_ref(&milestones_dir),
+                )
+            })
             .map(snapshot_milestone_json)
             .collect()
     } else {
@@ -1796,30 +1810,63 @@ impl TrustedCorpusLoader for FilesystemCorpusLoader {
             hodei_boards_backlog::task::load_archived_tasks(&project)
                 .map_err(|_| HostedError::Storage)?,
         );
-        // A task file that is itself a symlink never enters a
-        // hosted corpus; its content belongs to its owner record.
+        // One shared canonical criterion at this loader seam
+        // (fourth fix wave, P1-1): every record this loader
+        // puts in the corpus must pass the same test the
+        // compat-API visible loaders apply — final component
+        // not a symlink, canonical file and containing
+        // directory inside the canonical project root, and
+        // canonical file under the canonical store directory
+        // for its kind. The document walker follows symlinked
+        // subdirectories of `docs/`, so a final-component-only
+        // check let an outside record with an authorized id
+        // into the corpus and out through list/search/export
+        // and MCP; the canonical test drops it here, once, for
+        // every surface over this corpus. Tasks: the active,
+        // archived and legacy completed directories this
+        // loader reads, plus the draft directories whose
+        // records share the task shape. Decisions: the walker
+        // is flat today, but the uniform criterion applies
+        // regardless. This loader loads no drafts-as-such, no
+        // milestones and no evidence records: milestones are
+        // filtered in `hosted_export` with the same criterion,
+        // and evidence reads go through the gated compat seam.
+        let task_dirs = [
+            project.tasks_dir(),
+            project.archived_tasks_dir(),
+            project.backlog_path.join("completed"),
+            project.drafts_dir(),
+            project.archived_drafts_dir(),
+        ];
         tasks.retain(|task| {
             task.file_path.as_ref().is_none_or(|path| {
-                std::fs::symlink_metadata(path)
-                    .is_ok_and(|metadata| !metadata.file_type().is_symlink())
+                crate::hosted_isolation::file_confined_to_root(&project.root, path, &task_dirs)
             })
         });
         let mut documents = document_store
             .list_documents()
             .map_err(|_| HostedError::Storage)?;
-        // Same per-file rule as tasks (second fix wave): a
-        // document/decision file that is itself a symlink never
-        // enters a hosted corpus.
+        let document_dirs = [document_store.docs_dir(), document_store.archive_docs_dir()];
         documents.retain(|document| {
-            !std::fs::symlink_metadata(document_store.file_path(document))
-                .is_ok_and(|metadata| metadata.file_type().is_symlink())
+            crate::hosted_isolation::file_confined_to_root(
+                &project.root,
+                &document_store.file_path(document),
+                &document_dirs,
+            )
         });
         let mut decisions = decision_store
             .list_decisions()
             .map_err(|_| HostedError::Storage)?;
+        let decision_dirs = [
+            decision_store.decisions_dir(),
+            decision_store.archive_decisions_dir(),
+        ];
         decisions.retain(|decision| {
-            !std::fs::symlink_metadata(decision_store.file_path(decision))
-                .is_ok_and(|metadata| metadata.file_type().is_symlink())
+            crate::hosted_isolation::file_confined_to_root(
+                &project.root,
+                &decision_store.file_path(decision),
+                &decision_dirs,
+            )
         });
         Ok(HostedCorpus {
             config: project.config.clone(),

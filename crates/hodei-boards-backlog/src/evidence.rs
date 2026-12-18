@@ -243,8 +243,16 @@ impl FileEvidenceStore {
         format!("{sanitized}.json")
     }
 
-    fn record_path(&self, task_id: &str) -> PathBuf {
+    /// Path of the record file of one task (`.evidence/<task>.json`).
+    #[must_use]
+    pub fn record_path(&self, task_id: &str) -> PathBuf {
         self.evidence_dir().join(Self::file_name(task_id))
+    }
+
+    /// Evidence directory of this store (`.evidence`).
+    #[must_use]
+    pub fn evidence_dir_path(&self) -> PathBuf {
+        self.evidence_dir()
     }
 
     fn mutex_path(&self, task_id: &str) -> PathBuf {

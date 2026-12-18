@@ -3876,9 +3876,39 @@ async fn get_task_evidence(
         return error_response(StatusCode::NOT_FOUND, "Task not found");
     }
     let store = hodei_boards_backlog::evidence::FileEvidenceStore::for_project(&project);
+    // Fourth fix wave (P3): in the gated profile an existing
+    // record file that fails the shared canonical criterion
+    // (symlink final, or canonical file/containing directory
+    // outside the canonical root / `.evidence/`) answers the
+    // same uniform 404 as an escaped `.evidence` directory,
+    // with audit and never a server path. A missing record
+    // file is not an escape: it loads as no evidence below.
+    if state.hosted_is_gated() {
+        let record_path = store.record_path(&task.id);
+        if std::fs::symlink_metadata(&record_path).is_ok()
+            && !crate::hosted_isolation::file_confined_to_root(
+                &project.root,
+                &record_path,
+                &[store.evidence_dir_path()],
+            )
+        {
+            state.hosted_audit(&context, "task.evidence.read", "traversal_denied");
+            return error_response(StatusCode::NOT_FOUND, "Task not found");
+        }
+    }
     let records = match store.load(&task.id) {
         Ok(records) => records,
-        Err(error) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
+        Err(error) => {
+            if state.hosted_is_gated() {
+                // Uniform gated error: store errors embed absolute
+                // server paths and must never surface hosted-side.
+                return error_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "evidence store unavailable",
+                );
+            }
+            return error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string());
+        }
     };
     let report = crate::task_evidence::view_with_records(&task, &records, &project.root);
     json_response(
@@ -5191,25 +5221,13 @@ fn document_file_confined_to_root(
     store: &DocumentStore,
     document: &Document,
 ) -> bool {
-    let file_path = store.file_path(document);
-    if path_is_symlink(&file_path) {
-        return false;
-    }
-    let Ok(canonical) = std::fs::canonicalize(&file_path) else {
-        return false;
-    };
-    let canonical_root = canonical_project_root(project);
-    if !canonical.starts_with(&canonical_root) {
-        return false;
-    }
-    match canonical.parent() {
-        Some(parent) if parent.starts_with(&canonical_root) => {}
-        _ => return false,
-    }
-    canonical_inside_any_within_root(
-        &canonical,
+    // Shared canonical criterion (fourth fix wave): one
+    // implementation in hosted_isolation serves this loader and
+    // the hosted corpus loader alike.
+    crate::hosted_isolation::file_confined_to_root(
+        &project.root,
+        &store.file_path(document),
         &[store.docs_dir(), store.archive_docs_dir()],
-        &canonical_root,
     )
 }
 
@@ -5219,25 +5237,10 @@ fn decision_file_confined_to_root(
     store: &DecisionStore,
     decision: &hodei_boards_backlog::decisions::Decision,
 ) -> bool {
-    let file_path = store.file_path(decision);
-    if path_is_symlink(&file_path) {
-        return false;
-    }
-    let Ok(canonical) = std::fs::canonicalize(&file_path) else {
-        return false;
-    };
-    let canonical_root = canonical_project_root(project);
-    if !canonical.starts_with(&canonical_root) {
-        return false;
-    }
-    match canonical.parent() {
-        Some(parent) if parent.starts_with(&canonical_root) => {}
-        _ => return false,
-    }
-    canonical_inside_any_within_root(
-        &canonical,
+    crate::hosted_isolation::file_confined_to_root(
+        &project.root,
+        &store.file_path(decision),
         &[store.decisions_dir(), store.archive_decisions_dir()],
-        &canonical_root,
     )
 }
 
@@ -5668,28 +5671,45 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
-/// Gated milestone list: a milestone file that is itself a
-/// symlink never surfaces in the hosted profile (HDB-33 fix
-/// wave), mirroring the task-file filter. Directory escapes are
-/// refused earlier by the guard. Unchanged without a gate.
+/// Gated milestone list: one shared canonical criterion
+/// (fourth fix wave) — a milestone file that is itself a
+/// symlink, or whose canonical file/containing directory
+/// escapes the canonical root or `milestones/` /
+/// `archive/milestones/`, never surfaces in the hosted
+/// profile. Directory escapes are refused earlier by the
+/// guard. Unchanged without a gate.
 fn hosted_visible_milestones(
     state: &LocalApiState,
+    project: &ProjectContext,
     milestones: Vec<milestones::Milestone>,
 ) -> Vec<milestones::Milestone> {
     if !state.hosted_is_gated() {
         return milestones;
     }
+    let allowed = [
+        project.backlog_path.join("milestones"),
+        project.backlog_path.join("archive").join("milestones"),
+    ];
     milestones
         .into_iter()
-        .filter(|milestone| !path_is_symlink(&milestone.file_path))
+        .filter(|milestone| {
+            crate::hosted_isolation::file_confined_to_root(
+                &project.root,
+                &milestone.file_path,
+                &allowed,
+            )
+        })
         .collect()
 }
 
 /// Lists the milestones of the project.
 async fn list_milestones(State(state): State<LocalApiState>) -> Response {
     let project = state.project.read().expect("project lock");
-    let milestones =
-        hosted_visible_milestones(&state, milestones::list_active_milestones(&project));
+    let milestones = hosted_visible_milestones(
+        &state,
+        &project,
+        milestones::list_active_milestones(&project),
+    );
     let body: Vec<Value> = milestones.iter().map(milestone_json).collect();
     json_response(StatusCode::OK, Value::Array(body))
 }
@@ -5697,8 +5717,11 @@ async fn list_milestones(State(state): State<LocalApiState>) -> Response {
 /// Lists the archived milestones of the project.
 async fn list_archived_milestones(State(state): State<LocalApiState>) -> Response {
     let project = state.project.read().expect("project lock");
-    let milestones =
-        hosted_visible_milestones(&state, milestones::list_archived_milestones(&project));
+    let milestones = hosted_visible_milestones(
+        &state,
+        &project,
+        milestones::list_archived_milestones(&project),
+    );
     let body: Vec<Value> = milestones.iter().map(milestone_json).collect();
     json_response(StatusCode::OK, Value::Array(body))
 }
@@ -5706,9 +5729,16 @@ async fn list_archived_milestones(State(state): State<LocalApiState>) -> Respons
 /// Reads one milestone.
 async fn get_milestone(State(state): State<LocalApiState>, AxPath(id): AxPath<String>) -> Response {
     let project = state.project.read().expect("project lock");
-    let all = hosted_visible_milestones(&state, milestones::list_active_milestones(&project));
-    let archived =
-        hosted_visible_milestones(&state, milestones::list_archived_milestones(&project));
+    let all = hosted_visible_milestones(
+        &state,
+        &project,
+        milestones::list_active_milestones(&project),
+    );
+    let archived = hosted_visible_milestones(
+        &state,
+        &project,
+        milestones::list_archived_milestones(&project),
+    );
     let selected = all
         .iter()
         .chain(archived.iter())

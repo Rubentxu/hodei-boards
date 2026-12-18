@@ -253,6 +253,72 @@ en los seams compartidos, no por handler:
 | Editor, callbacks, hooks Git, `--run` | Denegados alojado sin spawnear (403/503/Bloqueado) |
 | Commits Git, restore/delete de docs/decisiones, TUI/MCP stdio | No aplica alojado: sin ruta HTTP alojada (CLI local) |
 
+## Cuarta corrección adversarial (tercer orden: seam de corpus/export)
+
+La reverificación sobre `a51d009` reprodujo dos escapes P1 en
+el seam de `HostedQueryService` —ajeno al criterio de
+`local_api`— y una fuga P3. El arreglo vive en el seam
+compartido, no por superficie, y converge ambos loaders en
+**una** función: `hosted_isolation::file_confined_to_root`
+(componente final no symlink; fichero y contenedor canónicos
+dentro de la raíz canónica del proyecto; fichero canónico
+dentro del directorio canónico del store). Los loaders
+visibles de documentos/decisiones de `local_api` delegan en
+ella, y la lista alojada de milestones también.
+
+- **P1-1 — Corpus alojado por subdirectorio enlazado.**
+  `FilesystemCorpusLoader::load_corpus` solo retenía por
+  componente final, pero el walker de documentos sigue
+  `docs/link`: un `doc-1` exterior con id permitido entraba
+  al corpus y salía por 7 superficies (carga de corpus,
+  list/search/export del servicio, export/search HTTP
+  alojados y `document_search` MCP alojado). Ahora el retain
+  del loader aplica el criterio canónico compartido a
+  **tareas, documentos y decisiones** (directorios de tarea:
+  activas, archivadas, `completed` heredado y drafts; docs:
+  `docs/`/`archive/docs/`; decisiones:
+  `decisions/`/`archive/decisions/`), así que el registro
+  exterior ni entra al corpus. Inventario auditado del
+  servicio: `FilesystemCorpusLoader` es el único
+  `TrustedCorpusLoader` de filesystem (`InMemoryCorpusLoader`
+  es sembrado, sin walk del checkout); carga tareas,
+  documentos y decisiones —no drafts como tales, milestones
+  ni evidence—; HTTP alojado, MCP alojado, jobs y claims
+  embudan por este corpus/servicio; `task_evidence_list` MCP
+  pasa por la visibilidad de `get_task` más
+  `FileEvidenceStore`, que ya rechaza `.evidence`/registro
+  enlazados y mapea el error a `NotFound` sin rutas.
+- **P1-2 — Milestones sin filtro en el export alojado.**
+  `hosted_export` listaba los milestones activos directos
+  del proyecto sin confinamiento: un `m-*.md` enlazado a un
+  fichero exterior servía su marcador. Ahora se filtran con
+  el mismo criterio (`milestones/` canónico dentro de la
+  raíz); el control limpio sigue exportando milestones.
+- **P3 — Ruta absoluta en el 500 de evidence.** Con el
+  fichero de registro enlazado, `GET /api/tasks/:id/evidence`
+  alojado respondía 500 con la ruta del servidor (sin
+  contenido; la escritura seguía 503). Ahora, en el perfil
+  alojado, un registro existente que no supera el criterio
+  responde el **404 uniforme** `Task not found` con auditoría
+  `traversal_denied` (el mismo que un `.evidence` escapado),
+  y cualquier otro error del store alojado responde un
+  mensaje uniforme sin rutas. Un registro ausente no es un
+  escape: sigue cargando como sin evidencia (200). En local
+  sin puerta no cambia nada.
+- **Hardlink (residual declarado, P2 no bloqueante).** Un
+  hardlink plantado dentro de la raíz hacia un fichero
+  exterior retenido sigue pasando el criterio canónico: se
+  observó servido en detalle/search y se deja declarado, no
+  perseguido —plantarlo exige escritura previa en el FS del
+  servidor, git no transporta hardlinks y un rechazo global
+  por `nlink > 1` rompería hardlinks legítimos dentro de la
+  raíz.
+
+Controles positivos alojados verificados: corpus limpio con
+`doc-1`, export limpio con milestones, subdirectorio real
+nuevo creado por API (201) y evidence limpia (200); el
+perfil local sin puerta sigue leyendo enlazados como hoy.
+
 ## Límites declarados
 
 - Sin sandbox remoto genérico dentro de Boards.
@@ -262,4 +328,10 @@ en los seams compartidos, no por handler:
   alojada compuesta aquí); sin almacén durable multiproceseo.
 - La carga del corpus camina la raíz de fuente confiable del
   registro; los escapes por symlink se niegan en las costuras de
-  lectura/escritura alojadas y almacenes probados aquí.
+  lectura/escritura alojadas y almacenes probados aquí, incluido
+  el retain canónico del loader de corpus y el export de
+  milestones de la cuarta corrección.
+- Hardlink plantado dentro de la raíz hacia un fichero exterior
+  retenido: residual declarado en la cuarta corrección (el
+  criterio canónico no lo distingue sin romper hardlinks
+  legítimos internos).
