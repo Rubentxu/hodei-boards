@@ -764,6 +764,87 @@ pub fn visible_tasks(
         .collect()
 }
 
+/// Scrubs references to withheld tasks from one serialized task value.
+///
+/// Shared by the hosted HTTP surface, the hosted MCP entry, the
+/// hosted export and the gated local compat API (HDB-27 reopening
+/// criteria 4-5): `dependencies` and `subtasks` keep only visible
+/// ids, a withheld `parentTaskId` becomes null, and a detail value's
+/// `readiness`/`dependencyGraph` lose every entry that names a
+/// withheld id (including `missingDependencies` and the graph's
+/// `missing` node). The task itself is never resolved by a hidden
+/// dependency: readiness booleans computed over the visible corpus
+/// are left untouched. Only call this in the hosted profile; the
+/// local profile serializes verbatim.
+pub fn scrub_task_references(value: &mut Value, visible_ids: &[String], prefix: &str) {
+    let is_visible = |candidate: &str| -> bool {
+        visible_ids
+            .iter()
+            .any(|visible| task::task_ids_equal(candidate, visible, prefix))
+    };
+    let retain_visible = |entries: &mut Vec<Value>| {
+        entries.retain(|entry| {
+            entry
+                .as_str()
+                .is_some_and(|id| is_visible(id))
+        });
+    };
+    let Value::Object(map) = value else {
+        return;
+    };
+    if let Some(Value::Array(deps)) = map.get_mut("dependencies") {
+        retain_visible(deps);
+    }
+    if let Some(Value::Array(subtasks)) = map.get_mut("subtasks") {
+        retain_visible(subtasks);
+    }
+    if let Some(Value::String(parent)) = map.get("parentTaskId").cloned() {
+        if !is_visible(&parent) {
+            map.insert("parentTaskId".to_string(), Value::Null);
+        }
+    }
+    if let Some(Value::Object(readiness)) = map.get_mut("readiness") {
+        if let Some(Value::Array(missing)) = readiness.get_mut("missingDependencies") {
+            retain_visible(missing);
+        }
+        if let Some(Value::Array(blocking)) = readiness.get_mut("blockingDependencies") {
+            retain_visible(blocking);
+        }
+    }
+    if let Some(Value::Object(graph)) = map.get_mut("dependencyGraph") {
+        let root_id = graph
+            .get("rootId")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        let keep = |candidate: &str| -> bool {
+            is_visible(candidate)
+                || root_id.as_deref().is_some_and(|root| {
+                    task::task_ids_equal(candidate, root, prefix)
+                })
+        };
+        if let Some(Value::Array(nodes)) = graph.get_mut("nodes") {
+            nodes.retain(|node| {
+                node.get("id")
+                    .and_then(Value::as_str)
+                    .is_some_and(|id| keep(id))
+            });
+        }
+        if let Some(Value::Array(edges)) = graph.get_mut("edges") {
+            edges.retain(|edge| {
+                let from_ok = edge
+                    .get("from")
+                    .and_then(Value::as_str)
+                    .is_some_and(|id| keep(id));
+                let to_ok = edge
+                    .get("to")
+                    .and_then(Value::as_str)
+                    .is_some_and(|id| keep(id));
+                from_ok && to_ok
+            });
+        }
+    }
+}
+
 /// Clone-filter helper for documents.
 #[must_use]
 pub fn visible_documents(
@@ -1383,24 +1464,10 @@ pub fn hosted_export(
         .filter(|task| !task.archived && task.status.trim().to_lowercase() != "draft")
         .collect();
     let visible_ids: Vec<String> = filtered.tasks.iter().map(|task| task.id.clone()).collect();
-    let is_visible_id = |candidate: &str| -> bool {
-        visible_ids
-            .iter()
-            .any(|id| task::task_ids_equal(candidate, id, &prefix))
-    };
     let mut task_values: Vec<Value> = Vec::new();
     for task in &active_visible {
         let mut value = snapshot_task_json(task);
-        if let Value::Object(map) = &mut value {
-            if let Some(Value::Array(deps)) = map.get_mut("dependencies") {
-                deps.retain(|dep| dep.as_str().is_some_and(|id| is_visible_id(id)));
-            }
-            if let Some(Value::String(parent)) = map.get("parentTaskId").cloned() {
-                if !is_visible_id(&parent) {
-                    map.insert("parentTaskId".to_string(), Value::Null);
-                }
-            }
-        }
+        scrub_task_references(&mut value, &visible_ids, &prefix);
         task_values.push(value);
     }
     let mut archived_stubs: Vec<Value> = Vec::new();
@@ -1904,10 +1971,25 @@ impl HostedGate {
         self.authorizer.can_read_task(context, &self.scope, task_id)
     }
 
+    /// Whether the principal may write one task inside the gate.
+    /// Batch compat writes decide per record through the same
+    /// evaluator (HDB-27 reopening criterion 3); a source-level
+    /// write permit alone never mutates a withheld record.
+    #[must_use]
+    pub fn can_write_task(&self, context: &VerifiedContext, task_id: &str) -> bool {
+        self.authorizer.can_write_task(context, &self.scope, task_id)
+    }
+
     /// Whether the principal may read the gated source.
     #[must_use]
     pub fn can_read_source(&self, context: &VerifiedContext) -> bool {
         self.authorizer.can_read_source(context, &self.scope)
+    }
+
+    /// Whether the principal may write through the gated source.
+    #[must_use]
+    pub fn can_write_source(&self, context: &VerifiedContext) -> bool {
+        self.authorizer.can_write_source(context, &self.scope)
     }
 
     /// Filters tasks to the visible subset (cloned).

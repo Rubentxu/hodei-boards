@@ -499,6 +499,92 @@ impl LocalApiState {
         }
     }
 
+    /// Hosted gate attached to this state, when composed gated.
+    #[must_use]
+    pub fn hosted_gate(&self) -> Option<&Arc<crate::hosted::HostedGate>> {
+        self.hosted.as_ref()
+    }
+
+    /// Whether this state serves the gated (hosted) profile.
+    fn hosted_is_gated(&self) -> bool {
+        self.hosted.is_some()
+    }
+
+    /// Per-record write decision for one task id. Without a gate
+    /// every write is allowed (local profile); with a gate but no
+    /// verified context the answer is fail-closed `false`.
+    fn hosted_can_write_task(
+        &self,
+        context: &Option<Extension<VerifiedContext>>,
+        task_id: &str,
+    ) -> bool {
+        match (&self.hosted, Self::hosted_context(context)) {
+            (Some(gate), Some(ctx)) => gate.can_write_task(ctx, task_id),
+            (Some(_), None) => false,
+            (None, _) => true,
+        }
+    }
+
+    /// Scrubs withheld-task references from one serialized task
+    /// value in the gated profile (reopening criteria 4-5). A no-op
+    /// without a gate, so local output stays byte-identical.
+    /// `visible_tasks` must be the already-filtered visible corpus.
+    fn hosted_scrub_task_value(
+        &self,
+        value: &mut Value,
+        visible_tasks: &[Task],
+        prefix: &str,
+    ) {
+        if self.hosted.is_none() {
+            return;
+        }
+        let visible_ids: Vec<String> = visible_tasks.iter().map(|task| task.id.clone()).collect();
+        crate::hosted::scrub_task_references(value, &visible_ids, prefix);
+    }
+
+    /// Splits requested ids into the write-authorized resolved ids
+    /// (request order, deduplicated) and an anonymous withheld
+    /// count. Batch compat writes in the gated profile mutate and
+    /// return only the authorized side (partial coverage, criterion
+    /// 3); resolution always goes through loaded tasks so case or
+    /// padding variants decide on the record's own id.
+    fn hosted_partition_write(
+        &self,
+        context: &Option<Extension<VerifiedContext>>,
+        tasks: &[Task],
+        requested: &[String],
+        prefix: &str,
+    ) -> (Vec<String>, usize) {
+        let mut allowed: Vec<String> = Vec::new();
+        let mut seen: Vec<String> = Vec::new();
+        let mut total = 0usize;
+        for raw in requested {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let key = task::canonical_task_id(trimmed, prefix);
+            if seen.iter().any(|existing| existing == &key) {
+                continue;
+            }
+            seen.push(key);
+            total += 1;
+            let Some(resolved) = tasks
+                .iter()
+                .find(|task| task::task_ids_equal(&task.id, trimmed, prefix))
+            else {
+                continue;
+            };
+            if self.hosted_can_write_task(context, &resolved.id)
+                && !allowed.iter().any(|id| id == &resolved.id)
+            {
+                allowed.push(resolved.id.clone());
+            }
+        }
+        let withheld = total.saturating_sub(allowed.len());
+        (allowed, withheld)
+    }
+
     /// Marks this state as the workspace project `project_id` of `workspace_file`.
     pub fn mark_workspace_project(&mut self, project_id: String, workspace_file: PathBuf) {
         self.project_id = Some(project_id);
@@ -539,6 +625,12 @@ pub struct WorkspaceApiState {
     states: HashMap<String, LocalApiState>,
     records_state: LocalApiState,
     policy: HostPolicy,
+    /// Explicit hosted gate for the workspace's own routes. When
+    /// unset, composition falls back to a gate already attached to
+    /// the records state or to a project state (reopening
+    /// criterion 6): a workspace composed gated through any of its
+    /// states gates its own routes instead of serving them open.
+    hosted: Option<Arc<crate::hosted::HostedGate>>,
 }
 
 impl WorkspaceApiState {
@@ -566,7 +658,39 @@ impl WorkspaceApiState {
             states,
             records_state,
             policy: HostPolicy::new(hostname, address),
+            hosted: None,
         }
+    }
+
+    /// Enables the HST-03 hosted gate for the workspace's own
+    /// routes (`/workspace/api/*`, `/api/workspace`). Project
+    /// states keep their own gates; states composed without one
+    /// inherit this gate at router composition time.
+    #[must_use]
+    pub fn with_hosted_gate(mut self, gate: Arc<crate::hosted::HostedGate>) -> Self {
+        self.hosted = Some(gate);
+        self
+    }
+
+    /// Gate effective for the workspace's own routes: the explicit
+    /// gate when set, otherwise the records state's gate, otherwise
+    /// the first project state's gate (by project id order).
+    #[must_use]
+    pub fn hosted_gate_effective(&self) -> Option<Arc<crate::hosted::HostedGate>> {
+        if let Some(gate) = &self.hosted {
+            return Some(Arc::clone(gate));
+        }
+        if let Some(gate) = self.records_state.hosted_gate() {
+            return Some(Arc::clone(gate));
+        }
+        let mut ids: Vec<&String> = self.states.keys().collect();
+        ids.sort();
+        for id in ids {
+            if let Some(gate) = self.states[id].hosted_gate() {
+                return Some(Arc::clone(gate));
+            }
+        }
+        None
     }
 
     /// Project states by key, for watcher startup.
@@ -613,6 +737,22 @@ fn workspace_records_router(state: LocalApiState) -> Router {
 /// Builds the router of a multiproyecto workspace server.
 #[must_use]
 pub fn workspace_router(state: WorkspaceApiState) -> Router {
+    // Composition closure (criterion 6): when any state of the
+    // workspace is gated, every state without a gate inherits the
+    // effective one, so no nested project or records route can be
+    // composed open beside gated siblings. Without any gate the
+    // workspace is the local profile and nothing changes.
+    let mut state = state;
+    if let Some(gate) = state.hosted_gate_effective() {
+        if state.records_state.hosted.is_none() {
+            state.records_state.hosted = Some(Arc::clone(&gate));
+        }
+        for project_state in state.states.values_mut() {
+            if project_state.hosted.is_none() {
+                project_state.hosted = Some(Arc::clone(&gate));
+            }
+        }
+    }
     let mut app = Router::new()
         .route("/", get(spa_fallback))
         .route(
@@ -657,10 +797,15 @@ pub fn workspace_router(state: WorkspaceApiState) -> Router {
 }
 
 /// Rejects requests whose authority does not belong to this machine.
+/// In a gated composition (or with `HODEI_BOARDS_HOSTED_MODE` set)
+/// the workspace's own record routes also require the same
+/// authentication and per-record decisions as the project router
+/// (reopening criterion 6); nested project routes keep their own
+/// guard inside `router`.
 async fn guard_workspace_host(
     State(state): State<WorkspaceApiState>,
     headers: HeaderMap,
-    request: axum::extract::Request,
+    mut request: axum::extract::Request,
     next: Next,
 ) -> Response {
     let host = headers
@@ -676,6 +821,80 @@ async fn guard_workspace_host(
             "Forbidden",
         )
             .into_response();
+    }
+    let gate = state.hosted_gate_effective();
+    let path = request.uri().path().to_string();
+    let records_route = path.starts_with("/workspace/api/");
+    let listing_route = path == "/api/workspace" || path == "/api/version";
+    let project_route = path.starts_with("/projects/");
+    if gate.is_none()
+        && crate::hosted::hosted_mode_requested()
+        && (records_route || listing_route || project_route)
+    {
+        // Hosted mode without any authorizer composed fails closed
+        // instead of serving records open (criterion 6).
+        return (
+            StatusCode::FORBIDDEN,
+            [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
+            "Forbidden",
+        )
+            .into_response();
+    }
+    if let Some(gate) = &gate {
+        let target: Option<(&'static str, hodei_hrn::Hrn)> = if records_route {
+            let stripped = format!("/api{}", &path["/workspace".len()..]);
+            hosted_route_target(gate.scope(), request.method(), &stripped, false)
+        } else if listing_route {
+            Some((
+                crate::authz::ACTION_READ_SOURCE,
+                gate.scope().source_hrn().clone(),
+            ))
+        } else {
+            None
+        };
+        if let Some((action, hrn)) = target {
+            let token = headers
+                .get(header::AUTHORIZATION)
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| value.strip_prefix("Bearer "))
+                .filter(|value| !value.trim().is_empty());
+            let Some(token) = token else {
+                return (
+                    StatusCode::UNAUTHORIZED,
+                    [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
+                    "unauthorized",
+                )
+                    .into_response();
+            };
+            let context = match gate.authenticate(token.trim()).await {
+                Ok(context) => context,
+                Err(_) => {
+                    return (
+                        StatusCode::UNAUTHORIZED,
+                        [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
+                        "unauthorized",
+                    )
+                        .into_response()
+                }
+            };
+            if !gate.account_matches(&context) {
+                return (
+                    StatusCode::NOT_FOUND,
+                    [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
+                    "Not Found",
+                )
+                    .into_response();
+            }
+            if !gate.can(&context, action, &hrn) {
+                return (
+                    StatusCode::FORBIDDEN,
+                    [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
+                    "Forbidden",
+                )
+                    .into_response();
+            }
+            request.extensions_mut().insert(context);
+        }
     }
     if request.method() == axum::http::Method::HEAD {
         let mut response = Response::new(axum::body::Body::empty());
@@ -789,7 +1008,13 @@ fn decision_workspace_json(decision: &hodei_boards_backlog::decisions::Decision)
 }
 
 /// Indexes the workspace-owned documents and decisions.
-async fn workspace_record_index(State(state): State<WorkspaceApiState>) -> Response {
+/// In a gated composition only records the verified principal may
+/// read reach the index (raw content included); without a gate the
+/// local profile lists every record verbatim.
+async fn workspace_record_index(
+    State(state): State<WorkspaceApiState>,
+    context: Option<Extension<VerifiedContext>>,
+) -> Response {
     let project = state
         .records_state
         .project
@@ -797,9 +1022,17 @@ async fn workspace_record_index(State(state): State<WorkspaceApiState>) -> Respo
         .expect("project lock")
         .clone();
     let documents = DocumentStore::from_project(&project);
-    let docs: Vec<Value> = documents
-        .list_documents()
-        .unwrap_or_default()
+    let all_docs = documents.list_documents().unwrap_or_default();
+    let visible_docs = match state.hosted_gate_effective() {
+        Some(gate) => match context.as_ref().map(|extension| &extension.0) {
+            Some(ctx) => {
+                crate::hosted::visible_documents(gate.authorizer().as_ref(), ctx, gate.scope(), &all_docs)
+            }
+            None => Vec::new(),
+        },
+        None => all_docs,
+    };
+    let docs: Vec<Value> = visible_docs
         .iter()
         .map(|document| {
             json!({
@@ -813,9 +1046,17 @@ async fn workspace_record_index(State(state): State<WorkspaceApiState>) -> Respo
         })
         .collect();
     let decisions_store = DecisionStore::from_project(&project);
-    let decisions: Vec<Value> = decisions_store
-        .list_decisions()
-        .unwrap_or_default()
+    let all_decisions = decisions_store.list_decisions().unwrap_or_default();
+    let visible_decisions = match state.hosted_gate_effective() {
+        Some(gate) => match context.as_ref().map(|extension| &extension.0) {
+            Some(ctx) => {
+                crate::hosted::visible_decisions(gate.authorizer().as_ref(), ctx, gate.scope(), &all_decisions)
+            }
+            None => Vec::new(),
+        },
+        None => all_decisions,
+    };
+    let decisions: Vec<Value> = visible_decisions
         .iter()
         .map(decision_workspace_json)
         .collect();
@@ -1334,6 +1575,11 @@ async fn hosted_project_overview(
     }
     let mut corpus = tasks.clone();
     corpus.extend(archived);
+    let prefix = project
+        .config
+        .task_prefix
+        .clone()
+        .unwrap_or_else(|| "task".to_string());
     let task_values: Vec<Value> = tasks
         .iter()
         .map(|item| {
@@ -1343,6 +1589,7 @@ async fn hosted_project_overview(
                 map.insert("isReady".to_string(), json!(readiness.is_ready));
                 map.insert("isBlocked".to_string(), json!(readiness.is_blocked));
             }
+            state.hosted_scrub_task_value(&mut body, &corpus, &prefix);
             body
         })
         .collect();
@@ -1365,7 +1612,16 @@ async fn hosted_project_overview(
         .iter()
         .map(decision_full_json)
         .collect();
-    let draft_values: Vec<Value> = drafts.iter().map(task_json).collect();
+    let mut draft_corpus = corpus.clone();
+    draft_corpus.extend(drafts.iter().cloned());
+    let draft_values: Vec<Value> = drafts
+        .iter()
+        .map(|task| {
+            let mut value = task_json(task);
+            state.hosted_scrub_task_value(&mut value, &draft_corpus, &prefix);
+            value
+        })
+        .collect();
     json_response(
         StatusCode::OK,
         json!({
@@ -2433,6 +2689,11 @@ async fn list_tasks(
         .collect();
     let metadata = state.service_read_metadata(&tasks);
     let source = if cross_branch { Some("local") } else { None };
+    let prefix = project
+        .config
+        .task_prefix
+        .clone()
+        .unwrap_or_else(|| "task".to_string());
     let body: Vec<Value> = selected
         .iter()
         .map(|task| {
@@ -2440,7 +2701,10 @@ async fn list_tasks(
                 last_modified: false,
                 source,
             };
-            task_json_with_override(task, options, metadata.get(&task.id).map(String::as_str))
+            let mut value =
+                task_json_with_override(task, options, metadata.get(&task.id).map(String::as_str));
+            state.hosted_scrub_task_value(&mut value, &tasks, &prefix);
+            value
         })
         .collect();
     json_response(StatusCode::OK, Value::Array(body))
@@ -2617,53 +2881,57 @@ async fn get_task(
     let drafts = state.hosted_visible_tasks(&context, drafts);
     let mut corpus = tasks.clone();
     corpus.extend(archived.clone());
+    let prefix = project
+        .config
+        .task_prefix
+        .clone()
+        .unwrap_or_else(|| "task".to_string());
     if let Some(task) = tasks
         .iter()
         .find(|task| hodei_boards_backlog::task::task_ids_equal(&task.id, &id, "task"))
     {
         let include_last_modified = state.detail_read_metadata(&tasks, &task.id);
-        return json_response(
-            StatusCode::OK,
-            task_detail_json(
-                task,
-                &corpus,
-                &project.config,
-                Some("local"),
-                include_last_modified.as_deref(),
-            ),
+        let mut value = task_detail_json(
+            task,
+            &corpus,
+            &project.config,
+            Some("local"),
+            include_last_modified.as_deref(),
         );
+        state.hosted_scrub_task_value(&mut value, &corpus, &prefix);
+        return json_response(StatusCode::OK, value);
     }
     if let Some(task) = archived
         .iter()
         .find(|task| hodei_boards_backlog::task::task_ids_equal(&task.id, &id, "task"))
     {
         let include_last_modified = state.detail_read_metadata(&tasks, &task.id);
-        return json_response(
-            StatusCode::OK,
-            task_detail_json(
-                task,
-                &corpus,
-                &project.config,
-                Some("archived"),
-                include_last_modified.as_deref(),
-            ),
+        let mut value = task_detail_json(
+            task,
+            &corpus,
+            &project.config,
+            Some("archived"),
+            include_last_modified.as_deref(),
         );
+        state.hosted_scrub_task_value(&mut value, &corpus, &prefix);
+        return json_response(StatusCode::OK, value);
     }
     if let Some(task) = drafts
         .iter()
         .find(|task| hodei_boards_backlog::task::task_ids_equal(&task.id, &id, "draft"))
     {
         let include_last_modified = state.detail_read_metadata(&tasks, &task.id);
-        return json_response(
-            StatusCode::OK,
-            task_detail_json(
-                task,
-                &corpus,
-                &project.config,
-                None,
-                include_last_modified.as_deref(),
-            ),
+        let mut value = task_detail_json(
+            task,
+            &corpus,
+            &project.config,
+            None,
+            include_last_modified.as_deref(),
         );
+        let mut draft_corpus = corpus.clone();
+        draft_corpus.extend(drafts.iter().cloned());
+        state.hosted_scrub_task_value(&mut value, &draft_corpus, &prefix);
+        return json_response(StatusCode::OK, value);
     }
     error_response(StatusCode::NOT_FOUND, &format!("Task {id} not found"))
 }
@@ -3009,9 +3277,23 @@ async fn list_drafts(
     let mut drafts = lifecycle::list_drafts(&project);
     drafts.sort_by(|left, right| task::compare_task_ids(&left.id, &right.id));
     let drafts = state.hosted_visible_tasks(&context, drafts);
+    let mut scrub_corpus = state.hosted_visible_tasks(
+        &context,
+        task::load_tasks(&project).unwrap_or_default(),
+    );
+    scrub_corpus.extend(drafts.iter().cloned());
+    let prefix = project
+        .config
+        .task_prefix
+        .clone()
+        .unwrap_or_else(|| "task".to_string());
     let body: Vec<Value> = drafts
         .iter()
-        .map(|task| task_json_with(task, TaskJsonOptions::draft()))
+        .map(|task| {
+            let mut value = task_json_with(task, TaskJsonOptions::draft());
+            state.hosted_scrub_task_value(&mut value, &scrub_corpus, &prefix);
+            value
+        })
         .collect();
     json_response(StatusCode::OK, Value::Array(body))
 }
@@ -3173,6 +3455,22 @@ async fn get_statistics(
             metadata.get(&task.id).cloned(),
         )
     };
+    let scrub_prefix = project
+        .config
+        .task_prefix
+        .clone()
+        .unwrap_or_else(|| "task".to_string());
+    let scrub_updated = |task: &Task| {
+        let mut value = task_json_with(task, TaskJsonOptions::updated());
+        state.hosted_scrub_task_value(&mut value, &tasks, &scrub_prefix);
+        value
+    };
+    let scrub_health = |task: &Task| {
+        let (options, modified) = health_options_for(task);
+        let mut value = task_json_with_override(task, options, modified.as_deref());
+        state.hosted_scrub_task_value(&mut value, &tasks, &scrub_prefix);
+        value
+    };
     json_response(
         StatusCode::OK,
         json!({
@@ -3187,12 +3485,12 @@ async fn get_statistics(
                 "created": recent_created
                     .iter()
                     .take(5)
-                    .map(|(task, _)| task_json_with(task, TaskJsonOptions::updated()))
+                    .map(|(task, _)| scrub_updated(task))
                     .collect::<Vec<_>>(),
                 "updated": recent_updated
                     .iter()
                     .take(5)
-                    .map(|(task, _)| task_json_with(task, TaskJsonOptions::updated()))
+                    .map(|(task, _)| scrub_updated(task))
                     .collect::<Vec<_>>(),
             },
             "projectHealth": {
@@ -3200,18 +3498,12 @@ async fn get_statistics(
                 "staleTasks": stale
                     .iter()
                     .take(5)
-                    .map(|task| {
-                        let (options, modified) = health_options_for(task);
-                        task_json_with_override(task, options, modified.as_deref())
-                    })
+                    .map(|task| scrub_health(task))
                     .collect::<Vec<_>>(),
                 "blockedTasks": blocked
                     .iter()
                     .take(5)
-                    .map(|task| {
-                        let (options, modified) = health_options_for(task);
-                        task_json_with_override(task, options, modified.as_deref())
-                    })
+                    .map(|task| scrub_health(task))
                     .collect::<Vec<_>>(),
             },
         }),
@@ -3435,11 +3727,20 @@ async fn search(
             None => Value::Null,
         };
         let entity = match result.entity {
-            SearchEntity::Task(task) => json!({
-                "type": "task",
-                "score": marker,
-                "task": task_json_with(task, TaskJsonOptions::list()),
-            }),
+            SearchEntity::Task(task) => {
+                let mut task_value = task_json_with(task, TaskJsonOptions::list());
+                let prefix = project
+                    .config
+                    .task_prefix
+                    .clone()
+                    .unwrap_or_else(|| "task".to_string());
+                state.hosted_scrub_task_value(&mut task_value, &tasks, &prefix);
+                json!({
+                    "type": "task",
+                    "score": marker,
+                    "task": task_value,
+                })
+            }
             SearchEntity::Document(document) => json!({
                 "type": "document",
                 "score": marker,
@@ -3531,15 +3832,128 @@ fn first_query_param(raw: Option<&str>, key: &str) -> Option<String> {
     None
 }
 
+/// Lexical project-relative form of a requested file path, with
+/// `.`/`..` normalized without touching the filesystem. `None`
+/// when the path escapes the project root lexically.
+fn project_relative_normalized(project: &ProjectContext, path: &str) -> Option<String> {
+    let candidate = Path::new(path);
+    let relative: PathBuf = if candidate.is_absolute() {
+        candidate.strip_prefix(&project.root).ok()?.to_path_buf()
+    } else {
+        candidate.to_path_buf()
+    };
+    let mut parts: Vec<String> = Vec::new();
+    for component in relative.components() {
+        match component {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                if parts.pop().is_none() {
+                    return None;
+                }
+            }
+            std::path::Component::Normal(part) => {
+                parts.push(part.to_string_lossy().into_owned());
+            }
+            _ => return None,
+        }
+    }
+    Some(parts.join("/"))
+}
+
+/// Project-relative form of an absolute record file path.
+fn relative_path_string(project: &ProjectContext, absolute: &Path) -> Option<String> {
+    let relative = absolute.strip_prefix(&project.root).ok()?;
+    Some(
+        relative
+            .components()
+            .map(|component| component.as_os_str().to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join("/"),
+    )
+}
+
+/// Whether the gated principal may read the record that owns a
+/// project file (reopening criterion 2). The owning task, document
+/// or decision is matched by relative path before any content is
+/// read; files under a record directory without an owner fail
+/// closed, and other files keep the source-level decision the
+/// middleware already made.
+fn hosted_project_file_allows(
+    state: &LocalApiState,
+    context: &Option<Extension<VerifiedContext>>,
+    project: &ProjectContext,
+    path: &str,
+) -> bool {
+    let Some(relative) = project_relative_normalized(project, path) else {
+        return false;
+    };
+    let mut owned_tasks = task::load_tasks(project).unwrap_or_default();
+    owned_tasks.extend(load_archived_tasks(project).unwrap_or_default());
+    owned_tasks.extend(lifecycle::list_drafts(project));
+    for owned in &owned_tasks {
+        if let Some(file_path) = &owned.file_path {
+            if relative_path_string(project, file_path).as_deref() == Some(relative.as_str()) {
+                let Some(gate) = &state.hosted else {
+                    return true;
+                };
+                let Some(ctx) = LocalApiState::hosted_context(context) else {
+                    return false;
+                };
+                return gate
+                    .authorizer()
+                    .can_read_task(ctx, gate.scope(), &owned.id);
+            }
+        }
+    }
+    let document_store = DocumentStore::from_project(project);
+    for document in document_store.list_documents().unwrap_or_default() {
+        let absolute = document_store.file_path(&document);
+        if relative_path_string(project, &absolute).as_deref() == Some(relative.as_str()) {
+            return state.hosted_can_read_document(context, &document);
+        }
+    }
+    let decision_store = DecisionStore::from_project(project);
+    for decision in decision_store.list_decisions().unwrap_or_default() {
+        let absolute = decision_store.file_path(&decision);
+        if relative_path_string(project, &absolute).as_deref() == Some(relative.as_str()) {
+            return state.hosted_can_read_decision(context, &decision);
+        }
+    }
+    let dir = project.backlog_dir_name.as_str();
+    let record_prefixes = [
+        format!("{dir}/tasks/"),
+        format!("{dir}/archive/tasks/"),
+        format!("{dir}/drafts/"),
+        format!("{dir}/docs/"),
+        format!("{dir}/archive/docs/"),
+        format!("{dir}/decisions/"),
+        format!("{dir}/archive/decisions/"),
+    ];
+    if record_prefixes
+        .iter()
+        .any(|prefix| relative.starts_with(prefix.as_str()))
+    {
+        return false;
+    }
+    true
+}
+
 /// Reads one file of the project, inside the project boundary.
 async fn read_project_file(
     State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
     RawQuery(raw_query): RawQuery,
 ) -> Response {
     let project = state.project.read().expect("project lock");
     let path = first_query_param(raw_query.as_deref(), "path").unwrap_or_default();
+    if state.hosted_is_gated() && !hosted_project_file_allows(&state, &context, &project, &path) {
+        return not_found_response();
+    }
     match read_project_text(&project, &path) {
         Ok(content) => json_response(StatusCode::OK, json!({ "path": path, "content": content })),
+        Err(error) if state.hosted_is_gated() && matches!(error.status, StatusCode::NOT_FOUND | StatusCode::FORBIDDEN) => {
+            not_found_response()
+        }
         Err(error) => error_response(error.status, &error.message),
     }
 }
@@ -3657,7 +4071,11 @@ fn resolve_project_file_path(
 }
 
 /// Opens one file of the project in the configured editor.
-async fn open_project_file_in_editor(State(state): State<LocalApiState>, body: Bytes) -> Response {
+async fn open_project_file_in_editor(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    body: Bytes,
+) -> Response {
     let payload: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
     let path = match &payload {
         Value::Object(map) => map
@@ -3668,8 +4086,14 @@ async fn open_project_file_in_editor(State(state): State<LocalApiState>, body: B
         _ => String::new(),
     };
     let project = state.project.read().expect("project lock");
+    if state.hosted_is_gated() && !hosted_project_file_allows(&state, &context, &project, &path) {
+        return not_found_response();
+    }
     match resolve_project_file_path(&project, &path) {
         Ok((resolved, _)) => open_in_editor_response(&project, &resolved, &path),
+        Err(error) if state.hosted_is_gated() && matches!(error.status, StatusCode::NOT_FOUND | StatusCode::FORBIDDEN) => {
+            not_found_response()
+        }
         Err(error) => project_file_error_with_path(&error, &path),
     }
 }
@@ -4775,6 +5199,24 @@ fn mutation_task_json(task: &Task) -> Value {
     task_json_with(task, TaskJsonOptions::updated())
 }
 
+/// Anonymous partial-coverage declaration for gated batch writes
+/// (reopening criterion 3): withheld records are counted by kind
+/// only, never named. Batch semantics in the gated profile are
+/// partial: authorized records are mutated and returned, withheld
+/// ones are neither mutated nor returned.
+fn hosted_batch_coverage(withheld_tasks: usize) -> Value {
+    json!({
+        "partial": withheld_tasks > 0,
+        "withheld": { "tasks": withheld_tasks },
+    })
+}
+
+/// Whether `id` names one of `ids` under task-id equality.
+fn task_id_in(id: &str, ids: &[String], prefix: &str) -> bool {
+    ids.iter()
+        .any(|candidate| task::task_ids_equal(id, candidate, prefix))
+}
+
 /// Reads an optional milestone lane from a board mutation payload.
 fn target_milestone_field(payload: &Value) -> Option<Option<String>> {
     match payload.get("targetMilestone") {
@@ -4811,7 +5253,11 @@ fn board_order_error_response(
 }
 
 /// Reorders the tasks of one board lane.
-async fn reorder_tasks(State(state): State<LocalApiState>, body: Bytes) -> Response {
+async fn reorder_tasks(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    body: Bytes,
+) -> Response {
     let payload = match parse_body(&body) {
         Ok(value) => value,
         Err(response) => return response,
@@ -4839,6 +5285,87 @@ async fn reorder_tasks(State(state): State<LocalApiState>, body: Bytes) -> Respo
     }
     let target_milestone = target_milestone_field(&payload);
     let project = state.project.read().expect("project lock");
+    if state.hosted_is_gated() {
+        // Partial batch semantics (criterion 3): the ordered lane
+        // is reduced to write-authorized records before the board
+        // mutation runs, so withheld records are neither mutated
+        // nor returned. A withheld primary task moves nothing.
+        let prefix = project
+            .config
+            .task_prefix
+            .clone()
+            .unwrap_or_else(|| "task".to_string());
+        let all_tasks = task::load_tasks(&project).unwrap_or_default();
+        let (allowed_ordered, withheld) =
+            state.hosted_partition_write(&context, &all_tasks, &ordered, &prefix);
+        let primary_allowed = all_tasks
+            .iter()
+            .find(|task| task::task_ids_equal(&task.id, &task_id, &prefix))
+            .is_some_and(|resolved| {
+                state.hosted_can_write_task(&context, &resolved.id)
+                    && task_id_in(&resolved.id, &allowed_ordered, &prefix)
+            });
+        if !primary_allowed {
+            return json_response(
+                StatusCode::OK,
+                json!({
+                    "success": false,
+                    "changedTasks": [],
+                    "coverage": hosted_batch_coverage(withheld),
+                }),
+            );
+        }
+        let visible_tasks = state.hosted_visible_tasks(&context, all_tasks);
+        let visible_ids: Vec<String> = visible_tasks.iter().map(|task| task.id.clone()).collect();
+        return match hodei_boards_backlog::board_order::reorder_task(
+            &project,
+            &task_id,
+            &target_status,
+            &allowed_ordered,
+            target_milestone,
+        ) {
+            Ok(outcome) => {
+                state.request_watch();
+                let changed: Vec<Value> = outcome
+                    .changed_tasks
+                    .iter()
+                    .filter(|task| {
+                        task_id_in(&task.id, &allowed_ordered, &prefix)
+                            && task_id_in(&task.id, &visible_ids, &prefix)
+                    })
+                    .map(|task| {
+                        let mut value = mutation_task_json(task);
+                        state.hosted_scrub_task_value(&mut value, &visible_tasks, &prefix);
+                        value
+                    })
+                    .collect();
+                let mut body = json!({
+                    "success": withheld == 0,
+                    "changedTasks": changed,
+                    "coverage": hosted_batch_coverage(withheld),
+                });
+                if task_id_in(&outcome.updated_task.id, &visible_ids, &prefix) {
+                    let mut task_value = mutation_task_json(&outcome.updated_task);
+                    state.hosted_scrub_task_value(&mut task_value, &visible_tasks, &prefix);
+                    if let Value::Object(map) = &mut body {
+                        map.insert("task".to_string(), task_value);
+                    }
+                }
+                json_response(StatusCode::OK, body)
+            }
+            Err(error) => {
+                use hodei_boards_backlog::board_order::BoardOrderError;
+                match error {
+                    BoardOrderError::Validation(message)
+                        if !(message.contains("not found") || message.contains("Missing required")) =>
+                    {
+                        error_response(StatusCode::INTERNAL_SERVER_ERROR, &message)
+                    }
+                    other => board_order_error_response(other, false),
+                }
+            }
+        };
+    }
     match hodei_boards_backlog::board_order::reorder_task(
         &project,
         &task_id,
@@ -4876,7 +5403,11 @@ async fn reorder_tasks(State(state): State<LocalApiState>, body: Bytes) -> Respo
 }
 
 /// Moves tasks to one board lane.
-async fn move_tasks(State(state): State<LocalApiState>, body: Bytes) -> Response {
+async fn move_tasks(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    body: Bytes,
+) -> Response {
     let payload = match parse_body(&body) {
         Ok(value) => value,
         Err(response) => return response,
@@ -4905,6 +5436,115 @@ async fn move_tasks(State(state): State<LocalApiState>, body: Bytes) -> Response
     }
     let target_milestone = target_milestone_field(&payload);
     let project = state.project.read().expect("project lock");
+    if state.hosted_is_gated() {
+        // Partial batch semantics (criterion 3): only
+        // write-authorized records are handed to the board move,
+        // and only authorized records come back. The move's column
+        // rebalance can rewrite neighbors that were not requested;
+        // any such write to a withheld record is rolled back from
+        // the pre-move snapshot below.
+        let prefix = project
+            .config
+            .task_prefix
+            .clone()
+            .unwrap_or_else(|| "task".to_string());
+        let all_tasks = task::load_tasks(&project).unwrap_or_default();
+        let (allowed, withheld) =
+            state.hosted_partition_write(&context, &all_tasks, &ids, &prefix);
+        if allowed.is_empty() {
+            return json_response(
+                StatusCode::OK,
+                json!({
+                    "success": false,
+                    "tasks": [],
+                    "changedTasks": [],
+                    "failures": [],
+                    "coverage": hosted_batch_coverage(withheld),
+                }),
+            );
+        }
+        let mut snapshot: HashMap<String, (PathBuf, Vec<u8>)> = HashMap::new();
+        for task in &all_tasks {
+            if let Some(path) = &task.file_path {
+                if let Ok(bytes) = std::fs::read(path) {
+                    snapshot.insert(task.id.clone(), (path.clone(), bytes));
+                }
+            }
+        }
+        let visible_tasks = state.hosted_visible_tasks(&context, all_tasks);
+        let visible_ids: Vec<String> = visible_tasks.iter().map(|task| task.id.clone()).collect();
+        return match hodei_boards_backlog::board_order::move_tasks_to_status(
+            &project,
+            &allowed,
+            &target_status,
+            target_milestone,
+        ) {
+            Ok(outcome) => {
+                for changed in &outcome.changed_tasks {
+                    if !state.hosted_can_write_task(&context, &changed.id) {
+                        if let Some((path, bytes)) = snapshot.get(&changed.id) {
+                            let _ = std::fs::write(path, bytes);
+                        }
+                    }
+                }
+                state.request_watch();
+                let render = |task: &Task| {
+                    let mut value = mutation_task_json(task);
+                    state.hosted_scrub_task_value(&mut value, &visible_tasks, &prefix);
+                    value
+                };
+                let authorized = |task: &Task| {
+                    task_id_in(&task.id, &allowed, &prefix)
+                        && task_id_in(&task.id, &visible_ids, &prefix)
+                };
+                let tasks_out: Vec<Value> = outcome
+                    .moved_tasks
+                    .iter()
+                    .filter(|task| authorized(task))
+                    .map(|task| render(task))
+                    .collect();
+                let changed_out: Vec<Value> = outcome
+                    .changed_tasks
+                    .iter()
+                    .filter(|task| {
+                        state.hosted_can_write_task(&context, &task.id)
+                            && task_id_in(&task.id, &visible_ids, &prefix)
+                    })
+                    .map(|task| render(task))
+                    .collect();
+                let failures_out: Vec<Value> = outcome
+                    .failures
+                    .iter()
+                    .filter(|failure| task_id_in(&failure.task_id, &allowed, &prefix))
+                    .map(|failure| {
+                        json!({ "taskId": failure.task_id, "reason": failure.reason })
+                    })
+                    .collect();
+                json_response(
+                    StatusCode::OK,
+                    json!({
+                        "success": failures_out.is_empty() && withheld == 0,
+                        "tasks": tasks_out,
+                        "changedTasks": changed_out,
+                        "failures": failures_out,
+                        "coverage": hosted_batch_coverage(withheld),
+                    }),
+                )
+            }
+            Err(error) => {
+                use hodei_boards_backlog::board_order::BoardOrderError;
+                match error {
+                    BoardOrderError::Validation(message) if message.contains("required") => {
+                        error_response(StatusCode::BAD_REQUEST, &message)
+                    }
+                    BoardOrderError::Validation(message) => {
+                        error_response(StatusCode::INTERNAL_SERVER_ERROR, &message)
+                    }
+                    other => board_order_error_response(other, false),
+                }
+            }
+        };
+    }
     match hodei_boards_backlog::board_order::move_tasks_to_status(
         &project,
         &ids,
@@ -5055,19 +5695,43 @@ fn duplicate_change_json(
 fn duplicate_groups_json(
     project: &ProjectContext,
     tasks_by_path: &HashMap<String, Task>,
+    gated: bool,
 ) -> Result<Value, DoctorError> {
     let report = DoctorHandlers::new(project.clone()).diagnose()?;
+    let visible_ids: Vec<String> = tasks_by_path.values().map(|task| task.id.clone()).collect();
     Ok(Value::Array(
         report
             .duplicate_tasks
             .iter()
-            .map(|group| {
-                let tasks: Vec<Value> = group
+            .filter_map(|group| {
+                // Gated preview: a group is shown only when at
+                // least two members are visible; a lone visible
+                // member must not confirm hidden copies exist.
+                let visible_paths: Vec<&String> = group
                     .paths
+                    .iter()
+                    .filter(|path| tasks_by_path.contains_key(*path))
+                    .collect();
+                if gated && visible_paths.len() < 2 {
+                    return None;
+                }
+                let paths: Vec<String> = if gated {
+                    visible_paths.into_iter().cloned().collect()
+                } else {
+                    group.paths.clone()
+                };
+                let tasks: Vec<Value> = paths
                     .iter()
                     .map(|path| match tasks_by_path.get(path) {
                         Some(task) => {
                             let mut value = task_json(task);
+                            if gated {
+                                crate::hosted::scrub_task_references(
+                                    &mut value,
+                                    &visible_ids,
+                                    "task",
+                                );
+                            }
                             if let Value::Object(map) = &mut value {
                                 map.insert("filePath".to_string(), json!(path));
                                 map.insert(
@@ -5084,7 +5748,7 @@ fn duplicate_groups_json(
                         }),
                     })
                     .collect();
-                json!({ "id": group.id, "tasks": tasks })
+                Some(json!({ "id": group.id, "tasks": tasks }))
             })
             .collect(),
     ))
@@ -5105,34 +5769,130 @@ fn tasks_by_relative_path(project: &ProjectContext) -> HashMap<String, Task> {
     indexed
 }
 
+/// Read-filtered task index by relative path for gated duplicate
+/// servicing. Without a gate this is the full index (local profile).
+fn duplicate_visible_tasks_by_path(
+    state: &LocalApiState,
+    context: &Option<Extension<VerifiedContext>>,
+    project: &ProjectContext,
+) -> HashMap<String, Task> {
+    let all = tasks_by_relative_path(project);
+    if !state.hosted_is_gated() {
+        return all;
+    }
+    let visible = state.hosted_visible_tasks(
+        context,
+        all.values().cloned().collect::<Vec<Task>>(),
+    );
+    let mut filtered = HashMap::new();
+    for task in visible {
+        if let Some(path) = &task.file_path {
+            if let Ok(relative) = path.strip_prefix(&project.root) {
+                filtered.insert(relative.to_string_lossy().replace('\\', "/"), task);
+            }
+        }
+    }
+    filtered
+}
+
+/// Reference reviews filtered for the gated profile: only reviews
+/// held by visible files, with ids reduced to visible ones.
+fn duplicate_references_json(
+    references: &[hodei_boards_backlog::doctor::ReferenceReview],
+    visible_by_path: &HashMap<String, Task>,
+    visible_ids: &[String],
+) -> Vec<Value> {
+    references
+        .iter()
+        .filter(|reference| visible_by_path.contains_key(&reference.path))
+        .map(|reference| {
+            json!({
+                "path": reference.path,
+                "line": reference.line,
+                "text": reference.text,
+                "ids": reference.ids.iter().filter(|id| task_id_in(id, visible_ids, "task")).cloned().collect::<Vec<_>>(),
+            })
+        })
+        .collect()
+}
+
+/// Blocked reasons that name only visible paths (gated profile).
+fn duplicate_visible_blocked_reasons(
+    reasons: &[String],
+    visible_by_path: &HashMap<String, Task>,
+) -> Vec<String> {
+    reasons
+        .iter()
+        .filter(|reason| {
+            visible_by_path
+                .keys()
+                .any(|path| reason.contains(path.as_str()))
+        })
+        .cloned()
+        .collect()
+}
+
 /// Shapes a repair plan as the duplicate preview route answers it.
-fn duplicate_plan_json(project: &ProjectContext, plan: &RepairPlan) -> Result<Value, DoctorError> {
-    let tasks_by_path = tasks_by_relative_path(project);
-    let groups = duplicate_groups_json(project, &tasks_by_path)?;
+fn duplicate_plan_json(
+    state: &LocalApiState,
+    context: &Option<Extension<VerifiedContext>>,
+    project: &ProjectContext,
+    plan: &RepairPlan,
+) -> Result<Value, DoctorError> {
+    let gated = state.hosted_is_gated();
+    let tasks_by_path = duplicate_visible_tasks_by_path(state, context, project);
+    let groups = duplicate_groups_json(project, &tasks_by_path, gated)?;
     let group_count = groups.as_array().map(Vec::len).unwrap_or_default();
+    let visible_ids: Vec<String> = tasks_by_path.values().map(|task| task.id.clone()).collect();
+    let changes: Vec<Value> = plan
+        .changes
+        .iter()
+        .filter(|change| !gated || tasks_by_path.contains_key(&change.source_path))
+        .map(|change| duplicate_change_json(project, change, &tasks_by_path))
+        .collect();
+    let (references, blocked_reasons) = if gated {
+        (
+            duplicate_references_json(&plan.references, &tasks_by_path, &visible_ids),
+            duplicate_visible_blocked_reasons(&plan.blocked_reasons, &tasks_by_path),
+        )
+    } else {
+        (
+            plan.references
+                .iter()
+                .map(|reference| {
+                    json!({
+                        "path": reference.path,
+                        "line": reference.line,
+                        "text": reference.text,
+                        "ids": reference.ids,
+                    })
+                })
+                .collect::<Vec<_>>(),
+            plan.blocked_reasons.clone(),
+        )
+    };
+    let repairable = group_count > 0 && blocked_reasons.is_empty();
     Ok(json!({
         "groups": groups,
         "crossBranchFindings": [],
-        "changes": plan.changes.iter().map(|change| duplicate_change_json(project, change, &tasks_by_path)).collect::<Vec<_>>(),
-        "references": plan.references.iter().map(|reference| json!({
-            "path": reference.path,
-            "line": reference.line,
-            "text": reference.text,
-            "ids": reference.ids,
-        })).collect::<Vec<_>>(),
+        "changes": changes,
+        "references": references,
         "referenceScanComplete": true,
-        "blockedReasons": plan.blocked_reasons,
-        "repairable": group_count > 0 && plan.blocked_reasons.is_empty(),
+        "blockedReasons": blocked_reasons,
+        "repairable": repairable,
         "fingerprint": plan.fingerprint,
     }))
 }
 
 /// Previews the duplicate task ID repair of the project.
-async fn get_duplicate_tasks(State(state): State<LocalApiState>) -> Response {
+async fn get_duplicate_tasks(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+) -> Response {
     let project = state.project.read().expect("project lock").clone();
     let handlers = DoctorHandlers::new(project.clone());
     match handlers.preview_repair() {
-        Ok(plan) => match duplicate_plan_json(&project, &plan) {
+        Ok(plan) => match duplicate_plan_json(&state, &context, &project, &plan) {
             Ok(body) => json_response(StatusCode::OK, body),
             Err(error) => error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
         },
@@ -5144,7 +5904,11 @@ async fn get_duplicate_tasks(State(state): State<LocalApiState>) -> Response {
 ///
 /// A missing fingerprint is a client error, a fingerprint the current corpus
 /// no longer matches is a conflict, and nothing is renamed in either case.
-async fn repair_duplicate_tasks(State(state): State<LocalApiState>, body: Bytes) -> Response {
+async fn repair_duplicate_tasks(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    body: Bytes,
+) -> Response {
     let payload: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
     let fingerprint = payload
         .get("fingerprint")
@@ -5176,8 +5940,15 @@ async fn repair_duplicate_tasks(State(state): State<LocalApiState>, body: Bytes)
             "Duplicate task files changed after the preview. Run 'backlog doctor' again before repairing.",
         );
     }
-    if !plan.blocked_reasons.is_empty() {
-        return error_response(StatusCode::BAD_REQUEST, &plan.blocked_reasons.join("\n"));
+    let gated = state.hosted_is_gated();
+    let visible_by_path = duplicate_visible_tasks_by_path(&state, &context, &project);
+    let blocked_reasons = if gated {
+        duplicate_visible_blocked_reasons(&plan.blocked_reasons, &visible_by_path)
+    } else {
+        plan.blocked_reasons.clone()
+    };
+    if !blocked_reasons.is_empty() {
+        return error_response(StatusCode::BAD_REQUEST, &blocked_reasons.join("\n"));
     }
     let report = match handlers.diagnose() {
         Ok(report) => report,
@@ -5190,35 +5961,113 @@ async fn repair_duplicate_tasks(State(state): State<LocalApiState>, body: Bytes)
         );
     }
     let tasks_by_path = tasks_by_relative_path(&project);
-    let changes_by_source: HashMap<String, Value> = plan
+    // Partial batch semantics (criterion 3): the fingerprint still
+    // binds the whole previewed corpus, but the applied plan is
+    // reduced to changes and archived moves whose owning record
+    // the principal may write. Withheld records are not renamed,
+    // moved or returned; their count is anonymous coverage.
+    let (effective_plan, withheld) = if gated {
+        let can_write_source = |source_path: &str| -> bool {
+            tasks_by_path.get(source_path).is_some_and(|owner| {
+                state.hosted_can_write_task(&context, &owner.id)
+            })
+        };
+        let changes: Vec<_> = plan
+            .changes
+            .iter()
+            .filter(|change| can_write_source(&change.source_path))
+            .cloned()
+            .collect();
+        let archived_moves: Vec<_> = plan
+            .archived_moves
+            .iter()
+            .filter(|movement| can_write_source(&movement.source_path))
+            .cloned()
+            .collect();
+        let withheld = (plan.changes.len() - changes.len())
+            + (plan.archived_moves.len() - archived_moves.len());
+        let effective_sources: Vec<String> = changes
+            .iter()
+            .map(|change| change.source_path.clone())
+            .chain(
+                archived_moves
+                    .iter()
+                    .map(|movement| movement.source_path.clone()),
+            )
+            .collect();
+        let source_digests = plan
+            .source_digests
+            .iter()
+            .filter(|(path, _)| effective_sources.contains(path))
+            .cloned()
+            .collect();
+        (
+            RepairPlan {
+                changes,
+                archived_moves,
+                references: plan.references.clone(),
+                blocked_reasons: Vec::new(),
+                fingerprint: plan.fingerprint.clone(),
+                source_digests,
+            },
+            withheld,
+        )
+    } else {
+        (plan.clone(), 0)
+    };
+    let response_by_path = if gated { &visible_by_path } else { &tasks_by_path };
+    let changes_by_source: HashMap<String, Value> = effective_plan
         .changes
         .iter()
         .map(|change| {
             (
                 change.source_path.clone(),
-                duplicate_change_json(&project, change, &tasks_by_path),
+                duplicate_change_json(&project, change, response_by_path),
             )
         })
         .collect();
-    match handlers.apply_repair(&plan) {
+    match handlers.apply_repair(&effective_plan) {
         Ok(outcome) => {
             state.request_watch();
-            let remaining =
-                duplicate_groups_json(&project, &tasks_by_path).unwrap_or(Value::Array(Vec::new()));
-            json_response(
-                StatusCode::OK,
-                json!({
-                    "repairedFiles": outcome.repaired.len(),
-                    "changes": outcome.repaired.iter().filter_map(|change| changes_by_source.get(&change.source_path).cloned()).collect::<Vec<_>>(),
-                    "references": plan.references.iter().map(|reference| json!({
-                        "path": reference.path,
-                        "line": reference.line,
-                        "text": reference.text,
-                        "ids": reference.ids,
-                    })).collect::<Vec<_>>(),
-                    "remainingGroups": remaining,
-                }),
-            )
+            let remaining = duplicate_groups_json(&project, response_by_path, gated)
+                .unwrap_or(Value::Array(Vec::new()));
+            let visible_ids: Vec<String> =
+                response_by_path.values().map(|task| task.id.clone()).collect();
+            let references = if gated {
+                duplicate_references_json(
+                    &effective_plan.references,
+                    response_by_path,
+                    &visible_ids,
+                )
+            } else {
+                effective_plan
+                    .references
+                    .iter()
+                    .map(|reference| {
+                        json!({
+                            "path": reference.path,
+                            "line": reference.line,
+                            "text": reference.text,
+                            "ids": reference.ids,
+                        })
+                    })
+                    .collect::<Vec<_>>()
+            };
+            let mut body = json!({
+                "repairedFiles": outcome.repaired.len(),
+                "changes": outcome.repaired.iter().filter_map(|change| changes_by_source.get(&change.source_path).cloned()).collect::<Vec<_>>(),
+                "references": references,
+                "remainingGroups": remaining,
+            });
+            if gated {
+                if let Value::Object(map) = &mut body {
+                    map.insert(
+                        "coverage".to_string(),
+                        hosted_batch_coverage(withheld),
+                    );
+                }
+            }
+            json_response(StatusCode::OK, body)
         }
         Err(error @ DoctorError::Changed { .. }) => {
             error_response(StatusCode::CONFLICT, &error.to_string())
@@ -5251,6 +6100,7 @@ fn parse_age_parameter(raw: &str) -> Option<i64> {
 /// Previews the terminal tasks a cleanup of the given age would archive.
 async fn get_cleanup_preview(
     State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
     RawQuery(raw_query): RawQuery,
 ) -> Response {
     let pairs = query_pairs(raw_query.as_deref());
@@ -5264,6 +6114,10 @@ async fn get_cleanup_preview(
     let age_days = u32::try_from(age).unwrap_or(u32::MAX);
     match hodei_boards_backlog::doctor::select_cleanup_candidates(&project, age_days) {
         Ok(tasks) => {
+            // Gated preview (criterion 1): only read-authorized
+            // candidates are counted or shown; withheld ones move
+            // no count and leave no entry.
+            let tasks = state.hosted_visible_tasks(&context, tasks);
             let preview: Vec<Value> = tasks
                 .iter()
                 .map(|task| {
@@ -5298,7 +6152,11 @@ async fn get_cleanup_preview(
 /// doctor use case, so a task that left the board or the terminal status is
 /// skipped and a task that became eligible after the preview is never
 /// archived by this call.
-async fn execute_cleanup(State(state): State<LocalApiState>, body: Bytes) -> Response {
+async fn execute_cleanup(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    body: Bytes,
+) -> Response {
     let payload: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
     let task_ids: Option<Vec<String>> = payload
         .get("taskIds")
@@ -5319,8 +6177,23 @@ async fn execute_cleanup(State(state): State<LocalApiState>, body: Bytes) -> Res
     };
     let total_count = task_ids.len();
     let project = state.project.read().expect("project lock").clone();
-    let handlers = DoctorHandlers::new(project);
-    let outcome = match handlers.archive_terminal_tasks(&task_ids) {
+    let handlers = DoctorHandlers::new(project.clone());
+    // Partial batch semantics (criterion 3): in the gated profile
+    // only write-authorized records reach the archive call; the
+    // withheld remainder is reported as an anonymous count.
+    let (effective_ids, withheld) = if state.hosted_is_gated() {
+        let prefix = project
+            .config
+            .task_prefix
+            .clone()
+            .unwrap_or_else(|| "task".to_string());
+        let mut corpus = task::load_tasks(&project).unwrap_or_default();
+        corpus.extend(load_archived_tasks(&project).unwrap_or_default());
+        state.hosted_partition_write(&context, &corpus, &task_ids, &prefix)
+    } else {
+        (task_ids.clone(), 0)
+    };
+    let outcome = match handlers.archive_terminal_tasks(&effective_ids) {
         Ok(outcome) => outcome,
         Err(_) => {
             return error_response(
@@ -5356,6 +6229,14 @@ async fn execute_cleanup(State(state): State<LocalApiState>, body: Bytes) -> Res
         "totalCount": total_count,
         "message": lines.join("\n"),
     });
+    if state.hosted_is_gated() {
+        if let Value::Object(map) = &mut body {
+            map.insert(
+                "coverage".to_string(),
+                hosted_batch_coverage(withheld),
+            );
+        }
+    }
     if !outcome.failed.is_empty() {
         if let Value::Object(map) = &mut body {
             map.insert(
