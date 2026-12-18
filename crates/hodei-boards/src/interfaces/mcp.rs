@@ -175,8 +175,14 @@ pub async fn call_hosted_tool(
                 .into_iter()
                 .map(|(visible, _)| visible.id)
                 .collect();
+            let visible_documents = service.list_documents(&context, &scope).unwrap_or_default();
             let mut value = snapshot_task_json(&task);
-            crate::hosted::scrub_task_references(&mut value, &visible_ids, "task");
+            crate::hosted::scrub_task_references(
+                &mut value,
+                &visible_ids,
+                &visible_documents,
+                "task",
+            );
             Ok(value)
         }
         "counts" => {

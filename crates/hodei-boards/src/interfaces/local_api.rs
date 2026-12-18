@@ -499,6 +499,47 @@ impl LocalApiState {
         }
     }
 
+    /// Per-record write decision for one document. Without a gate
+    /// every write is allowed (local profile); with a gate but no
+    /// verified context the answer is fail-closed `false`.
+    fn hosted_can_write_document(
+        &self,
+        context: &Option<Extension<VerifiedContext>>,
+        document: &Document,
+    ) -> bool {
+        match (&self.hosted, Self::hosted_context(context)) {
+            (Some(gate), Some(ctx)) => gate.can_write_document(ctx, document),
+            (Some(_), None) => false,
+            (None, _) => true,
+        }
+    }
+
+    /// Per-record write decision for one decision record.
+    fn hosted_can_write_decision(
+        &self,
+        context: &Option<Extension<VerifiedContext>>,
+        decision: &hodei_boards_backlog::decisions::Decision,
+    ) -> bool {
+        match (&self.hosted, Self::hosted_context(context)) {
+            (Some(gate), Some(ctx)) => gate.can_write_decision(ctx, decision),
+            (Some(_), None) => false,
+            (None, _) => true,
+        }
+    }
+
+    /// Visible documents (active and archived) of one project for
+    /// the `documentation` scrub; unchanged without a gate.
+    fn hosted_visible_documents_in(
+        &self,
+        context: &Option<Extension<VerifiedContext>>,
+        project: &ProjectContext,
+    ) -> Vec<Document> {
+        let store = DocumentStore::from_project(project);
+        let mut documents = store.list_documents().unwrap_or_default();
+        documents.extend(store.list_archived_documents().unwrap_or_default());
+        self.hosted_visible_documents(context, documents)
+    }
+
     /// Hosted gate attached to this state, when composed gated.
     #[must_use]
     pub fn hosted_gate(&self) -> Option<&Arc<crate::hosted::HostedGate>> {
@@ -528,13 +569,20 @@ impl LocalApiState {
     /// Scrubs withheld-task references from one serialized task
     /// value in the gated profile (reopening criteria 4-5). A no-op
     /// without a gate, so local output stays byte-identical.
-    /// `visible_tasks` must be the already-filtered visible corpus.
-    fn hosted_scrub_task_value(&self, value: &mut Value, visible_tasks: &[Task], prefix: &str) {
+    /// `visible_tasks` must be the already-filtered visible corpus;
+    /// `visible_documents` washes `documentation` entries the same way.
+    fn hosted_scrub_task_value(
+        &self,
+        value: &mut Value,
+        visible_tasks: &[Task],
+        visible_documents: &[Document],
+        prefix: &str,
+    ) {
         if self.hosted.is_none() {
             return;
         }
         let visible_ids: Vec<String> = visible_tasks.iter().map(|task| task.id.clone()).collect();
-        crate::hosted::scrub_task_references(value, &visible_ids, prefix);
+        crate::hosted::scrub_task_references(value, &visible_ids, visible_documents, prefix);
     }
 
     /// Splits requested ids into the write-authorized resolved ids
@@ -1581,6 +1629,7 @@ async fn hosted_project_overview(
         .task_prefix
         .clone()
         .unwrap_or_else(|| "task".to_string());
+    let visible_documents = state.hosted_visible_documents_in(context, &project);
     let task_values: Vec<Value> = tasks
         .iter()
         .map(|item| {
@@ -1590,7 +1639,7 @@ async fn hosted_project_overview(
                 map.insert("isReady".to_string(), json!(readiness.is_ready));
                 map.insert("isBlocked".to_string(), json!(readiness.is_blocked));
             }
-            state.hosted_scrub_task_value(&mut body, &corpus, &prefix);
+            state.hosted_scrub_task_value(&mut body, &corpus, &visible_documents, &prefix);
             body
         })
         .collect();
@@ -1619,7 +1668,7 @@ async fn hosted_project_overview(
         .iter()
         .map(|task| {
             let mut value = task_json(task);
-            state.hosted_scrub_task_value(&mut value, &draft_corpus, &prefix);
+            state.hosted_scrub_task_value(&mut value, &draft_corpus, &visible_documents, &prefix);
             value
         })
         .collect();
@@ -2129,7 +2178,23 @@ async fn get_asset(State(state): State<LocalApiState>, OriginalUri(uri): Origina
         _ => return not_found_response(),
     };
     let _ = metadata;
-    let bytes = match std::fs::read(&file_path) {
+    // Gated profile: confine by canonical path. A symlink inside
+    // the assets folder must resolve inside the canonical assets
+    // directory; an alias escaping it (for example to a withheld
+    // record) is a uniform not-found with no content echo.
+    let serve_path = if state.hosted_is_gated() {
+        let canonical = match std::fs::canonicalize(&file_path) {
+            Ok(canonical) => canonical,
+            Err(_) => return not_found_response(),
+        };
+        if !canonical_inside_any(&canonical, std::slice::from_ref(&assets_root)) {
+            return not_found_response();
+        }
+        canonical
+    } else {
+        file_path.clone()
+    };
+    let bytes = match std::fs::read(&serve_path) {
         Ok(bytes) => bytes,
         Err(_) => {
             return (
@@ -2695,6 +2760,7 @@ async fn list_tasks(
         .task_prefix
         .clone()
         .unwrap_or_else(|| "task".to_string());
+    let visible_documents = state.hosted_visible_documents_in(&context, &project);
     let body: Vec<Value> = selected
         .iter()
         .map(|task| {
@@ -2704,7 +2770,7 @@ async fn list_tasks(
             };
             let mut value =
                 task_json_with_override(task, options, metadata.get(&task.id).map(String::as_str));
-            state.hosted_scrub_task_value(&mut value, &tasks, &prefix);
+            state.hosted_scrub_task_value(&mut value, &tasks, &visible_documents, &prefix);
             value
         })
         .collect();
@@ -2712,7 +2778,11 @@ async fn list_tasks(
 }
 
 /// Creates one task through the shared write protocol.
-async fn create_task(State(state): State<LocalApiState>, body: Bytes) -> Response {
+async fn create_task(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    body: Bytes,
+) -> Response {
     let payload = match parse_json_or_internal_error(&body) {
         Ok(value) => value,
         Err(response) => return response,
@@ -2851,10 +2921,25 @@ async fn create_task(State(state): State<LocalApiState>, body: Bytes) -> Respons
     match outcome {
         Ok(Ok(created)) => {
             state.request_watch();
-            json_response(
-                StatusCode::CREATED,
-                task_json_with(&created.task, TaskJsonOptions::mutation()),
-            )
+            let mut value = task_json_with(&created.task, TaskJsonOptions::mutation());
+            if state.hosted_is_gated() {
+                let project = state.project.read().expect("project lock");
+                let visible_tasks = state
+                    .hosted_visible_tasks(&context, task::load_tasks(&project).unwrap_or_default());
+                let visible_documents = state.hosted_visible_documents_in(&context, &project);
+                let prefix = project
+                    .config
+                    .task_prefix
+                    .clone()
+                    .unwrap_or_else(|| "task".to_string());
+                state.hosted_scrub_task_value(
+                    &mut value,
+                    &visible_tasks,
+                    &visible_documents,
+                    &prefix,
+                );
+            }
+            json_response(StatusCode::CREATED, value)
         }
         Ok(Err(error)) => mutation_response(&error),
         Err(error) => error_response(
@@ -2882,6 +2967,7 @@ async fn get_task(
     let drafts = state.hosted_visible_tasks(&context, drafts);
     let mut corpus = tasks.clone();
     corpus.extend(archived.clone());
+    let visible_documents = state.hosted_visible_documents_in(&context, &project);
     let prefix = project
         .config
         .task_prefix
@@ -2899,7 +2985,7 @@ async fn get_task(
             Some("local"),
             include_last_modified.as_deref(),
         );
-        state.hosted_scrub_task_value(&mut value, &corpus, &prefix);
+        state.hosted_scrub_task_value(&mut value, &corpus, &visible_documents, &prefix);
         return json_response(StatusCode::OK, value);
     }
     if let Some(task) = archived
@@ -2914,7 +3000,7 @@ async fn get_task(
             Some("archived"),
             include_last_modified.as_deref(),
         );
-        state.hosted_scrub_task_value(&mut value, &corpus, &prefix);
+        state.hosted_scrub_task_value(&mut value, &corpus, &visible_documents, &prefix);
         return json_response(StatusCode::OK, value);
     }
     if let Some(task) = drafts
@@ -2931,7 +3017,7 @@ async fn get_task(
         );
         let mut draft_corpus = corpus.clone();
         draft_corpus.extend(drafts.iter().cloned());
-        state.hosted_scrub_task_value(&mut value, &draft_corpus, &prefix);
+        state.hosted_scrub_task_value(&mut value, &draft_corpus, &visible_documents, &prefix);
         return json_response(StatusCode::OK, value);
     }
     error_response(StatusCode::NOT_FOUND, &format!("Task {id} not found"))
@@ -2940,6 +3026,7 @@ async fn get_task(
 /// Updates one task through the shared write protocol.
 async fn put_task(
     State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
     AxPath(id): AxPath<String>,
     body: Bytes,
 ) -> Response {
@@ -3192,6 +3279,22 @@ async fn put_task(
                     map.insert("source".to_string(), json!("local"));
                 }
             }
+            if state.hosted_is_gated() {
+                let visible_tasks = state
+                    .hosted_visible_tasks(&context, task::load_tasks(&project).unwrap_or_default());
+                let visible_documents = state.hosted_visible_documents_in(&context, &project);
+                let prefix = project
+                    .config
+                    .task_prefix
+                    .clone()
+                    .unwrap_or_else(|| "task".to_string());
+                state.hosted_scrub_task_value(
+                    &mut body,
+                    &visible_tasks,
+                    &visible_documents,
+                    &prefix,
+                );
+            }
             json_response(StatusCode::OK, body)
         }
         Err(MutationError::NotFound { .. }) | Err(MutationError::InvalidId { .. }) => {
@@ -3241,23 +3344,84 @@ async fn archive_task(State(state): State<LocalApiState>, AxPath(id): AxPath<Str
 }
 
 /// Moves one task back to the drafts.
-async fn demote_task(State(state): State<LocalApiState>, AxPath(id): AxPath<String>) -> Response {
+async fn demote_task(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+) -> Response {
     let project = state.project.read().expect("project lock");
     let tasks = task::load_tasks(&project).unwrap_or_default();
     state.ensure_store_metadata(&tasks);
+    // Gated profile: demotion also cleans references to the vacated
+    // id in other records. Snapshot the withheld candidates first
+    // (files naming the vacated task without a write decision) so
+    // their bytes can be restored after the cleanup, exactly like
+    // the move rollback; they are neither mutated nor named.
+    let prefix = project
+        .config
+        .task_prefix
+        .clone()
+        .unwrap_or_else(|| "task".to_string());
+    let mut withheld_snapshot: Vec<(PathBuf, Vec<u8>)> = Vec::new();
+    let mut withheld_count = 0usize;
+    if state.hosted_is_gated() {
+        let mut candidates: Vec<Task> = task::load_tasks(&project).unwrap_or_default();
+        candidates.extend(load_archived_tasks(&project).unwrap_or_default());
+        candidates.extend(lifecycle::list_drafts(&project));
+        for candidate in &candidates {
+            if task::task_ids_equal(&candidate.id, &id, &prefix) {
+                continue;
+            }
+            let names_vacated = candidate
+                .dependencies
+                .iter()
+                .any(|dependency| task::task_ids_equal(dependency, &id, &prefix))
+                || candidate
+                    .references
+                    .iter()
+                    .any(|reference| task::task_ids_equal(reference.trim(), &id, &prefix));
+            if names_vacated && !state.hosted_can_write_task(&context, &candidate.id) {
+                withheld_count += 1;
+                if let Some(path) = &candidate.file_path {
+                    if let Ok(bytes) = std::fs::read(path) {
+                        withheld_snapshot.push((path.clone(), bytes));
+                    }
+                }
+            }
+        }
+    }
     match lifecycle::demote_task(&project, &id) {
         Ok(outcome) => {
-            let mut changed = outcome.cleaned_task_ids.clone();
+            for (path, bytes) in &withheld_snapshot {
+                let _ = std::fs::write(path, bytes);
+            }
+            let cleaned_task_ids: Vec<String> = if state.hosted_is_gated() {
+                outcome
+                    .cleaned_task_ids
+                    .iter()
+                    .filter(|cleaned| state.hosted_can_write_task(&context, cleaned))
+                    .cloned()
+                    .collect()
+            } else {
+                outcome.cleaned_task_ids.clone()
+            };
+            let mut changed = cleaned_task_ids.clone();
             changed.push(id.clone());
             state.forget_last_modified(&changed);
             state.request_watch();
-            json_response(
-                StatusCode::OK,
-                json!({
-                    "success": true,
-                    "cleanedTaskIds": outcome.cleaned_task_ids,
-                }),
-            )
+            let mut body = json!({
+                "success": true,
+                "cleanedTaskIds": cleaned_task_ids,
+            });
+            if state.hosted_is_gated() {
+                if let Value::Object(map) = &mut body {
+                    map.insert(
+                        "coverage".to_string(),
+                        hosted_batch_coverage(withheld_count),
+                    );
+                }
+            }
+            json_response(StatusCode::OK, body)
         }
         Err(LifecycleError::TaskNotFound { .. }) => {
             error_response(StatusCode::NOT_FOUND, &format!("Task {id} not found."))
@@ -3281,6 +3445,7 @@ async fn list_drafts(
     let mut scrub_corpus =
         state.hosted_visible_tasks(&context, task::load_tasks(&project).unwrap_or_default());
     scrub_corpus.extend(drafts.iter().cloned());
+    let visible_documents = state.hosted_visible_documents_in(&context, &project);
     let prefix = project
         .config
         .task_prefix
@@ -3290,7 +3455,7 @@ async fn list_drafts(
         .iter()
         .map(|task| {
             let mut value = task_json_with(task, TaskJsonOptions::draft());
-            state.hosted_scrub_task_value(&mut value, &scrub_corpus, &prefix);
+            state.hosted_scrub_task_value(&mut value, &scrub_corpus, &visible_documents, &prefix);
             value
         })
         .collect();
@@ -3459,15 +3624,16 @@ async fn get_statistics(
         .task_prefix
         .clone()
         .unwrap_or_else(|| "task".to_string());
+    let visible_documents = state.hosted_visible_documents_in(&context, &project);
     let scrub_updated = |task: &Task| {
         let mut value = task_json_with(task, TaskJsonOptions::updated());
-        state.hosted_scrub_task_value(&mut value, &tasks, &scrub_prefix);
+        state.hosted_scrub_task_value(&mut value, &tasks, &visible_documents, &scrub_prefix);
         value
     };
     let scrub_health = |task: &Task| {
         let (options, modified) = health_options_for(task);
         let mut value = task_json_with_override(task, options, modified.as_deref());
-        state.hosted_scrub_task_value(&mut value, &tasks, &scrub_prefix);
+        state.hosted_scrub_task_value(&mut value, &tasks, &visible_documents, &scrub_prefix);
         value
     };
     json_response(
@@ -3523,6 +3689,7 @@ async fn search(
     let store = DocumentStore::from_project(&project);
     let documents =
         state.hosted_visible_documents(&context, store.list_documents().unwrap_or_default());
+    let scrub_documents = state.hosted_visible_documents_in(&context, &project);
     let decisions = state.hosted_visible_decisions(
         &context,
         DecisionStore::from_project(&project)
@@ -3733,7 +3900,7 @@ async fn search(
                     .task_prefix
                     .clone()
                     .unwrap_or_else(|| "task".to_string());
-                state.hosted_scrub_task_value(&mut task_value, &tasks, &prefix);
+                state.hosted_scrub_task_value(&mut task_value, &tasks, &scrub_documents, &prefix);
                 json!({
                     "type": "task",
                     "score": marker,
@@ -3831,37 +3998,15 @@ fn first_query_param(raw: Option<&str>, key: &str) -> Option<String> {
     None
 }
 
-/// Lexical project-relative form of a requested file path, with
-/// `.`/`..` normalized without touching the filesystem. `None`
-/// when the path escapes the project root lexically.
-fn project_relative_normalized(project: &ProjectContext, path: &str) -> Option<String> {
-    let candidate = Path::new(path);
-    let relative: PathBuf = if candidate.is_absolute() {
-        candidate.strip_prefix(&project.root).ok()?.to_path_buf()
-    } else {
-        candidate.to_path_buf()
-    };
-    let mut parts: Vec<String> = Vec::new();
-    for component in relative.components() {
-        match component {
-            std::path::Component::CurDir => {}
-            std::path::Component::ParentDir => {
-                if parts.pop().is_none() {
-                    return None;
-                }
-            }
-            std::path::Component::Normal(part) => {
-                parts.push(part.to_string_lossy().into_owned());
-            }
-            _ => return None,
-        }
-    }
-    Some(parts.join("/"))
+/// Canonical project root (symlinks resolved) for owner matching.
+fn canonical_project_root(project: &ProjectContext) -> PathBuf {
+    std::fs::canonicalize(&project.root).unwrap_or_else(|_| project.root.clone())
 }
 
-/// Project-relative form of an absolute record file path.
-fn relative_path_string(project: &ProjectContext, absolute: &Path) -> Option<String> {
-    let relative = absolute.strip_prefix(&project.root).ok()?;
+/// Forward-slash string form of a path relative to a canonical root.
+fn canonical_relative_string(canonical_root: &Path, absolute: &Path) -> Option<String> {
+    let canonical = std::fs::canonicalize(absolute).ok()?;
+    let relative = canonical.strip_prefix(canonical_root).ok()?;
     Some(
         relative
             .components()
@@ -3871,27 +4016,120 @@ fn relative_path_string(project: &ProjectContext, absolute: &Path) -> Option<Str
     )
 }
 
+/// Resolves a user-supplied project path to its canonical file and
+/// canonical project-relative form. Symlinks are followed by the
+/// real canonicalization, so an alias inside the checkout resolves
+/// to the record it actually points at. `None` when the path is
+/// empty/invalid, does not exist, is not a regular file, or escapes
+/// the canonical project root.
+fn canonical_project_file(project: &ProjectContext, path: &str) -> Option<(PathBuf, String)> {
+    if path.is_empty() || path.contains('\0') {
+        return None;
+    }
+    let candidate = if Path::new(path).is_absolute() {
+        PathBuf::from(path)
+    } else {
+        project.root.join(path)
+    };
+    let canonical = std::fs::canonicalize(&candidate).ok()?;
+    if !canonical.is_file() {
+        return None;
+    }
+    let root = canonical_project_root(project);
+    let relative = canonical.strip_prefix(&root).ok()?;
+    let relative = relative
+        .components()
+        .map(|component| component.as_os_str().to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+        .join("/");
+    Some((canonical, relative))
+}
+
+/// Whether a canonical file lives inside one of the canonical
+/// allowed directories (used to confine path-based reads/writes
+/// to the directories their route is allowed to serve).
+fn canonical_inside_any(canonical_file: &Path, allowed_dirs: &[PathBuf]) -> bool {
+    allowed_dirs.iter().any(|dir| {
+        std::fs::canonicalize(dir)
+            .is_ok_and(|canonical_dir| canonical_file.starts_with(&canonical_dir))
+    })
+}
+
+/// Whether a record file path is itself a symbolic link (an alias
+/// reaches the canonical owner through it, never owns it).
+fn path_is_symlink(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_symlink())
+}
+
+/// Canonical owner document of a file: the listed document whose
+/// own file canonicalizes to the same path, preferring the real
+/// file over a symlink alias that resolves to it.
+fn canonical_document_owner(project: &ProjectContext, canonical_file: &Path) -> Option<Document> {
+    let store = DocumentStore::from_project(project);
+    let mut documents = store.list_documents().unwrap_or_default();
+    documents.extend(store.list_archived_documents().unwrap_or_default());
+    let matches: Vec<Document> = documents
+        .into_iter()
+        .filter(|document| {
+            std::fs::canonicalize(store.file_path(document))
+                .is_ok_and(|candidate| candidate == canonical_file)
+        })
+        .collect();
+    matches
+        .iter()
+        .find(|document| !path_is_symlink(&store.file_path(document)))
+        .cloned()
+        .or_else(|| matches.into_iter().next())
+}
+
+/// Canonical owner decision of a file, mirroring
+/// [`canonical_document_owner`].
+fn canonical_decision_owner(
+    project: &ProjectContext,
+    canonical_file: &Path,
+) -> Option<hodei_boards_backlog::decisions::Decision> {
+    let store = DecisionStore::from_project(project);
+    let mut decisions = store.list_decisions().unwrap_or_default();
+    decisions.extend(store.list_archived_decisions().unwrap_or_default());
+    let matches: Vec<hodei_boards_backlog::decisions::Decision> = decisions
+        .into_iter()
+        .filter(|decision| {
+            std::fs::canonicalize(store.file_path(decision))
+                .is_ok_and(|candidate| candidate == canonical_file)
+        })
+        .collect();
+    matches
+        .iter()
+        .find(|decision| !path_is_symlink(&store.file_path(decision)))
+        .cloned()
+        .or_else(|| matches.into_iter().next())
+}
+
 /// Whether the gated principal may read the record that owns a
-/// project file (reopening criterion 2). The owning task, document
-/// or decision is matched by relative path before any content is
-/// read; files under a record directory without an owner fail
-/// closed, and other files keep the source-level decision the
-/// middleware already made.
+/// project file (reopening criterion 2, hardened by canonical
+/// resolution). The user path is canonicalized first (following
+/// symlinks) and the owning task, document or decision is matched
+/// by canonical relative path before any content is read, so an
+/// alias pointing at a withheld record decides on that record —
+/// never on the alias. Files under a record directory without an
+/// owner fail closed, and other files keep the source-level
+/// decision the middleware already made.
 fn hosted_project_file_allows(
     state: &LocalApiState,
     context: &Option<Extension<VerifiedContext>>,
     project: &ProjectContext,
     path: &str,
 ) -> bool {
-    let Some(relative) = project_relative_normalized(project, path) else {
+    let Some((_, relative)) = canonical_project_file(project, path) else {
         return false;
     };
+    let root = canonical_project_root(project);
     let mut owned_tasks = task::load_tasks(project).unwrap_or_default();
     owned_tasks.extend(load_archived_tasks(project).unwrap_or_default());
     owned_tasks.extend(lifecycle::list_drafts(project));
     for owned in &owned_tasks {
         if let Some(file_path) = &owned.file_path {
-            if relative_path_string(project, file_path).as_deref() == Some(relative.as_str()) {
+            if canonical_relative_string(&root, file_path).as_deref() == Some(relative.as_str()) {
                 let Some(gate) = &state.hosted else {
                     return true;
                 };
@@ -3905,17 +4143,21 @@ fn hosted_project_file_allows(
         }
     }
     let document_store = DocumentStore::from_project(project);
-    for document in document_store.list_documents().unwrap_or_default() {
-        let absolute = document_store.file_path(&document);
-        if relative_path_string(project, &absolute).as_deref() == Some(relative.as_str()) {
-            return state.hosted_can_read_document(context, &document);
+    let mut owned_documents = document_store.list_documents().unwrap_or_default();
+    owned_documents.extend(document_store.list_archived_documents().unwrap_or_default());
+    for document in &owned_documents {
+        let absolute = document_store.file_path(document);
+        if canonical_relative_string(&root, &absolute).as_deref() == Some(relative.as_str()) {
+            return state.hosted_can_read_document(context, document);
         }
     }
     let decision_store = DecisionStore::from_project(project);
-    for decision in decision_store.list_decisions().unwrap_or_default() {
-        let absolute = decision_store.file_path(&decision);
-        if relative_path_string(project, &absolute).as_deref() == Some(relative.as_str()) {
-            return state.hosted_can_read_decision(context, &decision);
+    let mut owned_decisions = decision_store.list_decisions().unwrap_or_default();
+    owned_decisions.extend(decision_store.list_archived_decisions().unwrap_or_default());
+    for decision in &owned_decisions {
+        let absolute = decision_store.file_path(decision);
+        if canonical_relative_string(&root, &absolute).as_deref() == Some(relative.as_str()) {
+            return state.hosted_can_read_decision(context, decision);
         }
     }
     let dir = project.backlog_dir_name.as_str();
@@ -4441,9 +4683,54 @@ fn remove_milestone_message(outcome: &milestones::RemoveOutcome) -> String {
     lines.join("\n")
 }
 
+/// Write-authorized task ids for a gated milestone mutation, or
+/// `None` without a gate (local profile updates every match).
+fn hosted_milestone_allowed_tasks(
+    state: &LocalApiState,
+    context: &Option<Extension<VerifiedContext>>,
+    tasks: &[Task],
+) -> Option<Vec<String>> {
+    if !state.hosted_is_gated() {
+        return None;
+    }
+    Some(
+        tasks
+            .iter()
+            .filter(|task| state.hosted_can_write_task(context, &task.id))
+            .map(|task| task.id.clone())
+            .collect(),
+    )
+}
+
+/// Anonymous withheld count for a gated milestone mutation: tasks
+/// naming the milestone (by id or title) without a write decision.
+/// Counted only; ids and titles of withheld tasks never surface.
+fn hosted_milestone_withheld_count(
+    state: &LocalApiState,
+    context: &Option<Extension<VerifiedContext>>,
+    tasks: &[Task],
+    milestone_id: &str,
+    titles: &[&str],
+) -> usize {
+    tasks
+        .iter()
+        .filter(|task| {
+            task.milestone.as_deref().is_some_and(|value| {
+                let value = value.trim();
+                value.eq_ignore_ascii_case(milestone_id)
+                    || titles
+                        .iter()
+                        .any(|title| value.eq_ignore_ascii_case(title.trim()))
+            })
+        })
+        .filter(|task| !state.hosted_can_write_task(context, &task.id))
+        .count()
+}
+
 /// Renames one milestone.
 async fn put_milestone(
     State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
     AxPath(id): AxPath<String>,
     body: Bytes,
 ) -> Response {
@@ -4485,7 +4772,9 @@ async fn put_milestone(
     let project = state.project.read().expect("project lock");
     let tasks = task::load_tasks(&project).unwrap_or_default();
     state.ensure_store_metadata(&tasks);
-    match milestones::rename_milestone(&project, &id, &title, &options) {
+    let allowed = hosted_milestone_allowed_tasks(&state, &context, &tasks);
+    match milestones::rename_milestone_filtered(&project, &id, &title, &options, allowed.as_deref())
+    {
         Ok(outcome) => {
             state.forget_last_modified(&outcome.updated_task_ids);
             state.request_watch();
@@ -4495,14 +4784,24 @@ async fn put_milestone(
                 .map(|milestone| milestone_json(&milestone))
                 .unwrap_or(Value::Null);
             let message = rename_milestone_message(&outcome);
-            json_response(
-                StatusCode::OK,
-                json!({
-                    "success": true,
-                    "milestone": milestone,
-                    "message": message,
-                }),
-            )
+            let mut body = json!({
+                "success": true,
+                "milestone": milestone,
+                "message": message,
+            });
+            if state.hosted_is_gated() {
+                let withheld = hosted_milestone_withheld_count(
+                    &state,
+                    &context,
+                    &tasks,
+                    &outcome.id,
+                    &[&outcome.previous_title],
+                );
+                if let Value::Object(map) = &mut body {
+                    map.insert("coverage".to_string(), hosted_batch_coverage(withheld));
+                }
+            }
+            json_response(StatusCode::OK, body)
         }
         Err(error) => milestone_error_response(&error),
     }
@@ -4511,6 +4810,7 @@ async fn put_milestone(
 /// Removes one milestone.
 async fn delete_milestone(
     State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
     AxPath(id): AxPath<String>,
     body: Bytes,
 ) -> Response {
@@ -4537,17 +4837,34 @@ async fn delete_milestone(
     let project = state.project.read().expect("project lock");
     let tasks = task::load_tasks(&project).unwrap_or_default();
     state.ensure_store_metadata(&tasks);
-    match milestones::remove_milestone(&project, &id, handling, reassign_to.as_deref()) {
+    let allowed = hosted_milestone_allowed_tasks(&state, &context, &tasks);
+    match milestones::remove_milestone_filtered(
+        &project,
+        &id,
+        handling,
+        reassign_to.as_deref(),
+        allowed.as_deref(),
+    ) {
         Ok(outcome) => {
             state.forget_last_modified(&outcome.updated_task_ids);
             state.request_watch();
-            json_response(
-                StatusCode::OK,
-                json!({
-                    "success": true,
-                    "message": remove_milestone_message(&outcome),
-                }),
-            )
+            let mut body = json!({
+                "success": true,
+                "message": remove_milestone_message(&outcome),
+            });
+            if state.hosted_is_gated() {
+                let withheld = hosted_milestone_withheld_count(
+                    &state,
+                    &context,
+                    &tasks,
+                    &outcome.id,
+                    &[&outcome.title],
+                );
+                if let Value::Object(map) = &mut body {
+                    map.insert("coverage".to_string(), hosted_batch_coverage(withheld));
+                }
+            }
+            json_response(StatusCode::OK, body)
         }
         Err(error) => milestone_error_response(&error),
     }
@@ -4594,6 +4911,93 @@ async fn list_documents(
     }
 }
 
+/// Gated canonical decision for a document reached by path or id:
+/// the document's file must canonicalize inside the docs
+/// directories, and the decision (read or write) is taken on the
+/// canonical owner document — the record the file actually is —
+/// never on a symlink alias used to reach it.
+fn hosted_canonical_document_allows(
+    state: &LocalApiState,
+    context: &Option<Extension<VerifiedContext>>,
+    project: &ProjectContext,
+    document: &Document,
+    write: bool,
+) -> bool {
+    if !state.hosted_is_gated() {
+        return true;
+    }
+    let store = DocumentStore::from_project(project);
+    let file_path = store.file_path(document);
+    let Ok(canonical) = std::fs::canonicalize(&file_path) else {
+        return false;
+    };
+    if !canonical_inside_any(&canonical, &[store.docs_dir(), store.archive_docs_dir()]) {
+        return false;
+    }
+    let Some(owner) = canonical_document_owner(project, &canonical) else {
+        return false;
+    };
+    if write {
+        state.hosted_can_write_document(context, &owner)
+    } else {
+        state.hosted_can_read_document(context, &owner)
+    }
+}
+
+/// Canonical owner document for a docs-relative selector path:
+/// the file at that path is canonicalized and confined to the
+/// docs directories, then matched to its real owner record. This
+/// is the fallback for aliases whose listed kind differs from the
+/// target record (for example a symlink onto a managed document).
+fn canonical_document_owner_by_path(
+    project: &ProjectContext,
+    store: &DocumentStore,
+    path: &str,
+) -> Option<Document> {
+    let candidate = store.docs_dir().join(path);
+    let canonical = std::fs::canonicalize(&candidate).ok()?;
+    if !canonical.is_file() {
+        return None;
+    }
+    if !canonical_inside_any(&canonical, &[store.docs_dir(), store.archive_docs_dir()]) {
+        return None;
+    }
+    canonical_document_owner(project, &canonical)
+}
+
+/// Gated canonical decision for a decision record, mirroring
+/// [`hosted_canonical_document_allows`].
+fn hosted_canonical_decision_allows(
+    state: &LocalApiState,
+    context: &Option<Extension<VerifiedContext>>,
+    project: &ProjectContext,
+    decision: &hodei_boards_backlog::decisions::Decision,
+    write: bool,
+) -> bool {
+    if !state.hosted_is_gated() {
+        return true;
+    }
+    let store = DecisionStore::from_project(project);
+    let file_path = store.file_path(decision);
+    let Ok(canonical) = std::fs::canonicalize(&file_path) else {
+        return false;
+    };
+    if !canonical_inside_any(
+        &canonical,
+        &[store.decisions_dir(), store.archive_decisions_dir()],
+    ) {
+        return false;
+    }
+    let Some(owner) = canonical_decision_owner(project, &canonical) else {
+        return false;
+    };
+    if write {
+        state.hosted_can_write_decision(context, &owner)
+    } else {
+        state.hosted_can_read_decision(context, &owner)
+    }
+}
+
 /// Reads one ordinary Markdown file by its exact docs-relative path.
 async fn get_document_file(
     State(state): State<LocalApiState>,
@@ -4613,12 +5017,31 @@ async fn get_document_file(
         &path,
         Some(hodei_boards_backlog::documents::DocumentSelectorKind::File),
     ) {
-        Ok(Some(document)) if state.hosted_can_read_document(&context, &document) => {
-            json_response(StatusCode::OK, file_document_json(&document))
+        Ok(Some(document)) => {
+            let allowed = if state.hosted_is_gated() {
+                hosted_canonical_document_allows(&state, &context, &project, &document, false)
+            } else {
+                state.hosted_can_read_document(&context, &document)
+            };
+            if allowed {
+                json_response(StatusCode::OK, file_document_json(&document))
+            } else {
+                error_response(StatusCode::NOT_FOUND, "Document not found")
+            }
         }
-        Ok(Some(_)) => error_response(StatusCode::NOT_FOUND, "Document not found"),
-        Ok(None) => error_response(StatusCode::NOT_FOUND, "Document not found"),
-        Err(_) => error_response(StatusCode::NOT_FOUND, "Document not found"),
+        Ok(None) | Err(_) => {
+            // Gated canonical fallback: an alias whose listed kind
+            // is not File (for example a symlink onto a managed
+            // document) still decides on its real owner.
+            let canonical_owner =
+                canonical_document_owner_by_path(&project, &store, &path).filter(|owner| {
+                    state.hosted_is_gated() && state.hosted_can_read_document(&context, owner)
+                });
+            match canonical_owner {
+                Some(owner) => json_response(StatusCode::OK, document_read_json(&owner)),
+                None => error_response(StatusCode::NOT_FOUND, "Document not found"),
+            }
+        }
     }
 }
 
@@ -4634,7 +5057,12 @@ async fn get_document(
         &id,
         Some(hodei_boards_backlog::documents::DocumentSelectorKind::Managed),
     ) {
-        Ok(Some(document)) if state.hosted_can_read_document(&context, &document) => {
+        Ok(Some(document))
+            if state.hosted_can_read_document(&context, &document)
+                && hosted_canonical_document_allows(
+                    &state, &context, &project, &document, false,
+                ) =>
+        {
             json_response(StatusCode::OK, managed_document_json(&document))
         }
         Ok(Some(_)) => error_response(StatusCode::NOT_FOUND, "Document not found"),
@@ -4822,6 +5250,7 @@ fn parse_document_update_payload(payload: &Value) -> Result<DocumentUpdatePayloa
 /// Updates one managed document.
 async fn put_document(
     State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
     AxPath(id): AxPath<String>,
     body: Bytes,
 ) -> Response {
@@ -4844,6 +5273,21 @@ async fn put_document(
     };
     let project = state.project.read().expect("project lock");
     let store = DocumentStore::from_project(&project);
+    if state.hosted_is_gated() {
+        let resolved = store
+            .get_document(
+                &id,
+                Some(hodei_boards_backlog::documents::DocumentSelectorKind::Managed),
+            )
+            .ok()
+            .flatten();
+        let allowed = resolved.as_ref().is_some_and(|document| {
+            hosted_canonical_document_allows(&state, &context, &project, document, true)
+        });
+        if !allowed {
+            return error_response(StatusCode::NOT_FOUND, "Document not found");
+        }
+    }
     match store.update_document(input) {
         Ok(document) => {
             state.request_watch();
@@ -4863,10 +5307,26 @@ async fn put_document(
 /// Archives one document.
 async fn archive_document(
     State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
     AxPath(id): AxPath<String>,
 ) -> Response {
     let project = state.project.read().expect("project lock");
     let store = DocumentStore::from_project(&project);
+    if state.hosted_is_gated() {
+        let resolved = store
+            .get_document(
+                &id,
+                Some(hodei_boards_backlog::documents::DocumentSelectorKind::Managed),
+            )
+            .ok()
+            .flatten();
+        let allowed = resolved.as_ref().is_some_and(|document| {
+            hosted_canonical_document_allows(&state, &context, &project, document, true)
+        });
+        if !allowed {
+            return error_response(StatusCode::NOT_FOUND, "Document not found");
+        }
+    }
     match store.archive_document(&id) {
         Ok(Some(_)) => {
             state.request_watch();
@@ -4880,6 +5340,7 @@ async fn archive_document(
 /// Opens one managed document in the configured editor.
 async fn open_document_in_editor(
     State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
     AxPath(id): AxPath<String>,
 ) -> Response {
     let project = state.project.read().expect("project lock");
@@ -4889,18 +5350,36 @@ async fn open_document_in_editor(
         Some(hodei_boards_backlog::documents::DocumentSelectorKind::Managed),
     ) {
         Ok(Some(document)) => {
+            if state.hosted_is_gated()
+                && !hosted_canonical_document_allows(&state, &context, &project, &document, true)
+            {
+                return error_response(StatusCode::NOT_FOUND, "Document not found");
+            }
             let file_path = store.file_path(&document);
             let project_path = store.content_record_project_path(&document);
             open_in_editor_response(&project, &file_path, &project_path)
         }
-        Ok(None) => error_response(StatusCode::NOT_FOUND, &format!("Document not found: {id}")),
-        Err(error) => error.http_response(),
+        Ok(None) => {
+            if state.hosted_is_gated() {
+                error_response(StatusCode::NOT_FOUND, "Document not found")
+            } else {
+                error_response(StatusCode::NOT_FOUND, &format!("Document not found: {id}"))
+            }
+        }
+        Err(error) => {
+            if state.hosted_is_gated() {
+                error_response(StatusCode::NOT_FOUND, "Document not found")
+            } else {
+                error.http_response()
+            }
+        }
     }
 }
 
 /// Updates one ordinary Markdown file by its exact docs-relative path.
 async fn put_document_files(
     State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
     RawQuery(raw_query): RawQuery,
     body: Bytes,
 ) -> Response {
@@ -4919,7 +5398,7 @@ async fn put_document_files(
         Ok(fields) => fields,
         Err(response) => return response,
     };
-    let input = DocumentUpdateInput {
+    let mut input = DocumentUpdateInput {
         id: path.clone(),
         selector_kind: Some(hodei_boards_backlog::documents::DocumentSelectorKind::File),
         title: fields.title,
@@ -4930,6 +5409,40 @@ async fn put_document_files(
     };
     let project = state.project.read().expect("project lock");
     let store = DocumentStore::from_project(&project);
+    // Gated profile: a per-document Write decision on the canonical
+    // owner is required before any byte is written. Denied,
+    // missing and ownerless paths share one uniform not-found, so
+    // the route is no existence oracle (N1).
+    if state.hosted_is_gated() {
+        let resolved = store
+            .get_document(
+                &path,
+                Some(hodei_boards_backlog::documents::DocumentSelectorKind::File),
+            )
+            .ok()
+            .flatten();
+        let allowed = resolved.as_ref().is_some_and(|document| {
+            hosted_canonical_document_allows(&state, &context, &project, document, true)
+        });
+        if allowed {
+            // File-selector resolution succeeded; keep the input.
+        } else {
+            let managed_owner =
+                canonical_document_owner_by_path(&project, &store, &path).filter(|owner| {
+                    owner.kind != DocumentKind::File
+                        && state.hosted_can_write_document(&context, owner)
+                });
+            match managed_owner {
+                Some(owner) => {
+                    // Alias onto a managed document: update the real owner.
+                    input.id = owner.id.clone();
+                    input.selector_kind =
+                        Some(hodei_boards_backlog::documents::DocumentSelectorKind::Managed);
+                }
+                None => return error_response(StatusCode::NOT_FOUND, "Document not found"),
+            }
+        }
+    }
     match store.update_document(input) {
         Ok(document) => {
             state.request_watch();
@@ -4949,6 +5462,7 @@ async fn put_document_files(
 /// Opens the ordinary Markdown file named by `path` in the editor.
 async fn open_document_files_in_editor(
     State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
     RawQuery(raw_query): RawQuery,
 ) -> Response {
     let path = first_query_param(raw_query.as_deref(), "path").unwrap_or_default();
@@ -4965,15 +5479,49 @@ async fn open_document_files_in_editor(
         Some(hodei_boards_backlog::documents::DocumentSelectorKind::File),
     ) {
         Ok(Some(document)) => {
+            // Same per-document Write criterion as the PUT route:
+            // denied and missing paths are one uniform not-found,
+            // never an existence oracle (N1).
+            if state.hosted_is_gated()
+                && !hosted_canonical_document_allows(&state, &context, &project, &document, true)
+            {
+                return error_response(StatusCode::NOT_FOUND, "Document not found");
+            }
             let file_path = store.file_path(&document);
             let project_path = store.content_record_project_path(&document);
             open_in_editor_response(&project, &file_path, &project_path)
         }
-        Ok(None) => error_response(
-            StatusCode::NOT_FOUND,
-            &format!("Document not found: {path}"),
-        ),
-        Err(error) => error.http_response(),
+        Ok(None) => {
+            if state.hosted_is_gated() {
+                match canonical_document_owner_by_path(&project, &store, &path) {
+                    Some(owner) if state.hosted_can_write_document(&context, &owner) => {
+                        let file_path = store.file_path(&owner);
+                        let project_path = store.content_record_project_path(&owner);
+                        open_in_editor_response(&project, &file_path, &project_path)
+                    }
+                    _ => error_response(StatusCode::NOT_FOUND, "Document not found"),
+                }
+            } else {
+                error_response(
+                    StatusCode::NOT_FOUND,
+                    &format!("Document not found: {path}"),
+                )
+            }
+        }
+        Err(error) => {
+            if state.hosted_is_gated() {
+                match canonical_document_owner_by_path(&project, &store, &path) {
+                    Some(owner) if state.hosted_can_write_document(&context, &owner) => {
+                        let file_path = store.file_path(&owner);
+                        let project_path = store.content_record_project_path(&owner);
+                        open_in_editor_response(&project, &file_path, &project_path)
+                    }
+                    _ => error_response(StatusCode::NOT_FOUND, "Document not found"),
+                }
+            } else {
+                error.http_response()
+            }
+        }
     }
 }
 
@@ -5003,7 +5551,12 @@ async fn get_decision(
     let project = state.project.read().expect("project lock");
     let store = DecisionStore::from_project(&project);
     match store.get_decision(&id) {
-        Ok(Some(decision)) if state.hosted_can_read_decision(&context, &decision) => {
+        Ok(Some(decision))
+            if state.hosted_can_read_decision(&context, &decision)
+                && hosted_canonical_decision_allows(
+                    &state, &context, &project, &decision, false,
+                ) =>
+        {
             json_response(StatusCode::OK, decision_full_json(&decision))
         }
         Ok(Some(_)) => error_response(StatusCode::NOT_FOUND, "Decision not found"),
@@ -5103,6 +5656,7 @@ async fn create_decision(State(state): State<LocalApiState>, body: Bytes) -> Res
 /// Updates one decision.
 async fn put_decision(
     State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
     AxPath(id): AxPath<String>,
     body: Bytes,
 ) -> Response {
@@ -5139,6 +5693,15 @@ async fn put_decision(
     };
     let project = state.project.read().expect("project lock");
     let store = DecisionStore::from_project(&project);
+    if state.hosted_is_gated() {
+        let resolved = store.get_decision(&id).ok().flatten();
+        let allowed = resolved.as_ref().is_some_and(|decision| {
+            hosted_canonical_decision_allows(&state, &context, &project, decision, true)
+        });
+        if !allowed {
+            return error_response(StatusCode::NOT_FOUND, "Decision not found");
+        }
+    }
     match store.update_decision(input) {
         Ok(_) => {
             state.request_watch();
@@ -5166,10 +5729,20 @@ async fn put_decision(
 /// Archives one decision.
 async fn archive_decision(
     State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
     AxPath(id): AxPath<String>,
 ) -> Response {
     let project = state.project.read().expect("project lock");
     let store = DecisionStore::from_project(&project);
+    if state.hosted_is_gated() {
+        let resolved = store.get_decision(&id).ok().flatten();
+        let allowed = resolved.as_ref().is_some_and(|decision| {
+            hosted_canonical_decision_allows(&state, &context, &project, decision, true)
+        });
+        if !allowed {
+            return error_response(StatusCode::NOT_FOUND, "Decision not found");
+        }
+    }
     match store.archive_decision(&id) {
         Ok(Some(_)) => {
             state.request_watch();
@@ -5183,18 +5756,36 @@ async fn archive_decision(
 /// Opens one decision in the configured editor.
 async fn open_decision_in_editor(
     State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
     AxPath(id): AxPath<String>,
 ) -> Response {
     let project = state.project.read().expect("project lock");
     let store = DecisionStore::from_project(&project);
     match store.get_decision(&id) {
         Ok(Some(decision)) => {
+            if state.hosted_is_gated()
+                && !hosted_canonical_decision_allows(&state, &context, &project, &decision, true)
+            {
+                return error_response(StatusCode::NOT_FOUND, "Decision not found");
+            }
             let file_path = store.file_path(&decision);
             let project_path = store.content_record_project_path(&decision);
             open_in_editor_response(&project, &file_path, &project_path)
         }
-        Ok(None) => error_response(StatusCode::NOT_FOUND, &format!("Decision not found: {id}")),
-        Err(error) => error.http_response(),
+        Ok(None) => {
+            if state.hosted_is_gated() {
+                error_response(StatusCode::NOT_FOUND, "Decision not found")
+            } else {
+                error_response(StatusCode::NOT_FOUND, &format!("Decision not found: {id}"))
+            }
+        }
+        Err(error) => {
+            if state.hosted_is_gated() {
+                error_response(StatusCode::NOT_FOUND, "Decision not found")
+            } else {
+                error.http_response()
+            }
+        }
     }
 }
 
@@ -5321,6 +5912,7 @@ async fn reorder_tasks(
             );
         }
         let visible_tasks = state.hosted_visible_tasks(&context, all_tasks);
+        let visible_documents = state.hosted_visible_documents_in(&context, &project);
         let visible_ids: Vec<String> = visible_tasks.iter().map(|task| task.id.clone()).collect();
         return match hodei_boards_backlog::board_order::reorder_task(
             &project,
@@ -5340,7 +5932,12 @@ async fn reorder_tasks(
                     })
                     .map(|task| {
                         let mut value = mutation_task_json(task);
-                        state.hosted_scrub_task_value(&mut value, &visible_tasks, &prefix);
+                        state.hosted_scrub_task_value(
+                            &mut value,
+                            &visible_tasks,
+                            &visible_documents,
+                            &prefix,
+                        );
                         value
                     })
                     .collect();
@@ -5351,7 +5948,12 @@ async fn reorder_tasks(
                 });
                 if task_id_in(&outcome.updated_task.id, &visible_ids, &prefix) {
                     let mut task_value = mutation_task_json(&outcome.updated_task);
-                    state.hosted_scrub_task_value(&mut task_value, &visible_tasks, &prefix);
+                    state.hosted_scrub_task_value(
+                        &mut task_value,
+                        &visible_tasks,
+                        &visible_documents,
+                        &prefix,
+                    );
                     if let Value::Object(map) = &mut body {
                         map.insert("task".to_string(), task_value);
                     }
@@ -5477,6 +6079,7 @@ async fn move_tasks(
             }
         }
         let visible_tasks = state.hosted_visible_tasks(&context, all_tasks);
+        let visible_documents = state.hosted_visible_documents_in(&context, &project);
         let visible_ids: Vec<String> = visible_tasks.iter().map(|task| task.id.clone()).collect();
         return match hodei_boards_backlog::board_order::move_tasks_to_status(
             &project,
@@ -5495,7 +6098,12 @@ async fn move_tasks(
                 state.request_watch();
                 let render = |task: &Task| {
                     let mut value = mutation_task_json(task);
-                    state.hosted_scrub_task_value(&mut value, &visible_tasks, &prefix);
+                    state.hosted_scrub_task_value(
+                        &mut value,
+                        &visible_tasks,
+                        &visible_documents,
+                        &prefix,
+                    );
                     value
                 };
                 let authorized = |task: &Task| {
@@ -5699,6 +6307,7 @@ fn duplicate_groups_json(
     project: &ProjectContext,
     tasks_by_path: &HashMap<String, Task>,
     gated: bool,
+    visible_documents: &[Document],
 ) -> Result<Value, DoctorError> {
     let report = DoctorHandlers::new(project.clone()).diagnose()?;
     let visible_ids: Vec<String> = tasks_by_path.values().map(|task| task.id.clone()).collect();
@@ -5732,6 +6341,7 @@ fn duplicate_groups_json(
                                 crate::hosted::scrub_task_references(
                                     &mut value,
                                     &visible_ids,
+                                    visible_documents,
                                     "task",
                                 );
                             }
@@ -5795,24 +6405,91 @@ fn duplicate_visible_tasks_by_path(
     filtered
 }
 
+/// Removes withheld task-id tokens from one reference line: the
+/// token is dropped (separators stay), so a line naming only a
+/// withheld record reads as its own punctuation instead of naming
+/// the record. Visible tokens are untouched.
+fn scrub_reference_text(text: &str, withheld_ids: &[String]) -> String {
+    if withheld_ids.is_empty() {
+        return text.to_string();
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut token = String::new();
+    let flush = |out: &mut String, token: &mut String| {
+        if token.is_empty() {
+            return;
+        }
+        let core = token.trim_end_matches('.');
+        // Only an id-shaped token counts: a bare number (an
+        // acceptance-criterion marker such as `#2`) canonicalizes
+        // to a task id but does not name the withheld record.
+        let withheld = withheld_ids.iter().any(|candidate| {
+            core.eq_ignore_ascii_case(candidate)
+                || (core.contains('-') && task::task_ids_equal(core, candidate, "task"))
+        });
+        if !withheld {
+            out.push_str(token);
+        }
+        token.clear();
+    };
+    for character in text.chars() {
+        if character.is_ascii_alphanumeric() || character == '.' || character == '-' {
+            token.push(character);
+        } else {
+            flush(&mut out, &mut token);
+            out.push(character);
+        }
+    }
+    flush(&mut out, &mut token);
+    out
+}
+
 /// Reference reviews filtered for the gated profile: only reviews
-/// held by visible files, with ids reduced to visible ones.
+/// held by visible files, with ids reduced to visible ones and
+/// withheld id tokens washed out of the line text as well.
 fn duplicate_references_json(
     references: &[hodei_boards_backlog::doctor::ReferenceReview],
     visible_by_path: &HashMap<String, Task>,
     visible_ids: &[String],
+    withheld_ids: &[String],
 ) -> Vec<Value> {
     references
         .iter()
         .filter(|reference| visible_by_path.contains_key(&reference.path))
         .map(|reference| {
+            let mut scrub_ids: Vec<String> = withheld_ids.to_vec();
+            for id in &reference.ids {
+                if !task_id_in(id, visible_ids, "task")
+                    && !scrub_ids
+                        .iter()
+                        .any(|existing| task::task_ids_equal(existing, id, "task"))
+                {
+                    scrub_ids.push(id.clone());
+                }
+            }
             json!({
                 "path": reference.path,
                 "line": reference.line,
-                "text": reference.text,
+                "text": scrub_reference_text(&reference.text, &scrub_ids),
                 "ids": reference.ids.iter().filter(|id| task_id_in(id, visible_ids, "task")).cloned().collect::<Vec<_>>(),
             })
         })
+        .collect()
+}
+
+/// Withheld task ids of the full corpus for one project: every
+/// loaded id the gated principal may not read.
+fn duplicate_withheld_ids(
+    state: &LocalApiState,
+    context: &Option<Extension<VerifiedContext>>,
+    project: &ProjectContext,
+) -> Vec<String> {
+    let all = tasks_by_relative_path(project);
+    let visible = state.hosted_visible_tasks(context, all.values().cloned().collect::<Vec<Task>>());
+    let visible_ids: Vec<String> = visible.iter().map(|task| task.id.clone()).collect();
+    all.values()
+        .map(|task| task.id.clone())
+        .filter(|id| !task_id_in(id, &visible_ids, "task"))
         .collect()
 }
 
@@ -5841,7 +6518,8 @@ fn duplicate_plan_json(
 ) -> Result<Value, DoctorError> {
     let gated = state.hosted_is_gated();
     let tasks_by_path = duplicate_visible_tasks_by_path(state, context, project);
-    let groups = duplicate_groups_json(project, &tasks_by_path, gated)?;
+    let visible_documents = state.hosted_visible_documents_in(context, project);
+    let groups = duplicate_groups_json(project, &tasks_by_path, gated, &visible_documents)?;
     let group_count = groups.as_array().map(Vec::len).unwrap_or_default();
     let visible_ids: Vec<String> = tasks_by_path.values().map(|task| task.id.clone()).collect();
     let changes: Vec<Value> = plan
@@ -5851,8 +6529,14 @@ fn duplicate_plan_json(
         .map(|change| duplicate_change_json(project, change, &tasks_by_path))
         .collect();
     let (references, blocked_reasons) = if gated {
+        let withheld_ids = duplicate_withheld_ids(state, context, project);
         (
-            duplicate_references_json(&plan.references, &tasks_by_path, &visible_ids),
+            duplicate_references_json(
+                &plan.references,
+                &tasks_by_path,
+                &visible_ids,
+                &withheld_ids,
+            ),
             duplicate_visible_blocked_reasons(&plan.blocked_reasons, &tasks_by_path),
         )
     } else {
@@ -6033,17 +6717,21 @@ async fn repair_duplicate_tasks(
     match handlers.apply_repair(&effective_plan) {
         Ok(outcome) => {
             state.request_watch();
-            let remaining = duplicate_groups_json(&project, response_by_path, gated)
-                .unwrap_or(Value::Array(Vec::new()));
+            let visible_documents = state.hosted_visible_documents_in(&context, &project);
+            let remaining =
+                duplicate_groups_json(&project, response_by_path, gated, &visible_documents)
+                    .unwrap_or(Value::Array(Vec::new()));
             let visible_ids: Vec<String> = response_by_path
                 .values()
                 .map(|task| task.id.clone())
                 .collect();
             let references = if gated {
+                let withheld_ids = duplicate_withheld_ids(&state, &context, &project);
                 duplicate_references_json(
                     &effective_plan.references,
                     response_by_path,
                     &visible_ids,
+                    &withheld_ids,
                 )
             } else {
                 effective_plan

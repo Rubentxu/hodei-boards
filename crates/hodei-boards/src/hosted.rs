@@ -638,6 +638,33 @@ impl HostedAuthorizer {
         self.scoped_hrn(scope, ENTITY_DECISION, &decision.id)
             .is_some_and(|hrn| self.can(context, ACTION_READ_DECISION, scope, &hrn))
     }
+
+    /// Whether the principal may write one document of the trusted
+    /// source (WriteDocument over the same document key the read
+    /// decision uses).
+    #[must_use]
+    pub fn can_write_document(
+        &self,
+        context: &VerifiedContext,
+        scope: &TrustedScope,
+        document: &Document,
+    ) -> bool {
+        let key = document_key(document);
+        self.scoped_hrn(scope, ENTITY_DOCUMENT, &key)
+            .is_some_and(|hrn| self.can(context, ACTION_WRITE_DOCUMENT, scope, &hrn))
+    }
+
+    /// Whether the principal may write one decision of the trusted source.
+    #[must_use]
+    pub fn can_write_decision(
+        &self,
+        context: &VerifiedContext,
+        scope: &TrustedScope,
+        decision: &Decision,
+    ) -> bool {
+        self.scoped_hrn(scope, ENTITY_DECISION, &decision.id)
+            .is_some_and(|hrn| self.can(context, ACTION_WRITE_DECISION, scope, &hrn))
+    }
 }
 
 impl Authorizer for HostedAuthorizer {
@@ -764,6 +791,103 @@ pub fn visible_tasks(
         .collect()
 }
 
+/// Percent-decodes one documentation entry for key matching (a
+/// literal `+` stays a plus: entries are paths, not query strings).
+fn percent_decode_entry(entry: &str) -> String {
+    let bytes = entry.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut index = 0usize;
+    while index < bytes.len() {
+        let decoded_byte = if bytes[index] == b'%' && index + 2 < bytes.len() {
+            std::str::from_utf8(&bytes[index + 1..index + 3])
+                .ok()
+                .and_then(|pair| u8::from_str_radix(pair, 16).ok())
+        } else {
+            None
+        };
+        match decoded_byte {
+            Some(byte) => {
+                out.push(byte);
+                index += 3;
+            }
+            None => {
+                out.push(bytes[index]);
+                index += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Normalizes one `documentation` entry to the document key it
+/// names, or `None` for an external URL (which names no record and
+/// is always kept). Entries may be a managed id (`doc-1`), a
+/// docs-relative path (`Plain Note.md`), or `docs/...` prefixed
+/// forms (optionally project-relative `backlog/docs/...`).
+fn documentation_entry_key(entry: &str) -> Option<String> {
+    let trimmed = entry.trim();
+    if trimmed.contains("://") {
+        return None;
+    }
+    let without_suffix = trimmed.split(['#', '?']).next().unwrap_or_default().trim();
+    let decoded = percent_decode_entry(without_suffix);
+    let mut normalized = decoded.trim().replace('\\', "/");
+    while let Some(rest) = normalized.strip_prefix("./") {
+        normalized = rest.to_string();
+    }
+    let normalized = normalized.trim_start_matches('/').to_string();
+    if let Some(rest) = normalized.strip_prefix("docs/") {
+        return Some(rest.to_string());
+    }
+    if let Some(position) = normalized.rfind("/docs/") {
+        return Some(normalized[position + "/docs/".len()..].to_string());
+    }
+    Some(normalized)
+}
+
+/// Whether one `documentation` entry names a visible document (or
+/// no record at all). Local entries that match no visible document
+/// fail closed: a withheld document may not be named.
+fn documentation_entry_visible(entry: &str, visible_keys: &[String]) -> bool {
+    let Some(key) = documentation_entry_key(entry) else {
+        return true;
+    };
+    if key.is_empty() {
+        return false;
+    }
+    visible_keys.iter().any(|visible| {
+        visible == &key
+            || (!key.contains('/')
+                && !key.contains('.')
+                && !key.contains(' ')
+                && visible.to_lowercase() == key.to_lowercase())
+    })
+}
+
+/// Document keys a visible document may be named by in
+/// `documentation` entries: its decision key, its id, and its
+/// docs-relative path (with and without the `.md` suffix).
+fn visible_document_keys(documents: &[Document]) -> Vec<String> {
+    let mut keys: Vec<String> = Vec::new();
+    let mut push = |candidate: &str| {
+        if !candidate.is_empty() && !keys.iter().any(|existing| existing == candidate) {
+            keys.push(candidate.to_string());
+        }
+    };
+    for document in documents {
+        push(&document_key(document));
+        push(&document.id);
+        push(&document.path);
+        if let Some(stem) = document.path.strip_suffix(".md") {
+            push(stem);
+        }
+        if let Some(stem) = document.path.strip_suffix(".MD") {
+            push(stem);
+        }
+    }
+    keys
+}
+
 /// Scrubs references to withheld tasks from one serialized task value.
 ///
 /// Shared by the hosted HTTP surface, the hosted MCP entry, the
@@ -774,9 +898,16 @@ pub fn visible_tasks(
 /// withheld id (including `missingDependencies` and the graph's
 /// `missing` node). The task itself is never resolved by a hidden
 /// dependency: readiness booleans computed over the visible corpus
-/// are left untouched. Only call this in the hosted profile; the
-/// local profile serializes verbatim.
-pub fn scrub_task_references(value: &mut Value, visible_ids: &[String], prefix: &str) {
+/// are left untouched. `documentation` entries keep only documents
+/// inside `visible_documents` (external URLs always stay). Only
+/// call this in the hosted profile; the local profile serializes
+/// verbatim.
+pub fn scrub_task_references(
+    value: &mut Value,
+    visible_ids: &[String],
+    visible_documents: &[Document],
+    prefix: &str,
+) {
     let is_visible = |candidate: &str| -> bool {
         visible_ids
             .iter()
@@ -793,6 +924,14 @@ pub fn scrub_task_references(value: &mut Value, visible_ids: &[String], prefix: 
     }
     if let Some(Value::Array(subtasks)) = map.get_mut("subtasks") {
         retain_visible(subtasks);
+    }
+    if let Some(Value::Array(documentation)) = map.get_mut("documentation") {
+        let visible_keys = visible_document_keys(visible_documents);
+        documentation.retain(|entry| {
+            entry
+                .as_str()
+                .is_some_and(|text| documentation_entry_visible(text, &visible_keys))
+        });
     }
     if let Some(Value::String(parent)) = map.get("parentTaskId").cloned() {
         if !is_visible(&parent) {
@@ -1463,7 +1602,7 @@ pub fn hosted_export(
     let mut task_values: Vec<Value> = Vec::new();
     for task in &active_visible {
         let mut value = snapshot_task_json(task);
-        scrub_task_references(&mut value, &visible_ids, &prefix);
+        scrub_task_references(&mut value, &visible_ids, &filtered.documents, &prefix);
         task_values.push(value);
     }
     let mut archived_stubs: Vec<Value> = Vec::new();
@@ -1806,6 +1945,18 @@ impl HostedQueryService {
             .ok_or(HostedError::NotFound)
     }
 
+    /// Visible documents of the trusted corpus, filtered before
+    /// any serialization (used to scrub `documentation` entries).
+    pub fn list_documents(
+        &self,
+        context: &VerifiedContext,
+        scope: &TrustedScope,
+    ) -> Result<Vec<Document>, HostedError> {
+        let corpus = self.load(scope)?;
+        let filtered = filter_owned(&self.authorizer, context, scope, &corpus);
+        Ok(filtered.documents)
+    }
+
     /// Authorized search over the trusted corpus.
     pub fn search(
         &self,
@@ -1975,6 +2126,31 @@ impl HostedGate {
     pub fn can_write_task(&self, context: &VerifiedContext, task_id: &str) -> bool {
         self.authorizer
             .can_write_task(context, &self.scope, task_id)
+    }
+
+    /// Whether the principal may read one document inside the gate.
+    #[must_use]
+    pub fn can_read_document(&self, context: &VerifiedContext, document: &Document) -> bool {
+        self.authorizer
+            .can_read_document(context, &self.scope, document)
+    }
+
+    /// Whether the principal may write one document inside the gate.
+    #[must_use]
+    pub fn can_write_document(&self, context: &VerifiedContext, document: &Document) -> bool {
+        self.authorizer
+            .can_write_document(context, &self.scope, document)
+    }
+
+    /// Whether the principal may write one decision inside the gate.
+    #[must_use]
+    pub fn can_write_decision(
+        &self,
+        context: &VerifiedContext,
+        decision: &hodei_boards_backlog::decisions::Decision,
+    ) -> bool {
+        self.authorizer
+            .can_write_decision(context, &self.scope, decision)
     }
 
     /// Whether the principal may read the gated source.

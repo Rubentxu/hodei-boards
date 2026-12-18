@@ -958,12 +958,37 @@ pub fn add_milestone(
         .ok_or_else(|| MilestoneError::Validation("Failed to parse created milestone.".to_string()))
 }
 
+/// Task-id membership for the hosted milestone filter: an id is
+/// allowed only when the caller lists it (write decision already
+/// taken by the caller); `None` allows every match (local profile).
+fn milestone_task_allowed(task_id: &str, allowed_task_ids: Option<&[String]>) -> bool {
+    allowed_task_ids.is_none_or(|allowed| {
+        allowed
+            .iter()
+            .any(|candidate| crate::task::task_ids_equal(candidate, task_id, "task"))
+    })
+}
+
 /// Renames a milestone and optionally updates its due date and task references.
 pub fn rename_milestone(
     project: &ProjectContext,
     from: &str,
     to: &str,
     options: &RenameMilestoneOptions,
+) -> Result<RenameOutcome, MilestoneError> {
+    rename_milestone_filtered(project, from, to, options, None)
+}
+
+/// Renames a milestone restricting task-reference updates to
+/// `allowed_task_ids` when given (hosted profile: tasks without a
+/// write decision keep their file byte-identical and are never
+/// named in the outcome). `None` keeps the local behaviour.
+pub fn rename_milestone_filtered(
+    project: &ProjectContext,
+    from: &str,
+    to: &str,
+    options: &RenameMilestoneOptions,
+    allowed_task_ids: Option<&[String]>,
 ) -> Result<RenameOutcome, MilestoneError> {
     let from_name = normalize_milestone_name(from);
     let to_name = normalize_milestone_name(to);
@@ -1028,6 +1053,7 @@ pub fn rename_milestone(
         tasks
             .into_iter()
             .filter(|task| task_matches_keys(task, &task_keys))
+            .filter(|task| milestone_task_allowed(&task.id, allowed_task_ids))
             .collect()
     } else {
         Vec::new()
@@ -1197,6 +1223,19 @@ pub fn remove_milestone(
     handling: TaskHandling,
     reassign_to: Option<&str>,
 ) -> Result<RemoveOutcome, MilestoneError> {
+    remove_milestone_filtered(project, name, handling, reassign_to, None)
+}
+
+/// Removes a milestone restricting task-reference updates to
+/// `allowed_task_ids` when given (hosted profile, as in
+/// [`rename_milestone_filtered`]). `None` keeps the local behaviour.
+pub fn remove_milestone_filtered(
+    project: &ProjectContext,
+    name: &str,
+    handling: TaskHandling,
+    reassign_to: Option<&str>,
+    allowed_task_ids: Option<&[String]>,
+) -> Result<RemoveOutcome, MilestoneError> {
     let name = normalize_milestone_name(name);
     if name.is_empty() {
         return Err(MilestoneError::Validation(
@@ -1249,6 +1288,7 @@ pub fn remove_milestone(
         tasks
             .into_iter()
             .filter(|task| task_matches_keys(task, &remove_keys))
+            .filter(|task| milestone_task_allowed(&task.id, allowed_task_ids))
             .collect()
     } else {
         Vec::new()

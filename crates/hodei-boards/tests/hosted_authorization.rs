@@ -1700,3 +1700,563 @@ async fn workspace_router_gated_composition_filters_own_routes() {
     let _ = std::fs::remove_dir_all(&alpha_root);
     let _ = std::fs::remove_dir_all(&ws_root);
 }
+
+// ---- HDB-27 second adversarial hunt (N1-N5) ----
+
+const LOCAL_GATE_POLICY_NOTES_WRITE: &str = r#"
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadDocument", resource == Boards::Document::"hrn:hodei:boards:global:acme:Document/Notes.md");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"WriteDocument", resource == Boards::Document::"hrn:hodei:boards:global:acme:Document/Notes.md");
+"#;
+
+#[tokio::test]
+async fn local_api_document_files_put_and_open_require_write_decision() {
+    let root = copy_fixture("docfiles-write");
+    let plain = root.join("backlog/docs/Plain Note.md");
+    let before = std::fs::read_to_string(&plain).expect("plain before");
+    let app = gated_local_app(&root, LOCAL_GATE_POLICY_V2, "docfiles-v3");
+
+    // WriteSource alone (alice and bob) must not overwrite an
+    // ordinary document they hold no document permission for.
+    for who in ["alice", "bob"] {
+        let (status, body) = local_call_body(
+            app.clone(),
+            "PUT",
+            Some(who),
+            "/api/document-files?path=Plain%20Note.md",
+            Some(r#"{"content":"PWNED_BY_WRITE_SOURCE"}"#),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{who}: {body}");
+        assert_eq!(body, r#"{"error":"Document not found"}"#, "{who}");
+        assert_eq!(
+            std::fs::read_to_string(&plain).expect("plain after"),
+            before,
+            "{who} must not overwrite the withheld document"
+        );
+    }
+
+    // Open-in-editor shares the uniform answer: withheld and
+    // missing paths are indistinguishable (no existence oracle).
+    let (status, withheld_body) = local_call_body(
+        app.clone(),
+        "POST",
+        Some("alice"),
+        "/api/document-files/open-in-editor?path=Plain%20Note.md",
+        None,
+    )
+    .await;
+    let (missing_status, missing_body) = local_call_body(
+        app.clone(),
+        "POST",
+        Some("alice"),
+        "/api/document-files/open-in-editor?path=Nope%20Missing.md",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{withheld_body}");
+    assert_eq!(missing_status, StatusCode::NOT_FOUND, "{missing_body}");
+    assert_eq!(
+        withheld_body, missing_body,
+        "open-in-editor must not be an oracle"
+    );
+
+    // Authorized control: a WriteDocument grant on the file lets
+    // the same routes work, and the disk change lands.
+    let notes = root.join("backlog/docs/Notes.md");
+    std::fs::write(&notes, "# Notes\n\noriginal notes body\n").expect("notes fixture");
+    let policy = format!("{LOCAL_GATE_POLICY_V2}{LOCAL_GATE_POLICY_NOTES_WRITE}");
+    let app = gated_local_app(&root, &policy, "docfiles-notes-v3");
+    let (status, body) = local_call_body(
+        app.clone(),
+        "PUT",
+        Some("alice"),
+        "/api/document-files?path=Notes.md",
+        Some(r#"{"content":"authorized notes update"}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(std::fs::read_to_string(&notes)
+        .expect("notes after")
+        .contains("authorized notes update"));
+    let (status, body) = local_call_body(
+        app.clone(),
+        "POST",
+        Some("alice"),
+        "/api/document-files/open-in-editor?path=Notes.md",
+        None,
+    )
+    .await;
+    assert_ne!(status, StatusCode::NOT_FOUND, "{body}");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn local_api_canonical_paths_decide_on_real_owner() {
+    let root = copy_fixture("canonical-paths");
+    let beta_target = "backlog/tasks/task-2 - Beta.md";
+    std::os::unix::fs::symlink(beta_target, root.join("alias-beta.md")).expect("alias beta");
+    std::os::unix::fs::symlink(
+        "backlog/tasks/task-1 - Alpha.md",
+        root.join("alias-alpha.md"),
+    )
+    .expect("alias alpha");
+    std::os::unix::fs::symlink("tasks", root.join("backlog/linkdir")).expect("linkdir");
+    std::os::unix::fs::symlink(
+        "../tasks/task-2 - Beta.md",
+        root.join("backlog/assets/evil.md"),
+    )
+    .expect("asset evil");
+    std::os::unix::fs::symlink("logo.txt", root.join("backlog/assets/good.txt"))
+        .expect("asset good");
+    std::os::unix::fs::symlink(
+        "../tasks/task-2 - Beta.md",
+        root.join("backlog/docs/EvilNote.md"),
+    )
+    .expect("doc evil alias");
+    let outside_name = format!(
+        "{}-outside.txt",
+        root.file_name().expect("root name").to_string_lossy()
+    );
+    let outside = root.parent().expect("temp parent").join(&outside_name);
+    std::fs::write(&outside, "SECRET_OUTSIDE_CHECKOUT").expect("outside fixture");
+    std::os::unix::fs::symlink(&outside, root.join("escape.txt")).expect("escape alias");
+
+    let app = gated_local_app(&root, LOCAL_GATE_POLICY_V2, "canonical-v3");
+
+    // Symlink alias and symlinked directory onto the withheld task:
+    // canonical owner TASK-2 is not readable, so uniform 404.
+    for uri in [
+        "/api/project-file?path=alias-beta.md",
+        "/api/project-file?path=backlog%2Flinkdir%2Ftask-2%20-%20Beta.md",
+    ] {
+        let (status, body) = local_call(app.clone(), "GET", Some("alice"), uri).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{uri} -> {body}");
+        assert!(!body.contains("Beta endpoint"), "{uri} -> {body}");
+        assert!(!body.contains("task-2"), "{uri} -> {body}");
+    }
+
+    // The same aliases onto the visible task keep working: the
+    // canonical owner is readable.
+    for uri in [
+        "/api/project-file?path=alias-alpha.md",
+        "/api/project-file?path=backlog%2Flinkdir%2Ftask-1%20-%20Alpha.md",
+    ] {
+        let (status, body) = local_call(app.clone(), "GET", Some("alice"), uri).await;
+        assert_eq!(status, StatusCode::OK, "{uri} -> {body}");
+        assert!(body.contains("Handles login"), "{uri} -> {body}");
+    }
+
+    // A symlink escaping the checkout entirely is refused the same way.
+    let (status, body) = local_call(
+        app.clone(),
+        "GET",
+        Some("alice"),
+        "/api/project-file?path=escape.txt",
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert!(!body.contains("SECRET_OUTSIDE"), "{body}");
+
+    // Open-in-editor through the alias decides on the canonical
+    // owner too: bob (WriteSource only) gets the uniform 404, not
+    // an editor launch on the withheld file.
+    let (status, body) = local_call_body(
+        app.clone(),
+        "POST",
+        Some("bob"),
+        "/api/project-file/open-in-editor",
+        Some(r#"{"path":"alias-beta.md"}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert!(!body.contains("Beta"), "{body}");
+
+    // Assets: an alias escaping the assets folder is 404 even
+    // though ReadSource passes; an alias staying inside works.
+    let (status, body) = local_call(app.clone(), "GET", Some("bob"), "/assets/evil.md").await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert!(!body.contains("Beta endpoint"), "{body}");
+    let (status, body) = local_call(app.clone(), "GET", Some("bob"), "/assets/good.txt").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("asset-body"), "{body}");
+    let (status, body) = local_call(app.clone(), "GET", Some("bob"), "/assets/logo.txt").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    // Document-files through an alias onto a withheld task file:
+    // canonical escape from the docs folder, uniform 404.
+    let (status, body) = local_call(
+        app.clone(),
+        "GET",
+        Some("alice"),
+        "/api/document-files?path=EvilNote.md",
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert!(!body.contains("Beta"), "{body}");
+
+    // Authorized document alias: canonical owner Notes.md carries
+    // the grant, so reads through the alias work.
+    let notes = root.join("backlog/docs/Notes.md");
+    std::fs::write(&notes, "# Notes\n\nvisible notes body\n").expect("notes fixture");
+    std::os::unix::fs::symlink("Notes.md", root.join("backlog/docs/AliasNotes.md"))
+        .expect("notes alias");
+    let policy = format!("{LOCAL_GATE_POLICY_V2}{LOCAL_GATE_POLICY_NOTES_WRITE}");
+    let app = gated_local_app(&root, &policy, "canonical-notes-v3");
+    let (status, body) = local_call(
+        app.clone(),
+        "GET",
+        Some("alice"),
+        "/api/document-files?path=AliasNotes.md",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("visible notes body"), "{body}");
+
+    // Alias onto a managed document: the canonical owner (doc-1)
+    // carries Alice's read grant, so the read works through the
+    // alias; without a write grant the PUT stays uniformly denied.
+    let arch = root.join("backlog/docs/doc-1 - Architecture.md");
+    let arch_before = std::fs::read_to_string(&arch).expect("arch before");
+    std::os::unix::fs::symlink(
+        "doc-1 - Architecture.md",
+        root.join("backlog/docs/AliasArch.md"),
+    )
+    .expect("arch alias");
+    let (status, body) = local_call(
+        app.clone(),
+        "GET",
+        Some("alice"),
+        "/api/document-files?path=AliasArch.md",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("shared Fuse"), "{body}");
+    let (status, body) = local_call_body(
+        app.clone(),
+        "PUT",
+        Some("alice"),
+        "/api/document-files?path=AliasArch.md",
+        Some(r#"{"content":"PWNED_VIA_MANAGED_ALIAS"}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert_eq!(body, r#"{"error":"Document not found"}"#, "{body}");
+    assert_eq!(
+        std::fs::read_to_string(&arch).expect("arch after"),
+        arch_before
+    );
+
+    let _ = std::fs::remove_file(&outside);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[tokio::test]
+async fn local_api_documentation_scrubbed_in_local_mcp_and_export() {
+    // Local compat API: detail, list and search all wash
+    // documentation entries naming withheld documents.
+    let root = copy_fixture("documentation-scrub");
+    let doc2 = root.join("backlog/docs/doc-2 - SecretDoc.md");
+    std::fs::write(
+        &doc2,
+        "---\nid: doc-2\ntitle: SecretDoc\ntype: architecture\ncreated_date: '2026-01-01'\n---\n\nSECRET_DOC2_TEXT hidden content.\n",
+    )
+    .expect("doc2 fixture");
+    let alpha = root.join("backlog/tasks/task-1 - Alpha.md");
+    replace_in_file(
+        &alpha,
+        "  - docs/doc-1",
+        "  - docs/doc-1\n  - docs/doc-2\n  - https://example.com/spec",
+    );
+    let app = gated_local_app(&root, LOCAL_GATE_POLICY_V2, "documentation-v3");
+
+    let (status, body) = local_call(app.clone(), "GET", Some("alice"), "/api/tasks/TASK-1").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let detail: serde_json::Value = serde_json::from_str(&body).expect("detail json");
+    assert_eq!(
+        detail["documentation"],
+        serde_json::json!(["docs/doc-1", "https://example.com/spec"]),
+        "{body}"
+    );
+    assert!(!body.contains("doc-2"), "{body}");
+
+    for uri in ["/api/tasks", "/api/search?query=Alpha"] {
+        let (status, body) = local_call(app.clone(), "GET", Some("alice"), uri).await;
+        assert_eq!(status, StatusCode::OK, "{uri} -> {body}");
+        assert!(!body.contains("doc-2"), "{uri} -> {body}");
+        assert!(!body.contains("SECRET_DOC2"), "{uri} -> {body}");
+    }
+
+    // Mutation responses scrub the same fields (put and create):
+    // a withheld dependency never echoes back. (TASK-12 is the
+    // withheld dependency that creates no cycle through TASK-1.)
+    let (status, body) = local_call_body(
+        app.clone(),
+        "PUT",
+        Some("alice"),
+        "/api/tasks/TASK-1",
+        Some(r#"{"dependencies":["TASK-12"]}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(!body.contains("TASK-12"), "{body}");
+    let (status, body) = local_call_body(
+        app.clone(),
+        "POST",
+        Some("alice"),
+        "/api/tasks",
+        Some(r#"{"title":"Fresh Task","dependencies":["TASK-12"]}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert!(!body.contains("TASK-12"), "{body}");
+    let _ = std::fs::remove_dir_all(&root);
+
+    // Hosted MCP and hosted export share the common scrub: the
+    // same corpus task loses its withheld documentation entry on
+    // both surfaces while the visible and external entries stay.
+    let mut corpus = acme_corpus();
+    corpus.tasks[0].documentation = vec![
+        "docs/DOC-1".to_string(),
+        "docs/DOC-2".to_string(),
+        "https://example.com/spec".to_string(),
+    ];
+    let registry = Arc::new(RegistryService::new(
+        Arc::new(InMemoryRegistryStore::new()),
+        Arc::new(InMemoryAuditSink::new()),
+    ));
+    let alice_ctx = context_for("alice").await;
+    register(&registry, &alice_ctx, "src-main", "proj-main").await;
+    let loader = Arc::new(InMemoryCorpusLoader::new());
+    loader.insert(&source_hrn("acme", "src-main"), corpus.clone());
+    let service = Arc::new(HostedQueryService::new(
+        Arc::new(HostedAuthorizer::new(effective(
+            "documentation-v3",
+            POLICY_REV1,
+        ))),
+        registry,
+        loader,
+    ));
+    let call = HostedToolCall {
+        source_hrn: "hrn:hodei:boards:global:acme:BacklogSource/src-main".to_string(),
+        name: "get_task".to_string(),
+        arguments: serde_json::json!({"taskId": "HDB-1"}),
+    };
+    let result = call_hosted_tool(
+        &TestAuthenticator,
+        &Credentials::bearer("alice"),
+        &service,
+        call,
+    )
+    .await
+    .expect("mcp get_task");
+    assert_eq!(
+        result["documentation"],
+        serde_json::json!(["docs/DOC-1", "https://example.com/spec"]),
+        "{result}"
+    );
+    assert!(!result.to_string().contains("DOC-2"), "{result}");
+
+    let scope = service
+        .scope_for_source(&alice_ctx, &source_hrn("acme", "src-main"))
+        .expect("scope");
+    let export = hosted_export(
+        service.authorizer().as_ref(),
+        &alice_ctx,
+        &scope,
+        &fixture_project(),
+        &corpus,
+    );
+    let rendered = export.snapshot.to_string();
+    assert!(!rendered.contains("DOC-2"), "{rendered}");
+    assert!(rendered.contains("docs/DOC-1"), "{rendered}");
+    assert!(rendered.contains("https://example.com/spec"), "{rendered}");
+}
+
+#[tokio::test]
+async fn local_api_milestone_mutations_skip_withheld_tasks() {
+    // Rename: only write-authorized tasks are touched or named.
+    let root = copy_fixture("milestone-rename");
+    let beta = root.join("backlog/tasks/task-2 - Beta.md");
+    replace_in_file(&beta, "ordinal: 2000", "ordinal: 2000\nmilestone: m-0");
+    let beta_before = std::fs::read_to_string(&beta).expect("beta before");
+    let delta = root.join("backlog/tasks/task-12 - Delta.md");
+    let delta_before = std::fs::read_to_string(&delta).expect("delta before");
+    let app = gated_local_app(&root, LOCAL_GATE_POLICY_V2, "milestone-v3");
+    let (status, body) = local_call_body(
+        app.clone(),
+        "PUT",
+        Some("alice"),
+        "/api/milestones/m-0",
+        Some(r#"{"title":"Release Two","updateTasks":true}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(!body.contains("TASK-2"), "{body}");
+    assert!(!body.contains("TASK-12"), "{body}");
+    assert!(!body.contains("Beta"), "{body}");
+    assert!(!body.contains("Delta"), "{body}");
+    let renamed: serde_json::Value = serde_json::from_str(&body).expect("rename json");
+    assert_eq!(
+        renamed["coverage"]["partial"],
+        serde_json::json!(true),
+        "{body}"
+    );
+    assert_eq!(
+        renamed["coverage"]["withheld"]["tasks"],
+        serde_json::json!(2),
+        "{body}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&beta).expect("beta after"),
+        beta_before,
+        "withheld Beta must stay byte-identical"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&delta).expect("delta after"),
+        delta_before,
+        "withheld Delta must stay byte-identical"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+
+    // Delete with clear: same rule on a fresh copy.
+    let root = copy_fixture("milestone-delete");
+    let beta = root.join("backlog/tasks/task-2 - Beta.md");
+    replace_in_file(&beta, "ordinal: 2000", "ordinal: 2000\nmilestone: m-0");
+    let beta_before = std::fs::read_to_string(&beta).expect("beta before");
+    let alpha = root.join("backlog/tasks/task-1 - Alpha.md");
+    let app = gated_local_app(&root, LOCAL_GATE_POLICY_V2, "milestone-del-v3");
+    let (status, body) = local_call_body(
+        app.clone(),
+        "DELETE",
+        Some("alice"),
+        "/api/milestones/m-0",
+        Some(r#"{"taskHandling":"clear"}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(!body.contains("TASK-2"), "{body}");
+    assert!(!body.contains("TASK-12"), "{body}");
+    assert!(!body.contains("Beta"), "{body}");
+    let removed: serde_json::Value = serde_json::from_str(&body).expect("remove json");
+    assert_eq!(
+        removed["coverage"]["withheld"]["tasks"],
+        serde_json::json!(2),
+        "{body}"
+    );
+    assert!(
+        !std::fs::read_to_string(&alpha)
+            .expect("alpha after")
+            .contains("milestone: m-0"),
+        "authorized Alpha must be cleared"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&beta).expect("beta after"),
+        beta_before,
+        "withheld Beta must stay byte-identical and keep its milestone"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[tokio::test]
+async fn local_api_demote_cleans_only_authorized_references() {
+    let root = copy_fixture("demote-cleanup");
+    let beta = root.join("backlog/tasks/task-2 - Beta.md");
+    let beta_before = std::fs::read_to_string(&beta).expect("beta before");
+    assert!(
+        beta_before.contains("TASK-1"),
+        "fixture Beta references TASK-1"
+    );
+    let app = gated_local_app(&root, LOCAL_GATE_POLICY_V2, "demote-v3");
+    let (status, body) = local_call_body(
+        app.clone(),
+        "POST",
+        Some("alice"),
+        "/api/tasks/TASK-1/demote",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let demoted: serde_json::Value = serde_json::from_str(&body).expect("demote json");
+    assert_eq!(demoted["cleanedTaskIds"], serde_json::json!([]), "{body}");
+    assert!(!body.contains("TASK-2"), "{body}");
+    assert_eq!(
+        demoted["coverage"]["partial"],
+        serde_json::json!(true),
+        "{body}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&beta).expect("beta after"),
+        beta_before,
+        "withheld dependent must stay byte-identical"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[tokio::test]
+async fn local_api_duplicates_references_text_scrubs_withheld_ids() {
+    let root = copy_fixture("duplicates-text");
+    let tasks_dir = root.join("backlog/tasks");
+    let alpha_src = std::fs::read_to_string(tasks_dir.join("task-1 - Alpha.md")).expect("alpha");
+    let alpha_named = alpha_src.replace("dependencies: []", "dependencies:\n  - TASK-2");
+    std::fs::write(tasks_dir.join("task-1 - Alpha.md"), &alpha_named).expect("alpha named");
+    std::fs::copy(
+        tasks_dir.join("task-1 - Alpha.md"),
+        tasks_dir.join("task-1 - AlphaCopy.md"),
+    )
+    .expect("alpha copy");
+    std::fs::copy(
+        tasks_dir.join("task-2 - Beta.md"),
+        tasks_dir.join("task-2 - BetaCopy.md"),
+    )
+    .expect("beta copy");
+    let beta_before = std::fs::read_to_string(tasks_dir.join("task-2 - Beta.md")).expect("beta");
+    let beta_copy_before =
+        std::fs::read_to_string(tasks_dir.join("task-2 - BetaCopy.md")).expect("beta copy");
+    let app = gated_local_app(&root, LOCAL_GATE_POLICY_V2, "dup-text-v3");
+
+    // Preview: ids are filtered and the line text no longer names
+    // the withheld record either.
+    let (status, body) =
+        local_call(app.clone(), "GET", Some("alice"), "/api/tasks/duplicates").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(
+        !body.contains("TASK-2"),
+        "preview leaks withheld id: {body}"
+    );
+    assert!(!body.contains("- TASK-2"), "preview text leaks: {body}");
+    let plan: serde_json::Value = serde_json::from_str(&body).expect("plan json");
+    let fingerprint = plan["fingerprint"]
+        .as_str()
+        .expect("fingerprint")
+        .to_string();
+
+    // Repair: same washing, withheld pair untouched on disk.
+    let payload = format!(r#"{{"fingerprint":"{fingerprint}"}}"#);
+    let (status, body) = local_call_body(
+        app.clone(),
+        "POST",
+        Some("alice"),
+        "/api/tasks/duplicates",
+        Some(&payload),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(!body.contains("TASK-2"), "repair leaks withheld id: {body}");
+    let result: serde_json::Value = serde_json::from_str(&body).expect("repair json");
+    for reference in result["references"].as_array().expect("references") {
+        assert!(
+            !reference["text"].as_str().expect("text").contains("TASK-2"),
+            "repair reference text leaks: {reference}"
+        );
+    }
+    assert_eq!(
+        std::fs::read_to_string(tasks_dir.join("task-2 - Beta.md")).expect("beta after"),
+        beta_before
+    );
+    assert_eq!(
+        std::fs::read_to_string(tasks_dir.join("task-2 - BetaCopy.md")).expect("beta copy after"),
+        beta_copy_before
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}

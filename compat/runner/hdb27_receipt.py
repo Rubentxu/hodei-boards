@@ -60,6 +60,18 @@ CASES = [
      "AC2/AC5", "hosted MCP get_task scrubs dependencies to withheld records"),
     ("workspace_router_gated_composition_filters_own_routes",
      "AC2", "workspace router composed gated closes its own routes (record-index, records docs, listing) over the effective gate"),
+    ("local_api_document_files_put_and_open_require_write_decision",
+     "AC2", "gated PUT/open-in-editor on document-files require a per-document Write decision; denial is a uniform not-found with disk untouched"),
+    ("local_api_canonical_paths_decide_on_real_owner",
+     "AC2", "gated path routes resolve the canonical owner before deciding: symlink alias/linkdir/assets onto withheld records are uniform 404, onto authorized records keep working, escapes confined"),
+    ("local_api_documentation_scrubbed_in_local_mcp_and_export",
+     "AC2/AC4", "documentation[] entries naming withheld documents are scrubbed by the common rule in local API, hosted MCP and hosted export (external URLs stay)"),
+    ("local_api_milestone_mutations_skip_withheld_tasks",
+     "AC2/AC4", "gated milestone rename/clear touch and name only write-authorized tasks; withheld task files stay byte-identical with anonymous coverage"),
+    ("local_api_demote_cleans_only_authorized_references",
+     "AC2", "gated demote cleans references only in write-authorized records; withheld dependents stay byte-identical and unnamed"),
+    ("local_api_duplicates_references_text_scrubs_withheld_ids",
+     "AC2", "gated duplicates preview/repair wash withheld ids out of references[].text as well as ids[]"),
 ]
 
 
