@@ -9960,7 +9960,7 @@ Operations:\n\
   request <id>               Issue the request for a criterion (idempotent)\n\
   deliver <id>               Deliver once to a fresh reference harness*\n\
   reconcile <id>             Reconcile a lost response via harness lookup*\n\
-  state <id>                 Show the delivery projection\n\
+  state <id>                 Show the delivery projection (read-only)\n\
   demo <id>                  Run the full in-process reference demo\n\
 \n\
   *Each CLI invocation is its own consumer process: across invocations\n\
@@ -10141,6 +10141,30 @@ fn task_execution_cmd(args: &[String]) -> ExitCode {
             "deliver" | "reconcile" | "state" => {
                 let request_id = match &parsed.request {
                     Some(id) => id.clone(),
+                    None if parsed.operation == "state" => {
+                        // Read-only: derive the deterministic
+                        // identity in memory and read it back
+                        // without issuing or journaling anything.
+                        let built = crate::task_execution::build_local_request(
+                            &project,
+                            &task,
+                            parsed.criterion,
+                            &parsed.actor,
+                            route,
+                            None,
+                            parsed.request_id.clone(),
+                            parsed.max_deliveries,
+                            now,
+                        )?;
+                        match service.read_request(&built.request_id).await? {
+                            Some(_) => built.request_id,
+                            None => {
+                                return Err(
+                                    crate::task_execution::ExecutionServiceError::NoRequestToRead,
+                                );
+                            }
+                        }
+                    }
                     None => {
                         let built = crate::task_execution::build_local_request(
                             &project,
@@ -10188,24 +10212,50 @@ fn task_execution_cmd(args: &[String]) -> ExitCode {
                         },
                     })
                 } else {
-                    let _ = service
-                        .deliver(
-                            &request_id,
-                            &mut harness,
-                            &current,
-                            false,
-                            now,
-                            parsed.lose_response,
-                        )
-                        .await?;
-                    let report = service
+                    // Reconcile first, through the stored receipts
+                    // and the consumer lookup. Only when that
+                    // lookup confirms absence (nothing stored, this
+                    // consumer holds nothing) may one delivery
+                    // re-emit; the re-emission is reported openly
+                    // instead of hiding behind an empty verdict.
+                    let first = service
                         .reconcile(&request_id, &harness, &current, false, now)
                         .await?;
+                    let (report, delivery, reemitted) = if first.reconciled {
+                        (first, None, false)
+                    } else {
+                        let delivery = service
+                            .deliver(
+                                &request_id,
+                                &mut harness,
+                                &current,
+                                false,
+                                now,
+                                parsed.lose_response,
+                            )
+                            .await?;
+                        let second = service
+                            .reconcile(&request_id, &harness, &current, false, now)
+                            .await?;
+                        let verdicts = if second.verdicts.is_empty() {
+                            delivery.verdicts.clone()
+                        } else {
+                            second.verdicts.clone()
+                        };
+                        let merged = crate::task_execution::ReconcileReport {
+                            request_id: request_id.clone(),
+                            reconciled: second.reconciled,
+                            verdicts,
+                        };
+                        (merged, Some(delivery), true)
+                    };
                     let projection = service
                         .projection(&request_id, &current, false, now)
                         .await?;
                     serde_json::json!({
                         "reconcile": report,
+                        "delivery": delivery,
+                        "reemitted": reemitted,
                         "projection": projection,
                         "harness": {
                             "deliveries": harness.delivery_count(&request_id),

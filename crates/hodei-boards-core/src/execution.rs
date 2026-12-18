@@ -1275,7 +1275,9 @@ mod tests {
         let mut receipts = harness.consume(&request, true, 1, NOW);
         receipts[1].sequence = MAX_RECEIPT_SEQUENCE;
         receipts[1].receipt_id = format!("{}-at-boundary", receipts[1].receipt_id);
-        receipts[1].validate().expect("sequence at the bound is valid");
+        receipts[1]
+            .validate()
+            .expect("sequence at the bound is valid");
         assert_eq!(
             evaluate_receipt(&request, &receipts[1], &current(), true, NOW),
             Ok(ReceiptVerdict::Current)

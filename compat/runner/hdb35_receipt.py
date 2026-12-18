@@ -12,7 +12,7 @@ end-to-end in a temporary project under /tmp: the in-process demo
 (all steps ok, deliveries distinct from effects, task file
 byte-identical) and cross-process durability of the
 unknown-result state. Writes
-compat/evidence/hdb-30-analog-hdb-35/receipt.json with a per-AC
+compat/evidence/hdb-35/receipt.json with a per-AC
 verdict. No case is PASS unless it was actually exercised here.
 
 Usage: python3 compat/runner/hdb35_receipt.py
@@ -31,7 +31,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-EVIDENCE = REPO / "compat" / "evidence" / "hdb-30-analog-hdb-35" / "receipt.json"
+EVIDENCE = REPO / "compat" / "evidence" / "hdb-35" / "receipt.json"
 
 CASES = [
     ("execution::tests::request_validates_and_digest_is_stable", "AC1", "core: reproducible request bound to concrete revision and criterion"),
@@ -42,6 +42,14 @@ CASES = [
     ("execution::tests::evaluate_distinguishes_current_historical_and_rejected_without_oracles", "AC3", "core: cross-tenant/source/incarnation/actor/request rejected or historical, oracle-free"),
     ("execution::tests::delivery_state_tolerates_out_of_order_receipts", "AC1", "core: delivery state from observed receipts tolerates out-of-order arrival"),
     ("execution::tests::result_receipt_without_run_is_malformed", "AC3", "core: malformed result receipt rejected"),
+    ("execution::tests::invented_work_order_on_non_factory_route_never_binds", "AC3/AC1", "core: invented WorkOrderRef on non-Factory route is binding-mismatch; Factory assignment after issuance still binds"),
+    ("execution::tests::factory_route_receipt_may_carry_work_order_assigned_after_issuance", "AC1", "core: Factory route receipt may carry the work order assigned after issuance"),
+    ("execution::tests::receipt_sequence_boundary_is_the_shared_limit", "AC1", "core: receipt sequence bound is the shared MAX_RECEIPT_SEQUENCE (64)"),
+    ("invented_work_order_on_reference_route_is_rejected", "AC3/AC1", "outbox: invented WorkOrderRef on reference route rejected without false Factory link; Factory linkage still works"),
+    ("receipt_sequence_boundary_matches_core_limit", "AC1", "outbox: sequence 64 ingests and 65 is malformed, same bound as core"),
+    ("fresh_consumer_replay_reports_duplicates_without_burning_attempts", "AC4", "outbox: fresh consumer replays stored receipts as duplicates, no new attempt, no collision"),
+    ("deliver_after_lost_response_reconciles_by_lookup_without_new_attempt", "AC4", "outbox: re-delivery after lost response reconciles by lookup before any re-emission"),
+    ("cli_replay_reconcile_and_readonly_state_across_processes", "AC4/AC2", "cli: cross-process deliver replay, reconcile by lookup, read-only state, deterministic-id collision fail-closed"),
     ("issue_replays_idempotently_and_conflicts_on_different_content", "AC1/AC4", "outbox: issue replays by identity, conflicts on different content, operation confirmed in journal"),
     ("duplicate_delivery_keeps_receipts_unique_and_effects_single", "AC4", "outbox: repeated delivery keeps receipts unique and one consumer effect"),
     ("lost_response_reads_unknown_and_reconciles_without_reemit", "AC4", "outbox: lost response is unknown-result, reconciled via lookup before any re-emission"),
@@ -291,7 +299,8 @@ def main():
             "The reference harness is per-process: CLI deliver/reconcile invocations each run a fresh consumer, so harness effect counts are per-process and stated as such; Boards-side receipt dedup is durable across processes.",
             "No real Factory consumer is composed: a factory-route request is rejected explicitly by the reference harness with zero effects. WorkOrderSpec appears only as an exchange name; the admitted work order authority belongs to Factory.",
             "The external-runner route is part of the typed contract only; the delivery service in this cut delivers to the reference harness.",
-            "Receipt enumeration probes consumer sequences 1..64 through journal point lookups (the journal exposes no operational-receipt list); consumers must sequence contiguously from 1.",
+            "Receipt enumeration probes consumer sequences 1..MAX_RECEIPT_SEQUENCE (64) through journal point lookups (the journal exposes no operational-receipt list); consumers must sequence contiguously from 1. The bound is one shared constant: core validation, service ingestion and enumeration all enforce 64, and sequence 65 is malformed everywhere.",
+            "The deterministic local request id excludes the actor, route, destination, limits and issuance instant (seed: account/source/task/revision/criterion): the same binding asked by another actor or over another route mints the same identity and fails closed at issue with a payload mismatch, never as a silent second request.",
             "Surfaces in this cut: typed contract plus library service plus local CLI. No MCP or HTTP execution surface was added.",
             "Local CLI emission is direct (requester = effective actor, declared local actor, no delegation); verified delegation is available to hosted composition through the shared contract.",
             "A current result receipt associates with its criterion for the evidence rules; it does not accredit the criterion by itself and never moves a task to Done. The service holds no task write path.",

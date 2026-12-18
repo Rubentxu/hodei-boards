@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use hodei_boards::task_execution::{
-    ExecutionService, ExecutionServiceError, EXECUTION_OUTBOX_ACTION,
+    ExecutionService, ExecutionServiceError, EXECUTION_OUTBOX_ACTION, RECEIPT_PROBE_LIMIT,
 };
 use hodei_boards_core::extension::TaskIdentity;
 use hodei_boards_core::{
@@ -18,7 +18,7 @@ use hodei_boards_core::{
     ExecutionLimits, ExecutionReceipt, ExecutionRequest, ExecutionRoute, ReceiptKind,
     ReceiptRejectionCode, ReferenceExecutor, RunRef, VerifiedPrincipal, WorkOrderRef,
     EXECUTION_ACTION, EXECUTION_RECEIPT_SCHEMA_VERSION, EXECUTION_SCHEMA_VERSION,
-    PRINCIPAL_SERVICE_ACCOUNT, PRINCIPAL_USER, PROVIDER_HOSTED_SQL,
+    MAX_RECEIPT_SEQUENCE, PRINCIPAL_SERVICE_ACCOUNT, PRINCIPAL_USER, PROVIDER_HOSTED_SQL,
 };
 use hodei_boards_store::{OperationStore, SqliteOperationStore};
 
@@ -588,6 +588,198 @@ async fn delegation_and_limits_fail_closed() {
     assert_eq!(past, ExecutionServiceError::DeadlineExceeded);
 }
 
+#[tokio::test]
+async fn invented_work_order_on_reference_route_is_rejected() {
+    let (service, _store) = service();
+    let request = sample_request("exec-wo-invent");
+    service.issue(&request, true, NOW).await.expect("issue");
+    let current = current_for(&request);
+    let mut harness = ReferenceExecutor::new();
+    let minted = harness.consume(&request, true, 1, NOW);
+    let mut forged = minted[1].clone();
+    forged.work_order_ref = Some(WorkOrderRef::factory("wo-fake-factory-never-admitted"));
+    let error = service
+        .ingest_receipt("exec-wo-invent", &forged, &current, true, NOW)
+        .await
+        .expect_err("invented work order rejected");
+    assert_eq!(
+        error,
+        ExecutionServiceError::ReceiptRejected {
+            code: ReceiptRejectionCode::BindingMismatch
+        }
+    );
+    let projection = service
+        .projection("exec-wo-invent", &current, true, NOW)
+        .await
+        .expect("projection");
+    assert!(projection.current_result.is_none());
+    assert!(projection.work_order_ref.is_none());
+    assert!(projection.receipts.is_empty());
+
+    // Factory route still works when the work order is assigned
+    // after issuance: the receipt link binds only there.
+    let mut factory = sample_request("exec-wo-late");
+    factory.route = ExecutionRoute::Factory;
+    factory.destination = "factory".to_string();
+    service
+        .issue(&factory, true, NOW)
+        .await
+        .expect("issue factory");
+    let factory_current = current_for(&factory);
+    let mut late = minted[1].clone();
+    late.request_id = "exec-wo-late".to_string();
+    late.receipt_id = "exec-wo-late:receipt:2".to_string();
+    late.work_order_ref = Some(WorkOrderRef::factory("wo-assigned-late"));
+    let outcome = service
+        .ingest_receipt("exec-wo-late", &late, &factory_current, true, NOW)
+        .await
+        .expect("factory assignment binds");
+    assert_eq!(outcome.verdict, "current");
+    let projection = service
+        .projection("exec-wo-late", &factory_current, true, NOW)
+        .await
+        .expect("projection");
+    assert_eq!(
+        projection.work_order_ref.expect("linked").ref_id,
+        "wo-assigned-late"
+    );
+}
+
+#[tokio::test]
+async fn receipt_sequence_boundary_matches_core_limit() {
+    assert_eq!(RECEIPT_PROBE_LIMIT, MAX_RECEIPT_SEQUENCE);
+    let (service, _store) = service();
+    let request = sample_request("exec-seq-boundary");
+    service.issue(&request, true, NOW).await.expect("issue");
+    let current = current_for(&request);
+    let mut harness = ReferenceExecutor::new();
+    let minted = harness.consume(&request, true, 1, NOW);
+    let mut at_bound = minted[1].clone();
+    at_bound.sequence = MAX_RECEIPT_SEQUENCE;
+    at_bound.receipt_id = format!("{}-at-bound", at_bound.receipt_id);
+    let outcome = service
+        .ingest_receipt("exec-seq-boundary", &at_bound, &current, true, NOW)
+        .await
+        .expect("sequence at the shared bound ingests");
+    assert_eq!(outcome.verdict, "current");
+    let mut past_bound = minted[1].clone();
+    past_bound.sequence = MAX_RECEIPT_SEQUENCE + 1;
+    past_bound.receipt_id = format!("{}-past-bound", past_bound.receipt_id);
+    assert_eq!(
+        past_bound.validate(),
+        Err(hodei_boards_core::ExecutionError::InvalidField("sequence"))
+    );
+    let error = service
+        .ingest_receipt("exec-seq-boundary", &past_bound, &current, true, NOW)
+        .await
+        .expect_err("sequence past the shared bound rejected");
+    assert_eq!(
+        error,
+        ExecutionServiceError::ReceiptRejected {
+            code: ReceiptRejectionCode::Malformed
+        }
+    );
+}
+
+#[tokio::test]
+async fn fresh_consumer_replay_reports_duplicates_without_burning_attempts() {
+    let (service, _store) = service();
+    let request = sample_request("exec-fresh-replay");
+    service.issue(&request, true, NOW).await.expect("issue");
+    let current = current_for(&request);
+    let mut first_consumer = ReferenceExecutor::new();
+    let first = service
+        .deliver(
+            "exec-fresh-replay",
+            &mut first_consumer,
+            &current,
+            true,
+            NOW,
+            false,
+        )
+        .await
+        .expect("deliver in first process");
+    assert_eq!(first.attempt, 1);
+    assert!(first.verdicts.iter().all(|v| v.verdict == "current"));
+
+    // A fresh consumer (another CLI process) that never saw the
+    // request replays the stored receipts as duplicates: no new
+    // attempt journaled, no consumer call, no payload collision.
+    let mut fresh_consumer = ReferenceExecutor::new();
+    let replay = service
+        .deliver(
+            "exec-fresh-replay",
+            &mut fresh_consumer,
+            &current,
+            true,
+            NOW,
+            false,
+        )
+        .await
+        .expect("cross-process replay");
+    assert_eq!(replay.attempt, 1);
+    assert!(replay.verdicts.iter().all(|v| v.verdict == "duplicate"));
+    assert_eq!(fresh_consumer.delivery_count("exec-fresh-replay"), 0);
+    assert_eq!(fresh_consumer.effect_count("exec-fresh-replay"), 0);
+    let projection = service
+        .projection("exec-fresh-replay", &current, true, NOW)
+        .await
+        .expect("projection");
+    assert_eq!(projection.delivery_attempts, 1);
+    assert_eq!(projection.receipts.len(), 2);
+    assert_eq!(projection.state, "admitted");
+}
+
+#[tokio::test]
+async fn deliver_after_lost_response_reconciles_by_lookup_without_new_attempt() {
+    let (service, _store) = service();
+    let request = sample_request("exec-lost-redeliver");
+    service.issue(&request, true, NOW).await.expect("issue");
+    let current = current_for(&request);
+    let mut harness = ReferenceExecutor::new();
+    let lost = service
+        .deliver(
+            "exec-lost-redeliver",
+            &mut harness,
+            &current,
+            true,
+            NOW,
+            true,
+        )
+        .await
+        .expect("deliver with lost response");
+    assert!(lost.response_lost);
+    assert_eq!(lost.attempt, 1);
+
+    // Re-delivering without an explicit reconcile must not emit a
+    // second effect blindly: the pending attempt reconciles
+    // through the consumer lookup, with no new attempt journaled.
+    let second = service
+        .deliver(
+            "exec-lost-redeliver",
+            &mut harness,
+            &current,
+            true,
+            NOW,
+            false,
+        )
+        .await
+        .expect("re-deliver reconciles by lookup");
+    assert_eq!(second.attempt, 1);
+    assert!(!second.response_lost);
+    assert_eq!(second.verdicts.len(), 2);
+    assert!(second.verdicts.iter().all(|v| v.verdict == "current"));
+    assert_eq!(harness.delivery_count("exec-lost-redeliver"), 1);
+    assert_eq!(harness.effect_count("exec-lost-redeliver"), 1);
+    let projection = service
+        .projection("exec-lost-redeliver", &current, true, NOW)
+        .await
+        .expect("projection");
+    assert_eq!(projection.delivery_attempts, 1);
+    assert_eq!(projection.state, "admitted");
+    assert!(projection.current_result.is_some());
+}
+
 fn unique_project(tag: &str) -> PathBuf {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -750,4 +942,314 @@ fn cli_demo_and_state_never_touch_the_task_file() {
     assert_eq!(projection["deliveryAttempts"], 1);
     assert_eq!(fs::read(task_path(&root)).expect("after"), before);
     let _ = fs::remove_dir_all(&root);
+}
+
+fn run_ok(project: &Path, args: &[&str]) -> serde_json::Value {
+    let output = run_bin(project, args);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "args {args:?} stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    serde_json::from_slice(&output.stdout).expect("json stdout")
+}
+
+fn cli_state(project: &Path, request_id: &str) -> serde_json::Value {
+    run_ok(
+        project,
+        &[
+            "task",
+            "execution",
+            "state",
+            "TASK-1",
+            "--request",
+            request_id,
+            "--json",
+        ],
+    )
+}
+
+#[test]
+fn cli_replay_reconcile_and_readonly_state_across_processes() {
+    let root = unique_project("replay");
+    write_task(&root);
+    let before = fs::read(task_path(&root)).expect("task bytes");
+
+    // Issue once, then deliver twice in separate invocations: the
+    // second must replay the stored receipts as duplicates with
+    // exit 0, without burning a new attempt or colliding.
+    run_ok(
+        &root,
+        &[
+            "task",
+            "execution",
+            "request",
+            "TASK-1",
+            "--criterion",
+            "1",
+            "--actor",
+            "alice",
+            "--request-id",
+            "exec-cli-replay",
+            "--now",
+            "1900000000",
+            "--json",
+        ],
+    );
+    let first = run_ok(
+        &root,
+        &[
+            "task",
+            "execution",
+            "deliver",
+            "TASK-1",
+            "--request",
+            "exec-cli-replay",
+            "--actor",
+            "alice",
+            "--now",
+            "1900000000",
+            "--json",
+        ],
+    );
+    assert_eq!(first["delivery"]["attempt"], 1);
+    assert!(first["delivery"]["verdicts"]
+        .as_array()
+        .expect("verdicts")
+        .iter()
+        .all(|v| v["verdict"] == "current"));
+    let second = run_ok(
+        &root,
+        &[
+            "task",
+            "execution",
+            "deliver",
+            "TASK-1",
+            "--request",
+            "exec-cli-replay",
+            "--actor",
+            "alice",
+            "--now",
+            "1900000000",
+            "--json",
+        ],
+    );
+    assert_eq!(second["delivery"]["attempt"], 1);
+    assert!(
+        second["delivery"]["verdicts"]
+            .as_array()
+            .expect("verdicts")
+            .iter()
+            .all(|v| v["verdict"] == "duplicate"),
+        "second verdicts: {}",
+        second["delivery"]["verdicts"]
+    );
+    let state = cli_state(&root, "exec-cli-replay");
+    assert_eq!(state["deliveryAttempts"], 1);
+    assert_eq!(state["receipts"].as_array().expect("receipts").len(), 2);
+
+    // Reconcile after success: lookup finds stored receipts, no
+    // new delivery attempt is journaled.
+    let reconciled = run_ok(
+        &root,
+        &[
+            "task",
+            "execution",
+            "reconcile",
+            "TASK-1",
+            "--request",
+            "exec-cli-replay",
+            "--actor",
+            "alice",
+            "--now",
+            "1900000000",
+            "--json",
+        ],
+    );
+    assert_eq!(reconciled["reconcile"]["reconciled"], true);
+    assert_eq!(reconciled["reemitted"], false);
+    assert_eq!(cli_state(&root, "exec-cli-replay")["deliveryAttempts"], 1);
+
+    // Re-delivering after a lost response in a fresh process: the
+    // lookup confirms this consumer holds nothing, so exactly one
+    // re-emission happens and its verdicts are reported openly.
+    run_ok(
+        &root,
+        &[
+            "task",
+            "execution",
+            "request",
+            "TASK-1",
+            "--criterion",
+            "1",
+            "--actor",
+            "alice",
+            "--request-id",
+            "exec-cli-lost",
+            "--now",
+            "1900000000",
+            "--json",
+        ],
+    );
+    run_ok(
+        &root,
+        &[
+            "task",
+            "execution",
+            "deliver",
+            "TASK-1",
+            "--request",
+            "exec-cli-lost",
+            "--actor",
+            "alice",
+            "--now",
+            "1900000000",
+            "--lose-response",
+            "--json",
+        ],
+    );
+    assert_eq!(cli_state(&root, "exec-cli-lost")["state"], "unknown-result");
+    let recovered = run_ok(
+        &root,
+        &[
+            "task",
+            "execution",
+            "reconcile",
+            "TASK-1",
+            "--request",
+            "exec-cli-lost",
+            "--actor",
+            "alice",
+            "--now",
+            "1900000000",
+            "--json",
+        ],
+    );
+    assert_eq!(recovered["reconcile"]["reconciled"], true);
+    assert_eq!(recovered["reemitted"], true);
+    assert_eq!(
+        recovered["reconcile"]["verdicts"]
+            .as_array()
+            .expect("verdicts")
+            .len(),
+        2
+    );
+    assert!(recovered["reconcile"]["verdicts"]
+        .as_array()
+        .expect("verdicts")
+        .iter()
+        .all(|v| v["verdict"] == "current"));
+    let recovered_state = cli_state(&root, "exec-cli-lost");
+    assert_eq!(recovered_state["state"], "admitted");
+    assert_eq!(recovered_state["deliveryAttempts"], 2);
+
+    // The deterministic identity excludes the actor: the same
+    // binding asked by another actor collides fail-closed.
+    let alice = run_ok(
+        &root,
+        &[
+            "task",
+            "execution",
+            "request",
+            "TASK-1",
+            "--criterion",
+            "1",
+            "--actor",
+            "alice",
+            "--now",
+            "1900000000",
+            "--json",
+        ],
+    );
+    let bob = run_bin(
+        &root,
+        &[
+            "task",
+            "execution",
+            "request",
+            "TASK-1",
+            "--criterion",
+            "1",
+            "--actor",
+            "bob",
+            "--now",
+            "1900000000",
+            "--json",
+        ],
+    );
+    assert_eq!(bob.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&bob.stderr).contains("already exists with different content"),
+        "bob stderr: {}",
+        String::from_utf8_lossy(&bob.stderr)
+    );
+    let _ = alice;
+
+    assert_eq!(fs::read(task_path(&root)).expect("after"), before);
+    let _ = fs::remove_dir_all(&root);
+
+    // state without --request is read-only: on a fresh project it
+    // emits nothing and fails with a clear error; after a real
+    // issue it reads the deterministic request back untouched.
+    let fresh = unique_project("state-readonly");
+    write_task(&fresh);
+    let missing = run_bin(
+        &fresh,
+        &[
+            "task",
+            "execution",
+            "state",
+            "TASK-1",
+            "--criterion",
+            "1",
+            "--actor",
+            "alice",
+            "--now",
+            "1900000000",
+            "--json",
+        ],
+    );
+    assert_eq!(missing.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&missing.stderr).contains("no execution request to read"),
+        "missing stderr: {}",
+        String::from_utf8_lossy(&missing.stderr)
+    );
+    let issued = run_ok(
+        &fresh,
+        &[
+            "task",
+            "execution",
+            "request",
+            "TASK-1",
+            "--criterion",
+            "1",
+            "--actor",
+            "alice",
+            "--now",
+            "1900000000",
+            "--json",
+        ],
+    );
+    let read_back = run_ok(
+        &fresh,
+        &[
+            "task",
+            "execution",
+            "state",
+            "TASK-1",
+            "--criterion",
+            "1",
+            "--actor",
+            "alice",
+            "--now",
+            "1900000000",
+            "--json",
+        ],
+    );
+    assert_eq!(read_back["requestId"], issued["request"]["requestId"]);
+    assert_eq!(read_back["state"], "pending");
+    assert_eq!(read_back["deliveryAttempts"], 0);
+    let _ = fs::remove_dir_all(&fresh);
 }

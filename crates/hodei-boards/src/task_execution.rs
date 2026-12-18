@@ -39,7 +39,8 @@ use hodei_boards_core::{
     latest_result_receipt, sha256_hex, CurrentBinding, DeliveryState,
     ExecutionError as ContractError, ExecutionLimits, ExecutionReceipt, ExecutionRequest,
     ExecutionRoute, ReceiptKind, ReceiptRejectionCode, ReceiptVerdict, ReferenceExecutor, RunRef,
-    VerifiedPrincipal, WorkOrderRef, PRINCIPAL_LOCAL, PROVIDER_COMPATIBLE_FILE,
+    VerifiedPrincipal, WorkOrderRef, MAX_RECEIPT_SEQUENCE, PRINCIPAL_LOCAL,
+    PROVIDER_COMPATIBLE_FILE,
 };
 use hodei_boards_store::{
     canonical_source_key, payload_hash, ActorProvenance, AuditOutboxEvent, ConfirmOperation,
@@ -62,8 +63,10 @@ pub const DELIVERY_ATTEMPT_KIND: &str = "execution-delivery";
 /// Receipt sequences probed when enumerating a request's receipts.
 /// The journal exposes point lookups only, so enumeration probes
 /// contiguous identities with gaps skipped up to this bound; the
-/// reference consumer sequences from 1 without gaps.
-pub const RECEIPT_PROBE_LIMIT: u64 = 64;
+/// reference consumer sequences from 1 without gaps. The bound is
+/// the core contract's [`MAX_RECEIPT_SEQUENCE`]: validation,
+/// ingestion and enumeration all enforce the same limit.
+pub const RECEIPT_PROBE_LIMIT: u64 = MAX_RECEIPT_SEQUENCE;
 
 /// Failure of an execution-service call. Messages carry no values
 /// from another scope: receipt rejections are value-free codes and
@@ -79,6 +82,8 @@ pub enum ExecutionServiceError {
     },
     /// No such (visible) execution request.
     NotFound,
+    /// A read-only state query found no issued request to read.
+    NoRequestToRead,
     /// A receipt did not bind to the stored request or its actor.
     ReceiptRejected {
         /// Value-free rejection code.
@@ -101,6 +106,9 @@ impl std::fmt::Display for ExecutionServiceError {
                 "execution request {request_id} already exists with different content"
             ),
             Self::NotFound => f.write_str("execution request not found"),
+            Self::NoRequestToRead => f.write_str(
+                "no execution request to read: issue one first or pass --request <request-id>",
+            ),
             Self::ReceiptRejected { code } => {
                 write!(f, "receipt rejected: {}", code.as_str())
             }
@@ -584,6 +592,18 @@ impl ExecutionService {
     /// called but its response is discarded: the attempt stays
     /// journaled, no receipt is ingested, and the projection reads
     /// `unknown-result` until [`Self::reconcile`].
+    ///
+    /// Two replay guards run before any new emission, so a retry
+    /// never burns budget or collides with stored receipts:
+    ///
+    /// - stored receipts with a consumer that holds nothing (a
+    ///   fresh process) replay the stored receipts as duplicates,
+    ///   with no new attempt journaled and no consumer call;
+    /// - a pending attempt without receipts (`unknown-result`)
+    ///   reconciles through the consumer lookup first and only
+    ///   re-emits when that lookup confirms the consumer holds
+    ///   nothing for the request. A second effect is never
+    ///   emitted blindly.
     #[allow(clippy::too_many_arguments)]
     pub async fn deliver(
         &self,
@@ -602,6 +622,58 @@ impl ExecutionService {
             return Err(ExecutionServiceError::DeadlineExceeded);
         }
         let attempts = self.count_attempts(request_id).await?;
+        let stored = self.collect_receipts(request_id).await?;
+        let looked_up: Option<Vec<ExecutionReceipt>> =
+            harness.lookup(request_id).map(<[ExecutionReceipt]>::to_vec);
+        if !stored.is_empty() && looked_up.is_none() {
+            // Cross-process replay: this consumer never saw the
+            // request, so calling it would mint divergent receipts
+            // (a new delivery attempt number) colliding with the
+            // stored ones. The stored receipts are the durable
+            // truth; report them as duplicates without journaling
+            // an attempt or calling the consumer.
+            let verdicts = stored
+                .iter()
+                .map(|receipt| ReceiptIngestOutcome {
+                    sequence: receipt.sequence,
+                    receipt_id: receipt.receipt_id.clone(),
+                    verdict: "duplicate",
+                })
+                .collect();
+            return Ok(DeliveryReport {
+                request_id: request_id.to_string(),
+                attempt: attempts,
+                response_lost: false,
+                verdicts,
+            });
+        }
+        if attempts > 0 && stored.is_empty() {
+            if let Some(minted) = &looked_up {
+                // Unknown-result: reconcile through the lookup
+                // before any re-emission. No new attempt is
+                // journaled and the consumer is not called again.
+                let mut verdicts = Vec::new();
+                for receipt in minted {
+                    verdicts.push(
+                        self.ingest_locked(&request, receipt, current, delegator_may, now_unix)
+                            .await?,
+                    );
+                }
+                let delivery_ref = minted
+                    .last()
+                    .map(|receipt| receipt.receipt_id.clone())
+                    .unwrap_or_else(|| request_id.to_string());
+                self.mark_delivered(request_id, &delivery_ref).await?;
+                return Ok(DeliveryReport {
+                    request_id: request_id.to_string(),
+                    attempt: attempts,
+                    response_lost: false,
+                    verdicts,
+                });
+            }
+            // The lookup confirms this consumer holds nothing for
+            // the request; only now may delivery re-emit below.
+        }
         if attempts >= request.limits.max_deliveries {
             return Err(ExecutionServiceError::DeliveriesExhausted);
         }
@@ -847,7 +919,13 @@ fn local_actor(name: &str) -> Result<VerifiedPrincipal, ExecutionServiceError> {
 }
 
 /// Deterministic default request identity for one binding: the same
-/// task revision and criterion re-issue as the same request.
+/// task revision and criterion re-issue as the same request. The
+/// seed is account/source/task/revision/criterion only: it
+/// deliberately excludes the actor, the route, the destination,
+/// the limits and the issuance instant, so the same binding asked
+/// by another actor or over another route mints the same identity
+/// and then fails closed at issue with a payload mismatch, never
+/// as a silent second request.
 #[must_use]
 pub fn deterministic_request_id(
     identity: &TaskIdentity,
