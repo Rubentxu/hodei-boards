@@ -1,0 +1,2445 @@
+// =============================================================================
+// Fabric northbound control API, v1
+// =============================================================================
+// Derived from the ports, in this order and not the other way round:
+//
+//   RunControl.start / cancel   -> StartRun / CancelRun      (contracts/run-control)
+//   RunControl's CommandResult  -> Rejection                  (contracts/model)
+//   StartRunRequest.parameters  -> RunParameter               (contracts/model)
+//   RunSummary                  -> RunSummary                 (contracts/model)
+//   RunIndex.list               -> ListRuns                   (contracts/observation)
+//   RunRegistry.stateOf/…       -> GetRun                     (control-plane/runs)
+//
+// Every message below is a translation of a type that already exists. Nothing
+// here was designed because protobuf wanted it, and the test for that is simple:
+// if a field cannot be traced to a field of a port or of a type the port returns,
+// it does not belong in this file. That is why the observation RPCs are NOT here
+// yet — see the bottom of this file, which says what is missing and why adding it
+// is not a formatting decision.
+//
+// -----------------------------------------------------------------------------
+// THE ONE RULE THIS FILE ENCODES: a refusal is a body, a failure is a status.
+//
+// `RunControl` returns `CommandResult`, and its KDoc gives the reason: "you asked
+// to cancel a run that had already finished" and "the connection to whoever runs
+// runs dropped" are different facts that a caller must be able to tell apart. So
+// nothing in this service reports a refusal as a gRPC status. A `Rejection` is a
+// value in the reply body, and a transport or server failure is a status code and
+// never a `Rejection`.
+//
+// The alternative is the default everyone reaches for first — throw StatusRuntimeException
+// with a code per refusal kind — and it destroys exactly the distinction the port
+// exists to keep: a control surface can then no longer tell "this run is gone"
+// from "Fabric is unreachable", and it will render one of them as the other.
+//
+// This is the property of the law `transport failure is never a domain Rejection`
+// makes executable; it is written here because the wire format is where the choice
+// is made, and a choice made in a codec is invisible to every law that reads Kotlin.
+
+syntax = "proto3";
+
+package pipelinek.fabric.control.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_package = "io.jenkins.pipelinek.fabric.control.v1";
+option java_multiple_files = true;
+
+// The control surface's whole vocabulary: two commands and two reads.
+//
+// `GetRun` and `ListRuns` are not on `FabricPortBinding`, and that is not a gap.
+// That port is the slice Jenkins needs, and Jenkins does not list runs; these two
+// are what the API the objective names additionally offers, built on `RunRegistry`
+// and `RunSummary.toSummary()` with no second fold (the query that was retired
+// precisely because its `get` promised a `RunProjection` and would have had to
+// double-fold the facts).
+service FabricControl {
+
+  // Admission is asynchronous: this returns an admitted RunId, not a finished
+  // build. Fabric assigns the RunId and it is the only authority on it — a
+  // control surface never mints one and the server never trusts a caller's.
+  rpc StartRun(StartRunRequest) returns (CommandReply);
+
+  // The same start, for a run whose caller tolerates being executed again from the beginning when
+  // its worker is lost (`StartRunRequest.reexecution = REEXECUTION_TOLERATED`).
+  //
+  // It is a method of its own, and not a field the old method would also read, so that a Fabric Core
+  // that predates re-execution answers UNIMPLEMENTED and starts nothing: proto3 skips a field it does
+  // not know in silence, and a run that was accepted without the tolerance its caller asked for is
+  // a promise nobody kept. `StartRun` keeps serving the starts that do not tolerate it.
+  rpc StartReexecutableRun(StartRunRequest) returns (CommandReply);
+
+  rpc CancelRun(CancelRunCommand) returns (CommandReply);
+
+  rpc DeleteRun(DeleteRunCommand) returns (CommandReply);
+
+  rpc GetRun(GetRunRequest) returns (GetRunReply);
+
+  rpc ListRuns(ListRunsRequest) returns (ListRunsReply);
+
+  // `ProjectionSource.readAfter`, which is what makes a run watchable rather
+  // than merely readable: without it a control surface can start a build and read
+  // the summary it ended with, and nothing in between.
+  rpc ObserveRun(ObserveRunRequest) returns (ObserveRunReply);
+
+  // `ConsoleSource.read`, which is the sixth call and the second half of
+  // what makes a run watchable rather than merely readable: `ObserveRun` says a
+  // stage started, and only the console says what it printed.
+  //
+  // It is not a fifth-and-a-half. A Stage View with no console is the view a
+  // build owner recognises as broken within seconds, and the goal's minimal API
+  // lists `ReadConsole` beside `ObserveRun` for exactly that reason.
+  rpc ReadConsole(ReadConsoleRequest) returns (ReadConsoleReply);
+
+  // The seventh call. `InteractionControl.resolve`, and the first one on this
+  // surface derived from a port the other six never touch.
+  //
+  // **It is the completion of the loop, not a seventh convenience.** The six calls
+  // above can drive a run to its end and read everything it produced, and there was
+  // no way to answer one thing about it: an interaction raised by a stage that needs
+  // a human would be visible in `ObserveRun` as `InteractionRaised` and then, with no
+  // answer available, visible again as `InteractionResolved` by nobody. A pipeline
+  // with an input step was a pipeline a control surface could watch deadlock.
+  //
+  // The vocabulary this needs already existed and had been reachable only one way:
+  // `InteractionResolution` is declared here for the *outbound* fact
+  // `InteractionResolved`, so the type was on the wire and a caller could read an
+  // answer it had no way to send. That asymmetry is what this call closes.
+  rpc ResolveInteraction(ResolveInteractionRequest) returns (InteractionReply);
+
+  // The eighth call. `RunStatusSource.statusOf`, and the snapshot a Job Status
+  // page renders.
+  //
+  // **It closes the asymmetry the read side had: the page's answer existed only
+  // inside the binding, and a caller over the wire could not ask what the page
+  // asks.** The snapshot travels with its compound revision, so a client compares
+  // freshness with the page by comparing revisions rather than re-deriving any.
+  //
+  // The condition is the revision the caller already holds. An unchanged answer
+  // carries no snapshot at all — that is the point of asking conditionally, and
+  // the reason the arm exists instead of returning the same bytes again.
+  rpc GetRunStatus(GetRunStatusRequest) returns (GetRunStatusReply);
+
+  // `ArtifactBytes`: bounded, digest-verified download of an artifact's bytes.
+  // A request that names its run is answered from the Fabric Core's own custody record.
+  rpc ReadArtifact(ReadArtifactRequest) returns (ReadArtifactReply);
+
+  // Metadata for one run, authorized independently and bounded by the server.
+  rpc ReadCustody(ReadCustodyRequest) returns (ReadCustodyReply);
+
+  // `ArtifactBytes.streamVerified`: the same download for objects the unary reply cannot carry.
+  // Server-streaming, and bounded the way the sequence law asks a stream to be bounded before it
+  // is let onto this wire: the identity is (run, name) and the Fabric Core's custody record decides
+  // before a byte opens; every data frame is at most `max_chunk_bytes`, which the server clamps to
+  // its own fixed ceiling; and the stream closes with exactly one end frame — the trailer the
+  // Fabric Core computed over what it served, or a typed refusal. A stream that ends without either was
+  // cut, and a consumer confirms nothing from it.
+  rpc StreamArtifact(StreamArtifactRequest) returns (stream ArtifactTransferFrame);
+
+  // `FabricRegistry.view`: a bounded, paginated page of the registry's state and diff.
+  rpc ViewRegistry(ViewRegistryRequest) returns (ViewRegistryReply);
+
+  // `FabricRegistry.syncNow`: forces a registry synchronisation now or joins the running one.
+  rpc SyncRegistry(SyncRegistryRequest) returns (SyncRegistryReply);
+
+  // `FabricRegistry.approve`: fixes a candidate commit as the approved registry.
+  rpc ApproveRegistry(ApproveRegistryRequest) returns (ApproveRegistryReply);
+
+  // `FabricRegistry.entryPreview` / `FabricRegistry.approvedEntry`: reads an approved entry.
+  rpc ReadRegistryEntry(ReadRegistryEntryRequest) returns (ReadRegistryEntryReply);
+
+  // Native execution intervals and derived timing statistics for a run,
+  // paginated and versioned with coverage independent of run outcome.
+  rpc GetRunStatistics(GetRunStatisticsRequest) returns (GetRunStatisticsReply);
+
+  // Paginated, filtered, provenance-aware event query for a run.
+  rpc QueryRunEvents(QueryRunEventsRequest) returns (QueryRunEventsReply);
+}
+
+// -----------------------------------------------------------------------------
+// Observation
+// -----------------------------------------------------------------------------
+
+// FactReadRequest(runId, after, limit)
+//
+// `after` is a `PageToken` over the **fact stream**, not over a listing: the two
+// cursors are different things that happen to be encoded the same way, and
+// conflating them is the mistake this field name is here to prevent. Absent means
+// "from the start", which is a page size of the whole history and is why `limit`
+// is a request and never a promise.
+message ObserveRunRequest {
+  string run_id = 1;
+  optional string after_page_token = 2;
+  int32 limit = 3;
+}
+
+// FactReadResult.Page(facts, next) and FactReadResult.Refused(refusal)
+//
+// The two exits, and `FactReadRefusal` is **not** `RunReadRefusal` and not the
+// command `Rejection`: this is a question about a stream's contents — a cursor
+// below the start, a limit of zero, an event this build cannot map — and each of
+// those names a different remedy for whoever is reading.
+message ObserveRunReply {
+  oneof result {
+    FactPage page = 1;
+    FactReadRefused refused = 2;
+  }
+}
+
+message FactPage {
+  // `complete` is not an optimisation. It is how a reader tells *the last page* from *the last
+  // page so far*, and the port's `FactPage.complete` exists precisely because a source that is
+  // still producing honestly reports false — the contract as written had no such
+  // field, and a reader without it has to poll forever to find out whether it is
+  // finished.
+  string run_id = 1;
+  repeated ProjectionFact facts = 2;
+  optional string next_page_token = 3;
+  bool complete = 4;
+  int32 version = 5;
+}
+
+// FactReadRefusal, **five** arms.
+//
+// The fifth is `EventVersionTooNew`, and the contract as written omitted it. That omission is why this
+// family's arms have to be swept instead of read off the file:
+// a missing arm is not a type error and a missing field is a default, so an encoding can be
+// incomplete and compile perfectly. Nothing sweeps them here today -- the reader that did left
+// with the harness -- so a sixth arm appearing, or a fifth disappearing, would not stop a build.
+message FactReadRefused {
+  oneof reason {
+    UnknownRun unknown_run = 1;
+    CursorBeforeStart cursor_before_start = 2;
+    NonPositiveLimit non_positive_limit = 3;
+    UnmappedEvent unmapped_event = 4;
+    EventVersionTooNew event_version_too_new = 5;
+  }
+}
+
+// The port's `CursorBeforeStart(after, firstSequence)` carries **both**. Only `after` was
+// written down at first, and the half that was left out is the half a reader needs: the stream
+// starts at `firstSequence`, so a client can say *how far back* it asked to go rather than only
+// complaining about a number it does not recognise.
+message CursorBeforeStart {
+  int64 after_sequence = 1;
+  int64 first_sequence = 2;
+}
+
+message NonPositiveLimit {
+  int32 limit = 1;
+}
+
+// `UnmappedEvent` and `EventVersionTooNew` both name the run and the cursor as well as the event,
+// so a reader that was refused can resume **from the right place** rather than from wherever it
+// happened to be when it gave up.
+message UnmappedEvent {
+  string run_id = 1;
+  int64 after_sequence = 2;
+  string kind = 3;
+}
+
+message EventVersionTooNew {
+  string run_id = 1;
+  int64 after_sequence = 2;
+  int32 event_version = 3;
+  string kind = 4;
+}
+
+// FactCursor is a sequence number, so the token that carries it is the same
+// base64url-of-protobuf shape as `PageToken` and **says so in a field**: an
+// observation cursor handed to `ListRuns` must be refused, not misread as a
+// position in a listing. `version` is what makes that refusal possible without
+// having to parse the payload.
+message FactToken {
+  uint32 version = 1;
+  string run_id = 2;
+  int64 sequence = 3;
+}
+
+// -----------------------------------------------------------------------------
+// ProjectionFact, and the envelope it shares
+// -----------------------------------------------------------------------------
+
+// ProjectionFact: ten arms, one envelope.
+//
+// `run_id`, `sequence`, `observed_at` and `caused_by` are declared **once**, here,
+// and every arm carries them. The port declares them on the sealed interface and
+// overrides them in each arm; repeating them per arm on the wire would compile
+// fine and then let an encoder forget one, and a fact with no position in the
+// stream is a fact no fold can place.
+//
+// **This is what makes the block big, and it is not the arm count.** Ten arms is
+// unremarkable — `RunReadRefusal` has eight and took a whole block. What costs is
+// the closure: the payloads are recursive (a stage's structure names its parent,
+// an interaction's resolution carries an answer), so this message drags in
+// fifteen more.
+message ProjectionFact {
+  FactEnvelope envelope = 1;
+
+  oneof fact {
+    RunRegistered run_registered = 2;
+    RunPhaseChanged run_phase_changed = 3;
+    StageObserved stage_observed = 4;
+    StepObserved step_observed = 5;
+    StepProgressed step_progressed = 6;
+    StageProgressed stage_progressed = 7;
+    InteractionRaised interaction_raised = 8;
+    InteractionResolved interaction_resolved = 9;
+    ArtifactRecorded artifact_recorded = 10;
+    RunConcluded run_concluded = 11;
+    ParallelBranchStarted parallel_branch_started = 12;
+    ParallelBranchFinished parallel_branch_finished = 13;
+    ResourceLockChanged resource_lock_changed = 14;
+    CompensationChanged compensation_changed = 15;
+    SagaConcluded saga_concluded = 16;
+    ReportPublished report_published = 17;
+    AttemptLost attempt_lost = 18;
+    StashKept stash_kept = 19;
+    StashImported stash_imported = 20;
+  }
+}
+
+// FactEnvelope, the four fields every fact carries.
+//
+// Fields 5-7: the **origin** of the fact. C3.4 of T6 carries the typed
+// `FactOrigin` ADT on the wire as a `oneof`, with the new field
+// numbers chosen so a peer that predates the change sees nothing new
+// (proto3 skips unknown fields) and a peer that knows the change
+// sees the whole ADT. The Fabric run id is the one identifier
+// `FactEnvelope` always carries (`run_id`); `origin` is the complement
+// that names the producer's id when the fact was translated from a
+// producer event, or the marker for Fabric-internal facts, or the
+// explicit "unknown" for legacy facts that cannot be confirmed.
+//
+// The `oneof` is the right shape: a fact that names a producer AND
+// claims Fabric-internal is an impossible state the type system
+// catches. The arm names match `FactOrigin` (contracts/observation):
+// `FromProducer` carries a producer's run id, `FabricOnly` is the
+// marker for facts Fabric minted itself, and `Unknown` is the explicit
+// answer for legacy facts whose producer cannot be confirmed.
+//
+// **Backwards compatibility.** A message written by a new writer with
+// `origin` set decodes on an old reader as the four legacy fields
+// only; the new fields are dropped. A message written by an old writer
+// (no `origin`) decodes on a new reader with `origin` not set; the
+// decoder must treat "no origin" as `Unknown(fabricRunId = run_id)`,
+// per the user rule "Procedencia desconocida no equivale a procedencia
+// interna" — `Unknown` is not silently coerced to `FabricOnly`.
+//
+// **Field numbers.** The new fields use 5, 6, 7. 5 was the next free
+// after the four legacy fields; 6 and 7 are the new arm messages'
+// only fields. The package and `option java_package` are unchanged;
+// old clients compiled against this file's previous shape do not
+// need to be rebuilt. Nothing pins the numbering now, so inserting a field in the middle of this
+// message would still compile and would still break every reader that assumed 6.
+message FactEnvelope {
+  string run_id = 1;
+  int64 sequence = 2;
+  google.protobuf.Timestamp observed_at = 3;
+  FactCausation caused_by = 4;
+
+  // The ADT-as-wire. `oneof` because a fact with a producer's id
+  // AND a Fabric-internal marker is an impossible state. The arm
+  // names match `FactOrigin.FromProducer`, `FactOrigin.FabricOnly`,
+  // `FactOrigin.Unknown` in `contracts/observation`.
+  oneof origin {
+    // The fact was translated from a producer's event. `producer_run_id`
+    // is the producer's id; the `run_id` above is the Fabric id.
+    PipelineKProducer pipeline_k_producer = 5;
+
+    // The fact was minted by Fabric itself, with no producer. The
+    // `run_id` above is the Fabric id; there is no producer's id.
+    FabricInternal fabric_internal = 6;
+
+    // The fact's producer cannot be confirmed. The `run_id` above
+    // is the Fabric id; the fact is treated as legacy until a
+    // confirmed origin replaces this arm. Not silently coerced to
+    // `FabricOnly`; operations that require a confirmed origin
+    // refuse `Unknown` with a typed refusal.
+    OriginUnknown origin_unknown = 7;
+  }
+}
+
+// `PipelineKProducer.producer_run_id` is the producer's id, named
+// distinct from the envelope's `run_id` (the Fabric id) by full
+// prefix, not by abbreviation, so a reader cannot mistake one for
+// the other. The shape is "one field, one string" because the
+// producer's id is the only thing a reader needs to cross-check
+// against the Fabric id; a richer shape would invite parallel
+// vocabularies (which is the failure `ForbiddenShapes` is for).
+message PipelineKProducer {
+  string producer_run_id = 1;
+}
+
+// `FabricInternal` is a marker. No fields, on purpose: the Fabric
+// id is on the envelope, and the marker's only job is to be
+// distinguishable from `Unknown` and `FromProducer`. An empty
+// message is a deliberate choice over a flag, because a flag
+// would let a future field slip in without a `oneof` arm and
+// quietly re-introduce the ambiguity the ADT exists to prevent.
+message FabricInternal {
+}
+
+// `OriginUnknown` is the same shape as `FabricInternal` — a
+// marker — but with a distinct message name, so an old reader
+// that predates the ADT and a new reader that knows the ADT
+// see different tags. A new reader decodes "no origin" as
+// `Unknown`; an old reader sees neither arm and reads no
+// origin, which is what the migration path in the codec does.
+message OriginUnknown {
+}
+
+// FactCausation, **three** arms.
+//
+// The contract wrote down two and called it "two arms and no more". The port has three, and the third is
+// `ExternalSignal` — a fact caused by something outside the run's stream, which is what a person
+// answering an interaction is. It is not an exotic arm: `FactStreamBuilder.interactionResolved`
+// sets it, `generateStream` emits it for half its seeds, `FactsNoticeCodec` encodes it and the
+// kernel's `reduce` folds it. It crossed worker-to-core all along and had no home
+// core-to-control-surface, so every interaction resolution arrived at a control surface with its
+// cause silently absent.
+//
+// The other two are the ones that describe causation *inside* the stream, which is why a summary of
+// this message plausibly stopped at two: they are the ones that look like the whole idea.
+message FactCausation {
+  oneof cause {
+    CommandIssued command_issued = 1;
+    PrecedingFact preceding_fact = 2;
+    ExternalSignal external_signal = 3;
+  }
+}
+
+message CommandIssued {
+  string correlation = 1;
+}
+
+message PrecedingFact {
+  int64 sequence = 1;
+}
+
+// `reference` is opaque on purpose and is the same String the port carries: a username, a worker
+// id, a queue ticket. Fabric does not know what a person is, only that something outside the run's
+// stream is why this fact exists.
+message ExternalSignal {
+  string reference = 1;
+}
+
+// -----------------------------------------------------------------------------
+// The ten facts
+// -----------------------------------------------------------------------------
+
+message RunRegistered {
+  RunRegistration registration = 1;
+}
+
+message RunRegistration {
+  string display_name = 1;
+  string pipeline_key = 2;
+  repeated ExternalRef external_refs = 3;
+}
+
+message ExternalRef {
+  string system = 1;
+  string reference = 2;
+}
+
+// RunPhase is `QUEUED` / `STARTING` / `RUNNING` / `COMPILING` / `COMPILED`. Nested
+// for the reason `FailureRecord.Kind` is nested: the value is a sibling of the enum
+// in C++ scoping, and nesting keeps the arm names byte-identical to the port's.
+// `COMPILING` is the producer's `CompilationStarted`; `COMPILED` is its
+// `CompilationFinished`. Both are surfaced as `RunPhaseChanged` because the
+// reducer already knows the phase vocabulary and a new fact type would be a heavier
+// change than a new arm.
+message RunPhaseChanged {
+  RunPhase phase = 1;
+
+  enum RunPhase {
+    PHASE_UNSPECIFIED = 0;
+    QUEUED = 1;
+    STARTING = 2;
+    RUNNING = 3;
+    COMPILING = 4;
+    COMPILED = 5;
+  }
+}
+
+message StageObserved {
+  string stage_id = 1;
+  string name = 2;
+  StageStructure structure = 3;
+}
+
+// `parent_stage_id` is a **string inside a structure**, not a StageId: the port's
+// `StageStructure` names it `StageId?` because inside the core it is one, and on
+// the wire the distinction that matters is whether it is *there*, not whether it
+// parses. proto3's absent-is-empty is exactly right and an `optional` here would
+// be a third state the port cannot produce.
+message StageStructure {
+  string branch = 1;
+  int32 ordinal = 2;
+  optional string parallel_group = 3;
+  optional string parent_stage_id = 4;
+}
+
+message StepObserved {
+  string stage_id = 1;
+  string step_id = 2;
+  string provider_key = 3;
+  int32 attempt = 4;
+  optional string console_ref = 5;
+  optional string worker_id = 6;
+  // The name the producer gave the step, as printed; absent when it did not name it. It is not
+  // the provider_key, which is the step's type: two `sh` of one stage differ here.
+  optional string step_name = 7;
+}
+
+message StepProgressed {
+  string stage_id = 1;
+  string step_id = 2;
+  ExecutionStatus status = 3;
+  // Absent means no failure, which is the case that happens: `FailureRecord?` in
+  // the port, and an empty `FailureRecord` would be a failure with no kind.
+  optional FailureRecord failure = 4;
+}
+
+message StageProgressed {
+  string stage_id = 1;
+  ExecutionStatus status = 2;
+}
+
+// A parallel branch of a stage started, or finished.
+//
+// **The index is the runtime's and may be absent, and absence is stated**: `optional int32` gives
+// the field a presence bit, so a branch the runtime did not number is told apart from a branch
+// numbered zero. The name is on both messages because it is the only identity such a branch has.
+message ParallelBranchStarted {
+  string stage_id = 1;
+  optional int32 branch_index = 2;
+  string name = 3;
+}
+
+message ParallelBranchFinished {
+  string stage_id = 1;
+  optional int32 branch_index = 2;
+  string name = 3;
+  ExecutionStatus status = 4;
+}
+
+// The identity of a question is these fields and the envelope's `observed_at`,
+// which is the instant it was raised: no later fact restates it, so a reader
+// that folds the stream keeps the kind, the stage and that instant from this
+// fact and from nowhere else. `stage_id` is unset when no stage asked.
+message InteractionRaised {
+  string interaction_id = 1;
+  Kind kind = 2;
+  optional string stage_id = 3;
+  string prompt = 4;
+
+  // Nested because a top-level enum would collide: `InteractionKind.APPROVAL` and a package-level
+  // `Input` are siblings under protobuf's C++ scoping, so the second one declared fails the build
+  // with "already defined". Nesting keeps both arms' names byte-identical to the port's, which is
+  // the same rule `FailureRecord.Kind` and `InterruptionRecord.Reason` follow for their two
+  // `UNKNOWN` arms.
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    APPROVAL = 1;
+    INPUT = 2;
+  }
+}
+
+// Nested for the `UNKNOWN`-style scoping reason, though `InteractionKind` happens
+// to have no colliding arm today. Nested anyway so a future arm cannot silently
+// collide with another message's — which is exactly the failure the deleted vocabulary
+// law's `both UNKNOWN arms` case records as having already happened once.
+message InteractionResolved {
+  string interaction_id = 1;
+  InteractionResolution resolution = 2;
+  optional string responder = 3;
+}
+
+message InteractionResolution {
+  oneof resolution {
+    Approved approved = 1;
+    Rejected rejected = 2;
+    Answered answered = 3;
+  }
+}
+
+message Approved {}
+
+message Rejected {}
+
+message Answered {
+  InteractionAnswer answer = 1;
+}
+
+// The `reference` case carries a **handle**, never a `SecretRef` and never a value. The
+// durable side degrades a credential to a handle and the read side never converts one back;
+// a wire format that could carry the secret is the place that invariant quietly stops holding.
+//
+// The **case** is named `reference` to match the port's arm and the **field inside it** is named
+// `handle`, and that split is the point: the case name is what this vocabulary's sweep compares
+// against the port, and the field name is what a person reading the message sees about what the
+// value is. It was `HandleAnswer handle` before, which read better and swept as a rename — a drift
+// invisible in exactly the same way a missing arm is, and the one pair in the file not named after
+// its arm, since `Text` gave `TextAnswer`. A column of permitted renames in the sweep would have
+// been the defect written down as permission, so the wire learned the port's name instead.
+message InteractionAnswer {
+  oneof answer {
+    TextAnswer text = 1;
+    ReferenceAnswer reference = 2;
+  }
+}
+
+message TextAnswer {
+  string value = 1;
+}
+
+message ReferenceAnswer {
+  string handle = 1;
+}
+
+message ArtifactRecorded {
+  ArtifactProjection artifact = 1;
+}
+
+// A run's standing with a named resource lock moved. The reason is the producer's own words and is
+// unset when it said none. Nested enum for the same scoping reason `InteractionRaised.Kind` is.
+message ResourceLockChanged {
+  string resource = 1;
+  Phase phase = 2;
+  optional string reason = 3;
+
+  enum Phase {
+    PHASE_UNSPECIFIED = 0;
+    REQUESTED = 1;
+    ACQUIRED = 2;
+    RELEASED = 3;
+    FAILED = 4;
+    SKIPPED = 5;
+  }
+}
+
+// A saga began or ended the undo of one of its actions. Outcome and detail are the producer's own
+// words and are unset while the compensation has only started, or when it said none.
+message CompensationChanged {
+  string saga = 1;
+  string action = 2;
+  string compensation = 3;
+  Phase phase = 4;
+  optional string outcome = 5;
+  optional string detail = 6;
+
+  enum Phase {
+    PHASE_UNSPECIFIED = 0;
+    STARTED = 1;
+    FINISHED = 2;
+  }
+}
+
+// A saga reached its terminal state. `compensated` is the actions whose undo ran, in the order the
+// producer named them; empty when none did. The reason is unset when the producer said none.
+message SagaConcluded {
+  string saga = 1;
+  string state = 2;
+  optional string reason = 3;
+  repeated string compensated = 4;
+}
+
+// A report step said what it did with a report: it published a bundle, skipped it or failed.
+// What the step declared is not what the Fabric Core can open, so the bundle is the declared
+// manifest and no statement about custody. `bundle` is unset for a skip, a failure, and a runtime
+// that published without naming a publication; the reader never invents one.
+message ReportPublished {
+  string name = 1;
+  Outcome outcome = 2;
+  optional string stage_id = 3;
+  optional string reason = 4;
+  optional ReportBundle bundle = 5;
+
+  enum Outcome {
+    OUTCOME_UNSPECIFIED = 0;
+    PUBLISHED = 1;
+    SKIPPED = 2;
+    FAILED = 3;
+  }
+}
+
+message ReportBundle {
+  string publication_id = 1;
+  string format = 2;
+  repeated string entry_points = 3;
+  repeated ReportMember members = 4;
+}
+
+// One file of a bundle as the runtime's capture receipt states it: digest in bare lowercase hex.
+message ReportMember {
+  string rel_path = 1;
+  string sha256 = 2;
+  int64 size_bytes = 3;
+  optional string capture_id = 4;
+}
+
+message ArtifactProjection {
+  string artifact_id = 1;
+  string name = 2;
+  string media_type = 3;
+  optional int64 size_bytes = 4;
+  optional string stage_id = 5;
+  optional string step_id = 6;
+  optional ExternalRef external_ref = 7;
+  // What the producer said the bytes hash to, as `sha256:<64 lowercase hex>`. Absent when it gave none.
+  optional string content_digest = 8;
+  // The report classification the DSL declared for this artifact, verbatim.
+  // Absent is absent: an old client never sees a field it would have to invent a meaning for, and
+  // a new reader that finds none does not guess one from the file name. Slots 9..12 follow
+  // `content_digest` — nothing in this message reserves or reuses them (the 344 additions consumed
+  // slots 6/7 here and enum value 10 in the fact oneof, both visible above).
+  optional string report_format = 9;
+  optional int32 format_version = 10;
+  optional int64 expected_count = 11;
+  optional string expected_group = 12;
+}
+
+message RunConcluded {
+  RunOutcome outcome = 1;
+}
+
+// The worker of an attempt of the run was lost and the run starts again from the beginning on the
+// next one. Only the Fabric Core writes it. `console_ends` lists the consoles that held bytes when
+// it was recorded and how many; `stash_offered` is what was offered to the next attempt, and an
+// empty list says there was nothing to offer.
+message AttemptLost {
+  int32 lost_epoch = 1;
+  string cause = 2;
+  int32 starting_epoch = 3;
+  repeated ConsoleEnd console_ends = 4;
+  repeated OfferedStash stash_offered = 5;
+}
+
+message ConsoleEnd {
+  string console = 1;
+  int64 retained_bytes = 2;
+}
+
+// The pod of the worker that retained a stash generation, said when the upload that sealed it
+// closed. Only the Fabric Core writes it, and it resolves the pod from the worker's identity.
+message StashKept {
+  string stash_name = 1;
+  int32 epoch = 2;
+  int32 generation = 3;
+  string pod = 4;
+}
+
+// The stash generation a worker brought onto its machine before starting the run: what it brought,
+// which may differ from what was offered.
+message StashImported {
+  string stash_name = 1;
+  int32 epoch = 2;
+  int32 generation = 3;
+}
+
+// One stash generation offered to the next attempt: the attempt that sealed it and its number.
+message OfferedStash {
+  string name = 1;
+  int32 epoch = 2;
+  int32 generation = 3;
+}
+
+// ExecutionStatus, **six** arms.
+//
+// The contract wrote down seven. The seventh, `WORK`, is a `FailureKind` arm that was copied in from the
+// wrong enum — so the wire could carry a step status Fabric can never produce, and every decoder
+// would have had to decide what to do with a value the port cannot hold. That is the same failure
+// as the missing `EventVersionTooNew` and in the same direction: **a family summarised instead of
+// swept**, and an extra arm is as invisible to a compiler as a missing one.
+//
+// `STATUS_UNSPECIFIED` is not a port arm and never will be: proto3 requires a zero, and "this step
+// carried no status" is not something `ExecutionStatus` can say. `SKIPPED` is the
+// producer's `StageSkipped`: a stage that did not run because its `when`-expression
+// did not match. Terminal like the rest, with the `reason` carried on the
+// `StageProgressed` fact.
+message ExecutionStatus {
+  Status status = 1;
+
+  enum Status {
+    STATUS_UNSPECIFIED = 0;
+    QUEUED = 1;
+    RUNNING = 2;
+    SUCCESS = 3;
+    UNSTABLE = 4;
+    FAILURE = 5;
+    ABORTED = 6;
+    SKIPPED = 7;
+  }
+}
+
+
+// -----------------------------------------------------------------------------
+// Commands
+// -----------------------------------------------------------------------------
+
+// StartRunRequest(pipelineKey, displayName, parameters, correlation)
+message StartRunRequest {
+  string pipeline_key = 1;
+  string display_name = 2;
+  repeated RunParameter parameters = 3;
+
+  // `RunParameters.of` sorts by name and refuses duplicates. proto3 `repeated`
+  // promises neither, so the duplicate rule is enforced when the request is
+  // reconstructed into the port's type and not here. A wire format cannot hold an
+  // invariant it cannot express, and pretending otherwise would mean the server
+  // trusted the client's ordering.
+  //
+  // `correlation` is absent rather than empty: `String?` in the port is null or a
+  // value, and an empty string is a third thing that the port cannot represent.
+  optional string correlation = 4;
+
+  // The **caller's** identity for this command, and the one identifier on this wire that Fabric does
+  // not mint. It is what makes a retry a retry: the same id sent twice is answered with the run the
+  // first attempt admitted, and the same id with different content is refused by name as a conflict.
+  //
+  // Declared last and numbered 5, so the four fields above keep the numbers every client was built
+  // against. Nothing pins them now, and this is the change that needed pinning: a field
+  // renumbered rather than appended is invisible to protoc and fatal to every deployed peer.
+  // It is therefore also the one field an older peer cannot send, and an older *server* refuses it,
+  // because the port requires it: a server that admitted everything it was sent could not be asked
+  // whether it already had.
+  string command_id = 5;
+
+  // The caller's opaque identity of the job this run belongs to, when it has one.
+  //
+  // **It names the job, not what will run.** The Fabric Core asks the control surface where that job's
+  // pipeline comes from; the script and the source never travel on this message. It is optional so
+  // an older client that knows only the pipeline key keeps working, and its absence means exactly
+  // the pipeline-by-key path those clients already used.
+  optional string job_id = 6;
+
+  // Whether the run may be executed again from the beginning when its worker is lost. Absent on the
+  // wire reads as the zero value, REEXECUTION_NOT_TOLERATED, so a peer that never sends the field
+  // keeps the behaviour every run had before it existed.
+  Reexecution reexecution = 7;
+}
+
+enum Reexecution {
+  REEXECUTION_NOT_TOLERATED = 0;
+  REEXECUTION_TOLERATED = 1;
+}
+
+// RunParameter, a closed sum. `oneof` because the port's `sealed interface` is
+// closed by exactly that means, and a reader that meets an arm it does not know is
+// a reader holding a parameter it cannot render.
+message RunParameter {
+  string name = 1;
+
+  oneof value {
+    TextParameter text = 2;
+    ChoiceParameter choice = 3;
+    FlagParameter flag = 4;
+    CredentialParameter credential = 5;
+  }
+}
+
+message TextParameter {
+  string value = 1;
+}
+
+message ChoiceParameter {
+  string value = 1;
+  repeated string choices = 2;
+}
+
+// A bool, named as one, so a parameter cannot arrive as the string "false".
+message FlagParameter {
+  bool enabled = 1;
+}
+
+// A reference, never a secret. `RunParameter.Credential` carries a `SecretRef`
+// and this field carries the same thing: a name the server resolves through its
+// own trusted broker. The direction was fixed (a durable run holds a
+// `SecretHandle`, and there is no way back to a `SecretRef`), and a wire format
+// that carried the value would be the place that invariant quietly dies.
+message CredentialParameter {
+  string secret_ref = 1;
+}
+
+// CancelRunCommand(runId, reason)
+message CancelRunCommand {
+  string run_id = 1;
+  optional string reason = 2;
+}
+
+// DeleteRunCommand(runId)
+message DeleteRunCommand {
+  string run_id = 1;
+}
+
+// CommandResult<RunId>: accepted with the Fabric-assigned id, or refused.
+message CommandReply {
+  oneof result {
+    string accepted_run_id = 1;
+    Rejection rejected = 2;
+  }
+}
+
+// ResolveInteractionRequest(runId, interactionId, resolution)
+//
+// The one request on this surface whose third field is a caller *chooses*, and
+// that is why it can reuse the declared `InteractionResolution` verbatim rather
+// than declaring a parallel "inbound" copy of it. There is no second shape to
+// drift from: the answer a caller sends and the answer it reads back as a fact
+// are the same value, so `InteractionResolved`'s projection and this request
+// cannot disagree about what `Approved` means.
+message ResolveInteractionRequest {
+  string run_id = 1;
+  string interaction_id = 2;
+  InteractionResolution resolution = 3;
+  optional string responder = 4;
+}
+
+// CommandResult<InteractionId>: the interaction was answered, or refused.
+//
+// **Its own message, and not `CommandReply` reused.** `CommandReply` names its
+// accepted arm `accepted_run_id`, which is not a rename that can be waved
+// through: the accepted value here is an `InteractionId`, and `WorkerAnswer`.
+// Accepted measured exactly this defect on the agent side — an `Accepted` that
+// carries no type in its name makes `RunId("x")` and `InteractionId("x")` the
+// same three letters on the wire. `accepted_interaction_id` is not a wider
+// `string` that happens to hold the right id; it is the reply that says which
+// sort of thing was accepted. Reusing `CommandReply` here would have written
+// `accepted_run_id` and meant `InteractionId` by it, which is the defect
+// this message was written about.
+message InteractionReply {
+  oneof result {
+    string accepted_interaction_id = 1;
+    Rejection rejected = 2;
+  }
+}
+
+// The trouble of the world the worker was to run in, in the words every runtime
+// agrees on.
+//
+// A container runtime and a cluster say the same things in different words, and
+// the words here are neither of theirs: they are the ones that mean the same
+// thing whichever runtime said them. The arms keep the port's names, byte for
+// byte, so that a record stored by one build is read by the next as the same
+// trouble — the enum's names are what a reader compares.
+//
+// The zero value is the conventional `*_UNSPECIFIED` rather than a port arm,
+// because proto3 requires a zero and because "this record carried no trouble" is
+// not something either port can produce: the port's absence is `null`, and a
+// trouble that was seen and could not be named is the `UNKNOWN` arm.
+enum WorkerTrouble {
+  TROUBLE_UNSPECIFIED = 0;
+
+  // The image the deployment named is not there.
+  IMAGE_UNAVAILABLE = 1;
+
+  // The cluster had no place to put the worker.
+  UNSCHEDULABLE = 2;
+
+  // The cluster threw the worker away to make room for somebody else.
+  EVICTED = 3;
+
+  // The worker used more memory than it was given.
+  OUT_OF_MEMORY = 4;
+
+  // The platform refused this deployment the worker it asked for.
+  PERMISSION_DENIED = 5;
+
+  // The quota of the namespace is spent.
+  QUOTA_EXCEEDED = 6;
+
+  // The machine could not be asked.
+  RUNTIME_UNAVAILABLE = 7;
+
+  // Nothing in the vocabulary names what happened.
+  UNKNOWN = 8;
+}
+
+// Rejection, the closed family. `NotFound` is also what GetRun answers for a run
+// this server does not hold, which is why the kinds are strings: the port says
+// `NotFound(kind, id)` where `kind` names the sort of thing, and narrowing it to
+// an enum here would be a decision the port has not made.
+message Rejection {
+  oneof reason {
+    NotFound not_found = 1;
+    Conflict conflict = 2;
+    NotPermitted not_permitted = 3;
+    UnsupportedVersion unsupported_version = 4;
+  }
+}
+
+message NotFound {
+  string kind = 1;
+  string id = 2;
+}
+
+message Conflict {
+  string kind = 1;
+  string id = 2;
+  string detail = 3;
+
+  // The trouble of the world the worker was to run in, when the conflict is
+  // about that world. It is absent when the conflict is not about it, and it
+  // never carries the pipeline's own failure: a conflict about the machine is
+  // not a conflict about the work.
+  WorkerTrouble trouble = 4;
+
+  // Whether the same ask, unchanged, may be answered differently later. Same
+  // meaning and same rule as the field of that name in `FailureRecord`.
+  optional bool retryable = 5;
+}
+
+message NotPermitted {
+  string detail = 1;
+}
+
+message UnsupportedVersion {
+  int32 found = 1;
+  int32 supported = 2;
+}
+
+// -----------------------------------------------------------------------------
+// Reads
+// -----------------------------------------------------------------------------
+
+message GetRunRequest {
+  string run_id = 1;
+}
+
+// GetRunStatusRequest(runId, ifRevision)
+//
+// `if_revision` is the revision the caller already holds, and absent means no
+// condition. It is `optional` and not defaulted to "", for the reason
+// `pipeline_key` is: an absent condition and the empty-string revision are two
+// different questions, and a caller whose first poll carries a revision of ""
+// would be told "unchanged" by a server that folded the empty string into the
+// condition instead of reading its absence.
+message GetRunStatusRequest {
+  string run_id = 1;
+  optional string if_revision = 2;
+}
+
+// GetRunStatusReply — the four answers the port gives, and the three a wire can
+// carry. Unchanged has its own arm rather than a flag on the snapshot, because
+// the whole point of the conditional read is that an unchanged answer carries no
+// snapshot to render, encode or send; a flag would make every answer carry the
+// field and the point would be gone.
+message GetRunStatusReply {
+  oneof result {
+    RunStatusSnapshotMessage snapshot = 1;
+    Unchanged unchanged = 2;
+    RunStatusRefused refused = 3;
+  }
+}
+
+message Unchanged {}
+
+// The two refusals a status read produces, and why absent is not one of them.
+//
+// A run the server never heard of is `Absent` on the port — a statement about
+// existence, retryable in the other direction (the run may be admitted next
+// moment). A read this process could not finish is a refusal about the read.
+// Folding the first into the second would tell a page a starting build does not
+// exist in the window between admission and its first fact.
+message RunStatusRefused {
+  string reason = 1;
+}
+
+// The snapshot a Job Status page renders, in the contract's own order.
+//
+// The revision is compound (`f<sequence>.<fingerprint>`), composed where the
+// contract composes it; a reader parses its sequence part, and both sides of
+// the wire compose the same shape.
+message RunStatusSnapshotMessage {
+  string run_id = 1;
+  string revision = 2;
+  string display_name = 3;
+  string pipeline_key = 4;
+  RunState state = 5;
+  RunStatusCoverageMessage coverage = 6;
+  repeated RunStatusPhaseMessage phases = 7;
+  // The health words the run's own facts carried, and the reason each is
+  // `optional`. `phase` is the last phase a `RunPhaseChanged` fact accredited —
+  // the word the state collapses away (`COMPILING` folds into `STARTING`,
+  // `COMPILED` into `RUNNING`). `worker` is the id the run's steps reported;
+  // `producer` is the id the run's first signed fact named. An absent word is a
+  // fact about the run — nobody has reported it yet — and never a fault of the
+  // route: a caller that cannot ask on its route is told so by the route's own
+  // vocabulary, not by a silence here.
+  optional RunPhaseChanged.RunPhase phase = 8;
+  optional string worker = 9;
+  optional string producer = 10;
+}
+
+// What one read of a run covered, and what it did not. The four fields are four
+// different facts; the contract's KDoc holds the difference between
+// `stream_ended` and `complete`, and the wire carries both rather than one.
+message RunStatusCoverageMessage {
+  int64 observed_through = 1;
+  optional int64 uncovered_through = 2;
+  bool stream_ended = 3;
+  bool complete = 4;
+}
+
+// One phase of a run, as the facts accredited it. Times travel as epoch millis
+// and as `optional`, because an instant nobody stated is not zero: a stage the
+// run never said started must arrive saying so, not arriving at the epoch.
+message RunStatusPhaseMessage {
+  string stage_id = 1;
+  string name = 2;
+  ExecutionStatus status = 3;
+  optional int64 started_at_millis = 4;
+  optional int64 finished_at_millis = 5;
+}
+
+message GetRunReply {
+  oneof result {
+    RunSummary run = 1;
+    RunSummaryRefused refused = 2;
+  }
+}
+
+// RunSummaryRefusal — and the same defect `ListRunsReply` had, one RPC over.
+//
+// Until this block, `GetRunReply` could only carry the **command** `Rejection`, whose four arms are
+// NotFound / Conflict / NotPermitted / UnsupportedVersion. Not one of them is a thing a read
+// produces, so the two ways to answer were both wrong: a gRPC status, which this file's header
+// forbids, or a refusal about a run that does not exist standing in for a run nobody observed.
+//
+// Four arms, and all four are reachable. `UnknownRun` is the only one `ListRuns` cannot produce —
+// a listing walks the runs the server admits, so it can never be asked about one it does not hold.
+// The other three it shares with `ListRefused`, which is why they are the same three and not
+// copies of each: **one vocabulary, two readers, and the arms each can produce differ.**
+message RunSummaryRefused {
+  oneof reason {
+    UnknownRun unknown_run = 1;
+    UnobservedRun unobserved_run = 2;
+    IncompleteObservation incomplete_observation = 3;
+    ReadBudgetExhausted read_budget_exhausted = 4;
+  }
+}
+
+message UnknownRun {
+  string run_id = 1;
+}
+
+// RunListRequest(after, pageSize, pipelineKey)
+//
+// `page_size` is a request and never a guarantee: `RunListRequest` says so, and a
+// caller walks pages until `next_page_token` is absent rather than assuming a
+// length. `pipeline_key` absent means no filter, which the port calls a different
+// question from a filter that matches nothing — so it is `optional` and not
+// defaulted to "".
+message ListRunsRequest {
+  optional string pipeline_key = 1;
+  int32 page_size = 2;
+  optional string after_page_token = 3;
+}
+
+// RunListResult.Page(summaries, next)
+//
+// This message was `{ repeated RunSummary runs; optional string
+// next_page_token; }` and had **no refusal arm at all**, which is why `ListRuns`
+// had been `UNIMPLEMENTED` since the contract was written. Not because an encoding was undecided:
+// because `RunIndex.list` answers `Page | Refused` and there was nowhere to put
+// the second. The two ways round it both break this file's own header rule —
+// report a refusal as a status, or flatten seven cursor refusals into the four
+// command `Rejection` arms, which would call a real cursor issued for another
+// question a thing that does not exist.
+//
+// Field numbers 1 and 2 are **reused**, not preserved, and this is a wire break
+// on purpose: `runs` and `next_page_token` moved inside `RunPage`, and the
+// numbering a client would have compiled against belonged to a method that has
+// never answered a single call. Renumbering something nobody holds is not a
+// break; preserving it would have been the superstition.
+message ListRunsReply {
+  oneof result {
+    RunPage page = 1;
+    ListRefused refused = 2;
+  }
+}
+
+message RunPage {
+  repeated RunSummary runs = 1;
+  optional string next_page_token = 2;
+}
+
+// RunListRefusal, the seven arms, in the port's own order.
+//
+// A **separate family from `Rejection`**, and staying separate is the point: the
+// port says an unusable cursor is retried, re-requested or reported three
+// different ways, so a caller that cannot tell the three apart has to guess. A
+// family that could be folded into four command arms could not answer.
+//
+// `ReadBudgetExhausted` is here rather than mapped to `RESOURCE_EXHAUSTED`, and
+// that is a decision this file makes on purpose. The port left it open — "what
+// a future server maps it to ... is a transport decision that has not been made" —
+// and its sibling `IncompleteObservation` has to be a body, because a run that
+// cannot be reconstructed is a fact about the run. Promoting one to a status and
+// not the other makes the pair indistinguishable at exactly the point the port
+// says they differ: the same facts read with more budget give the projection,
+// so that caller retries, and this one gets the same refusal again forever.
+message ListRefused {
+  oneof reason {
+    UnknownCursor unknown_cursor = 1;
+    CursorScopeMismatch cursor_scope_mismatch = 2;
+    CursorOutOfScope cursor_out_of_scope = 3;
+    UnobservedRun unobserved_run = 4;
+    IncompleteObservation incomplete_observation = 5;
+    ReadBudgetExhausted read_budget_exhausted = 6;
+    NonPositivePageSize non_positive_page_size = 7;
+  }
+}
+
+message UnknownCursor {
+  string page_token = 1;
+}
+
+message CursorScopeMismatch {
+  string page_token = 1;
+  optional string cursor_scope = 2;
+  optional string requested_scope = 3;
+  // The rest of each scope. A scope is a pipeline key, a tenant and a principal, and
+  // a mismatch about the tenant alone arrives as two identical pipeline keys: true,
+  // and useless to whoever has to act on it.
+  optional string cursor_scope_tenant = 4;
+  optional string cursor_scope_principal = 5;
+  optional string requested_scope_tenant = 6;
+  optional string requested_scope_principal = 7;
+}
+
+message CursorOutOfScope {
+  string page_token = 1;
+  optional string scope = 2;
+  optional string scope_tenant = 3;
+  optional string scope_principal = 4;
+}
+
+message UnobservedRun {
+  string run_id = 1;
+}
+
+message IncompleteObservation {
+  string run_id = 1;
+  string because = 2;
+}
+
+message ReadBudgetExhausted {
+  string run_id = 1;
+  int32 reads = 2;
+}
+
+message NonPositivePageSize {
+  int32 page_size = 1;
+}
+
+// PageToken — the wire form of `RunPageCursor`, carried as an opaque string in
+// `next_page_token` / `after_page_token`.
+//
+// **Opaque to the client, readable by the server.** The port settles this: "the
+// moment this becomes an opaque token on the wire is a separate decision, and
+// when it is taken the internal shape stays this one: an external cursor that
+// cannot be read is a cursor whose scope nobody has checked." So the codec
+// encodes `lastRunId`, `offset` and the scope into this message, serialises it,
+// and base64url's it; the server decodes it back into a real `RunPageCursor` and
+// hands *that* to the port, which is what keeps `CursorScopeMismatch` a refusal
+// somebody can act on rather than a bad request.
+//
+// `version` is a field rather than part of a prefix, so an old token still decodes
+// and an old server refuses it by name instead of misreading it.
+message PageToken {
+  uint32 version = 1;
+  string last_run_id = 2;
+  int32 offset = 3;
+  // Absent means "no filter". `RunListScope.pipelineKey` is nullable and the
+  // distinction is the port's ("a different question from a filter that matches
+  // nothing"), so it is optional and never defaulted to "".
+  optional string pipeline_key = 4;
+  // The rest of the scope, and the tenant and principal the cursor was issued for.
+  // A cursor that loses them redeems as a cursor of another question, so a listing
+  // that binds a tenant cannot be continued at all.
+  optional string tenant = 5;
+  optional string principal = 6;
+  optional string issued_tenant = 7;
+  optional string issued_principal = 8;
+}
+
+// -----------------------------------------------------------------------------
+// The summary
+// -----------------------------------------------------------------------------
+
+// RunSummary(runId, displayName, state, startedAt, finishedAt)
+//
+// `state` carries the full `RunState`, terminal arms and records included. A
+// summary that flattened `Terminal(Failure(record))` to "failed" would be smaller
+// and would be a lie about what the port hands over: `RunSummary.state` IS the
+// state, and a control surface that renders it needs the summary text and the
+// site, not just the colour.
+//
+// `started_at` and `finished_at` are `Instant?` in the port, and asymmetry is
+// the point there — `toSummary()` takes the earliest stage start and the latest
+// stage finish, because the stages are in structural order rather than time
+// order. Absent here means absent there.
+message RunSummary {
+  string run_id = 1;
+  string display_name = 2;
+  RunState state = 3;
+  google.protobuf.Timestamp started_at = 4;
+  google.protobuf.Timestamp finished_at = 5;
+}
+
+// RunState, a closed sum.
+message RunState {
+  oneof state {
+    Queued queued = 1;
+    Starting starting = 2;
+    Running running = 3;
+    Waiting waiting = 4;
+    Terminal terminal = 5;
+    // Fields 6 and 7, added after the first five and therefore **the arms an older peer cannot
+    // decode**. That is what `QueryCodec.toDomain` refusing an unset oneof is for: a client that
+    // predates an arm sees `STATE_NOT_SET` and fails loudly, rather than reading the run as whatever
+    // the missing field number happened to default to. An older *server* never emits them, so
+    // nothing here breaks in that direction.
+    Lost lost = 6;
+    // A run that was admitted and is waiting for a worker to be able to take it. `RunState` in
+    // `contracts/model` carries the reasoning; the short version is that it is not `Lost` (which
+    // would claim its fate is unknown when the run knows it never started) and not `Queued` (which
+    // would promise a queue that is not draining it).
+    AwaitingCapacity awaiting_capacity = 7;
+  }
+}
+
+message Queued {}
+
+message Starting {}
+
+message Running {}
+
+// A run that no worker could take yet. It carries no field because it has nothing to carry:
+// what it is waiting for is a worker, and which worker will take it is not decided yet.
+message AwaitingCapacity {}
+
+// A run that was in flight when the process executing it died. `RunState.Lost` in
+// `contracts/model` carries the reasoning; the short version is that it is not `Queued` (which would
+// promise a queue that nobody is draining) and not `Terminal` (which would invent a conclusion).
+message Lost {
+  // The question the run was blocked on, empty when it was executing instead of waiting. Same field
+  // number and same meaning as the one in `Waiting`, because it is the same fact surviving a restart
+  // rather than a new one: the interaction a person was asked about does not stop mattering because
+  // the process that asked died.
+  string interaction_id = 1;
+}
+
+message Waiting {
+  string interaction_id = 1;
+}
+
+message Terminal {
+  RunOutcome outcome = 1;
+}
+
+// RunOutcome, a closed sum. `Unstable` is its own arm and never a flavour of
+// success, on the port's own reasoning.
+message RunOutcome {
+  oneof outcome {
+    Success success = 1;
+    Unstable unstable = 2;
+    Failure failure = 3;
+    Interrupted interrupted = 4;
+  }
+}
+
+message Success {}
+
+message Unstable {}
+
+message Failure {
+  FailureRecord failure = 1;
+}
+
+message Interrupted {
+  InterruptionRecord interruption = 1;
+}
+
+// The two outcome records carry their enum nested rather than declared at
+// package level, and that is not a style choice: **protobuf enum values use C++
+// scoping rules, so they are siblings of the enum type rather than children of
+// it.** Both ports' enums have an arm called `UNKNOWN` — `FailureKind.UNKNOWN`
+// ("the source saw a failure it could not classify") and
+// `InterruptionReason.UNKNOWN` ("nobody said why it stopped") — so declaring them
+// at package level fails the build with `"UNKNOWN" is already defined`. Nesting
+// gives each enum its own scope and keeps both arm names byte-identical to the
+// ports', which matters because `ProjectionDigest` canonicalises a record as
+// `reason.name`: a renamed arm would change every persisted digest.
+//
+// The zero value is the conventional `*_UNSPECIFIED` rather than a port arm,
+// because proto3 requires a zero and because an arm that means "this record
+// carried no kind" is not something either port can produce.
+message FailureRecord {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+
+    // The work itself returned a failure.
+    WORK = 1;
+
+    // The step or tool could not be started.
+    TOOL_UNAVAILABLE = 2;
+
+    // Something outside the work failed: storage, network, a missing dependency.
+    INFRASTRUCTURE = 3;
+
+    // A limit was hit: time, memory, a quota.
+    RESOURCE = 4;
+
+    // A policy refused the work.
+    POLICY = 5;
+
+    // The configuration that governs the run refused to let it be born: no
+    // binding names its key, or the one that does names a template that is not
+    // published. Not a policy refusal and not an infrastructure one: each of
+    // those sends its reader somewhere the thing that was missing is not.
+    CONFIGURATION = 7;
+
+    // The source saw a failure it could not classify. A member, not an escape
+    // hatch: an unclassifiable failure is a real observation, and hiding it would
+    // make the case unrepresentable.
+    UNKNOWN = 6;
+  }
+
+  Kind kind = 1;
+  string summary = 2;
+  ProblemSite site = 3;
+
+  // The trouble of the world the worker was to run in, when the failure is
+  // about that world. It is absent when the failure is not about it — the
+  // work's own failure, a refusal by a policy, a store that could not be
+  // written — and it is `UNKNOWN` rather than absent when a trouble was seen
+  // and could not be named.
+  WorkerTrouble trouble = 4;
+
+  // Whether the same ask, unchanged, may be answered differently later: the
+  // one thing a reader of a trouble wants to know, which is whether waiting is
+  // worth anything. It is not a promise that a retry will work.
+  //
+  // The writer decides it and the reader reads it. Which troubles wait is
+  // decided in one place, on the writing side, and it is written here so that
+  // no reader has to keep a table of its own from the names of `WorkerTrouble`
+  // — a table that would be right until the day an arm was added.
+  //
+  // It is `optional` because "nobody said" is not "no". A writer sets it
+  // whenever it names a trouble; a record with no trouble leaves it unset. A
+  // reader that finds it unset beside a named trouble is reading a writer from
+  // before this field existed, and has only that writer's trouble to go by.
+  // And a reader that finds it set beside a trouble number it does not know
+  // still has its answer, which is the reason this is a field and not a
+  // property of the enum.
+  optional bool retryable = 5;
+}
+
+// Symmetric with `FailureRecord` on the port's own reasoning: a control surface
+// that handles one and not the other renders half its terminal states as a crash.
+message InterruptionRecord {
+  enum Reason {
+    REASON_UNSPECIFIED = 0;
+
+    // A control surface, or a person, ordered the stop, and the stop took effect:
+    // the Fabric Core reached the run's session and closed it, so what was executing was
+    // told to stop and the record says so.
+    ORDERED = 1;
+
+    // A control surface, or a person, ordered the stop, and nobody confirmed it:
+    // the order was written down and the run ended interrupted, but the stop
+    // never reached the work or was never acknowledged, so the record cannot say
+    // that the process is gone. It says what is known and not what it infers, and
+    // the record's other facts say whether there was anything running.
+    //
+    // Added after the five arms above and therefore the arm an older peer cannot
+    // decode: a client that predates it sees an unset reason and fails loudly,
+    // rather than reading an unconfirmed stop as a confirmed one.
+    ORDERED_UNCONFIRMED = 6;
+
+    // The connection to whoever was executing went away.
+    CONNECTION_LOST = 2;
+
+    // The worker running it is no longer available.
+    WORKER_LOST = 3;
+
+    // Something newer took its place.
+    SUPERSEDED = 4;
+
+    // The run stopped and the producer stated no reason. An admission, not a
+    // claim — every other arm is a positive claim a reader can act on, and this is
+    // the one that asserts nothing beyond the stop itself, which is exactly what
+    // makes it safe: it cannot be a lie because it is not a claim.
+    UNKNOWN = 5;
+  }
+
+  Reason reason = 1;
+  string summary = 2;
+  ProblemSite site = 3;
+}
+
+// ProblemSite, a closed sum. Not a string path: a control surface can render it
+// without knowing the shape of a pipeline.
+message ProblemSite {
+  oneof site {
+    RunLevel run_level = 1;
+    InStage in_stage = 2;
+    InStep in_step = 3;
+  }
+}
+
+message RunLevel {}
+
+message InStage {
+  string stage_id = 1;
+}
+
+message InStep {
+  string stage_id = 1;
+  string step_id = 2;
+}
+
+// =============================================================================
+// NOT IN THIS FILE YET, AND WHY
+// =============================================================================
+//
+// ObserveRun  <- ProjectionSource.readAfter      NOT ENCODED
+// ReadConsole <- ConsoleSource.read             NOT ENCODED
+// GetInteractions / ResolveInteraction <- InteractionControl  NOT ENCODED
+//
+// Three absences, each for a measured reason rather than for lack of time:
+//
+// 1. The observation RPC needs `ProjectionFact`, and `ProjectionFact` is the
+//    largest closed vocabulary in `contracts/`. Encoding it is real design work
+//    with its own failure modes, and it is not what makes the boundary real.
+// 2. The console is blocked on a decision nobody has taken: `ConsoleReadRequest`
+//    asks for a **byte** offset and `ConsolePage` returns `text: String`, so a
+//    read can land mid-character and the refusal that says so
+//    (`CursorNotOnCharacterBoundary`) is currently produced only by test sources.
+//    Encoding a cursor now would fix that answer on the wire before the decision
+//    is made.
+// 3. `InteractionControl` exists as a sibling interface of `RunControl` and is
+//    not on `FabricPortBinding`, so it is not needed by the Jenkins slice. It IS
+//    in the productisation list, and adding it later to this file is an
+//    additive change to a `oneof`, which is the cheapest kind this repo makes.
+//
+// The omission is written down rather than left to be discovered, because a wire
+// format that grows silently is how a control surface ends up depending on a
+// method that was never specified.
+
+
+// -----------------------------------------------------------------------------
+// Console — `ConsoleSource.read`.
+//
+// The cursor is a BYTE OFFSET, and that was decided in the port before it was
+// ever serialized, for the reason the port gives: line-oriented paging is how a
+// reader ends up having to guess whether the last line it got was complete, and a
+// half-written line in a build log is a defect a build owner will find. A byte
+// offset is unambiguous and works the same for UTF-8 text and for binary content,
+// which a build log can contain. The property that makes it affordable is that a read is
+// O(window), never O(transcript) -- and nothing measures it here any more, so a window that
+// regressed would be a slower console rather than a failed build.
+//
+// `ReadConsoleRequest.run_id` is first because a console read that cannot name its
+// run is a read no correct implementation can answer. It is also what makes
+// `ForeignConsole` constructible, which is the refusal that stops a cursor held
+// for one build from reading a different build's log.
+
+message ReadConsoleRequest {
+  string run_id = 1;
+  string console = 2;
+  int64 from_byte_offset = 3;
+  int32 max_bytes = 4;
+}
+
+// The cursor is in BYTES and the payload is BYTES, and the two are related by an
+// invariant this message has to state rather than leave implicit:
+//
+//   text is exactly `next_byte_offset - from_byte_offset` bytes of the stream.
+//
+// `ConsoleCodec` checks that on the way in and on the way out. It is checkable,
+// which is the only reason it is worth stating: a page whose payload does not span
+// its own cursor is a page whose cursor lies about where the reader is, and a
+// reader that follows it reads the wrong bytes from the right place with no
+// symptom at all.
+//
+// The payload travels undecoded, so a multi-byte sequence split by the producer's
+// window crosses whole up to its edge: re-encoding a decoded string here would
+// turn that split into a replacement character and the byte count would lie.
+//
+// `at_end_of_stream` means "nothing more SO FAR", exactly as `FactPage.complete`
+// does. A stream that is still being written can be at its end right now and still
+// grow later.
+message ConsolePage {
+  string console = 1;
+  int64 from_byte_offset = 2;
+  int64 next_byte_offset = 3;
+  bytes text = 4;
+  bool at_end_of_stream = 5;
+}
+
+message ReadConsoleReply {
+  oneof result {
+    ConsolePage page = 1;
+    ConsoleReadRefused refused = 2;
+  }
+
+  // The producer's word about the console the page came from, and it is NOT
+  // `at_end_of_stream`.
+  //
+  // `at_end_of_stream` is the cursor's word: the reader has reached the last
+  // byte that exists so far. A console that was cut and a console that ended
+  // carry the same bytes and the same cursor, so a reader that only has the
+  // cursor takes the cut one for the whole of it -- and a run whose output was
+  // cut is indistinguishable, to whoever reads it, from a run whose output was
+  // complete.
+  //
+  // This one says the producer declared the console over. It lives beside the
+  // `oneof` because it is a fact about the ANSWER and not about the page: a
+  // page is the bytes and the cursor, and the same page under the same console
+  // is the same page whoever sends it.
+  //
+  // It is meaningless on a refusal, and proto3 cannot say "no answer here": a
+  // refusal carries `false`, which says nothing about any console.
+  bool console_complete = 3;
+}
+
+// Thirteen arms, and seven of them are about a POSITION rather than about the
+// request or about which console it is. The port builds them so the confusable
+// pairs are separate cases, and the point of a closed family is that a reader's
+// `when` stops compiling when an arm appears rather than defaulting past it.
+//
+// The pair that matters most, because their remedies are opposites and their
+// failure modes are identical to a careless reader:
+//
+//   WindowTooSmall       the CALLER's window is too narrow -- widen to minimum_bytes
+//   PartialCharacterAtEnd the SOURCE's tail is incomplete -- come back later
+//
+// A reader that widens on the second one loops for as long as the run lives, and
+// a reader that treats it as the end of the log truncates silently at the first
+// multi-byte character.
+message ConsoleReadRefused {
+  oneof reason {
+    // The three that are about the request, and the ones `refusalUnder` decides.
+    NegativeCursor negative_cursor = 1;
+    EmptyWindow empty_window = 2;
+    WindowAboveMaximum window_above_maximum = 3;
+    // The three that are about which stream it is.
+    UnknownConsole unknown_console = 4;
+    ForeignConsole foreign_console = 5;
+    // The four about a position in a stream that is still growing.
+    CursorPastEndOfStream cursor_past_end_of_stream = 6;
+    OffsetsDiscarded offsets_discarded = 7;
+    BytesNotBacked bytes_not_backed = 8;
+    SourceNotReady source_not_ready = 9;
+    // The one about a finished stream.
+    ReadAfterTermination read_after_termination = 10;
+    // The two about characters, whose remedies are opposite.
+    CursorNotOnCharacterBoundary cursor_not_on_character_boundary = 11;
+    WindowTooSmall window_too_small = 12;
+    PartialCharacterAtEnd partial_character_at_end = 13;
+  }
+}
+
+message NegativeCursor {
+  int64 from_byte_offset = 1;
+}
+
+message EmptyWindow {
+  int32 max_bytes = 1;
+}
+
+// Both numbers, because the recovery is to ask again with a window this source
+// will answer -- and `maximum_bytes` is that window.
+message WindowAboveMaximum {
+  int32 max_bytes = 1;
+  int32 maximum_bytes = 2;
+}
+
+message UnknownConsole {
+  string console = 1;
+}
+
+// The `run_id` is the answer: `UnknownConsole` would send a caller looking for a
+// console that exists and belongs to somebody else.
+message ForeignConsole {
+  string run_id = 1;
+  string console = 2;
+}
+
+// `readable_bytes` is the cursor to retry with, because a stream that is still
+// being written may produce the missing bytes. Transient by nature, and still a
+// refusal rather than an empty page -- an empty page says the log is finished.
+message CursorPastEndOfStream {
+  int64 from_byte_offset = 1;
+  int64 readable_bytes = 2;
+}
+
+// The same shape with the opposite meaning: the bytes will NEVER arrive, so the
+// move is to stop rather than to retry. `ReadAfterTermination` is the only honest
+// answer over a finished log, because no amount of waiting produces byte 900 of a
+// log that ended at 800.
+message ReadAfterTermination {
+  int64 from_byte_offset = 1;
+  int64 terminated_at_byte_offset = 2;
+}
+
+// A store that released an unused reservation discarded the bytes under a cursor
+// while the stream kept running. `CursorPastEndOfStream` would send the caller
+// back to a position whose bytes will never arrive, so a reader that retries on
+// this loops for as long as the run lives.
+//
+// `re_readable_bytes` is deliberately NOT a cursor to retry with: it is where a
+// caller has to go on purpose, having given up on the gap.
+message OffsetsDiscarded {
+  int64 from_byte_offset = 1;
+  int64 re_readable_bytes = 2;
+}
+
+// The one refusal here that is a DEFECT to report rather than a position to
+// recover from: the extent says these bytes exist and the payload cannot produce
+// them. No cursor fixes it and no waiting produces the bytes, so neither of the
+// two arms above describes it honestly. Both numbers are evidence, not remedy.
+message BytesNotBacked {
+  int64 requested_end = 1;
+  int64 readable_bytes = 2;
+}
+
+// "Not yet" is not "no such console". A source that recovers before it serves --
+// replaying a spool, rebuilding an index -- has a window in which it holds the
+// identity of a console it cannot yet read, and answering UnknownConsole there
+// reports a build as having no output because Fabric had not finished tidying up.
+message SourceNotReady {
+  string console = 1;
+}
+
+// The caller asserted a boundary the bytes do not have. Decoding anyway hands
+// back replacement characters no build ever printed, on a page whose invariants
+// all hold -- a lie that looks like data. The two offsets are the recovery.
+message CursorNotOnCharacterBoundary {
+  int64 from_byte_offset = 1;
+  int64 character_start_byte_offset = 2;
+  int32 character_byte_length = 3;
+}
+
+// `minimum_bytes` is guaranteed to return the character from `from_byte_offset`, so
+// this is a cursor the caller can fix rather than an error it has to give up on.
+message WindowTooSmall {
+  int64 from_byte_offset = 1;
+  int32 window_bytes = 2;
+  int32 minimum_bytes = 3;
+}
+
+// The one state a growing log is in that nothing else in this family can say. The
+// caller re-reads THIS SAME READ later: it must not widen -- the bytes do not exist
+// yet -- and must not treat it as the end of the log, because the final flush would
+// never be read.
+message PartialCharacterAtEnd {
+  int64 character_start_byte_offset = 1;
+  int32 character_byte_length = 2;
+  int32 bytes_so_far = 3;
+}
+
+// -----------------------------------------------------------------------------
+// Artifacts
+// -----------------------------------------------------------------------------
+
+// Two identities share this message and only one of them decides what is opened.
+//
+// **Run-scoped (authoritative):** when `run_id` and `artifact_name` are set, the server
+// resolves the descriptor — location, digest, size — from its OWN custody record for that
+// run, and the descriptor fields the caller carries (`external_ref`, `content_digest`,
+// `size_bytes`) decide nothing. A grant answers for the call; the custody record answers for
+// the bytes. A name that seals more than one distinct object of the run is refused rather
+// than guessed.
+//
+// **Descriptor-scoped (retired):** with no `run_id`, the server answers FAILED_PRECONDITION
+// and consults no store. A caller that chose the reference and digest would choose the object,
+// so the descriptor fields (`external_ref`, `content_digest`, `size_bytes`) are never read;
+// clients migrate to `run_id` + `artifact_name`.
+message ReadCustodyRequest {
+  string run_id = 1;
+}
+
+message CustodyObject {
+  string name = 1;
+  string digest = 2;
+  int64 size_bytes = 3;
+  ExternalRef reference = 4;
+  optional string stage_id = 5;
+  optional int64 attempt = 6;
+}
+
+message CustodySnapshot {
+  repeated CustodyObject sealed = 1;
+  repeated string held = 2;
+  bool takes_more = 3;
+  bool expired = 4;
+}
+
+message ReadCustodyReply {
+  optional CustodySnapshot snapshot = 1;
+}
+
+message ReadArtifactRequest {
+  string artifact_id = 1;
+  optional ExternalRef external_ref = 2;
+  optional string content_digest = 3;
+  optional int64 size_bytes = 4;
+  optional int64 limit_bytes = 5;
+  optional string run_id = 6;
+  optional string artifact_name = 7;
+}
+
+message ReadArtifactReply {
+  oneof outcome {
+    ArtifactContent content = 1;
+    ArtifactRefusal refused = 2;
+  }
+}
+
+message ArtifactContent {
+  bytes content = 1;
+  string digest = 2;
+}
+
+enum ArtifactRefusalKind {
+  ARTIFACT_REFUSAL_KIND_UNSPECIFIED = 0;
+  ARTIFACT_REFUSAL_NO_DIGEST = 1;
+  ARTIFACT_REFUSAL_NO_REFERENCE = 2;
+  ARTIFACT_REFUSAL_UNSAFE_REFERENCE = 3;
+  ARTIFACT_REFUSAL_UNAVAILABLE_SOURCE = 4;
+  ARTIFACT_REFUSAL_NOT_FOUND = 5;
+  ARTIFACT_REFUSAL_READ_FAILED = 6;
+  ARTIFACT_REFUSAL_SIZE_MISMATCH = 7;
+  ARTIFACT_REFUSAL_TOO_LARGE = 8;
+  ARTIFACT_REFUSAL_DIGEST_MISMATCH = 9;
+  ARTIFACT_REFUSAL_AMBIGUOUS_SEALED = 10;
+  // A stream's frames did not arrive as one object: an offset that was not the next byte, a
+  // second trailer, or an end that never came. The consumer hashed what it got and the sentence
+  // it hashes to is not the sentence the trailer says, so nothing is confirmed.
+  ARTIFACT_REFUSAL_STREAM_CORRUPTED = 11;
+}
+
+message ArtifactRefusal {
+  ArtifactRefusalKind kind = 1;
+  string reason = 2;
+}
+
+// The download of an object too big for one reply, asked by its run-scoped identity.
+//
+// **There is no descriptor arm, and that is the reach of the call**: a stream can name bytes only
+// the way a run-scoped `ReadArtifact` names them — by the run and the sealed name — so there is no
+// route from this call to a reference somebody carried. `max_chunk_bytes` asks for less than the
+// server's fixed ceiling; asking for more changes nothing, and asking for zero or less is refused
+// as the malformed call it is.
+message StreamArtifactRequest {
+  string run_id = 1;
+  string artifact_name = 2;
+  optional int64 max_chunk_bytes = 3;
+}
+
+// One piece of the object, at the offset it belongs at — the same identity-of-position rule the
+// upload lane learned in reverse: a chunk that does not start at the next byte is corruption, not
+// a reordering a consumer may silently glue over.
+message ArtifactChunkData {
+  int64 offset = 1;
+  bytes data = 2;
+}
+
+// The end the Fabric Core wrote: its digest and byte count computed over exactly the bytes this stream
+// served, not copied from any record. A consumer hashes while it consumes and this frame is where
+// the two hashes meet; nothing downstream of it becomes visible until they agree.
+message ArtifactTrailer {
+  string digest = 1;
+  int64 size_bytes = 2;
+}
+
+// One frame of a download, in one closed set: data, the end, or the typed no.
+//
+// **A refusal is a frame and not a status**, because it is Fabric answering the transfer — the
+// name sealed nothing, the custody index is absent, the bytes disagreed mid-stream — while the
+// stream itself was healthy enough to carry the sentence.
+message ArtifactTransferFrame {
+  oneof frame {
+    ArtifactChunkData chunk = 1;
+    ArtifactTrailer trailer = 2;
+    ArtifactRefusal refused = 3;
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Pipeline Registry
+// -----------------------------------------------------------------------------
+
+message ViewRegistryRequest {
+  optional string after_cursor = 1;
+  int32 limit = 2;
+}
+
+message ViewRegistryReply {
+  optional ApprovedRegistryMessage approved = 1;
+  optional RegistryCandidateMessage candidate = 2;
+  optional RegistrySyncStatusMessage status = 3;
+  repeated RegistryEntryChangeMessage changes = 4;
+  optional string next_cursor = 5;
+  int32 limit = 6;
+}
+
+message ApprovedRegistryMessage {
+  string commit = 1;
+  string approved_by = 2;
+  google.protobuf.Timestamp approved_at = 3;
+  int32 entries = 4;
+}
+
+message RegistryCandidateMessage {
+  string commit = 1;
+  google.protobuf.Timestamp synced_at = 2;
+  int32 entries = 3;
+}
+
+enum RegistrySyncOutcomeKind {
+  REGISTRY_SYNC_OUTCOME_UNSPECIFIED = 0;
+  REGISTRY_SYNC_OUTCOME_CANDIDATE = 1;
+  REGISTRY_SYNC_OUTCOME_REJECTED = 2;
+  REGISTRY_SYNC_OUTCOME_FAILED = 3;
+}
+
+message RegistrySyncStatusMessage {
+  google.protobuf.Timestamp at = 1;
+  RegistrySyncOutcomeKind outcome = 2;
+  string detail = 3;
+}
+
+enum RegistryChangeKindWire {
+  REGISTRY_CHANGE_KIND_UNSPECIFIED = 0;
+  REGISTRY_CHANGE_KIND_ADDED = 1;
+  REGISTRY_CHANGE_KIND_CHANGED = 2;
+  REGISTRY_CHANGE_KIND_REMOVED = 3;
+}
+
+message RegistryEntryChangeMessage {
+  RegistryChangeKindWire kind = 1;
+  string key = 2;
+  repeated string jobs = 3;
+}
+
+message SyncRegistryRequest {}
+
+message SyncRegistryReply {
+  oneof result {
+    RegistryCandidateMessage candidate = 1;
+    string rejected_reason = 2;
+    string failed_reason = 3;
+  }
+}
+
+message ApproveRegistryRequest {
+  string commit = 1;
+  string approved_by = 2;
+  string expected_candidate = 3;
+}
+
+message ApproveRegistryReply {
+  oneof result {
+    ApprovedRegistryMessage approved = 1;
+    string rejected_reason = 2;
+    RegistryApprovalConflict conflict = 3;
+  }
+}
+
+message RegistryApprovalConflict {
+  string expected_candidate = 1;
+  string current_candidate = 2;
+}
+
+message ReadRegistryEntryRequest {
+  string key = 1;
+  bool include_script = 2;
+}
+
+message ReadRegistryEntryReply {
+  optional RegistryEntryMessage entry = 1;
+}
+
+message RegistryEntryMessage {
+  string key = 1;
+  string commit = 2;
+  optional string version = 3;
+  string digest = 4;
+  RegistryRequirementsMessage requirements = 5;
+  map<string, RegistryOverridableMessage> overridables = 6;
+  optional string script = 7;
+}
+
+message RegistryRequirementsMessage {
+  optional double cpu = 1;
+  optional int64 memory_mb = 2;
+}
+
+message RegistryOverridableMessage {
+  string default_value = 1;
+  optional string description = 2;
+}
+
+// -----------------------------------------------------------------------------
+// Native run execution statistics and intervals
+// -----------------------------------------------------------------------------
+
+message GetRunStatisticsRequest {
+  string run_id = 1;
+  optional string after_page_token = 2;
+  int32 limit = 3;
+}
+
+message GetRunStatisticsReply {
+  oneof result {
+    RunStatisticsPageMessage page = 1;
+    RunStatisticsAbsent absent = 2;
+    RunStatisticsRefused refused = 3;
+  }
+}
+
+message RunStatisticsAbsent {
+  string reason = 1;
+}
+
+message RunStatisticsRefused {
+  string reason = 1;
+}
+
+enum IntervalOriginProto {
+  INTERVAL_ORIGIN_UNSPECIFIED = 0;
+  INTERVAL_ORIGIN_RUN = 1;
+  INTERVAL_ORIGIN_STAGE = 2;
+  INTERVAL_ORIGIN_STEP = 3;
+  INTERVAL_ORIGIN_WAIT = 4;
+}
+
+enum IntervalClockProto {
+  INTERVAL_CLOCK_UNSPECIFIED = 0;
+  INTERVAL_CLOCK_PRODUCER = 1;
+  INTERVAL_CLOCK_FABRIC = 2;
+  INTERVAL_CLOCK_UNKNOWN = 3;
+}
+
+enum IntervalAnomalyKindProto {
+  INTERVAL_ANOMALY_UNSPECIFIED = 0;
+  INTERVAL_ANOMALY_NEGATIVE_TIMESTAMP = 1;
+  INTERVAL_ANOMALY_INVERTED_BOUNDS = 2;
+  INTERVAL_ANOMALY_CLOCK_SKEW = 3;
+  INTERVAL_ANOMALY_MISSING_START = 4;
+}
+
+message ExecutionIntervalMessage {
+  string interval_id = 1;
+  optional string parent_id = 2;
+  string label = 3;
+  IntervalOriginProto origin = 4;
+  IntervalClockProto clock = 5;
+  oneof state {
+    ClosedIntervalMessage closed = 6;
+    OpenIntervalMessage open = 7;
+    IncompleteIntervalMessage incomplete = 8;
+  }
+  repeated IntervalAnomalyKindProto anomalies = 9;
+}
+
+message ClosedIntervalMessage {
+  int64 started_at_millis = 1;
+  int64 finished_at_millis = 2;
+  int64 duration_millis = 3;
+}
+
+message OpenIntervalMessage {
+  int64 started_at_millis = 1;
+}
+
+message IncompleteIntervalMessage {
+  optional int64 started_at_millis = 1;
+  optional int64 finished_at_millis = 2;
+  repeated IntervalAnomalyKindProto anomalies = 3;
+}
+
+message StageTimingSummaryMessage {
+  string stage_id = 1;
+  string name = 2;
+  int64 exclusive_active_millis = 3;
+  int64 active_union_millis = 4;
+  int64 reported_wait_millis = 5;
+}
+
+message RunTimingSummaryMessage {
+  optional int64 wall_time_millis = 1;
+  int64 active_time_millis = 2;
+  int64 accumulated_work_millis = 3;
+  int64 reported_wait_millis = 4;
+  int32 peak_concurrency = 5;
+  int32 anomaly_count = 6;
+  bool has_open_intervals = 7;
+  bool has_incomplete_intervals = 8;
+}
+
+enum CriticalPathAvailabilityProto {
+  CRITICAL_PATH_AVAILABILITY_UNSPECIFIED = 0;
+  CRITICAL_PATH_AVAILABILITY_AVAILABLE = 1;
+  CRITICAL_PATH_AVAILABILITY_UNAVAILABLE_NO_ACCREDITED_DAG = 2;
+  CRITICAL_PATH_AVAILABILITY_UNAVAILABLE_CYCLE_DETECTED = 3;
+  CRITICAL_PATH_AVAILABILITY_UNAVAILABLE_INCOMPLETE_DURATIONS = 4;
+}
+
+message CriticalPathNodeSlackMessage {
+  string node_id = 1;
+  string label = 2;
+  int64 duration_millis = 3;
+  int64 earliest_start_millis = 4;
+  int64 earliest_finish_millis = 5;
+  int64 latest_start_millis = 6;
+  int64 latest_finish_millis = 7;
+  int64 slack_millis = 8;
+  bool on_critical_path = 9;
+}
+
+message LimitingGroupBranchMessage {
+  string group_id = 1;
+  string group_label = 2;
+  string limiting_node_id = 3;
+  string limiting_label = 4;
+  int64 duration_millis = 5;
+  string reason = 6;
+}
+
+message CriticalPathPathMessage {
+  repeated string node_ids = 1;
+}
+
+message CriticalPathProjectionMessage {
+  CriticalPathAvailabilityProto availability = 1;
+  optional int64 critical_duration_millis = 2;
+  repeated string critical_node_ids = 3;
+  repeated CriticalPathPathMessage tied_critical_paths = 4;
+  repeated CriticalPathNodeSlackMessage node_slack = 5;
+  repeated LimitingGroupBranchMessage limiting_branches = 6;
+  repeated string cycle_node_ids = 7;
+  string reason = 8;
+}
+
+enum ResourceKindProto {
+  RESOURCE_KIND_UNSPECIFIED = 0;
+  RESOURCE_KIND_CPU_TIME = 1;
+  RESOURCE_KIND_CPU_RATE = 2;
+  RESOURCE_KIND_MEMORY_RSS = 3;
+  RESOURCE_KIND_MEMORY_LIMIT = 4;
+  RESOURCE_KIND_IO_READ_BYTES = 5;
+  RESOURCE_KIND_IO_WRITE_BYTES = 6;
+  RESOURCE_KIND_NET_RX_BYTES = 7;
+  RESOURCE_KIND_NET_TX_BYTES = 8;
+  RESOURCE_KIND_CPU_THROTTLED_TIME = 9;
+  RESOURCE_KIND_CPU_THROTTLED_PERIODS = 10;
+}
+
+enum ResourceScopeProto {
+  RESOURCE_SCOPE_UNSPECIFIED = 0;
+  RESOURCE_SCOPE_STEP = 1;
+  RESOURCE_SCOPE_WORKER = 2;
+  RESOURCE_SCOPE_POD = 3;
+  RESOURCE_SCOPE_CGROUP = 4;
+  RESOURCE_SCOPE_HOST_SHARED = 5;
+}
+
+enum ResourceAvailabilityProto {
+  RESOURCE_AVAILABILITY_UNSPECIFIED = 0;
+  RESOURCE_AVAILABILITY_AVAILABLE = 1;
+  RESOURCE_AVAILABILITY_UNAVAILABLE = 2;
+  RESOURCE_AVAILABILITY_UNSUPPORTED = 3;
+}
+
+enum ResourceUnitProto {
+  RESOURCE_UNIT_UNSPECIFIED = 0;
+  RESOURCE_UNIT_NANOSECONDS = 1;
+  RESOURCE_UNIT_MILLICORES = 2;
+  RESOURCE_UNIT_RATIO = 3;
+  RESOURCE_UNIT_BYTES = 4;
+  RESOURCE_UNIT_COUNT = 5;
+}
+
+message ResourcePointMessage {
+  int64 timestamp_millis = 1;
+  double value = 2;
+  double min_value = 3;
+  double max_value = 4;
+  bool gap_before = 5;
+}
+
+message ResourceSeriesMessage {
+  ResourceKindProto metric = 1;
+  ResourceScopeProto scope = 2;
+  IntervalClockProto clock = 3;
+  ResourceAvailabilityProto availability = 4;
+  ResourceUnitProto unit = 5;
+  string attribution_note = 6;
+  bool shared_across_concurrent_branches = 7;
+  optional double limit_value = 8;
+  repeated ResourcePointMessage points = 9;
+  bool downsampled = 10;
+  optional string interval_id = 11;
+}
+
+enum TraceSourceKindProto {
+  TRACE_SOURCE_KIND_UNSPECIFIED = 0;
+  TRACE_SOURCE_KIND_LIVE = 1;
+  TRACE_SOURCE_KIND_HISTORICAL = 2;
+}
+
+enum TraceSpanStageProto {
+  TRACE_SPAN_STAGE_UNSPECIFIED = 0;
+  TRACE_SPAN_STAGE_ADMISSION = 1;
+  TRACE_SPAN_STAGE_PLACEMENT = 2;
+  TRACE_SPAN_STAGE_WORKER = 3;
+  TRACE_SPAN_STAGE_COMPILE = 4;
+  TRACE_SPAN_STAGE_STAGE = 5;
+  TRACE_SPAN_STAGE_STEP = 6;
+}
+
+message TraceIdentityMappingMessage {
+  string fabric_run_id = 1;
+  optional string producer_run_id = 2;
+  optional int64 build_number = 3;
+  optional int64 attempt_number = 4;
+  optional string attempt_fingerprint = 5;
+  optional string trace_id = 6;
+  optional string span_id = 7;
+}
+
+message TraceLinkRecordMessage {
+  string target_trace_id = 1;
+  string target_span_id = 2;
+  string relationship = 3;
+  bool accredited = 4;
+}
+
+message TraceSpanRecordMessage {
+  string span_id = 1;
+  optional string parent_span_id = 2;
+  string trace_id = 3;
+  TraceSpanStageProto stage = 4;
+  string name = 5;
+  TraceSourceKindProto source = 6;
+  bool open = 7;
+  repeated TraceLinkRecordMessage links = 8;
+  map<string, string> redacted_attributes = 9;
+}
+
+message TraceCorrelationSnapshotMessage {
+  TraceIdentityMappingMessage identity = 1;
+  repeated TraceSpanRecordMessage spans = 2;
+  int32 live_span_count = 3;
+  int32 historical_span_count = 4;
+  int32 open_span_count = 5;
+  string coverage_note = 6;
+  optional int64 export_lag_millis = 7;
+  bool collector_available = 8;
+}
+
+enum ExternalTraceBackendKindProto {
+  EXTERNAL_TRACE_BACKEND_KIND_UNSPECIFIED = 0;
+  EXTERNAL_TRACE_BACKEND_KIND_JAEGER = 1;
+  EXTERNAL_TRACE_BACKEND_KIND_TEMPO = 2;
+  EXTERNAL_TRACE_BACKEND_KIND_NONE = 3;
+}
+
+enum ExternalTraceAvailabilityProto {
+  EXTERNAL_TRACE_AVAILABILITY_UNSPECIFIED = 0;
+  EXTERNAL_TRACE_AVAILABILITY_AVAILABLE = 1;
+  EXTERNAL_TRACE_AVAILABILITY_UNCONFIGURED = 2;
+  EXTERNAL_TRACE_AVAILABILITY_UNAVAILABLE_BACKEND_DOWN = 3;
+  EXTERNAL_TRACE_AVAILABILITY_UNAVAILABLE_PARTIAL_OR_EXPIRED = 4;
+  EXTERNAL_TRACE_AVAILABILITY_REFUSED_UNAUTHORIZED = 5;
+}
+
+message ExternalTraceSpanSummaryMessage {
+  string span_id = 1;
+  optional string parent_span_id = 2;
+  string operation_name = 3;
+  int64 start_time_micros = 4;
+  int64 duration_micros = 5;
+  TraceSourceKindProto source = 6;
+  bool sampled = 7;
+}
+
+message ExternalTraceEnrichmentMessage {
+  ExternalTraceBackendKindProto backend_kind = 1;
+  ExternalTraceAvailabilityProto availability = 2;
+  optional string deep_link_url = 3;
+  optional string trace_id = 4;
+  repeated ExternalTraceSpanSummaryMessage spans = 5;
+  optional bool sampled = 6;
+  bool truncated = 7;
+  string reason = 8;
+}
+
+message RunStatisticsPageMessage {
+  string run_id = 1;
+  RunState state = 2;
+  RunTimingSummaryMessage summary = 3;
+  repeated StageTimingSummaryMessage stage_breakdown = 4;
+  repeated ExecutionIntervalMessage intervals = 5;
+  optional string next_page_token = 6;
+  bool complete = 7;
+  RunStatusCoverageMessage coverage = 8;
+  int32 version = 9;
+  optional CriticalPathProjectionMessage critical_path = 11;
+  repeated ResourceSeriesMessage resource_series = 10;
+  optional TraceCorrelationSnapshotMessage trace_correlation = 12;
+  optional ExternalTraceEnrichmentMessage external_trace = 13;
+}
+
+// -----------------------------------------------------------------------------
+// Run Events Query
+// -----------------------------------------------------------------------------
+
+enum EventKindMsg {
+  EVENT_KIND_UNSPECIFIED = 0;
+  EVENT_KIND_FABRIC_FACT = 1;
+  EVENT_KIND_PRODUCER_EVENT = 2;
+  EVENT_KIND_ANOMALY = 3;
+}
+
+enum OriginKindMsg {
+  ORIGIN_KIND_UNSPECIFIED = 0;
+  ORIGIN_KIND_FABRIC_ONLY = 1;
+  ORIGIN_KIND_FROM_PRODUCER = 2;
+  ORIGIN_KIND_UNKNOWN = 3;
+}
+
+enum RawEventStatusMsg {
+  RAW_EVENT_STATUS_UNSPECIFIED = 0;
+  RAW_EVENT_STATUS_ABSENT_NOT_PERSISTED = 1;
+  RAW_EVENT_STATUS_ABSENT_UNKNOWN_ORIGIN = 2;
+}
+
+message EventFilterMsg {
+  repeated string types = 1;
+  optional string operation_id = 2;
+  optional int32 attempt = 3;
+  repeated OriginKindMsg origins = 4;
+  optional int64 from_sequence = 5;
+  optional int64 to_sequence = 6;
+  optional int64 from_timestamp_millis = 7;
+  optional int64 to_timestamp_millis = 8;
+}
+
+message QueryRunEventsRequest {
+  string run_id = 1;
+  optional string after_page_token = 2;
+  int32 max_events = 3;
+  optional EventFilterMsg filter = 4;
+}
+
+message QueryRunEventsReply {
+  oneof result {
+    RunEventsPageMsg page = 1;
+    EventsRefusedMsg refused = 2;
+  }
+}
+
+message RunEventsPageMsg {
+  string run_id = 1;
+  repeated RunEventEntryMsg events = 2;
+  optional string next_page_token = 3;
+  bool has_more = 4;
+  bool complete = 5;
+  repeated StreamAnomalyMsg anomalies = 6;
+}
+
+message RunEventEntryMsg {
+  int64 sequence = 1;
+  int64 observed_at_millis = 2;
+  string type = 3;
+  EventKindMsg kind = 4;
+  OriginKindMsg origin_kind = 5;
+  optional string producer_run_id = 6;
+  optional string causation_kind = 7;
+  optional string causation_ref = 8;
+  optional string stage_id = 9;
+  optional string step_id = 10;
+  optional int32 attempt = 11;
+  optional string operation_id = 12;
+  optional string status = 13;
+  string summary = 14;
+  RawEventStatusMsg raw_event_status = 15;
+  bool has_log_evidence = 16;
+}
+
+message StreamAnomalyMsg {
+  oneof anomaly {
+    SequenceGapAnomaly sequence_gap = 1;
+    UnknownSchemaAnomaly unknown_schema = 2;
+    UnmappedProducerEventAnomaly unmapped_producer_event = 3;
+    StreamEndedEarlyAnomaly stream_ended_early = 4;
+    UncoveredCursorAnomaly uncovered_cursor = 5;
+  }
+}
+
+message SequenceGapAnomaly {
+  int64 expected_sequence = 1;
+  int64 actual_sequence = 2;
+}
+
+message UnknownSchemaAnomaly {
+  int32 version = 1;
+}
+
+message UnmappedProducerEventAnomaly {
+  string description = 1;
+}
+
+message StreamEndedEarlyAnomaly {
+  string reason = 1;
+}
+
+message UncoveredCursorAnomaly {
+  int64 announced_sequence = 1;
+}
+
+message EventsRefusedMsg {
+  oneof reason {
+    EventsUnknownRun unknown_run = 1;
+    EventsCursorBeforeStart cursor_before_start = 2;
+    EventsNonPositiveLimit non_positive_limit = 3;
+    EventsInvalidRange invalid_range = 4;
+    EventsForeignIdentity foreign_identity = 5;
+    EventsSourceUnavailable source_unavailable = 6;
+  }
+}
+
+message EventsUnknownRun {
+  string run_id = 1;
+}
+
+message EventsCursorBeforeStart {
+  int64 cursor = 1;
+  int64 start = 2;
+}
+
+message EventsNonPositiveLimit {
+  int32 limit = 1;
+}
+
+message EventsInvalidRange {
+  string reason = 1;
+}
+
+message EventsForeignIdentity {
+  string expected_run_id = 1;
+  string actual_run_id = 2;
+}
+
+message EventsSourceUnavailable {
+  string reason = 1;
+}

@@ -11370,9 +11370,12 @@ Operations:\n\
   custody <id>               Consult custody metadata once [--fixture <path>]\n\
   show <id>                  Show the stored Fabric projection (read-only)\n\
 \n\
-Without --fixture there is no live Fabric transport in this build:\n\
-driver operations fail honest not-run instead of fabricating a\n\
-receipt. Observing never authorizes starting; a Factory-route\n\
+With --fixture the driver replays a hermetic proto-shaped\n\
+document. Otherwise the endpoint comes from\n\
+HODEI_BOARDS_FABRIC_ENDPOINT (host:port or http://host:port) and\n\
+needs a fabric-wire build; without either, driver operations\n\
+fail honest not-run instead of fabricating a receipt.\n\
+Observing never authorizes starting; a Factory-route\n\
 request is observed, never re-started. Task files are never\n\
 modified by these commands.\n\
 \n\
@@ -11468,23 +11471,47 @@ fn parse_task_fabric_args(args: &[String]) -> Result<TaskFabricArgs, ExitCode> {
     Ok(parsed)
 }
 
-fn fabric_driver_or_not_run(
+fn fabric_endpoint_env() -> Option<String> {
+    std::env::var("HODEI_BOARDS_FABRIC_ENDPOINT")
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+}
+
+/// Driver selection for `task fabric`: an explicit `--fixture`
+/// always wins (hermetic exercise); otherwise a configured
+/// endpoint uses the real wire transport in `fabric-wire`
+/// builds. With neither, driver operations are honest not-run
+/// failures — never a fabricated receipt (AC5).
+fn fabric_driver(
     parsed: &TaskFabricArgs,
-) -> Result<crate::fabric_adapter::JsonFixtureFabricDriver, crate::fabric_adapter::FabricServiceError>
+) -> Result<Box<dyn crate::fabric_adapter::FabricDriver>, crate::fabric_adapter::FabricServiceError>
 {
-    use crate::fabric_adapter::{FabricServiceError, JsonFixtureFabricDriver};
-    match &parsed.fixture {
-        Some(path) => JsonFixtureFabricDriver::from_file(std::path::Path::new(path)),
-        None => {
-            let reason = if std::env::var("HODEI_BOARDS_FABRIC_ENDPOINT")
-                .is_ok_and(|value| !value.is_empty())
+    use crate::fabric_adapter::{FabricDriver, FabricServiceError, JsonFixtureFabricDriver};
+    if let Some(path) = &parsed.fixture {
+        let driver = JsonFixtureFabricDriver::from_file(std::path::Path::new(path))?;
+        return Ok(Box::new(driver) as Box<dyn FabricDriver>);
+    }
+    match fabric_endpoint_env() {
+        Some(endpoint) => {
+            #[cfg(feature = "fabric-wire")]
             {
-                "fabric endpoint configured but no wire transport in this build (not-run)"
-            } else {
-                "no fabric endpoint configured (not-run): pass --fixture for hermetic exercise"
-            };
-            Err(FabricServiceError::Transport(reason.to_string()))
+                let driver = crate::fabric_wire::WireFabricDriver::connect_lazy(&endpoint)?;
+                Ok(Box::new(driver) as Box<dyn FabricDriver>)
+            }
+            #[cfg(not(feature = "fabric-wire"))]
+            {
+                let _ = endpoint;
+                Err(FabricServiceError::Transport(
+                    "fabric endpoint configured but no wire transport in this build (not-run)"
+                        .to_string(),
+                ))
+            }
         }
+        None => Err(FabricServiceError::Transport(
+            "no fabric endpoint configured (not-run): pass --fixture for hermetic exercise"
+                .to_string(),
+        )),
     }
 }
 
@@ -11554,7 +11581,6 @@ fn task_fabric_cmd(args: &[String]) -> ExitCode {
                 )
             }
             "start" => {
-                let driver = fabric_driver_or_not_run(&parsed)?;
                 let spec = hodei_boards_core::FabricStartSpec {
                     pipeline_key: parsed
                         .pipeline_key
@@ -11569,25 +11595,29 @@ fn task_fabric_cmd(args: &[String]) -> ExitCode {
                         hodei_boards_core::FabricReexecution::NotTolerated
                     },
                 };
+                // Guards first (Factory route, endpoint,
+                // authorization): the reported failure is the
+                // real cause, never a transport not-run (AC6).
+                let authorization = hodei_boards_core::FabricStartAuthorization {
+                    endpoint_configured: parsed.fixture.is_some()
+                        || fabric_endpoint_env().is_some(),
+                    authorized: parsed.authorize,
+                };
+                service
+                    .check_start_guards(&request_id, &authorization, &spec)
+                    .await?;
+                let driver = fabric_driver(&parsed)?;
                 let report = service
-                    .start_run(
-                        &request_id,
-                        &hodei_boards_core::FabricStartAuthorization {
-                            endpoint_configured: true,
-                            authorized: parsed.authorize,
-                        },
-                        spec,
-                        &driver,
-                    )
+                    .start_run(&request_id, &authorization, spec, driver.as_ref())
                     .await?;
                 Ok::<serde_json::Value, crate::fabric_adapter::FabricServiceError>(
                     serde_json::to_value(&report).unwrap_or(serde_json::Value::Null),
                 )
             }
             "observe" => {
-                let driver = fabric_driver_or_not_run(&parsed)?;
+                let driver = fabric_driver(&parsed)?;
                 let report = service
-                    .observe_all(&request_id, &driver, parsed.limit, parsed.max_pages)
+                    .observe_all(&request_id, driver.as_ref(), parsed.limit, parsed.max_pages)
                     .await?;
                 let projection = service.projection(&request_id).await?;
                 Ok::<serde_json::Value, crate::fabric_adapter::FabricServiceError>(
@@ -11598,8 +11628,8 @@ fn task_fabric_cmd(args: &[String]) -> ExitCode {
                 )
             }
             "status" => {
-                let driver = fabric_driver_or_not_run(&parsed)?;
-                let report = service.refresh_status(&request_id, &driver).await?;
+                let driver = fabric_driver(&parsed)?;
+                let report = service.refresh_status(&request_id, driver.as_ref()).await?;
                 let projection = service.projection(&request_id).await?;
                 Ok::<serde_json::Value, crate::fabric_adapter::FabricServiceError>(
                     serde_json::json!({
@@ -11609,8 +11639,10 @@ fn task_fabric_cmd(args: &[String]) -> ExitCode {
                 )
             }
             _ => {
-                let driver = fabric_driver_or_not_run(&parsed)?;
-                let report = service.refresh_custody(&request_id, &driver).await?;
+                let driver = fabric_driver(&parsed)?;
+                let report = service
+                    .refresh_custody(&request_id, driver.as_ref())
+                    .await?;
                 let projection = service.projection(&request_id).await?;
                 Ok::<serde_json::Value, crate::fabric_adapter::FabricServiceError>(
                     serde_json::json!({

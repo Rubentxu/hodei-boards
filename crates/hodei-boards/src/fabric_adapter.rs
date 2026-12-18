@@ -22,12 +22,14 @@
 //! is refused there even though it may be linked and observed.
 //!
 //! Transport is the [`FabricDriver`] seam over the pinned proto's
-//! messages. This build ships a JSON fixture driver (proto-shaped
-//! pages/custody/status) for hermetic exercise; it ships no wire
-//! client, so a configured-but-absent endpoint is reported as
-//! `not-run`, never dressed as a live receipt (AC5). Listing
-//! publications consults custody metadata only: no method here
-//! downloads artifact bytes.
+//! messages. The JSON fixture driver (proto-shaped
+//! pages/custody/status) exercises the adapter hermetically; the
+//! `fabric-wire` feature adds the real gRPC driver
+//! (`WireFabricDriver` in `fabric_wire`) against a
+//! configured endpoint. Without either, driver operations fail
+//! honest `not-run`, never dressed as a live receipt (AC5).
+//! Listing publications consults custody metadata only: no
+//! method here downloads artifact bytes.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -809,6 +811,23 @@ impl FabricService {
             return Ok(mapping);
         }
         Ok(self.register_locked(request_id).await?.mapping)
+    }
+
+    /// Evaluates the start guards (Factory route, configured
+    /// endpoint, current authorization, in that order) without
+    /// touching any driver. Callers that must create a transport
+    /// run this first, so a guard refusal is reported as the
+    /// real cause instead of a transport not-run (AC6).
+    pub async fn check_start_guards(
+        &self,
+        request_id: &str,
+        authorization: &FabricStartAuthorization,
+        spec: &FabricStartSpec,
+    ) -> Result<(), FabricServiceError> {
+        let _guard = self.lock.lock().await;
+        let mapping = self.ensure_mapping(request_id).await?;
+        build_start_run_request(&mapping, authorization, spec.clone())?;
+        Ok(())
     }
 
     /// Starts one run for a mapped request — the only path here

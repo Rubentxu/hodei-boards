@@ -24,6 +24,27 @@ fn main() {
 
     println!("cargo:rustc-env=HODEI_BUILD_REVISION={revision}");
     println!("cargo:rustc-env=HODEI_BUILD_PROFILE={profile}");
+    compile_fabric_proto(&manifest_dir);
+}
+
+/// Generates the Fabric control client from the vendored pinned
+/// proto (`proto/fabric_control.proto`, byte-identical to revision
+/// `7f9da6bf505add115a3eb386b913135f66fbea59` of the Fabric repo,
+/// sha256
+/// `812949e01e66c2c3b444bc386b926eb74a8bd3aa5e41eda7d531055c6f587b56`)
+/// when the `fabric-wire` feature is on. Default builds never run
+/// protoc and never touch the network.
+fn compile_fabric_proto(manifest_dir: &str) {
+    if std::env::var_os("CARGO_FEATURE_FABRIC_WIRE").is_none() {
+        return;
+    }
+    let proto_dir = Path::new(manifest_dir).join("proto");
+    let proto_file = proto_dir.join("fabric_control.proto");
+    println!("cargo:rerun-if-changed={}", proto_file.display());
+    tonic_build::configure()
+        .build_server(false)
+        .compile_protos(&[proto_file.as_path()], &[proto_dir.as_path()])
+        .expect("fabric_control.proto must compile under tonic-build");
 }
 
 fn announce_git_rerun_paths(manifest_dir: &str) {

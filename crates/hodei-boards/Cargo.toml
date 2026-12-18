@@ -11,6 +11,11 @@ description = "Hodei Boards application: composition, use cases, CLI/MCP/HTTP su
 # PgOperationStore). Off by default; the HDB-29 evidence runner
 # enables it against a temporary PostgreSQL instance.
 hosted-postgres = ["hodei-boards-store/hosted-postgres"]
+# Real gRPC wire transport to a Fabric control endpoint (HDB-38
+# AC5): tonic client generated from the vendored pinned proto.
+# Off by default, like hosted-postgres; without it the CLI keeps
+# reporting an honest not-run when only an endpoint is configured.
+fabric-wire = ["dep:tonic", "dep:prost", "dep:prost-types", "dep:tonic-build"]
 
 [lints]
 workspace = true
@@ -32,6 +37,15 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 futures-util = "0.3"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time"] }
+# Pinned to the coherent offline set: tonic 0.13.1 + prost 0.13.5
+# + tonic-build 0.13.1 (tonic 0.14 would need tonic-prost-build,
+# which the local registry cache does not carry).
+prost = { version = "=0.13.5", optional = true }
+prost-types = { version = "=0.13.5", optional = true }
+tonic = { version = "=0.13.1", default-features = false, features = ["channel", "codegen", "prost"], optional = true }
+
+[build-dependencies]
+tonic-build = { version = "=0.13.1", default-features = false, features = ["prost"], optional = true }
 
 [dev-dependencies]
 async-trait = "0.1"

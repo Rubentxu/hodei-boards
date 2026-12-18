@@ -18,6 +18,10 @@ pub mod cli;
 pub mod completion;
 /// Fabric control adapter over the INT-01 execution outbox (HDB-38).
 pub mod fabric_adapter;
+/// Real gRPC wire transport behind the Fabric driver seam
+/// (HDB-38 AC5), only in `fabric-wire` builds.
+#[cfg(feature = "fabric-wire")]
+pub mod fabric_wire;
 pub mod federation;
 pub mod hosted;
 /// Hosted SQL claim provider over the operation journal (HDB-29).
