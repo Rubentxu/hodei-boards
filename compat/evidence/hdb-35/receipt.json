@@ -1,10 +1,10 @@
 {
   "task": "HDB-35",
   "milestone": "INT-01",
-  "generatedAt": "2026-12-18T08:51:36.524179+00:00",
-  "head": "32bfd01a4e6274c0b94e1db902622ec728c4ea2c",
+  "generatedAt": "2026-12-18T14:24:22.846363+00:00",
+  "head": "aa1e57e4815f35150097e1d2f6ad22d81bb81a39",
   "treeDirtyAtGeneration": false,
-  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-35",
+  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-42",
   "commands": [
     "cargo test -p hodei-boards-core execution",
     "cargo test -p hodei-boards --test execution_receipts",
@@ -33,7 +33,7 @@
     {
       "id": "execution_core_suite",
       "ac": "AC1",
-      "title": "suite execution_core green (12 tests parsed)",
+      "title": "suite execution_core green (15 tests parsed)",
       "status": "PASS"
     },
     {
