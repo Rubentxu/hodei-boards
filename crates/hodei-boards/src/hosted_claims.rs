@@ -12,11 +12,19 @@
 //! Declared seams, fail-closed:
 //! - Lease expiry and released tombstones live in an in-process
 //!   registry; the journal lease (holder + generation) is durable and
-//!   rebuilds the record after a restart with an already-expired
-//!   lease. Reclaiming after one's own release resumes the journal
-//!   generation (the journal has no release transition); fencing
-//!   across actors and successors is unaffected, and every older
-//!   generation stays fenced at the journal confirmation point.
+//!   rebuilds the record after a restart with an unknown (already
+//!   expired) lease. An unknown expiry never admits a different
+//!   holder: cross-instance succession requires a registry-known
+//!   expiry or release in the claiming process, or release/reclaim
+//!   by the holder itself (possibly through a fresh instance), so a
+//!   second harness cannot steal a lease whose expiry it cannot
+//!   prove. The registry is also reconciled against the journal
+//!   lease on every read: a record superseded in the journal never
+//!   authorizes through a stale registry. Reclaiming after one's
+//!   own release resumes the journal generation (the journal has no
+//!   release transition); fencing across actors and successors is
+//!   unaffected, and every older generation stays fenced at the
+//!   journal confirmation point.
 //! - Quarantine is never stored from the registry alone: it is
 //!   recomputed from the journal `unresolved` list on every read, so
 //!   only journal reconciliation (`reconcile`) clears it.
@@ -153,6 +161,13 @@ fn kind_of_subject(subject: &str) -> Option<String> {
     }
 }
 
+/// Serializes claim acquisition across every service instance in
+/// this process, so simultaneous incompatible claimants (even
+/// through different harnesses sharing one journal) cannot both be
+/// granted. Across processes the journal lease generation remains
+/// the fencing authority at mutation confirmation.
+static HOSTED_CLAIM_SERIAL: std::sync::OnceLock<Arc<Mutex<()>>> = std::sync::OnceLock::new();
+
 /// Hosted claim service over an operation store and the shared
 /// authorizer. One instance serializes claimants in-process; across
 /// processes the journal lease generation remains the fencing
@@ -260,9 +275,25 @@ impl HostedClaimService {
                 .get(&Self::registry_key(&source_key, task_id))
                 .cloned()
         };
+        let journal = self.journal_record(&source_key, task_id).await?;
         let record = match held {
-            Some(record) => Some(record),
-            None => self.journal_record(&source_key, task_id).await?,
+            Some(registry_record) => {
+                // The journal lease is the durable authority: a
+                // registry record it superseded (different holder or
+                // generation) must never authorize through this
+                // instance. A released tombstone whose lease still
+                // matches stays authoritative for succession order.
+                let superseded = journal.as_ref().is_some_and(|journal_record| {
+                    journal_record.generation != registry_record.generation
+                        || journal_record.holder_subject != registry_record.holder_subject
+                });
+                if superseded {
+                    journal
+                } else {
+                    Some(registry_record)
+                }
+            }
+            None => journal,
         };
         let record = match record {
             Some(record) => Some(
@@ -319,6 +350,10 @@ impl HostedClaimService {
         observed_revision: Option<String>,
         delegation: Option<(DelegationGrant, VerifiedContext)>,
     ) -> Result<ClaimRecord, HostedClaimError> {
+        let _process_serial = HOSTED_CLAIM_SERIAL
+            .get_or_init(|| Arc::new(Mutex::new(())))
+            .lock()
+            .await;
         let _serial = self.claim_lock.lock().await;
         let principal = claim_principal(context)?;
         if principal.account.as_deref() != Some(scope.account()) {
@@ -362,6 +397,32 @@ impl HostedClaimService {
             delegator_may,
         };
         let existing = self.current_record(scope, task_id, now_unix).await?;
+        // A record rebuilt from the journal alone carries an unknown
+        // expiry (0): it never admits a different holder. Succession
+        // by another principal requires a registry-known expiry or
+        // release in this process; the holder itself may always
+        // reclaim (adoption resumes the journal generation), and an
+        // unresolved operation still quarantines via decide_claim.
+        let registry_known = self.registry.lock().await.contains_key(&Self::registry_key(
+            &scope.source_hrn().canonical(),
+            task_id,
+        ));
+        if !registry_known {
+            if let Some(existing) = &existing {
+                if existing.provider == PROVIDER_HOSTED_SQL
+                    && existing.status == "active"
+                    && existing.lease_expires_at_unix == 0
+                    && existing.unresolved_operations == 0
+                    && !existing.holder_matches(&principal)
+                {
+                    return Err(HostedClaimError::Claim(ClaimError::Contended {
+                        holder_subject: existing.holder_subject.clone(),
+                        generation: existing.generation,
+                        lease_expires_at_unix: existing.lease_expires_at_unix,
+                    }));
+                }
+            }
+        }
         let decided = decide_claim(existing.as_ref(), &request)?;
         // The journal lease is the durable succession authority: it
         // refuses while unresolved operations exist and mints the
@@ -371,6 +432,14 @@ impl HostedClaimService {
             .store
             .acquire_writer(&source_key, &Self::claim_ref(task_id), &principal.subject)
             .await?;
+        if lease.writer_id != principal.subject {
+            // The lease moved to another writer while acquiring
+            // (another process): never return a claim we do not hold.
+            return Err(HostedClaimError::Claim(ClaimError::StaleGeneration {
+                current: lease.generation.max(0) as u64,
+                presented: decided.generation,
+            }));
+        }
         let mut record = decided;
         record.generation = lease.generation.max(0) as u64;
         record.provider = PROVIDER_HOSTED_SQL.to_string();
