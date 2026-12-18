@@ -963,3 +963,720 @@ async fn ac1_ac2_local_api_hosted_gate_filters_compat_routes() {
 
     let _ = std::fs::remove_dir_all(&root);
 }
+
+// ---- HDB-27 reopening criteria (independent verifier bypasses) ----
+
+const LOCAL_GATE_POLICY_V2: &str = r#"
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadSource", resource == Boards::BacklogSource::"hrn:hodei:boards:global:acme:BacklogSource/src-main");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"WriteSource", resource == Boards::BacklogSource::"hrn:hodei:boards:global:acme:BacklogSource/src-main");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/TASK-1");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"WriteWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/TASK-1");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadDocument", resource == Boards::Document::"hrn:hodei:boards:global:acme:Document/doc-1");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadDecision", resource == Boards::Decision::"hrn:hodei:boards:global:acme:Decision/decision-1");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/bob", action == Boards::Action::"ReadSource", resource == Boards::BacklogSource::"hrn:hodei:boards:global:acme:BacklogSource/src-main");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/bob", action == Boards::Action::"WriteSource", resource == Boards::BacklogSource::"hrn:hodei:boards:global:acme:BacklogSource/src-main");
+"#;
+
+fn gated_local_app(root: &std::path::Path, policy: &str, revision: &str) -> axum::Router {
+    use hodei_boards::hosted::{HostedGate, TrustedScope};
+    use hodei_boards::interfaces::local_api::{router as local_router, LocalApiState};
+    use std::net::IpAddr;
+    let project = ProjectContext::open(root).expect("project copy");
+    let scope =
+        TrustedScope::new("acme", None, source_hrn("acme", "src-main")).expect("trusted scope");
+    let authorizer = Arc::new(HostedAuthorizer::new(effective(revision, policy)));
+    let gate = Arc::new(HostedGate::new(
+        Arc::new(TestAuthenticator),
+        authorizer,
+        scope,
+    ));
+    let state =
+        LocalApiState::new(project, "127.0.0.1", IpAddr::from([127, 0, 0, 1])).with_hosted_gate(gate);
+    local_router(state)
+}
+
+async fn local_call_body(
+    app: axum::Router,
+    method: &str,
+    token: Option<&str>,
+    uri: &str,
+    body: Option<&str>,
+) -> (StatusCode, String) {
+    let mut builder = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("host", "127.0.0.1:6420");
+    if let Some(token) = token {
+        builder = builder.header("authorization", format!("Bearer {token}"));
+    }
+    let payload = match body {
+        Some(text) => {
+            builder = builder.header("content-type", "application/json");
+            Body::from(text.to_string())
+        }
+        None => Body::empty(),
+    };
+    let response = app
+        .oneshot(builder.body(payload).expect("request"))
+        .await
+        .expect("response");
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    (status, String::from_utf8_lossy(&bytes).to_string())
+}
+
+fn replace_in_file(path: &std::path::Path, from: &str, to: &str) {
+    let text = std::fs::read_to_string(path).expect("read fixture file");
+    assert!(text.contains(from), "fixture text lacks {from:?}");
+    std::fs::write(path, text.replace(from, to)).expect("write fixture file");
+}
+
+#[tokio::test]
+async fn local_api_cleanup_preview_filters_per_record_and_execute_is_partial() {
+    let root = copy_fixture("cleanup-preview");
+    let beta = root.join("backlog/tasks/task-2 - Beta.md");
+    replace_in_file(&beta, "status: In Progress", "status: Done");
+    let app = gated_local_app(&root, LOCAL_GATE_POLICY_V2, "cleanup-v2");
+
+    // Bob holds ReadSource only: the preview counts and shows nothing.
+    let (status, body) = local_call(
+        app.clone(),
+        "GET",
+        Some("bob"),
+        "/api/tasks/cleanup?age=0",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let preview: serde_json::Value = serde_json::from_str(&body).expect("preview json");
+    assert_eq!(preview["count"], serde_json::json!(0), "{body}");
+    assert_eq!(preview["tasks"], serde_json::json!([]), "{body}");
+    assert!(!body.contains("TASK-2"), "{body}");
+    assert!(!body.contains("Beta"), "{body}");
+
+    // Alice sees only her visible record: TASK-1 is not terminal in
+    // this copy, so her count is also zero and TASK-2 stays hidden.
+    let (status, body) = local_call(
+        app.clone(),
+        "GET",
+        Some("alice"),
+        "/api/tasks/cleanup?age=0",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(!body.contains("TASK-2"), "{body}");
+    let _ = std::fs::remove_dir_all(&root);
+
+    // Execute is partial: the authorized terminal task archives,
+    // the withheld one neither moves nor appears in the response.
+    let root = copy_fixture("cleanup-execute");
+    let alpha = root.join("backlog/tasks/task-1 - Alpha.md");
+    let beta = root.join("backlog/tasks/task-2 - Beta.md");
+    replace_in_file(&alpha, "status: To Do", "status: Done");
+    replace_in_file(&beta, "status: In Progress", "status: Done");
+    let app = gated_local_app(&root, LOCAL_GATE_POLICY_V2, "cleanup-v2");
+    let (status, body) = local_call(
+        app.clone(),
+        "GET",
+        Some("alice"),
+        "/api/tasks/cleanup?age=0",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let preview: serde_json::Value = serde_json::from_str(&body).expect("preview json");
+    assert_eq!(preview["count"], serde_json::json!(1), "{body}");
+    assert_eq!(preview["tasks"][0]["id"], serde_json::json!("TASK-1"), "{body}");
+
+    let (status, body) = local_call_body(
+        app.clone(),
+        "POST",
+        Some("alice"),
+        "/api/tasks/cleanup/execute",
+        Some(r#"{"taskIds":["TASK-1","TASK-2"]}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let result: serde_json::Value = serde_json::from_str(&body).expect("execute json");
+    assert_eq!(result["movedCount"], serde_json::json!(1), "{body}");
+    assert_eq!(result["totalCount"], serde_json::json!(2), "{body}");
+    assert_eq!(result["coverage"]["partial"], serde_json::json!(true), "{body}");
+    assert_eq!(
+        result["coverage"]["withheld"]["tasks"],
+        serde_json::json!(1),
+        "{body}"
+    );
+    assert!(!body.contains("TASK-2"), "{body}");
+    assert!(!body.contains("Beta"), "{body}");
+    assert!(!alpha.exists(), "authorized TASK-1 must archive");
+    assert!(root
+        .join("backlog/archive/tasks/task-1 - Alpha.md")
+        .exists());
+    assert!(beta.exists(), "withheld TASK-2 must not move");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[tokio::test]
+async fn local_api_project_file_requires_owner_read_decision() {
+    let root = copy_fixture("project-file");
+    let app = gated_local_app(&root, LOCAL_GATE_POLICY_V2, "project-file-v2");
+
+    // Visible task file: raw content served.
+    let uri = "/api/project-file?path=backlog%2Ftasks%2Ftask-1%20-%20Alpha.md";
+    let (status, body) = local_call(app.clone(), "GET", Some("alice"), uri).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("Handles login"), "{body}");
+
+    // Withheld task file: uniform not-found, no content, no path echo.
+    let uri = "/api/project-file?path=backlog%2Ftasks%2Ftask-2%20-%20Beta.md";
+    let (status, body) = local_call(app.clone(), "GET", Some("alice"), uri).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert!(!body.contains("Beta endpoint"), "{body}");
+    assert!(!body.contains("Beta"), "{body}");
+    assert!(!body.contains("task-2"), "{body}");
+
+    // Bob holds ReadSource only: even the visible file is denied.
+    let uri = "/api/project-file?path=backlog%2Ftasks%2Ftask-1%20-%20Alpha.md";
+    let (status, body) = local_call(app.clone(), "GET", Some("bob"), uri).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert!(!body.contains("Handles login"), "{body}");
+
+    // Visible document serves; the unpermitted plain file does not.
+    let uri = "/api/project-file?path=backlog%2Fdocs%2Fdoc-1%20-%20Architecture.md";
+    let (status, body) = local_call(app.clone(), "GET", Some("alice"), uri).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("shared Fuse"), "{body}");
+    let uri = "/api/project-file?path=backlog%2Fdocs%2FPlain%20Note.md";
+    let (status, body) = local_call(app.clone(), "GET", Some("alice"), uri).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert!(!body.contains("Plain"), "{body}");
+
+    // Visible decision serves.
+    let uri = "/api/project-file?path=backlog%2Fdecisions%2Fdecision-1%20-%20Adopt%20Fuse.md";
+    let (status, body) = local_call(app.clone(), "GET", Some("alice"), uri).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("Adopt"), "{body}");
+
+    // Traversal and absolute escapes stay confined and uniform.
+    for uri in [
+        "/api/project-file?path=%2E%2E%2Foutside.txt",
+        "/api/project-file?path=%2Fetc%2Fpasswd",
+        "/api/project-file?path=backlog%2Ftasks%2F..%2F..%2F..%2Foutside.txt",
+    ] {
+        let (status, body) = local_call(app.clone(), "GET", Some("alice"), uri).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{uri} -> {body}");
+        assert!(!body.contains("root:"), "{body}");
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[tokio::test]
+async fn local_api_batch_move_reorder_partial_with_anonymous_coverage() {
+    let root = copy_fixture("batch-move");
+    let alpha = root.join("backlog/tasks/task-1 - Alpha.md");
+    let beta = root.join("backlog/tasks/task-2 - Beta.md");
+    let app = gated_local_app(&root, LOCAL_GATE_POLICY_V2, "batch-v2");
+
+    // Move with only a withheld record: nothing mutates or returns.
+    let (status, body) = local_call_body(
+        app.clone(),
+        "POST",
+        Some("alice"),
+        "/api/tasks/move",
+        Some(r#"{"taskIds":["TASK-2"],"targetStatus":"Done"}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let result: serde_json::Value = serde_json::from_str(&body).expect("move json");
+    assert_eq!(result["success"], serde_json::json!(false), "{body}");
+    assert_eq!(result["tasks"], serde_json::json!([]), "{body}");
+    assert_eq!(result["failures"], serde_json::json!([]), "{body}");
+    assert_eq!(
+        result["coverage"]["withheld"]["tasks"],
+        serde_json::json!(1),
+        "{body}"
+    );
+    assert!(!body.contains("TASK-2"), "{body}");
+    assert!(!body.contains("Beta"), "{body}");
+    assert!(
+        std::fs::read_to_string(&beta)
+            .expect("beta file")
+            .contains("status: In Progress"),
+        "withheld TASK-2 must not move"
+    );
+
+    // Move mixed: the authorized record moves, the withheld stays.
+    let (status, body) = local_call_body(
+        app.clone(),
+        "POST",
+        Some("alice"),
+        "/api/tasks/move",
+        Some(r#"{"taskIds":["TASK-1","TASK-2"],"targetStatus":"Done"}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let result: serde_json::Value = serde_json::from_str(&body).expect("move json");
+    assert_eq!(result["tasks"].as_array().expect("tasks").len(), 1, "{body}");
+    assert_eq!(result["tasks"][0]["id"], serde_json::json!("TASK-1"), "{body}");
+    assert_eq!(result["coverage"]["partial"], serde_json::json!(true), "{body}");
+    assert!(!body.contains("TASK-2"), "{body}");
+    assert!(!body.contains("Beta"), "{body}");
+    assert!(
+        std::fs::read_to_string(&alpha)
+            .expect("alpha file")
+            .contains("status: Done")
+    );
+    assert!(
+        std::fs::read_to_string(&beta)
+            .expect("beta file")
+            .contains("status: In Progress")
+    );
+    let _ = std::fs::remove_dir_all(&root);
+
+    // Reorder with a withheld primary moves nothing; with a visible
+    // primary and withheld neighbors only the primary is touched.
+    let root = copy_fixture("batch-reorder");
+    let alpha = root.join("backlog/tasks/task-1 - Alpha.md");
+    let beta = root.join("backlog/tasks/task-2 - Beta.md");
+    let gamma = root.join("backlog/tasks/task-10 - Gamma.md");
+    let gamma_before = std::fs::read_to_string(&gamma).expect("gamma file");
+    let app = gated_local_app(&root, LOCAL_GATE_POLICY_V2, "batch-v2");
+    let (status, body) = local_call_body(
+        app.clone(),
+        "POST",
+        Some("alice"),
+        "/api/tasks/reorder",
+        Some(
+            r#"{"taskId":"TASK-2","targetStatus":"To Do","orderedTaskIds":["TASK-2","TASK-1"]}"#,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let result: serde_json::Value = serde_json::from_str(&body).expect("reorder json");
+    assert_eq!(result["success"], serde_json::json!(false), "{body}");
+    assert_eq!(result["changedTasks"], serde_json::json!([]), "{body}");
+    assert!(!body.contains("TASK-2"), "{body}");
+    assert!(!body.contains("Beta"), "{body}");
+    assert!(
+        std::fs::read_to_string(&beta)
+            .expect("beta file")
+            .contains("status: In Progress")
+    );
+
+    let (status, body) = local_call_body(
+        app.clone(),
+        "POST",
+        Some("alice"),
+        "/api/tasks/reorder",
+        Some(
+            r#"{"taskId":"TASK-1","targetStatus":"In Progress","orderedTaskIds":["TASK-10","TASK-1","TASK-2"]}"#,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let result: serde_json::Value = serde_json::from_str(&body).expect("reorder json");
+    assert_eq!(result["task"]["id"], serde_json::json!("TASK-1"), "{body}");
+    assert_eq!(
+        result["coverage"]["withheld"]["tasks"],
+        serde_json::json!(2),
+        "{body}"
+    );
+    assert!(!body.contains("TASK-10"), "{body}");
+    assert!(!body.contains("Gamma"), "{body}");
+    assert!(!body.contains("TASK-2"), "{body}");
+    assert!(
+        std::fs::read_to_string(&alpha)
+            .expect("alpha file")
+            .contains("status: In Progress")
+    );
+    assert_eq!(
+        std::fs::read_to_string(&gamma).expect("gamma file"),
+        gamma_before,
+        "withheld neighbor must not be rewritten"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[tokio::test]
+async fn local_api_duplicates_preview_and_repair_are_per_record_partial() {
+    let root = copy_fixture("duplicates");
+    let tasks_dir = root.join("backlog/tasks");
+    let record = |id: &str, title: &str| {
+        format!(
+            "---\nid: {id}\ntitle: {title}\nstatus: To Do\ncreated_date: '2026-01-01T00:00:00Z'\nupdated_date: '2026-01-01T00:00:00Z'\n---\n\n## Description\n\n{title} body.\n"
+        )
+    };
+    let visible_copy = tasks_dir.join("task-01 - Alpha Copy.md");
+    std::fs::write(&visible_copy, record("TASK-1", "Alpha Copy")).expect("visible copy");
+    let hidden_one = tasks_dir.join("task-9 - Hidden One.md");
+    let hidden_two = tasks_dir.join("task-09 - Hidden Two.md");
+    std::fs::write(&hidden_one, record("TASK-9", "Hidden Secret One")).expect("hidden one");
+    std::fs::write(&hidden_two, record("TASK-9", "Hidden Secret Two")).expect("hidden two");
+    let app = gated_local_app(&root, LOCAL_GATE_POLICY_V2, "duplicates-v2");
+
+    // Bob (ReadSource only) previews an empty diagnosis.
+    let (status, body) = local_call(app.clone(), "GET", Some("bob"), "/api/tasks/duplicates").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let bob_plan: serde_json::Value = serde_json::from_str(&body).expect("bob plan");
+    assert_eq!(bob_plan["groups"], serde_json::json!([]), "{body}");
+    assert_eq!(bob_plan["changes"], serde_json::json!([]), "{body}");
+    assert!(!body.contains("TASK-1"), "{body}");
+    assert!(!body.contains("Alpha"), "{body}");
+
+    // Alice previews only the TASK-1 group; the TASK-9 group and its
+    // changes never appear.
+    let (status, body) = local_call(app.clone(), "GET", Some("alice"), "/api/tasks/duplicates").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let plan: serde_json::Value = serde_json::from_str(&body).expect("alice plan");
+    assert_eq!(plan["groups"].as_array().expect("groups").len(), 1, "{body}");
+    assert_eq!(plan["groups"][0]["id"], serde_json::json!("TASK-1"), "{body}");
+    assert_eq!(
+        plan["changes"].as_array().expect("changes").len(),
+        1,
+        "{body}"
+    );
+    assert!(!body.contains("TASK-9"), "{body}");
+    assert!(!body.contains("Hidden Secret"), "{body}");
+    let fingerprint = plan["fingerprint"].as_str().expect("fingerprint").to_string();
+    let target_path = plan["changes"][0]["targetPath"]
+        .as_str()
+        .expect("target path")
+        .to_string();
+    let source_path = plan["changes"][0]["sourcePath"]
+        .as_str()
+        .expect("source path")
+        .to_string();
+
+    // Repair applies only the authorized rename.
+    let payload = format!(r#"{{"fingerprint":"{fingerprint}"}}"#);
+    let (status, body) = local_call_body(
+        app.clone(),
+        "POST",
+        Some("alice"),
+        "/api/tasks/duplicates",
+        Some(&payload),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let result: serde_json::Value = serde_json::from_str(&body).expect("repair json");
+    assert_eq!(result["repairedFiles"], serde_json::json!(1), "{body}");
+    assert_eq!(
+        result["coverage"]["withheld"]["tasks"],
+        serde_json::json!(1),
+        "{body}"
+    );
+    assert!(!body.contains("TASK-9"), "{body}");
+    assert!(!body.contains("Hidden Secret"), "{body}");
+    let _ = &visible_copy;
+    assert!(
+        !root.join(&source_path).exists(),
+        "authorized source must be renamed: {source_path}"
+    );
+    assert!(root.join(&target_path).exists(), "renamed copy must land");
+    assert!(hidden_one.exists(), "withheld duplicate must stay");
+    assert!(hidden_two.exists(), "withheld duplicate must stay");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[tokio::test]
+async fn local_api_detail_list_search_overview_scrub_hidden_references_and_readiness() {
+    use hodei_boards::interfaces::local_api::{router as local_router, LocalApiState};
+    use std::net::IpAddr;
+
+    let root = copy_fixture("scrub-references");
+    let alpha = root.join("backlog/tasks/task-1 - Alpha.md");
+    let beta = root.join("backlog/tasks/task-2 - Beta.md");
+    replace_in_file(&alpha, "dependencies: []", "dependencies:\n  - TASK-2");
+    replace_in_file(&beta, "status: In Progress", "status: Done");
+    let project = ProjectContext::open(&root).expect("project copy");
+    let scope =
+        hodei_boards::hosted::TrustedScope::new("acme", None, source_hrn("acme", "src-main"))
+            .expect("trusted scope");
+    let gate = Arc::new(hodei_boards::hosted::HostedGate::new(
+        Arc::new(TestAuthenticator),
+        Arc::new(HostedAuthorizer::new(effective("scrub-v2", LOCAL_GATE_POLICY_V2))),
+        scope,
+    ));
+    let mut state =
+        LocalApiState::new(project, "127.0.0.1", IpAddr::from([127, 0, 0, 1])).with_hosted_gate(gate);
+    state.mark_workspace_project(
+        "alpha".to_string(),
+        root.join("backlog-workspace.yml"),
+    );
+    let app = local_router(state);
+
+    // Detail: dependencies washed, readiness blocked but anonymous,
+    // graph without the missing node or its edges.
+    let (status, body) = local_call(app.clone(), "GET", Some("alice"), "/api/tasks/TASK-1").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let detail: serde_json::Value = serde_json::from_str(&body).expect("detail json");
+    assert_eq!(detail["dependencies"], serde_json::json!([]), "{body}");
+    assert_eq!(detail["readiness"]["isBlocked"], serde_json::json!(true), "{body}");
+    assert_eq!(detail["readiness"]["isReady"], serde_json::json!(false), "{body}");
+    assert_eq!(
+        detail["readiness"]["missingDependencies"],
+        serde_json::json!([]),
+        "{body}"
+    );
+    assert_eq!(
+        detail["readiness"]["blockingDependencies"],
+        serde_json::json!([]),
+        "{body}"
+    );
+    let node_ids: Vec<&str> = detail["dependencyGraph"]["nodes"]
+        .as_array()
+        .expect("nodes")
+        .iter()
+        .filter_map(|node| node["id"].as_str())
+        .collect();
+    assert!(!node_ids.contains(&"TASK-2"), "{body}");
+    assert!(!body.contains("TASK-2"), "{body}");
+    assert!(!body.contains("Beta"), "{body}");
+
+    // List and search serialize the same washed dependencies.
+    let (status, body) = local_call(app.clone(), "GET", Some("alice"), "/api/tasks").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(!body.contains("TASK-2"), "{body}");
+    let list: serde_json::Value = serde_json::from_str(&body).expect("list json");
+    let listed = list
+        .as_array()
+        .expect("list")
+        .iter()
+        .find(|task| task["id"] == "TASK-1")
+        .expect("TASK-1 listed");
+    assert_eq!(listed["dependencies"], serde_json::json!([]), "{body}");
+
+    let (status, body) = local_call(
+        app.clone(),
+        "GET",
+        Some("alice"),
+        "/api/search?query=Alpha",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(!body.contains("TASK-2"), "{body}");
+    assert!(!body.contains("Beta"), "{body}");
+
+    let (status, body) = local_call(app.clone(), "GET", Some("alice"), "/api/statistics").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(!body.contains("TASK-2"), "{body}");
+
+    // Workspace overview with records scrubs the same way.
+    let (status, body) = local_call(
+        app.clone(),
+        "GET",
+        Some("alice"),
+        "/api/overview?records=true",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(!body.contains("TASK-2"), "{body}");
+    assert!(!body.contains("Beta"), "{body}");
+    let overview: serde_json::Value = serde_json::from_str(&body).expect("overview json");
+    let overview_task = overview["tasks"]
+        .as_array()
+        .expect("overview tasks")
+        .iter()
+        .find(|task| task["id"] == "TASK-1")
+        .expect("TASK-1 in overview");
+    assert_eq!(
+        overview_task["dependencies"],
+        serde_json::json!([]),
+        "{body}"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[tokio::test]
+async fn mcp_hosted_get_task_scrubs_hidden_dependencies() {
+    let fixture = fixture().await;
+    let auth = TestAuthenticator;
+    let call = HostedToolCall {
+        source_hrn: "hrn:hodei:boards:global:acme:BacklogSource/src-main".to_string(),
+        name: "get_task".to_string(),
+        arguments: serde_json::json!({"taskId": "HDB-1"}),
+    };
+    let result = call_hosted_tool(&auth, &Credentials::bearer("alice"), &fixture.service, call)
+        .await
+        .expect("alice get_task");
+    let rendered = result.to_string();
+    assert!(rendered.contains("HDB-1"), "{rendered}");
+    assert!(!rendered.contains("HDB-9"), "{rendered}");
+    assert!(!rendered.contains("Hidden dependency"), "{rendered}");
+    assert_eq!(result["dependencies"], serde_json::json!([]), "{rendered}");
+
+    // task_search returns hits only, but they must stay filtered too.
+    let call = HostedToolCall {
+        source_hrn: "hrn:hodei:boards:global:acme:BacklogSource/src-main".to_string(),
+        name: "task_search".to_string(),
+        arguments: serde_json::json!({"query": "Alpha"}),
+    };
+    let result = call_hosted_tool(&auth, &Credentials::bearer("alice"), &fixture.service, call)
+        .await
+        .expect("alice task_search");
+    let rendered = result.to_string();
+    assert!(!rendered.contains("HDB-9"), "{rendered}");
+    assert!(!rendered.contains("dependencies"), "{rendered}");
+}
+
+#[tokio::test]
+async fn workspace_router_gated_composition_filters_own_routes() {
+    use hodei_boards::interfaces::local_api::{
+        workspace_router, LocalApiState, WorkspaceApiState,
+    };
+    use hodei_boards_backlog::config::BacklogConfig;
+    use hodei_boards_backlog::project::{ConfigLocation, ProjectContext as WorkspaceProjectContext};
+    use hodei_boards_backlog::workspace::WorkspaceProject;
+    use std::collections::HashMap;
+    use std::net::IpAddr;
+
+    let alpha_root = copy_fixture("workspace-alpha");
+    let alpha_file = alpha_root.join("backlog/tasks/task-1 - Alpha.md");
+    replace_in_file(&alpha_file, "dependencies: []", "dependencies:\n  - TASK-2");
+
+    let ws_root = copy_fixture("workspace-root");
+    let records = ws_root.join("records");
+    std::fs::create_dir_all(records.join("docs")).expect("records docs");
+    std::fs::create_dir_all(records.join("decisions")).expect("records decisions");
+    let fixture_docs = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../compat/fixtures/hdb16-populated/backlog");
+    for name in ["doc-1 - Architecture.md", "Plain Note.md"] {
+        std::fs::copy(
+            fixture_docs.join("docs").join(name),
+            records.join("docs").join(name),
+        )
+        .expect("copy record doc");
+    }
+    for name in [
+        "decision-1 - Adopt Fuse.md",
+        "decision-2 - Pending Choice.md",
+    ] {
+        std::fs::copy(
+            fixture_docs.join("decisions").join(name),
+            records.join("decisions").join(name),
+        )
+        .expect("copy record decision");
+    }
+    let manifest = ws_root.join("backlog-workspace.yml");
+    std::fs::write(&manifest, "projects:\n  alpha: {path: alpha}\n").expect("manifest");
+
+    let scope =
+        hodei_boards::hosted::TrustedScope::new("acme", None, source_hrn("acme", "src-main"))
+            .expect("trusted scope");
+    let gate = Arc::new(hodei_boards::hosted::HostedGate::new(
+        Arc::new(TestAuthenticator),
+        Arc::new(HostedAuthorizer::new(effective(
+            "workspace-v2",
+            LOCAL_GATE_POLICY_V2,
+        ))),
+        scope,
+    ));
+    let alpha_project = ProjectContext::open(&alpha_root).expect("alpha project");
+    let mut alpha_state =
+        LocalApiState::new(alpha_project, "127.0.0.1", IpAddr::from([127, 0, 0, 1]))
+            .with_hosted_gate(Arc::clone(&gate));
+    alpha_state.mark_workspace_project("alpha".to_string(), manifest.clone());
+    let records_context = WorkspaceProjectContext {
+        root: ws_root.clone(),
+        backlog_dir_name: "records".to_string(),
+        backlog_path: records.clone(),
+        config_path: manifest.clone(),
+        config_source: ConfigLocation::Folder,
+        config: BacklogConfig::default(),
+        config_written: false,
+    };
+    // The records state is composed WITHOUT a gate on purpose: the
+    // workspace composition must close over the alpha gate instead
+    // of serving its own routes open (criterion 6).
+    let records_state =
+        LocalApiState::new(records_context, "127.0.0.1", IpAddr::from([127, 0, 0, 1]));
+    let mut states: HashMap<String, LocalApiState> = HashMap::new();
+    states.insert("alpha".to_string(), alpha_state);
+    let ws_state = WorkspaceApiState::new(
+        manifest,
+        "records".to_string(),
+        vec![WorkspaceProject {
+            id: "alpha".to_string(),
+            path: alpha_root.clone(),
+            name: None,
+            error: None,
+        }],
+        states,
+        records_state,
+        "127.0.0.1",
+        IpAddr::from([127, 0, 0, 1]),
+    );
+    let app = workspace_router(ws_state);
+
+    // Own routes refuse anonymous callers.
+    let (status, body) = local_call(app.clone(), "GET", None, "/workspace/api/record-index").await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+    assert!(!body.contains("Architecture"), "{body}");
+    let (status, _) = local_call(app.clone(), "GET", None, "/workspace/api/docs").await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = local_call(app.clone(), "GET", None, "/api/workspace").await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    // Alice sees only permitted records, raw content included.
+    let (status, body) = local_call(
+        app.clone(),
+        "GET",
+        Some("alice"),
+        "/workspace/api/record-index",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("Architecture"), "{body}");
+    assert!(body.contains("shared Fuse"), "{body}");
+    assert!(!body.contains("Plain Note"), "{body}");
+    assert!(body.contains("Adopt Fuse"), "{body}");
+    assert!(!body.contains("Pending Choice"), "{body}");
+
+    // Bob (ReadSource only) gets an empty index.
+    let (status, body) = local_call(
+        app.clone(),
+        "GET",
+        Some("bob"),
+        "/workspace/api/record-index",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let index: serde_json::Value = serde_json::from_str(&body).expect("index json");
+    assert_eq!(index["docs"], serde_json::json!([]), "{body}");
+    assert_eq!(index["decisions"], serde_json::json!([]), "{body}");
+
+    // Records docs route filters per record as well.
+    let (status, body) = local_call(app.clone(), "GET", Some("alice"), "/workspace/api/docs").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("Architecture"), "{body}");
+    assert!(!body.contains("Plain Note"), "{body}");
+
+    // Listing requires the source decision, then names projects.
+    let (status, body) = local_call(app.clone(), "GET", Some("alice"), "/api/workspace").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("alpha"), "{body}");
+
+    // Nested project routes stay gated and scrubbed.
+    let (status, body) = local_call(
+        app.clone(),
+        "GET",
+        Some("alice"),
+        "/projects/alpha/api/tasks",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(!body.contains("TASK-2"), "{body}");
+    assert!(!body.contains("Beta"), "{body}");
+    let (status, body) = local_call(
+        app.clone(),
+        "GET",
+        Some("alice"),
+        "/projects/alpha/api/overview?records=true",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(!body.contains("TASK-2"), "{body}");
+    assert!(!body.contains("Beta"), "{body}");
+    let _ = std::fs::remove_dir_all(&alpha_root);
+    let _ = std::fs::remove_dir_all(&ws_root);
+}
