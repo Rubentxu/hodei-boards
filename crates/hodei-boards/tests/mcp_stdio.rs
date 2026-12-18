@@ -875,6 +875,69 @@ fn milestone_decision_and_dod_tools_keep_parity() {
 }
 
 #[test]
+fn questions_decisions_and_delete_tools_keep_parity() {
+    let root = temporary("questions-delete");
+    let root = project(&root);
+    let mut session = Session::start(&root);
+    session.initialize();
+
+    let created = session.call_tool("task_create", json!({"title": "Probe questions"}));
+    assert!(!is_error(&created));
+    assert!(session.text(&created).contains("TASK-1"));
+
+    let empty_decisions = session.call_tool("decision_list", json!({}));
+    assert!(!is_error(&empty_decisions));
+    assert_eq!(session.text(&empty_decisions), "No decisions found.");
+
+    let asked = session.call_tool("task_ask", json!({"id": "TASK-1", "body": "Which store?"}));
+    assert!(!is_error(&asked));
+    assert!(session.text(&asked).contains("Which store?"));
+
+    let answered = session.call_tool(
+        "task_answer",
+        json!({"id": "TASK-1", "number": 1, "body": "Shared store."}),
+    );
+    assert!(!is_error(&answered));
+    assert!(session.text(&answered).contains("Shared store."));
+
+    let promoted = session.call_tool("task_promote_answer", json!({"id": "TASK-1", "number": 1}));
+    assert!(!is_error(&promoted));
+    assert!(session
+        .text(&promoted)
+        .contains("decision-1 - Which store?"));
+
+    let viewed_promoted = session.call_tool("task_view", json!({"id": "TASK-1"}));
+    assert!(!is_error(&viewed_promoted));
+    assert!(session
+        .text(&viewed_promoted)
+        .contains("Project decision: decision-1"));
+
+    let listed = session.call_tool("decision_list", json!({}));
+    assert!(!is_error(&listed));
+    assert_eq!(
+        session.text(&listed),
+        "decision-1 - Which store? (proposed)"
+    );
+
+    let delete_active = session.call_tool("task_delete", json!({"id": "TASK-1"}));
+    assert!(is_error(&delete_active));
+    assert!(session.text(&delete_active).contains(
+        "Task TASK-1 is not archived. A task must be archived before it can be deleted."
+    ));
+
+    let archived = session.call_tool("task_archive", json!({"id": "TASK-1"}));
+    assert!(!is_error(&archived));
+
+    let deleted = session.call_tool("task_delete", json!({"id": "TASK-1"}));
+    assert!(!is_error(&deleted));
+    assert_eq!(session.text(&deleted), "Deleted task TASK-1.");
+
+    let gone = session.call_tool("task_view", json!({"id": "TASK-1"}));
+    assert!(is_error(&gone));
+    assert_eq!(session.text(&gone), "Task TASK-1 not found.");
+}
+
+#[test]
 fn roots_reconfigure_the_project_and_refresh_schemas() {
     let base = temporary("roots");
     let uninit = base.join("uninit");

@@ -10,7 +10,8 @@ use std::sync::OnceLock;
 use serde_json::{json, Map, Value};
 
 use hodei_boards_backlog::decisions::{
-    DecisionCreateInput, DecisionError, DecisionStore, DecisionUpdateInput,
+    decision_ids_equal, decision_matches_answer, DecisionCreateInput, DecisionError, DecisionStore,
+    DecisionUpdateInput,
 };
 use hodei_boards_backlog::documents::{
     document_selector, Document, DocumentCreateInput, DocumentError, DocumentKind, DocumentStore,
@@ -169,8 +170,28 @@ fn index_list(args: &Map<String, Value>, name: &str) -> Vec<usize> {
 
 /// Renders a task the way the MCP surface publishes it.
 fn render_task(project: &ProjectContext, task: &task::Task, all: &[task::Task]) -> String {
+    // Link validated promoted decisions like the CLI view does, so a
+    // promoted answer renders as available instead of unavailable.
+    let mut task = task.clone();
+    let store = DecisionStore::from_project(project);
+    let mut decisions = store.list_decisions().unwrap_or_default();
+    if let Ok(mut archived) = store.list_archived_decisions() {
+        decisions.append(&mut archived);
+    }
+    for question in &task.questions {
+        if let Some(decision_id) = question.decision_id.as_deref() {
+            let matches: Vec<_> = decisions
+                .iter()
+                .filter(|decision| decision_ids_equal(&decision.id, decision_id))
+                .collect();
+            if matches.len() == 1 && decision_matches_answer(matches[0], &task.id, question) {
+                task.question_decision_links
+                    .insert(question.index, decision_id.to_string());
+            }
+        }
+    }
     hodei_boards_backlog::render::render_task_view_plain(
-        task,
+        &task,
         all,
         &project.config,
         &project.root,
