@@ -36,7 +36,7 @@ inicializa primero un proyecto local vacío
 (`hodei-boards init "Hodei Boards" --defaults --no-git`), de modo que
 una instalación limpia arranca sin pasos manuales; si el directorio ya
 contiene un proyecto, se sirve tal cual. La sonda de salud de la
-imagen (`HEALTHCHECK`) usa `wget` contra `/healthz`. Ese directorio contiene la raíz del proyecto:
+imagen (`HEALTHCHECK`) usa `busybox wget` contra `/healthz`. Ese directorio contiene la raíz del proyecto:
 el árbol `backlog/` (fuente canónica) y `.hodei-boards/` (estado
 operacional). El cliente web va embebido en el binario; no hay
 ficheros de assets separados que instalar. Al arrancar no se requieren

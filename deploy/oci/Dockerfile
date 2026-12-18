@@ -22,7 +22,7 @@ RUN groupadd --system --gid 10001 boards \
     && mkdir -p /var/lib/hodei-boards \
     && chown boards:boards /var/lib/hodei-boards \
     && apt-get update \
-    && apt-get install -y --no-install-recommends wget ca-certificates \
+    && apt-get install -y --no-install-recommends busybox-static ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && printf '%s\n' '#!/bin/sh' 'set -eu' \
         'if [ ! -f backlog/config.yml ]; then hodei-boards init "Hodei Boards" --defaults --no-git >/dev/null 2>&1 || true; fi' \
@@ -33,5 +33,5 @@ COPY --from=builder /src/target/release/hodei-boards /usr/local/bin/hodei-boards
 WORKDIR /var/lib/hodei-boards
 USER boards
 EXPOSE 6420
-HEALTHCHECK --interval=10s --timeout=3s --retries=3 CMD wget -qO- http://127.0.0.1:6420/healthz >/dev/null || exit 1
+HEALTHCHECK --interval=10s --timeout=3s --retries=3 CMD busybox wget -q -O /dev/null http://127.0.0.1:6420/healthz || exit 1
 ENTRYPOINT ["/usr/local/bin/hodei-boards-entrypoint"]

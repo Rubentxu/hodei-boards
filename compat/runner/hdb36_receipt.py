@@ -41,6 +41,8 @@ import sys
 import tarfile
 import tempfile
 import time
+import urllib.error
+import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -579,27 +581,29 @@ def container_leg(binary, head12):
                                 break
         assert not bad, f"material de secreto en la imagen: {bad[:5]}"
 
-    def exec_curl(path):
-        # wget --content-on-error still prints the body on HTTP errors;
-        # the status line rides on stderr. The image carries wget (not
-        # curl) so no TLS library test vectors pollute the secret scan.
-        _code, out, err = run_cmd(
-            ["podman", "exec", name, "wget", "-q", "--content-on-error", "-O-",
-             "--server-response", f"http://127.0.0.1:6420{path}"], timeout=60)
-        match = re.search(r"HTTP/1\.[01] (\d{3})", err + out)
-        assert match, f"exec wget {path} sin linea de estado: {tail(err)}"
-        return int(match.group(1)), out
+    def host_http(path):
+        # Probes ride the published host port (same network namespace
+        # as this runner); the image needs no HTTP client of its own.
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{state['host_port']}{path}", headers={"Host": "127.0.0.1"})
+        try:
+            with urllib.request.urlopen(request, timeout=10) as response:
+                return response.status, response.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as error:
+            return error.code, error.read().decode("utf-8", "replace")
 
     def start_container():
+        port = free_port()
+        state["host_port"] = port
         code, out, err = run_cmd(
             ["podman", "run", "-d", "--name", name, "--userns=keep-id:uid=10001,gid=10001",
              "-v", f"{project}:/var/lib/hodei-boards:rw,z",
-             "-p", f"127.0.0.1:{free_port()}:6420", tag], timeout=180)
+             "-p", f"127.0.0.1:{port}:6420", tag], timeout=180)
         assert code == 0, f"podman run rc={code}: {tail(out + err)}"
         deadline = time.time() + 30
         while time.time() < deadline:
             try:
-                status, _ = exec_curl("/readyz")
+                status, _ = host_http("/readyz")
                 if status == 200:
                     return
             except Exception:  # noqa: BLE001 - container still starting
@@ -608,15 +612,15 @@ def container_leg(binary, head12):
         raise AssertionError("readyz did not become 200 within 30s")
 
     def check_health():
-        status, body = exec_curl("/healthz")
+        status, body = host_http("/healthz")
         assert status == 200 and "ok" in body, (status, body)
-        status, body = exec_curl("/readyz")
+        status, body = host_http("/readyz")
         assert status == 200, (status, body)
         ready = json.loads(body)
         assert ready["ready"] is True and ready["store"] == "ok", ready
-        status, body = exec_curl("/api/version")
+        status, body = host_http("/api/version")
         assert status == 200 and json.loads(body)["version"], body
-        status, body = exec_curl("/api/capabilities")
+        status, body = host_http("/api/capabilities")
         assert status == 200, (status, body)
         caps = json.loads(body)
         info["capabilities"] = caps
@@ -630,17 +634,17 @@ def container_leg(binary, head12):
             assert caps["revision"].startswith(match.group(1).split("-")[0]), (caps, version_out)
 
     def check_journey():
-        status, body = exec_curl("/api/tasks")
+        status, body = host_http("/api/tasks")
         assert status == 200, (status, body[:200])
         tasks = json.loads(body)
         task = next((t for t in tasks if t.get("id") == "TASK-1"), None)
         assert task is not None, tasks
         state["revision"] = task["revision"]
-        status, body = exec_curl("/api/task/TASK-1")
+        status, body = host_http("/api/task/TASK-1")
         assert status == 200 and "Ops Work" in body, (status, body[:200])
 
     def check_metrics():
-        status, body = exec_curl("/metrics")
+        status, body = host_http("/metrics")
         assert status == 200, status
         assert "hodei_boards_up 1" in body, body
         assert "hodei_boards_ready 1" in body, body
@@ -655,13 +659,13 @@ def container_leg(binary, head12):
                 candidate.unlink()
         db.parent.mkdir(parents=True, exist_ok=True)
         db.write_bytes(b"not-a-sqlite-database")
-        status, body = exec_curl("/healthz")
+        status, body = host_http("/healthz")
         assert status == 200, (status, body)
-        status, body = exec_curl("/readyz")
+        status, body = host_http("/readyz")
         assert status == 503, (status, body)
         ready = json.loads(body)
         assert ready["ready"] is False and ready["store"] == "unavailable", ready
-        status, body = exec_curl("/metrics")
+        status, body = host_http("/metrics")
         assert "hodei_boards_ready 0" in body, body
         # Graceful stop (asserted in its own case) then real restore.
         code, out, err = run_cmd(["podman", "stop", name], timeout=120)
@@ -680,13 +684,13 @@ def container_leg(binary, head12):
         assert code == 0, f"podman start rc={code}: {tail(err)}"
         deadline = time.time() + 30
         while time.time() < deadline:
-            status, _ = exec_curl("/readyz")
+            status, _ = host_http("/readyz")
             if status == 200:
                 break
             time.sleep(1)
         else:
             raise AssertionError("readyz did not recover within 30s after restore")
-        status, body = exec_curl("/api/tasks")
+        status, body = host_http("/api/tasks")
         assert status == 200, (status, body[:200])
         task = next(t for t in json.loads(body) if t.get("id") == "TASK-1")
         assert task["revision"] == state["revision"], (task["revision"], state["revision"])
@@ -757,6 +761,10 @@ def kind_leg(image_tag, head12):
                                  env=env, timeout=300)
         assert code == 0, f"kind load rc={code}: {tail(out + err)}"
         repository, _, version_tag = image_tag.partition(":")
+        # podman-built local images are localhost/<name>; kind load
+        # preserves that ref and pullPolicy=Never must match it exactly.
+        if "/" not in repository:
+            repository = f"localhost/{repository}"
         code, out, err = run_cmd(
             ["helm", "install", "hodei-boards", str(REPO / "deploy/helm/hodei-boards"),
              "--namespace", "hodei-boards", "--create-namespace",
