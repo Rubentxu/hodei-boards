@@ -18,7 +18,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use hodei_authz::VerifiedContext;
 use hodei_boards_backlog::claims::FileClaimStore;
 use hodei_boards_backlog::extension::{
-    parse_extension, read_planning_fields, PlanningPatch, PlanningRead,
+    apply_planning_patch, parse_extension, read_planning_fields, PlanningPatch, PlanningRead,
 };
 use hodei_boards_backlog::planning::{assign_planning, PlanningAssignError};
 use hodei_boards_backlog::project::ProjectContext;
@@ -1052,8 +1052,43 @@ pub fn bulk_iteration_local(
     )
     .map_err(planning_error)?;
 
+    // The preview must simulate the same surgical validation
+    // the apply runs (see `apply_planning_patch` in the backlog
+    // extension writer) over each task's current bytes: a task
+    // the writer would refuse (flow-style planning, duplicated
+    // or nested touched fields, tab-indented or duplicated
+    // header shapes) previews as `conflict` with the writer's
+    // own reason, never as `apply`. Outcomes the core preview
+    // already decides well — completed, cyclic, unknown
+    // version, not in scope — keep their entries byte-stable.
+    let mut content_by_id: BTreeMap<String, String> = BTreeMap::new();
+    let mut state_by_id: BTreeMap<String, String> = BTreeMap::new();
+    for (task, input) in tasks.iter().zip(inputs.iter()) {
+        content_by_id.insert(
+            task.id.clone(),
+            String::from_utf8_lossy(&task_context::task_file_bytes(task)).into_owned(),
+        );
+        state_by_id.insert(task.id.clone(), input.planning_state.clone());
+    }
+
     let mut entries: Vec<BulkEntryOut> = Vec::with_capacity(preview.entries.len());
     for mut entry in preview.entries {
+        let surgical_check = entry.action == "apply"
+            || entry.action == "unchanged"
+            || (entry.action == "conflict"
+                && state_by_id
+                    .get(&entry.task_id)
+                    .is_some_and(|state| state == PLANNING_STATE_UNPARSEABLE));
+        if surgical_check {
+            if let Some(content) = content_by_id.get(&entry.task_id) {
+                if let Err(error) =
+                    apply_planning_patch(content, &PlanningPatch::iteration(&entry.to_iteration))
+                {
+                    entry.action = "conflict".to_string();
+                    entry.reason = Some(error.to_string());
+                }
+            }
+        }
         if apply && entry.action == "apply" {
             match assign_planning(
                 project,

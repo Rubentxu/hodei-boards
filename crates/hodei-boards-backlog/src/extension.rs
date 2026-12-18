@@ -1901,13 +1901,29 @@ pub enum PlanningRead {
 }
 
 /// Reads the planning fields of one task document.
+///
+/// A version-1 block whose `planning` shape the surgical
+/// writer cannot edit safely (flow style, duplicated planning
+/// block or fields, nested values under known fields, tab
+/// indentation or a duplicated top-level extension key) is
+/// declared `Unparseable` instead of being guessed as known
+/// or empty planning: what the surgical reader cannot patch
+/// with certainty is declared, never invented. Unknown
+/// extension fields beside a well-formed planning block stay
+/// `Known` and are preserved verbatim by the writer.
 #[must_use]
 pub fn read_planning_fields(content: &str) -> PlanningRead {
     let parsed = parse_extension(content);
     match parsed.status {
         ExtensionStatus::Absent => PlanningRead::Absent,
         ExtensionStatus::Known => match parsed.document {
-            Some(document) => PlanningRead::Known(document.planning),
+            Some(document) => {
+                if planning_shape_uninterpretable(content) {
+                    PlanningRead::Unparseable
+                } else {
+                    PlanningRead::Known(document.planning)
+                }
+            }
             None => PlanningRead::Unparseable,
         },
         ExtensionStatus::UnknownVersion(version) => PlanningRead::UnknownVersion(version),
@@ -2028,6 +2044,173 @@ fn patch_field_value<'a>(patch: &'a PlanningPatch, normalized: &str) -> Option<&
     }
 }
 
+/// True when the frontmatter header (lines before `closing`)
+/// indents with a tab or repeats the top-level extension key:
+/// forms a YAML reader cannot read at all, so the baseline
+/// cannot find the task either. Declared, never guessed.
+fn header_shape_uninterpretable(lines: &[String], closing: usize) -> bool {
+    let mut hodei_keys = 0usize;
+    for index in 1..closing {
+        let body = patch_line_body(&lines[index]);
+        let mut has_tab = false;
+        for ch in body.chars() {
+            if ch == '\t' {
+                has_tab = true;
+                break;
+            }
+            if ch != ' ' {
+                break;
+            }
+        }
+        if has_tab {
+            return true;
+        }
+        if patch_indent(body) == 0 && !body.trim().is_empty() && !body.trim_start().starts_with('#')
+        {
+            if let Some((raw_key, _)) = patch_split_key(body) {
+                if decode_yaml_key(&raw_key) == EXTENSION_KEY {
+                    hodei_keys += 1;
+                }
+            }
+        }
+    }
+    hodei_keys > 1
+}
+
+/// True when the `hodei.planning` shape of the document is one
+/// the surgical writer cannot interpret safely: flow-style or
+/// otherwise non-empty planning value, a duplicated planning
+/// block, a duplicated known planning field, or nested/block
+/// content under a known planning field. Mirrors the scans in
+/// [`apply_planning_patch`] without a patch to touch.
+fn planning_shape_uninterpretable(content: &str) -> bool {
+    let lines: Vec<String> = content.split_inclusive('\n').map(str::to_string).collect();
+    if lines.is_empty() {
+        return false;
+    }
+    let first_body = patch_line_body(&lines[0])
+        .strip_prefix('\u{feff}')
+        .unwrap_or_else(|| patch_line_body(&lines[0]));
+    if !patch_is_fence(first_body) {
+        return false;
+    }
+    let Some(closing_offset) = lines
+        .iter()
+        .skip(1)
+        .position(|line| patch_is_fence(patch_line_body(line)))
+    else {
+        return false;
+    };
+    let closing = closing_offset + 1;
+    if header_shape_uninterpretable(&lines, closing) {
+        return true;
+    }
+    let mut block_start: Option<usize> = None;
+    for index in 1..closing {
+        let body = patch_line_body(&lines[index]);
+        if patch_indent(body) != 0 {
+            continue;
+        }
+        if body.trim().is_empty() || body.trim_start().starts_with('#') {
+            continue;
+        }
+        if let Some((raw_key, _)) = patch_split_key(body) {
+            if decode_yaml_key(&raw_key) == EXTENSION_KEY {
+                block_start = Some(index);
+                break;
+            }
+        }
+    }
+    let Some(block_start) = block_start else {
+        return false;
+    };
+    let mut block_end = closing;
+    for index in (block_start + 1)..closing {
+        let body = patch_line_body(&lines[index]);
+        if patch_indent(body) == 0 && !body.trim().is_empty() && !body.trim_start().starts_with('#')
+        {
+            block_end = index;
+            break;
+        }
+    }
+    let inner_indent = ((block_start + 1)..block_end)
+        .map(|index| patch_line_body(&lines[index]))
+        .find(|body| !body.trim().is_empty())
+        .map_or(2, patch_indent);
+    let mut planning_lines: Vec<usize> = Vec::new();
+    for index in (block_start + 1)..block_end {
+        let body = patch_line_body(&lines[index]);
+        if patch_indent(body) != inner_indent {
+            continue;
+        }
+        if let Some((raw_key, value)) = patch_split_key(body) {
+            if patch_normalized_key(&raw_key) == "planning" {
+                if !patch_value_without_comment(&value).trim().is_empty() {
+                    return true;
+                }
+                planning_lines.push(index);
+            }
+        }
+    }
+    if planning_lines.len() > 1 {
+        return true;
+    }
+    let Some(&planning_index) = planning_lines.first() else {
+        return false;
+    };
+    let mut range_end = block_end;
+    for index in (planning_index + 1)..block_end {
+        let body = patch_line_body(&lines[index]);
+        if !body.trim().is_empty() && patch_indent(body) <= inner_indent {
+            range_end = index;
+            break;
+        }
+    }
+    let mut existing: std::collections::BTreeMap<String, Vec<usize>> =
+        std::collections::BTreeMap::new();
+    let mut sub_indent: Option<usize> = None;
+    for index in (planning_index + 1)..range_end {
+        let body = patch_line_body(&lines[index]);
+        if body.trim().is_empty() || body.trim_start().starts_with('#') {
+            continue;
+        }
+        let indent = patch_indent(body);
+        if sub_indent.is_none() {
+            sub_indent = Some(indent);
+        }
+        if Some(indent) == sub_indent {
+            if let Some((raw_key, _)) = patch_split_key(body) {
+                let normalized = patch_normalized_key(&raw_key);
+                if PLANNING_FIELD_ORDER
+                    .iter()
+                    .any(|(key, _)| *key == normalized)
+                {
+                    existing.entry(normalized).or_default().push(index);
+                }
+            }
+        }
+    }
+    if existing.values().any(|indexes| indexes.len() > 1) {
+        return true;
+    }
+    let sub_indent = sub_indent.unwrap_or(inner_indent + 2);
+    for indexes in existing.values() {
+        for &line_index in indexes {
+            for look in (line_index + 1)..range_end {
+                let look_body = patch_line_body(&lines[look]);
+                if look_body.trim().is_empty() {
+                    continue;
+                }
+                if patch_indent(look_body) > sub_indent {
+                    return true;
+                }
+                break;
+            }
+        }
+    }
+    false
+}
+
 /// Applies a [`PlanningPatch`] to one task document, editing
 /// only lines of the `hodei.planning` sub-block (or inserting
 /// that block). Every other byte — foreign frontmatter, the rest
@@ -2035,8 +2218,10 @@ fn patch_field_value<'a>(patch: &'a PlanningPatch, normalized: &str) -> Option<&
 /// sections, statuses and criteria — is preserved verbatim, so
 /// arming or changing planning never rewrites the baseline
 /// document. Unknown extension versions, unparseable blocks,
-/// flow-style planning, duplicated touched fields and nested
-/// values under a touched field are refused without changes.
+/// flow-style planning, duplicated touched fields, nested
+/// values under a touched field, tab-indented headers and a
+/// duplicated top-level extension key are refused without
+/// changes.
 pub fn apply_planning_patch(
     content: &str,
     patch: &PlanningPatch,
@@ -2063,12 +2248,17 @@ pub fn apply_planning_patch(
     ];
     let has_set = set_values.iter().any(Option::is_some);
 
-    match read_planning_fields(content) {
-        PlanningRead::UnknownVersion(version) => {
+    // Gate on the parsed extension status, not on the
+    // shape-adjusted planning read: flow, duplicated and
+    // nested shapes keep their specific surgical refusals
+    // below, and a shape problem under a field this patch
+    // does not touch still patches safely.
+    match parse_extension(content).status {
+        ExtensionStatus::UnknownVersion(version) => {
             return Err(PlanningPatchError::UnsupportedVersion(version));
         }
-        PlanningRead::Unparseable => return Err(PlanningPatchError::Unparseable),
-        PlanningRead::Absent | PlanningRead::Known(_) => {}
+        ExtensionStatus::Unparseable => return Err(PlanningPatchError::Unparseable),
+        ExtensionStatus::Absent | ExtensionStatus::Known => {}
     }
     if patch.is_noop() {
         return Ok(content.to_string());
@@ -2097,6 +2287,14 @@ pub fn apply_planning_patch(
         return Err(PlanningPatchError::NoFrontmatter);
     };
     let closing = closing_offset + 1;
+
+    // Tab indentation or a duplicated top-level extension key
+    // make the header unreadable as YAML for the baseline too;
+    // refuse through this writer instead of patching a block
+    // the original cannot read.
+    if header_shape_uninterpretable(&lines, closing) {
+        return Err(PlanningPatchError::Unparseable);
+    }
 
     // Locate the top-level `hodei` block, if any.
     let mut block_start: Option<usize> = None;
@@ -2507,6 +2705,82 @@ mod tests {
             matches!(error, PlanningPatchError::InvalidValue(_)),
             "{error}"
         );
+    }
+
+    #[test]
+    fn planning_reader_declares_surgical_shapes_uninterpretable() {
+        let patch = PlanningPatch::iteration("2027-01");
+        // Flow planning: not read as known-empty, and the
+        // writer keeps its specific refusal.
+        let flow = SAMPLE.replace(
+            "  planning:\n    team: core\n    iteration: 2026-12\n",
+            "  planning: {iteration: '2026-12'}\n",
+        );
+        assert_eq!(read_planning_fields(&flow), PlanningRead::Unparseable);
+        assert_eq!(
+            apply_planning_patch(&flow, &patch),
+            Err(PlanningPatchError::FlowStyle)
+        );
+        // Duplicated field: ambiguous, never last-wins known.
+        let duplicated = SAMPLE.replace(
+            "    iteration: 2026-12\n",
+            "    iteration: 2026-12\n    iteration: 2026-11\n",
+        );
+        assert_eq!(read_planning_fields(&duplicated), PlanningRead::Unparseable);
+        assert_eq!(
+            apply_planning_patch(&duplicated, &patch),
+            Err(PlanningPatchError::DuplicateKey("iteration".to_string()))
+        );
+        // Nested value under the touched field.
+        let nested = SAMPLE.replace(
+            "    iteration: 2026-12\n",
+            "    iteration:\n      sub: '2026-12'\n",
+        );
+        assert_eq!(read_planning_fields(&nested), PlanningRead::Unparseable);
+        assert_eq!(
+            apply_planning_patch(&nested, &patch),
+            Err(PlanningPatchError::UnsupportedShape(
+                "iteration".to_string()
+            ))
+        );
+        // Tab-indented block: the baseline YAML reader cannot
+        // read the file at all, so this writer refuses too.
+        let tabs = "---\nid: TASK-1\ntitle: Tabs\nstatus: To Do\n\
+            assignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nlabels: []\n\
+            dependencies: []\nhodei:\n\tschemaVersion: 1\n\tplanning:\n\
+            \t\titeration: '2026-11'\n---\n\n## Description\n\nT.\n";
+        assert_eq!(read_planning_fields(tabs), PlanningRead::Unparseable);
+        assert_eq!(
+            apply_planning_patch(tabs, &patch),
+            Err(PlanningPatchError::Unparseable)
+        );
+        // Duplicated top-level extension key.
+        let dup_root = "---\nid: TASK-1\ntitle: Dup\nstatus: To Do\n\
+            assignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nlabels: []\n\
+            dependencies: []\nhodei:\n  schemaVersion: 1\n  planning:\n\
+            \x20   iteration: '2026-11'\nhodei:\n  schemaVersion: 1\n  planning:\n\
+            \x20   iteration: '2026-10'\n---\n\n## Description\n\nD.\n";
+        assert_eq!(read_planning_fields(dup_root), PlanningRead::Unparseable);
+        assert_eq!(
+            apply_planning_patch(dup_root, &patch),
+            Err(PlanningPatchError::Unparseable)
+        );
+        // An unknown extension sub-block beside well-formed
+        // planning is not uninterpretable: it is preserved
+        // and the assignment prospers.
+        let known_other = SAMPLE.replace(
+            "  planning:\n",
+            "  custom_tracking:\n    foo: bar\n  planning:\n",
+        );
+        match read_planning_fields(&known_other) {
+            PlanningRead::Known(fields) => {
+                assert_eq!(fields.iteration.as_deref(), Some("2026-12"));
+            }
+            other => panic!("known-other must stay known, got {other:?}"),
+        }
+        let patched = apply_planning_patch(&known_other, &patch).expect("patch known-other");
+        assert!(patched.contains("custom_tracking:"));
+        assert!(patched.contains("'2027-01'"));
     }
 
     #[test]
