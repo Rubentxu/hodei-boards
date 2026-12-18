@@ -97,9 +97,11 @@ CPU). Cambios acotados al recorrido de lectura:
   `render_task_list_json`, en el filtro `--ready` y en el JSON de búsqueda.
   Equivalencia exacta demostrada por construcción, test unitario con ids
   tramposos y salidas byte-idénticas base↔optimizado↔oráculo.
-- `read_task_dir` paralelo con trabajadores acotados
-  (`min(parallelism con afinidad, 8)`; directorios <64 ficheros en
-  secuencial), orden y primer error IO preservados por construcción.
+- `read_task_dir` paralelo con trabajadores acotados por sitio
+  (`min(parallelism con afinidad, 8)` por sitio; directorios <64 ficheros en
+  secuencial), orden y primer error IO preservados por construcción. Si
+  los sitios se solapan en la ruta caliente (decode+stat), el agregado
+  puede llegar a 10 hilos bajo el pin de 4 CPU (techo teórico 18 sin pin).
 - `split_comment` sin vector intermedio y rangos de prioridad
   precomputados en `sort_tasks` (mismos valores, mismo orden estable).
 
@@ -137,7 +139,12 @@ arranque del oráculo `--version` p50 133 ms / 95 MiB (Bun) frente a
 1,4 ms / 3,6 MiB del candidato nativo (`oracle-startup.json`). El demo
 Fuse de rust-anything usa `rayon.par_iter` (todos los núcleos,
 `port.rs:784,805`): esa política NO se importó; los trabajadores propios
-son hilos std acotados por afinidad (≤4 bajo el pin de 4 CPU).
+son hilos std con tope por sitio `min(parallelism con afinidad, 8)`. En la
+ruta caliente los sitios pueden solaparse (decode+stat): la verificación
+independiente observó hasta 10 hilos agregados bajo pin de 4 CPU
+(principal + coordinador de decode + 4 de decode + 4 de stat) y el techo
+agregado teórico sin pin es 18, no 64. Sigue acotado, sin paralelismo
+all-cores ni rayon.
 
 ## Continuación: caché reconstruible y vista ligera
 
@@ -164,16 +171,21 @@ Diseño de la caché:
   permutación en orden de id; por fichero: nombre, sello (tamaño, mtime en
   s+ns, inodo, modo) y el parseo completo (o el «skip» del lector directo).
 - **Invalidación.** Cada carga hace `stat` de todos los ficheros (en
-  paralelo acotado, ≤8 trabajadores y afinidad) y reparsea solo lo que
+  paralelo acotado por sitio, `min(parallelism con afinidad, 8)`
+  trabajadores por sitio) y reparsea solo lo que
   cambió; altas, bajas y renombres se detectan por nombre. Límite
-  declarado: un cambio de contenido que preserve tamaño, mtime, inodo y
-  modo a la vez no se detecta hasta borrar la caché o desactivarla.
+  declarado: un cambio de contenido que preserve tamaño, mtime en ns,
+  inodo y modo a la vez no se detecta hasta borrar la caché o desactivarla
+  (`HODEI_BOARDS_NO_CACHE=1`); en ese caso adverso es posible una lectura
+  vieja en `list`, `search` y dependencias.
 - **Concurrencia.** Escritura a un temporal único por proceso en el
   directorio de caché y publicación con `rename` atómico: un lector ve
   siempre un fichero completo (viejo o nuevo) y dos escritores nunca
   entrelazan bytes (gana el último rename). Decodificación y `stat`
-  también van en paralelo acotado y se solapan con el listado del
-  directorio. Corrupción, borrado o ausencia reconstruyen en silencio.
+  también van en paralelo acotado por sitio y se solapan con el listado del
+  directorio (hasta 10 hilos agregados observados bajo el pin de 4 CPU y
+  techo agregado teórico de 18 sin pin). Corrupción, borrado o ausencia
+  reconstruyen en silencio.
 - **Vista ligera.** `task view` carga las demás tareas solo con los
   campos que sus renderizadores leen de terceros (id, título, estado,
   dependencias, padre, subtareas, ruta, archivado), saltando el resto sin
@@ -271,9 +283,13 @@ Veredicto por criterio:
   registrado con salidas exactas; los p95 solo se acreditaron con el
   proceso completo, como exige el propio criterio. Sin cambios en esta
   continuación: el diagnóstico previo sigue vigente y no se reejecutó.
-- AC8 PASS — consumo declarado: ≤4 trabajadores bajo el pin (tope 8),
-  índice en memoria por snapshot reconstruible (RSS 10k lista JSON
-  93,8→94,0 MiB); el paralelismo all-cores del demo Fuse no se importó.
+- AC8 PASS — consumo declarado: tope por sitio
+  `min(parallelism con afinidad, 8)`; en la ruta caliente los sitios pueden
+  solaparse (decode+stat) con hasta 10 hilos agregados observados bajo pin
+  de 4 CPU en la verificación independiente y techo agregado teórico de 18
+  sin pin; índice en memoria por snapshot reconstruible (RSS 10k lista JSON
+  93,8→94,0 MiB); el paralelismo all-cores del demo Fuse no se importó y
+  no se usa rayon.
 
 Orden exacto ejecutado (reproducible): generar 1k/10k/100k con
 `generate_corpus.py`; compilar base (`0655495`) y guardar copia; medir
