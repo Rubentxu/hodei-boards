@@ -20,8 +20,11 @@ Environment: CARGO_TARGET_DIR overrides the build directory
 import json
 import os
 import re
+import shutil
+import socket
 import subprocess
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -127,6 +130,71 @@ def parse_tests(output):
     return results
 
 
+def free_port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+class TempPostgres:
+    """Temporary PostgreSQL instance under /tmp on an ephemeral port."""
+
+    def __init__(self):
+        self.data = Path(tempfile.mkdtemp(prefix="hdb29-pgdata-"))
+        self.sock = Path(tempfile.mkdtemp(prefix="hdb29-pgsock-"))
+        self.port = free_port()
+        self.version = None
+        self.started = False
+
+    def start(self):
+        initdb = shutil.which("initdb")
+        pg_ctl = shutil.which("pg_ctl")
+        psql = shutil.which("psql")
+        if not (initdb and pg_ctl and psql):
+            raise RuntimeError("initdb/pg_ctl/psql not found on PATH")
+        subprocess.run(
+            [initdb, "-D", str(self.data), "-U", "postgres", "--auth=trust"],
+            capture_output=True, text=True, check=True,
+        )
+        subprocess.run(
+            [
+                pg_ctl, "-D", str(self.data), "-l", str(self.data / "pg.log"),
+                "-w", "-o", f"-p {self.port} -h 127.0.0.1 -k {self.sock}", "start",
+            ],
+            capture_output=True, text=True, check=True,
+        )
+        self.started = True
+        out = subprocess.run(
+            [
+                psql, "-h", "127.0.0.1", "-p", str(self.port), "-U", "postgres",
+                "-d", "postgres", "-tAc", "show server_version",
+            ],
+            capture_output=True, text=True, check=True,
+        )
+        self.version = out.stdout.strip()
+
+    @property
+    def url(self):
+        return f"postgres://postgres@127.0.0.1:{self.port}/postgres"
+
+    def residuals(self):
+        out = subprocess.run(
+            ["pgrep", "-f", f"postgres -D {self.data}"], capture_output=True, text=True
+        )
+        return [line for line in out.stdout.splitlines() if line.strip()]
+
+    def stop(self):
+        if self.started:
+            pg_ctl = shutil.which("pg_ctl")
+            subprocess.run(
+                [pg_ctl, "-D", str(self.data), "-m", "fast", "-w", "stop"],
+                capture_output=True, text=True,
+            )
+            self.started = False
+        shutil.rmtree(self.data, ignore_errors=True)
+        shutil.rmtree(self.sock, ignore_errors=True)
+
+
 def main():
     env = dict(os.environ)
     env["CARGO_TARGET_DIR"] = str(target_dir())
@@ -147,6 +215,40 @@ def main():
             "title": f"suite {name} green ({len(results)} tests parsed)",
             "status": "PASS" if code == 0 and results and all(v == "PASS" for v in results.values()) else "FAIL" if results else "NOT_RUN",
         })
+
+    # PostgreSQL journal profile on a temporary instance (stopped
+    # afterwards; residuals recorded, never hidden).
+    pg = TempPostgres()
+    pg_ok = False
+    pg_error = None
+    pg_residuals = []
+    try:
+        pg.start()
+        pg_env = dict(env)
+        pg_env["HDB29_TEST_DATABASE_URL"] = pg.url
+        pg_args = [
+            "cargo", "test", "--offline", "-p", "hodei-boards",
+            "--features", "hosted-postgres", "--test", "hosted_claims",
+            "hosted_claims_on_postgres_journal", "--", "--exact",
+        ]
+        commands.append(" ".join(pg_args) + "  (HDB29_TEST_DATABASE_URL=<temporary pg>)")
+        pg_code, pg_out = run_cargo(pg_args, pg_env)
+        exit_codes["claims_postgres"] = pg_code
+        pg_results = parse_tests(pg_out)
+        test_results.update(pg_results)
+        pg_ok = pg_code == 0 and pg_results.get("hosted_claims_on_postgres_journal") == "PASS"
+    except Exception as exc:  # recorded, never hidden
+        pg_error = f"{type(exc).__name__}: {exc}"
+    finally:
+        pg_was_started = pg.started
+        pg.stop()
+        pg_residuals = pg.residuals()
+    cases.append({
+        "id": "hosted_claims_on_postgres_journal",
+        "ac": "AC1/AC2",
+        "title": "hosted claims succession + quarantine over the PostgreSQL journal (temporary instance)",
+        "status": "PASS" if pg_ok and not pg_residuals else "FAIL" if pg_was_started or pg_ok else "NOT_RUN",
+    })
 
     fmt_args = ["cargo", "fmt", "--all", "--", "--check"]
     commands.append(" ".join(fmt_args))
@@ -194,6 +296,12 @@ def main():
         "exitCodes": exit_codes,
         "cases": cases,
         "acVerdicts": acs,
+        "postgres": {
+            "version": pg.version,
+            "ok": pg_ok,
+            "error": pg_error,
+            "residualsAfterStop": pg_residuals,
+        },
     }
     EVIDENCE.parent.mkdir(parents=True, exist_ok=True)
     EVIDENCE.write_text(json.dumps(receipt, indent=2, ensure_ascii=False) + "\n")

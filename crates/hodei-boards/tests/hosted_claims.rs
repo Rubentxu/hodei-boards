@@ -141,10 +141,14 @@ fn claim_ref(task_id: &str) -> String {
 }
 
 fn prepare(key: &str, writer: &str, generation: i64) -> PrepareOperation {
+    prepare_for("HDB-1", key, writer, generation)
+}
+
+fn prepare_for(task_id: &str, key: &str, writer: &str, generation: i64) -> PrepareOperation {
     PrepareOperation {
         idempotency_key: key.to_string(),
         source_key: source_hrn().canonical(),
-        ref_name: claim_ref("HDB-1"),
+        ref_name: claim_ref(task_id),
         payload: format!("payload-{key}").into_bytes(),
         profile: SourceProfile::ServiceManaged,
         expected_old_ref_value: None,
@@ -819,4 +823,116 @@ permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action ==
         HostedClaimError::Claim(ClaimError::ProviderMismatch { .. })
     ));
     let _ = Path::new(&root);
+}
+
+/// Same succession + quarantine journey over the PostgreSQL journal
+/// (feature `hosted-postgres`, env `HDB29_TEST_DATABASE_URL` on an
+/// empty database). Without the env var this test is a no-op and the
+/// evidence runner records it as NOT_RUN rather than PASS.
+#[tokio::test]
+async fn hosted_claims_on_postgres_journal() {
+    let Ok(url) = std::env::var("HDB29_TEST_DATABASE_URL") else {
+        eprintln!("NOT_RUN hosted_claims_on_postgres_journal: HDB29_TEST_DATABASE_URL unset");
+        return;
+    };
+    #[cfg(feature = "hosted-postgres")]
+    {
+        use hodei_boards_store::PgOperationStore;
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        let task_id = format!("HDBPG{nanos}");
+        let policy = format!(
+            r#"
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/{task_id}");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"WriteWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/{task_id}");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/bob", action == Boards::Action::"ReadWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/{task_id}");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/bob", action == Boards::Action::"WriteWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/{task_id}");
+"#
+        );
+        let pg_authorizer = Arc::new(HostedAuthorizer::new(
+            PolicyBundleDraft::new("pg-rev1", None, &policy)
+                .publish()
+                .expect("pg bundle"),
+        ));
+        let store: Arc<dyn OperationStore> =
+            Arc::new(PgOperationStore::connect(&url).await.expect("pg store"));
+        let service = HostedClaimService::new(store.clone(), pg_authorizer);
+        let alice = context_for("alice").await;
+        let bob = context_for("bob").await;
+        let alice_principal = claim_principal(&alice).expect("alice principal");
+        let bob_principal = claim_principal(&bob).expect("bob principal");
+
+        let first = service
+            .claim(&alice, &scope(), &task_id, 60, 1_000, None, None)
+            .await
+            .expect("alice claims on postgres");
+        assert_eq!(first.generation, 1);
+        let error = service
+            .claim(&bob, &scope(), &task_id, 60, 1_010, None, None)
+            .await
+            .expect_err("bob contends on postgres");
+        assert!(
+            matches!(error, HostedClaimError::Claim(ClaimError::Contended { .. })),
+            "{error:?}"
+        );
+
+        // Indeterminate operation fences succession even after expiry.
+        store
+            .prepare_and_enqueue_audit(
+                prepare_for(&task_id, "pg-op-1", &alice_principal.subject, 1),
+                None,
+            )
+            .await
+            .expect("alice prepares on pg");
+        store
+            .mark_indeterminate("pg-op-1", &alice_principal.subject, 1, "crash window")
+            .await
+            .expect("indeterminate on pg");
+        let error = service
+            .claim(&bob, &scope(), &task_id, 60, 1_000_000, None, None)
+            .await
+            .expect_err("quarantined on pg despite expired lease");
+        assert!(
+            matches!(
+                error,
+                HostedClaimError::Claim(ClaimError::Quarantined { .. })
+            ),
+            "{error:?}"
+        );
+        store
+            .reconcile("pg-op-1", ObservedOutcome::Absent)
+            .await
+            .expect("reconcile on pg");
+        let second = service
+            .claim(&bob, &scope(), &task_id, 60, 1_000_000, None, None)
+            .await
+            .expect("bob succeeds on pg after reconcile");
+        assert_eq!(second.generation, 2);
+
+        // Old generation is fenced at the PostgreSQL confirmation point.
+        let fenced = store
+            .prepare_and_enqueue_audit(
+                prepare_for(&task_id, "pg-op-old", &alice_principal.subject, 1),
+                None,
+            )
+            .await
+            .expect_err("old generation fenced on pg");
+        assert!(
+            matches!(fenced, OpStoreError::StaleGeneration { .. }),
+            "{fenced:?}"
+        );
+        store
+            .prepare_and_enqueue_audit(
+                prepare_for(&task_id, "pg-op-2", &bob_principal.subject, 2),
+                None,
+            )
+            .await
+            .expect("successor prepares on pg");
+    }
+    #[cfg(not(feature = "hosted-postgres"))]
+    {
+        panic!("HDB29_TEST_DATABASE_URL set but hosted-postgres feature is disabled");
+    }
 }
