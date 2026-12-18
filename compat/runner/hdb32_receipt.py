@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """HDB-32 (HST-04) receipt: federated source projection and owner routing.
 
-Runs the pure core federation tests, the hosted HTTP federation
-integration suite (real Git repositories plus failing providers), the
+Runs the pure core federation tests, the route-authorization unit
+tests, the hosted HTTP federation integration suite (real Git
+repositories plus failing providers and path authorization), the
 regression suites touched (interfaces and registry), checks formatting,
 and writes compat/evidence/hdb-32/receipt.json with a per-AC verdict.
 No case is PASS unless cargo actually ran it here.
@@ -26,6 +27,7 @@ EVIDENCE = REPO / "compat" / "evidence" / "hdb-32" / "receipt.json"
 
 SUITES = [
     ("federation_core", ["cargo", "test", "-p", "hodei-boards-core", "federation"]),
+    ("authz_unit", ["cargo", "test", "-p", "hodei-boards", "--lib", "authz::tests"]),
     ("federation", ["cargo", "test", "-p", "hodei-boards", "--test", "federation"]),
     ("interfaces", ["cargo", "test", "-p", "hodei-boards", "--test", "interfaces"]),
     ("registry", ["cargo", "test", "-p", "hodei-boards", "--test", "registry"]),
@@ -48,6 +50,12 @@ CASES = [
      "AC1", "HTTP+Git: same visible id differs globally; owner edit only changes its file and ref"),
     ("ac2_failures_permission_and_limits_report_partial_or_unknown_coverage_without_false_absence",
      "AC2", "HTTP: provider failure/permission/limit reports partial or unknown coverage without false absence"),
+    ("ac2_withheld_item_within_readable_source_reports_partial_without_leaking_title",
+     "AC2", "HTTP: withheld item inside a readable source reports partial coverage without leaking its title"),
+    ("federation_routes_enforce_path_authorization_and_fail_closed",
+     "AC2/DoD", "HTTP authz: federation routes fail closed and require project/source write scope"),
+    ("authz::tests::scope_target_maps_federation_routes_to_project_and_source_actions",
+     "DoD", "authz: federation routes resolve to project read/write and source write actions"),
     ("ac3_external_change_invalidates_index_and_advanced_ref_conflicts_before_overwrite",
      "AC3", "HTTP+Git: external change invalidates index; advanced ref conflicts before overwrite"),
     ("ac4_clear_and_rebuild_index_recovers_same_authorized_view_without_side_effects",

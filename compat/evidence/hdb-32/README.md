@@ -35,8 +35,9 @@ Evidencia: `receipt.json`, generado por
   fuente con redacción) y límite agotado, además de cobertura desconocida
   cuando ninguna fuente responde.
 - AC3: `ac3_external_change_invalidates_index_and_advanced_ref_conflicts_before_overwrite`
-  cubre commit externo, edición sin commit, conflicto recuperable de ref y
-  reintento con revisión refrescada.
+  cubre commit externo, edición sin commit, conflicto recuperable de ref,
+  conflicto recuperable de `fileRevision` (`stale_file_revision`) que
+  preserva la edición humana sin commit y reintento con revisión refrescada.
 - AC4: `ac4_clear_and_rebuild_index_recovers_same_authorized_view_without_side_effects`
   compara la proyección antes y después de borrar el índice, comprueba bytes
   de tareas y refs Git idénticos y ejercita también el endpoint HTTP de
@@ -46,8 +47,13 @@ Evidencia: `receipt.json`, generado por
   de código no escriben nada.
 - AC6: `ac6_response_preserves_per_source_revision_kinds_and_no_atomic_snapshot`
   y las pruebas puras de revisiones/conflicto; la respuesta conserva revisión
-  o generación por fuente, `atomicSnapshot: false` y referencias externas
-  opacas; AC3 cubre la revalidación de precondiciones antes del efecto.
+  o generación por fuente, `atomicSnapshot: false`, `fileRevision` por
+  elemento y referencias externas opacas; AC3 cubre la revalidación de
+  precondiciones antes del efecto.
+- Autorización de rutas: `federation_routes_enforce_path_authorization_and_fail_closed`
+  (HTTP, 401/403/404 sin efecto) y
+  `authz::tests::scope_target_maps_federation_routes_to_project_and_source_actions`
+  (resolución de acciones por ruta).
 
 ## Límites
 

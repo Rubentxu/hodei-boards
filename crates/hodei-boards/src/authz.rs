@@ -216,4 +216,41 @@ mod tests {
             .resolve(&request("TRACE", "/work-items/acme/HDB-1"))
             .is_err());
     }
+
+    #[test]
+    fn scope_target_maps_federation_routes_to_project_and_source_actions() {
+        let read_federation = ScopeTarget
+            .resolve(&request("GET", "/projects/acme/proj/federation"))
+            .expect("read target");
+        assert_eq!(
+            read_federation.action,
+            ActionId::new("boards", ACTION_READ_PROJECT).expect("action")
+        );
+        assert_eq!(
+            read_federation.resource.hrn().canonical(),
+            "hrn:hodei:boards:global:acme:Project/proj"
+        );
+        let rebuild = ScopeTarget
+            .resolve(&request("POST", "/projects/acme/proj/federation/rebuild"))
+            .expect("rebuild target");
+        assert_eq!(
+            rebuild.action,
+            ActionId::new("boards", ACTION_WRITE_PROJECT).expect("action")
+        );
+        assert_eq!(
+            rebuild.resource.hrn().canonical(),
+            "hrn:hodei:boards:global:acme:Project/proj"
+        );
+        let edit = ScopeTarget
+            .resolve(&request("PATCH", "/sources/acme/src-a/items/HDB-1"))
+            .expect("edit target");
+        assert_eq!(
+            edit.action,
+            ActionId::new("boards", ACTION_WRITE_SOURCE).expect("action")
+        );
+        assert_eq!(
+            edit.resource.hrn().canonical(),
+            "hrn:hodei:boards:global:acme:BacklogSource/src-a"
+        );
+    }
 }

@@ -94,6 +94,27 @@ permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action ==
 permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/HDB-1");
 "#;
 
+const POLICY_READ_ONLY: &str = r#"
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadProject", resource == Boards::Project::"hrn:hodei:boards:global:acme:Project/proj");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadSource", resource == Boards::BacklogSource::"hrn:hodei:boards:global:acme:BacklogSource/src-a");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadSource", resource == Boards::BacklogSource::"hrn:hodei:boards:global:acme:BacklogSource/src-b");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/HDB-1");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/JIRA-1");
+"#;
+
+const POLICY_SOURCE_WITHOUT_ITEM: &str = r#"
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadProject", resource == Boards::Project::"hrn:hodei:boards:global:acme:Project/proj");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadSource", resource == Boards::BacklogSource::"hrn:hodei:boards:global:acme:BacklogSource/src-a");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadSource", resource == Boards::BacklogSource::"hrn:hodei:boards:global:acme:BacklogSource/src-b");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/HDB-1");
+"#;
+
+const POLICY_WRITE_SOURCE_NO_TASK: &str = r#"
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadProject", resource == Boards::Project::"hrn:hodei:boards:global:acme:Project/proj");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadSource", resource == Boards::BacklogSource::"hrn:hodei:boards:global:acme:BacklogSource/src-a");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"WriteSource", resource == Boards::BacklogSource::"hrn:hodei:boards:global:acme:BacklogSource/src-a");
+"#;
+
 fn authorizer(policy: &str) -> Arc<HostedAuthorizer> {
     let bundle: EffectiveBundle = PolicyBundleDraft::new("rev1", None, policy)
         .publish()
@@ -767,6 +788,58 @@ async fn ac2_failures_permission_and_limits_report_partial_or_unknown_coverage_w
 }
 
 #[tokio::test]
+async fn ac2_withheld_item_within_readable_source_reports_partial_without_leaking_title() {
+    let registry = registry_with_sources_ab_and_project().await;
+    let adapter = Arc::new(TestAdapter::new());
+    let git_rev = SourceRevision::git_sha("0123456789abcdef0123456789abcdef01234567", "HEAD")
+        .expect("git rev");
+    let provider_rev = SourceRevision::provider_generation("jira", "gen-1").expect("provider rev");
+    adapter.insert(
+        &source_hrn("src-a"),
+        snapshot("src-a", git_rev, &[("HDB-1", "Owner task")]),
+    );
+    adapter.insert(
+        &source_hrn("src-b"),
+        snapshot("src-b", provider_rev, &[("JIRA-1", "Beta secret title")]),
+    );
+    let federation = Arc::new(FederationService::new(
+        authorizer(POLICY_SOURCE_WITHOUT_ITEM),
+        registry.service.clone(),
+        adapter,
+    ));
+    let app = app(registry.service.clone(), federation);
+
+    let (status, text) = http_json(
+        app,
+        "GET",
+        Some("alice"),
+        "/projects/acme/proj/federation",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let body = parse(&text);
+    assert_eq!(body["coverage"]["status"], json!("partial"), "{body}");
+    assert_eq!(body["coverage"]["failedSources"], json!(0));
+    assert_eq!(body["coverage"]["withheldSources"], json!(0));
+    let items = body["items"].as_array().expect("items");
+    assert_eq!(items.len(), 1, "{body}");
+    assert_eq!(items[0]["title"], json!("Owner task"));
+    assert!(
+        !text.contains("Beta secret title"),
+        "withheld item title must not leak: {text}"
+    );
+    let src_b = body["providers"]
+        .as_array()
+        .expect("providers")
+        .iter()
+        .find(|provider| provider["sourceId"] == json!("src-b"))
+        .expect("src-b provider");
+    assert_eq!(src_b["status"], json!("ok"));
+    assert_eq!(src_b["withheldItems"], json!(1));
+}
+
+#[tokio::test]
 async fn ac3_external_change_invalidates_index_and_advanced_ref_conflicts_before_overwrite() {
     let root = scratch("ac3");
     let fixture_a = git_project(&root.join("a"), "Alpha", "HDB", &[("HDB-1", "Original")]);
@@ -881,6 +954,9 @@ async fn ac3_external_change_invalidates_index_and_advanced_ref_conflicts_before
     assert_eq!(status, StatusCode::OK, "{retry_text}");
     let retry = parse(&retry_text);
     assert_ne!(retry["revision"]["value"], json!(human_head));
+    let retry_revision = retry["revision"].clone();
+    let retry_file_revision = retry["fileRevision"].clone();
+    assert!(retry_file_revision.is_string(), "{retry}");
     let final_path = find_task_file(&fixture_a.root, "HDB-1");
     let final_content = fs::read_to_string(&final_path).expect("content");
     assert!(
@@ -894,7 +970,7 @@ async fn ac3_external_change_invalidates_index_and_advanced_ref_conflicts_before
         .replace("title: Human edit plus", "title: Uncommitted human");
     fs::write(&final_path, uncommitted).expect("uncommitted edit");
     let (status, text) = http_json(
-        app,
+        app.clone(),
         "GET",
         Some("alice"),
         "/projects/acme/proj/federation",
@@ -910,6 +986,66 @@ async fn ac3_external_change_invalidates_index_and_advanced_ref_conflicts_before
         .find(|item| item["sourceId"] == json!("src-a"))
         .expect("item a");
     assert_eq!(item_a["title"], json!("Uncommitted human"));
+    let fresh_file_revision = item_a["fileRevision"]
+        .as_str()
+        .expect("fresh file revision")
+        .to_string();
+    assert_ne!(
+        item_a["fileRevision"], retry_file_revision,
+        "uncommitted human edit must change the observed file revision"
+    );
+
+    // A caller holding the pre-edit file revision gets a recoverable conflict
+    // before overwriting the uncommitted human edit.
+    let retry_head = git_head(&fixture_a.root);
+    let (status, stale_text) = http_json(
+        app.clone(),
+        "PATCH",
+        Some("alice"),
+        "/sources/acme/src-a/items/HDB-1",
+        Some(json!({
+            "title": "Would overwrite human",
+            "expectedRevision": retry_revision,
+            "expectedFileRevision": retry_file_revision,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{stale_text}");
+    let stale = parse(&stale_text);
+    assert_eq!(stale["error"], json!("stale_file_revision"));
+    assert_eq!(stale["recoverable"], json!(true));
+    let preserved_path = find_task_file(&fixture_a.root, "HDB-1");
+    let preserved = fs::read_to_string(&preserved_path).expect("content after stale conflict");
+    assert!(
+        preserved.contains("title: Uncommitted human"),
+        "{preserved}"
+    );
+    assert_eq!(git_head(&fixture_a.root), retry_head);
+
+    // Retrying with the refreshed file revision commits the human content
+    // together with the requested change.
+    let (status, retry_ok_text) = http_json(
+        app,
+        "PATCH",
+        Some("alice"),
+        "/sources/acme/src-a/items/HDB-1",
+        Some(json!({
+            "title": "Uncommitted human plus",
+            "expectedRevision": retry_revision,
+            "expectedFileRevision": fresh_file_revision,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{retry_ok_text}");
+    let retry_ok = parse(&retry_ok_text);
+    assert!(retry_ok["fileRevision"].is_string(), "{retry_ok}");
+    let committed = fs::read_to_string(find_task_file(&fixture_a.root, "HDB-1"))
+        .expect("content after refreshed edit");
+    assert!(
+        committed.contains("title: Uncommitted human plus"),
+        "{committed}"
+    );
+    assert!(committed.contains("## Description"), "{committed}");
     let _ = fs::remove_dir_all(&root);
 }
 
@@ -1160,5 +1296,107 @@ async fn ac6_response_preserves_per_source_revision_kinds_and_no_atomic_snapshot
     assert_eq!(adapter.writes.load(Ordering::SeqCst), 0);
 
     assert!(adapter.reads.load(Ordering::SeqCst) >= 2);
+    assert_eq!(adapter.writes.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn federation_routes_enforce_path_authorization_and_fail_closed() {
+    let registry = registry_with_sources_ab_and_project().await;
+    let adapter = Arc::new(TestAdapter::new());
+    let git_rev = SourceRevision::git_sha("0123456789abcdef0123456789abcdef01234567", "HEAD")
+        .expect("git rev");
+    let provider_rev = SourceRevision::provider_generation("jira", "gen-1").expect("provider rev");
+    adapter.insert(
+        &source_hrn("src-a"),
+        snapshot("src-a", git_rev, &[("HDB-1", "Owner task")]),
+    );
+    adapter.insert(
+        &source_hrn("src-b"),
+        snapshot("src-b", provider_rev, &[("JIRA-1", "Beta task")]),
+    );
+    let read_only = app(
+        registry.service.clone(),
+        Arc::new(FederationService::new(
+            authorizer(POLICY_READ_ONLY),
+            registry.service.clone(),
+            adapter.clone(),
+        )),
+    );
+
+    // Missing or foreign principals fail closed on every federation route.
+    let (status, _) = http_json(
+        read_only.clone(),
+        "GET",
+        None,
+        "/projects/acme/proj/federation",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = http_json(
+        read_only.clone(),
+        "POST",
+        None,
+        "/projects/acme/proj/federation/rebuild",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = http_json(read_only.clone(), "PATCH", None, "/sources/acme/src-a/items/HDB-1", Some(json!({"title": "x", "expectedRevision": {"kind": "git-sha", "value": "0123456789abcdef0123456789abcdef01234567", "gitRef": "HEAD"}}))).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = http_json(
+        read_only.clone(),
+        "GET",
+        Some("carol"),
+        "/projects/acme/proj/federation",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = http_json(
+        read_only.clone(),
+        "GET",
+        Some("alice"),
+        "/projects/other/proj/federation",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // A read-only principal can query but cannot rebuild or edit.
+    let (status, text) = http_json(
+        read_only.clone(),
+        "GET",
+        Some("alice"),
+        "/projects/acme/proj/federation",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let (status, _) = http_json(
+        read_only.clone(),
+        "POST",
+        Some("alice"),
+        "/projects/acme/proj/federation/rebuild",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = http_json(read_only, "PATCH", Some("alice"), "/sources/acme/src-a/items/HDB-1", Some(json!({"title": "x", "expectedRevision": {"kind": "git-sha", "value": "0123456789abcdef0123456789abcdef01234567", "gitRef": "HEAD"}}))).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // WriteSource without WriteWorkItem reaches the use case, which denies
+    // without revealing whether the item exists and without any effect.
+    let no_task = app(
+        registry.service.clone(),
+        Arc::new(FederationService::new(
+            authorizer(POLICY_WRITE_SOURCE_NO_TASK),
+            registry.service,
+            adapter.clone(),
+        )),
+    );
+    let (status, text) = http_json(no_task, "PATCH", Some("alice"), "/sources/acme/src-a/items/HDB-1", Some(json!({"title": "x", "expectedRevision": {"kind": "git-sha", "value": "0123456789abcdef0123456789abcdef01234567", "gitRef": "HEAD"}}))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{text}");
+    assert_eq!(parse(&text)["error"], json!("not_found"));
     assert_eq!(adapter.writes.load(Ordering::SeqCst), 0);
 }

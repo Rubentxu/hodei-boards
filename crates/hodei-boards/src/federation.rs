@@ -413,6 +413,10 @@ pub struct FederatedItem {
     pub revision: SourceRevision,
     /// Observation timestamp used for freshness.
     pub observed_at_unix: i64,
+    /// Digest of the canonical task file observed when the item was indexed.
+    /// Callers pass it back as expectedFileRevision to detect uncommitted
+    /// human edits before requesting an effect.
+    pub file_revision: Option<String>,
     /// External references carried through their owner contract.
     pub external_references: Vec<ExternalReference>,
 }
@@ -693,6 +697,11 @@ impl FederationService {
                                     .get(&task.id)
                                     .cloned()
                                     .unwrap_or_default();
+                                let file_revision = task
+                                    .file_path
+                                    .as_ref()
+                                    .and_then(|path| std::fs::read(path).ok())
+                                    .map(|bytes| sha256_hex(&bytes));
                                 visible_items.push(FederatedItem {
                                     global_id,
                                     source_hrn: source.hrn().clone(),
@@ -702,6 +711,7 @@ impl FederationService {
                                     status: task.status.clone(),
                                     revision: snapshot.revision.clone(),
                                     observed_at_unix: now_unix,
+                                    file_revision,
                                     external_references,
                                 });
                             }
@@ -937,6 +947,7 @@ fn item_json(item: &FederatedItem, now_unix: i64) -> serde_json::Value {
         "title": item.title,
         "status": item.status,
         "revision": revision_json(&item.revision),
+        "fileRevision": item.file_revision,
         "ageSeconds": SourceFreshness::new(item.observed_at_unix).age_seconds(now_unix),
         "externalReferences": references,
     })

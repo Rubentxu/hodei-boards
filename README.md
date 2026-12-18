@@ -225,11 +225,13 @@ dirigirse a su propietario editable.
 - **Mutaciones al propietario único**: solo la fuente de planificación con
   autoridad `Owner` y capacidad de escritura acepta ediciones; las fuentes
   federadas, los repositorios de código y las vistas son de solo lectura.
-  Antes de cualquier efecto se revalidan la revisión esperada y el digest del
-  fichero; una referencia adelantada o un fichero cambiado devuelve un
-  conflicto recuperable (409 `ref_conflict` / `stale_file_revision`) sin
-  sobrescribir. Una edición confirmada actualiza solo el fichero y la
-  referencia de la fuente propietaria.
+  Cada elemento de la proyección expone `fileRevision` (digest del fichero
+  canónico) para enviarlo como `expectedFileRevision`; antes de cualquier
+  efecto se revalidan la revisión esperada y el digest del fichero, y una
+  referencia adelantada o un fichero cambiado devuelve un conflicto
+  recuperable (409 `ref_conflict` / `stale_file_revision`) sin
+  sobrescribir la edición humana. Una edición confirmada actualiza solo el
+  fichero y la referencia de la fuente propietaria.
 - **Navegación**: los descriptores `planning-repository`,
   `code-repository` y `board-view` son distintos; solo el repositorio de
   planificación puede ser editable, y código y vistas nunca se publican como
@@ -239,9 +241,12 @@ dirigirse a su propietario editable.
   `atomicSnapshot: false`, `coverage`, `providers`, `navigation` e
   `items`; `POST /projects/{account}/{project}/federation/rebuild` borra y
   reconstruye el índice; `PATCH /sources/{account}/{source}/items/{item}`
-  aplica una edición condicional al propietario. Cada respuesta conserva la
-  revisión o generación de cada fuente y no presenta un snapshot global
-  atómico.
+  aplica una edición condicional al propietario. Las rutas exigen
+  `ReadProject` para consultar, `WriteProject` para reconstruir y
+  `WriteSource`/`WriteWorkItem` para editar; sin credenciales o con alcance
+  insuficiente fallan cerradas (401/403/404) antes de cualquier efecto. Cada
+  respuesta conserva la revisión o generación de cada fuente y no presenta un
+  snapshot global atómico.
 - **Límites declarados**: sin sincronización bidireccional entre autoridades
   múltiples, sin atomicidad de una operación entre repositorios y sin
   servicio global de grafo obligatorio; no se accede a Dgraph ni se replica
