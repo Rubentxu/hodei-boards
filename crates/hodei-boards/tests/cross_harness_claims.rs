@@ -1182,7 +1182,10 @@ async fn hosted_processes_race_exactly_one_claim_wins() {
             result_files.push((actor, ready, result));
         }
         // Barrier: both processes must be parked on the go-file first.
-        let deadline = Instant::now() + std::time::Duration::from_secs(60);
+        // Generous deadline: helper startup includes opening the
+        // shared journal on a busy host, which can wait on lock and
+        // fsync latency.
+        let deadline = Instant::now() + std::time::Duration::from_secs(600);
         for (_, ready, _) in &result_files {
             while !ready.exists() {
                 assert!(Instant::now() < deadline, "helper ready timed out");

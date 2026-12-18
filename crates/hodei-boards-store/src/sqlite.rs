@@ -145,7 +145,7 @@ impl SqliteOperationStore {
         // journal-mode switch on a brand-new file can still answer
         // "locked" immediately, so schema setup retries briefly.
         // Every step is idempotent, which makes the retry safe.
-        conn.busy_timeout(std::time::Duration::from_millis(5_000))
+        conn.busy_timeout(std::time::Duration::from_millis(30_000))
             .map_err(backend)?;
         let mut attempt = 0_u32;
         loop {
@@ -160,6 +160,106 @@ impl SqliteOperationStore {
         }
         Ok(Self {
             conn: Mutex::new(conn),
+        })
+    }
+    fn acquire_writer_once(
+        conn: &mut Connection,
+        source_key: &str,
+        ref_name: &str,
+        writer_id: &str,
+        expected: &Option<WriterLease>,
+        lease_expires_at_unix: i64,
+    ) -> Result<WriterLease, OpStoreError> {
+        // BEGIN IMMEDIATE serializes cross-process acquisition: the
+        // snapshot compare and the update commit atomically, so a
+        // concurrent winner is observed (and refused) inside this
+        // transaction instead of being overwritten.
+        let tx: Transaction<'_> = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(backend)?;
+        let current = lease_on(&tx, &source_key, ref_name)?;
+        if current != *expected {
+            return Err(crate::journal::lease_contended(current.as_ref()));
+        }
+        if let Some(lease) = current {
+            if lease.writer_id == writer_id {
+                tx.execute(
+                    "UPDATE writer_leases SET lease_expires_at_unix = ?1 \
+                     WHERE source_key = ?2 AND ref_name = ?3 AND writer_id = ?4 \
+                     AND generation = ?5 AND lease_expires_at_unix = ?6",
+                    params![
+                        lease_expires_at_unix,
+                        source_key,
+                        ref_name,
+                        lease.writer_id,
+                        lease.generation,
+                        lease.lease_expires_at_unix
+                    ],
+                )
+                .map_err(backend)?;
+                tx.commit().map_err(backend)?;
+                return Ok(WriterLease {
+                    lease_expires_at_unix,
+                    ..lease
+                });
+            }
+            let count: i64 = tx
+                .query_row(
+                    "SELECT COUNT(*) FROM operations WHERE source_key = ?1 AND ref_name = ?2 \
+                 AND state IN ('prepared', 'indeterminate')",
+                    params![source_key, ref_name],
+                    |row| row.get(0),
+                )
+                .map_err(backend)?;
+            if count > 0 {
+                return Err(OpStoreError::UnresolvedEffects {
+                    count: count as usize,
+                });
+            }
+            let generation = lease.generation + 1;
+            let updated = tx
+                .execute(
+                    "UPDATE writer_leases SET writer_id = ?1, generation = ?2, \
+                     lease_expires_at_unix = ?3 \
+                     WHERE source_key = ?4 AND ref_name = ?5 AND writer_id = ?6 \
+                     AND generation = ?7 AND lease_expires_at_unix = ?8",
+                    params![
+                        writer_id,
+                        generation,
+                        lease_expires_at_unix,
+                        source_key,
+                        ref_name,
+                        lease.writer_id,
+                        lease.generation,
+                        lease.lease_expires_at_unix
+                    ],
+                )
+                .map_err(backend)?;
+            if updated != 1 {
+                return Err(crate::journal::lease_contended(Some(&lease)));
+            }
+            tx.commit().map_err(backend)?;
+            return Ok(WriterLease {
+                source_key: source_key.to_string(),
+                ref_name: ref_name.to_string(),
+                writer_id: writer_id.to_string(),
+                generation,
+                lease_expires_at_unix,
+            });
+        }
+        tx.execute(
+            "INSERT INTO writer_leases (source_key, ref_name, writer_id, generation, lease_expires_at_unix) \
+             VALUES (?1, ?2, ?3, 1, ?4)",
+            params![source_key, ref_name, writer_id, lease_expires_at_unix],
+        )
+        .map_err(backend)?;
+        tx.commit().map_err(backend)?;
+        Ok(WriterLease {
+            source_key: source_key.to_string(),
+            ref_name: ref_name.to_string(),
+            writer_id: writer_id.to_string(),
+            generation: 1,
+            lease_expires_at_unix,
         })
     }
 }
@@ -765,97 +865,29 @@ impl OperationStore for SqliteOperationStore {
         crate::journal::check_actor(writer_id, "writerId")?;
         crate::journal::check_expected_lease(&expected, &source_key, ref_name)?;
         let mut conn = self.conn.lock().map_err(|_| poisoned())?;
-        // BEGIN IMMEDIATE serializes cross-process acquisition: the
-        // snapshot compare and the update commit atomically, so a
-        // concurrent winner is observed (and refused) inside this
-        // transaction instead of being overwritten.
-        let tx: Transaction<'_> = conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(backend)?;
-        let current = lease_on(&tx, &source_key, ref_name)?;
-        if current != expected {
-            return Err(crate::journal::lease_contended(current.as_ref()));
-        }
-        if let Some(lease) = current {
-            if lease.writer_id == writer_id {
-                tx.execute(
-                    "UPDATE writer_leases SET lease_expires_at_unix = ?1 \
-                     WHERE source_key = ?2 AND ref_name = ?3 AND writer_id = ?4 \
-                     AND generation = ?5 AND lease_expires_at_unix = ?6",
-                    params![
-                        lease_expires_at_unix,
-                        source_key,
-                        ref_name,
-                        lease.writer_id,
-                        lease.generation,
-                        lease.lease_expires_at_unix
-                    ],
-                )
-                .map_err(backend)?;
-                tx.commit().map_err(backend)?;
-                return Ok(WriterLease {
-                    lease_expires_at_unix,
-                    ..lease
-                });
-            }
-            let count: i64 = tx
-                .query_row(
-                    "SELECT COUNT(*) FROM operations WHERE source_key = ?1 AND ref_name = ?2 \
-                 AND state IN ('prepared', 'indeterminate')",
-                    params![source_key, ref_name],
-                    |row| row.get(0),
-                )
-                .map_err(backend)?;
-            if count > 0 {
-                return Err(OpStoreError::UnresolvedEffects {
-                    count: count as usize,
-                });
-            }
-            let generation = lease.generation + 1;
-            let updated = tx
-                .execute(
-                    "UPDATE writer_leases SET writer_id = ?1, generation = ?2, \
-                     lease_expires_at_unix = ?3 \
-                     WHERE source_key = ?4 AND ref_name = ?5 AND writer_id = ?6 \
-                     AND generation = ?7 AND lease_expires_at_unix = ?8",
-                    params![
-                        writer_id,
-                        generation,
-                        lease_expires_at_unix,
-                        source_key,
-                        ref_name,
-                        lease.writer_id,
-                        lease.generation,
-                        lease.lease_expires_at_unix
-                    ],
-                )
-                .map_err(backend)?;
-            if updated != 1 {
-                return Err(crate::journal::lease_contended(Some(&lease)));
-            }
-            tx.commit().map_err(backend)?;
-            return Ok(WriterLease {
-                source_key,
-                ref_name: ref_name.to_string(),
-                writer_id: writer_id.to_string(),
-                generation,
+        // A winner's commit on a busy single-host disk can outlast
+        // one busy-timeout wait; retry the whole CAS a few times on
+        // lock errors so the loser observes the committed lease
+        // (and loses with LeaseContended) instead of a backend
+        // failure. The snapshot compare runs again per attempt.
+        let mut attempt = 0_u32;
+        loop {
+            attempt += 1;
+            match Self::acquire_writer_once(
+                &mut conn,
+                &source_key,
+                ref_name,
+                writer_id,
+                &expected,
                 lease_expires_at_unix,
-            });
+            ) {
+                Ok(lease) => return Ok(lease),
+                Err(error) if is_lock_error(&error) && attempt < 6 => {
+                    std::thread::sleep(std::time::Duration::from_millis(250));
+                }
+                Err(error) => return Err(error),
+            }
         }
-        tx.execute(
-            "INSERT INTO writer_leases (source_key, ref_name, writer_id, generation, lease_expires_at_unix) \
-             VALUES (?1, ?2, ?3, 1, ?4)",
-            params![source_key, ref_name, writer_id, lease_expires_at_unix],
-        )
-        .map_err(backend)?;
-        tx.commit().map_err(backend)?;
-        Ok(WriterLease {
-            source_key,
-            ref_name: ref_name.to_string(),
-            writer_id: writer_id.to_string(),
-            generation: 1,
-            lease_expires_at_unix,
-        })
     }
 
     async fn current_writer(
