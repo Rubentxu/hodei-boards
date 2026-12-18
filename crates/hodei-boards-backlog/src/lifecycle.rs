@@ -1152,6 +1152,7 @@ pub fn edit_draft(
         tasks,
         input,
         true,
+        None,
     )?)
 }
 
