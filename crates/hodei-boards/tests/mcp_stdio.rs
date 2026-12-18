@@ -938,6 +938,111 @@ fn questions_decisions_and_delete_tools_keep_parity() {
 }
 
 #[test]
+fn mcp_view_and_dossier_capsule_agree_on_promoted_decision_links() {
+    // (tag, question promotion, decision source, decision promotion,
+    // archived duplicate, linked)
+    let scenarios: [(&str, &str, &str, &str, bool, bool); 3] = [
+        (
+            "promoted-link",
+            "promo-mcp-linked",
+            "TASK-1#q1",
+            "promo-mcp-linked",
+            false,
+            true,
+        ),
+        (
+            "reused-decision-id",
+            "promo-mcp-mine",
+            "TASK-2#q1",
+            "promo-mcp-other",
+            false,
+            false,
+        ),
+        (
+            "ambiguous-decision-id",
+            "promo-mcp-ambiguous",
+            "TASK-1#q1",
+            "promo-mcp-ambiguous",
+            true,
+            false,
+        ),
+    ];
+    for (tag, question_promo, source, decision_promo, archived_duplicate, linked) in scenarios {
+        let root = temporary(tag);
+        let root = project(&root);
+        std::fs::write(
+            root.join("backlog/config.yml"),
+            "project_name: \"Contract\"\ndefault_status: \"To Do\"\nstatuses: [\"To Do\", \"In Progress\", \"Done\"]\nlabels: []\ndate_format: \"yyyy-mm-dd\"\ntask_prefix: \"TASK\"\nauto_commit: false\nfilesystem_only: true\n",
+        )
+        .expect("write config");
+        std::fs::write(
+            root.join("backlog/tasks/task-1 - Export-dates.md"),
+            format!(
+                "---\nid: TASK-1\ntitle: Export dates\nstatus: To Do\nassignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nlabels: []\ndependencies: []\n---\n\n## Questions & answers\n\n<!-- SECTION:QUESTIONS:BEGIN -->\n### Q1\n\nAsked 2026-01-01T00:00:00Z\n\n> Which timezone?\n\nAnswered 2026-01-02T00:00:00Z\n\n> Use UTC.\n\nDecision: decision-1 <!-- promotion: {question_promo} -->\n<!-- SECTION:QUESTIONS:END -->\n"
+            ),
+        )
+        .expect("write task");
+        let decision_text = format!(
+            "---\nid: decision-1\ntitle: The new rule\nstatus: proposed\ndate: '2026-01-01T00:00:00Z'\nsource_question: {source}\nanswer_promotion: {decision_promo}\n---\n\n## Context\n\n<!-- SECTION:CONTEXT:BEGIN -->\nCtx.\n<!-- SECTION:CONTEXT:END -->\n\n## Decision\n\n<!-- SECTION:DECISION:BEGIN -->\nUse UTC.\n<!-- SECTION:DECISION:END -->\n\n## Consequences\n\n<!-- SECTION:CONSEQUENCES:BEGIN -->\n<!-- SECTION:CONSEQUENCES:END -->\n"
+        );
+        std::fs::write(
+            root.join("backlog/decisions/decision-1 - The-new-rule.md"),
+            &decision_text,
+        )
+        .expect("write decision");
+        if archived_duplicate {
+            std::fs::write(
+                root.join("backlog/archive/decisions/decision-1 - The-new-rule.md"),
+                &decision_text,
+            )
+            .expect("write archived duplicate");
+        }
+
+        let mut session = Session::start(&root);
+        session.initialize();
+        let viewed = session.call_tool("task_view", json!({"id": "TASK-1"}));
+        assert!(!is_error(&viewed), "{tag}: {viewed}");
+        let view_text = session.text(&viewed);
+        let capsule = session.call_tool("task_context_capsule", json!({"id": "TASK-1"}));
+        assert!(!is_error(&capsule), "{tag}: {capsule}");
+        drop(session);
+
+        let dossier_output = Command::new(env!("CARGO_BIN_EXE_hodei-boards"))
+            .current_dir(&root)
+            .env_remove("BACKLOG_CWD")
+            .env("NO_COLOR", "1")
+            .args(["dossier", "TASK-1", "--json"])
+            .output()
+            .expect("run dossier");
+        assert!(
+            dossier_output.status.success(),
+            "{tag}: {}",
+            String::from_utf8_lossy(&dossier_output.stderr)
+        );
+        let dossier: Value = serde_json::from_slice(&dossier_output.stdout).expect("dossier JSON");
+        let dossier_linked = dossier["observed"]["questions"][0]["decisionId"].as_str();
+        let dossier_decisions = dossier["observed"]["decisions"]
+            .as_array()
+            .expect("dossier decisions");
+        if linked {
+            assert!(
+                view_text.contains("Project decision: decision-1"),
+                "{tag}: {view_text}"
+            );
+            assert_eq!(dossier_linked, Some("decision-1"), "{tag}");
+            assert_eq!(dossier_decisions.len(), 1, "{tag}");
+        } else {
+            assert!(
+                view_text.contains("Project decision unavailable"),
+                "{tag}: {view_text}"
+            );
+            assert_eq!(dossier_linked, None, "{tag}");
+            assert!(dossier_decisions.is_empty(), "{tag}: {dossier_decisions:?}");
+        }
+    }
+}
+
+#[test]
 fn roots_reconfigure_the_project_and_refresh_schemas() {
     let base = temporary("roots");
     let uninit = base.join("uninit");

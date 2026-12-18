@@ -1,0 +1,85 @@
+{
+  "task": "HDB-54",
+  "milestone": "Correctiva de HDB-44 P3: unificar el enlace de decisiones en dossier/capsula con la vista de tarea",
+  "generatedAt": "2026-12-18T17:05:25.140646+00:00",
+  "head": "715742889ed9798524c440ce0db4b5952b769512",
+  "treeDirtyAtGeneration": true,
+  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/tmp-hdb54/cargo-target",
+  "commands": [
+    "cargo test -p hodei-boards-backlog --lib -- promoted_link",
+    "cargo test -p hodei-boards --test dossier_work",
+    "cargo test -p hodei-boards --test mcp_stdio",
+    "cargo test -p hodei-boards --test decisions_questions",
+    "cargo test -p hodei-boards --test context_capsule",
+    "cargo fmt --all -- --check"
+  ],
+  "exitCodes": {
+    "backlog_lib_promoted_link": 0,
+    "dossier_work": 0,
+    "mcp_stdio": 0,
+    "decisions_questions": 0,
+    "context_capsule": 0,
+    "cargo_fmt_check": 0
+  },
+  "cases": [
+    {
+      "id": "decisions::promoted_link_tests::linked_only_for_the_single_matching_promotion",
+      "ac": "AC1/AC2",
+      "title": "seam: valid promotion links; reused id (other task/promotion) is PromotionMismatch; active+archived duplicate is Ambiguous and links nothing",
+      "status": "PASS"
+    },
+    {
+      "id": "decisions::promoted_link_tests::unpromoted_and_missing_ids_link_nothing",
+      "ac": "AC1",
+      "title": "seam: no promoted id is NoPromotedId; unknown id is NotFound",
+      "status": "PASS"
+    },
+    {
+      "id": "dossier_links_a_valid_promotion_like_the_task_view",
+      "ac": "AC1/AC3",
+      "title": "dossier: valid promotion shows decisionId and the decision; CLI task view shows 'Project decision: decision-1'",
+      "status": "PASS"
+    },
+    {
+      "id": "dossier_never_links_a_reused_decision_id",
+      "ac": "AC2/AC3",
+      "title": "dossier: reused id links nothing (pre-fix it showed decision-1); CLI task view reports 'Project decision unavailable'",
+      "status": "PASS"
+    },
+    {
+      "id": "dossier_never_links_an_ambiguous_active_and_archived_id",
+      "ac": "AC2/AC3",
+      "title": "dossier: active+archived duplicate id links nothing; CLI task view reports unavailable",
+      "status": "PASS"
+    },
+    {
+      "id": "questions_and_decisions_join_chronology_and_tray",
+      "ac": "AC1",
+      "title": "regression: existing dossier questions/decisions chronology and tray stay green unmodified",
+      "status": "PASS"
+    },
+    {
+      "id": "mcp_view_and_dossier_capsule_agree_on_promoted_decision_links",
+      "ac": "AC1/AC2/AC3",
+      "title": "parity: MCP task_view and dossier capsule agree in linked, reused-id and duplicate-id cases; task_context_capsule answers in all three",
+      "status": "PASS"
+    },
+    {
+      "id": "questions_decisions_and_delete_tools_keep_parity",
+      "ac": "AC1",
+      "title": "regression: MCP questions/decisions tools keep parity (mcp_stdio suite unchanged)",
+      "status": "PASS"
+    },
+    {
+      "id": "interrupted_promotion_recovers_and_reused_ids_never_relink_old_answers",
+      "ac": "AC1/AC2",
+      "title": "regression HDB-44: CLI task view promotion/link behaviour unchanged (decisions_questions suite unmodified)",
+      "status": "PASS"
+    }
+  ],
+  "summary": {
+    "pass": 9,
+    "fail": 0,
+    "notRun": 0
+  }
+}

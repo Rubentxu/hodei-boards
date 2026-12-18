@@ -836,6 +836,111 @@ fn questions_and_decisions_join_chronology_and_tray() {
         .is_some_and(|next| next.contains("answer question 2")));
 }
 
+fn write_promoted_dossier_task(root: &Path, promotion: &str) {
+    let path = task_path(root);
+    fs::create_dir_all(path.parent().expect("tasks dir")).expect("tasks dir");
+    fs::write(
+        &path,
+        format!(
+            "---\nid: TASK-1\ntitle: Dossier Work\nstatus: To Do\nassignee:\n  - alice\ncreated_date: '2026-01-01T00:00:00Z'\nlabels: []\ndependencies: []\n---\n\n## Description\n\nBody.\n\n## Acceptance Criteria\n<!-- AC:BEGIN -->\n- [ ] #1 Criterion holds\n<!-- AC:END -->\n\n## Questions & answers\n\n<!-- SECTION:QUESTIONS:BEGIN -->\n### Q1\n\nAsked 2026-01-01T00:00:00Z\n\n> Which store?\n\nAnswered 2026-01-02T00:00:00Z\n\n> Shared store.\n\nDecision: decision-1 <!-- promotion: {promotion} -->\n<!-- SECTION:QUESTIONS:END -->\n"
+        ),
+    )
+    .expect("write promoted task");
+}
+
+fn write_dossier_decision(
+    root: &Path,
+    archived: bool,
+    source_question: Option<&str>,
+    promotion: Option<&str>,
+) {
+    let source_line = source_question
+        .map(|source| format!("source_question: {source}\n"))
+        .unwrap_or_default();
+    let promotion_line = promotion
+        .map(|promo| format!("answer_promotion: {promo}\n"))
+        .unwrap_or_default();
+    let dir = if archived {
+        root.join("backlog/archive/decisions")
+    } else {
+        root.join("backlog/decisions")
+    };
+    fs::create_dir_all(&dir).expect("decisions dir");
+    fs::write(
+        dir.join("decision-1.md"),
+        format!(
+            "---\nid: decision-1\ntitle: Use the shared store\nstatus: accepted\ndate: '2026-01-02T00:00:00Z'\n{source_line}{promotion_line}---\n\n## Context\n\n<!-- SECTION:CONTEXT:BEGIN -->\nCtx.\n<!-- SECTION:CONTEXT:END -->\n\n## Decision\n\n<!-- SECTION:DECISION:BEGIN -->\nShared.\n<!-- SECTION:DECISION:END -->\n\n## Consequences\n\n<!-- SECTION:CONSEQUENCES:BEGIN -->\nCons.\n<!-- SECTION:CONSEQUENCES:END -->\n"
+        ),
+    )
+    .expect("write decision");
+}
+
+fn dossier_linked_decision(view: &Value) -> Option<String> {
+    view["observed"]["questions"][0]["decisionId"]
+        .as_str()
+        .map(str::to_string)
+}
+
+fn cli_view_shows_linked_decision(root: &Path) -> bool {
+    let plain = stdout(&run(root, &["task", "view", "TASK-1", "--plain"]));
+    plain.contains("Project decision: decision-1")
+}
+
+#[test]
+fn dossier_links_a_valid_promotion_like_the_task_view() {
+    let root = unique_project("promoted-link");
+    write_promoted_dossier_task(&root, "promo-linked-1");
+    write_dossier_decision(&root, false, Some("TASK-1#q1"), Some("promo-linked-1"));
+    let view = dossier(&root, &[]);
+    assert_eq!(
+        dossier_linked_decision(&view).as_deref(),
+        Some("decision-1")
+    );
+    assert_eq!(
+        view["observed"]["decisions"]
+            .as_array()
+            .expect("decisions")
+            .len(),
+        1
+    );
+    assert!(cli_view_shows_linked_decision(&root));
+}
+
+#[test]
+fn dossier_never_links_a_reused_decision_id() {
+    let root = unique_project("reused-decision-id");
+    write_promoted_dossier_task(&root, "promo-mine-1");
+    // The id was reused by a decision promoted from another task
+    // and another promotion: the task view reports it unavailable,
+    // so the dossier must not present it as linked.
+    write_dossier_decision(&root, false, Some("TASK-2#q1"), Some("promo-other-1"));
+    let view = dossier(&root, &[]);
+    assert_eq!(dossier_linked_decision(&view), None);
+    assert!(view["observed"]["decisions"]
+        .as_array()
+        .expect("decisions")
+        .is_empty());
+    let plain = stdout(&run(&root, &["task", "view", "TASK-1", "--plain"]));
+    assert!(plain.contains("Project decision unavailable"), "{plain}");
+    assert!(!cli_view_shows_linked_decision(&root));
+}
+
+#[test]
+fn dossier_never_links_an_ambiguous_active_and_archived_id() {
+    let root = unique_project("ambiguous-decision-id");
+    write_promoted_dossier_task(&root, "promo-ambiguous-1");
+    write_dossier_decision(&root, false, Some("TASK-1#q1"), Some("promo-ambiguous-1"));
+    write_dossier_decision(&root, true, Some("TASK-1#q1"), Some("promo-ambiguous-1"));
+    let view = dossier(&root, &[]);
+    assert_eq!(dossier_linked_decision(&view), None);
+    assert!(view["observed"]["decisions"]
+        .as_array()
+        .expect("decisions")
+        .is_empty());
+    let plain = stdout(&run(&root, &["task", "view", "TASK-1", "--plain"]));
+    assert!(plain.contains("Project decision unavailable"), "{plain}");
+}
+
 #[tokio::test]
 async fn api_matches_cli_and_foreign_scope_is_uniform() {
     let root = unique_project("api");
