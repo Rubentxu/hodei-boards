@@ -1,0 +1,10 @@
+apiVersion: v2
+name: hodei-boards
+description: >-
+  Hodei Boards, servicio de equipo en perfil parcial (OPS-01):
+  instala el binario con el cliente embebido y persistencia propia.
+  No afirma paridad completa con Backlog.md; esa certificacion es
+  posterior (PAR-20) y pertenece a otra tarea.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

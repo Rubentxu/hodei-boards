@@ -1,0 +1,24 @@
+# Hodei Boards OCI runtime image from a prebuilt release binary.
+#
+# The build context must contain exactly one file named `hodei-boards`
+# (the release binary built with
+# `cargo build --offline --release -p hodei-boards`):
+#   mkdir /tmp/boards-img && cp <target>/release/hodei-boards /tmp/boards-img/
+#   podman build -f deploy/oci/Dockerfile.runtime -t hodei-boards:0.1.0 /tmp/boards-img
+# This is the image the HDB-36 evidence runner builds and exercises;
+# the multi-stage deploy/oci/Dockerfile builds the same runtime stage
+# from source. No secret is baked into the image.
+FROM docker.io/library/debian:trixie-slim
+RUN groupadd --system --gid 10001 boards \
+    && useradd --system --uid 10001 --gid boards --home-dir /var/lib/hodei-boards boards \
+    && mkdir -p /var/lib/hodei-boards \
+    && chown boards:boards /var/lib/hodei-boards \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends curl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+COPY hodei-boards /usr/local/bin/hodei-boards
+WORKDIR /var/lib/hodei-boards
+USER boards
+EXPOSE 6420
+HEALTHCHECK --interval=10s --timeout=3s --retries=3 CMD curl -fsS http://127.0.0.1:6420/healthz || exit 1
+ENTRYPOINT ["hodei-boards", "browser", "--host", "0.0.0.0", "--port", "6420"]

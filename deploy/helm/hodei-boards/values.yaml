@@ -1,0 +1,95 @@
+# Valores del chart de Hodei Boards (perfil parcial OPS-01).
+#
+# Seguridad por defecto: el chart no contiene ningun secreto. Las
+# credenciales llegan solo como referencia (SecretRef) a un Secret que
+# el operador crea fuera de Git (ver authz.existingSecret); ningun
+# valor de este fichero debe contener claves, tokens ni contrasenas.
+# Hodei Authz es un contrato externo: este chart no incrusta el
+# proveedor de identidad ni su bundle de politicas.
+
+# Modelo de escritor unico: la exclusion de escritores entre replicas
+# no esta demostrada, asi que el chart exige replicaCount == 1.
+replicaCount: 1
+
+image:
+  repository: hodei-boards
+  pullPolicy: IfNotPresent
+  # tag vacio = appVersion del chart (0.1.0).
+  tag: ""
+
+# Capacidades declaradas del despliegue. Deben coincidir con las que
+# el binario sirve en GET /api/capabilities; el ConfigMap las registra
+# como declaracion, pero la autoridad en tiempo de ejecucion es el
+# propio binario.
+capabilities:
+  browserApi: true
+  embeddedClient: true
+  hostedHttpServer: false
+  hostedPostgresServer: false
+  operator: false
+
+service:
+  type: ClusterIP
+  port: 6420
+
+persistence:
+  enabled: true
+  storageClass: ""
+  accessModes:
+    - ReadWriteOnce
+  size: 1Gi
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+  runAsNonRoot: true
+  runAsUser: 10001
+
+podSecurityContext:
+  fsGroup: 10001
+  runAsNonRoot: true
+  runAsUser: 10001
+
+probes:
+  liveness:
+    initialDelaySeconds: 5
+    periodSeconds: 10
+  readiness:
+    initialDelaySeconds: 5
+    periodSeconds: 5
+
+networkPolicy:
+  enabled: true
+  # Sin reglas de ingreso por defecto (denegar todo): el operador
+  # anade aqui los origenes autorizados (p. ej. el ingress del equipo).
+  ingress: []
+  # Solo DNS del cluster por defecto.
+  egress:
+    - to:
+        - namespaceSelector:
+            kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+
+authz:
+  # Nombre de un Secret preexistente creado por el operador (referencia,
+  # nunca su contenido). Vacio = no se monta ningun secreto. Las
+  # credenciales de PostgreSQL alojado, cuando el perfil alojado se
+  # despliegue, llegan por este mismo mecanismo (SecretRef), nunca en
+  # valores versionados legibles.
+  existingSecret: ""
+
+serviceAccount:
+  create: true
+  name: ""

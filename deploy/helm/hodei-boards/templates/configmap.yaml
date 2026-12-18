@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "hodei-boards.fullname" . }}-capabilities
+  labels:
+    {{- include "hodei-boards.labels" . | nindent 4 }}
+data:
+  # Declaracion de capacidades del despliegue (solo lectura, sin
+  # secretos). La autoridad en tiempo de ejecucion es el propio
+  # binario: GET /api/capabilities.
+  capabilities.json: {{ .Values.capabilities | toJson | quote }}
+  servingProfile: "local"

@@ -1,0 +1,47 @@
+{
+  "manifestVersion": 1,
+  "product": "hodei-boards",
+  "version": "0.1.0",
+  "profile": "partial",
+  "fullParityClaimed": false,
+  "parityNote": "Perfil parcial instalable. La paridad completa con Backlog.md y su certificación corresponden a PAR-20 (HDB-28); este manifiesto no la afirma ni la hereda.",
+  "servingProfileOperated": "local",
+  "capabilities": {
+    "browserApi": true,
+    "embeddedClient": true,
+    "mcpStdio": true,
+    "hostedHttpServer": false,
+    "hostedPostgresServer": false,
+    "operator": false
+  },
+  "requires": {
+    "artifacts": false,
+    "factory": false,
+    "graph": false
+  },
+  "persistence": {
+    "localProfile": "SQLite (.hodei-boards/operational-state/execution.db: journal HST-02, solicitudes/recibos INT-01, outbox de auditoría, leases y proyecciones) + árbol backlog/ (fuente canónica, claims .locks, evidencia .evidence, propuestas .proposals)",
+    "hostedProfile": "PostgreSQL tras la feature hosted-postgres (mismo contrato OperationStore); respaldo con pg_dump/pg_restore",
+    "rebuildableExcludedFromBackup": [
+      "caché de lectura de tareas (HODEI_BOARDS_CACHE_DIR)"
+    ]
+  },
+  "singleWriter": {
+    "model": "writer-single",
+    "note": "Sin HA: el chart exige replicaCount=1 porque la exclusión de escritores entre réplicas no está demostrada; no hay operador/CRD ni base de datos global en este despliegue."
+  },
+  "authz": "Contrato externo Hodei Authz (hodei-authz =0.1.2, hodei-authz-axum =0.2.1): el chart solo referencia un Secret preexistente del operador (authz.existingSecret); sin credenciales en valores versionados ni en la imagen.",
+  "platformsOperated": [
+    {
+      "os": "linux",
+      "arch": "amd64",
+      "evidence": "compat/evidence/hdb-36/receipt.json",
+      "runtime": "podman (imagen OCI) y binario release en el host de evidencia; helm lint/template"
+    }
+  ],
+  "platformsNotOperated": [
+    "kubernetes: solo helm lint/template en la evidencia HDB-36; helm install en un clúster real queda NOT_RUN con los comandos del operador en deploy/oci/README.md",
+    "windows y macos: no ejecutados; sin afirmación de soporte"
+  ],
+  "publication": "Sin destino de registry/marketplace autorizado: publicación NOT_RUN; pasos documentados en deploy/oci/README.md"
+}

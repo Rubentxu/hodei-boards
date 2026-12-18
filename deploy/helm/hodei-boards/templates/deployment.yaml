@@ -1,0 +1,69 @@
+{{- if ne (int .Values.replicaCount) 1 }}
+{{- fail "hodei-boards opera con un solo escritor: replicaCount debe ser 1 (la HA sin exclusion de escritores demostrada no esta soportada)" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "hodei-boards.fullname" . }}
+  labels:
+    {{- include "hodei-boards.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "hodei-boards.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "hodei-boards.selectorLabels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "hodei-boards.serviceAccountName" . }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: hodei-boards
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 6420
+              protocol: TCP
+          {{- if .Values.authz.existingSecret }}
+          envFrom:
+            - secretRef:
+                name: {{ .Values.authz.existingSecret }}
+          {{- end }}
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: {{ .Values.probes.readiness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.probes.readiness.periodSeconds }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: {{ .Values.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.probes.liveness.periodSeconds }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/hodei-boards
+            - name: capabilities
+              mountPath: /etc/hodei-boards
+              readOnly: true
+      volumes:
+        {{- if .Values.persistence.enabled }}
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "hodei-boards.fullname" . }}-data
+        {{- else }}
+        - name: data
+          emptyDir: {}
+        {{- end }}
+        - name: capabilities
+          configMap:
+            name: {{ include "hodei-boards.fullname" . }}-capabilities
