@@ -113,6 +113,54 @@ fn git_revision(root: &Path) -> Option<SourceRevision> {
     SourceRevision::git_sha(sha, "HEAD").ok()
 }
 
+/// Whether the served source path differs from HEAD in the
+/// working tree (modified, staged, deleted or untracked
+/// content under the backlog directory). Scoped to the
+/// source's own backlog path against the repository at
+/// `root`, so unrelated dirty paths elsewhere in a larger
+/// repository never degrade this source. A root that is not
+/// a Git repository (or has no HEAD) is never dirty: there is
+/// no declared revision for the served content to diverge
+/// from.
+///
+/// Declaration chosen for this case (documented in the
+/// HDB-41 receipt): the revision stays the HEAD SHA and is
+/// published with `dirty: true` (coverage `dirty` plus
+/// `revision.dirty`), coverage degrades to partial, and the
+/// tasks are still served from the working tree. The SHA
+/// alone must never be read as claiming the new content:
+/// only the pair (SHA, dirty mark) is the served revision.
+fn git_working_tree_dirty(root: &Path, backlog_path: &Path) -> bool {
+    let scoped = backlog_path
+        .strip_prefix(root)
+        .ok()
+        .filter(|relative| !relative.as_os_str().is_empty())
+        .map(|relative| relative.to_path_buf())
+        .unwrap_or_else(|| PathBuf::from("."));
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["status", "--porcelain", "--"])
+        .arg(&scoped)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .output();
+    match output {
+        Ok(output) => {
+            output.status.success() && !String::from_utf8_lossy(&output.stdout).trim().is_empty()
+        }
+        Err(_) => false,
+    }
+}
+
+/// Instant at which local sources are observed when loaded:
+/// the real clock at load time. View builders take a
+/// separate view instant (`now_unix`), so an age over the
+/// accepted maximum is a real, degradable property of the
+/// observation instead of always zero.
+fn load_observed_at_unix() -> i64 {
+    crate::task_claims::claim_now()
+}
+
 /// Portable incarnation carried by a task file, when its stored
 /// identity validates and names this very task.
 fn stored_incarnation(task: &Task) -> Option<(String, String, Option<String>)> {
@@ -173,30 +221,75 @@ pub fn portfolio_task_inputs(
 /// at `observed_at_unix`. An unreadable root becomes an
 /// unavailable source (partial coverage for the rest), never a
 /// failed whole view. Reading never writes.
+///
+/// Two corpus honesty rules apply here, on real surfaces:
+///
+/// - An absent or illegible corpus (for example
+///   `backlog/tasks` replaced by a regular file, which the
+///   task loader would otherwise read as an empty directory)
+///   is an unavailable source: it contributes zero items only
+///   under declared degraded coverage with
+///   `failedSources >= 1`, keeping the HEAD revision when one
+///   exists — never a silent complete view with zero items.
+/// - A Git working tree dirty against HEAD in the source's
+///   backlog path is published with the dirty mark (see
+///   `git_working_tree_dirty`): tasks are served, coverage
+///   is partial, and the HEAD SHA is never presented alone
+///   as the revision of the new content.
 #[must_use]
 pub fn load_source_input(root: &Path, observed_at_unix: i64) -> PortfolioSourceInput {
-    let unavailable = |source_id: String| PortfolioSourceInput {
-        account: task_context::LOCAL_ACCOUNT.to_string(),
-        source_id,
-        project_id: None,
-        source_hrn: None,
-        state: PortfolioSourceState::Unavailable,
-        revision: None,
-        observed_at_unix: Some(observed_at_unix),
-        withheld_items: 0,
-        configured_statuses: Vec::new(),
-        terminal_status: None,
-        initial_status: None,
-        tasks: Vec::new(),
+    let unavailable = |account: String,
+                       source_id: String,
+                       project_id: Option<String>,
+                       revision: Option<SourceRevision>|
+     -> PortfolioSourceInput {
+        PortfolioSourceInput {
+            account,
+            source_id,
+            project_id,
+            source_hrn: None,
+            state: PortfolioSourceState::Unavailable,
+            revision,
+            working_tree_dirty: false,
+            observed_at_unix: Some(observed_at_unix),
+            withheld_items: 0,
+            configured_statuses: Vec::new(),
+            terminal_status: None,
+            initial_status: None,
+            tasks: Vec::new(),
+        }
     };
     let project = match ProjectContext::open(root) {
         Ok(project) => project,
-        Err(_) => return unavailable(fallback_source_id(root)),
+        Err(_) => {
+            return unavailable(
+                task_context::LOCAL_ACCOUNT.to_string(),
+                fallback_source_id(root),
+                None,
+                None,
+            );
+        }
     };
     let scope = local_scope(&project);
+    let revision = git_revision(&project.root);
+    if !project.tasks_dir().is_dir() {
+        return unavailable(
+            scope.account.clone(),
+            scope.source_id.clone(),
+            scope.project_id.clone(),
+            revision,
+        );
+    }
     let tasks = match task::load_tasks(&project) {
         Ok(tasks) => tasks,
-        Err(_) => return unavailable(scope.source_id.clone()),
+        Err(_) => {
+            return unavailable(
+                scope.account.clone(),
+                scope.source_id.clone(),
+                scope.project_id.clone(),
+                revision,
+            );
+        }
     };
     let inputs = portfolio_task_inputs(&tasks, &scope, true);
     // When every portable identity in the source agrees on one
@@ -222,13 +315,16 @@ pub fn load_source_input(root: &Path, observed_at_unix: i64) -> PortfolioSourceI
         (Some((account, source_id)), false) => (account, source_id),
         _ => (scope.account.clone(), scope.source_id.clone()),
     };
+    let working_tree_dirty =
+        revision.is_some() && git_working_tree_dirty(&project.root, &project.backlog_path);
     PortfolioSourceInput {
         account,
         source_id,
         project_id: scope.project_id.clone(),
         source_hrn: None,
         state: PortfolioSourceState::Ok,
-        revision: git_revision(&project.root),
+        revision,
+        working_tree_dirty,
         observed_at_unix: Some(observed_at_unix),
         withheld_items: 0,
         configured_statuses: project.config.statuses.clone(),
@@ -239,8 +335,14 @@ pub fn load_source_input(root: &Path, observed_at_unix: i64) -> PortfolioSourceI
 }
 
 /// Builds the local portfolio over explicit project roots (one
-/// source per root) at `now_unix`. A root that fails to open
-/// degrades to partial coverage; the rest stays useful.
+/// source per root) at the view instant `now_unix`. Sources are
+/// observed at load time (the real clock, captured once for
+/// the whole composition), so the view instant is independent:
+/// a view instant more than `max_age_seconds` after loading
+/// declares every local source stale for real (exercisable
+/// through the CLI `--now`/`--max-age` options), while a view
+/// at load time is fresh. A root that fails to open degrades
+/// to partial coverage; the rest stays useful.
 #[must_use]
 pub fn portfolio_local(
     roots: &[PathBuf],
@@ -248,9 +350,10 @@ pub fn portfolio_local(
     now_unix: i64,
     max_age_seconds: Option<u64>,
 ) -> PortfolioView {
+    let observed_at_unix = load_observed_at_unix();
     let sources: Vec<PortfolioSourceInput> = roots
         .iter()
-        .map(|root| load_source_input(root, now_unix))
+        .map(|root| load_source_input(root, observed_at_unix))
         .collect();
     build_portfolio_view(&sources, filter, now_unix, max_age_seconds)
 }
@@ -291,6 +394,7 @@ pub fn portfolio_authorized(
         source_hrn: None,
         state: PortfolioSourceState::Ok,
         revision: None,
+        working_tree_dirty: false,
         observed_at_unix: Some(observed_at_unix),
         withheld_items: 0,
         configured_statuses: configured_statuses.to_vec(),
@@ -314,9 +418,10 @@ pub fn open_link_local(
     now_unix: i64,
     max_age_seconds: Option<u64>,
 ) -> Result<PortfolioEntry, PortfolioError> {
+    let observed_at_unix = load_observed_at_unix();
     let sources: Vec<PortfolioSourceInput> = roots
         .iter()
-        .map(|root| load_source_input(root, now_unix))
+        .map(|root| load_source_input(root, observed_at_unix))
         .collect();
     open_portable_link(&sources, link, now_unix, max_age_seconds).map_err(PortfolioError::from)
 }
@@ -375,9 +480,13 @@ pub fn edit_via_portfolio_local(
     // Resolve against the whole authorized slice first (uniform
     // absence), then find the single owning root: the entry
     // must resolve inside exactly that root's own source.
+    // Sources are observed at load time; `now_unix` remains
+    // the view instant for the freshness check, exactly as in
+    // `portfolio_local`.
+    let observed_at_unix = load_observed_at_unix();
     let sources: Vec<PortfolioSourceInput> = roots
         .iter()
-        .map(|root| load_source_input(root, now_unix))
+        .map(|root| load_source_input(root, observed_at_unix))
         .collect();
     let entry = open_portable_link(&sources, link, now_unix, max_age_seconds)
         .map_err(PortfolioError::from)?;
@@ -475,15 +584,19 @@ pub fn render_portfolio_plain(view: &PortfolioView) -> String {
     );
     for source in &view.sources {
         out.push_str(&format!(
-            "source {} state={} stale={} visible={} withheld={}",
+            "source {} state={} stale={} dirty={} visible={} withheld={}",
             source.source_id.as_deref().unwrap_or("(redacted)"),
             source.state,
             source.stale,
+            source.dirty,
             source.visible_items,
             source.withheld_items
         ));
         if let Some(revision) = &source.revision {
             out.push_str(&format!(" revision={}({})", revision.value, revision.kind));
+            if revision.dirty {
+                out.push_str("+dirty");
+            }
         }
         out.push('\n');
     }

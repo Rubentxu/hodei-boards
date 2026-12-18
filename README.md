@@ -1504,7 +1504,11 @@ Los bloqueos transitivos son un conjunto por clave: un
 descendiente compartido, alcanzable por varios caminos o por
 varios proyectos, se cuenta una vez (en cada entrada y en el
 total de bloqueantes únicos), y la cartera enumera qué se
-desbloquearía completando cada bloqueante único restante. Lo que
+desbloquearía completando cada bloqueante único restante. En un
+ciclo de dependencias (o una auto-dependencia) la tarea sigue
+bloqueada, pero nunca es su propio bloqueante: no aparece en su
+lista transitiva ni se cuenta a sí misma, y ningún par del ciclo
+es desbloqueable completando al otro. Lo que
 no se puede conocer nunca cuenta como resuelto: una dependencia
 ausente, retenida o en una fuente caída o desactualizada se
 muestra como desconocida (`unknown` / `blocked-unknown`, nunca
@@ -1513,7 +1517,18 @@ reflejan como cobertura parcial con la revisión efectivamente
 servida (SHA de Git o generación del proveedor, distintos como
 en la federación HST-04), manteniendo útiles los resultados de
 las demás fuentes; recrear el índice rederiva todo desde las
-fuentes y no altera ningún fichero de tarea. Editar desde la
+fuentes y no altera ningún fichero de tarea. Dos precisiones de
+honestidad de cobertura: si el árbol servido difiere de HEAD en
+la ruta de la fuente (contenido sin commitear), las tareas se
+sirven pero la cobertura es parcial y la revisión se declara
+HEAD con la marca `dirty` (nunca el SHA a secas como revisión
+del contenido nuevo); y un corpus ilegible (por ejemplo,
+`backlog/tasks` sustituido por un fichero) degrada la fuente a
+`unavailable` con `failedSources` >= 1 conservando HEAD, nunca
+una vista completa silenciosa con cero elementos. La antigüedad
+también es real en la CLI: las fuentes se observan al cargar y
+`--now` fija el instante de la vista, así que una edad mayor
+que `--max-age` declara la fuente `stale` de verdad. Editar desde la
 cartera pasa por el mismo servicio de edición de la fuente
 propietaria (escritura confirmada con revisión esperada) y
 devuelve su recibo y su revisión resultante; no hay mutación

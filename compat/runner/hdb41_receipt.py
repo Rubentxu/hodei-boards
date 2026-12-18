@@ -56,6 +56,14 @@ CASES = [
     ("stale_source_keeps_served_revision_and_dependents_stay_unknown", "AC3", "adapter: stale source keeps its served git revision; dependents into it stay unknown"),
     ("edit_through_portfolio_uses_owner_service_and_returns_receipt", "AC4", "cli: portfolio edit goes through the owning source, returns receipt/revision; stale and foreign edits write nothing"),
     ("api_and_cli_return_the_same_authorized_portfolio", "AC5", "api/cli: same authorized portfolio (modulo clock fields), API edit receipt, foreign shell scope answers empty unknown"),
+    ("portfolio::tests::dependency_cycle_is_blocked_without_self_blocker_or_unlock", "AC2", "unit: dependency cycle stays blocked, root never lists/counts itself, no cycle pair is unlockable; healthy sole blocker intact"),
+    ("portfolio::tests::self_dependency_is_blocked_without_counting_itself", "AC2", "unit: self-dependency stays blocked with empty transitive blockers, zero unique count and no unlock pair"),
+    ("portfolio::tests::exact_duplicate_key_open_is_uniform_not_found", "AC1", "unit: exact duplicate key in one source opens as the same uniform not-found as an absent task"),
+    ("cycle_and_self_dependency_list_blocked_without_self_counting_or_unlocking", "AC2", "cli: cycle and self-dependency list blocked without self-counting or unlock pairs; healthy pair intact"),
+    ("dirty_git_source_is_partial_with_dirty_revision_and_new_content_served", "AC3", "cli: uncommitted source content is served under a HEAD+dirty declaration with partial coverage, never under HEAD alone"),
+    ("tasks_path_replaced_by_file_is_unavailable_partial_keeping_head", "AC3", "cli: backlog/tasks replaced by a file degrades the source to unavailable (failedSources>=1) keeping HEAD; the rest stays useful"),
+    ("future_view_instant_declares_stale_through_cli_now", "AC3", "cli: --now far in the future over --max-age declares stale by age for real (sources observed at load)"),
+    ("exact_duplicate_key_open_is_uniform_not_found_and_edit_writes_nothing", "AC1", "cli: exact duplicate key open is uniform task not found identical to absent; edit writes nothing"),
 ]
 
 SUITES = [
@@ -524,6 +532,10 @@ def main():
             "IDENTIDAD: la cuenta/fuente de la clave sale de la identidad portable EXT-01 valida de cada tarea (o del scope local si no hay identidad); una fuente local se nombra en cobertura por su identidad dominante cuando todas las identidades de la fuente coinciden.",
             "READINESS: la cartera reutiliza la semantica de dependencias directas por fuente propietaria (terminal/inicial configurados de cada proyecto); ready exige ademas el estado inicial configurado, y lo desconocido/stale/caido nunca se presenta como desbloqueado.",
             "TEMPORALES: los proyectos del escenario viven bajo $TMPDIR (lab/tmp-hdb41 en esta corrida) porque /tmp estaba al 99%; el runner respeta TMPDIR cuando esta definido y borra sus proyectos al terminar.",
+            "GIT SUCIO (decision de la correccion): si el arbol servido difiere de HEAD en la ruta backlog de la fuente (modificado, staged o sin commitear, detectado con git status acotado a esa ruta), las tareas se sirven pero la cobertura es partial y la revision se declara HEAD con dirty=true (campo dirty de la fuente y revision.dirty); el SHA a secas nunca afirma que el contenido nuevo esta en HEAD. Sin HEAD no hay dirty que declarar.",
+            "CORPUS ILEGIBLE: backlog/tasks ausente o sustituido por un fichero (u otro error de carga tras abrir el proyecto) degrada la fuente a unavailable con failedSources>=1 y revision HEAD conservada cuando existe; cero items solo con cobertura degradada declarada, nunca complete silencioso.",
+            "ANTIGUEDAD CABLEADA: las fuentes locales se observan al cargar (reloj real en el adaptador) y --now fija el instante de la vista; una edad mayor que --max-age declara la fuente stale de verdad, ejercitable por CLI (--now/--max-age) y por el adaptador/motor con observed_at explicito. No queda declarada sin cablear.",
+            "CICLOS: en un ciclo o auto-dependencia la raiz nunca es su propio bloqueante (no aparece en transitiveBlockerKeys ni en uniqueBlockerCount, estado blocked conservado) y unlockable suprime los pares cuyo bloqueante depende transitivamente del dependiente.",
         ],
     }
     EVIDENCE.parent.mkdir(parents=True, exist_ok=True)

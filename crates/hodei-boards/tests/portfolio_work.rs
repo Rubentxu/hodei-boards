@@ -543,6 +543,354 @@ fn stale_source_keeps_served_revision_and_dependents_stay_unknown() {
     let _ = fs::remove_dir_all(&beta);
 }
 
+fn entries_by_task_id<'a>(view: &'a Value, task_id: &str) -> Vec<&'a Value> {
+    view["entries"]
+        .as_array()
+        .expect("entries")
+        .iter()
+        .filter(|entry| entry["taskId"] == task_id)
+        .collect()
+}
+
+#[test]
+fn cycle_and_self_dependency_list_blocked_without_self_counting_or_unlocking() {
+    let root = unique_project("cycle");
+    write_project(&root, "Cycle");
+    write_task(
+        &root,
+        "task-20 - Cycle X.md",
+        "TASK-20",
+        "Cycle X",
+        "To Do",
+        &["TASK-21"],
+        None,
+        None,
+    );
+    write_task(
+        &root,
+        "task-21 - Cycle Y.md",
+        "TASK-21",
+        "Cycle Y",
+        "To Do",
+        &["TASK-20"],
+        None,
+        None,
+    );
+    write_task(
+        &root,
+        "task-22 - Self dep.md",
+        "TASK-22",
+        "Self dep",
+        "To Do",
+        &["TASK-22"],
+        None,
+        None,
+    );
+    write_task(
+        &root,
+        "task-30 - Healthy dependent.md",
+        "TASK-30",
+        "Healthy dependent",
+        "To Do",
+        &["TASK-31"],
+        None,
+        None,
+    );
+    write_task(
+        &root,
+        "task-31 - Healthy blocker.md",
+        "TASK-31",
+        "Healthy blocker",
+        "To Do",
+        &[],
+        None,
+        None,
+    );
+
+    // The list terminates (run_json would hang/fail otherwise).
+    let view = run_json(&root, &["portfolio", "list", "--json"]);
+    let x = entries_by_task_id(&view, "TASK-20")[0].clone();
+    let y = entries_by_task_id(&view, "TASK-21")[0].clone();
+    let selfish = entries_by_task_id(&view, "TASK-22")[0].clone();
+    assert_eq!(x["state"], "blocked", "{x}");
+    assert_eq!(y["state"], "blocked", "{y}");
+    assert_eq!(selfish["state"], "blocked", "{selfish}");
+    assert_eq!(
+        x["transitiveBlockerKeys"],
+        serde_json::json!([y["canonicalKey"].clone()]),
+        "{x}"
+    );
+    assert_eq!(
+        y["transitiveBlockerKeys"],
+        serde_json::json!([x["canonicalKey"].clone()]),
+        "{y}"
+    );
+    assert_eq!(
+        selfish["transitiveBlockerKeys"],
+        serde_json::json!([]),
+        "{selfish}"
+    );
+    assert_eq!(
+        selfish["dependencies"][0]["resolvedKey"], selfish["canonicalKey"],
+        "{selfish}"
+    );
+    assert_eq!(selfish["ready"], false);
+    assert_eq!(selfish["unblocked"], false);
+    // Union {Y, X, healthy blocker}: nobody counts itself, the
+    // self-dependent task contributes no blocker at all.
+    assert_eq!(view["uniqueBlockerCount"], 3, "{view}");
+    let pairs: Vec<(String, String)> = view["unlockable"]
+        .as_array()
+        .expect("unlockable")
+        .iter()
+        .map(|pair| {
+            (
+                pair["blockerKey"].as_str().expect("blocker").to_string(),
+                pair["dependentKey"]
+                    .as_str()
+                    .expect("dependent")
+                    .to_string(),
+            )
+        })
+        .collect();
+    let healthy_blocker = entries_by_task_id(&view, "TASK-31")[0]["canonicalKey"]
+        .as_str()
+        .expect("healthy blocker key")
+        .to_string();
+    let healthy_dependent = entries_by_task_id(&view, "TASK-30")[0]["canonicalKey"]
+        .as_str()
+        .expect("healthy dependent key")
+        .to_string();
+    assert_eq!(
+        pairs,
+        vec![(healthy_blocker, healthy_dependent)],
+        "cycle pairs must never be unlockable: {view}"
+    );
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn dirty_git_source_is_partial_with_dirty_revision_and_new_content_served() {
+    let gamma = unique_project("dirty");
+    write_project(&gamma, "Gamma");
+    write_task(
+        &gamma,
+        "task-1 - G one.md",
+        "TASK-1",
+        "G one",
+        "To Do",
+        &[],
+        None,
+        Some(("acme", "src-g", "g1")),
+    );
+    run_git(&gamma, &["init", "-q", "-b", "main"]);
+    run_git(&gamma, &["config", "user.name", "Hodei Test"]);
+    run_git(&gamma, &["config", "user.email", "test@example.invalid"]);
+    run_git(&gamma, &["add", "-A"]);
+    run_git(
+        &gamma,
+        &["commit", "-q", "--no-verify", "-m", "chore: baseline"],
+    );
+    let head = run_git(&gamma, &["rev-parse", "HEAD"]);
+
+    let clean = run_json(&gamma, &["portfolio", "list", "--json"]);
+    assert_eq!(clean["coverageStatus"], "complete", "{clean}");
+    assert_eq!(clean["sources"][0]["dirty"], false, "{clean}");
+    assert_eq!(clean["sources"][0]["revision"]["value"], head, "{clean}");
+    assert_ne!(clean["sources"][0]["revision"]["dirty"], true, "{clean}");
+
+    // Uncommitted modification plus a brand-new task file: the
+    // new content is served, but never declared as contained
+    // in HEAD — the revision is HEAD with dirty=true and
+    // coverage is partial.
+    write_task(
+        &gamma,
+        "task-1 - G one.md",
+        "TASK-1",
+        "G one RETITLED",
+        "To Do",
+        &[],
+        None,
+        Some(("acme", "src-g", "g1")),
+    );
+    write_task(
+        &gamma,
+        "task-2 - G two.md",
+        "TASK-2",
+        "G two uncommitted",
+        "To Do",
+        &[],
+        None,
+        None,
+    );
+    let dirty_view = run_json(&gamma, &["portfolio", "list", "--json"]);
+    assert_eq!(dirty_view["coverageStatus"], "partial", "{dirty_view}");
+    assert_eq!(dirty_view["partial"], true, "{dirty_view}");
+    assert_eq!(dirty_view["failedSources"], 0, "{dirty_view}");
+    assert_eq!(dirty_view["totalItems"], 2, "{dirty_view}");
+    let source = &dirty_view["sources"][0];
+    assert_eq!(source["state"], "ok", "{source}");
+    assert_eq!(source["dirty"], true, "{source}");
+    assert_eq!(source["revision"]["value"], head, "{source}");
+    assert_eq!(source["revision"]["dirty"], true, "{source}");
+    let retitled = entry(&dirty_view, "acme/src-g/Gamma/TASK-1@g1");
+    assert_eq!(retitled["title"], "G one RETITLED", "{retitled}");
+    assert_eq!(retitled["revision"]["dirty"], true, "{retitled}");
+    assert_eq!(retitled["revision"]["value"], head, "{retitled}");
+    assert_eq!(
+        entries_by_task_id(&dirty_view, "TASK-2").len(),
+        1,
+        "{dirty_view}"
+    );
+
+    let _ = fs::remove_dir_all(&gamma);
+}
+
+#[test]
+fn tasks_path_replaced_by_file_is_unavailable_partial_keeping_head() {
+    let (alpha, beta) = two_projects("corpusfile");
+    run_git(&beta, &["init", "-q", "-b", "main"]);
+    run_git(&beta, &["config", "user.name", "Hodei Test"]);
+    run_git(&beta, &["config", "user.email", "test@example.invalid"]);
+    run_git(&beta, &["add", "-A"]);
+    run_git(
+        &beta,
+        &["commit", "-q", "--no-verify", "-m", "chore: baseline"],
+    );
+    let head = run_git(&beta, &["rev-parse", "HEAD"]);
+
+    // The corpus directory is replaced by a regular file: the
+    // source must degrade to unavailable (partial coverage,
+    // failedSources >= 1, HEAD kept), never a silent complete
+    // view with zero items. Alpha stays useful.
+    fs::remove_dir_all(beta.join("backlog/tasks")).expect("remove tasks dir");
+    fs::write(beta.join("backlog/tasks"), "not a directory\n").expect("write file");
+    let sources = list_sources(&alpha, &alpha, &beta);
+    let mut args: Vec<&str> = vec!["portfolio", "list"];
+    args.extend(sources.iter().map(String::as_str));
+    args.push("--json");
+    let view = run_json(&alpha, &args);
+    assert_eq!(view["coverageStatus"], "partial", "{view}");
+    assert_eq!(view["failedSources"], 1, "{view}");
+    assert_eq!(view["totalItems"], 6, "{view}");
+    // Without a legible corpus the source is named by its
+    // local scope (no portable identity can be read from a
+    // file), so locate it by its unavailable state.
+    let beta_coverage = view["sources"]
+        .as_array()
+        .expect("sources")
+        .iter()
+        .find(|source| source["state"] == "unavailable")
+        .expect("beta coverage");
+    assert_eq!(beta_coverage["state"], "unavailable", "{beta_coverage}");
+    assert_eq!(beta_coverage["visibleItems"], 0, "{beta_coverage}");
+    assert_eq!(beta_coverage["revision"]["value"], head, "{beta_coverage}");
+
+    let _ = fs::remove_dir_all(&alpha);
+    let _ = fs::remove_dir_all(&beta);
+}
+
+#[test]
+fn future_view_instant_declares_stale_through_cli_now() {
+    // Wired freshness: sources are observed at load time and
+    // --now fixes the view instant, so a view far in the
+    // future over --max-age declares the source stale for
+    // real instead of silently fresh with age zero.
+    let (alpha, _beta) = two_projects("futurenow");
+    let fresh = run_json(&alpha, &["portfolio", "list", "--json"]);
+    assert_eq!(fresh["coverageStatus"], "complete", "{fresh}");
+    assert_eq!(fresh["totalItems"], 6, "{fresh}");
+
+    let future = run_json(
+        &alpha,
+        &[
+            "portfolio",
+            "list",
+            "--json",
+            "--now",
+            "2000000000",
+            "--max-age",
+            "300",
+        ],
+    );
+    assert_eq!(future["coverageStatus"], "unknown", "{future}");
+    assert_eq!(future["partial"], true, "{future}");
+    assert_eq!(future["totalItems"], 0, "{future}");
+    let source = &future["sources"][0];
+    assert_eq!(source["state"], "stale", "{source}");
+    assert_eq!(source["stale"], true, "{source}");
+    let age = source["ageSeconds"].as_i64().expect("age seconds");
+    assert!(age > 300, "age must exceed the threshold: {source}");
+
+    let _ = fs::remove_dir_all(&alpha);
+    let _ = fs::remove_dir_all(&_beta);
+}
+
+#[test]
+fn exact_duplicate_key_open_is_uniform_not_found_and_edit_writes_nothing() {
+    let dup = unique_project("dupkey");
+    write_project(&dup, "Dup");
+    write_task(
+        &dup,
+        "task-1 - Dup A.md",
+        "TASK-1",
+        "Dup A",
+        "To Do",
+        &[],
+        None,
+        Some(("acme", "src-dup", "d1")),
+    );
+    write_task(
+        &dup,
+        "task-1 - Dup B.md",
+        "TASK-1",
+        "Dup B",
+        "Done",
+        &[],
+        None,
+        Some(("acme", "src-dup", "d1")),
+    );
+    let before = snapshot(&[&dup]);
+
+    let view = run_json(&dup, &["portfolio", "list", "--json"]);
+    assert_eq!(entries_by_task_id(&view, "TASK-1").len(), 2, "{view}");
+
+    let duplicate = run(
+        &dup,
+        &["portfolio", "open", "acme/src-dup/Dup/TASK-1@d1", "--json"],
+    );
+    assert!(!duplicate.status.success(), "duplicate open must fail");
+    let duplicate_all = format!("{}{}", stdout(&duplicate), stderr(&duplicate));
+    assert!(duplicate_all.contains("task not found"), "{duplicate_all}");
+    assert!(!duplicate_all.contains("Dup A"), "{duplicate_all}");
+    assert!(!duplicate_all.contains("Dup B"), "{duplicate_all}");
+
+    let missing = run(
+        &dup,
+        &["portfolio", "open", "acme/src-dup/Dup/TASK-9@d1", "--json"],
+    );
+    let missing_all = format!("{}{}", stdout(&missing), stderr(&missing));
+    assert_eq!(duplicate_all, missing_all, "duplicate open must be uniform");
+
+    let edit = run(
+        &dup,
+        &[
+            "portfolio",
+            "edit",
+            "acme/src-dup/Dup/TASK-1@d1",
+            "--status",
+            "In Progress",
+            "--json",
+        ],
+    );
+    assert!(!edit.status.success(), "duplicate edit must fail");
+
+    assert_eq!(snapshot(&[&dup]), before, "read/open/edit wrote bytes");
+
+    let _ = fs::remove_dir_all(&dup);
+}
+
 #[test]
 fn edit_through_portfolio_uses_owner_service_and_returns_receipt() {
     let (alpha, beta) = two_projects("ac4");
