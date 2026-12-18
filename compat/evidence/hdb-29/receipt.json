@@ -1,8 +1,8 @@
 {
   "task": "HDB-29",
   "milestone": "AG-01",
-  "generatedAt": "2026-12-18T05:05:03.602663+00:00",
-  "head": "2db73d53c6324bbb5d9054d8a975c1e617fa0e40",
+  "generatedAt": "2026-12-18T05:08:14.639167+00:00",
+  "head": "3629035969973abfbbe12c7a05feba43a1fd772b",
   "treeDirtyAtGeneration": false,
   "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-29",
   "commands": [
@@ -15,6 +15,7 @@
     "cargo test -p hodei-boards --test mcp_stdio",
     "cargo test -p hodei-boards --test planning",
     "cargo test -p hodei-boards-store --test contract",
+    "cargo test --offline -p hodei-boards --features hosted-postgres --test hosted_claims hosted_claims_on_postgres_journal -- --exact  (HDB29_TEST_DATABASE_URL=<temporary pg>)",
     "cargo fmt --all -- --check"
   ],
   "exitCodes": {
@@ -27,6 +28,7 @@
     "mcp_stdio": 0,
     "planning": 0,
     "store_contract": 0,
+    "claims_postgres": 0,
     "cargo_fmt_check": 0
   },
   "cases": [
@@ -45,7 +47,7 @@
     {
       "id": "claims_hosted_suite",
       "ac": "AC1",
-      "title": "suite claims_hosted green (7 tests parsed)",
+      "title": "suite claims_hosted green (8 tests parsed)",
       "status": "PASS"
     },
     {
@@ -82,6 +84,12 @@
       "id": "store_contract_suite",
       "ac": "AC1",
       "title": "suite store_contract green (4 tests parsed)",
+      "status": "PASS"
+    },
+    {
+      "id": "hosted_claims_on_postgres_journal",
+      "ac": "AC1/AC2",
+      "title": "hosted claims succession + quarantine over the PostgreSQL journal (temporary instance)",
       "status": "PASS"
     },
     {
@@ -256,10 +264,16 @@
   "acVerdicts": {
     "AC1": "PASS",
     "AC5": "PASS",
+    "AC2": "PASS",
     "AC3": "PASS",
     "AC7": "PASS",
-    "AC2": "PASS",
     "AC6": "PASS",
     "AC4": "PASS"
+  },
+  "postgres": {
+    "version": "18.3",
+    "ok": true,
+    "error": null,
+    "residualsAfterStop": []
   }
 }
