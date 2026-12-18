@@ -528,6 +528,36 @@ impl RegistryService {
         Ok(source)
     }
 
+    /// Lists the task sources of the verified account. Views are never
+    /// included, mirroring the store contract.
+    pub fn list_sources(
+        &self,
+        context: &VerifiedContext,
+    ) -> Result<Vec<BacklogSource>, ScopeError> {
+        let account = context.account().as_str();
+        let sources = self.store.list_sources(account)?;
+        Ok(sources
+            .into_iter()
+            .filter(|source| source.account() == account)
+            .collect())
+    }
+
+    /// Finds the project HRN owning one source inside the verified
+    /// account, if a project is registered for it. Used by the hosted
+    /// use cases to build trusted scopes from registry data only.
+    pub fn find_project_hrn_for_source(
+        &self,
+        context: &VerifiedContext,
+        source_id: &SourceId,
+    ) -> Result<Option<Hrn>, ScopeError> {
+        let account = context.account().as_str();
+        let projects = self.store.list_projects(account)?;
+        Ok(projects
+            .into_iter()
+            .find(|project| project.account() == account && project.owner_source() == source_id)
+            .map(|project| project.hrn().clone()))
+    }
+
     /// Resolves a work-item reference after checking the HRN account matches
     /// the verified account. Cross-account references return `NotFound`.
     pub fn resolve_work_item(

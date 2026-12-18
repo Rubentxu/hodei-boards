@@ -1600,6 +1600,17 @@ fn cache_base_dir() -> Option<PathBuf> {
     if std::env::var_os(CACHE_ENV_DISABLE).is_some_and(|value| !value.is_empty() && value != "0") {
         return None;
     }
+    // Hosted multi-principal profile (HDB-27/HST-03): the on-disk cache is
+    // keyed only by tasks-directory path, so it must never serve parsed
+    // records in a process that answers for several principals. The hosted
+    // composition sets HODEI_BOARDS_HOSTED_MODE and uses its own
+    // principal+revision keyed in-memory cache instead. The local
+    // single-principal profile is unaffected when the variable is absent.
+    if std::env::var_os("HODEI_BOARDS_HOSTED_MODE")
+        .is_some_and(|value| !value.is_empty() && value != "0")
+    {
+        return None;
+    }
     if let Some(dir) = std::env::var_os(CACHE_ENV_DIR) {
         if dir.is_empty() {
             return None;
