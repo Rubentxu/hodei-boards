@@ -1,0 +1,1597 @@
+//! Multi-project portfolio rules (HDB-41 / UX-03): one global
+//! key per task, blockers and unlockable results across authorized
+//! sources, and per-source coverage with the served revision.
+//!
+//! This module is a pure overlay over services that already exist:
+//! tasks arrive already authorized per source (the caller applies
+//! the shell/hosted scope, exactly like planning does), dependency
+//! readiness follows the same direct-dependency semantics as the
+//! backlog readiness index, portable identities come from EXT-01
+//! (`TaskIdentity` / deep links / global HRN ids), and coverage
+//! states mirror the HST-04 federation contract. Nothing here
+//! creates a second authority, a graph database, a global
+//! scheduler or an editable copy: the view is a read projection
+//! and edits are routed back to the owning source by the adapter.
+//!
+//! A bare task id is never an identity in a portfolio: the key is
+//! always account/source/project/task/incarnation, so two sources
+//! reusing the same visible id keep distinct tasks everywhere.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+
+use serde::{Deserialize, Serialize};
+
+use crate::experience::{eq_ci, DeepLink, WorkFilter, WorkTaskInput};
+use crate::extension::TaskIdentity;
+use crate::federation::{CoverageStatus, GlobalWorkItemId, SourceRevision};
+
+/// DTO schema version emitted by the portfolio rules.
+pub const PORTFOLIO_SCHEMA_VERSION: u32 = 1;
+
+/// Default maximum age of a source observation before the source
+/// is declared stale (declared, never served as fresh).
+pub const DEFAULT_MAX_SOURCE_AGE_SECS: u64 = 300;
+
+/// Dependency state: resolved and completed in its owner source.
+pub const DEP_RESOLVED_COMPLETED: &str = "resolved-completed";
+/// Dependency state: resolved but not completed in its owner.
+pub const DEP_RESOLVED_NOT_COMPLETED: &str = "resolved-not-completed";
+/// Dependency state: absent, withheld or ambiguous in the
+/// authorized slice (one uniform absence, never an oracle).
+pub const DEP_NOT_IN_SLICE: &str = "not-in-authorized-slice";
+/// Dependency state: the owning source is known to the portfolio
+/// but could not be read fresh (down, denied, limited or stale),
+/// so its state cannot be known and never counts as resolved.
+pub const DEP_UNKNOWN_SOURCE: &str = "unknown-source";
+
+/// Entry state: configured terminal status reached.
+pub const ENTRY_COMPLETED: &str = "completed";
+/// Entry state: no visible blockers and no unknowns.
+pub const ENTRY_OPEN: &str = "open";
+/// Entry state: at least one visible unfinished blocker.
+pub const ENTRY_BLOCKED: &str = "blocked";
+/// Entry state: visible blockers plus unknown dependency state.
+pub const ENTRY_BLOCKED_UNKNOWN: &str = "blocked-unknown";
+/// Entry state: no visible blockers, but dependency state unknown.
+pub const ENTRY_UNKNOWN: &str = "unknown";
+
+fn valid_token(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 256
+        && value
+            .chars()
+            .all(|c| !c.is_whitespace() && !c.is_control() && c != '/' && c != '@')
+}
+
+/// Errors of portable-link parsing and authorization at open time.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PortfolioError {
+    /// The link text is malformed (the caller's own input).
+    Invalid,
+    /// Target not visible in the authorized slice, in a down or
+    /// stale source, or in another ownership: one uniform
+    /// absence, never an oracle about existence elsewhere.
+    NotFound,
+}
+
+impl fmt::Display for PortfolioError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Invalid => f.write_str("portable link is malformed"),
+            Self::NotFound => f.write_str("task not found"),
+        }
+    }
+}
+
+impl std::error::Error for PortfolioError {}
+
+/// Complete global key of one portfolio task:
+/// account/source/project/task/incarnation. The visible id alone
+/// is never used as identity anywhere in a portfolio view.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PortfolioKey {
+    /// Verified account / tenant boundary.
+    pub account: String,
+    /// Stable source identifier inside the account.
+    pub source_id: String,
+    /// Project identifier inside the source, when bound.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+    /// Visible task identifier inside the project.
+    pub task_id: String,
+    /// Persistent incarnation token, when the origin carries one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub incarnation: Option<String>,
+}
+
+impl PortfolioKey {
+    /// Builds a key, refusing empty or malformed identity tokens.
+    #[must_use]
+    pub fn new(
+        account: impl Into<String>,
+        source_id: impl Into<String>,
+        project_id: Option<String>,
+        task_id: impl Into<String>,
+        incarnation: Option<String>,
+    ) -> Option<Self> {
+        let key = Self {
+            account: account.into(),
+            source_id: source_id.into(),
+            project_id,
+            task_id: task_id.into(),
+            incarnation,
+        };
+        if !valid_token(&key.account)
+            || !valid_token(&key.source_id)
+            || !valid_token(&key.task_id)
+            || key.project_id.as_deref().is_some_and(|p| !valid_token(p))
+            || key.incarnation.as_deref().is_some_and(|i| !valid_token(i))
+        {
+            return None;
+        }
+        Some(key)
+    }
+
+    /// Builds the key of a portable task identity (EXT-01) inside
+    /// a project. An invalid identity yields `None`.
+    #[must_use]
+    pub fn from_identity(identity: &TaskIdentity, project_id: Option<String>) -> Option<Self> {
+        identity.validate().ok()?;
+        Self::new(
+            identity.account.clone(),
+            identity.source_id.clone(),
+            project_id,
+            identity.task_id.clone(),
+            identity.incarnation.clone(),
+        )
+    }
+
+    /// The portable task identity carried by this key (project is
+    /// a portfolio dimension; the identity itself has no project).
+    #[must_use]
+    pub fn task_identity(&self) -> TaskIdentity {
+        TaskIdentity {
+            account: self.account.clone(),
+            source_id: self.source_id.clone(),
+            task_id: self.task_id.clone(),
+            incarnation: self.incarnation.clone(),
+        }
+    }
+
+    /// Stable deep link of the task (`boards://account/source/TASK[@inc]`).
+    #[must_use]
+    pub fn deep_link(&self) -> String {
+        DeepLink {
+            account: self.account.clone(),
+            source_id: self.source_id.clone(),
+            task_id: self.task_id.clone(),
+            incarnation: self.incarnation.clone(),
+        }
+        .format()
+    }
+
+    /// Canonical wire form
+    /// `account/source/project-or-dash/task[@incarnation]`.
+    #[must_use]
+    pub fn canonical(&self) -> String {
+        let project = self.project_id.as_deref().unwrap_or("-");
+        match &self.incarnation {
+            Some(incarnation) => format!(
+                "{}/{}/{}/{}@{incarnation}",
+                self.account, self.source_id, project, self.task_id
+            ),
+            None => format!(
+                "{}/{}/{}/{}",
+                self.account, self.source_id, project, self.task_id
+            ),
+        }
+    }
+
+    /// Parses the canonical wire form.
+    pub fn parse(value: &str) -> Option<Self> {
+        let mut parts = value.trim().split('/');
+        let account = parts.next()?;
+        let source_id = parts.next()?;
+        let project = parts.next()?;
+        let task_part = parts.next()?;
+        if parts.next().is_some() {
+            return None;
+        }
+        let (task_id, incarnation) = match task_part.split_once('@') {
+            Some((task, incarnation)) => (task.to_string(), Some(incarnation.to_string())),
+            None => (task_part.to_string(), None),
+        };
+        let project_id = if project == "-" {
+            None
+        } else {
+            Some(project.to_string())
+        };
+        Self::new(account, source_id, project_id, task_id, incarnation)
+    }
+}
+
+impl fmt::Display for PortfolioKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.canonical())
+    }
+}
+
+/// A parsed portable reference to a task in some source: a
+/// portfolio canonical key, a `boards://` deep link (EXT-01) or a
+/// global HRN work-item id (HST-04). Fields a form does not carry
+/// (project in a deep link, incarnation in an HRN id) stay `None`
+/// and match any value; ambiguity (several incarnations, several
+/// candidates) resolves to the same uniform absence as missing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GlobalReference {
+    /// Account boundary named by the reference.
+    pub account: String,
+    /// Source identifier named by the reference.
+    pub source_id: String,
+    /// Project identifier, when the form carries one.
+    pub project_id: Option<String>,
+    /// Visible task identifier named by the reference.
+    pub task_id: String,
+    /// Incarnation, when the form carries one.
+    pub incarnation: Option<String>,
+}
+
+impl GlobalReference {
+    /// Parses any supported portable form; `None` is malformed.
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
+        let trimmed = value.trim();
+        if let Ok(link) = DeepLink::parse(trimmed) {
+            return Some(Self {
+                account: link.account,
+                source_id: link.source_id,
+                project_id: None,
+                task_id: link.task_id,
+                incarnation: link.incarnation,
+            });
+        }
+        if trimmed.starts_with("hrn:") {
+            if let Ok(global) = GlobalWorkItemId::parse(trimmed) {
+                let source_hrn = global.source_hrn();
+                return Some(Self {
+                    account: source_hrn.account().to_string(),
+                    source_id: source_hrn.resource_path().to_string(),
+                    project_id: None,
+                    task_id: global.visible_id().to_string(),
+                    incarnation: None,
+                });
+            }
+            return None;
+        }
+        let key = PortfolioKey::parse(trimmed)?;
+        Some(Self {
+            account: key.account,
+            source_id: key.source_id,
+            project_id: key.project_id,
+            task_id: key.task_id,
+            incarnation: key.incarnation,
+        })
+    }
+}
+
+/// Read state of one portfolio source. Mirrors the HST-04
+/// provider contract, plus `stale` for an observation older than
+/// the accepted maximum age.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PortfolioSourceState {
+    /// Source read completely within the authorized scope.
+    Ok,
+    /// Source could not be reached or failed.
+    Unavailable,
+    /// The principal may not read this source (redacted).
+    PermissionDenied,
+    /// Provider or tenant limit exhausted.
+    LimitExhausted,
+    /// Last observation is older than the accepted maximum age.
+    Stale,
+}
+
+impl PortfolioSourceState {
+    /// Stable wire label.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Unavailable => "unavailable",
+            Self::PermissionDenied => "permission-denied",
+            Self::LimitExhausted => "limit-exhausted",
+            Self::Stale => "stale",
+        }
+    }
+
+    /// Whether tasks from this source may be served as known.
+    #[must_use]
+    pub const fn is_servable(self) -> bool {
+        matches!(self, Self::Ok)
+    }
+}
+
+/// Wire form of a source revision (Git SHA or provider
+/// generation, kept distinct like the federation contract).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PortfolioRevisionRef {
+    /// Revision kind (`git-sha` or `provider-generation`).
+    pub kind: String,
+    /// Revision value (SHA or generation).
+    pub value: String,
+    /// Issuing provider, for provider generations.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
+    /// Git ref the SHA was resolved from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub git_ref: Option<String>,
+}
+
+impl From<&SourceRevision> for PortfolioRevisionRef {
+    fn from(revision: &SourceRevision) -> Self {
+        Self {
+            kind: revision.kind().as_str().to_string(),
+            value: revision.value().to_string(),
+            provider: revision.provider().map(str::to_string),
+            git_ref: revision.git_ref().map(str::to_string),
+        }
+    }
+}
+
+/// One task adapted from an already-authorized source corpus:
+/// the shared work input plus its portable incarnation and the
+/// digest of its canonical file bytes (the revision a portfolio
+/// edit must present back to the owning source).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PortfolioTaskInput {
+    /// Shared authorized task input (scope carries ownership).
+    pub task: WorkTaskInput,
+    /// Persistent incarnation from the portable identity block.
+    pub incarnation: Option<String>,
+    /// SHA-256 of the canonical task file bytes, when read.
+    pub file_revision: Option<String>,
+}
+
+/// Already-authorized input of one portfolio source. Tasks of a
+/// non-servable source are never resolved against: dependents
+/// stay unknown instead of resolved.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PortfolioSourceInput {
+    /// Verified account / tenant boundary of the source.
+    pub account: String,
+    /// Stable source identifier inside the account.
+    pub source_id: String,
+    /// Project identifier inside the source, when bound.
+    pub project_id: Option<String>,
+    /// Canonical source HRN, when registry-bound (HST-04).
+    pub source_hrn: Option<String>,
+    /// Read state of this source observation.
+    pub state: PortfolioSourceState,
+    /// Revision served by this source, when known.
+    pub revision: Option<SourceRevision>,
+    /// Observation instant (Unix seconds), when known.
+    pub observed_at_unix: Option<i64>,
+    /// Anonymous count of items withheld inside the source.
+    pub withheld_items: usize,
+    /// Configured statuses of the owning project, in order.
+    pub configured_statuses: Vec<String>,
+    /// Configured terminal status (last), when any.
+    pub terminal_status: Option<String>,
+    /// Configured initial status (first), when any.
+    pub initial_status: Option<String>,
+    /// Authorized tasks of this source.
+    pub tasks: Vec<PortfolioTaskInput>,
+}
+
+/// One direct dependency of a portfolio entry, resolved against
+/// the authorized slice. Bare references resolve only inside the
+/// owning source; global references resolve only against their
+/// named owner. `not-in-authorized-slice` covers absent,
+/// withheld and ambiguous uniformly; `unknown-source` declares
+/// the owning source unreadable or stale, so the dependency is
+/// never presented as resolved.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PortfolioDependencyRef {
+    /// Dependency reference as written on the task.
+    pub written: String,
+    /// Canonical portfolio key when resolved, else `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolved_key: Option<String>,
+    /// Visible task id of the resolved target, when any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_task_id: Option<String>,
+    /// `resolved-completed`, `resolved-not-completed`,
+    /// `not-in-authorized-slice` or `unknown-source`.
+    pub state: String,
+}
+
+/// One authorized task in the portfolio, keyed by its complete
+/// global key. Hierarchy (parent) stays apart from dependencies:
+/// a parent is never a blocker.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PortfolioEntry {
+    /// Complete global identity (never the bare task id).
+    pub key: PortfolioKey,
+    /// Canonical wire form of the key (the portable portfolio link).
+    pub canonical_key: String,
+    /// Stable deep link (`boards://account/source/TASK[@inc]`).
+    pub deep_link: String,
+    /// Visible task identifier inside its project.
+    pub task_id: String,
+    /// Task title as stored in the owning source.
+    pub title: String,
+    /// Task status as written.
+    pub status: String,
+    /// `completed`, `pending` or `unconfigured` under the owning
+    /// project's configured statuses.
+    pub status_class: String,
+    /// Owning account.
+    pub account: String,
+    /// Owning source identifier.
+    pub source_id: String,
+    /// Owning project identifier, when bound.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+    /// Canonical source HRN, when registry-bound.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_hrn: Option<String>,
+    /// Revision served by the owning source, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<PortfolioRevisionRef>,
+    /// SHA-256 of the canonical task file bytes, when read: the
+    /// expected revision an edit through the portfolio must
+    /// present to the owning source service.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_revision: Option<String>,
+    /// Optional planning team (UX-02), when interpreted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team: Option<String>,
+    /// Optional planning work type, when interpreted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work_type: Option<String>,
+    /// Optional planning iteration, when interpreted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iteration: Option<String>,
+    /// Planning extension state (`absent`, `known`,
+    /// `unknown-version`, `unparseable`).
+    pub planning_state: String,
+    /// Resolved native parent canonical key, when the parent is
+    /// visible in the same source. Hierarchy, not a blocker.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_key: Option<String>,
+    /// Direct dependencies resolved against the authorized slice.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dependencies: Vec<PortfolioDependencyRef>,
+    /// Unique canonical keys of visible unfinished transitive
+    /// dependencies (a descendant reached by several paths or
+    /// projects appears once), sorted.
+    pub transitive_blocker_keys: Vec<String>,
+    /// Number of distinct unresolved dependency references in
+    /// the transitive closure (withheld, absent or unreadable).
+    pub transitive_unknown_count: usize,
+    /// `completed`, `open`, `blocked`, `blocked-unknown` or
+    /// `unknown`. Unknown is never presented as unblocked.
+    pub state: String,
+    /// Whether every dependency is resolved-completed (false
+    /// whenever any blocker or unknown exists).
+    pub unblocked: bool,
+    /// Whether the task can start now: unblocked, not completed
+    /// and in the owning project's initial status.
+    pub ready: bool,
+    /// Canonical keys of direct dependents that completing this
+    /// task alone would unblock (sole remaining visible blocker,
+    /// no unknown dependency state).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unlocks: Vec<String>,
+}
+
+/// One unlockable result: completing the blocker key is the sole
+/// remaining step that unblocks the dependent key.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PortfolioUnlock {
+    /// Canonical key of the blocking task.
+    pub blocker_key: String,
+    /// Canonical key of the task it would unblock.
+    pub dependent_key: String,
+}
+
+/// Per-source coverage of a portfolio view, with the revision
+/// actually served. A denied source is redacted (no id, HRN or
+/// revision), mirroring the federation contract.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PortfolioSourceCoverage {
+    /// Source identifier, `None` when the source is denied.
+    pub source_id: Option<String>,
+    /// Project identifier, when bound and readable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+    /// Canonical source HRN, when registry-bound and readable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_hrn: Option<String>,
+    /// Effective read state (`ok`, `unavailable`,
+    /// `permission-denied`, `limit-exhausted`, `stale`).
+    pub state: String,
+    /// Revision served by the source, when known (kept even for
+    /// a stale or down source that served it earlier).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<PortfolioRevisionRef>,
+    /// Observation instant (Unix seconds), when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observed_at_unix: Option<i64>,
+    /// Age of the observation at view time, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub age_seconds: Option<u64>,
+    /// Whether the observation exceeds the accepted maximum age.
+    pub stale: bool,
+    /// Visible items this source contributed to the view.
+    pub visible_items: usize,
+    /// Anonymous withheld items inside the source.
+    pub withheld_items: usize,
+}
+
+/// Multi-project portfolio view: a read-only list/table over
+/// authorized sources. There is no atomic cross-source snapshot;
+/// `coverage_status` and per-source revisions say exactly what
+/// was served. `partial`/`unknown` never claim completeness.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PortfolioView {
+    /// DTO schema version.
+    pub schema_version: u32,
+    /// `complete`, `partial` or `unknown`.
+    pub coverage_status: String,
+    /// Whether coverage is less than complete.
+    pub partial: bool,
+    /// Per-source coverage in input order.
+    pub sources: Vec<PortfolioSourceCoverage>,
+    /// Sources that failed to be read (down or limited).
+    pub failed_sources: usize,
+    /// Sources the principal cannot read (anonymous).
+    pub withheld_sources: usize,
+    /// Listed entries sorted by canonical key.
+    pub entries: Vec<PortfolioEntry>,
+    /// Number of listed entries.
+    pub total_items: usize,
+    /// Listed entries with visible unfinished blockers.
+    pub blocked_count: usize,
+    /// Listed entries whose dependency state is (partly) unknown.
+    pub blocked_unknown_count: usize,
+    /// Listed entries whose state is `open`.
+    pub open_count: usize,
+    /// Listed entries ready to start now.
+    pub ready_count: usize,
+    /// Listed completed entries.
+    pub completed_count: usize,
+    /// Distinct transitive blocker keys across listed entries:
+    /// a shared descendant is counted once, however many paths
+    /// or projects reach it.
+    pub unique_blocker_count: usize,
+    /// Unlockable results (sole remaining blocker per dependent).
+    pub unlockable: Vec<PortfolioUnlock>,
+    /// Distinct dependents in `unlockable`.
+    pub unlockable_count: usize,
+}
+
+fn effective_state(
+    input: &PortfolioSourceInput,
+    now_unix: i64,
+    max_age_seconds: Option<u64>,
+) -> (PortfolioSourceState, bool, Option<u64>) {
+    let age = input.observed_at_unix.map(|seen| {
+        let delta = now_unix.saturating_sub(seen);
+        if delta <= 0 {
+            0
+        } else {
+            delta as u64
+        }
+    });
+    let stale_by_age = matches!(input.state, PortfolioSourceState::Ok)
+        && max_age_seconds.is_some_and(|max| age.is_some_and(|value| value > max));
+    let stale = matches!(input.state, PortfolioSourceState::Stale) || stale_by_age;
+    let state = if stale_by_age {
+        PortfolioSourceState::Stale
+    } else {
+        input.state
+    };
+    (state, stale, age)
+}
+
+fn status_class_of(status: &str, configured: &[String], terminal: Option<&str>) -> &'static str {
+    if terminal.is_some_and(|terminal| eq_ci(status, terminal)) {
+        "completed"
+    } else if configured.iter().any(|value| eq_ci(value, status)) {
+        "pending"
+    } else {
+        "unconfigured"
+    }
+}
+
+/// Internal resolved node before public projection.
+struct RawNode {
+    key: PortfolioKey,
+    canonical: String,
+    task: WorkTaskInput,
+    file_revision: Option<String>,
+    source_index: usize,
+    status_class: &'static str,
+}
+
+fn source_group(input: &PortfolioSourceInput) -> (String, String, Option<String>) {
+    (
+        input.account.clone(),
+        input.source_id.clone(),
+        input.project_id.clone(),
+    )
+}
+
+/// Resolves one written reference from `owner` against the
+/// servable slice. Returns the dependency ref to emit.
+fn resolve_reference(
+    written: &str,
+    owner_group: &(String, String, Option<String>),
+    nodes: &[RawNode],
+    sources: &[PortfolioSourceInput],
+    effective: &[PortfolioSourceState],
+) -> PortfolioDependencyRef {
+    let unresolved = |state: &str| PortfolioDependencyRef {
+        written: written.to_string(),
+        resolved_key: None,
+        target_task_id: None,
+        state: state.to_string(),
+    };
+    let resolved_ref = |node: &RawNode| PortfolioDependencyRef {
+        written: written.to_string(),
+        resolved_key: Some(node.canonical.clone()),
+        target_task_id: Some(node.task.id.clone()),
+        state: if node.status_class == "completed" {
+            DEP_RESOLVED_COMPLETED.to_string()
+        } else {
+            DEP_RESOLVED_NOT_COMPLETED.to_string()
+        },
+    };
+    if let Some(reference) = GlobalReference::parse(written.trim()) {
+        // A known but unservable owning source: state unknown,
+        // never resolved. Unknown sources answer uniformly.
+        let known_unservable = sources.iter().zip(effective).any(|(input, state)| {
+            input.account == reference.account
+                && input.source_id == reference.source_id
+                && !state.is_servable()
+        });
+        let mut candidates: Vec<&RawNode> = nodes
+            .iter()
+            .filter(|node| {
+                node.key.account == reference.account
+                    && node.key.source_id == reference.source_id
+                    && reference
+                        .project_id
+                        .as_ref()
+                        .is_none_or(|project| node.key.project_id.as_deref() == Some(project))
+                    && reference
+                        .incarnation
+                        .as_ref()
+                        .is_none_or(|inc| node.key.incarnation.as_deref() == Some(inc))
+                    && eq_ci(&node.key.task_id, &reference.task_id)
+            })
+            .collect();
+        candidates.sort_by(|left, right| left.canonical.cmp(&right.canonical));
+        candidates.dedup_by(|left, right| left.canonical == right.canonical);
+        if candidates.len() == 1 {
+            return resolved_ref(candidates[0]);
+        }
+        if known_unservable && candidates.is_empty() {
+            return unresolved(DEP_UNKNOWN_SOURCE);
+        }
+        if known_unservable && reference.incarnation.is_some() {
+            // Named incarnation in an unreadable source: the
+            // reference itself distinguishes nothing more.
+            return unresolved(DEP_UNKNOWN_SOURCE);
+        }
+        return unresolved(DEP_NOT_IN_SLICE);
+    }
+    // Bare reference: resolves only inside the owning source,
+    // against exactly one visible task (readiness semantics).
+    let mut candidates: Vec<&RawNode> = nodes
+        .iter()
+        .filter(|node| {
+            (
+                node.key.account.clone(),
+                node.key.source_id.clone(),
+                node.key.project_id.clone(),
+            ) == *owner_group
+                && eq_ci(&node.key.task_id, written.trim())
+        })
+        .collect();
+    candidates.sort_by(|left, right| left.canonical.cmp(&right.canonical));
+    candidates.dedup_by(|left, right| left.canonical == right.canonical);
+    if candidates.len() == 1 {
+        resolved_ref(candidates[0])
+    } else {
+        unresolved(DEP_NOT_IN_SLICE)
+    }
+}
+
+/// Builds the portfolio view over already-authorized sources.
+///
+/// Only servable (readable, fresh) sources contribute tasks and
+/// resolvable blockers; every other source contributes coverage
+/// (with its served revision) and makes references into it
+/// unknown. Dependencies resolve over the full authorized slice
+/// even when `filter` narrows the listed entries, like planning
+/// resolves against the whole scope. Transitive blockers are a
+/// visited set keyed by canonical key, so a shared descendant
+/// reached by several paths or projects is counted once here and
+/// once in `unique_blocker_count`.
+#[must_use]
+pub fn build_portfolio_view(
+    sources: &[PortfolioSourceInput],
+    filter: &WorkFilter,
+    now_unix: i64,
+    max_age_seconds: Option<u64>,
+) -> PortfolioView {
+    let effective: Vec<PortfolioSourceState> = sources
+        .iter()
+        .map(|input| effective_state(input, now_unix, max_age_seconds).0)
+        .collect();
+
+    // Servable nodes, keyed by their complete global identity.
+    let mut nodes: Vec<RawNode> = Vec::new();
+    for (source_index, input) in sources.iter().enumerate() {
+        if !effective[source_index].is_servable() {
+            continue;
+        }
+        let group = source_group(input);
+        for item in &input.tasks {
+            // The task must belong to the source that carries
+            // it; a foreign-scope task is never adopted.
+            let scope_group = (
+                item.task.scope.account.clone(),
+                item.task.scope.source_id.clone(),
+                item.task.scope.project_id.clone(),
+            );
+            if scope_group != group {
+                continue;
+            }
+            let Some(key) = PortfolioKey::new(
+                item.task.scope.account.clone(),
+                item.task.scope.source_id.clone(),
+                item.task.scope.project_id.clone(),
+                item.task.id.clone(),
+                item.incarnation.clone(),
+            ) else {
+                continue;
+            };
+            let canonical = key.canonical();
+            nodes.push(RawNode {
+                status_class: status_class_of(
+                    &item.task.status,
+                    &input.configured_statuses,
+                    input.terminal_status.as_deref(),
+                ),
+                key,
+                canonical,
+                task: item.task.clone(),
+                file_revision: item.file_revision.clone(),
+                source_index,
+            });
+        }
+    }
+    nodes.sort_by(|left, right| left.canonical.cmp(&right.canonical));
+
+    let index_by_canonical: BTreeMap<String, usize> = nodes
+        .iter()
+        .enumerate()
+        .map(|(position, node)| (node.canonical.clone(), position))
+        .collect();
+
+    // Direct dependency refs per node (full slice resolution).
+    let direct_refs: Vec<Vec<PortfolioDependencyRef>> = nodes
+        .iter()
+        .map(|node| {
+            let owner = sources[node.source_index].clone();
+            let group = source_group(&owner);
+            node.task
+                .dependencies
+                .iter()
+                .map(|written| resolve_reference(written, &group, &nodes, sources, &effective))
+                .collect()
+        })
+        .collect();
+
+    // Transitive closure per node over resolved-not-completed
+    // targets; completed targets stop the walk. Unknown refs are
+    // collected distinctly by (owner canonical, written).
+    let mut all_entries: Vec<PortfolioEntry> = Vec::with_capacity(nodes.len());
+    for (position, node) in nodes.iter().enumerate() {
+        let completed = node.status_class == "completed";
+        let mut blockers: BTreeSet<String> = BTreeSet::new();
+        let mut unknowns: BTreeSet<String> = BTreeSet::new();
+        if !completed {
+            let mut visited: BTreeSet<String> = BTreeSet::new();
+            let mut stack: Vec<usize> = vec![position];
+            while let Some(current) = stack.pop() {
+                let current_node = &nodes[current];
+                if !visited.insert(current_node.canonical.clone()) {
+                    continue;
+                }
+                for dep in &direct_refs[current] {
+                    match &dep.resolved_key {
+                        Some(target_key) => {
+                            if let Some(&target_pos) = index_by_canonical.get(target_key) {
+                                if nodes[target_pos].status_class != "completed" {
+                                    blockers.insert(target_key.clone());
+                                    stack.push(target_pos);
+                                }
+                            }
+                        }
+                        None => {
+                            unknowns.insert(format!("{}::{}", current_node.canonical, dep.written));
+                        }
+                    }
+                }
+            }
+        }
+        let has_blockers = !blockers.is_empty();
+        let has_unknowns = !unknowns.is_empty();
+        let state = if completed {
+            ENTRY_COMPLETED
+        } else if has_blockers && has_unknowns {
+            ENTRY_BLOCKED_UNKNOWN
+        } else if has_blockers {
+            ENTRY_BLOCKED
+        } else if has_unknowns {
+            ENTRY_UNKNOWN
+        } else {
+            ENTRY_OPEN
+        };
+        let unblocked = state == ENTRY_OPEN;
+        let source = &sources[node.source_index];
+        let ready = unblocked
+            && source
+                .initial_status
+                .as_deref()
+                .is_some_and(|initial| eq_ci(&node.task.status, initial));
+        // Native parent resolves inside the same source only and
+        // is hierarchy, never a blocker.
+        let parent_key = node.task.parent_task_id.as_deref().and_then(|parent| {
+            let group = source_group(source);
+            let resolved = resolve_reference(parent, &group, &nodes, sources, &effective);
+            resolved.resolved_key
+        });
+        all_entries.push(PortfolioEntry {
+            key: node.key.clone(),
+            canonical_key: node.canonical.clone(),
+            deep_link: node.key.deep_link(),
+            task_id: node.task.id.clone(),
+            title: node.task.title.clone(),
+            status: node.task.status.clone(),
+            status_class: node.status_class.to_string(),
+            account: node.key.account.clone(),
+            source_id: node.key.source_id.clone(),
+            project_id: node.key.project_id.clone(),
+            source_hrn: source.source_hrn.clone(),
+            revision: source.revision.as_ref().map(PortfolioRevisionRef::from),
+            file_revision: node.file_revision.clone(),
+            team: node.task.team.clone(),
+            work_type: node.task.work_type.clone(),
+            iteration: node.task.iteration.clone(),
+            planning_state: node.task.planning_state.clone(),
+            parent_key,
+            dependencies: direct_refs[position].clone(),
+            transitive_blocker_keys: blockers.into_iter().collect(),
+            transitive_unknown_count: unknowns.len(),
+            state: state.to_string(),
+            unblocked,
+            ready,
+            unlocks: Vec::new(),
+        });
+    }
+
+    // Unlockable results over the full slice: a dependent whose
+    // sole remaining visible blocker is B, with no unknowns.
+    let mut unlockable_all: Vec<PortfolioUnlock> = Vec::new();
+    for entry in &all_entries {
+        if entry.status_class == "completed" || entry.transitive_unknown_count > 0 {
+            continue;
+        }
+        let remaining: Vec<&PortfolioDependencyRef> = entry
+            .dependencies
+            .iter()
+            .filter(|dep| dep.state == DEP_RESOLVED_NOT_COMPLETED)
+            .collect();
+        if remaining.len() == 1 {
+            if let Some(blocker) = &remaining[0].resolved_key {
+                unlockable_all.push(PortfolioUnlock {
+                    blocker_key: blocker.clone(),
+                    dependent_key: entry.canonical_key.clone(),
+                });
+            }
+        }
+    }
+    unlockable_all.sort_by(|left, right| {
+        left.blocker_key
+            .cmp(&right.blocker_key)
+            .then_with(|| left.dependent_key.cmp(&right.dependent_key))
+    });
+    unlockable_all.dedup();
+
+    // Filter narrows the listing only; resolution above used the
+    // full authorized slice.
+    let listed_canonical: BTreeSet<String> = all_entries
+        .iter()
+        .zip(nodes.iter())
+        .filter(|(_, node)| filter.matches(&node.task))
+        .map(|(entry, _)| entry.canonical_key.clone())
+        .collect();
+    let mut entries: Vec<PortfolioEntry> = all_entries
+        .into_iter()
+        .filter(|entry| listed_canonical.contains(&entry.canonical_key))
+        .collect();
+    for entry in &mut entries {
+        entry.unlocks = unlockable_all
+            .iter()
+            .filter(|pair| {
+                pair.blocker_key == entry.canonical_key
+                    && listed_canonical.contains(&pair.dependent_key)
+            })
+            .map(|pair| pair.dependent_key.clone())
+            .collect();
+    }
+    let unlockable: Vec<PortfolioUnlock> = unlockable_all
+        .iter()
+        .filter(|pair| listed_canonical.contains(&pair.dependent_key))
+        .cloned()
+        .collect();
+
+    // Coverage and aggregates over the listed entries.
+    let mut coverage_sources = Vec::with_capacity(sources.len());
+    let mut failed_sources = 0usize;
+    let mut withheld_sources = 0usize;
+    let mut any_servable = false;
+    let mut all_complete = !sources.is_empty();
+    for input in sources.iter() {
+        let (state, stale, age) = effective_state(input, now_unix, max_age_seconds);
+        if state.is_servable() {
+            any_servable = true;
+        }
+        if matches!(
+            state,
+            PortfolioSourceState::Unavailable | PortfolioSourceState::LimitExhausted
+        ) {
+            failed_sources += 1;
+        }
+        if state == PortfolioSourceState::PermissionDenied {
+            withheld_sources += 1;
+        }
+        if !state.is_servable() || input.withheld_items > 0 {
+            all_complete = false;
+        }
+        let denied = state == PortfolioSourceState::PermissionDenied;
+        let visible_items = entries
+            .iter()
+            .filter(|entry| entry.source_id == input.source_id && entry.account == input.account)
+            .count();
+        coverage_sources.push(PortfolioSourceCoverage {
+            source_id: if denied {
+                None
+            } else {
+                Some(input.source_id.clone())
+            },
+            project_id: if denied {
+                None
+            } else {
+                input.project_id.clone()
+            },
+            source_hrn: if denied {
+                None
+            } else {
+                input.source_hrn.clone()
+            },
+            state: state.as_str().to_string(),
+            revision: if denied {
+                None
+            } else {
+                input.revision.as_ref().map(PortfolioRevisionRef::from)
+            },
+            observed_at_unix: input.observed_at_unix,
+            age_seconds: age,
+            stale,
+            visible_items,
+            withheld_items: input.withheld_items,
+        });
+    }
+    let coverage_status = if sources.is_empty() || !any_servable {
+        CoverageStatus::Unknown
+    } else if all_complete {
+        CoverageStatus::Complete
+    } else {
+        CoverageStatus::Partial
+    };
+
+    let unique_blockers: BTreeSet<String> = entries
+        .iter()
+        .flat_map(|entry| entry.transitive_blocker_keys.iter().cloned())
+        .collect();
+    let unlockable_dependents: BTreeSet<String> = unlockable
+        .iter()
+        .map(|pair| pair.dependent_key.clone())
+        .collect();
+
+    PortfolioView {
+        schema_version: PORTFOLIO_SCHEMA_VERSION,
+        coverage_status: coverage_status.as_str().to_string(),
+        partial: coverage_status != CoverageStatus::Complete,
+        sources: coverage_sources,
+        failed_sources,
+        withheld_sources,
+        total_items: entries.len(),
+        blocked_count: entries.iter().filter(|e| e.state == ENTRY_BLOCKED).count(),
+        blocked_unknown_count: entries
+            .iter()
+            .filter(|e| e.state == ENTRY_BLOCKED_UNKNOWN || e.state == ENTRY_UNKNOWN)
+            .count(),
+        open_count: entries.iter().filter(|e| e.state == ENTRY_OPEN).count(),
+        ready_count: entries.iter().filter(|e| e.ready).count(),
+        completed_count: entries
+            .iter()
+            .filter(|e| e.state == ENTRY_COMPLETED)
+            .count(),
+        unique_blocker_count: unique_blockers.len(),
+        unlockable_count: unlockable_dependents.len(),
+        unlockable,
+        entries,
+    }
+}
+
+/// Opens a portable link against the authorized sources at open
+/// time. Malformed input is `Invalid`; every other failure —
+/// absent, withheld, ambiguous, wrong owner, wrong incarnation,
+/// or an unservable source — is the same `NotFound`, so the link
+/// never becomes an existence oracle across sources.
+pub fn open_portable_link(
+    sources: &[PortfolioSourceInput],
+    link: &str,
+    now_unix: i64,
+    max_age_seconds: Option<u64>,
+) -> Result<PortfolioEntry, PortfolioError> {
+    let Some(reference) = GlobalReference::parse(link) else {
+        return Err(PortfolioError::Invalid);
+    };
+    let view = build_portfolio_view(sources, &WorkFilter::default(), now_unix, max_age_seconds);
+    let mut candidates: Vec<&PortfolioEntry> = view
+        .entries
+        .iter()
+        .filter(|entry| {
+            entry.key.account == reference.account
+                && entry.key.source_id == reference.source_id
+                && reference
+                    .project_id
+                    .as_ref()
+                    .is_none_or(|project| entry.key.project_id.as_deref() == Some(project))
+                && reference
+                    .incarnation
+                    .as_ref()
+                    .is_none_or(|inc| entry.key.incarnation.as_deref() == Some(inc))
+                && eq_ci(&entry.key.task_id, &reference.task_id)
+        })
+        .collect();
+    candidates.sort_by(|left, right| left.canonical_key.cmp(&right.canonical_key));
+    candidates.dedup_by(|left, right| left.canonical_key == right.canonical_key);
+    if candidates.len() == 1 {
+        Ok(candidates[0].clone())
+    } else {
+        Err(PortfolioError::NotFound)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::experience::{ExperienceScope, PLANNING_STATE_ABSENT};
+
+    fn task(
+        account: &str,
+        source: &str,
+        project: Option<&str>,
+        id: &str,
+        title: &str,
+        status: &str,
+        deps: &[&str],
+    ) -> WorkTaskInput {
+        WorkTaskInput {
+            id: id.to_string(),
+            title: title.to_string(),
+            status: status.to_string(),
+            assignees: Vec::new(),
+            labels: Vec::new(),
+            milestone: None,
+            scope: ExperienceScope {
+                account: account.to_string(),
+                project_id: project.map(str::to_string),
+                source_id: source.to_string(),
+            },
+            team: None,
+            work_type: None,
+            iteration: None,
+            planning_state: PLANNING_STATE_ABSENT.to_string(),
+            parent_task_id: None,
+            dependencies: deps.iter().map(|dep| dep.to_string()).collect(),
+        }
+    }
+
+    fn item(
+        account: &str,
+        source: &str,
+        project: Option<&str>,
+        id: &str,
+        title: &str,
+        status: &str,
+        deps: &[&str],
+        incarnation: Option<&str>,
+    ) -> PortfolioTaskInput {
+        PortfolioTaskInput {
+            task: task(account, source, project, id, title, status, deps),
+            incarnation: incarnation.map(str::to_string),
+            file_revision: Some(format!("rev-{id}")),
+        }
+    }
+
+    fn source(
+        account: &str,
+        source: &str,
+        project: Option<&str>,
+        state: PortfolioSourceState,
+        tasks: Vec<PortfolioTaskInput>,
+    ) -> PortfolioSourceInput {
+        PortfolioSourceInput {
+            account: account.to_string(),
+            source_id: source.to_string(),
+            project_id: project.map(str::to_string),
+            source_hrn: None,
+            state,
+            revision: SourceRevision::git_sha("abcdef1", "HEAD").ok(),
+            observed_at_unix: Some(1_000),
+            withheld_items: 0,
+            configured_statuses: vec![
+                "To Do".to_string(),
+                "In Progress".to_string(),
+                "Done".to_string(),
+            ],
+            terminal_status: Some("Done".to_string()),
+            initial_status: Some("To Do".to_string()),
+            tasks,
+        }
+    }
+
+    fn entry<'a>(view: &'a PortfolioView, canonical: &str) -> &'a PortfolioEntry {
+        view.entries
+            .iter()
+            .find(|entry| entry.canonical_key == canonical)
+            .unwrap_or_else(|| panic!("entry {canonical} missing in {view:?}"))
+    }
+
+    #[test]
+    fn same_visible_id_in_two_sources_stays_distinct_and_global_link_crosses_to_owner() {
+        let a = source(
+            "acme",
+            "src-a",
+            Some("proj-a"),
+            PortfolioSourceState::Ok,
+            vec![
+                item(
+                    "acme",
+                    "src-a",
+                    Some("proj-a"),
+                    "TASK-1",
+                    "Alpha one",
+                    "To Do",
+                    &[],
+                    Some("a1"),
+                ),
+                item(
+                    "acme",
+                    "src-a",
+                    Some("proj-a"),
+                    "TASK-2",
+                    "Alpha two",
+                    "To Do",
+                    &["TASK-1"],
+                    None,
+                ),
+            ],
+        );
+        let b = source(
+            "acme",
+            "src-b",
+            Some("proj-b"),
+            PortfolioSourceState::Ok,
+            vec![item(
+                "acme",
+                "src-b",
+                Some("proj-b"),
+                "TASK-1",
+                "Beta one",
+                "Done",
+                &[],
+                Some("b1"),
+            )],
+        );
+        let view = build_portfolio_view(
+            &[a.clone(), b.clone()],
+            &WorkFilter::default(),
+            1_100,
+            Some(300),
+        );
+        assert_eq!(view.coverage_status, "complete");
+        assert_eq!(view.total_items, 3);
+        let alpha = entry(&view, "acme/src-a/proj-a/TASK-1@a1");
+        let beta = entry(&view, "acme/src-b/proj-b/TASK-1@b1");
+        assert_eq!(alpha.title, "Alpha one");
+        assert_eq!(beta.title, "Beta one");
+        assert_ne!(alpha.canonical_key, beta.canonical_key);
+        // Bare TASK-1 dep inside src-a resolves to Alpha, never Beta.
+        let dependent = entry(&view, "acme/src-a/proj-a/TASK-2");
+        assert_eq!(
+            dependent.dependencies[0].resolved_key.as_deref(),
+            Some("acme/src-a/proj-a/TASK-1@a1")
+        );
+        assert_eq!(dependent.state, ENTRY_BLOCKED);
+        assert_eq!(beta.state, ENTRY_COMPLETED);
+        // Portable links (canonical, deep link) cross to the owner.
+        let opened = open_portable_link(
+            &[a.clone(), b.clone()],
+            "boards://acme/src-b/TASK-1@b1",
+            1_100,
+            Some(300),
+        )
+        .expect("deep link opens");
+        assert_eq!(opened.title, "Beta one");
+        let opened = open_portable_link(&[a, b], "acme/src-a/proj-a/TASK-1@a1", 1_100, Some(300))
+            .expect("canonical opens");
+        assert_eq!(opened.title, "Alpha one");
+    }
+
+    #[test]
+    fn open_link_to_foreign_or_missing_owner_is_one_uniform_not_found() {
+        let a = source(
+            "acme",
+            "src-a",
+            Some("proj-a"),
+            PortfolioSourceState::Ok,
+            vec![item(
+                "acme",
+                "src-a",
+                Some("proj-a"),
+                "TASK-1",
+                "Alpha",
+                "To Do",
+                &[],
+                Some("a1"),
+            )],
+        );
+        let wrong_incarnation = open_portable_link(
+            std::slice::from_ref(&a),
+            "acme/src-a/proj-a/TASK-1@nope",
+            1_100,
+            Some(300),
+        );
+        let foreign_source = open_portable_link(
+            std::slice::from_ref(&a),
+            "boards://acme/src-b/TASK-1@b1",
+            1_100,
+            Some(300),
+        );
+        let missing_task = open_portable_link(
+            std::slice::from_ref(&a),
+            "acme/src-a/proj-a/TASK-9",
+            1_100,
+            Some(300),
+        );
+        assert_eq!(wrong_incarnation, Err(PortfolioError::NotFound));
+        assert_eq!(foreign_source, Err(PortfolioError::NotFound));
+        assert_eq!(missing_task, Err(PortfolioError::NotFound));
+        assert_eq!(
+            open_portable_link(std::slice::from_ref(&a), "not a link", 1_100, Some(300)),
+            Err(PortfolioError::Invalid)
+        );
+    }
+
+    #[test]
+    fn shared_descendant_is_counted_once_and_unlockable_names_sole_blocker() {
+        // Diamond across projects: shared S (src-b) blocks both
+        // A1 and A2 (src-a); A3 depends on A1 and A2.
+        let shared = "boards://acme/src-b/TASK-5@s1";
+        let a = source(
+            "acme",
+            "src-a",
+            Some("proj-a"),
+            PortfolioSourceState::Ok,
+            vec![
+                item(
+                    "acme",
+                    "src-a",
+                    Some("proj-a"),
+                    "TASK-1",
+                    "A1",
+                    "To Do",
+                    &[shared],
+                    None,
+                ),
+                item(
+                    "acme",
+                    "src-a",
+                    Some("proj-a"),
+                    "TASK-2",
+                    "A2",
+                    "To Do",
+                    &[shared],
+                    None,
+                ),
+                item(
+                    "acme",
+                    "src-a",
+                    Some("proj-a"),
+                    "TASK-3",
+                    "A3",
+                    "To Do",
+                    &["TASK-1", "TASK-2"],
+                    None,
+                ),
+                item(
+                    "acme",
+                    "src-a",
+                    Some("proj-a"),
+                    "TASK-4",
+                    "A4 free",
+                    "To Do",
+                    &[],
+                    None,
+                ),
+            ],
+        );
+        let b = source(
+            "acme",
+            "src-b",
+            Some("proj-b"),
+            PortfolioSourceState::Ok,
+            vec![item(
+                "acme",
+                "src-b",
+                Some("proj-b"),
+                "TASK-5",
+                "Shared",
+                "To Do",
+                &[],
+                Some("s1"),
+            )],
+        );
+        let view = build_portfolio_view(&[a, b], &WorkFilter::default(), 1_100, Some(300));
+        let apex = entry(&view, "acme/src-a/proj-a/TASK-3");
+        // A3 transitive: A1, A2, Shared — Shared once.
+        assert_eq!(apex.transitive_blocker_keys.len(), 3, "{apex:?}");
+        assert!(apex
+            .transitive_blocker_keys
+            .contains(&"acme/src-b/proj-b/TASK-5@s1".to_string()));
+        // Global union: {A1, A2, Shared} = 3, Shared counted once.
+        assert_eq!(view.unique_blocker_count, 3, "{view:?}");
+        assert_eq!(view.blocked_count, 3);
+        // Completing Shared alone unblocks A1 and A2 (not A3).
+        let shared_entry = entry(&view, "acme/src-b/proj-b/TASK-5@s1");
+        assert_eq!(
+            shared_entry.unlocks,
+            vec![
+                "acme/src-a/proj-a/TASK-1".to_string(),
+                "acme/src-a/proj-a/TASK-2".to_string()
+            ]
+        );
+        assert_eq!(view.unlockable_count, 2);
+        let free = entry(&view, "acme/src-a/proj-a/TASK-4");
+        assert_eq!(free.state, ENTRY_OPEN);
+        assert!(free.ready && free.unblocked);
+        assert_eq!(shared_entry.state, ENTRY_OPEN);
+    }
+
+    #[test]
+    fn unknown_dependency_is_never_ready_or_unblocked() {
+        let a = source(
+            "acme",
+            "src-a",
+            Some("proj-a"),
+            PortfolioSourceState::Ok,
+            vec![
+                item(
+                    "acme",
+                    "src-a",
+                    Some("proj-a"),
+                    "TASK-1",
+                    "Missing dep",
+                    "To Do",
+                    &["TASK-99"],
+                    None,
+                ),
+                item(
+                    "acme",
+                    "src-a",
+                    Some("proj-a"),
+                    "TASK-2",
+                    "Known plus missing",
+                    "To Do",
+                    &["TASK-3", "TASK-99"],
+                    None,
+                ),
+                item(
+                    "acme",
+                    "src-a",
+                    Some("proj-a"),
+                    "TASK-3",
+                    "Blocker",
+                    "To Do",
+                    &[],
+                    None,
+                ),
+            ],
+        );
+        let view = build_portfolio_view(&[a], &WorkFilter::default(), 1_100, Some(300));
+        let missing = entry(&view, "acme/src-a/proj-a/TASK-1");
+        assert_eq!(missing.state, ENTRY_UNKNOWN);
+        assert!(!missing.ready && !missing.unblocked, "{missing:?}");
+        assert_eq!(missing.dependencies[0].state, DEP_NOT_IN_SLICE);
+        let mixed = entry(&view, "acme/src-a/proj-a/TASK-2");
+        assert_eq!(mixed.state, ENTRY_BLOCKED_UNKNOWN);
+        assert!(!mixed.ready && !mixed.unblocked, "{mixed:?}");
+        assert_eq!(view.blocked_unknown_count, 2);
+        assert!(
+            view.unlockable.is_empty(),
+            "unknowns never unlock: {view:?}"
+        );
+    }
+
+    #[test]
+    fn down_or_stale_source_is_partial_with_served_revision_and_others_stay_useful() {
+        let a = source(
+            "acme",
+            "src-a",
+            Some("proj-a"),
+            PortfolioSourceState::Ok,
+            vec![item(
+                "acme",
+                "src-a",
+                Some("proj-a"),
+                "TASK-1",
+                "Needs beta",
+                "To Do",
+                &["boards://acme/src-b/TASK-1@b1"],
+                None,
+            )],
+        );
+        let mut down_b = source(
+            "acme",
+            "src-b",
+            Some("proj-b"),
+            PortfolioSourceState::Unavailable,
+            vec![item(
+                "acme",
+                "src-b",
+                Some("proj-b"),
+                "TASK-1",
+                "Beta",
+                "Done",
+                &[],
+                Some("b1"),
+            )],
+        );
+        down_b.observed_at_unix = Some(900);
+        let view = build_portfolio_view(
+            &[a.clone(), down_b.clone()],
+            &WorkFilter::default(),
+            1_100,
+            Some(300),
+        );
+        assert_eq!(view.coverage_status, "partial");
+        assert_eq!(view.failed_sources, 1);
+        let dependent = entry(&view, "acme/src-a/proj-a/TASK-1");
+        assert_eq!(dependent.state, ENTRY_UNKNOWN, "{dependent:?}");
+        assert_eq!(dependent.dependencies[0].state, DEP_UNKNOWN_SOURCE);
+        assert!(!dependent.unblocked && !dependent.ready);
+        // Down source contributes no entries but keeps its revision.
+        assert_eq!(view.total_items, 1);
+        let coverage_b = view
+            .sources
+            .iter()
+            .find(|cov| cov.source_id.as_deref() == Some("src-b"))
+            .expect("src-b coverage");
+        assert_eq!(coverage_revision_value(coverage_b), "abcdef1");
+        assert_eq!(coverage_b.visible_items, 0);
+
+        // Stale by age: same shape, served revision retained.
+        // Source A is observed fresh at the later instant.
+        let mut stale_b = down_b;
+        stale_b.state = PortfolioSourceState::Ok;
+        stale_b.observed_at_unix = Some(100);
+        let mut fresh_a = a;
+        fresh_a.observed_at_unix = Some(9_900);
+        let view = build_portfolio_view(
+            &[fresh_a, stale_b],
+            &WorkFilter::default(),
+            10_000,
+            Some(300),
+        );
+        assert_eq!(view.coverage_status, "partial");
+        let coverage_b = view
+            .sources
+            .iter()
+            .find(|cov| cov.source_id.as_deref() == Some("src-b"))
+            .expect("src-b coverage");
+        assert_eq!(coverage_b.state, "stale");
+        assert!(coverage_b.stale);
+        assert_eq!(coverage_revision_value(coverage_b), "abcdef1");
+        let dependent = entry(&view, "acme/src-a/proj-a/TASK-1");
+        assert_eq!(dependent.dependencies[0].state, DEP_UNKNOWN_SOURCE);
+    }
+
+    fn coverage_revision_value(coverage: &PortfolioSourceCoverage) -> &str {
+        coverage
+            .revision
+            .as_ref()
+            .expect("served revision")
+            .value
+            .as_str()
+    }
+
+    #[test]
+    fn denied_source_is_redacted_and_all_down_is_unknown_coverage() {
+        let mut denied = source(
+            "acme",
+            "src-b",
+            Some("proj-b"),
+            PortfolioSourceState::PermissionDenied,
+            vec![item(
+                "acme",
+                "src-b",
+                Some("proj-b"),
+                "TASK-1",
+                "Beta",
+                "To Do",
+                &[],
+                Some("b1"),
+            )],
+        );
+        denied.revision = SourceRevision::git_sha("0123abc", "HEAD").ok();
+        let view = build_portfolio_view(&[denied], &WorkFilter::default(), 1_100, Some(300));
+        assert_eq!(view.coverage_status, "unknown");
+        assert_eq!(view.withheld_sources, 1);
+        assert_eq!(view.total_items, 0);
+        let coverage = &view.sources[0];
+        assert_eq!(coverage.source_id, None);
+        assert_eq!(coverage.source_hrn, None);
+        assert_eq!(coverage.revision, None);
+        assert_eq!(coverage.state, "permission-denied");
+    }
+
+    #[test]
+    fn portfolio_key_round_trips_and_identity_converts() {
+        let identity = TaskIdentity {
+            account: "acme".to_string(),
+            source_id: "src-b".to_string(),
+            task_id: "TASK-7".to_string(),
+            incarnation: Some("inc-9".to_string()),
+        };
+        let key =
+            PortfolioKey::from_identity(&identity, Some("proj-b".to_string())).expect("valid key");
+        assert_eq!(key.canonical(), "acme/src-b/proj-b/TASK-7@inc-9");
+        assert_eq!(PortfolioKey::parse(&key.canonical()), Some(key.clone()));
+        assert_eq!(key.deep_link(), "boards://acme/src-b/TASK-7@inc-9");
+        assert_eq!(key.task_identity(), identity);
+        let bare = PortfolioKey::new("acme", "src-b", None, "TASK-7", None).expect("key");
+        assert_eq!(bare.canonical(), "acme/src-b/-/TASK-7");
+        assert_eq!(PortfolioKey::parse("acme/src-b/-/TASK-7"), Some(bare));
+        assert_eq!(PortfolioKey::parse("acme/src-b/TASK-7"), None);
+        assert_eq!(PortfolioKey::new("", "src-b", None, "TASK-7", None), None);
+    }
+}

@@ -15,6 +15,7 @@ pub mod experience;
 pub mod extension;
 pub mod federation;
 pub mod planning;
+pub mod portfolio;
 pub mod proposal;
 pub mod registry;
 pub mod work_item;
@@ -77,6 +78,13 @@ pub use planning::{
     find_link_cycles, find_parent_cycle, preview_bulk_iteration_change, BulkPreview,
     BulkPreviewEntry, DependencyRef, HierarchyView, LinkCycle, PlanningError, PlanningGroup,
     PlanningItem, PlanningView, ABSENT_PLANNING_DATA, PLANNING_SCHEMA_VERSION,
+};
+pub use portfolio::{
+    build_portfolio_view, open_portable_link, GlobalReference, PortfolioDependencyRef,
+    PortfolioEntry, PortfolioError, PortfolioKey, PortfolioRevisionRef, PortfolioSourceCoverage,
+    PortfolioSourceInput, PortfolioSourceState, PortfolioTaskInput, PortfolioUnlock, PortfolioView,
+    DEFAULT_MAX_SOURCE_AGE_SECS, ENTRY_BLOCKED, ENTRY_BLOCKED_UNKNOWN, ENTRY_COMPLETED, ENTRY_OPEN,
+    ENTRY_UNKNOWN, PORTFOLIO_SCHEMA_VERSION,
 };
 pub use proposal::{
     item_operation_id, mint_preview_token, observe_effect, preview_fingerprint, receipt_id,
