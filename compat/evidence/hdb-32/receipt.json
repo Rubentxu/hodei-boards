@@ -1,10 +1,10 @@
 {
   "task": "HDB-32",
   "milestone": "HST-04",
-  "generatedAt": "2026-12-18T08:31:58.085231+00:00",
-  "head": "25c32e90d57ddbd846650ae9d0880f8e41cd46d9",
+  "generatedAt": "2026-12-18T14:15:34.180023+00:00",
+  "head": "d223be062c6ed3be7bdbecb4b54cdb32852cd645",
   "treeDirtyAtGeneration": false,
-  "targetDir": "/var/mnt/DiscoChino2-fast/cargo-targets-main",
+  "targetDir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb-32fix",
   "commands": [
     "cargo test -p hodei-boards-core federation",
     "cargo test -p hodei-boards --lib authz::tests",
@@ -37,7 +37,7 @@
     {
       "id": "federation_suite",
       "ac": "DoD",
-      "title": "suite federation green (8 tests parsed)",
+      "title": "suite federation green (11 tests parsed)",
       "status": "PASS"
     },
     {
@@ -143,6 +143,24 @@
       "status": "PASS"
     },
     {
+      "id": "ac1_federation_read_excludes_symlinked_tasks_dir_outside_root",
+      "ac": "AC1",
+      "title": "HTTP+Git confinement: tasks dir symlinked outside root is not served (query or rebuild); in-root archived item stays served",
+      "status": "PASS"
+    },
+    {
+      "id": "ac1_federation_edit_refuses_symlinked_task_file_outside_root_without_writing",
+      "ac": "AC1",
+      "title": "HTTP+Git confinement: task file symlinked outside root rejects the edit as not_found before writing; outside hash and owner ref untouched, no server path leaked",
+      "status": "PASS"
+    },
+    {
+      "id": "ac1_federation_read_serves_valid_task_through_in_root_symlinked_tasks_dir",
+      "ac": "AC1",
+      "title": "HTTP+Git confinement: valid task through an in-root symlinked tasks dir (with in-root linked subdir) is still served",
+      "status": "PASS"
+    },
+    {
       "id": "cargo_fmt_check",
       "ac": "DoD",
       "title": "cargo fmt --check clean",
@@ -163,6 +181,7 @@
     "Derived federation index is in-memory and disposable; rebuilding re-reads canonical sources and registry records without writing tasks, moving refs or invoking provider effects.",
     "LocalGitSourceAdapter tracks a Git commit SHA plus a task-content digest; provider generations are modelled by the adapter port and kept distinct from Git SHAs in the wire response.",
     "When a source read is denied by authorization, the response counts it anonymously in coverage.withheldSources and redacts source identity and items; partiality is reported instead of absence.",
-    "Mutation routing accepts only the owner planning source; code repositories, board views and federated read-only sources are never editable copies."
+    "Mutation routing accepts only the owner planning source; code repositories, board views and federated read-only sources are never editable copies.",
+    "LocalGitSourceAdapter applies the canonical HST-05 criterion (hosted_isolation::file_confined_to_root, as in FilesystemCorpusLoader) at read and write seams: task files not confined to the source root (symlinked file, symlinked tasks dir or subdir escaping the root) are absent from snapshots, digests and the derived index, and edits to them refuse as not_found before any write, leaking no server path."
   ]
 }
