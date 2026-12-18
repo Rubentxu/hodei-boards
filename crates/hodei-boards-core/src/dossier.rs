@@ -1,0 +1,2338 @@
+//! Work dossier composition (HDB-42 / UX-04): one read projection
+//! over the native task, the observed execution/coordination and
+//! the criterion evidence, with a material chronology, an
+//! intervention tray and a handoff summary.
+//!
+//! This module owns no state. Every plane arrives already
+//! authorized and already derived by its own service — the native
+//! task as written, delivery projections over INT-01 receipts,
+//! the AG-03 evidence report, the AG-01 claim record as a mere
+//! reference, task questions and linked project decisions, and
+//! the AG-02 capsule verbatim where the adapter could build it.
+//! The builder only separates the three planes, binds each entry
+//! to its source and revision, derives per-criterion gaps from
+//! the shared evidence states, projects material changes into a
+//! chronology, and names the interventions and controls the
+//! observed state actually supports. It never writes a task, an
+//! evidence record, a receipt or a claim, never invents an
+//! approval, never reopens a task and never re-emits work.
+//!
+//! Honesty rules enforced here:
+//! - A natively `Done` task stays visible as `Done` even when no
+//!   acceptance receipt confirms it; the evidence plane reports
+//!   the absence instead of filling it (AC1).
+//! - Criterion identity is the observed-text hash (HDB-31):
+//!   renumbering keeps the group, editing the text moves the old
+//!   evidence to history and accredits nothing new (AC2).
+//! - Intervention identity is a digest of cause, reference and
+//!   observed revision, so rebuilding over unchanged sources
+//!   reproduces the same tray without duplicates (AC3).
+//! - Controls exist only where the reference adapter and the
+//!   caller's permission offer them; pause, cancel and adopt are
+//!   declared unavailable in this base, and an unknown result
+//!   blocks retry until reconciliation through lookup (AC4).
+//! - Handoff consumes the capsule checkpoint and the observed
+//!   receipts; it creates no reservation and re-executes nothing
+//!   (AC5).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::{Deserialize, Serialize};
+
+use crate::claims::ClaimRecord;
+use crate::context::ContextCapsule;
+use crate::evidence::{criterion_identity, EvidenceReport, RecordKind, SupportDerivedState};
+use crate::execution::{
+    derive_delivery_state, DeliveryState, ExecutionReceipt, ExecutionRequest, ExecutionRoute,
+    ReceiptKind,
+};
+use crate::experience::{eq_ci, DeepLink};
+use crate::extension::TaskIdentity;
+
+/// DTO schema version emitted by the dossier rules.
+pub const DOSSIER_SCHEMA_VERSION: u32 = 1;
+
+/// Native-plane status class: configured terminal status reached.
+pub const NATIVE_COMPLETED: &str = "completed";
+/// Native-plane status class: configured non-terminal status.
+pub const NATIVE_PENDING: &str = "pending";
+/// Native-plane status class: unconfigured status (shown verbatim).
+pub const NATIVE_UNCONFIGURED: &str = "unconfigured";
+
+/// Observed execution phase: request issued, nothing observed back.
+pub const PHASE_REGISTERED: &str = "registered";
+/// Observed execution phase: the consumer acknowledged (admitted).
+pub const PHASE_ACKNOWLEDGED: &str = "acknowledged";
+/// Observed execution phase: a result receipt was observed.
+pub const PHASE_OBSERVED_RESULT: &str = "observed-result";
+/// Observed execution phase: the consumer rejected the request.
+pub const PHASE_REJECTED: &str = "rejected";
+/// Observed execution phase: delivered, response not reconciled.
+pub const PHASE_UNKNOWN_RESULT: &str = "unknown-result";
+
+/// Intervention kinds by material cause.
+pub const INTERVENTION_CONFLICT: &str = "conflict";
+/// Intervention kind: current criterion evidence is pending.
+pub const INTERVENTION_EVIDENCE_PENDING: &str = "evidence-pending";
+/// Intervention kind: evidence no longer applies to current text.
+pub const INTERVENTION_EVIDENCE_STALE: &str = "evidence-stale";
+/// Intervention kind: an execution result is indeterminate.
+pub const INTERVENTION_UNKNOWN_RESULT: &str = "unknown-result";
+/// Intervention kind: an open task question awaits an answer.
+pub const INTERVENTION_QUESTION_OPEN: &str = "question-open";
+
+/// Control state: the operation is offered by adapter+permission.
+pub const CONTROL_AVAILABLE: &str = "available";
+/// Control state: not offered (adapter or permission), with reason.
+pub const CONTROL_UNAVAILABLE: &str = "unavailable";
+/// Control state: offered in general, blocked until reconciliation.
+pub const CONTROL_BLOCKED_UNKNOWN: &str = "blocked-unknown-result";
+
+/// One criterion of the native task as observed now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DossierCriterionInput {
+    /// Presentation number in the current text (lookup only).
+    pub index: u32,
+    /// Observed criterion text, verbatim.
+    pub text: String,
+    /// Checkbox state as written.
+    pub checked: bool,
+}
+
+/// Native task input: the task exactly as written, plus the
+/// revision of its canonical bytes and its portable identity.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DossierTaskInput {
+    /// Portable task identity resolved by the adapter.
+    pub identity: TaskIdentity,
+    /// Project identifier inside the source, when bound.
+    pub project_id: Option<String>,
+    /// Task title as written.
+    pub title: String,
+    /// Task status as written (never rewritten here).
+    pub status: String,
+    /// SHA-256 hex of the canonical task file bytes, when read.
+    pub file_revision: Option<String>,
+    /// Configured terminal status (last), when any.
+    pub terminal_status: Option<String>,
+    /// Criteria of the current text, in presentation order.
+    pub criteria: Vec<DossierCriterionInput>,
+    /// Creation date label as stored.
+    pub created_date: String,
+    /// Update date label as stored, when any.
+    pub updated_date: Option<String>,
+    /// Dependency references as written.
+    pub dependencies: Vec<String>,
+}
+
+/// One stored receipt with its verdict against the current binding.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DossierReceiptInput {
+    /// The receipt as stored by the INT-01 service.
+    pub receipt: ExecutionReceipt,
+    /// `current`, `historical` or `unverifiable`.
+    pub verdict: String,
+}
+
+/// Observed execution input: one stored request plus the delivery
+/// projection the INT-01 service derived over its receipts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DossierExecutionInput {
+    /// The request as issued (solicitud registrada).
+    pub request: ExecutionRequest,
+    /// Stored receipts with verdicts, in sequence order.
+    pub receipts: Vec<DossierReceiptInput>,
+    /// Delivery attempts journaled by the service.
+    pub delivery_attempts: u32,
+    /// Whether a delivery happened but no receipt is observed yet.
+    pub unknown_result: bool,
+}
+
+/// One task question projected for the dossier (answer state only;
+/// bodies stay in the native task and capsule).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DossierQuestionInput {
+    /// Question number inside the task.
+    pub index: u32,
+    /// Stored creation date label.
+    pub created_date: String,
+    /// Whether an answer is recorded.
+    pub answered: bool,
+    /// Linked project decision, when promoted and validated.
+    pub decision_id: Option<String>,
+}
+
+/// One project decision linked to this task (by a promoted
+/// question or an explicit question link), projected minimally.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DossierDecisionInput {
+    /// Decision identifier.
+    pub id: String,
+    /// Decision title.
+    pub title: String,
+    /// Decision status as written.
+    pub status: String,
+    /// Decision date label as stored.
+    pub date: String,
+    /// Originating question number, when the decision declares one.
+    pub source_index: Option<u32>,
+}
+
+/// Everything the pure builder composes. The adapter assembles
+/// each field from its owning service over an already-authorized
+/// slice; nothing here is read from a dossier store (there is
+/// none). `None`/`false` dimensions declare themselves unknown
+/// in coverage instead of reading as absent.
+#[derive(Debug, Clone)]
+pub struct DossierInput {
+    /// Native task as written.
+    pub task: DossierTaskInput,
+    /// Shared AG-02 capsule verbatim, when built for this request.
+    pub capsule: Option<ContextCapsule>,
+    /// Shared AG-03 evidence report for the task.
+    pub evidence: EvidenceReport,
+    /// Whether the evidence report was actually read.
+    pub evidence_known: bool,
+    /// Observed executions bound to this task identity.
+    pub executions: Vec<DossierExecutionInput>,
+    /// Whether the execution journal was readable.
+    pub executions_known: bool,
+    /// Explicitly requested execution ids that were not found.
+    pub missing_request_count: usize,
+    /// Current claim record as a coordination reference only.
+    pub claim: Option<ClaimRecord>,
+    /// Whether the claim store was actually read.
+    pub claim_known: bool,
+    /// Task questions (answer state and decision links).
+    pub questions: Vec<DossierQuestionInput>,
+    /// Project decisions linked to this task's questions.
+    pub decisions: Vec<DossierDecisionInput>,
+    /// Whether the project decision store was actually read.
+    pub decisions_known: bool,
+    /// Whether the caller may emit executions in this profile.
+    pub may_request: bool,
+    /// Whether the composed adapter offers delivery operations.
+    pub adapter_offers_delivery: bool,
+    /// Observation instant, Unix seconds.
+    pub now_unix: i64,
+}
+
+/// Source and revision of the native plane.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DossierSourceRef {
+    /// Verified account / tenant boundary.
+    pub account: String,
+    /// Stable source identifier inside the account.
+    pub source_id: String,
+    /// Project identifier, when bound.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+    /// Persisted incarnation, when the origin carries one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub incarnation: Option<String>,
+    /// Canonical HRN work-item identity, when it resolves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_hrn: Option<String>,
+    /// SHA-256 hex of the canonical task file bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_revision: Option<String>,
+}
+
+/// One criterion in the native plane, with its stable identity.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DossierNativeCriterion {
+    /// Presentation number (lookup only, never identity).
+    pub index: u32,
+    /// Stable identity: SHA-256 of normalized observed text.
+    pub hash: String,
+    /// Observed criterion text, verbatim.
+    pub text: String,
+    /// Checkbox state as written.
+    pub checked: bool,
+}
+
+/// Plane (a): native state of the work, exactly as written.
+/// The dossier never edits this plane.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DossierNativePlane {
+    /// Owning source and current file revision.
+    pub source: DossierSourceRef,
+    /// Stable deep link of the task (`boards://...`).
+    pub deep_link: String,
+    /// Visible task identifier.
+    pub task_id: String,
+    /// Task title as written.
+    pub title: String,
+    /// Task status as written, terminal included.
+    pub status: String,
+    /// `completed`, `pending` or `unconfigured` under the owning
+    /// project's configured terminal status.
+    pub status_class: String,
+    /// Criteria of the current text with stable identities.
+    pub criteria: Vec<DossierNativeCriterion>,
+    /// Creation date label as stored.
+    pub created_date: String,
+    /// Update date label as stored, when any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_date: Option<String>,
+    /// Dependency references as written.
+    pub dependencies: Vec<String>,
+}
+
+/// One observed receipt reference inside an observed execution.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DossierObservedReceipt {
+    /// Receipt identity.
+    pub receipt_id: String,
+    /// Consumer sequence.
+    pub sequence: u64,
+    /// `admitted`, `rejected` or `result`.
+    pub kind: String,
+    /// Verdict against the current binding (`current`,
+    /// `historical` or `unverifiable`).
+    pub verdict: String,
+    /// Execution outcome; result receipts only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<String>,
+    /// Runtime run identity behind the receipt, when any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<String>,
+    /// Work-order identity behind the receipt, when any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work_order_id: Option<String>,
+    /// Task revision the receipt echoes.
+    pub task_revision: String,
+    /// Issuance instant declared by the issuer, Unix seconds.
+    pub issued_at_unix: i64,
+}
+
+/// One observed execution: solicitud registrada, acuse and
+/// estado observado kept as distinct typed facts (AC4). A
+/// requested pause or an expired lease never appears here as a
+/// stopped process, because no such state is observed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DossierObservedExecution {
+    /// Request identity.
+    pub request_id: String,
+    /// Criterion identity the request binds.
+    pub criterion_hash: String,
+    /// Criterion presentation number at issuance, when declared.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub criterion_index: Option<u32>,
+    /// Single destination route (`reference-harness`, `factory`
+    /// or `external-runner`), as issued.
+    pub route: String,
+    /// Destination locator as issued.
+    pub destination: String,
+    /// Who asked, as a reference (subject only).
+    pub requester_subject: String,
+    /// Effective actor the receipts must claim, as a reference.
+    pub effective_actor_subject: String,
+    /// Factory work order linked at issuance, when any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work_order_id: Option<String>,
+    /// Task revision bound at issuance.
+    pub task_revision: String,
+    /// Issuance instant, Unix seconds.
+    pub issued_at_unix: i64,
+    /// `registered`, `acknowledged`, `observed-result`,
+    /// `rejected` or `unknown-result`.
+    pub phase: String,
+    /// Receipt-derived delivery state (`pending`, `admitted`
+    /// or `rejected`); unknown-result stays an overlay above it.
+    pub delivery_state: String,
+    /// Whether a delivery happened but no receipt is observed.
+    pub unknown_result: bool,
+    /// Journaled delivery attempts.
+    pub delivery_attempts: u32,
+    /// Maximum deliveries the request authorizes.
+    pub max_deliveries: u32,
+    /// Stored receipts in sequence order, with verdicts.
+    pub receipts: Vec<DossierObservedReceipt>,
+    /// Latest still-current result receipt id, when one associates.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_result_receipt_id: Option<String>,
+}
+
+/// Observed claim reference (AG-01): holder, generation and lease
+/// as coordination data only. Holding or losing a claim never
+/// changes the native status, and an expired lease never reads
+/// as a stopped process.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DossierClaimRef {
+    /// Holder subject, when a record exists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub holder_subject: Option<String>,
+    /// Effective provider (`compatible-file` or `hosted-sql`).
+    pub provider: String,
+    /// Record status (`active` or `released`).
+    pub status: String,
+    /// Fencing generation.
+    pub generation: u64,
+    /// Lease expiry, Unix seconds.
+    pub lease_expires_at_unix: i64,
+    /// `active`, `expired` or `released` at observation time.
+    pub lease_state: String,
+    /// True while the record blocks succession (quarantine,
+    /// unresolved operations or an unexpired lease).
+    pub blocks_succession: bool,
+    /// Unresolved operations count from the record.
+    pub unresolved_operations: u64,
+    /// Canonical revision observed when the claim was granted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observed_revision: Option<String>,
+    /// Whether the granted revision no longer matches the
+    /// current native revision (an external writer intervened).
+    pub revision_moved: bool,
+}
+
+/// Plane (b): observed execution/coordination as references.
+/// Nothing here is Boards-owned task state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DossierObservedPlane {
+    /// Executions bound to this task, in issuance order.
+    pub executions: Vec<DossierObservedExecution>,
+    /// Executions withheld by the identity guard (anonymous count).
+    pub withheld_executions: usize,
+    /// Explicitly requested ids not found (count only).
+    pub missing_request_count: usize,
+    /// Whether the execution journal was readable.
+    pub executions_known: bool,
+    /// Observed claim reference, when a record exists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claim: Option<DossierClaimRef>,
+    /// Whether the claim store was actually read.
+    pub claim_known: bool,
+    /// Task questions with answer state (bodies stay native).
+    pub questions: Vec<DossierQuestionRef>,
+    /// Project decisions linked to those questions.
+    pub decisions: Vec<DossierDecisionRef>,
+    /// Whether the decision store was actually read.
+    pub decisions_known: bool,
+}
+
+/// One question reference in the observed plane.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DossierQuestionRef {
+    /// Question number inside the task.
+    pub index: u32,
+    /// Stored creation date label.
+    pub created_date: String,
+    /// Whether an answer is recorded.
+    pub answered: bool,
+    /// Linked project decision, when promoted and validated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decision_id: Option<String>,
+}
+
+/// One linked project decision reference.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DossierDecisionRef {
+    /// Decision identifier.
+    pub id: String,
+    /// Decision title.
+    pub title: String,
+    /// Decision status as written.
+    pub status: String,
+    /// Decision date label as stored.
+    pub date: String,
+    /// Originating question number, when declared.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_index: Option<u32>,
+}
+
+/// Candidate behind one criterion: the latest still-current
+/// execution result and/or the latest support record, kept
+/// distinct because a receipt alone never accredits (AC2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DossierCandidate {
+    /// `execution-result` or `evidence-support`.
+    pub origin: String,
+    /// Request identity behind an execution candidate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    /// Receipt identity behind an execution candidate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub receipt_id: Option<String>,
+    /// Runtime run identity behind the candidate, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<String>,
+    /// Evidence record identity behind a support candidate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub record_id: Option<String>,
+    /// Derived support state, support candidates only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub derived_state: Option<String>,
+    /// Task revision the candidate binds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_revision: Option<String>,
+}
+
+/// One explained gap of a criterion (AC2): why the pertinent
+/// evidence does not fulfill now, with its concrete next check.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DossierGap {
+    /// Stable cause code (derived state, `missing`, ...).
+    pub code: String,
+    /// Record or criterion reference justifying the gap.
+    pub reference_id: String,
+    /// Plain explanation derived from the shared evidence state.
+    pub explanation: String,
+    /// Concrete next check, when determinable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_check: Option<String>,
+}
+
+/// One review decision bound to a criterion identity:
+/// an evaluation verdict or an acceptance presentation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DossierReviewDecision {
+    /// Evidence record identity.
+    pub record_id: String,
+    /// `evaluation` or `acceptance`.
+    pub kind: String,
+    /// Producer string as recorded.
+    pub producer: String,
+    /// Evaluation verdict, evaluations only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verdict: Option<String>,
+    /// Acceptance confirmation presentation, acceptances only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirmation: Option<String>,
+    /// Acceptor subject, acceptances only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acceptor_subject: Option<String>,
+    /// Record ids this decision references.
+    pub references: Vec<String>,
+    /// Task revision recorded with the decision, when any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_revision: Option<String>,
+    /// Recording instant, Unix seconds.
+    pub recorded_at: i64,
+}
+
+/// Per-criterion dossier over one stable identity (AC2).
+/// Historical identities keep their full group and gaps; they
+/// never fulfill the current text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DossierCriterion {
+    /// Stable criterion identity (SHA-256 of normalized text).
+    pub criterion_hash: String,
+    /// Criterion text observed (current or newest snapshot).
+    pub criterion_text: String,
+    /// Current presentation number; absent for historical groups.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_index: Option<u32>,
+    /// Whether this identity left the current text.
+    pub historical: bool,
+    /// Latest execution candidate, when one still associates.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub execution_candidate: Option<DossierCandidate>,
+    /// Latest support candidate, when any support exists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub support_candidate: Option<DossierCandidate>,
+    /// Support record ids bound to this identity, in order.
+    pub support_record_ids: Vec<String>,
+    /// True only when a verified pass support applies now
+    /// (the shared AG-03 derivation, never re-decided here).
+    pub fulfilled_by_verified_support: bool,
+    /// Why evidence is missing, stale or not verifying.
+    pub gaps: Vec<DossierGap>,
+    /// Evaluations and acceptances of this revision/identity.
+    pub review_decisions: Vec<DossierReviewDecision>,
+}
+
+/// One material chronology entry: a projection over the owning
+/// sources (task revision, evidence records, request, receipts,
+/// questions, decisions), never a new store of state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DossierChronologyEntry {
+    /// Observation instant, Unix seconds, when the source knows one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_unix: Option<i64>,
+    /// Date label as stored, when the source carries one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_label: Option<String>,
+    /// Entry kind (`task-revision`, `evidence-record`,
+    /// `execution-request`, `execution-receipt`,
+    /// `task-question`, `project-decision`).
+    pub kind: String,
+    /// Owning source service identifier.
+    pub source: String,
+    /// Revision the entry binds, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<String>,
+    /// Referenced record identity.
+    pub reference_id: String,
+    /// Plain factual label (kind + reference; no narrative).
+    pub summary: String,
+}
+
+/// One intervention-tray entry (AC3): a material cause with its
+/// next action, linked to the existing resolution flow. Identity
+/// digests cause + reference + observed revision, so the same
+/// cause over the same revision never duplicates an entry.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DossierIntervention {
+    /// Stable deduplication identity.
+    pub id: String,
+    /// `conflict`, `evidence-pending`, `evidence-stale`,
+    /// `unknown-result` or `question-open`.
+    pub kind: String,
+    /// Stable cause code justifying the entry.
+    pub cause_code: String,
+    /// Plain cause statement derived from the observed state.
+    pub cause: String,
+    /// Concrete next action inside the linked existing flow.
+    pub next_action: String,
+    /// Existing resolution flow that owns the action.
+    pub resolution_flow: String,
+    /// Criterion identity concerned, when applicable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub criterion_hash: Option<String>,
+    /// Execution request concerned, when applicable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    /// Evidence record concerned, when applicable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub record_id: Option<String>,
+    /// Observed revision the cause was derived over.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<String>,
+    /// Owning source service identifier.
+    pub source: String,
+}
+
+/// One adapter control declaration (AC4). Unavailable controls
+/// carry the honest reason; the dossier itself executes nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DossierControl {
+    /// `orient`, `request-execution`, `deliver`, `reconcile`,
+    /// `retry`, `pause`, `cancel` or `adopt`.
+    pub id: String,
+    /// Whether adapter and permission offer the operation now.
+    pub available: bool,
+    /// `available`, `unavailable` or `blocked-unknown-result`.
+    pub state: String,
+    /// Plain reason, stated in every case.
+    pub reason: String,
+    /// Concrete next action when not directly available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_action: Option<String>,
+}
+
+/// Capsule reference for handoff: the checkpoint a successor
+/// resumes from, without copying capsule content (AC5/AC6).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DossierCapsuleRef {
+    /// Deterministic capsule identifier.
+    pub capsule_id: String,
+    /// Digest of the per-source manifest.
+    pub manifest_digest: String,
+    /// Checkpoint issuance instant, Unix seconds.
+    pub checkpoint_issued_at: i64,
+    /// Manifest digest the checkpoint binds.
+    pub checkpoint_manifest_digest: String,
+}
+
+/// Handoff summary (AC5): what a successor resumes from —
+/// candidates, pending operations, evidence identity and the
+/// next check — reconciled before any successor attempt. The
+/// dossier creates no reservation and re-executes nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DossierHandoff {
+    /// Capsule checkpoint reference, when a capsule was built.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capsule: Option<DossierCapsuleRef>,
+    /// Still-current execution result receipt ids, in order.
+    pub candidate_receipt_ids: Vec<String>,
+    /// Verified support record ids currently fulfilling, in order.
+    pub fulfilling_record_ids: Vec<String>,
+    /// Requests still pending registration observation.
+    pub pending_request_ids: Vec<String>,
+    /// Requests whose result is unknown until reconciliation.
+    pub unknown_result_request_ids: Vec<String>,
+    /// Concrete next check (first material intervention), when any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_check: Option<String>,
+    /// Whether a successor must reconcile before any new attempt.
+    pub reconcile_before_successor: bool,
+    /// Whether succession is blocked (claim quarantine or an
+    /// unexpired lease held by another holder is not judged here;
+    /// quarantine/unresolved operations are).
+    pub succession_blocked: bool,
+    /// Always false: reading a dossier reserves nothing.
+    pub creates_reservation: bool,
+    /// Always false: reading a dossier re-executes nothing.
+    pub reexecutes_work: bool,
+}
+
+/// Per-plane coverage declarations. `unknown` never reads as
+/// absent: a dimension that could not be read says so (AC6).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DossierCoverage {
+    /// `present` or `unknown` (capsule built or not).
+    pub capsule_status: String,
+    /// `present` or `unknown`.
+    pub evidence_status: String,
+    /// `present`, `absent` or `unknown`.
+    pub executions_status: String,
+    /// `present` or `unknown`.
+    pub claims_status: String,
+    /// `present` or `unknown`.
+    pub decisions_status: String,
+    /// Anonymous count of executions withheld by identity guard.
+    pub withheld_executions: usize,
+}
+
+/// The complete work dossier: three distinguished planes, each
+/// with source and revision, plus chronology, interventions,
+/// controls and handoff derivations over them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DossierView {
+    /// DTO schema version.
+    pub schema_version: u32,
+    /// Visible task identifier.
+    pub task_id: String,
+    /// Plane (a): native state as written.
+    pub native: DossierNativePlane,
+    /// Plane (b): observed execution/coordination references.
+    pub observed: DossierObservedPlane,
+    /// Plane (c): shared AG-03 evidence report, verbatim.
+    pub evidence: EvidenceReport,
+    /// Per-criterion candidates, gaps and review decisions.
+    pub criteria: Vec<DossierCriterion>,
+    /// Material chronology projected from the sources.
+    pub chronology: Vec<DossierChronologyEntry>,
+    /// Intervention tray with causes and next actions.
+    pub interventions: Vec<DossierIntervention>,
+    /// Adapter control declarations for this base.
+    pub controls: Vec<DossierControl>,
+    /// Handoff summary over checkpoint and receipts.
+    pub handoff: DossierHandoff,
+    /// Shared AG-02 capsule verbatim, where built (AC6).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capsule: Option<ContextCapsule>,
+    /// Per-plane coverage.
+    pub coverage: DossierCoverage,
+    /// Always true: the dossier is a read projection.
+    pub read_only_projection: bool,
+}
+
+/// Deduplication identity of one intervention: digest of kind,
+/// cause code, reference, criterion and observed revision.
+/// Rebuilding over unchanged sources reproduces the same id;
+/// a material change (new revision, new record, new cause)
+/// mints a different one (AC3).
+#[must_use]
+pub fn dossier_intervention_id(
+    kind: &str,
+    cause_code: &str,
+    reference: &str,
+    criterion_hash: Option<&str>,
+    revision: Option<&str>,
+) -> String {
+    let seed = format!(
+        "{kind}\n{cause_code}\n{reference}\n{}\n{}",
+        criterion_hash.unwrap_or(""),
+        revision.unwrap_or("")
+    );
+    format!(
+        "int-{}",
+        &crate::evidence::sha256_hex(seed.as_bytes())[..24]
+    )
+}
+
+fn status_class_of(status: &str, terminal: Option<&str>) -> &'static str {
+    match terminal {
+        Some(terminal) if eq_ci(status, terminal) => NATIVE_COMPLETED,
+        Some(_) => NATIVE_PENDING,
+        None => NATIVE_UNCONFIGURED,
+    }
+}
+
+/// Identity guard (AC6): an execution joins the observed plane
+/// only when its request identity names this very task incarnation
+/// inside the same account/source. Anything else is withheld
+/// anonymously — never named, never resolved against.
+fn execution_belongs(input: &DossierTaskInput, request: &ExecutionRequest) -> bool {
+    let identity = &request.identity;
+    identity.account == input.identity.account
+        && identity.source_id == input.identity.source_id
+        && eq_ci(&identity.task_id, &input.identity.task_id)
+        && identity.incarnation == input.identity.incarnation
+}
+
+fn phase_of(input: &DossierExecutionInput) -> String {
+    if input.unknown_result {
+        return PHASE_UNKNOWN_RESULT.to_string();
+    }
+    let receipts: Vec<ExecutionReceipt> = input
+        .receipts
+        .iter()
+        .map(|projected| projected.receipt.clone())
+        .collect();
+    match derive_delivery_state(&receipts) {
+        DeliveryState::Rejected => PHASE_REJECTED.to_string(),
+        DeliveryState::Admitted => {
+            if receipts
+                .iter()
+                .any(|receipt| receipt.kind == ReceiptKind::Result)
+            {
+                PHASE_OBSERVED_RESULT.to_string()
+            } else {
+                PHASE_ACKNOWLEDGED.to_string()
+            }
+        }
+        DeliveryState::Pending => PHASE_REGISTERED.to_string(),
+    }
+}
+
+fn observed_execution(input: &DossierExecutionInput) -> DossierObservedExecution {
+    let request = &input.request;
+    let receipts: Vec<ExecutionReceipt> = input
+        .receipts
+        .iter()
+        .map(|projected| projected.receipt.clone())
+        .collect();
+    let current_result_receipt_id = input
+        .receipts
+        .iter()
+        .filter(|projected| projected.verdict == "current")
+        .filter(|projected| projected.receipt.kind == ReceiptKind::Result)
+        .max_by_key(|projected| projected.receipt.sequence)
+        .map(|projected| projected.receipt.receipt_id.clone());
+    DossierObservedExecution {
+        request_id: request.request_id.clone(),
+        criterion_hash: request.criterion.criterion_hash.clone(),
+        criterion_index: request.criterion.criterion_index,
+        route: request.route.as_str().to_string(),
+        destination: request.destination.clone(),
+        requester_subject: request.requester.subject.clone(),
+        effective_actor_subject: request.effective_actor.subject.clone(),
+        work_order_id: request
+            .work_order_ref
+            .as_ref()
+            .map(|reference| reference.ref_id.clone()),
+        task_revision: request.task_revision.clone(),
+        issued_at_unix: request.issued_at_unix,
+        phase: phase_of(input),
+        delivery_state: derive_delivery_state(&receipts).as_str().to_string(),
+        unknown_result: input.unknown_result,
+        delivery_attempts: input.delivery_attempts,
+        max_deliveries: request.limits.max_deliveries,
+        receipts: input
+            .receipts
+            .iter()
+            .map(|projected| DossierObservedReceipt {
+                receipt_id: projected.receipt.receipt_id.clone(),
+                sequence: projected.receipt.sequence,
+                kind: projected.receipt.kind.as_str().to_string(),
+                verdict: projected.verdict.clone(),
+                result: projected
+                    .receipt
+                    .result
+                    .map(|result| result.as_str().to_string()),
+                run_id: projected
+                    .receipt
+                    .run_ref
+                    .as_ref()
+                    .map(|run| run.run_id.clone()),
+                work_order_id: projected
+                    .receipt
+                    .work_order_ref
+                    .as_ref()
+                    .map(|reference| reference.ref_id.clone()),
+                task_revision: projected.receipt.task_revision.clone(),
+                issued_at_unix: projected.receipt.issued_at_unix,
+            })
+            .collect(),
+        current_result_receipt_id,
+    }
+}
+
+fn claim_ref(claim: &ClaimRecord, file_revision: Option<&str>, now_unix: i64) -> DossierClaimRef {
+    let lease_state = if claim.status == "released" {
+        "released"
+    } else if claim.is_active_at(now_unix) {
+        "active"
+    } else {
+        "expired"
+    };
+    DossierClaimRef {
+        holder_subject: claim.holder_subject.clone(),
+        provider: claim.provider.clone(),
+        status: claim.status.clone(),
+        generation: claim.generation,
+        lease_expires_at_unix: claim.lease_expires_at_unix,
+        lease_state: lease_state.to_string(),
+        blocks_succession: claim.blocks_succession_at(now_unix),
+        unresolved_operations: claim.unresolved_operations,
+        observed_revision: claim.observed_revision.clone(),
+        revision_moved: match (&claim.observed_revision, file_revision) {
+            (Some(granted), Some(current)) => granted != current,
+            _ => false,
+        },
+    }
+}
+
+fn gap_for_state(
+    criterion: &crate::evidence::CriterionGroup,
+    reference_id: &str,
+    state: SupportDerivedState,
+) -> DossierGap {
+    let (code, explanation, next_check) = match state {
+        SupportDerivedState::Verified => (
+            "verified",
+            "verified pass support applies to this criterion identity now",
+            None,
+        ),
+        SupportDerivedState::Stale => (
+            "stale",
+            "the criterion identity is absent from the current text; this evidence is history for its own hash and accredits nothing current",
+            Some(format!(
+                "record new evidence against the current criterion text (identity {}); the historical record stays attached to its own hash",
+                criterion.criterion_hash
+            )),
+        ),
+        SupportDerivedState::Declared => (
+            "declared",
+            "support is asserted but was not executed and checked here; a declaration alone never fulfills",
+            Some(format!(
+                "execute and record observed support for criterion identity {} before claiming fulfillment",
+                criterion.criterion_hash
+            )),
+        ),
+        SupportDerivedState::Available => (
+            "available",
+            "support is asserted pass with resolving artifacts, but its execution was not verified here (for example imported); it never fulfills from the import alone",
+            Some(format!(
+                "re-execute or re-evaluate support {} locally so its execution is verified here",
+                reference_id
+            )),
+        ),
+        SupportDerivedState::NotAvailable => (
+            "not-available",
+            "a referenced artifact does not resolve now; availability is never presumed from a locator",
+            Some(format!(
+                "restore the missing artifact of support {reference_id} or record replacement support"
+            )),
+        ),
+        SupportDerivedState::NotRun => (
+            "not-run",
+            "nothing was executed for this support",
+            Some(format!(
+                "run the pertinent check for criterion identity {} and record its observed result",
+                criterion.criterion_hash
+            )),
+        ),
+        SupportDerivedState::Blocked => (
+            "blocked",
+            "execution of this support was blocked; it produced no pass",
+            Some(format!(
+                "unblock and re-run support {reference_id}, then record the observed result"
+            )),
+        ),
+        SupportDerivedState::Failed => (
+            "failed",
+            "the support really ran and failed; it refutes rather than fulfills",
+            Some(format!(
+                "fix the cause of the failing support {reference_id} and record new observed support"
+            )),
+        ),
+    };
+    DossierGap {
+        code: code.to_string(),
+        reference_id: reference_id.to_string(),
+        explanation: explanation.to_string(),
+        next_check,
+    }
+}
+
+/// ISO-8601 UTC label for a Unix instant (civil-from-days), used
+/// only as a deterministic chronology sort key alongside stored
+/// date labels.
+fn iso_label(unix_seconds: i64) -> String {
+    let days = unix_seconds.div_euclid(86_400);
+    let seconds_of_day = unix_seconds.rem_euclid(86_400);
+    let (hour, minute, second) = (
+        seconds_of_day / 3_600,
+        (seconds_of_day % 3_600) / 60,
+        seconds_of_day % 60,
+    );
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let day_of_era = z - era * 146_097;
+    let year_of_era =
+        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let mut year = year_of_era + era * 400;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_prime = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_prime + 2) / 5 + 1;
+    let month = if month_prime < 10 {
+        month_prime + 3
+    } else {
+        month_prime - 9
+    };
+    if month <= 2 {
+        year += 1;
+    }
+    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
+}
+
+fn criterion_dossiers(
+    evidence_known: bool,
+    groups: &[crate::evidence::CriterionGroup],
+    historical: bool,
+    executions: &[DossierObservedExecution],
+) -> Vec<DossierCriterion> {
+    let mut out = Vec::with_capacity(groups.len());
+    for group in groups {
+        let execution_candidate = executions
+            .iter()
+            .filter(|execution| execution.criterion_hash == group.criterion_hash)
+            .filter_map(|execution| {
+                let receipt_id = execution.current_result_receipt_id.as_ref()?;
+                let receipt = execution
+                    .receipts
+                    .iter()
+                    .find(|receipt| &receipt.receipt_id == receipt_id)?;
+                Some((execution, receipt))
+            })
+            .max_by(|left, right| {
+                left.1
+                    .issued_at_unix
+                    .cmp(&right.1.issued_at_unix)
+                    .then_with(|| left.0.request_id.cmp(&right.0.request_id))
+            })
+            .map(|(execution, receipt)| DossierCandidate {
+                origin: "execution-result".to_string(),
+                request_id: Some(execution.request_id.clone()),
+                receipt_id: Some(receipt.receipt_id.clone()),
+                run_id: receipt.run_id.clone(),
+                record_id: None,
+                derived_state: None,
+                task_revision: Some(receipt.task_revision.clone()),
+            });
+        let support_candidate = group.supports.last().map(|support| DossierCandidate {
+            origin: "evidence-support".to_string(),
+            request_id: None,
+            receipt_id: None,
+            run_id: None,
+            record_id: Some(support.record.id.clone()),
+            derived_state: Some(support.derived_state.as_str().to_string()),
+            task_revision: support.record.task_revision.clone(),
+        });
+        let mut gaps = Vec::new();
+        if !evidence_known {
+            gaps.push(DossierGap {
+                code: "evidence-store-unavailable".to_string(),
+                reference_id: group.criterion_hash.clone(),
+                explanation:
+                    "the evidence store could not be read for this dossier; missing evidence is not asserted from absence"
+                        .to_string(),
+                next_check: Some(
+                    "restore the evidence store read and re-open the dossier".to_string(),
+                ),
+            });
+        } else if !group.fulfilled_by_verified_support {
+            if group.supports.is_empty() {
+                let next_check = if historical {
+                    None
+                } else {
+                    Some(format!(
+                        "record support evidence for criterion identity {} through the existing evidence flow",
+                        group.criterion_hash
+                    ))
+                };
+                gaps.push(DossierGap {
+                    code: "missing".to_string(),
+                    reference_id: group.criterion_hash.clone(),
+                    explanation: "no support evidence is recorded for this criterion identity"
+                        .to_string(),
+                    next_check,
+                });
+            }
+            for support in &group.supports {
+                if support.derived_state != SupportDerivedState::Verified {
+                    gaps.push(gap_for_state(
+                        group,
+                        &support.record.id,
+                        support.derived_state,
+                    ));
+                }
+            }
+        }
+        let mut review_decisions: Vec<DossierReviewDecision> = Vec::new();
+        for evaluation in &group.evaluations {
+            review_decisions.push(DossierReviewDecision {
+                record_id: evaluation.id.clone(),
+                kind: RecordKind::Evaluation.as_str().to_string(),
+                producer: evaluation.producer.clone(),
+                verdict: evaluation
+                    .verdict
+                    .map(|verdict| verdict.as_str().to_string()),
+                confirmation: None,
+                acceptor_subject: None,
+                references: evaluation.references.clone(),
+                task_revision: evaluation.task_revision.clone(),
+                recorded_at: evaluation.recorded_at,
+            });
+        }
+        for acceptance in &group.acceptances {
+            review_decisions.push(DossierReviewDecision {
+                record_id: acceptance.record.id.clone(),
+                kind: RecordKind::Acceptance.as_str().to_string(),
+                producer: acceptance.record.producer.clone(),
+                verdict: None,
+                confirmation: Some(acceptance.confirmation.as_str().to_string()),
+                acceptor_subject: acceptance
+                    .record
+                    .acceptor
+                    .as_ref()
+                    .map(|acceptor| acceptor.subject.clone()),
+                references: acceptance.record.references.clone(),
+                task_revision: acceptance.record.task_revision.clone(),
+                recorded_at: acceptance.record.recorded_at,
+            });
+        }
+        review_decisions.sort_by(|left, right| {
+            left.recorded_at
+                .cmp(&right.recorded_at)
+                .then_with(|| left.record_id.cmp(&right.record_id))
+        });
+        out.push(DossierCriterion {
+            criterion_hash: group.criterion_hash.clone(),
+            criterion_text: group.criterion_text.clone(),
+            current_index: group.current_index,
+            historical,
+            execution_candidate,
+            support_candidate,
+            support_record_ids: group
+                .supports
+                .iter()
+                .map(|support| support.record.id.clone())
+                .collect(),
+            fulfilled_by_verified_support: group.fulfilled_by_verified_support,
+            gaps,
+            review_decisions,
+        });
+    }
+    out
+}
+
+fn build_chronology(
+    input: &DossierInput,
+    executions: &[DossierObservedExecution],
+) -> Vec<DossierChronologyEntry> {
+    let mut entries = Vec::new();
+    entries.push(DossierChronologyEntry {
+        at_unix: None,
+        at_label: Some(
+            input
+                .task
+                .updated_date
+                .clone()
+                .unwrap_or_else(|| input.task.created_date.clone()),
+        ),
+        kind: "task-revision".to_string(),
+        source: "native-task".to_string(),
+        revision: input.task.file_revision.clone(),
+        reference_id: input.task.identity.task_id.clone(),
+        summary: format!("task-revision {}", input.task.identity.task_id),
+    });
+    let mut push_record = |record: &crate::evidence::EvidenceRecord| {
+        entries.push(DossierChronologyEntry {
+            at_unix: Some(record.recorded_at),
+            at_label: None,
+            kind: "evidence-record".to_string(),
+            source: "evidence-store".to_string(),
+            revision: record.task_revision.clone(),
+            reference_id: record.id.clone(),
+            summary: format!("evidence-record {} ({})", record.id, record.kind.as_str()),
+        });
+    };
+    for group in input
+        .evidence
+        .criteria
+        .iter()
+        .chain(input.evidence.historical.iter())
+    {
+        for support in &group.supports {
+            push_record(&support.record);
+        }
+        for record in group.claims.iter().chain(group.evaluations.iter()) {
+            push_record(record);
+        }
+        for acceptance in &group.acceptances {
+            push_record(&acceptance.record);
+        }
+    }
+    for execution in executions {
+        entries.push(DossierChronologyEntry {
+            at_unix: Some(execution.issued_at_unix),
+            at_label: None,
+            kind: "execution-request".to_string(),
+            source: "execution-outbox".to_string(),
+            revision: Some(execution.task_revision.clone()),
+            reference_id: execution.request_id.clone(),
+            summary: format!(
+                "execution-request {} ({})",
+                execution.request_id, execution.phase
+            ),
+        });
+        for receipt in &execution.receipts {
+            entries.push(DossierChronologyEntry {
+                at_unix: Some(receipt.issued_at_unix),
+                at_label: None,
+                kind: "execution-receipt".to_string(),
+                source: "execution-receipts".to_string(),
+                revision: Some(receipt.task_revision.clone()),
+                reference_id: receipt.receipt_id.clone(),
+                summary: format!(
+                    "execution-receipt {} ({}/{})",
+                    receipt.receipt_id, receipt.kind, receipt.verdict
+                ),
+            });
+        }
+    }
+    for question in &input.questions {
+        let reference_id = format!("{}#q{}", input.task.identity.task_id, question.index);
+        entries.push(DossierChronologyEntry {
+            at_unix: None,
+            at_label: Some(question.created_date.clone()),
+            kind: "task-question".to_string(),
+            source: "native-task".to_string(),
+            revision: input.task.file_revision.clone(),
+            reference_id: reference_id.clone(),
+            summary: format!(
+                "task-question {reference_id} ({})",
+                if question.answered {
+                    "answered"
+                } else {
+                    "open"
+                }
+            ),
+        });
+    }
+    for decision in &input.decisions {
+        entries.push(DossierChronologyEntry {
+            at_unix: None,
+            at_label: Some(decision.date.clone()),
+            kind: "project-decision".to_string(),
+            source: "project-decisions".to_string(),
+            revision: None,
+            reference_id: decision.id.clone(),
+            summary: format!("project-decision {}", decision.id),
+        });
+    }
+    entries.sort_by(|left, right| {
+        let left_label = left
+            .at_unix
+            .map(iso_label)
+            .or_else(|| left.at_label.clone())
+            .unwrap_or_default();
+        let right_label = right
+            .at_unix
+            .map(iso_label)
+            .or_else(|| right.at_label.clone())
+            .unwrap_or_default();
+        left_label
+            .cmp(&right_label)
+            .then_with(|| left.kind.cmp(&right.kind))
+            .then_with(|| left.source.cmp(&right.source))
+            .then_with(|| left.reference_id.cmp(&right.reference_id))
+    });
+    entries
+}
+
+fn intervention_rank(kind: &str) -> u8 {
+    match kind {
+        INTERVENTION_CONFLICT => 0,
+        INTERVENTION_UNKNOWN_RESULT => 1,
+        INTERVENTION_EVIDENCE_STALE => 2,
+        INTERVENTION_EVIDENCE_PENDING => 3,
+        _ => 4,
+    }
+}
+
+fn build_interventions(
+    input: &DossierInput,
+    executions: &[DossierObservedExecution],
+    claim: &Option<DossierClaimRef>,
+    criteria: &[DossierCriterion],
+) -> Vec<DossierIntervention> {
+    let mut by_id: BTreeMap<String, DossierIntervention> = BTreeMap::new();
+    let mut push = |entry: DossierIntervention| {
+        by_id.entry(entry.id.clone()).or_insert(entry);
+    };
+    let file_revision = input.task.file_revision.as_deref();
+    for execution in executions {
+        if execution.unknown_result {
+            push(DossierIntervention {
+                id: dossier_intervention_id(
+                    INTERVENTION_UNKNOWN_RESULT,
+                    "result-indeterminate",
+                    &execution.request_id,
+                    Some(&execution.criterion_hash),
+                    Some(&execution.task_revision),
+                ),
+                kind: INTERVENTION_UNKNOWN_RESULT.to_string(),
+                cause_code: "result-indeterminate".to_string(),
+                cause: format!(
+                    "request {} was delivered but no receipt is observed; its result is indeterminate",
+                    execution.request_id
+                ),
+                next_action: format!(
+                    "reconcile {} through the consumer lookup before any re-emission; do not retry blindly",
+                    execution.request_id
+                ),
+                resolution_flow: "task execution reconcile".to_string(),
+                criterion_hash: Some(execution.criterion_hash.clone()),
+                request_id: Some(execution.request_id.clone()),
+                record_id: None,
+                revision: Some(execution.task_revision.clone()),
+                source: "execution-outbox".to_string(),
+            });
+        }
+        if execution.phase == PHASE_REJECTED {
+            let reason = execution
+                .receipts
+                .iter()
+                .rev()
+                .find(|receipt| receipt.kind == "rejected")
+                .map(|receipt| receipt.receipt_id.clone())
+                .unwrap_or_else(|| execution.request_id.clone());
+            push(DossierIntervention {
+                id: dossier_intervention_id(
+                    INTERVENTION_CONFLICT,
+                    "execution-rejected",
+                    &execution.request_id,
+                    Some(&execution.criterion_hash),
+                    Some(&execution.task_revision),
+                ),
+                kind: INTERVENTION_CONFLICT.to_string(),
+                cause_code: "execution-rejected".to_string(),
+                cause: format!(
+                    "the consumer rejected request {} (latest receipt {})",
+                    execution.request_id, reason
+                ),
+                next_action: format!(
+                    "read the rejection on request {}, correct the request or route, and issue a new request identity",
+                    execution.request_id
+                ),
+                resolution_flow: "task execution state".to_string(),
+                criterion_hash: Some(execution.criterion_hash.clone()),
+                request_id: Some(execution.request_id.clone()),
+                record_id: None,
+                revision: Some(execution.task_revision.clone()),
+                source: "execution-receipts".to_string(),
+            });
+        }
+    }
+    if input.claim_known {
+        if let Some(claim) = claim {
+            if claim.unresolved_operations > 0 {
+                push(DossierIntervention {
+                    id: dossier_intervention_id(
+                        INTERVENTION_CONFLICT,
+                        "claim-quarantined",
+                        &input.task.identity.task_id,
+                        None,
+                        claim.observed_revision.as_deref().or(file_revision),
+                    ),
+                    kind: INTERVENTION_CONFLICT.to_string(),
+                    cause_code: "claim-quarantined".to_string(),
+                    cause: format!(
+                        "claim generation {} keeps {} unresolved operation(s); succession stays blocked however much time passes",
+                        claim.generation, claim.unresolved_operations
+                    ),
+                    next_action: format!(
+                        "reconcile the unresolved operations of {} through the claim eligibility explanation before any successor",
+                        input.task.identity.task_id
+                    ),
+                    resolution_flow: "task claim explain".to_string(),
+                    criterion_hash: None,
+                    request_id: None,
+                    record_id: None,
+                    revision: claim.observed_revision.clone().or_else(|| file_revision.map(str::to_string)),
+                    source: "claims".to_string(),
+                });
+            }
+            if claim.revision_moved {
+                push(DossierIntervention {
+                    id: dossier_intervention_id(
+                        INTERVENTION_CONFLICT,
+                        "claim-revision-moved",
+                        &input.task.identity.task_id,
+                        None,
+                        claim.observed_revision.as_deref(),
+                    ),
+                    kind: INTERVENTION_CONFLICT.to_string(),
+                    cause_code: "claim-revision-moved".to_string(),
+                    cause: format!(
+                        "the claim of {} was granted over a revision that no longer matches the current task file",
+                        input.task.identity.task_id
+                    ),
+                    next_action: format!(
+                        "refresh the revision of {} and re-explain eligibility before mutating under the claim",
+                        input.task.identity.task_id
+                    ),
+                    resolution_flow: "task claim explain".to_string(),
+                    criterion_hash: None,
+                    request_id: None,
+                    record_id: None,
+                    revision: claim.observed_revision.clone(),
+                    source: "claims".to_string(),
+                });
+            }
+        }
+    }
+    if input.evidence_known {
+        for criterion in criteria {
+            if criterion.historical {
+                if criterion.support_record_ids.is_empty() {
+                    continue;
+                }
+                let latest = criterion.support_candidate.as_ref();
+                let next_action = criterion
+                    .gaps
+                    .iter()
+                    .find(|gap| gap.code == "stale")
+                    .and_then(|gap| gap.next_check.clone())
+                    .unwrap_or_else(|| {
+                        "record new evidence against the current criterion text; history stays attached to its own hash".to_string()
+                    });
+                push(DossierIntervention {
+                    id: dossier_intervention_id(
+                        INTERVENTION_EVIDENCE_STALE,
+                        "criterion-stale",
+                        &criterion.criterion_hash,
+                        Some(&criterion.criterion_hash),
+                        latest.and_then(|candidate| candidate.task_revision.as_deref()).or(file_revision),
+                    ),
+                    kind: INTERVENTION_EVIDENCE_STALE.to_string(),
+                    cause_code: "criterion-stale".to_string(),
+                    cause: format!(
+                        "evidence for historical criterion {} no longer applies to the current text and accredits nothing new",
+                        criterion.criterion_hash
+                    ),
+                    next_action,
+                    resolution_flow: "task evidence list".to_string(),
+                    criterion_hash: Some(criterion.criterion_hash.clone()),
+                    request_id: None,
+                    record_id: latest.and_then(|candidate| candidate.record_id.clone()),
+                    revision: latest
+                        .and_then(|candidate| candidate.task_revision.clone())
+                        .or_else(|| file_revision.map(str::to_string)),
+                    source: "evidence-store".to_string(),
+                });
+            } else if !criterion.fulfilled_by_verified_support {
+                let next_action = criterion
+                    .gaps
+                    .first()
+                    .and_then(|gap| gap.next_check.clone())
+                    .unwrap_or_else(|| {
+                        "record support evidence through the existing evidence flow".to_string()
+                    });
+                push(DossierIntervention {
+                    id: dossier_intervention_id(
+                        INTERVENTION_EVIDENCE_PENDING,
+                        "evidence-pending",
+                        &criterion.criterion_hash,
+                        Some(&criterion.criterion_hash),
+                        file_revision,
+                    ),
+                    kind: INTERVENTION_EVIDENCE_PENDING.to_string(),
+                    cause_code: "evidence-pending".to_string(),
+                    cause: format!(
+                        "criterion #{} ({}) has no verified support applying now",
+                        criterion.current_index.unwrap_or(0),
+                        criterion.criterion_hash
+                    ),
+                    next_action,
+                    resolution_flow: "task evidence list".to_string(),
+                    criterion_hash: Some(criterion.criterion_hash.clone()),
+                    request_id: None,
+                    record_id: criterion
+                        .support_candidate
+                        .as_ref()
+                        .and_then(|candidate| candidate.record_id.clone()),
+                    revision: file_revision.map(str::to_string),
+                    source: "evidence-store".to_string(),
+                });
+            }
+        }
+    }
+    for question in &input.questions {
+        if question.answered {
+            continue;
+        }
+        let reference_id = format!("{}#q{}", input.task.identity.task_id, question.index);
+        push(DossierIntervention {
+            id: dossier_intervention_id(
+                INTERVENTION_QUESTION_OPEN,
+                "question-open",
+                &reference_id,
+                None,
+                file_revision,
+            ),
+            kind: INTERVENTION_QUESTION_OPEN.to_string(),
+            cause_code: "question-open".to_string(),
+            cause: format!(
+                "question {} of {} has no recorded answer",
+                question.index, input.task.identity.task_id
+            ),
+            next_action: format!(
+                "answer question {} through the existing task question flow",
+                question.index
+            ),
+            resolution_flow: "task answer".to_string(),
+            criterion_hash: None,
+            request_id: None,
+            record_id: None,
+            revision: file_revision.map(str::to_string),
+            source: "native-task".to_string(),
+        });
+    }
+    let mut interventions: Vec<DossierIntervention> = by_id.into_values().collect();
+    interventions.sort_by(|left, right| {
+        intervention_rank(&left.kind)
+            .cmp(&intervention_rank(&right.kind))
+            .then_with(|| left.cause_code.cmp(&right.cause_code))
+            .then_with(|| left.id.cmp(&right.id))
+    });
+    interventions
+}
+
+fn control(
+    id: &str,
+    available: bool,
+    state: &str,
+    reason: String,
+    next_action: Option<String>,
+) -> DossierControl {
+    DossierControl {
+        id: id.to_string(),
+        available,
+        state: state.to_string(),
+        reason,
+        next_action,
+    }
+}
+
+fn build_controls(
+    input: &DossierInput,
+    executions: &[DossierObservedExecution],
+) -> Vec<DossierControl> {
+    let task_id = &input.task.identity.task_id;
+    let unknown = executions
+        .iter()
+        .find(|execution| execution.unknown_result)
+        .map(|execution| execution.request_id.clone());
+    let has_pending_reference = executions.iter().any(|execution| {
+        execution.route == ExecutionRoute::ReferenceHarness.as_str()
+            && execution.phase == PHASE_REGISTERED
+    });
+    let has_retryable = executions.iter().any(|execution| {
+        matches!(
+            execution.phase.as_str(),
+            PHASE_REGISTERED | PHASE_ACKNOWLEDGED
+        ) && execution.delivery_attempts < execution.max_deliveries
+    });
+    let delivery_gate = if !input.may_request {
+        Some(control(
+            "deliver",
+            false,
+            CONTROL_UNAVAILABLE,
+            "the caller profile does not permit delivery operations".to_string(),
+            Some("open the dossier in a profile that permits execution delivery".to_string()),
+        ))
+    } else if !input.adapter_offers_delivery {
+        Some(control(
+            "deliver",
+            false,
+            CONTROL_UNAVAILABLE,
+            "no delivery adapter is composed for this profile".to_string(),
+            None,
+        ))
+    } else {
+        None
+    };
+    let orient = if input.capsule.is_some() {
+        control(
+            "orient",
+            true,
+            CONTROL_AVAILABLE,
+            "the shared AG-02 capsule is embedded verbatim in this dossier".to_string(),
+            None,
+        )
+    } else {
+        control(
+            "orient",
+            false,
+            CONTROL_UNAVAILABLE,
+            "no capsule was built for this request; context is never summarized independently"
+                .to_string(),
+            Some(format!(
+                "build the context capsule for {task_id} in the same authorized context"
+            )),
+        )
+    };
+    let request_execution = if !input.may_request {
+        control(
+            "request-execution",
+            false,
+            CONTROL_UNAVAILABLE,
+            "the caller profile does not permit emitting executions".to_string(),
+            Some("open the dossier in a profile that permits execution requests".to_string()),
+        )
+    } else if input.task.criteria.is_empty() {
+        control(
+            "request-execution",
+            false,
+            CONTROL_UNAVAILABLE,
+            "the task has no current criterion to bind a request to".to_string(),
+            Some("add a criterion through the native task flow first".to_string()),
+        )
+    } else {
+        control(
+            "request-execution",
+            true,
+            CONTROL_AVAILABLE,
+            "registering a typed execution request records the solicitud here; it executes nothing by itself"
+                .to_string(),
+            None,
+        )
+    };
+    let deliver = match delivery_gate {
+        Some(gate) => gate,
+        None => {
+            if let Some(request_id) = &unknown {
+                control(
+                    "deliver",
+                    false,
+                    CONTROL_BLOCKED_UNKNOWN,
+                    "a delivered request has unknown result; delivery stays blocked until lookup reconciliation"
+                        .to_string(),
+                    Some(format!(
+                        "reconcile {request_id} through the consumer lookup before any re-emission"
+                    )),
+                )
+            } else if has_pending_reference {
+                control(
+                    "deliver",
+                    true,
+                    CONTROL_AVAILABLE,
+                    "the reference consumer deduplicates by request identity; effects stay exactly-once inside it"
+                        .to_string(),
+                    None,
+                )
+            } else if executions.is_empty() {
+                control(
+                    "deliver",
+                    false,
+                    CONTROL_UNAVAILABLE,
+                    "no registered request is pending delivery".to_string(),
+                    Some("register an execution request first".to_string()),
+                )
+            } else {
+                control(
+                    "deliver",
+                    false,
+                    CONTROL_UNAVAILABLE,
+                    "no pending reference-harness request is observed; other routes are not served by the reference consumer"
+                        .to_string(),
+                    None,
+                )
+            }
+        }
+    };
+    let reconcile = if !input.may_request || !input.adapter_offers_delivery {
+        control(
+            "reconcile",
+            false,
+            CONTROL_UNAVAILABLE,
+            "no reconciliation adapter is composed for this profile".to_string(),
+            None,
+        )
+    } else if executions.is_empty() {
+        control(
+            "reconcile",
+            false,
+            CONTROL_UNAVAILABLE,
+            "no execution request is observed to reconcile".to_string(),
+            Some("register an execution request first".to_string()),
+        )
+    } else {
+        control(
+            "reconcile",
+            true,
+            CONTROL_AVAILABLE,
+            "reconciliation asks the consumer lookup before any re-emission; stored receipts remain the durable truth"
+                .to_string(),
+            None,
+        )
+    };
+    let retry = if let Some(request_id) = &unknown {
+        control(
+            "retry",
+            false,
+            CONTROL_BLOCKED_UNKNOWN,
+            "an unknown result is never retried blindly".to_string(),
+            Some(format!(
+                "reconcile {request_id} through the consumer lookup before any re-emission"
+            )),
+        )
+    } else if !input.may_request || !input.adapter_offers_delivery {
+        control(
+            "retry",
+            false,
+            CONTROL_UNAVAILABLE,
+            "no delivery adapter is composed for this profile".to_string(),
+            None,
+        )
+    } else if has_retryable {
+        control(
+            "retry",
+            true,
+            CONTROL_AVAILABLE,
+            "retry replays the same request identity; the consumer deduplicates effects"
+                .to_string(),
+            None,
+        )
+    } else {
+        control(
+            "retry",
+            false,
+            CONTROL_UNAVAILABLE,
+            "no observed request can be retried without blind re-emission".to_string(),
+            None,
+        )
+    };
+    vec![
+        orient,
+        request_execution,
+        deliver,
+        reconcile,
+        retry,
+        control(
+            "pause",
+            false,
+            CONTROL_UNAVAILABLE,
+            "the INT-01 reference adapter offers no pause operation in this base; a requested pause is never presented here as a stopped process"
+                .to_string(),
+            Some(
+                "use the owning runtime controls outside Boards; the dossier records only observed receipts"
+                    .to_string(),
+            ),
+        ),
+        control(
+            "cancel",
+            false,
+            CONTROL_UNAVAILABLE,
+            "the INT-01 reference adapter offers no cancel operation in this base; a deadline or a rejection is not a cancellation"
+                .to_string(),
+            Some(
+                "use the owning runtime controls outside Boards; the dossier records only observed receipts"
+                    .to_string(),
+            ),
+        ),
+        control(
+            "adopt",
+            false,
+            CONTROL_UNAVAILABLE,
+            "the reference adapter offers no adoption operation in this base; a successor reconciles receipts and claim eligibility first"
+                .to_string(),
+            Some("follow the handoff next check before any successor attempt".to_string()),
+        ),
+    ]
+}
+
+/// Builds the complete dossier from already-authorized inputs.
+/// Pure and read-only: it writes nothing and executes nothing.
+#[must_use]
+pub fn build_dossier(input: DossierInput) -> DossierView {
+    let task = &input.task;
+    let deep_link = DeepLink::from_identity(&task.identity)
+        .map(|link| link.format())
+        .unwrap_or_else(|| match &task.identity.incarnation {
+            Some(incarnation) => format!(
+                "boards://{}/{}/{}@{incarnation}",
+                task.identity.account, task.identity.source_id, task.identity.task_id
+            ),
+            None => format!(
+                "boards://{}/{}/{}",
+                task.identity.account, task.identity.source_id, task.identity.task_id
+            ),
+        });
+    let native = DossierNativePlane {
+        source: DossierSourceRef {
+            account: task.identity.account.clone(),
+            source_id: task.identity.source_id.clone(),
+            project_id: task.project_id.clone(),
+            incarnation: task.identity.incarnation.clone(),
+            task_hrn: crate::context::context_hrn(
+                &task.identity.account,
+                "WorkItem",
+                &task.identity.task_id,
+            ),
+            file_revision: task.file_revision.clone(),
+        },
+        deep_link,
+        task_id: task.identity.task_id.clone(),
+        title: task.title.clone(),
+        status: task.status.clone(),
+        status_class: status_class_of(&task.status, task.terminal_status.as_deref()).to_string(),
+        criteria: task
+            .criteria
+            .iter()
+            .map(|criterion| DossierNativeCriterion {
+                index: criterion.index,
+                hash: criterion_identity(&criterion.text),
+                text: criterion.text.clone(),
+                checked: criterion.checked,
+            })
+            .collect(),
+        created_date: task.created_date.clone(),
+        updated_date: task.updated_date.clone(),
+        dependencies: task.dependencies.clone(),
+    };
+    let mut executions: Vec<DossierObservedExecution> = Vec::new();
+    let mut withheld_executions = 0usize;
+    for execution in &input.executions {
+        if execution_belongs(task, &execution.request) {
+            executions.push(observed_execution(execution));
+        } else {
+            withheld_executions += 1;
+        }
+    }
+    executions.sort_by(|left, right| {
+        left.issued_at_unix
+            .cmp(&right.issued_at_unix)
+            .then_with(|| left.request_id.cmp(&right.request_id))
+    });
+    let claim = input
+        .claim
+        .as_ref()
+        .map(|record| claim_ref(record, task.file_revision.as_deref(), input.now_unix));
+    let observed = DossierObservedPlane {
+        executions: executions.clone(),
+        withheld_executions,
+        missing_request_count: input.missing_request_count,
+        executions_known: input.executions_known,
+        claim: claim.clone(),
+        claim_known: input.claim_known,
+        questions: input
+            .questions
+            .iter()
+            .map(|question| DossierQuestionRef {
+                index: question.index,
+                created_date: question.created_date.clone(),
+                answered: question.answered,
+                decision_id: question.decision_id.clone(),
+            })
+            .collect(),
+        decisions: input
+            .decisions
+            .iter()
+            .map(|decision| DossierDecisionRef {
+                id: decision.id.clone(),
+                title: decision.title.clone(),
+                status: decision.status.clone(),
+                date: decision.date.clone(),
+                source_index: decision.source_index,
+            })
+            .collect(),
+        decisions_known: input.decisions_known,
+    };
+    let mut criteria = criterion_dossiers(
+        input.evidence_known,
+        &input.evidence.criteria,
+        false,
+        &executions,
+    );
+    criteria.extend(criterion_dossiers(
+        input.evidence_known,
+        &input.evidence.historical,
+        true,
+        &executions,
+    ));
+    let chronology = build_chronology(&input, &executions);
+    let interventions = build_interventions(&input, &executions, &claim, &criteria);
+    let controls = build_controls(&input, &executions);
+    let capsule_ref = input.capsule.as_ref().map(|capsule| DossierCapsuleRef {
+        capsule_id: capsule.capsule_id.clone(),
+        manifest_digest: capsule.provenance.manifest_digest.clone(),
+        checkpoint_issued_at: capsule.checkpoint.issued_at,
+        checkpoint_manifest_digest: capsule.checkpoint.manifest_digest.clone(),
+    });
+    let succession_blocked = claim
+        .as_ref()
+        .is_some_and(|reference| reference.unresolved_operations > 0);
+    let pending_request_ids: Vec<String> = executions
+        .iter()
+        .filter(|execution| execution.phase == PHASE_REGISTERED)
+        .map(|execution| execution.request_id.clone())
+        .collect();
+    let unknown_result_request_ids: Vec<String> = executions
+        .iter()
+        .filter(|execution| execution.unknown_result)
+        .map(|execution| execution.request_id.clone())
+        .collect();
+    let handoff = DossierHandoff {
+        candidate_receipt_ids: executions
+            .iter()
+            .filter_map(|execution| execution.current_result_receipt_id.clone())
+            .collect(),
+        fulfilling_record_ids: input
+            .evidence
+            .criteria
+            .iter()
+            .filter(|group| group.fulfilled_by_verified_support)
+            .flat_map(|group| {
+                group
+                    .supports
+                    .iter()
+                    .filter(|support| support.derived_state == SupportDerivedState::Verified)
+                    .map(|support| support.record.id.clone())
+                    .collect::<Vec<_>>()
+            })
+            .collect(),
+        next_check: interventions
+            .first()
+            .map(|intervention| intervention.next_action.clone()),
+        reconcile_before_successor: succession_blocked
+            || !pending_request_ids.is_empty()
+            || !unknown_result_request_ids.is_empty(),
+        succession_blocked,
+        creates_reservation: false,
+        reexecutes_work: false,
+        pending_request_ids,
+        unknown_result_request_ids,
+        capsule: capsule_ref,
+    };
+    let coverage = DossierCoverage {
+        capsule_status: if input.capsule.is_some() {
+            "present".to_string()
+        } else {
+            "unknown".to_string()
+        },
+        evidence_status: if input.evidence_known {
+            "present".to_string()
+        } else {
+            "unknown".to_string()
+        },
+        executions_status: if !input.executions_known {
+            "unknown".to_string()
+        } else if executions.is_empty() {
+            "absent".to_string()
+        } else {
+            "present".to_string()
+        },
+        claims_status: if input.claim_known {
+            "present".to_string()
+        } else {
+            "unknown".to_string()
+        },
+        decisions_status: if input.decisions_known {
+            "present".to_string()
+        } else {
+            "unknown".to_string()
+        },
+        withheld_executions,
+    };
+    DossierView {
+        schema_version: DOSSIER_SCHEMA_VERSION,
+        task_id: task.identity.task_id.clone(),
+        native,
+        observed,
+        evidence: input.evidence.clone(),
+        criteria,
+        chronology,
+        interventions,
+        controls,
+        handoff,
+        capsule: input.capsule.clone(),
+        coverage,
+        read_only_projection: true,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::claims::{
+        ClaimRecord, VerifiedPrincipal, PRINCIPAL_LOCAL, PROVIDER_COMPATIBLE_FILE,
+    };
+    use crate::evidence::{
+        build_report, CurrentCriterion, EvidenceRecord, ExecutionResult, KnowledgeClass,
+        RecordKind, RecordOrigin, EVIDENCE_SCHEMA_VERSION,
+    };
+    use crate::execution::{
+        CriterionBinding, ExecutionLimits, ExecutionRoute, ReferenceExecutor,
+        EXECUTION_SCHEMA_VERSION,
+    };
+
+    const REV: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const NOW: i64 = 1_900_000_100;
+
+    fn identity() -> TaskIdentity {
+        TaskIdentity {
+            account: "local".to_string(),
+            source_id: "proj".to_string(),
+            task_id: "TASK-1".to_string(),
+            incarnation: Some("inc-1".to_string()),
+        }
+    }
+
+    fn principal() -> VerifiedPrincipal {
+        VerifiedPrincipal {
+            subject: "alice".to_string(),
+            kind: PRINCIPAL_LOCAL.to_string(),
+            account: None,
+        }
+    }
+
+    fn request(id: &str, text: &str) -> ExecutionRequest {
+        ExecutionRequest {
+            schema_version: EXECUTION_SCHEMA_VERSION.to_string(),
+            request_id: id.to_string(),
+            provider: PROVIDER_COMPATIBLE_FILE.to_string(),
+            identity: identity(),
+            task_revision: REV.to_string(),
+            criterion: CriterionBinding {
+                criterion_hash: criterion_identity(text),
+                criterion_text: text.to_string(),
+                criterion_index: Some(1),
+            },
+            requester: principal(),
+            effective_actor: principal(),
+            delegation: None,
+            route: ExecutionRoute::ReferenceHarness,
+            destination: "reference-harness".to_string(),
+            limits: ExecutionLimits {
+                max_deliveries: 5,
+                deadline_unix: NOW + 3600,
+            },
+            work_order_ref: None,
+            context_capsule_id: None,
+            issued_at_unix: NOW - 100,
+        }
+    }
+
+    fn support(id: &str, text: &str, recorded_at: i64) -> EvidenceRecord {
+        EvidenceRecord {
+            version: EVIDENCE_SCHEMA_VERSION,
+            id: id.to_string(),
+            kind: RecordKind::Support,
+            task_id: "TASK-1".to_string(),
+            source_id: None,
+            task_revision: Some(REV.to_string()),
+            criterion_hash: criterion_identity(text),
+            criterion_text: text.to_string(),
+            criterion_index: Some(1),
+            code_revision: None,
+            producer: "runner".to_string(),
+            method: "cmd:true".to_string(),
+            knowledge_class: KnowledgeClass::Observed,
+            result: Some(ExecutionResult::Pass),
+            verdict: None,
+            command: Some("true".to_string()),
+            exit_code: Some(0),
+            artifacts: Vec::new(),
+            references: Vec::new(),
+            scope: None,
+            policy: None,
+            target_status: None,
+            acceptor: None,
+            canonical_receipt: None,
+            origin: RecordOrigin::Local,
+            recorded_at,
+            note: None,
+        }
+    }
+
+    fn base_input(
+        status: &str,
+        criteria_texts: &[&str],
+        records: Vec<EvidenceRecord>,
+    ) -> DossierInput {
+        let current: Vec<CurrentCriterion> = criteria_texts
+            .iter()
+            .enumerate()
+            .map(|(index, text)| CurrentCriterion {
+                index: (index + 1) as u32,
+                text: (*text).to_string(),
+            })
+            .collect();
+        DossierInput {
+            task: DossierTaskInput {
+                identity: identity(),
+                project_id: Some("proj".to_string()),
+                title: "Work".to_string(),
+                status: status.to_string(),
+                file_revision: Some(REV.to_string()),
+                terminal_status: Some("Done".to_string()),
+                criteria: criteria_texts
+                    .iter()
+                    .enumerate()
+                    .map(|(index, text)| DossierCriterionInput {
+                        index: (index + 1) as u32,
+                        text: (*text).to_string(),
+                        checked: false,
+                    })
+                    .collect(),
+                created_date: "2026-01-01T00:00:00Z".to_string(),
+                updated_date: None,
+                dependencies: Vec::new(),
+            },
+            capsule: None,
+            evidence: build_report(
+                "TASK-1",
+                Some(REV.to_string()),
+                status,
+                &current,
+                &records,
+                |_| crate::evidence::ArtifactState::Unavailable,
+            ),
+            evidence_known: true,
+            executions: Vec::new(),
+            executions_known: true,
+            missing_request_count: 0,
+            claim: None,
+            claim_known: true,
+            questions: Vec::new(),
+            decisions: Vec::new(),
+            decisions_known: true,
+            may_request: true,
+            adapter_offers_delivery: true,
+            now_unix: NOW,
+        }
+    }
+
+    fn control_named<'a>(view: &'a DossierView, id: &str) -> &'a DossierControl {
+        view.controls
+            .iter()
+            .find(|control| control.id == id)
+            .unwrap_or_else(|| panic!("control {id} missing"))
+    }
+
+    #[test]
+    fn external_done_stays_visible_without_invented_approval() {
+        let view = build_dossier(base_input("Done", &["Holds"], Vec::new()));
+        assert_eq!(view.native.status, "Done");
+        assert_eq!(view.native.status_class, NATIVE_COMPLETED);
+        assert_eq!(view.native.source.file_revision.as_deref(), Some(REV));
+        assert!(view.evidence.criteria[0].acceptances.is_empty());
+        assert!(!view.criteria[0].fulfilled_by_verified_support);
+        assert!(
+            view.interventions
+                .iter()
+                .all(|entry| !entry.cause.contains("approve")),
+            "no approval may be invented: {:?}",
+            view.interventions
+        );
+        assert!(view.read_only_projection);
+    }
+
+    #[test]
+    fn renumber_keeps_fulfillment_edit_moves_to_history_without_accrediting() {
+        let records = vec![support("ev-1", "Holds", NOW - 50)];
+        let renumbered = build_dossier(base_input(
+            "To Do",
+            &["Inserted first", "Holds"],
+            records.clone(),
+        ));
+        let kept = renumbered
+            .criteria
+            .iter()
+            .find(|criterion| criterion.criterion_text == "Holds")
+            .expect("kept group");
+        assert_eq!(kept.current_index, Some(2));
+        assert!(kept.fulfilled_by_verified_support);
+        assert!(kept.gaps.is_empty());
+
+        let edited = build_dossier(base_input("To Do", &["Holds!"], records));
+        let current = &edited.criteria[0];
+        assert!(!current.historical);
+        assert!(!current.fulfilled_by_verified_support);
+        assert_eq!(current.gaps[0].code, "missing");
+        let historical = edited
+            .criteria
+            .iter()
+            .find(|criterion| criterion.historical)
+            .expect("historical group preserved");
+        assert_eq!(historical.support_record_ids, vec!["ev-1".to_string()]);
+        assert!(historical
+            .gaps
+            .iter()
+            .any(|gap| gap.code == "stale" && gap.next_check.is_some()));
+        assert!(edited
+            .interventions
+            .iter()
+            .any(|entry| entry.kind == INTERVENTION_EVIDENCE_STALE));
+        assert!(edited
+            .interventions
+            .iter()
+            .any(|entry| entry.kind == INTERVENTION_EVIDENCE_PENDING));
+    }
+
+    #[test]
+    fn unknown_result_blocks_retry_and_dedupes_interventions() {
+        let mut input = base_input("To Do", &["Holds"], Vec::new());
+        let req = request("exec-unknown", "Holds");
+        input.executions = vec![DossierExecutionInput {
+            request: req,
+            receipts: Vec::new(),
+            delivery_attempts: 1,
+            unknown_result: true,
+        }];
+        let first = build_dossier(input.clone());
+        let second = build_dossier(input);
+        assert_eq!(first.interventions, second.interventions);
+        let ids: BTreeSet<&str> = first
+            .interventions
+            .iter()
+            .map(|entry| entry.id.as_str())
+            .collect();
+        assert_eq!(
+            ids.len(),
+            first.interventions.len(),
+            "no duplicate tray entries"
+        );
+        let retry = control_named(&first, "retry");
+        assert!(!retry.available);
+        assert_eq!(retry.state, CONTROL_BLOCKED_UNKNOWN);
+        assert!(retry
+            .next_action
+            .as_deref()
+            .is_some_and(|next| next.contains("lookup")));
+        assert_eq!(
+            control_named(&first, "deliver").state,
+            CONTROL_BLOCKED_UNKNOWN
+        );
+        assert!(first.handoff.unknown_result_request_ids == ["exec-unknown"]);
+        assert!(first.handoff.reconcile_before_successor);
+        assert!(!first.handoff.creates_reservation && !first.handoff.reexecutes_work);
+        assert!(first
+            .interventions
+            .iter()
+            .any(|entry| entry.kind == INTERVENTION_UNKNOWN_RESULT));
+    }
+
+    #[test]
+    fn phases_distinguish_solicitud_acuse_and_observed() {
+        let req = request("exec-phase", "Holds");
+        let mut harness = ReferenceExecutor::new();
+        let minted = harness.consume(&req, false, 1, NOW - 90);
+        let mut input = base_input("To Do", &["Holds"], Vec::new());
+        input.executions = vec![DossierExecutionInput {
+            request: req.clone(),
+            receipts: minted
+                .iter()
+                .map(|receipt| DossierReceiptInput {
+                    receipt: receipt.clone(),
+                    verdict: "current".to_string(),
+                })
+                .collect(),
+            delivery_attempts: 1,
+            unknown_result: false,
+        }];
+        let view = build_dossier(input.clone());
+        let observed = &view.observed.executions[0];
+        assert_eq!(observed.phase, PHASE_OBSERVED_RESULT);
+        assert_eq!(observed.receipts.len(), 2);
+        assert!(observed.current_result_receipt_id.is_some());
+        let candidate = view.criteria[0]
+            .execution_candidate
+            .as_ref()
+            .expect("execution candidate");
+        assert_eq!(candidate.origin, "execution-result");
+        assert_eq!(candidate.request_id.as_deref(), Some("exec-phase"));
+
+        input.executions[0].receipts.truncate(1);
+        let admitted_only = build_dossier(input.clone());
+        assert_eq!(
+            admitted_only.observed.executions[0].phase,
+            PHASE_ACKNOWLEDGED
+        );
+        input.executions[0].receipts.clear();
+        input.executions[0].delivery_attempts = 0;
+        let registered = build_dossier(input);
+        assert_eq!(registered.observed.executions[0].phase, PHASE_REGISTERED);
+        assert!(registered.handoff.pending_request_ids == ["exec-phase"]);
+    }
+
+    #[test]
+    fn foreign_execution_is_withheld_and_expired_lease_is_not_stopped() {
+        let mut foreign = request("exec-foreign", "Holds");
+        foreign.identity.account = "other-tenant".to_string();
+        let mut input = base_input("To Do", &["Holds"], Vec::new());
+        input.executions = vec![DossierExecutionInput {
+            request: foreign,
+            receipts: Vec::new(),
+            delivery_attempts: 0,
+            unknown_result: false,
+        }];
+        input.claim = Some(ClaimRecord {
+            scope: "TASK-1".to_string(),
+            provider: PROVIDER_COMPATIBLE_FILE.to_string(),
+            status: "active".to_string(),
+            holder_subject: Some("bob".to_string()),
+            holder_kind: Some(PRINCIPAL_LOCAL.to_string()),
+            holder_account: None,
+            generation: 2,
+            lease_expires_at_unix: NOW - 10,
+            observed_revision: Some(REV.to_string()),
+            quarantined: true,
+            unresolved_operations: 1,
+        });
+        let view = build_dossier(input);
+        assert!(view.observed.executions.is_empty());
+        assert_eq!(view.coverage.withheld_executions, 1);
+        let claim = view.observed.claim.as_ref().expect("claim ref");
+        assert_eq!(claim.lease_state, "expired");
+        assert!(claim.blocks_succession);
+        assert!(view.handoff.succession_blocked);
+        assert!(view
+            .interventions
+            .iter()
+            .any(|entry| entry.cause_code == "claim-quarantined"));
+        let rendered = format!("{:?}", view.observed.claim);
+        assert!(!rendered.contains("stopped"));
+    }
+
+    #[test]
+    fn pause_cancel_adopt_never_offered_by_reference_base() {
+        let view = build_dossier(base_input("To Do", &["Holds"], Vec::new()));
+        for id in ["pause", "cancel", "adopt"] {
+            let entry = control_named(&view, id);
+            assert!(!entry.available, "{id} must stay unavailable");
+            assert_eq!(entry.state, CONTROL_UNAVAILABLE);
+        }
+        assert!(control_named(&view, "request-execution").available);
+        assert!(!control_named(&view, "orient").available);
+    }
+}

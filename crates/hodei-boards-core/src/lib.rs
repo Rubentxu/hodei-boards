@@ -9,6 +9,7 @@
 pub mod claims;
 pub mod compat;
 pub mod context;
+pub mod dossier;
 pub mod evidence;
 pub mod execution;
 pub mod experience;
@@ -40,6 +41,20 @@ pub use context::{
     BUDGET_COUNTER, BUDGET_UNIT, CONTEXT_CHECKPOINT_SCHEMA_VERSION, CONTEXT_ERROR_SCHEMA_VERSION,
     CONTEXT_SCHEMA_VERSION, DEFAULT_BUDGET_BYTES, DEFAULT_CHECKPOINT_MAX_AGE_SECS,
     EMBEDDED_INSTRUCTION_POLICY,
+};
+pub use dossier::{
+    build_dossier, dossier_intervention_id, DossierCandidate, DossierCapsuleRef,
+    DossierChronologyEntry, DossierClaimRef, DossierControl, DossierCoverage, DossierCriterion,
+    DossierCriterionInput, DossierDecisionInput, DossierDecisionRef, DossierExecutionInput,
+    DossierGap, DossierHandoff, DossierInput, DossierIntervention, DossierNativeCriterion,
+    DossierNativePlane, DossierObservedExecution, DossierObservedPlane, DossierObservedReceipt,
+    DossierQuestionInput, DossierQuestionRef, DossierReceiptInput, DossierReviewDecision,
+    DossierSourceRef, DossierTaskInput, DossierView, CONTROL_AVAILABLE, CONTROL_BLOCKED_UNKNOWN,
+    CONTROL_UNAVAILABLE, DOSSIER_SCHEMA_VERSION, INTERVENTION_CONFLICT,
+    INTERVENTION_EVIDENCE_PENDING, INTERVENTION_EVIDENCE_STALE, INTERVENTION_QUESTION_OPEN,
+    INTERVENTION_UNKNOWN_RESULT, NATIVE_COMPLETED, NATIVE_PENDING, NATIVE_UNCONFIGURED,
+    PHASE_ACKNOWLEDGED, PHASE_OBSERVED_RESULT, PHASE_REGISTERED, PHASE_REJECTED,
+    PHASE_UNKNOWN_RESULT,
 };
 pub use evidence::{
     acceptance_confirmation, build_report, criterion_identity, derive_support_state, is_sha256_hex,
