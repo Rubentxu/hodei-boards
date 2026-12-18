@@ -225,3 +225,110 @@ fn agents_update_outside_a_project_fails() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn task_view_with_hot_cache_stays_fresh_across_cli_mutations() {
+    let dir = scratch_project("cache-view");
+    let cache_dir =
+        std::env::temp_dir().join(format!("hodei-boards-cache-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&cache_dir);
+    std::fs::create_dir_all(&cache_dir).expect("cache dir");
+    let tasks_dir = dir.join("backlog").join("tasks");
+    let task_content = |number: u32, title: &str| {
+        format!(
+            "---\nid: TASK-{number}\ntitle: {title}\nstatus: To Do\ncreated_date: '2026-01-02T00:00:00Z'\n---\n\n## Description\n\nBody {number}\n"
+        )
+    };
+    for number in 1..=70u32 {
+        std::fs::write(
+            tasks_dir.join(format!("task-{number} - Title {number}.md")),
+            task_content(number, &format!("Title {number}")),
+        )
+        .expect("write task file");
+    }
+    let view = |id: &str| {
+        let output = binary()
+            .current_dir(&dir)
+            .env("HODEI_BOARDS_CACHE_DIR", &cache_dir)
+            .args(["task", "view", id, "--plain"])
+            .output()
+            .expect("run task view");
+        assert!(output.status.success(), "view {id} failed: {output:?}");
+        String::from_utf8(output.stdout).expect("utf8 view")
+    };
+
+    let first = view("TASK-70");
+    assert!(first.contains("Title 70"), "{first}");
+    let second = view("TASK-70");
+    assert_eq!(second, first, "hot-cache view must be byte-identical");
+    let cache_files: Vec<_> = std::fs::read_dir(&cache_dir)
+        .expect("read cache dir")
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| name.ends_with(".bin"))
+        .collect();
+    assert_eq!(
+        cache_files.len(),
+        1,
+        "one cache file expected: {cache_files:?}"
+    );
+    assert!(
+        std::fs::read_dir(&tasks_dir)
+            .expect("read tasks dir")
+            .filter_map(Result::ok)
+            .all(|entry| entry.file_name().to_string_lossy().ends_with(".md")),
+        "the cache must never live inside the canonical tasks tree"
+    );
+
+    // External one-file mutation: the mutated task is fresh, a sibling is
+    // untouched.
+    let sibling_before = view("TASK-69");
+    std::fs::write(
+        tasks_dir.join("task-70 - Title 70.md"),
+        task_content(70, "Title 70 mutated externally"),
+    )
+    .expect("mutate task file");
+    let mutated = view("TASK-70");
+    assert!(mutated.contains("Title 70 mutated externally"), "{mutated}");
+    assert_eq!(view("TASK-69"), sibling_before);
+
+    // Mutations made by the CLI itself are visible right away too.
+    let created = binary()
+        .current_dir(&dir)
+        .env("HODEI_BOARDS_CACHE_DIR", &cache_dir)
+        .args(["task", "create", "Brand new task", "--plain"])
+        .output()
+        .expect("run task create");
+    assert!(created.status.success(), "create failed: {created:?}");
+    let created_entry = std::fs::read_dir(&tasks_dir)
+        .expect("read tasks dir")
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .find(|name| name.contains("Brand"))
+        .expect("created task file");
+    let created_id = created_entry
+        .strip_prefix("task-")
+        .and_then(|rest| rest.split(" -").next())
+        .map(|number| format!("TASK-{number}"))
+        .expect("created id from filename");
+    assert!(view(&created_id).contains("Brand new task"));
+
+    let edited = binary()
+        .current_dir(&dir)
+        .env("HODEI_BOARDS_CACHE_DIR", &cache_dir)
+        .args([
+            "task",
+            "edit",
+            "TASK-70",
+            "--title",
+            "Title 70 edited by CLI",
+            "--plain",
+        ])
+        .output()
+        .expect("run task edit");
+    assert!(edited.status.success(), "edit failed: {edited:?}");
+    assert!(view("TASK-70").contains("Title 70 edited by CLI"));
+
+    let _ = std::fs::remove_dir_all(&cache_dir);
+    let _ = std::fs::remove_dir_all(&dir);
+}

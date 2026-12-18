@@ -3,10 +3,11 @@
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
-use std::time::Instant;
+use std::time::{Instant, UNIX_EPOCH};
 
 use crate::config::BacklogConfig;
 use crate::project::ProjectContext;
@@ -1172,6 +1173,7 @@ pub fn parse_task(content: &str, path: Option<&Path>) -> Result<Task, TaskError>
 static PERF_TIMING: OnceLock<bool> = OnceLock::new();
 static PERF_READ_NS: AtomicU64 = AtomicU64::new(0);
 static PERF_PARSE_NS: AtomicU64 = AtomicU64::new(0);
+static PERF_CACHE_NS: AtomicU64 = AtomicU64::new(0);
 
 /// Whether diagnostic phase timing (`HDB21_TIMING=1`) is enabled.
 #[must_use]
@@ -1181,12 +1183,16 @@ pub fn perf_timing_enabled() -> bool {
     })
 }
 
-/// Accumulated `(read_ms, parse_ms)` of task directory loads in this process.
+/// Accumulated `(read_ms, parse_ms, cache_ms)` of task directory loads in
+/// this process. `cache_ms` is wall time spent resolving entries against
+/// the rebuildable on-disk task cache (hits, incremental reparse and
+/// manifest rewrite); stat validation and decoding may overlap it.
 #[must_use]
-pub fn perf_load_split_ms() -> (f64, f64) {
+pub fn perf_load_split_ms() -> (f64, f64, f64) {
     (
         PERF_READ_NS.load(Ordering::Relaxed) as f64 / 1e6,
         PERF_PARSE_NS.load(Ordering::Relaxed) as f64 / 1e6,
+        PERF_CACHE_NS.load(Ordering::Relaxed) as f64 / 1e6,
     )
 }
 
@@ -1273,21 +1279,83 @@ fn read_task_entries(entries: &[PathBuf]) -> Vec<TaskReadOutcome> {
 }
 
 fn read_task_dir(directory: &Path, archived: bool) -> Result<Vec<Task>, TaskError> {
+    read_task_dir_inner(directory, archived, false)
+}
+
+fn read_task_dir_inner(
+    directory: &Path,
+    archived: bool,
+    light: bool,
+) -> Result<Vec<Task>, TaskError> {
     if !directory.is_dir() {
         return Ok(Vec::new());
     }
-    let mut entries: Vec<PathBuf> = fs::read_dir(directory)
-        .map_err(|error| TaskError::Io {
-            path: directory.display().to_string(),
-            message: error.to_string(),
-        })?
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|ext| ext == "md"))
-        .collect();
-    entries.sort();
+    // Large directories go through the rebuildable on-disk cache so a hot
+    // invocation validates stamps and decodes instead of reading and
+    // parsing every Markdown file again. Small directories keep the direct
+    // read: they are already fast and need no cache file. Cache decoding
+    // depends only on the directory path, so it starts before the listing
+    // and overlaps it; small directories simply discard the result.
+    let cache_path = task_cache_path(directory);
+    std::thread::scope(|scope| -> Result<Vec<Task>, TaskError> {
+        let decode_handle = cache_path
+            .as_ref()
+            .map(|cache_path| scope.spawn(move || load_task_cache(cache_path, directory, light)));
+        let mut entries: Vec<PathBuf> = fs::read_dir(directory)
+            .map_err(|error| TaskError::Io {
+                path: directory.display().to_string(),
+                message: error.to_string(),
+            })?
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "md"))
+            .collect();
+        // Every entry shares this directory, so ordering by file name is
+        // the same order as ordering by full path, with shorter compares.
+        entries.sort_by(|left, right| left.file_name().cmp(&right.file_name()));
+        let direct = |entries: &[PathBuf]| {
+            let mut outcomes = read_task_entries(entries);
+            if light {
+                strip_outcomes(&mut outcomes);
+            }
+            assemble_task_outcomes(outcomes, archived)
+        };
+        if entries.len() < CACHE_MIN_ENTRIES {
+            return direct(&entries);
+        }
+        let Some(cache_path) = cache_path.as_ref() else {
+            return direct(&entries);
+        };
+        let stamps = stat_entries(&entries);
+        let cached_entries = decode_handle
+            .map(|handle| handle.join().expect("task cache decoder panicked"))
+            .flatten();
+        read_task_dir_resolved(
+            directory,
+            archived,
+            &entries,
+            cache_path,
+            light,
+            stamps,
+            cached_entries,
+        )
+    })
+}
+
+fn strip_outcomes(outcomes: &mut [TaskReadOutcome]) {
+    for outcome in outcomes {
+        if let TaskReadOutcome::Loaded(task) = outcome {
+            strip_to_view_light(task);
+        }
+    }
+}
+
+fn assemble_task_outcomes(
+    outcomes: Vec<TaskReadOutcome>,
+    archived: bool,
+) -> Result<Vec<Task>, TaskError> {
     let mut tasks = Vec::new();
-    for outcome in read_task_entries(&entries) {
+    for outcome in outcomes {
         match outcome {
             TaskReadOutcome::Loaded(mut task) => {
                 task.archived = archived;
@@ -1297,8 +1365,103 @@ fn read_task_dir(directory: &Path, archived: bool) -> Result<Vec<Task>, TaskErro
             TaskReadOutcome::Io(error) => return Err(error),
         }
     }
-    tasks.sort_by(|left, right| compare_task_ids(&left.id, &right.id));
+    sort_tasks_by_id(&mut tasks);
     Ok(tasks)
+}
+
+/// Sorts by task ID with each ID parsed to its numeric key once, instead of
+/// re-parsing both IDs on every comparison. The ordering is exactly
+/// `compare_task_ids`: numeric keys compare element-wise with zero fill,
+/// and equal keys fall back to `compare_task_ids` itself. The sort is
+/// stable, so fully-equal comparisons keep the read order as before.
+fn sort_tasks_by_id(tasks: &mut Vec<Task>) {
+    fn numeric_key_cmp(left: &[f64], right: &[f64]) -> std::cmp::Ordering {
+        let length = left.len().max(right.len());
+        for index in 0..length {
+            let left_value = left.get(index).copied().unwrap_or(0.0);
+            let right_value = right.get(index).copied().unwrap_or(0.0);
+            if left_value != right_value {
+                // Mirrors compare_task_ids exactly, including its handling
+                // of non-finite keys.
+                return if left_value < right_value {
+                    std::cmp::Ordering::Less
+                } else {
+                    std::cmp::Ordering::Greater
+                };
+            }
+        }
+        std::cmp::Ordering::Equal
+    }
+    // Sort (key-range, index) pairs so the large Task values move only
+    // once, when the sorted order is materialized. Keys live in one arena
+    // instead of one Vec per task.
+    fn fast_js_integer(text: &str) -> Option<f64> {
+        // Allocation-free subset of parse_js_integer: digit runs of at most
+        // 15 digits are exact in f64, so accumulating them matches parsing
+        // the signed string. Longer runs return None and the caller falls
+        // back to parse_task_id for the whole ID.
+        let trimmed = text.trim_start();
+        let bytes = trimmed.as_bytes();
+        let (negative, digits_start) = match bytes.first() {
+            Some(b'+') => (false, 1),
+            Some(b'-') => (true, 1),
+            _ => (false, 0),
+        };
+        let mut end = digits_start;
+        while end < bytes.len() && bytes[end].is_ascii_digit() {
+            end += 1;
+        }
+        let digits = &trimmed[digits_start..end];
+        if digits.is_empty() || digits.len() > 15 {
+            return None;
+        }
+        let mut value = 0.0f64;
+        for byte in digits.bytes() {
+            value = value * 10.0 + f64::from(byte - b'0');
+        }
+        Some(if negative { -value } else { value })
+    }
+    fn numeric_key_into(id: &str, arena: &mut Vec<f64>) -> (u32, u32) {
+        let start = arena.len() as u32;
+        let body = strip_task_prefix(id);
+        let mut all_numeric = true;
+        for part in body.split('.') {
+            match fast_js_integer(part) {
+                Some(number) => arena.push(number),
+                None => {
+                    all_numeric = false;
+                    break;
+                }
+            }
+        }
+        if all_numeric {
+            return (start, arena.len() as u32 - start);
+        }
+        arena.truncate(start as usize);
+        let values = parse_task_id(id);
+        let len = values.len() as u32;
+        arena.extend_from_slice(&values);
+        (start, len)
+    }
+    let mut arena: Vec<f64> = Vec::with_capacity(tasks.len());
+    let mut decorated: Vec<((u32, u32), usize)> = Vec::with_capacity(tasks.len());
+    for (index, task) in tasks.iter().enumerate() {
+        decorated.push((numeric_key_into(&task.id, &mut arena), index));
+    }
+    decorated.sort_by(
+        |((left_start, left_len), left_index), ((right_start, right_len), right_index)| {
+            let left_key = &arena[*left_start as usize..(*left_start + *left_len) as usize];
+            let right_key = &arena[*right_start as usize..(*right_start + *right_len) as usize];
+            numeric_key_cmp(left_key, right_key)
+                .then_with(|| compare_task_ids(&tasks[*left_index].id, &tasks[*right_index].id))
+        },
+    );
+    let mut slots: Vec<Option<Task>> = tasks.drain(..).map(Some).collect();
+    tasks.extend(
+        decorated
+            .into_iter()
+            .map(|(_, index)| slots[index].take().expect("each task sorted once")),
+    );
 }
 
 /// Loads active tasks from the project's tasks directory.
@@ -1319,6 +1482,1135 @@ pub fn load_all_tasks(project: &ProjectContext) -> Result<Vec<Task>, TaskError> 
     let mut tasks = load_tasks(project)?;
     tasks.extend(load_archived_tasks(project)?);
     Ok(tasks)
+}
+
+/// Loads tasks stripped to the fields task-view relations read for tasks
+/// other than the viewed one (see `strip_to_view_light`). Ordering and
+/// errors match [`load_all_tasks`]; the caller re-parses the viewed task
+/// in full with [`parse_task_file`].
+pub fn load_all_tasks_light(project: &ProjectContext) -> Result<Vec<Task>, TaskError> {
+    let mut tasks = read_task_dir_inner(&project.tasks_dir(), false, true)?;
+    tasks.extend(read_task_dir_inner(
+        &project.archived_tasks_dir(),
+        true,
+        true,
+    )?);
+    let legacy = project.backlog_path.join("completed");
+    tasks.extend(read_task_dir_inner(&legacy, true, true)?);
+    Ok(tasks)
+}
+
+/// Parses one task file in full, mirroring the directory reader: `Ok(None)`
+/// when the parser would silently skip the file, `Err` on IO failure.
+pub fn parse_task_file(path: &Path) -> Result<Option<Task>, TaskError> {
+    match read_one_task(path) {
+        TaskReadOutcome::Loaded(task) => Ok(Some(task)),
+        TaskReadOutcome::Skip => Ok(None),
+        TaskReadOutcome::Io(error) => Err(error),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Rebuildable on-disk task cache (HDB-21 continuation).
+//
+// One binary cache file per tasks directory lives OUTSIDE the canonical
+// task tree, in the user cache area: `$HODEI_BOARDS_CACHE_DIR` when set,
+// else `$XDG_CACHE_HOME/hodei-boards`, else `~/.cache/hodei-boards`. The
+// file name carries an FNV-1a hash of the tasks directory path (which sits
+// under the project root), and the file header repeats that path so a hash
+// collision can never serve another project's tasks. Set
+// `HODEI_BOARDS_NO_CACHE=1` to disable the cache entirely.
+//
+// Freshness: every entry stores a stamp of its source file (size, mtime in
+// seconds+nanoseconds, inode and permission mode). A hot load stats every
+// current file and reuses the cached parse only when the stamp matches
+// exactly; changed, added and renamed files are reparsed individually and
+// deleted files drop out of the manifest. Any cache failure (missing,
+// corrupt, unwritable) degrades silently to the direct read and rebuilds
+// on the next write. Declared limit: a content change that preserves size,
+// mtime, inode and mode at once is not detected until the cache is deleted
+// or `HODEI_BOARDS_NO_CACHE` is used.
+//
+// Concurrency: writes go to a unique temporary file in the cache directory
+// and are published with an atomic rename, so concurrent readers only ever
+// observe a complete old or complete new cache file and concurrent writers
+// never interleave bytes (last rename wins).
+// ---------------------------------------------------------------------------
+
+const CACHE_MAGIC: &[u8; 8] = b"HBCACH01";
+const CACHE_VERSION: u32 = 1;
+const CACHE_MIN_ENTRIES: usize = 64;
+const CACHE_ENV_DIR: &str = "HODEI_BOARDS_CACHE_DIR";
+const CACHE_ENV_DISABLE: &str = "HODEI_BOARDS_NO_CACHE";
+static CACHE_TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+/// Freshness stamp of one task file, as stored in the cache manifest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct FileStamp {
+    size: u64,
+    mtime_secs: i64,
+    mtime_nanos: u32,
+    inode: u64,
+    mode: u32,
+}
+
+fn stamp_of_metadata(metadata: &fs::Metadata) -> FileStamp {
+    let (mtime_secs, mtime_nanos) = match metadata.modified() {
+        Ok(time) => match time.duration_since(UNIX_EPOCH) {
+            Ok(duration) => (duration.as_secs() as i64, duration.subsec_nanos()),
+            Err(error) => {
+                let duration = error.duration();
+                if duration.subsec_nanos() == 0 {
+                    (-(duration.as_secs() as i64), 0)
+                } else {
+                    (
+                        -(duration.as_secs() as i64) - 1,
+                        1_000_000_000 - duration.subsec_nanos(),
+                    )
+                }
+            }
+        },
+        Err(_) => (0, 0),
+    };
+    #[cfg(unix)]
+    let (inode, mode) = {
+        use std::os::unix::fs::MetadataExt;
+        (metadata.ino(), metadata.mode())
+    };
+    #[cfg(not(unix))]
+    let (inode, mode) = (0u64, 0u32);
+    FileStamp {
+        size: metadata.len(),
+        mtime_secs,
+        mtime_nanos,
+        inode,
+        mode,
+    }
+}
+
+fn stamp_of(path: &Path) -> Option<FileStamp> {
+    fs::metadata(path)
+        .ok()
+        .map(|metadata| stamp_of_metadata(&metadata))
+}
+
+/// Base cache directory from the environment, or `None` when the cache is
+/// disabled or no cache home can be determined (direct read then applies).
+fn cache_base_dir() -> Option<PathBuf> {
+    if std::env::var_os(CACHE_ENV_DISABLE).is_some_and(|value| !value.is_empty() && value != "0") {
+        return None;
+    }
+    if let Some(dir) = std::env::var_os(CACHE_ENV_DIR) {
+        if dir.is_empty() {
+            return None;
+        }
+        return Some(PathBuf::from(dir));
+    }
+    if let Some(xdg) = std::env::var_os("XDG_CACHE_HOME") {
+        if !xdg.is_empty() {
+            return Some(PathBuf::from(xdg).join("hodei-boards"));
+        }
+    }
+    let home = std::env::var_os("HOME")?;
+    if home.is_empty() {
+        return None;
+    }
+    Some(PathBuf::from(home).join(".cache").join("hodei-boards"))
+}
+
+/// Cache file for one tasks directory, keyed by a hash of its full path.
+fn task_cache_path(directory: &Path) -> Option<PathBuf> {
+    let key = directory.to_str()?;
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in key.bytes().chain(std::iter::once(0xff)) {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    Some(cache_base_dir()?.join(format!("tasks-{hash:016x}-v{CACHE_VERSION}.bin")))
+}
+
+/// Publishes `bytes` as the cache file at `path` via a unique temporary
+/// file in the same directory plus an atomic rename.
+fn write_task_cache_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let directory = path.parent().ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "cache path lacks a parent",
+        )
+    })?;
+    fs::create_dir_all(directory)?;
+    let sequence = CACHE_TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let tmp_path = directory.join(format!(
+        ".{}-{}-{sequence}.tmp",
+        path.file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "cache".to_string()),
+        std::process::id()
+    ));
+    let write_result = (|| -> std::io::Result<()> {
+        let mut file = fs::File::create(&tmp_path)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        drop(file);
+        fs::rename(&tmp_path, path)
+    })();
+    if write_result.is_err() {
+        let _ = fs::remove_file(&tmp_path);
+    }
+    write_result
+}
+
+/// One cached outcome: a parsed task or a file the parser silently skips.
+enum CacheOutcome {
+    Loaded(Task),
+    Skip,
+}
+
+/// One manifest entry decoded from the cache file.
+struct CacheEntry {
+    stamp: FileStamp,
+    outcome: CacheOutcome,
+}
+
+fn push_u32(buf: &mut Vec<u8>, value: u32) {
+    buf.extend_from_slice(&value.to_le_bytes());
+}
+
+fn push_u64(buf: &mut Vec<u8>, value: u64) {
+    buf.extend_from_slice(&value.to_le_bytes());
+}
+
+fn push_i64(buf: &mut Vec<u8>, value: i64) {
+    buf.extend_from_slice(&value.to_le_bytes());
+}
+
+fn push_str(buf: &mut Vec<u8>, value: &str) {
+    push_u32(buf, u32::try_from(value.len()).unwrap_or(u32::MAX));
+    buf.extend_from_slice(value.as_bytes());
+}
+
+fn push_opt_str(buf: &mut Vec<u8>, value: &Option<String>) {
+    match value {
+        None => buf.push(0),
+        Some(text) => {
+            buf.push(1);
+            push_str(buf, text);
+        }
+    }
+}
+
+fn push_str_vec(buf: &mut Vec<u8>, values: &[String]) {
+    push_u32(buf, values.len() as u32);
+    for value in values {
+        push_str(buf, value);
+    }
+}
+
+fn push_checklist(buf: &mut Vec<u8>, items: &[ChecklistItem]) {
+    push_u32(buf, items.len() as u32);
+    for item in items {
+        push_u32(buf, item.index);
+        push_str(buf, &item.text);
+        buf.push(u8::from(item.checked));
+    }
+}
+
+/// Encodes every persisted `Task` field in declaration order. `archived`
+/// and `file_path` are derived from the directory being read, not stored.
+fn encode_cached_task(buf: &mut Vec<u8>, task: &Task) {
+    push_str(buf, &task.id);
+    push_str(buf, &task.title);
+    push_str(buf, &task.status);
+    push_str_vec(buf, &task.assignee);
+    push_opt_str(buf, &task.reporter);
+    push_str(buf, &task.created_date);
+    push_opt_str(buf, &task.updated_date);
+    push_opt_str(buf, &task.due_date);
+    push_str_vec(buf, &task.labels);
+    push_opt_str(buf, &task.milestone);
+    push_str_vec(buf, &task.dependencies);
+    push_str_vec(buf, &task.references);
+    push_str_vec(buf, &task.documentation);
+    push_str_vec(buf, &task.modified_files);
+    push_str(buf, &task.description);
+    push_opt_str(buf, &task.implementation_plan);
+    push_opt_str(buf, &task.implementation_notes);
+    push_opt_str(buf, &task.final_summary);
+    push_u32(buf, task.comments.len() as u32);
+    for comment in &task.comments {
+        push_u32(buf, comment.index);
+        push_str(buf, &comment.body);
+        push_str(buf, &comment.created_date);
+        push_opt_str(buf, &comment.author);
+    }
+    push_u32(buf, task.questions.len() as u32);
+    for question in &task.questions {
+        push_u32(buf, question.index);
+        push_str(buf, &question.body);
+        push_str(buf, &question.created_date);
+        push_opt_str(buf, &question.author);
+        match &question.answer {
+            None => buf.push(0),
+            Some(answer) => {
+                buf.push(1);
+                push_str(buf, &answer.body);
+                push_str(buf, &answer.created_date);
+                push_opt_str(buf, &answer.author);
+            }
+        }
+        push_opt_str(buf, &question.decision_id);
+        push_opt_str(buf, &question.pending_decision_id);
+        push_opt_str(buf, &question.promotion_id);
+    }
+    push_u32(buf, task.question_decision_links.len() as u32);
+    for (index, decision_id) in &task.question_decision_links {
+        push_u32(buf, *index);
+        push_str(buf, decision_id);
+    }
+    push_checklist(buf, &task.acceptance_criteria_items);
+    push_checklist(buf, &task.definition_of_done_items);
+    push_opt_str(buf, &task.parent_task_id);
+    push_str_vec(buf, &task.subtasks);
+    push_opt_str(buf, &task.priority);
+    push_opt_str(buf, &task.task_type);
+    push_opt_str(buf, &task.project);
+    match task.ordinal {
+        None => buf.push(0),
+        Some(ordinal) => {
+            buf.push(1);
+            push_i64(buf, ordinal);
+        }
+    }
+    push_opt_str(buf, &task.on_status_change);
+    push_u32(buf, task.unknown_fields.len() as u32);
+    for (key, value) in &task.unknown_fields {
+        push_str(buf, key);
+        push_str(buf, value);
+    }
+    push_str(buf, &task.raw_content);
+}
+
+/// Outcome indexes of loaded tasks in `compare_task_ids` order (stable),
+/// stored in the cache header so a fully-hot load can materialize tasks
+/// in sorted order without re-sorting. Computed only when a cache file is
+/// (re)built, never on the hot path.
+fn loaded_id_order(outcomes: &[TaskReadOutcome]) -> Vec<u32> {
+    fn loaded_id<'a>(outcomes: &'a [TaskReadOutcome], index: u32) -> &'a str {
+        match &outcomes[index as usize] {
+            TaskReadOutcome::Loaded(task) => &task.id,
+            _ => unreachable!("permutation indexes loaded outcomes only"),
+        }
+    }
+    let mut order: Vec<u32> = outcomes
+        .iter()
+        .enumerate()
+        .filter_map(|(index, outcome)| {
+            if matches!(outcome, TaskReadOutcome::Loaded(_)) {
+                Some(index as u32)
+            } else {
+                None
+            }
+        })
+        .collect();
+    order.sort_by(|&left, &right| {
+        compare_task_ids(loaded_id(outcomes, left), loaded_id(outcomes, right))
+    });
+    order
+}
+
+/// Serializes the whole manifest for `directory`: header, one u64 offset
+/// per entry blob, then the blobs concatenated. The offset table lets a
+/// hot load decode entry ranges in parallel with the same bounded workers
+/// as the reader. Returns `None` when the directory path is not valid
+/// UTF-8 (the cache then stays unused) or an outcome is an IO error.
+fn encode_task_cache(
+    directory: &Path,
+    names: &[String],
+    stamps: &[FileStamp],
+    outcomes: &[TaskReadOutcome],
+) -> Option<Vec<u8>> {
+    let directory_text = directory.to_str()?;
+    let mut blobs: Vec<Vec<u8>> = Vec::with_capacity(outcomes.len());
+    for (index, outcome) in outcomes.iter().enumerate() {
+        let mut blob = Vec::new();
+        push_str(&mut blob, &names[index]);
+        let stamp = &stamps[index];
+        push_u64(&mut blob, stamp.size);
+        push_i64(&mut blob, stamp.mtime_secs);
+        push_u32(&mut blob, stamp.mtime_nanos);
+        push_u64(&mut blob, stamp.inode);
+        push_u32(&mut blob, stamp.mode);
+        match outcome {
+            TaskReadOutcome::Loaded(task) => {
+                blob.push(1);
+                encode_cached_task(&mut blob, task);
+            }
+            TaskReadOutcome::Skip => blob.push(0),
+            TaskReadOutcome::Io(_) => return None,
+        }
+        blobs.push(blob);
+    }
+    let perm = loaded_id_order(outcomes);
+    let header_len = CACHE_MAGIC.len()
+        + 4
+        + (4 + directory_text.len())
+        + 4
+        + blobs.len() * 8
+        + 4
+        + perm.len() * 4;
+    let mut buf = Vec::with_capacity(header_len + blobs.iter().map(Vec::len).sum::<usize>());
+    buf.extend_from_slice(CACHE_MAGIC);
+    push_u32(&mut buf, CACHE_VERSION);
+    push_str(&mut buf, directory_text);
+    push_u32(&mut buf, blobs.len() as u32);
+    let mut offset = header_len as u64;
+    for blob in &blobs {
+        push_u64(&mut buf, offset);
+        offset += blob.len() as u64;
+    }
+    push_u32(&mut buf, perm.len() as u32);
+    for index in &perm {
+        push_u32(&mut buf, *index);
+    }
+    debug_assert_eq!(buf.len(), header_len);
+    for blob in &blobs {
+        buf.extend_from_slice(blob);
+    }
+    Some(buf)
+}
+
+/// Bounds-checked cursor over cache bytes. Every read returns `None` on
+/// truncation, so a corrupt or partial cache file simply fails to decode
+/// and triggers a silent rebuild instead of an error or a panic.
+/// Collections grow by pushing (never by trusting a decoded count for a
+/// preallocation), which keeps hostile counts bounded by the file size.
+struct CacheReader<'a> {
+    buf: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> CacheReader<'a> {
+    fn new(buf: &'a [u8]) -> Self {
+        Self { buf, pos: 0 }
+    }
+
+    fn take(&mut self, len: usize) -> Option<&'a [u8]> {
+        let end = self.pos.checked_add(len)?;
+        let slice = self.buf.get(self.pos..end)?;
+        self.pos = end;
+        Some(slice)
+    }
+
+    fn u8(&mut self) -> Option<u8> {
+        Some(self.take(1)?[0])
+    }
+
+    fn u32(&mut self) -> Option<u32> {
+        Some(u32::from_le_bytes(self.take(4)?.try_into().ok()?))
+    }
+
+    fn u64(&mut self) -> Option<u64> {
+        Some(u64::from_le_bytes(self.take(8)?.try_into().ok()?))
+    }
+
+    fn i64(&mut self) -> Option<i64> {
+        Some(i64::from_le_bytes(self.take(8)?.try_into().ok()?))
+    }
+
+    fn string(&mut self) -> Option<String> {
+        let len = self.u32()? as usize;
+        String::from_utf8(self.take(len)?.to_vec()).ok()
+    }
+
+    fn opt_string(&mut self) -> Option<Option<String>> {
+        match self.u8()? {
+            0 => Some(None),
+            1 => Some(Some(self.string()?)),
+            _ => None,
+        }
+    }
+
+    fn skip_string(&mut self) -> Option<()> {
+        let len = self.u32()? as usize;
+        self.take(len)?;
+        Some(())
+    }
+
+    fn skip_opt_string(&mut self) -> Option<()> {
+        match self.u8()? {
+            0 => Some(()),
+            1 => self.skip_string(),
+            _ => None,
+        }
+    }
+
+    fn skip_string_vec(&mut self) -> Option<()> {
+        let count = self.u32()?;
+        for _ in 0..count {
+            self.skip_string()?;
+        }
+        Some(())
+    }
+
+    fn skip_checklist(&mut self) -> Option<()> {
+        let count = self.u32()?;
+        for _ in 0..count {
+            self.u32()?;
+            self.skip_string()?;
+            self.u8()?;
+        }
+        Some(())
+    }
+
+    fn string_vec(&mut self) -> Option<Vec<String>> {
+        let count = self.u32()?;
+        let mut values = Vec::new();
+        for _ in 0..count {
+            values.push(self.string()?);
+        }
+        Some(values)
+    }
+
+    fn checklist(&mut self) -> Option<Vec<ChecklistItem>> {
+        let count = self.u32()?;
+        let mut items = Vec::new();
+        for _ in 0..count {
+            let index = self.u32()?;
+            let text = self.string()?;
+            let checked = match self.u8()? {
+                0 => false,
+                1 => true,
+                _ => return None,
+            };
+            items.push(ChecklistItem {
+                index,
+                text,
+                checked,
+            });
+        }
+        Some(items)
+    }
+}
+
+fn decode_cached_task(reader: &mut CacheReader<'_>) -> Option<Task> {
+    let id = reader.string()?;
+    let title = reader.string()?;
+    let status = reader.string()?;
+    let assignee = reader.string_vec()?;
+    let reporter = reader.opt_string()?;
+    let created_date = reader.string()?;
+    let updated_date = reader.opt_string()?;
+    let due_date = reader.opt_string()?;
+    let labels = reader.string_vec()?;
+    let milestone = reader.opt_string()?;
+    let dependencies = reader.string_vec()?;
+    let references = reader.string_vec()?;
+    let documentation = reader.string_vec()?;
+    let modified_files = reader.string_vec()?;
+    let description = reader.string()?;
+    let implementation_plan = reader.opt_string()?;
+    let implementation_notes = reader.opt_string()?;
+    let final_summary = reader.opt_string()?;
+    let comment_count = reader.u32()?;
+    let mut comments = Vec::new();
+    for _ in 0..comment_count {
+        comments.push(crate::structured::TaskComment {
+            index: reader.u32()?,
+            body: reader.string()?,
+            created_date: reader.string()?,
+            author: reader.opt_string()?,
+        });
+    }
+    let question_count = reader.u32()?;
+    let mut questions = Vec::new();
+    for _ in 0..question_count {
+        let index = reader.u32()?;
+        let body = reader.string()?;
+        let created_date = reader.string()?;
+        let author = reader.opt_string()?;
+        let answer = match reader.u8()? {
+            0 => None,
+            1 => Some(crate::questions::TaskQuestionMessage {
+                body: reader.string()?,
+                created_date: reader.string()?,
+                author: reader.opt_string()?,
+            }),
+            _ => return None,
+        };
+        questions.push(crate::questions::TaskQuestion {
+            index,
+            body,
+            created_date,
+            author,
+            answer,
+            decision_id: reader.opt_string()?,
+            pending_decision_id: reader.opt_string()?,
+            promotion_id: reader.opt_string()?,
+        });
+    }
+    let link_count = reader.u32()?;
+    let mut question_decision_links = BTreeMap::new();
+    for _ in 0..link_count {
+        let index = reader.u32()?;
+        let decision_id = reader.string()?;
+        question_decision_links.insert(index, decision_id);
+    }
+    let acceptance_criteria_items = reader.checklist()?;
+    let definition_of_done_items = reader.checklist()?;
+    let parent_task_id = reader.opt_string()?;
+    let subtasks = reader.string_vec()?;
+    let priority = reader.opt_string()?;
+    let task_type = reader.opt_string()?;
+    let project = reader.opt_string()?;
+    let ordinal = match reader.u8()? {
+        0 => None,
+        1 => Some(reader.i64()?),
+        _ => return None,
+    };
+    let on_status_change = reader.opt_string()?;
+    let unknown_count = reader.u32()?;
+    let mut unknown_fields = BTreeMap::new();
+    for _ in 0..unknown_count {
+        let key = reader.string()?;
+        let value = reader.string()?;
+        unknown_fields.insert(key, value);
+    }
+    let raw_content = reader.string()?;
+    Some(Task {
+        id,
+        title,
+        status,
+        assignee,
+        reporter,
+        created_date,
+        updated_date,
+        due_date,
+        labels,
+        milestone,
+        dependencies,
+        references,
+        documentation,
+        modified_files,
+        description,
+        implementation_plan,
+        implementation_notes,
+        final_summary,
+        comments,
+        questions,
+        question_decision_links,
+        acceptance_criteria_items,
+        definition_of_done_items,
+        parent_task_id,
+        subtasks,
+        priority,
+        task_type,
+        project,
+        ordinal,
+        on_status_change,
+        unknown_fields,
+        archived: false,
+        file_path: None,
+        raw_content,
+    })
+}
+
+/// Drops every field the task-view renderers never read for *other*
+/// tasks (relations and the dependency graph use only identity, title,
+/// status, dependencies and parent links). The viewed task itself is
+/// re-parsed in full by the caller, so its render is unaffected.
+fn strip_to_view_light(task: &mut Task) {
+    task.assignee.clear();
+    task.reporter = None;
+    task.created_date.clear();
+    task.updated_date = None;
+    task.due_date = None;
+    task.labels.clear();
+    task.milestone = None;
+    task.references.clear();
+    task.documentation.clear();
+    task.modified_files.clear();
+    task.description.clear();
+    task.implementation_plan = None;
+    task.implementation_notes = None;
+    task.final_summary = None;
+    task.comments.clear();
+    task.questions.clear();
+    task.question_decision_links.clear();
+    task.acceptance_criteria_items.clear();
+    task.definition_of_done_items.clear();
+    task.priority = None;
+    task.task_type = None;
+    task.project = None;
+    task.ordinal = None;
+    task.on_status_change = None;
+    task.unknown_fields.clear();
+    task.raw_content.clear();
+}
+
+/// Light counterpart of [`decode_cached_task`]: walks the same field order
+/// but only materializes the fields [`strip_to_view_light`] keeps, skipping
+/// the rest by length without allocating.
+fn decode_cached_task_light(reader: &mut CacheReader<'_>) -> Option<Task> {
+    let id = reader.string()?;
+    let title = reader.string()?;
+    let status = reader.string()?;
+    reader.skip_string_vec()?;
+    reader.skip_opt_string()?;
+    reader.skip_string()?;
+    reader.skip_opt_string()?;
+    reader.skip_opt_string()?;
+    reader.skip_string_vec()?;
+    reader.skip_opt_string()?;
+    let dependencies = reader.string_vec()?;
+    reader.skip_string_vec()?;
+    reader.skip_string_vec()?;
+    reader.skip_string_vec()?;
+    reader.skip_string()?;
+    reader.skip_opt_string()?;
+    reader.skip_opt_string()?;
+    reader.skip_opt_string()?;
+    let comment_count = reader.u32()?;
+    for _ in 0..comment_count {
+        reader.u32()?;
+        reader.skip_string()?;
+        reader.skip_string()?;
+        reader.skip_opt_string()?;
+    }
+    let question_count = reader.u32()?;
+    for _ in 0..question_count {
+        reader.u32()?;
+        reader.skip_string()?;
+        reader.skip_string()?;
+        reader.skip_opt_string()?;
+        match reader.u8()? {
+            0 => {}
+            1 => {
+                reader.skip_string()?;
+                reader.skip_string()?;
+                reader.skip_opt_string()?;
+            }
+            _ => return None,
+        }
+        reader.skip_opt_string()?;
+        reader.skip_opt_string()?;
+        reader.skip_opt_string()?;
+    }
+    let link_count = reader.u32()?;
+    for _ in 0..link_count {
+        reader.u32()?;
+        reader.skip_string()?;
+    }
+    reader.skip_checklist()?;
+    reader.skip_checklist()?;
+    let parent_task_id = reader.opt_string()?;
+    let subtasks = reader.string_vec()?;
+    reader.skip_opt_string()?;
+    reader.skip_opt_string()?;
+    reader.skip_opt_string()?;
+    match reader.u8()? {
+        0 => {}
+        1 => {
+            reader.i64()?;
+        }
+        _ => return None,
+    }
+    reader.skip_opt_string()?;
+    let unknown_count = reader.u32()?;
+    for _ in 0..unknown_count {
+        reader.skip_string()?;
+        reader.skip_string()?;
+    }
+    reader.skip_string()?;
+    Some(Task {
+        id,
+        title,
+        status,
+        dependencies,
+        parent_task_id,
+        subtasks,
+        ..Task::default()
+    })
+}
+
+/// Decodes one entry blob, requiring exact consumption of the slice.
+fn decode_entry_blob(bytes: &[u8], light: bool) -> Option<(String, CacheEntry)> {
+    let mut reader = CacheReader::new(bytes);
+    let name = reader.string()?;
+    let stamp = FileStamp {
+        size: reader.u64()?,
+        mtime_secs: reader.i64()?,
+        mtime_nanos: reader.u32()?,
+        inode: reader.u64()?,
+        mode: reader.u32()?,
+    };
+    let outcome = match reader.u8()? {
+        0 => CacheOutcome::Skip,
+        1 => CacheOutcome::Loaded(if light {
+            decode_cached_task_light(&mut reader)?
+        } else {
+            decode_cached_task(&mut reader)?
+        }),
+        _ => return None,
+    };
+    if reader.pos != bytes.len() {
+        return None;
+    }
+    Some((name, CacheEntry { stamp, outcome }))
+}
+
+/// Validated cache header: entry count in file order.
+struct CacheHeader {
+    count: usize,
+}
+
+/// Decodes a cache file for `directory`. Any inconsistency (bad magic or
+/// version, foreign directory, broken offset table, truncation, trailing
+/// bytes) yields `None`. Entries come back in file order, which the
+/// encoder writes sorted by file name.
+#[cfg(test)]
+fn decode_task_cache(
+    bytes: &[u8],
+    directory: &Path,
+) -> Option<(CacheHeader, Vec<(String, CacheEntry)>, Vec<u32>)> {
+    let (header, ranges, perm) = decode_task_cache_header(bytes, directory)?;
+    let mut entries = Vec::new();
+    for (start, end) in ranges {
+        entries.push(decode_entry_blob(bytes.get(start..end)?, false)?);
+    }
+    Some((header, entries, perm))
+}
+
+fn decode_task_cache_header(
+    bytes: &[u8],
+    directory: &Path,
+) -> Option<(CacheHeader, Vec<(usize, usize)>, Vec<u32>)> {
+    let mut reader = CacheReader::new(bytes);
+    if reader.take(CACHE_MAGIC.len())? != CACHE_MAGIC.as_slice() {
+        return None;
+    }
+    if reader.u32()? != CACHE_VERSION {
+        return None;
+    }
+    if reader.string()? != directory.to_str()? {
+        return None;
+    }
+    let count = reader.u32()? as usize;
+    // Each offset needs 8 bytes, so an oversized count fails here instead
+    // of preallocating from an untrusted value.
+    if count > reader.buf.len() / 8 {
+        return None;
+    }
+    let mut offsets = Vec::with_capacity(count);
+    for _ in 0..count {
+        offsets.push(reader.u64()?);
+    }
+    let perm_count = reader.u32()? as usize;
+    if perm_count > count {
+        return None;
+    }
+    let mut perm = Vec::with_capacity(perm_count);
+    for _ in 0..perm_count {
+        perm.push(reader.u32()?);
+    }
+    let header_end = reader.pos as u64;
+    if count == 0 {
+        if reader.pos != bytes.len() {
+            return None;
+        }
+        return Some((CacheHeader { count }, Vec::new(), perm));
+    }
+    if offsets[0] != header_end {
+        return None;
+    }
+    let mut ranges = Vec::with_capacity(count);
+    for index in 0..count {
+        let start_u64 = offsets[index];
+        let end_u64 = if index + 1 < count {
+            offsets[index + 1]
+        } else {
+            bytes.len() as u64
+        };
+        if start_u64 >= end_u64 || end_u64 > bytes.len() as u64 {
+            return None;
+        }
+        ranges.push((start_u64 as usize, end_u64 as usize));
+    }
+    Some((CacheHeader { count }, ranges, perm))
+}
+
+/// Loads and decodes the cache file, fanning large entry sets out to the
+/// same bounded workers as the parallel reader (at most 8, affinity
+/// aware). Ranges stay in file order, so the merged entries do too.
+fn load_task_cache(
+    path: &Path,
+    directory: &Path,
+    light: bool,
+) -> Option<(Vec<(String, CacheEntry)>, Vec<u32>)> {
+    let bytes = fs::read(path).ok()?;
+    let (header, ranges, perm) = decode_task_cache_header(&bytes, directory)?;
+    const MAX_WORKERS: usize = 8;
+    const PARALLEL_MIN_ENTRIES: usize = 64;
+    let workers = std::thread::available_parallelism()
+        .map(|count| count.get())
+        .unwrap_or(1)
+        .min(MAX_WORKERS);
+    if workers <= 1 || header.count < PARALLEL_MIN_ENTRIES {
+        let mut entries = Vec::new();
+        for (start, end) in &ranges {
+            entries.push(decode_entry_blob(bytes.get(*start..*end)?, light)?);
+        }
+        return Some((entries, perm));
+    }
+    let chunk_size = ranges.len().div_ceil(workers);
+    let bytes_slice: &[u8] = &bytes;
+    let parts: Vec<Option<Vec<(String, CacheEntry)>>> = std::thread::scope(|scope| {
+        let mut handles = Vec::new();
+        for chunk in ranges.chunks(chunk_size) {
+            let bytes_arg = bytes_slice;
+            handles.push(scope.spawn(move || {
+                let mut part = Vec::new();
+                for &(start, end) in chunk {
+                    part.push(decode_entry_blob(bytes_arg.get(start..end)?, light)?);
+                }
+                Some(part)
+            }));
+        }
+        handles
+            .into_iter()
+            .map(|handle| handle.join().expect("task cache decoder panicked"))
+            .collect()
+    });
+    let mut entries = Vec::with_capacity(header.count);
+    for part in parts {
+        entries.extend(part?);
+    }
+    Some((entries, perm))
+}
+
+/// Stats every entry (aligned with `entries`); large sets fan out to the
+/// same bounded workers as the parallel reader (at most 8, affinity aware).
+fn stat_entries(entries: &[PathBuf]) -> Vec<Option<FileStamp>> {
+    const MAX_WORKERS: usize = 8;
+    const PARALLEL_MIN_ENTRIES: usize = 64;
+    let workers = std::thread::available_parallelism()
+        .map(|count| count.get())
+        .unwrap_or(1)
+        .min(MAX_WORKERS);
+    if workers <= 1 || entries.len() < PARALLEL_MIN_ENTRIES {
+        return entries.iter().map(|path| stamp_of(path)).collect();
+    }
+    let chunk_size = entries.len().div_ceil(workers);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = entries
+            .chunks(chunk_size)
+            .map(|chunk| {
+                scope.spawn(move || chunk.iter().map(|path| stamp_of(path)).collect::<Vec<_>>())
+            })
+            .collect();
+        let mut stamps = Vec::with_capacity(entries.len());
+        for handle in handles {
+            let mut part = handle.join().expect("task stat worker panicked");
+            stamps.append(&mut part);
+        }
+        stamps
+    })
+}
+
+/// Checks a stored ID permutation against resolved outcomes: it must name
+/// every loaded outcome exactly once and nothing else.
+fn perm_is_valid(outcomes: &[TaskReadOutcome], perm: &[u32]) -> bool {
+    let loaded = outcomes
+        .iter()
+        .filter(|outcome| matches!(outcome, TaskReadOutcome::Loaded(_)))
+        .count();
+    if perm.len() != loaded {
+        return false;
+    }
+    let mut seen = vec![false; outcomes.len()];
+    perm.iter().all(|&index| {
+        let index = index as usize;
+        index < outcomes.len()
+            && !seen[index]
+            && matches!(outcomes[index], TaskReadOutcome::Loaded(_))
+            && {
+                seen[index] = true;
+                true
+            }
+    })
+}
+
+/// Reads a task directory through the rebuildable cache at `cache_path`.
+///
+/// Entries whose stamp still matches the manifest are served from the
+/// decoded cache; changed, added or uncached entries are parsed with the
+/// exact direct-read path (`read_one_task`, including skip and IO-error
+/// semantics). When the manifest changed, the new cache is published
+/// atomically; every cache failure is ignored and degrades to the same
+/// tasks the direct read would return.
+fn read_task_dir_cached(
+    directory: &Path,
+    archived: bool,
+    entries: &[PathBuf],
+    cache_path: &Path,
+    light: bool,
+) -> Result<Vec<Task>, TaskError> {
+    // Stat validation and cache decode are independent: run them
+    // concurrently (each keeps its own bounded workers) so syscall latency
+    // overlaps decode CPU work instead of serializing behind it.
+    let (stamps, cached_entries) = std::thread::scope(|scope| {
+        let stat_handle = scope.spawn(|| stat_entries(entries));
+        let cached_entries = load_task_cache(cache_path, directory, light);
+        let stamps = stat_handle.join().expect("task stat worker panicked");
+        (stamps, cached_entries)
+    });
+    read_task_dir_resolved(
+        directory,
+        archived,
+        entries,
+        cache_path,
+        light,
+        stamps,
+        cached_entries,
+    )
+}
+
+/// Resolves entries against already-statted stamps and already-decoded
+/// cache entries. Split from [`read_task_dir_cached`] so the directory
+/// reader can overlap listing and stat with the cache decode.
+fn read_task_dir_resolved(
+    directory: &Path,
+    archived: bool,
+    entries: &[PathBuf],
+    cache_path: &Path,
+    light: bool,
+    stamps: Vec<Option<FileStamp>>,
+    cached_entries: Option<(Vec<(String, CacheEntry)>, Vec<u32>)>,
+) -> Result<Vec<Task>, TaskError> {
+    let timing = perf_timing_enabled();
+    let cache_start = timing.then(Instant::now);
+    let cache_absent = cached_entries.is_none();
+    let mut dirty = cache_absent;
+    let (cached_list, perm) = cached_entries.unwrap_or_default();
+    // Cached entries are in file-name order (as the encoder wrote them) and
+    // `entries` is sorted by path, so hits resolve by a merge walk: cached
+    // names sorting before the current file are deletions, a matching name
+    // with a matching stamp is a hit, anything else is reparsed.
+    let mut cached_iter = cached_list.into_iter().peekable();
+    // Hits stream into `hit_outcomes` in entry order; misses are parsed in
+    // batch below and merged back by index, so no large Option slot array
+    // is materialized for the common all-hit path.
+    let mut hit_outcomes: Vec<TaskReadOutcome> = Vec::with_capacity(entries.len());
+    let mut miss_indexes: Vec<usize> = Vec::new();
+    for (index, path) in entries.iter().enumerate() {
+        let name = path.file_name().and_then(|name| name.to_str());
+        if let Some(current) = name {
+            while cached_iter
+                .peek()
+                .is_some_and(|(cached_name, _)| cached_name.as_str() < current)
+            {
+                cached_iter.next();
+                dirty = true;
+            }
+        }
+        let hit = match (name, stamps[index]) {
+            (Some(current), Some(stamp)) => match cached_iter.peek() {
+                Some((cached_name, entry)) if cached_name == current && entry.stamp == stamp => {
+                    let (_, entry) = cached_iter.next().expect("peeked cache entry");
+                    Some(entry.outcome)
+                }
+                _ => None,
+            },
+            _ => None,
+        };
+        match hit {
+            Some(CacheOutcome::Loaded(mut task)) => {
+                task.file_path = Some(path.clone());
+                hit_outcomes.push(TaskReadOutcome::Loaded(task));
+            }
+            Some(CacheOutcome::Skip) => {
+                hit_outcomes.push(TaskReadOutcome::Skip);
+            }
+            None => {
+                dirty = true;
+                miss_indexes.push(index);
+            }
+        }
+    }
+    if cached_iter.next().is_some() {
+        // Cached names with no current file (deletions at the tail, or
+        // renames whose new name was already a miss above) must drop out
+        // of the manifest.
+        dirty = true;
+    }
+    let miss_outcomes: Vec<TaskReadOutcome> = if miss_indexes.is_empty() {
+        Vec::new()
+    } else {
+        let miss_paths: Vec<PathBuf> = miss_indexes
+            .iter()
+            .map(|&index| entries[index].clone())
+            .collect();
+        read_task_entries(&miss_paths)
+    };
+    let mut outcomes: Vec<TaskReadOutcome> = Vec::with_capacity(entries.len());
+    let mut hit_iter = hit_outcomes.into_iter();
+    let mut miss_iter = miss_outcomes.into_iter();
+    let mut miss_pos = 0usize;
+    for index in 0..entries.len() {
+        if miss_pos < miss_indexes.len() && miss_indexes[miss_pos] == index {
+            outcomes.push(miss_iter.next().expect("one outcome per miss"));
+            miss_pos += 1;
+        } else {
+            outcomes.push(hit_iter.next().expect("one outcome per hit"));
+        }
+    }
+    let has_io = outcomes
+        .iter()
+        .any(|outcome| matches!(outcome, TaskReadOutcome::Io(_)));
+    // On the light path, hits are stripped, so only a from-scratch build
+    // (every outcome freshly parsed in full) may be encoded back; a later
+    // full load refreshes a manifest whose files changed meanwhile.
+    if dirty && !has_io && (!light || cache_absent) {
+        let names: Option<Vec<String>> = entries
+            .iter()
+            .map(|path| {
+                path.file_name()
+                    .and_then(|name| name.to_str())
+                    .map(str::to_owned)
+            })
+            .collect();
+        let stamp_values: Option<Vec<FileStamp>> = stamps.iter().copied().collect();
+        if let (Some(names), Some(stamp_values)) = (names, stamp_values) {
+            if let Some(bytes) = encode_task_cache(directory, &names, &stamp_values, &outcomes) {
+                let _ = write_task_cache_atomic(cache_path, &bytes);
+            }
+        }
+    }
+    if light {
+        strip_outcomes(&mut outcomes);
+    }
+    if let Some(start) = cache_start {
+        perf_add(&PERF_CACHE_NS, start);
+    }
+    // Fully-hot loads reuse the stored ID permutation instead of sorting.
+    if miss_indexes.is_empty() && perm_is_valid(&outcomes, &perm) {
+        let mut slots: Vec<Option<Task>> = outcomes
+            .into_iter()
+            .map(|outcome| match outcome {
+                TaskReadOutcome::Loaded(task) => Some(task),
+                _ => None,
+            })
+            .collect();
+        let mut tasks = Vec::with_capacity(perm.len());
+        for &index in &perm {
+            let mut task = slots[index as usize]
+                .take()
+                .expect("validated permutation index");
+            task.archived = archived;
+            tasks.push(task);
+        }
+        return Ok(tasks);
+    }
+    assemble_task_outcomes(outcomes, archived)
 }
 
 fn extract_prefix(value: &str) -> Option<&str> {
@@ -2317,5 +3609,275 @@ mod tests {
             compare_task_ids("TASK-2Ñ", "TASK-2N"),
             std::cmp::Ordering::Equal
         );
+    }
+
+    fn cache_test_content(id: &str, title: &str) -> String {
+        format!(
+            "---\nid: {id}\ntitle: {title}\nstatus: To Do\ncreated_date: '2026-01-02T00:00:00Z'\nlabels: [one]\ndependencies: [TASK-1]\ncustom_field: keepme\n---\n\n## Description\n\nBody for {id}\n"
+        )
+    }
+
+    fn cache_test_dirs(tag: &str) -> (PathBuf, PathBuf, PathBuf) {
+        let root = std::env::temp_dir().join(format!("hb-task-cache-{}-{tag}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let tasks = root.join("tasks");
+        fs::create_dir_all(&tasks).expect("tasks dir");
+        let cache = root.join("cache.bin");
+        (root, tasks, cache)
+    }
+
+    fn read_cached(tasks_dir: &Path, cache: &Path, light: bool) -> Vec<Task> {
+        let mut entries: Vec<PathBuf> = fs::read_dir(tasks_dir)
+            .expect("read tasks dir")
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "md"))
+            .collect();
+        entries.sort_by(|left, right| left.file_name().cmp(&right.file_name()));
+        read_task_dir_cached(tasks_dir, false, &entries, cache, light).expect("cached read")
+    }
+
+    fn titles(tasks: &[Task]) -> Vec<(String, String)> {
+        tasks
+            .iter()
+            .map(|task| (task.id.clone(), task.title.clone()))
+            .collect()
+    }
+
+    fn titled(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+        pairs
+            .iter()
+            .map(|(id, title)| ((*id).to_string(), (*title).to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn cache_hot_freshness_add_delete_rename_and_corruption() {
+        let (root, tasks_dir, cache) = cache_test_dirs("fresh");
+        for (number, title) in [(1, "One"), (2, "Two"), (3, "Three")] {
+            fs::write(
+                tasks_dir.join(format!("task-{number} - {title}.md")),
+                cache_test_content(&format!("TASK-{number}"), title),
+            )
+            .expect("write task");
+        }
+        let first = read_cached(&tasks_dir, &cache, false);
+        assert_eq!(
+            titles(&first),
+            titled(&[("TASK-1", "One"), ("TASK-2", "Two"), ("TASK-3", "Three")])
+        );
+        assert!(cache.exists(), "cold load must build the cache file");
+        assert_eq!(
+            first[0]
+                .unknown_fields
+                .get("custom_field")
+                .map(String::as_str),
+            Some("keepme"),
+            "full decode keeps unknown fields"
+        );
+
+        let hot = read_cached(&tasks_dir, &cache, false);
+        assert_eq!(titles(&hot), titles(&first));
+
+        // One-file mutation: the changed file is re-parsed, a sibling is
+        // served intact (size changes, so the stamp cannot collide).
+        fs::write(
+            tasks_dir.join("task-2 - Two.md"),
+            cache_test_content("TASK-2", "Two mutated with a longer title"),
+        )
+        .expect("mutate task 2");
+        let after_mutation = read_cached(&tasks_dir, &cache, false);
+        assert_eq!(
+            titles(&after_mutation),
+            titled(&[
+                ("TASK-1", "One"),
+                ("TASK-2", "Two mutated with a longer title"),
+                ("TASK-3", "Three")
+            ])
+        );
+
+        // Light loads keep only relation fields for other tasks.
+        let light = read_cached(&tasks_dir, &cache, true);
+        let light_two = light
+            .iter()
+            .find(|task| task.id == "TASK-2")
+            .expect("TASK-2");
+        assert_eq!(light_two.title, "Two mutated with a longer title");
+        assert_eq!(light_two.dependencies, vec!["TASK-1".to_string()]);
+        assert!(light_two.description.is_empty());
+        assert!(light_two.raw_content.is_empty());
+        assert!(light_two.unknown_fields.is_empty());
+
+        // Addition, deletion and rename are all picked up.
+        fs::write(
+            tasks_dir.join("task-4 - Four.md"),
+            cache_test_content("TASK-4", "Four"),
+        )
+        .expect("add task 4");
+        fs::remove_file(tasks_dir.join("task-1 - One.md")).expect("delete task 1");
+        fs::rename(
+            tasks_dir.join("task-3 - Three.md"),
+            tasks_dir.join("task-3 - Three renamed.md"),
+        )
+        .expect("rename task 3");
+        let after_churn = read_cached(&tasks_dir, &cache, false);
+        assert_eq!(
+            titles(&after_churn),
+            titled(&[
+                ("TASK-2", "Two mutated with a longer title"),
+                ("TASK-3", "Three"),
+                ("TASK-4", "Four")
+            ])
+        );
+
+        // Corruption and deletion rebuild silently.
+        fs::write(&cache, b"garbage-not-a-cache").expect("corrupt cache");
+        let after_corruption = read_cached(&tasks_dir, &cache, false);
+        assert_eq!(titles(&after_corruption), titles(&after_churn));
+        assert!(
+            load_task_cache(&cache, &tasks_dir, false).is_some(),
+            "corrupt cache must be rebuilt"
+        );
+        fs::remove_file(&cache).expect("delete cache");
+        let after_delete = read_cached(&tasks_dir, &cache, false);
+        assert_eq!(titles(&after_delete), titles(&after_churn));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn cache_concurrent_writers_never_tear_the_cache_file() {
+        let (root, tasks_dir, cache) = cache_test_dirs("concurrent");
+        for (number, title) in [(1, "One"), (2, "Two"), (3, "Three")] {
+            fs::write(
+                tasks_dir.join(format!("task-{number} - {title}.md")),
+                cache_test_content(&format!("TASK-{number}"), title),
+            )
+            .expect("write task");
+        }
+        let _ = read_cached(&tasks_dir, &cache, false);
+        let mut handles = Vec::new();
+        for _ in 0..4 {
+            let tasks_dir = tasks_dir.clone();
+            let cache = cache.clone();
+            handles.push(std::thread::spawn(move || {
+                let mut seen = Vec::new();
+                for _ in 0..15 {
+                    seen.push(titles(&read_cached(&tasks_dir, &cache, false)));
+                }
+                seen
+            }));
+        }
+        for handle in handles {
+            for seen in handle.join().expect("worker finished") {
+                assert_eq!(seen.len(), 3);
+                assert_eq!((seen[0].0.as_str(), seen[0].1.as_str()), ("TASK-1", "One"));
+            }
+        }
+        assert!(
+            load_task_cache(&cache, &tasks_dir, false).is_some(),
+            "concurrent publishes must leave a whole cache file"
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn cache_encode_decode_roundtrip_preserves_fields_and_rejects_corruption() {
+        let mut task =
+            parse_task(&cache_test_content("TASK-9", "Nine"), None).expect("parse fixture");
+        task.comments.push(crate::structured::TaskComment {
+            index: 1,
+            body: "hello".into(),
+            created_date: "2026-01-03".into(),
+            author: Some("@ana".into()),
+        });
+        task.questions.push(crate::questions::TaskQuestion {
+            index: 2,
+            body: "Why?".into(),
+            created_date: "2026-01-04".into(),
+            author: None,
+            answer: Some(crate::questions::TaskQuestionMessage {
+                body: "Because.".into(),
+                created_date: "2026-01-05".into(),
+                author: Some("@bo".into()),
+            }),
+            decision_id: Some("DECISION-1".into()),
+            pending_decision_id: None,
+            promotion_id: Some("promo-1".into()),
+        });
+        task.question_decision_links
+            .insert(2, "DECISION-1".to_string());
+        task.ordinal = Some(42);
+        let stamp = FileStamp {
+            size: 11,
+            mtime_secs: 22,
+            mtime_nanos: 33,
+            inode: 44,
+            mode: 0o100_644,
+        };
+        let directory = Path::new("/some/project/backlog/tasks");
+        let bytes = encode_task_cache(
+            directory,
+            &["task-9 - Nine.md".to_string()],
+            &[stamp],
+            &[TaskReadOutcome::Loaded(task.clone())],
+        )
+        .expect("encode");
+        let (header, entries, perm) = decode_task_cache(&bytes, directory).expect("decode");
+        assert_eq!(header.count, 1);
+        assert_eq!(perm, vec![0]);
+        let (name, entry) = &entries[0];
+        assert_eq!(name, "task-9 - Nine.md");
+        assert_eq!(entry.stamp, stamp);
+        match &entry.outcome {
+            CacheOutcome::Loaded(decoded) => {
+                assert_eq!(decoded.id, task.id);
+                assert_eq!(decoded.description, task.description);
+                assert_eq!(decoded.raw_content, task.raw_content);
+                assert_eq!(decoded.comments, task.comments);
+                assert_eq!(decoded.questions, task.questions);
+                assert_eq!(
+                    decoded.question_decision_links,
+                    task.question_decision_links
+                );
+                assert_eq!(decoded.unknown_fields, task.unknown_fields);
+                assert_eq!(decoded.ordinal, task.ordinal);
+                assert_eq!(decoded.dependencies, task.dependencies);
+            }
+            CacheOutcome::Skip => panic!("expected a loaded entry"),
+        }
+        assert!(decode_task_cache(&bytes[..bytes.len() - 3], directory).is_none());
+        assert!(decode_task_cache(b"garbage", directory).is_none());
+        assert!(decode_task_cache(&bytes, Path::new("/elsewhere/tasks")).is_none());
+        let mut bad_magic = bytes.clone();
+        bad_magic[0] = b'X';
+        assert!(decode_task_cache(&bad_magic, directory).is_none());
+    }
+
+    #[test]
+    fn sort_tasks_by_id_matches_compare_task_ids() {
+        let ids = [
+            "TASK-20",
+            "TASK-12345678901234567890123",
+            "custom",
+            "TASK-2A.3",
+            "TASK-1",
+            "FOO-2",
+            "TASK-2.10",
+            "TASK-3",
+            "TASK-001",
+            "TASK-2",
+        ];
+        let mut expected: Vec<String> = ids.iter().map(|id| (*id).to_string()).collect();
+        expected.sort_by(|left, right| compare_task_ids(left, right));
+        let mut tasks: Vec<Task> = ids
+            .iter()
+            .map(|id| Task {
+                id: (*id).to_string(),
+                ..Task::default()
+            })
+            .collect();
+        sort_tasks_by_id(&mut tasks);
+        let actual: Vec<String> = tasks.iter().map(|task| task.id.clone()).collect();
+        assert_eq!(actual, expected);
     }
 }

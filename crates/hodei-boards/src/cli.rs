@@ -63,8 +63,9 @@ use hodei_boards_backlog::status_callback::{
     execute_status_callback, CallbackProfile, StatusCallbackOptions,
 };
 use hodei_boards_backlog::task::{
-    canonical_task_id, load_all_tasks, load_tasks, perf_load_split_ms, perf_timing_enabled,
-    resolve_task_for_view, sort_tasks, task_readiness, ReadinessIndex, Task, TaskError,
+    canonical_task_id, load_all_tasks, load_all_tasks_light, load_tasks, parse_task_file,
+    perf_load_split_ms, perf_timing_enabled, resolve_task_for_view, sort_tasks, task_readiness,
+    ReadinessIndex, Task, TaskError,
 };
 use hodei_boards_backlog::{
     build_export_document, existing_extension_fields, extension_import_blocker, parse_extension,
@@ -99,22 +100,23 @@ use crate::build_info::version_line;
 /// `load_before` is the accumulated read/parse split at phase start, so the
 /// line also reports the load split consumed inside the measured window.
 /// Inert by default: no timer output when the variable is unset.
-fn perf_phase(label: &str, start: Instant, load_before: (f64, f64)) {
+fn perf_phase(label: &str, start: Instant, load_before: (f64, f64, f64)) {
     if perf_timing_enabled() {
-        let (read_ms, parse_ms) = perf_load_split_ms();
+        let (read_ms, parse_ms, cache_ms) = perf_load_split_ms();
         eprintln!(
-            "hdb21-timing phase={} elapsed_ms={:.3} read_ms={:.3} parse_ms={:.3}",
+            "hdb21-timing phase={} elapsed_ms={:.3} read_ms={:.3} parse_ms={:.3} cache_ms={:.3}",
             label,
             start.elapsed().as_secs_f64() * 1e3,
             read_ms - load_before.0,
-            parse_ms - load_before.1
+            parse_ms - load_before.1,
+            cache_ms - load_before.2
         );
     }
 }
 
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  draft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  draft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -4107,7 +4109,10 @@ fn task_view(args: &[String]) -> ExitCode {
         Ok(project) => project,
         Err(code) => return code,
     };
-    let all_tasks = match load_all_tasks(&project) {
+    // View renders other tasks only through their identity, title, status,
+    // dependencies and parent links, so load them stripped and re-parse
+    // the viewed task in full below.
+    let all_tasks = match load_all_tasks_light(&project) {
         Ok(tasks) => tasks,
         Err(error) => return fail(&error.to_string()),
     };
@@ -4142,6 +4147,17 @@ fn task_view(args: &[String]) -> ExitCode {
             }
         }
     };
+    // Re-parse the viewed task in full (the light load stripped it). If the
+    // file changed underneath and no longer parses, keep the light record
+    // rather than failing a view that just resolved.
+    if let Some(path) = task.file_path.clone() {
+        if let Ok(Some(full)) = parse_task_file(&path) {
+            task = Task {
+                archived: task.archived,
+                ..full
+            };
+        }
+    }
     let decision_store = DecisionStore::from_project(&project);
     let mut decisions = decision_store.list_decisions().unwrap_or_default();
     if let Ok(mut archived) = decision_store.list_archived_decisions() {
@@ -4177,6 +4193,12 @@ fn task_view(args: &[String]) -> ExitCode {
         perf_phase("task_view.render_plain", render_start, perf_load_split_ms());
         println!("{rendered}");
     }
+    // Short-lived CLI process: the OS reclaims the whole task graph at
+    // exit, so skip freeing hundreds of thousands of small allocations on
+    // the way out. Output above is already flushed by line-buffered stdout
+    // (both renders end with a newline).
+    std::mem::forget(task);
+    std::mem::forget(all_tasks);
     ExitCode::SUCCESS
 }
 
