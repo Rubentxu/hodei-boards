@@ -1391,3 +1391,261 @@ async fn watcher_ignores_touches_and_idempotent_config_writes() {
     );
     std::fs::remove_dir_all(&root).ok();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn task_list_and_search_carry_readiness() {
+    let root = fixture_root();
+    let tasks_dir = root.join("backlog").join("tasks");
+    let write = |file: &str, id: &str, title: &str, status: &str, dependencies: &[&str]| {
+        let deps = if dependencies.is_empty() {
+            "dependencies: []\n".to_string()
+        } else {
+            let mut text = "dependencies:\n".to_string();
+            for dependency in dependencies {
+                text.push_str(&format!("  - {dependency}\n"));
+            }
+            text
+        };
+        std::fs::write(
+            tasks_dir.join(file),
+            format!(
+                "---\nid: {id}\ntitle: {title}\nstatus: {status}\n{deps}created_date: '2026-01-01T00:00:00Z'\nupdated_date: '2026-01-01T00:00:00Z'\n---\n\n## Description\n\n{title} body.\n"
+            ),
+        )
+        .expect("task file");
+    };
+    write("task-1 - Root.md", "TASK-1", "Root Ready", "To Do", &[]);
+    write(
+        "task-2 - Blocked.md",
+        "TASK-2",
+        "Blocked Root",
+        "To Do",
+        &["TASK-1"],
+    );
+    write("task-3 - Finished.md", "TASK-3", "Finished", "Done", &[]);
+    write(
+        "task-4 - After Finished.md",
+        "TASK-4",
+        "After Finished",
+        "To Do",
+        &["TASK-3"],
+    );
+    write(
+        "task-5 - Advanced.md",
+        "TASK-5",
+        "Advanced",
+        "In Progress",
+        &[],
+    );
+    let state = state_for(&root);
+    let address = start_server(state).await;
+
+    let (status, _, body) = request(address, "GET", "/api/tasks", None, None);
+    assert_eq!(status, 200, "{body}");
+    let tasks = serde_json::from_str::<serde_json::Value>(&body).expect("list json");
+    let by_id = |id: &str| {
+        tasks
+            .as_array()
+            .expect("task array")
+            .iter()
+            .find(|task| task["id"] == id)
+            .unwrap_or_else(|| panic!("{id} in list: {body}"))
+            .clone()
+    };
+    for id in ["TASK-1", "TASK-2", "TASK-3", "TASK-4", "TASK-5"] {
+        let task = by_id(id);
+        assert!(task["isReady"].is_boolean(), "{id} has no isReady: {body}");
+        assert!(
+            task["readiness"].is_object(),
+            "{id} has no readiness: {body}"
+        );
+        assert_eq!(
+            task["readiness"]["isReady"], task["isReady"],
+            "{id}: {body}"
+        );
+    }
+    assert_eq!(by_id("TASK-1")["isReady"], serde_json::json!(true));
+    assert_eq!(by_id("TASK-1")["isBlocked"], serde_json::json!(false));
+    let blocked = by_id("TASK-2");
+    assert_eq!(blocked["isReady"], serde_json::json!(false));
+    assert_eq!(blocked["isBlocked"], serde_json::json!(true));
+    assert_eq!(
+        blocked["readiness"]["blockingDependencies"],
+        serde_json::json!(["TASK-1"])
+    );
+    assert_eq!(by_id("TASK-3")["isReady"], serde_json::json!(false));
+    assert_eq!(by_id("TASK-3")["isBlocked"], serde_json::json!(false));
+    assert_eq!(by_id("TASK-4")["isReady"], serde_json::json!(true));
+    assert_eq!(by_id("TASK-5")["isReady"], serde_json::json!(false));
+    assert_eq!(by_id("TASK-5")["isBlocked"], serde_json::json!(false));
+
+    // Search carries readiness only when asked.
+    let (status, _, body) = request(
+        address,
+        "GET",
+        "/api/search?query=Root&includeReadiness=true",
+        None,
+        None,
+    );
+    assert_eq!(status, 200, "{body}");
+    let results = serde_json::from_str::<serde_json::Value>(&body).expect("search json");
+    let found = results
+        .as_array()
+        .expect("result array")
+        .iter()
+        .filter(|entry| entry["type"] == "task")
+        .collect::<Vec<_>>();
+    assert!(!found.is_empty(), "search found no task: {body}");
+    for entry in &found {
+        assert!(
+            entry["task"]["isReady"].is_boolean(),
+            "search task without isReady: {body}"
+        );
+        assert!(
+            entry["task"]["readiness"].is_object(),
+            "search task without readiness: {body}"
+        );
+    }
+    let (status, _, body) = request(address, "GET", "/api/search?query=Root", None, None);
+    assert_eq!(status, 200, "{body}");
+    let results = serde_json::from_str::<serde_json::Value>(&body).expect("search json");
+    for entry in results.as_array().expect("result array") {
+        if entry["type"] == "task" {
+            assert!(
+                entry["task"].get("isReady").is_none(),
+                "search without the flag gained isReady: {body}"
+            );
+        }
+    }
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn open_project_answers_ok_in_single_and_workspace_modes() {
+    use hodei_boards::interfaces::local_api::{workspace_router, WorkspaceApiState};
+    use hodei_boards_backlog::config::BacklogConfig;
+    use hodei_boards_backlog::project::ConfigLocation;
+    use hodei_boards_backlog::workspace::WorkspaceProject;
+    use std::collections::HashMap;
+
+    let root = fixture_root();
+    let state = state_for(&root);
+    let address = start_server(state).await;
+    let (status, _, body) = request(address, "POST", "/api/open", None, None);
+    assert_eq!(status, 200, "{body}");
+
+    // Workspace mode nests the same project router under
+    // `/projects/{id}`, so the client's open call lands there too.
+    let manifest = root.join("backlog-workspace.yml");
+    std::fs::write(&manifest, "projects:\n  alpha: {path: .}\n").expect("manifest");
+    let mut alpha_state = state_for(&root);
+    alpha_state.mark_workspace_project("alpha".to_string(), manifest.clone());
+    let records_context = ProjectContext {
+        root: root.clone(),
+        backlog_dir_name: "records".to_string(),
+        backlog_path: root.join("records"),
+        config_path: manifest.clone(),
+        config_source: ConfigLocation::Folder,
+        config: BacklogConfig::default(),
+        config_written: false,
+    };
+    let records_state = LocalApiState::new(
+        records_context,
+        DEFAULT_HOSTNAME,
+        IpAddr::V4(Ipv4Addr::LOCALHOST),
+    );
+    let mut states: HashMap<String, LocalApiState> = HashMap::new();
+    states.insert("alpha".to_string(), alpha_state);
+    let ws_state = WorkspaceApiState::new(
+        manifest,
+        "records".to_string(),
+        vec![WorkspaceProject {
+            id: "alpha".to_string(),
+            path: root.clone(),
+            name: None,
+            error: None,
+        }],
+        states,
+        records_state,
+        DEFAULT_HOSTNAME,
+        IpAddr::V4(Ipv4Addr::LOCALHOST),
+    );
+    let listener = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+        .await
+        .expect("listener");
+    let ws_address = listener.local_addr().expect("address");
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, workspace_router(ws_state)).await;
+    });
+    let (status, _, body) = request(ws_address, "POST", "/projects/alpha/api/open", None, None);
+    assert_eq!(status, 200, "{body}");
+    let (status, _, body) = request(ws_address, "GET", "/projects/alpha/api/tasks", None, None);
+    assert_eq!(status, 200, "{body}");
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn uninitialized_server_serves_the_shell_and_creates_a_usable_project() {
+    let root = std::env::temp_dir().join(format!(
+        "hodei-boards-api-uninitialized-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|delta| delta.as_nanos())
+            .unwrap_or_default()
+    ));
+    std::fs::create_dir_all(&root).expect("fresh root");
+    let state = LocalApiState::uninitialized(
+        root.clone(),
+        DEFAULT_HOSTNAME,
+        IpAddr::V4(Ipv4Addr::LOCALHOST),
+    );
+    let address = start_server(state).await;
+
+    let (status, content_type, _) = request(address, "GET", "/", None, None);
+    assert_eq!(status, 200);
+    assert!(content_type.starts_with("text/html"), "{content_type}");
+    let (status, _, body) = request(address, "GET", "/api/version", None, None);
+    assert_eq!(status, 200, "{body}");
+    let (status, _, body) = request(address, "GET", "/api/status", None, None);
+    assert_eq!(status, 200, "{body}");
+    assert!(body.contains("\"initialized\":false"), "{body}");
+    let (status, _, body) = request(address, "GET", "/api/tasks", None, None);
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body.trim(), "[]", "{body}");
+
+    let (status, _, body) = request(
+        address,
+        "POST",
+        "/api/init",
+        Some(r#"{"projectName":"Fresh","filesystemOnly":true}"#),
+        None,
+    );
+    assert_eq!(status, 200, "{body}");
+    assert!(body.contains("\"success\":true"), "{body}");
+    let (status, _, body) = request(address, "GET", "/api/status", None, None);
+    assert_eq!(status, 200, "{body}");
+    assert!(body.contains("\"initialized\":true"), "{body}");
+
+    // The created project is usable without the CLI: a task created
+    // through the API lists with its readiness verdict.
+    let (status, _, body) = request(
+        address,
+        "POST",
+        "/api/tasks",
+        Some(r#"{"title":"First Task"}"#),
+        None,
+    );
+    assert_eq!(status, 201, "{body}");
+    let (status, _, body) = request(address, "GET", "/api/tasks", None, None);
+    assert_eq!(status, 200, "{body}");
+    let tasks = serde_json::from_str::<serde_json::Value>(&body).expect("list json");
+    let created = tasks
+        .as_array()
+        .expect("task array")
+        .iter()
+        .find(|task| task["title"] == "First Task")
+        .unwrap_or_else(|| panic!("created task missing: {body}"));
+    assert_eq!(created["isReady"], serde_json::json!(true), "{body}");
+    std::fs::remove_dir_all(&root).ok();
+}

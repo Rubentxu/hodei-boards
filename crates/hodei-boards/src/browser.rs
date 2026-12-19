@@ -20,7 +20,7 @@ use crate::interfaces::local_api::{
 };
 
 const BROWSER_HELP: &str = "Usage: hodei-boards browser [options]\n\nServe the local API and its events for the original Backlog.md client.\nThe server is single-user and local: it accepts no credentials and rejects requests\nwhose authority does not resolve to this machine.\n\nOptions:\n  --port <number>   Port to listen on (default: the configured default port, else 6420)
-  --file <path>     Workspace manifest to serve (default: from --workspace-file)\n  --host <hostname> Hostname to listen on (default: the configured browser hostname, else 127.0.0.1)\n  -h, --help         Display this help\n\nCommands:\n  export <directory>  Export the browser as a read-only static site\n\nEffects:\n  Serves the project of the working directory. Task, draft, document, decision and\n  milestone writes use the same locks and atomic writes as the CLI.\n";
+  --file <path>     Workspace manifest to serve (default: from --workspace-file)\n  --host <hostname> Hostname to listen on (default: the configured browser hostname, else 127.0.0.1)\n  -h, --help         Display this help\n\nCommands:\n  export <directory>  Export the browser as a read-only static site\n\nEffects:\n  Serves the project of the working directory. In a directory without a project\n  the server stays up uninitialized and the client offers project creation\n  (POST /api/init). Task, draft, document, decision and milestone writes use\n  the same locks and atomic writes as the CLI.\n";
 
 /// Waits for SIGINT or SIGTERM so [`axum::serve`] drains in-flight
 /// requests before the process exits (ordered shutdown).
@@ -115,16 +115,22 @@ pub fn run(args: &[String]) -> ExitCode {
         return run_workspace_mode(file, port, host);
     }
 
-    let project = match ProjectContext::open_runtime(None) {
-        Ok(project) => project,
-        Err(error) => return fail(&format!("cannot open the project: {error}")),
-    };
+    // A directory without a project serves the uninitialized state
+    // instead of refusing to start: the pinned client reads
+    // `/api/status`, shows its initialization wizard and creates
+    // the project through `POST /api/init`, so the first run needs
+    // no CLI. Any other open failure (invalid runtime directory,
+    // broken configuration) keeps refusing to start.
+    let opened = ProjectContext::open_runtime(None);
     let hostname = if host.is_empty() {
-        project
-            .config
-            .browser_hostname
-            .clone()
-            .unwrap_or_else(|| DEFAULT_HOSTNAME.to_string())
+        match &opened {
+            Ok(project) => project
+                .config
+                .browser_hostname
+                .clone()
+                .unwrap_or_else(|| DEFAULT_HOSTNAME.to_string()),
+            _ => DEFAULT_HOSTNAME.to_string(),
+        }
     } else {
         host
     };
@@ -132,10 +138,23 @@ pub fn run(args: &[String]) -> ExitCode {
         Ok(address) => address,
         Err(message) => return fail(&message),
     };
-    let configured_port = project.config.default_port.and_then(|value| match value {
-        ConfigNumber::Int(number) if number > 0 && number < 65536 => Some(number as u16),
-        _ => None,
+    let configured_port = opened.as_ref().ok().and_then(|project| {
+        project.config.default_port.and_then(|value| match value {
+            ConfigNumber::Int(number) if number > 0 && number < 65536 => Some(number as u16),
+            _ => None,
+        })
     });
+    let state = match opened {
+        Ok(project) => LocalApiState::new(project, &hostname, address),
+        Err(ProjectError::NotFound) => {
+            let root = match hodei_boards_backlog::project::resolve_runtime_cwd(None) {
+                Ok(root) => root,
+                Err(error) => return fail(&format!("cannot open the project: {error}")),
+            };
+            LocalApiState::uninitialized(root, &hostname, address)
+        }
+        Err(error) => return fail(&format!("cannot open the project: {error}")),
+    };
     let port = port.or(configured_port).unwrap_or(DEFAULT_PORT);
 
     let runtime = match tokio::runtime::Builder::new_multi_thread()
@@ -148,7 +167,6 @@ pub fn run(args: &[String]) -> ExitCode {
     let result = runtime.block_on(async move {
         let listener = tokio::net::TcpListener::bind((address, port)).await?;
         let local = listener.local_addr()?;
-        let state = LocalApiState::new(project, &hostname, address);
         spawn_watcher(state.clone());
         println!(
             "hodei-boards local API listening on http://{hostname}:{}",

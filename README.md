@@ -1193,6 +1193,33 @@ de PAR-13, conservando rutas, atajos, foco, selección y vuelta atrás:
   navegador/viewport/tema es el pie con la versión (`v0.1.0` frente a
   `v1.57.4`), clasificada en el recibo.
 
+## Contratos del cliente fijado (HDB-57, 2026-12-19)
+
+La auditoría UX de la GUI fijada dejó tres contratos rotos que el
+cliente ya esperaba y que la API local ahora cumple:
+
+- **Readiness en lista y búsqueda.** `GET /api/tasks` incluye por
+  tarea `isReady`, `isBlocked` y el objeto `readiness` anidado
+  (mismo cálculo y mismo corpus visible —activas más archivadas—
+  que el detalle y `eligibility`), y
+  `GET /api/search?includeReadiness=true` incluye ese veredicto en
+  cada tarea devuelta; sin el parámetro, la búsqueda no cambia. La
+  vista Ready del cliente muestra así las tareas desbloqueadas en
+  el primer estado y excluye bloqueadas y terminadas.
+- **`POST /api/open`.** Responde `200` en proyecto único y dentro
+  de `/projects/{id}` en modo workspace (el router anidado lo
+  hereda), que es la llamada con la que el cliente monta la vista
+  de un proyecto; antes respondía `404` y el Overview no podía
+  abrir ningún tablero.
+- **Arranque sin proyecto.** `hodei-boards browser` en un
+  directorio sin proyecto sirve la GUI en estado no inicializado
+  (`/api/status` declara `initialized: false`) y el alta inicial
+  desde el asistente (`POST /api/init`) crea un proyecto usable sin
+  pasar por la CLI; el resto de errores de apertura (directorio
+  inválido, configuración rota) siguen cortando el arranque. Los
+  tests de `crates/hodei-boards/tests/api_local.rs` cubren los
+  tres contratos.
+
 ## Corte local PAR-12 (2026-12-17)
 
 `hodei-boards mcp start` sirve el contrato MCP por `stdin`/`stdout`: JSON-RPC

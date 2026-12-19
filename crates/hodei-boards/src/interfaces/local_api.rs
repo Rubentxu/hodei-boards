@@ -249,9 +249,12 @@ impl LocalApiState {
 
     /// Builds the state of a project root that awaits `POST /api/init`.
     ///
-    /// The oracle browser command refuses to start without configuration; this
-    /// constructor exists so the init handler can be exercised over HTTP on an
-    /// uninitialized root without changing that command-line contract.
+    /// The `browser` command serves this state in a directory
+    /// without a project, so the pinned client can show its
+    /// initialization wizard and create the project through
+    /// `POST /api/init` without the CLI. Until that handler runs,
+    /// only the shell, the bundle assets, `/api/status`,
+    /// `/api/version` and `/api/init` are meaningful.
     #[must_use]
     pub fn uninitialized(root: PathBuf, hostname: &str, address: IpAddr) -> Self {
         let project = ProjectContext {
@@ -1482,6 +1485,7 @@ pub fn router(state: LocalApiState) -> Router {
         .route("/api/statuses", get(get_statuses))
         .route("/api/status", get(get_status))
         .route("/api/init", post(init_project))
+        .route("/api/open", post(open_project))
         .route("/api/config", get(get_config).put(put_config))
         .route("/api/tasks", get(list_tasks).post(create_task))
         .route("/api/task/{id}", get(get_task))
@@ -2383,6 +2387,16 @@ async fn move_decision_to_workspace(
             json_response(StatusCode::INTERNAL_SERVER_ERROR, json!({"error": message}))
         }
     }
+}
+
+/// Answers the pinned client's project-open call.
+///
+/// Opening a project page only acknowledges the already-open
+/// project: the single-project and workspace surfaces serve its
+/// records either way, and the client aborts the navigation on any
+/// non-2xx answer. The empty object keeps the call idempotent.
+async fn open_project() -> Response {
+    json_response(StatusCode::OK, json!({}))
 }
 
 /// Reports the workspace mode of the local server.
@@ -3382,6 +3396,13 @@ async fn list_tasks(
         .clone()
         .unwrap_or_else(|| "task".to_string());
     let visible_documents = state.hosted_visible_documents_in(&context, &project);
+    // Readiness resolves dependencies against the same visible
+    // corpus as the detail read (active plus archived tasks), so a
+    // task reports the same verdict in the list and in its detail.
+    let archived =
+        state.hosted_visible_tasks(&context, load_archived_tasks(&project).unwrap_or_default());
+    let mut corpus = tasks.clone();
+    corpus.extend(archived);
     let body: Vec<Value> = selected
         .iter()
         .map(|task| {
@@ -3391,7 +3412,8 @@ async fn list_tasks(
             };
             let mut value =
                 task_json_with_override(task, options, metadata.get(&task.id).map(String::as_str));
-            state.hosted_scrub_task_value(&mut value, &tasks, &visible_documents, &prefix);
+            attach_task_readiness(&mut value, task, &corpus, &project.config);
+            state.hosted_scrub_task_value(&mut value, &corpus, &visible_documents, &prefix);
             value
         })
         .collect();
@@ -7084,6 +7106,8 @@ async fn search(
         }
     }
     let term = query_first(&pairs, "query").unwrap_or_default();
+    let include_readiness =
+        query_first(&pairs, "includeReadiness").is_some_and(|value| value == "true");
     let mut limit: Option<usize> = None;
     if let Some(raw) = query_first(&pairs, "limit").filter(|value| !value.is_empty()) {
         match js_parse_int_prefix(&raw) {
@@ -7273,6 +7297,18 @@ async fn search(
     // (decimal inside [1e-6, 1e21), exponent outside) so the body matches the
     // oracle byte for byte; serde_json would print small values in exponent form.
     const SCORE_PLACEHOLDER: &str = "\"score\":\"__hdb16_raw_score__\"";
+    // Readiness resolves against the visible active plus archived
+    // corpus, like the detail read; without the flag the search
+    // payload stays byte-identical to the oracle surface.
+    let readiness_corpus = if include_readiness {
+        let archived =
+            state.hosted_visible_tasks(&context, load_archived_tasks(&project).unwrap_or_default());
+        let mut corpus = tasks.clone();
+        corpus.extend(archived);
+        corpus
+    } else {
+        Vec::new()
+    };
     let mut body = Vec::with_capacity(results.len());
     for result in &results {
         let marker = match result.score {
@@ -7282,12 +7318,30 @@ async fn search(
         let entity = match result.entity {
             SearchEntity::Task(task) => {
                 let mut task_value = task_json_with(task, TaskJsonOptions::list());
+                if include_readiness {
+                    attach_task_readiness(
+                        &mut task_value,
+                        task,
+                        &readiness_corpus,
+                        &project.config,
+                    );
+                }
                 let prefix = project
                     .config
                     .task_prefix
                     .clone()
                     .unwrap_or_else(|| "task".to_string());
-                state.hosted_scrub_task_value(&mut task_value, &tasks, &scrub_documents, &prefix);
+                let scrub_corpus = if include_readiness {
+                    &readiness_corpus
+                } else {
+                    &tasks
+                };
+                state.hosted_scrub_task_value(
+                    &mut task_value,
+                    scrub_corpus,
+                    &scrub_documents,
+                    &prefix,
+                );
                 json!({
                     "type": "task",
                     "score": marker,
@@ -11535,6 +11589,38 @@ fn task_json_with_override(
     Value::Object(map)
 }
 
+/// Serializes one readiness verdict with the nested shape the
+/// pinned client reads on the task detail.
+fn readiness_value(readiness: &task::TaskReadiness) -> Value {
+    json!({
+        "isReady": readiness.is_ready,
+        "isBlocked": readiness.is_blocked,
+        "blockingDependencies": readiness.blocking_dependencies,
+        "missingDependencies": readiness.missing_dependencies,
+    })
+}
+
+/// Adds the readiness verdict to one serialized task value.
+///
+/// The pinned client's Ready filter requires a top-level `isReady`
+/// key on list and search task values, so those reads attach the
+/// same verdict the detail nests under `readiness`, computed over
+/// the corpus the caller passes. Callers scrub the value afterwards
+/// in the gated profile, exactly like the detail read.
+fn attach_task_readiness(
+    value: &mut Value,
+    task: &Task,
+    corpus: &[Task],
+    config: &hodei_boards_backlog::BacklogConfig,
+) {
+    let readiness = task_readiness(task, corpus, config);
+    if let Value::Object(map) = value {
+        map.insert("isReady".to_string(), json!(readiness.is_ready));
+        map.insert("isBlocked".to_string(), json!(readiness.is_blocked));
+        map.insert("readiness".to_string(), readiness_value(&readiness));
+    }
+}
+
 /// Adds the derived relationships to a detail task read.
 fn task_detail_json(
     task: &Task,
@@ -11551,15 +11637,7 @@ fn task_detail_json(
             hodei_boards_backlog::render::api_dependency_graph_json(task, corpus, config),
         );
         let readiness = task_readiness(task, corpus, config);
-        map.insert(
-            "readiness".to_string(),
-            json!({
-                "isReady": readiness.is_ready,
-                "isBlocked": readiness.is_blocked,
-                "blockingDependencies": readiness.blocking_dependencies,
-                "missingDependencies": readiness.missing_dependencies,
-            }),
-        );
+        map.insert("readiness".to_string(), readiness_value(&readiness));
     }
     body
 }
