@@ -1,6 +1,6 @@
 # Frontend heredado: procedencia y avisos
 
-Los ficheros de este directorio (`index.html`, `chunk-tz4w3dz3.js`,
+Los ficheros de este directorio (`index.html`, `chunk-1fgv2a52.js`,
 `chunk-t03whq8k.css`, `favicon-nj6r3f8v.png`) proceden del cliente React
 original de Backlog.md fijado en `compat/oracle.lock` (commit
 `236629be15381f6c3694026854d6e53441b2280c`, paquete 1.57.4, fuente
@@ -12,7 +12,11 @@ modal de creación y en el buscador, nombres accesibles en formularios,
 `data-testid` estables, herramientas WebMCP defensivas, descarga y copia
 de rutas en el navegador en vez del editor del servidor, y revisión y
 perfil desde `GET /api/capabilities` en Ajustes; véase «Procedencia
-verificable» y «Convención de `data-testid`»). El CSS y el favicon siguen siendo
+verificable» y «Convención de `data-testid`»), y desde HDB-60 con la
+papelera de la GUI (vista de archivados con restaurar y borrar para
+tareas, documentos y decisiones) y el diálogo de confirmación propio
+`ConfirmDialog` en lugar del `window.confirm` nativo al archivar y
+borrar. El CSS y el favicon siguen siendo
 byte a byte los del artefacto fijado. El binario Rust los embebe con
 `include_bytes!` (véase `src/interfaces/web_assets.rs`) y los sirve sin
 descargas en tiempo de ejecución: el CSS lleva las fuentes Geist como
@@ -63,7 +67,7 @@ conserva en el checkout del oráculo referenciado por `compat/oracle.lock`.
   cada asset embebido. Hasta HDB-20 el JS embebido era byte a byte el
   que sirve el oráculo fijado; desde HDB-58 el recibo distingue: el CSS
   y el favicon siguen coincidiendo con el oráculo, y el JS difiere por
-  los arreglos de HDB-58 y HDB-59 (abajo).
+  los arreglos de HDB-58, HDB-59 y HDB-60 (abajo).
 - Un rebuild offline desde el snapshot (`bun scripts/build.ts` con
   `BACKLOG_BUILD_OUTDIR`, Bun 1.3.13 y el `node_modules` del checkout)
   reproduce el CSS y el favicon byte a byte; el JS difiere solo en la
@@ -84,13 +88,27 @@ conserva en el checkout del oráculo referenciado por `compat/oracle.lock`.
 - HDB-59: sobre la misma fuente (ya con el arreglo de HDB-58) se aplicó
   el arreglo de operabilidad del cliente en `src/web` del oráculo y se
   reconstruyó el bundle con la misma receta; el JS resultante
-  (`chunk-tz4w3dz3.js`) es el servido desde entonces. Frente al artefacto del
+  (`chunk-tz4w3dz3.js`) fue el servido hasta HDB-60. Frente al artefacto del
   oráculo difiere en los arreglos de HDB-58 y HDB-59, en la constante de
   plataforma de arriba y en el sufijo hash. El CSS servido conserva su
   nombre `chunk-t03whq8k.css` porque su contenido no cambia (el rebuild
   lo reproduce byte a byte con otro sufijo hash, como en HDB-58).
+- HDB-60: sobre la misma fuente (ya con los arreglos de HDB-58 y HDB-59)
+  se aplicó la papelera de la GUI en `src/web` del oráculo (vista
+  `ArchivedPage` de archivados por tipo con restaurar y borrar, enlace
+  `archived-open` en el sidebar, y el componente genérico
+  `ConfirmDialog` —diálogo propio accesible con Escape— en lugar del
+  `window.confirm` nativo al archivar tarea, documento y decisión y al
+  borrar desde la papelera) y se reconstruyó el bundle con la misma
+  receta; el JS resultante (`chunk-1fgv2a52.js`) es el servido desde
+  entonces. Frente al artefacto del oráculo difiere en los arreglos de
+  HDB-58, HDB-59 y HDB-60, en la constante de plataforma de arriba y en
+  el sufijo hash. El CSS servido conserva su nombre
+  `chunk-t03whq8k.css` porque su contenido no cambia: el rebuild de
+  HDB-60 lo reproduce byte a byte (SHA-256 idéntico), así que los
+  estilos nuevos reutilizan utilidades ya presentes en el CSS fijado.
 
-## Receta de rebuild (HDB-58/HDB-59)
+## Receta de rebuild (HDB-58/HDB-59/HDB-60)
 
 Desde el checkout del oráculo (rama con los arreglos del cliente, con su
 `node_modules` presente o enlazado), sin red:
@@ -130,6 +148,17 @@ En la GUI principal están, entre otros: `global-search-open`,
 `settings-cancel`, `settings-revision`, `settings-profile`,
 `settings-version`, `settings-serving-profile`, `file-download`,
 `file-copy-path` y `record-download`.
+
+Con HDB-60 se añaden `archived-open` (enlace del sidebar), `archived-page`,
+`trash-tab-task`, `trash-tab-document` y `trash-tab-decision`, las filas
+`trash-task-item`, `trash-document-item` y `trash-decision-item` con sus
+botones `trash-task-restore`, `trash-task-delete`, `trash-document-restore`,
+`trash-document-delete`, `trash-decision-restore` y
+`trash-decision-delete`, `trash-retry`, y los diálogos de confirmación
+`task-archive-confirm`, `document-archive-confirm`,
+`decision-archive-confirm` y `trash-delete-confirm`, cada uno con sus
+sufijos `-dialog`, `-confirm` y `-cancel` (el componente genérico
+`ConfirmDialog`).
 
 ## WebMCP en el navegador (HDB-59)
 

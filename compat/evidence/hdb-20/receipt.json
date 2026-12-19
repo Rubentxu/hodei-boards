@@ -34,9 +34,9 @@
         "bytes": 30987,
         "sha256": "3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70"
       },
-      "chunk-tz4w3dz3.js": {
-        "bytes": 7381456,
-        "sha256": "35e3833cda9b2be835b46ad67e9920f49d35393fd35b39944bb89a9fc43e23a9"
+      "chunk-1fgv2a52.js": {
+        "bytes": 7390467,
+        "sha256": "1a89a88607b54daf915e5c1a6205f22988e61630ff2bf0650ef57e4bfc32985e"
       }
     },
     "oracle_served": {
@@ -70,15 +70,16 @@
         "bytes": 30987,
         "sha256": "3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70"
       },
-      "chunk-tz4w3dz3.js": {
-        "bytes": 7381456,
-        "sha256": "35e3833cda9b2be835b46ad67e9920f49d35393fd35b39944bb89a9fc43e23a9"
+      "chunk-1fgv2a52.js": {
+        "bytes": 7390467,
+        "sha256": "1a89a88607b54daf915e5c1a6205f22988e61630ff2bf0650ef57e4bfc32985e"
       }
     },
     "byte_identical": false,
     "notice": "crates/hodei-boards/assets/web/NOTICE.md (MIT Backlog.md 2025 + OFL Geist)",
     "hdb58_note": "Historico (sustituido por hdb59_note): desde HDB-58 el JS embebido fue chunk-mpwfvwn8.js, rebuild offline de la fuente fijada con el arreglo del campo de responsable.",
-    "hdb59_note": "Desde HDB-59 el JS embebido es chunk-tz4w3dz3.js, rebuild offline de la fuente fijada con los arreglos de HDB-58 (responsable) y HDB-59 (operabilidad: Escape, nombres accesibles, data-testid, WebMCP defensivo, descarga/copia en navegador y revision/perfil en Ajustes); difiere del JS del oraculo (chunk-x36h4g4n.js) en esos arreglos, en la constante de plataforma process.platform y en el hash del nombre. CSS y favicon coinciden byte a byte con el oraculo. Ver crates/hodei-boards/assets/web/NOTICE.md."
+    "hdb59_note": "Historico (sustituido por hdb60_note): desde HDB-59 el JS embebido fue chunk-tz4w3dz3.js, rebuild offline de la fuente fijada con los arreglos de HDB-58 (responsable) y HDB-59 (operabilidad: Escape, nombres accesibles, data-testid, WebMCP defensivo, descarga/copia en navegador y revision/perfil en Ajustes); difiere del JS del oraculo (chunk-x36h4g4n.js) en esos arreglos, en la constante de plataforma process.platform y en el hash del nombre. CSS y favicon coinciden byte a byte con el oraculo. Ver crates/hodei-boards/assets/web/NOTICE.md.",
+    "hdb60_note": "Desde HDB-60 el JS embebido es chunk-1fgv2a52.js, rebuild offline de la fuente fijada con los arreglos de HDB-58 (responsable), HDB-59 (operabilidad) y HDB-60 (papelera en la GUI: vista de archivados con restaurar/borrar y dialogo de confirmacion propio ConfirmDialog en lugar de window.confirm al archivar y borrar); difiere del JS del oraculo (chunk-x36h4g4n.js) en esos arreglos, en la constante de plataforma process.platform y en el hash del nombre. CSS y favicon coinciden byte a byte con el oraculo (SHA-256 verificado en el rebuild). Ver crates/hodei-boards/assets/web/NOTICE.md."
   },
   "journeys": {
     "file": "compat/evidence/hdb-20/journeys.json",

@@ -1129,9 +1129,9 @@ driver persistente del caso auditado. El corpus grabado se versiona en
   cliente original abre `ws://<host>/`). El servidor es local y de un solo
   usuario. En modo single `GET /api/workspace` responde `{"mode":"single"}`.
 - **Frontend y estáticos.** El bundle del oráculo fijado se embebe en
-  `crates/hodei-boards/assets/web/` (`index.html`, `chunk-tz4w3dz3.js`,
+  `crates/hodei-boards/assets/web/` (`index.html`, `chunk-1fgv2a52.js`,
   `chunk-t03whq8k.css` y `favicon-nj6r3f8v.png`; el JS es el rebuild de
-  HDB-58/HDB-59, el resto byte a byte el fijado)
+  HDB-58/HDB-59/HDB-60, el resto byte a byte el fijado)
   y se sirve con sus cabeceras exactas: `/` y rutas SPA con
   `text/html;charset=utf-8` y sin caché; cada asset con su tipo. El
   recibo diferencial compara esos bytes por SHA-256 y registra la
@@ -1489,14 +1489,15 @@ y `agents`.
 
 - **Bundle servido.** El candidato embebe el bundle del cliente original
   fijado (`crates/hodei-boards/assets/web/`: `index.html`,
-  `chunk-tz4w3dz3.js`, `chunk-t03whq8k.css`, `favicon-nj6r3f8v.png`) y lo
+  `chunk-1fgv2a52.js`, `chunk-t03whq8k.css`, `favicon-nj6r3f8v.png`) y lo
   sirve en `GET /` y en las rutas SPA de proyecto (lista, tablero, hitos,
   borradores, documentación, decisiones, estadísticas y ajustes); las
   rutas workspace son PAR-17. CSS y favicon son byte a byte el artefacto
   del oráculo; el JS es desde HDB-58 un rebuild con el arreglo del campo
   de responsable y desde HDB-59 con la operabilidad del cliente (Escape,
   nombres accesibles, `data-testid`, WebMCP defensivo y descarga en el
-  navegador en vez del editor del servidor). La procedencia, la MIT de Backlog.md y la OFL de las
+  navegador en vez del editor del servidor) y desde HDB-60 con la papelera
+  en la GUI y la confirmación propia al archivar y borrar. La procedencia, la MIT de Backlog.md y la OFL de las
   fuentes Geist están en `crates/hodei-boards/assets/web/NOTICE.md`. El
   frontend es heredado y transitorio: no se anuncia 100 % Rust.
 - **Rebuild offline.** `bun scripts/build.ts` con
