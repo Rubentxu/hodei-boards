@@ -1,10 +1,14 @@
 # Frontend heredado: procedencia y avisos
 
-Los ficheros de este directorio (`index.html`, `chunk-x36h4g4n.js`,
-`chunk-t03whq8k.css`, `favicon-nj6r3f8v.png`) son el bundle compilado del
-cliente React original de Backlog.md fijado en `compat/oracle.lock`
-(commit `236629be15381f6c3694026854d6e53441b2280c`, paquete 1.57.4,
-fuente `src/web/` del snapshot). El binario Rust los embebe con
+Los ficheros de este directorio (`index.html`, `chunk-mpwfvwn8.js`,
+`chunk-t03whq8k.css`, `favicon-nj6r3f8v.png`) proceden del cliente React
+original de Backlog.md fijado en `compat/oracle.lock` (commit
+`236629be15381f6c3694026854d6e53441b2280c`, paquete 1.57.4, fuente
+`src/web/` del snapshot), con una excepción: desde HDB-58 el JS es un
+rebuild offline de esa misma fuente con el arreglo del campo de
+responsable (el texto tecleado sin confirmar se perdía al guardar; véase
+«Procedencia verificable»). El CSS y el favicon siguen siendo
+byte a byte los del artefacto fijado. El binario Rust los embebe con
 `include_bytes!` (véase `src/interfaces/web_assets.rs`) y los sirve sin
 descargas en tiempo de ejecución: el CSS lleva las fuentes Geist como
 `data:` URI y el JS solo llama a la API local relativa (`/api/*`, `/ws`).
@@ -51,8 +55,10 @@ conserva en el checkout del oráculo referenciado por `compat/oracle.lock`.
 ## Procedencia verificable
 
 - El recibo `compat/evidence/hdb-20/receipt.json` registra los SHA-256 de
-  cada asset embebido y su igualdad byte a byte con lo que sirve el
-  oráculo fijado en `GET /` y bajo sus nombres con hash.
+  cada asset embebido. Hasta HDB-20 el JS embebido era byte a byte el
+  que sirve el oráculo fijado; desde HDB-58 el recibo distingue: el CSS
+  y el favicon siguen coincidiendo con el oráculo, y el JS difiere por
+  el arreglo de HDB-58 (abajo).
 - Un rebuild offline desde el snapshot (`bun scripts/build.ts` con
   `BACKLOG_BUILD_OUTDIR`, Bun 1.3.13 y el `node_modules` del checkout)
   reproduce el CSS y el favicon byte a byte; el JS difiere solo en la
@@ -60,5 +66,13 @@ conserva en el checkout del oráculo referenciado por `compat/oracle.lock`.
   (`process.platform === "win32"` -> `false`) y en el sufijo hash del
   nombre de chunk. Sin efecto en el navegador: la ruta de Windows solo
   se evalúa cuando existe `process`, que no ocurre en el cliente web.
-  Por eso el bundle servido es el artefacto del oráculo fijado, no el
-  rebuild intermedio.
+  Por eso hasta HDB-20 el bundle servido era el artefacto del oráculo
+  fijado, no el rebuild intermedio.
+- HDB-58: sobre esa fuente fijada se aplicó el arreglo mínimo del
+  cliente (confirmar el texto del campo de responsable al salir del
+  campo y ofrecer como sugerencias los assignees del corpus ya cargado)
+  y se reconstruyó el bundle con la misma receta; el JS resultante
+  (`chunk-mpwfvwn8.js`) es el servido desde entonces. Frente al artefacto
+  del oráculo difiere en ese arreglo, en la constante de plataforma de
+  arriba y en el sufijo hash. El CSS servido conserva su nombre
+  `chunk-t03whq8k.css` porque su contenido no cambia.

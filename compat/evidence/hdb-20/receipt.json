@@ -24,11 +24,11 @@
     "embedded": {
       "index.html": {
         "bytes": 4351,
-        "sha256": "3fd2a35eadf9e825f1674b816223c68cf95c5443e7657640e4391a14dfc65834"
+        "sha256": "8e8664724d0bc840c7333c140953373f04da56537af954424282d6046f2f512b"
       },
-      "chunk-x36h4g4n.js": {
-        "bytes": 7376255,
-        "sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788"
+      "chunk-mpwfvwn8.js": {
+        "bytes": 7376586,
+        "sha256": "ae18b817ffa5020312c2e43d8e77428c757b6c6f864e16105592c59955ce4759"
       },
       "chunk-t03whq8k.css": {
         "bytes": 346720,
@@ -60,11 +60,11 @@
     "candidate_served": {
       "index.html": {
         "bytes": 4351,
-        "sha256": "3fd2a35eadf9e825f1674b816223c68cf95c5443e7657640e4391a14dfc65834"
+        "sha256": "8e8664724d0bc840c7333c140953373f04da56537af954424282d6046f2f512b"
       },
-      "chunk-x36h4g4n.js": {
-        "bytes": 7376255,
-        "sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788"
+      "chunk-mpwfvwn8.js": {
+        "bytes": 7376586,
+        "sha256": "ae18b817ffa5020312c2e43d8e77428c757b6c6f864e16105592c59955ce4759"
       },
       "chunk-t03whq8k.css": {
         "bytes": 346720,
@@ -75,8 +75,9 @@
         "sha256": "3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70"
       }
     },
-    "byte_identical": true,
-    "notice": "crates/hodei-boards/assets/web/NOTICE.md (MIT Backlog.md 2025 + OFL Geist)"
+    "byte_identical": false,
+    "notice": "crates/hodei-boards/assets/web/NOTICE.md (MIT Backlog.md 2025 + OFL Geist)",
+    "hdb58_note": "Desde HDB-58 el JS embebido es chunk-mpwfvwn8.js, rebuild offline de la fuente fijada con el arreglo del campo de responsable; difiere del JS del oraculo (chunk-x36h4g4n.js) en ese arreglo, en la constante de plataforma process.platform y en el hash del nombre. CSS y favicon coinciden byte a byte con el oraculo. Ver crates/hodei-boards/assets/web/NOTICE.md."
   },
   "journeys": {
     "file": "compat/evidence/hdb-20/journeys.json",

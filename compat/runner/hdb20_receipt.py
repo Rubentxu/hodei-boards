@@ -35,9 +35,12 @@ DEFAULT_ORACLE = Path(
     "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/"
     "oracle-bin/backlog-oracle-236629be"
 )
+# Since HDB-58 the embedded script is the rebuilt chunk-mpwfvwn8.js (assignee
+# fix); the pinned oracle still serves chunk-x36h4g4n.js, so a rerun now reports
+# the divergence instead of byte identity (see assets/web/NOTICE.md).
 ASSET_NAMES = [
     "index.html",
-    "chunk-x36h4g4n.js",
+    "chunk-mpwfvwn8.js",
     "chunk-t03whq8k.css",
     "favicon-nj6r3f8v.png",
 ]

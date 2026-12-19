@@ -1128,11 +1128,14 @@ driver persistente del caso auditado. El corpus grabado se versiona en
   `GET /ws` y en la raíz `/` cuando el servidor sirve un solo proyecto (el
   cliente original abre `ws://<host>/`). El servidor es local y de un solo
   usuario. En modo single `GET /api/workspace` responde `{"mode":"single"}`.
-- **Frontend y estáticos.** El bundle del oráculo fijado se embebe byte a byte en
-  `crates/hodei-boards/assets/web/` (`index.html`, `chunk-x36h4g4n.js`,
-  `chunk-t03whq8k.css` y `favicon-nj6r3f8v.png`) y se sirve con sus cabeceras
-  exactas: `/` y rutas SPA con `text/html;charset=utf-8` y sin caché; cada
-  asset con su tipo. El recibo diferencial compara esos bytes por SHA-256.
+- **Frontend y estáticos.** El bundle del oráculo fijado se embebe en
+  `crates/hodei-boards/assets/web/` (`index.html`, `chunk-mpwfvwn8.js`,
+  `chunk-t03whq8k.css` y `favicon-nj6r3f8v.png`; el JS es el rebuild de
+  HDB-58 con el arreglo del responsable, el resto byte a byte el fijado)
+  y se sirve con sus cabeceras exactas: `/` y rutas SPA con
+  `text/html;charset=utf-8` y sin caché; cada asset con su tipo. El
+  recibo diferencial compara esos bytes por SHA-256 y registra la
+  divergencia del JS desde HDB-58.
 - **Rutas certificadas en este corte.**
   - Inicialización y assets: `POST /api/init` (validación de nombre, prefijo,
     cuerpo vacío o JSON inválido y proyecto ya inicializado) y `GET /assets/*`
@@ -1484,21 +1487,24 @@ y `agents`.
 
 ## PAR-14 / HDB-20: interfaz React heredada y recorridos de navegador
 
-- **Bundle servido.** El candidato embebe el bundle compilado del cliente
-  original fijado (`crates/hodei-boards/assets/web/`: `index.html`,
-  `chunk-x36h4g4n.js`, `chunk-t03whq8k.css`, `favicon-nj6r3f8v.png`) y lo
-  sirve byte a byte igual que el oráculo en `GET /` y en las rutas SPA de
-  proyecto (lista, tablero, hitos, borradores, documentación, decisiones,
-  estadísticas y ajustes); las rutas workspace son PAR-17. La procedencia,
-  la MIT de Backlog.md y la OFL de las fuentes Geist están en
-  `crates/hodei-boards/assets/web/NOTICE.md`. El frontend es heredado y
-  transitorio: no se anuncia 100 % Rust.
+- **Bundle servido.** El candidato embebe el bundle del cliente original
+  fijado (`crates/hodei-boards/assets/web/`: `index.html`,
+  `chunk-mpwfvwn8.js`, `chunk-t03whq8k.css`, `favicon-nj6r3f8v.png`) y lo
+  sirve en `GET /` y en las rutas SPA de proyecto (lista, tablero, hitos,
+  borradores, documentación, decisiones, estadísticas y ajustes); las
+  rutas workspace son PAR-17. CSS y favicon son byte a byte el artefacto
+  del oráculo; el JS es desde HDB-58 un rebuild con el arreglo del campo
+  de responsable. La procedencia, la MIT de Backlog.md y la OFL de las
+  fuentes Geist están en `crates/hodei-boards/assets/web/NOTICE.md`. El
+  frontend es heredado y transitorio: no se anuncia 100 % Rust.
 - **Rebuild offline.** `bun scripts/build.ts` con
   `BACKLOG_BUILD_OUTDIR` desde el snapshot fijado (Bun 1.3.13, sin red)
   reproduce CSS y favicon byte a byte; el JS difiere solo en la constante
   `process.platform === "win32"` que el build compilado del oráculo pliega
   a `false` y en el hash del nombre de chunk, sin efecto en navegador.
-  Por eso se sirve el artefacto del oráculo, verificado en el recibo.
+  Hasta HDB-20 se servía el artefacto del oráculo verificado en el recibo;
+  desde HDB-58 se sirve el rebuild con el arreglo, y el recibo registra
+  la divergencia.
 - **Evidencia de navegador.** `compat/runner/hdb20_browser_journeys.py
   --candidate-bin <bin>` ejecuta 20 recorridos con Chromium headless de
   Playwright contra ambos servidores (mismo fixture con mtimes
