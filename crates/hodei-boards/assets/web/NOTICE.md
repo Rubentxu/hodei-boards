@@ -258,3 +258,15 @@ navegador disponible la expone), así que el adaptador es defensivo y
 mínimo: usa `registerTool` si existe y si no `registerTools`, ignora los
 registros rechazados uno a uno y es un no-op en navegadores sin WebMCP.
 Ningún backend cambia por esto.
+
+## Ola A HDB-63/64/65 (rebuild desde la cadena hdb-wave-a del oráculo)
+
+El bundle servido (`chunk-jqhdfbsp.js`) se reconstruyó una sola vez desde la
+cadena `hdb-wave-a` del snapshot (base `hdb-62-mi-trabajo` + HDB-64 + HDB-65
++ HDB-63): asistente inicial con nombres accesibles y `data-testid` `init-*`
+en sus 4 pasos y jerarquía de encabezados sin saltos (HDB-63); `ConfirmDialog`
+con testids derivados `-cancel`/`-confirm`/`-dialog` sin duplicados y los
+`window.confirm` residuales migrados a diálogo propio (HDB-64); vista
+`route-not-found` con enlace a Tasks ante rutas desconocidas (HDB-65, con el
+backend de HDB-65 en el producto). CSS y favicon quedan byte a byte idénticos
+a los fijados; el recibo `hdb-20` registra la divergencia con el oráculo.

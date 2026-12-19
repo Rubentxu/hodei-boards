@@ -42,7 +42,7 @@ DEFAULT_ORACLE = Path(
 # the divergence instead of byte identity (see assets/web/NOTICE.md).
 ASSET_NAMES = [
     "index.html",
-    "chunk-xptqq6s8.js",
+    "chunk-jqhdfbsp.js",
     "chunk-t03whq8k.css",
     "favicon-nj6r3f8v.png",
 ]
