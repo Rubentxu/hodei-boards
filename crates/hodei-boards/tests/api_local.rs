@@ -1649,3 +1649,277 @@ async fn uninitialized_server_serves_the_shell_and_creates_a_usable_project() {
     assert_eq!(created["isReady"], serde_json::json!(true), "{body}");
     std::fs::remove_dir_all(&root).ok();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn archived_task_document_and_decision_restore_and_delete_round_trip() {
+    let root = fixture_root();
+    let backlog = root.join("backlog");
+    std::fs::create_dir_all(backlog.join("archive").join("tasks")).expect("archive tasks dir");
+    std::fs::create_dir_all(backlog.join("archive").join("docs")).expect("archive docs dir");
+    std::fs::create_dir_all(backlog.join("archive").join("decisions"))
+        .expect("archive decisions dir");
+    let state = state_for(&root);
+    let address = start_server(state).await;
+    let id_of = |body: &str| -> String {
+        serde_json::from_str::<serde_json::Value>(body).expect("json body")["id"]
+            .as_str()
+            .expect("record id")
+            .to_string()
+    };
+    let archived_ids = |path: &str, address: SocketAddr| -> Vec<String> {
+        let (status, _, body) = request(address, "GET", path, None, None);
+        assert_eq!(status, 200, "{path}: {body}");
+        serde_json::from_str::<serde_json::Value>(&body)
+            .expect("archived json")
+            .as_array()
+            .expect("archived array")
+            .iter()
+            .map(|record| record["id"].as_str().expect("archived id").to_string())
+            .collect()
+    };
+
+    // Task: archive lists it as archived, restore brings it back,
+    // and only an archived task can be deleted.
+    let (status, _, body) = request(
+        address,
+        "POST",
+        "/api/tasks",
+        Some(r#"{"title":"Trash Task"}"#),
+        None,
+    );
+    assert_eq!(status, 201, "{body}");
+    let task_id = id_of(&body);
+    let (status, _, body) = request(
+        address,
+        "POST",
+        &format!("/api/tasks/{task_id}/restore"),
+        None,
+        None,
+    );
+    assert_eq!(status, 400, "restore of an active task: {body}");
+    let (status, _, body) = request(
+        address,
+        "DELETE",
+        &format!("/api/tasks/{task_id}/delete"),
+        None,
+        None,
+    );
+    assert_eq!(status, 400, "delete of an active task: {body}");
+    let (status, _, body) = request(
+        address,
+        "POST",
+        &format!("/api/tasks/{task_id}/archive"),
+        None,
+        None,
+    );
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        archived_ids("/api/tasks/archived", address),
+        vec![task_id.clone()]
+    );
+    let (status, _, body) = request(address, "GET", "/api/tasks", None, None);
+    assert_eq!(status, 200, "{body}");
+    assert!(
+        !body.contains(&task_id),
+        "archived task off the board: {body}"
+    );
+    let (status, _, body) = request(
+        address,
+        "POST",
+        &format!("/api/tasks/{task_id}/restore"),
+        None,
+        None,
+    );
+    assert_eq!(status, 200, "{body}");
+    assert!(archived_ids("/api/tasks/archived", address).is_empty());
+    let (status, _, body) = request(address, "GET", &format!("/api/tasks/{task_id}"), None, None);
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body.contains(&task_id), true, "{body}");
+    let (status, _, body) = request(
+        address,
+        "POST",
+        &format!("/api/tasks/{task_id}/archive"),
+        None,
+        None,
+    );
+    assert_eq!(status, 200, "{body}");
+    let (status, _, body) = request(
+        address,
+        "DELETE",
+        &format!("/api/tasks/{task_id}/delete"),
+        None,
+        None,
+    );
+    assert_eq!(status, 200, "{body}");
+    assert!(archived_ids("/api/tasks/archived", address).is_empty());
+    let (status, _, body) = request(address, "GET", &format!("/api/tasks/{task_id}"), None, None);
+    assert_eq!(status, 404, "deleted task is gone: {body}");
+
+    // Document: same round trip.
+    let (status, _, body) = request(
+        address,
+        "POST",
+        "/api/docs",
+        Some(r#"{"title":"Trash Guide"}"#),
+        None,
+    );
+    assert_eq!(status, 201, "{body}");
+    let doc_id = id_of(&body);
+    let (status, _, body) = request(
+        address,
+        "POST",
+        &format!("/api/docs/{doc_id}/restore"),
+        None,
+        None,
+    );
+    assert_eq!(status, 400, "restore of an active document: {body}");
+    let (status, _, body) = request(
+        address,
+        "DELETE",
+        &format!("/api/docs/{doc_id}/delete"),
+        None,
+        None,
+    );
+    assert_eq!(status, 400, "delete of an active document: {body}");
+    let (status, _, body) = request(
+        address,
+        "POST",
+        &format!("/api/docs/{doc_id}/archive"),
+        None,
+        None,
+    );
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        archived_ids("/api/docs/archived", address),
+        vec![doc_id.clone()]
+    );
+    let (status, _, body) = request(
+        address,
+        "POST",
+        &format!("/api/docs/{doc_id}/restore"),
+        None,
+        None,
+    );
+    assert_eq!(status, 200, "{body}");
+    assert!(archived_ids("/api/docs/archived", address).is_empty());
+    let (status, _, body) = request(
+        address,
+        "POST",
+        &format!("/api/docs/{doc_id}/archive"),
+        None,
+        None,
+    );
+    assert_eq!(status, 200, "{body}");
+    let (status, _, body) = request(
+        address,
+        "DELETE",
+        &format!("/api/docs/{doc_id}/delete"),
+        None,
+        None,
+    );
+    assert_eq!(status, 200, "{body}");
+    assert!(archived_ids("/api/docs/archived", address).is_empty());
+    let (status, _, body) = request(address, "GET", &format!("/api/docs/{doc_id}"), None, None);
+    assert_eq!(status, 404, "deleted document is gone: {body}");
+
+    // Decision: same round trip.
+    let (status, _, body) = request(
+        address,
+        "POST",
+        "/api/decisions",
+        Some(r#"{"title":"Trash Choice"}"#),
+        None,
+    );
+    assert_eq!(status, 201, "{body}");
+    let decision_id = id_of(&body);
+    let (status, _, body) = request(
+        address,
+        "POST",
+        &format!("/api/decisions/{decision_id}/restore"),
+        None,
+        None,
+    );
+    assert_eq!(status, 400, "restore of an active decision: {body}");
+    let (status, _, body) = request(
+        address,
+        "DELETE",
+        &format!("/api/decisions/{decision_id}/delete"),
+        None,
+        None,
+    );
+    assert_eq!(status, 400, "delete of an active decision: {body}");
+    let (status, _, body) = request(
+        address,
+        "POST",
+        &format!("/api/decisions/{decision_id}/archive"),
+        None,
+        None,
+    );
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        archived_ids("/api/decisions/archived", address),
+        vec![decision_id.clone()]
+    );
+    let (status, _, body) = request(
+        address,
+        "POST",
+        &format!("/api/decisions/{decision_id}/restore"),
+        None,
+        None,
+    );
+    assert_eq!(status, 200, "{body}");
+    assert!(archived_ids("/api/decisions/archived", address).is_empty());
+    let (status, _, body) = request(
+        address,
+        "POST",
+        &format!("/api/decisions/{decision_id}/archive"),
+        None,
+        None,
+    );
+    assert_eq!(status, 200, "{body}");
+    let (status, _, body) = request(
+        address,
+        "DELETE",
+        &format!("/api/decisions/{decision_id}/delete"),
+        None,
+        None,
+    );
+    assert_eq!(status, 200, "{body}");
+    assert!(archived_ids("/api/decisions/archived", address).is_empty());
+    let (status, _, body) = request(
+        address,
+        "GET",
+        &format!("/api/decisions/{decision_id}"),
+        None,
+        None,
+    );
+    assert_eq!(status, 404, "deleted decision is gone: {body}");
+
+    // Missing records answer not-found on all three new actions.
+    let (status, _, body) = request(address, "POST", "/api/tasks/TASK-999/restore", None, None);
+    assert_eq!(status, 404, "{body}");
+    let (status, _, body) = request(address, "DELETE", "/api/tasks/TASK-999/delete", None, None);
+    assert_eq!(status, 404, "{body}");
+    let (status, _, body) = request(address, "POST", "/api/docs/DOC-999/restore", None, None);
+    assert_eq!(status, 404, "{body}");
+    let (status, _, body) = request(address, "DELETE", "/api/docs/DOC-999/delete", None, None);
+    assert_eq!(status, 404, "{body}");
+    let (status, _, body) = request(
+        address,
+        "POST",
+        "/api/decisions/DEC-999/restore",
+        None,
+        None,
+    );
+    assert_eq!(status, 404, "{body}");
+    let (status, _, body) = request(
+        address,
+        "DELETE",
+        "/api/decisions/DEC-999/delete",
+        None,
+        None,
+    );
+    assert_eq!(status, 404, "{body}");
+
+    std::fs::remove_dir_all(&root).ok();
+}

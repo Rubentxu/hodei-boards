@@ -959,9 +959,15 @@ impl WorkspaceApiState {
 fn workspace_records_router(state: LocalApiState) -> Router {
     Router::new()
         .route("/api/docs", get(list_documents).post(create_document))
+        .route("/api/docs/archived", get(list_archived_documents))
         .route("/api/doc/{id}", get(get_document))
         .route("/api/docs/{id}", get(get_document).put(put_document))
         .route("/api/docs/{id}/archive", post(archive_document))
+        .route("/api/docs/{id}/restore", post(restore_document))
+        .route(
+            "/api/docs/{id}/delete",
+            axum::routing::delete(delete_document),
+        )
         .route(
             "/api/docs/{id}/open-in-editor",
             post(open_document_in_editor),
@@ -975,9 +981,15 @@ fn workspace_records_router(state: LocalApiState) -> Router {
             post(open_document_files_in_editor),
         )
         .route("/api/decisions", get(list_decisions).post(create_decision))
+        .route("/api/decisions/archived", get(list_archived_decisions))
         .route("/api/decision/{id}", get(get_decision))
         .route("/api/decisions/{id}", get(get_decision).put(put_decision))
         .route("/api/decisions/{id}/archive", post(archive_decision))
+        .route("/api/decisions/{id}/restore", post(restore_decision))
+        .route(
+            "/api/decisions/{id}/delete",
+            axum::routing::delete(delete_decision),
+        )
         .route(
             "/api/decisions/{id}/open-in-editor",
             post(open_decision_in_editor),
@@ -1488,6 +1500,7 @@ pub fn router(state: LocalApiState) -> Router {
         .route("/api/open", post(open_project))
         .route("/api/config", get(get_config).put(put_config))
         .route("/api/tasks", get(list_tasks).post(create_task))
+        .route("/api/tasks/archived", get(list_archived_tasks))
         .route("/api/task/{id}", get(get_task))
         .route("/api/tasks/{id}", get(get_task).put(put_task))
         .route("/api/tasks/{id}/eligibility", get(get_task_eligibility))
@@ -1541,6 +1554,8 @@ pub fn router(state: LocalApiState) -> Router {
         .route("/hodei/changes.js", get(hodei_changes_script))
         .route("/hodei/changes/{token}", get(hodei_change_page))
         .route("/api/tasks/{id}/archive", post(archive_task))
+        .route("/api/tasks/{id}/restore", post(restore_task))
+        .route("/api/tasks/{id}/delete", axum::routing::delete(delete_task))
         .route("/api/tasks/{id}/demote", post(demote_task))
         .route("/api/tasks/{id}/promote-answer", post(promote_answer))
         .route("/api/tasks/reorder", post(reorder_tasks))
@@ -1567,9 +1582,15 @@ pub fn router(state: LocalApiState) -> Router {
         .route("/api/milestones/{id}/archive", post(archive_milestone))
         .route("/api/decision-statuses", get(get_decision_statuses))
         .route("/api/docs", get(list_documents).post(create_document))
+        .route("/api/docs/archived", get(list_archived_documents))
         .route("/api/doc/{id}", get(get_document))
         .route("/api/docs/{id}", get(get_document).put(put_document))
         .route("/api/docs/{id}/archive", post(archive_document))
+        .route("/api/docs/{id}/restore", post(restore_document))
+        .route(
+            "/api/docs/{id}/delete",
+            axum::routing::delete(delete_document),
+        )
         .route(
             "/api/docs/{id}/open-in-editor",
             post(open_document_in_editor),
@@ -1583,9 +1604,15 @@ pub fn router(state: LocalApiState) -> Router {
             post(open_document_files_in_editor),
         )
         .route("/api/decisions", get(list_decisions).post(create_decision))
+        .route("/api/decisions/archived", get(list_archived_decisions))
         .route("/api/decision/{id}", get(get_decision))
         .route("/api/decisions/{id}", get(get_decision).put(put_decision))
         .route("/api/decisions/{id}/archive", post(archive_decision))
+        .route("/api/decisions/{id}/restore", post(restore_decision))
+        .route(
+            "/api/decisions/{id}/delete",
+            axum::routing::delete(delete_decision),
+        )
         .route(
             "/api/decisions/{id}/open-in-editor",
             post(open_decision_in_editor),
@@ -1616,6 +1643,7 @@ pub fn router(state: LocalApiState) -> Router {
         .route("/decisions/{*rest}", get(spa_fallback))
         .route("/statistics", get(spa_fallback))
         .route("/settings", get(spa_fallback))
+        .route("/archived", get(spa_fallback))
         .route(
             crate::interfaces::web_assets::APP_JS_PATH,
             get(crate::interfaces::web_assets::app_js),
@@ -1692,7 +1720,7 @@ fn hosted_route_target(
         Some("tasks") | Some("task") => {
             let literal = matches!(
                 segments.get(2).copied(),
-                Some("reorder" | "move" | "cleanup" | "duplicates" | "changes")
+                Some("reorder" | "move" | "cleanup" | "duplicates" | "changes" | "archived")
             );
             match (literal, segments.get(2).copied()) {
                 (false, Some(id)) => scoped_hrn(scope, ENTITY_TASK, id).map(|hrn| {
@@ -1709,6 +1737,7 @@ fn hosted_route_target(
             }
         }
         Some("docs") | Some("doc") => match segments.get(2).copied() {
+            Some("archived") => Some((collection(read), source)),
             Some(id) => scoped_hrn(scope, ENTITY_DOCUMENT, id).map(|hrn| {
                 (
                     if read {
@@ -1722,6 +1751,7 @@ fn hosted_route_target(
             None => Some((collection(read), source)),
         },
         Some("decisions") | Some("decision") => match segments.get(2).copied() {
+            Some("archived") => Some((collection(read), source)),
             Some(id) => scoped_hrn(scope, ENTITY_DECISION, id).map(|hrn| {
                 (
                     if read {
@@ -6622,6 +6652,34 @@ async fn put_task(
     }
 }
 
+/// Maps one task lifecycle failure to the oracle response, shared by
+/// the archive, restore and delete routes (same guards, HDB-60).
+fn lifecycle_task_error_response(error: LifecycleError, id: &str) -> Response {
+    match error {
+        LifecycleError::TaskNotFound { .. } => {
+            error_response(StatusCode::NOT_FOUND, &format!("Task {id} not found."))
+        }
+        error @ (LifecycleError::Lock(_) | LifecycleError::AmbiguousDraft { .. }) => {
+            error_response(StatusCode::CONFLICT, &error.to_string())
+        }
+        error @ LifecycleError::Mutation(
+            MutationError::Lock(_) | MutationError::Ambiguous { .. },
+        ) => error_response(StatusCode::CONFLICT, &error.to_string()),
+        error @ (LifecycleError::ArchivedReadOnly { .. }
+        | LifecycleError::NotArchived { .. }
+        | LifecycleError::HasSubtasks { .. }
+        | LifecycleError::FileExists { .. }
+        | LifecycleError::Validation(_)
+        | LifecycleError::DraftUnreadable { .. }
+        | LifecycleError::DraftIdentity { .. }
+        | LifecycleError::Mutation(_)) => error_response(
+            StatusCode::BAD_REQUEST,
+            &format_error_for_web(&error.to_string()),
+        ),
+        error => error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
+    }
+}
+
 /// Archives one task.
 async fn archive_task(
     State(state): State<LocalApiState>,
@@ -6654,32 +6712,115 @@ async fn archive_task(
             state.request_watch();
             json_response(StatusCode::OK, json!({ "success": true }))
         }
-        Err(LifecycleError::TaskNotFound { .. }) => {
-            error_response(StatusCode::NOT_FOUND, &format!("Task {id} not found."))
-        }
-        Err(error @ (LifecycleError::Lock(_) | LifecycleError::AmbiguousDraft { .. })) => {
-            error_response(StatusCode::CONFLICT, &error.to_string())
-        }
-        Err(
-            error @ LifecycleError::Mutation(
-                MutationError::Lock(_) | MutationError::Ambiguous { .. },
-            ),
-        ) => error_response(StatusCode::CONFLICT, &error.to_string()),
-        Err(
-            error @ (LifecycleError::ArchivedReadOnly { .. }
-            | LifecycleError::NotArchived { .. }
-            | LifecycleError::HasSubtasks { .. }
-            | LifecycleError::FileExists { .. }
-            | LifecycleError::Validation(_)
-            | LifecycleError::DraftUnreadable { .. }
-            | LifecycleError::DraftIdentity { .. }
-            | LifecycleError::Mutation(_)),
-        ) => error_response(
-            StatusCode::BAD_REQUEST,
-            &format_error_for_web(&error.to_string()),
-        ),
-        Err(error) => error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
+        Err(error) => lifecycle_task_error_response(error, &id),
     }
+}
+
+/// Restores one archived task to the board folder.
+async fn restore_task(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+) -> Response {
+    let project = state.project.read().expect("project lock");
+    // Per-file write confinement, mirroring archive: both the
+    // archived source and the board-folder destination must stay
+    // inside the project before anything moves.
+    if state.hosted_is_gated() {
+        let archived = load_archived_tasks(&project).unwrap_or_default();
+        let confined = archived
+            .iter()
+            .find(|task| task::task_ids_equal(&task.id, &id, "task"))
+            .is_none_or(|task| {
+                let source_confined = task
+                    .file_path
+                    .as_ref()
+                    .is_some_and(|path| state.hosted_write_confined(&project, path));
+                let destination_confined = task
+                    .file_path
+                    .as_ref()
+                    .and_then(|path| path.file_name())
+                    .is_some_and(|name| {
+                        state.hosted_write_confined(&project, &project.tasks_dir().join(name))
+                    });
+                source_confined && destination_confined
+            });
+        if !confined {
+            state.hosted_audit(&context, "task.restore", "traversal_denied");
+            return error_response(StatusCode::NOT_FOUND, &format!("Task {id} not found."));
+        }
+    }
+    match lifecycle::restore_task(&project, &id) {
+        Ok(_) => {
+            state.forget_last_modified(std::slice::from_ref(&id));
+            state.request_watch();
+            json_response(StatusCode::OK, json!({ "success": true }))
+        }
+        Err(error) => lifecycle_task_error_response(error, &id),
+    }
+}
+
+/// Permanently deletes one archived task.
+async fn delete_task(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+) -> Response {
+    let project = state.project.read().expect("project lock");
+    // Per-file write confinement, mirroring archive: the archived
+    // source file must stay inside the project before removal.
+    if state.hosted_is_gated() {
+        let archived = load_archived_tasks(&project).unwrap_or_default();
+        let confined = archived
+            .iter()
+            .find(|task| task::task_ids_equal(&task.id, &id, "task"))
+            .is_none_or(|task| {
+                task.file_path
+                    .as_ref()
+                    .is_some_and(|path| state.hosted_write_confined(&project, path))
+            });
+        if !confined {
+            state.hosted_audit(&context, "task.delete", "traversal_denied");
+            return error_response(StatusCode::NOT_FOUND, &format!("Task {id} not found."));
+        }
+    }
+    match lifecycle::delete_task(&project, &id) {
+        Ok(_) => {
+            state.forget_last_modified(std::slice::from_ref(&id));
+            state.request_watch();
+            json_response(StatusCode::OK, json!({ "success": true }))
+        }
+        Err(error) => lifecycle_task_error_response(error, &id),
+    }
+}
+
+/// Lists the archived tasks of the project.
+async fn list_archived_tasks(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+) -> Response {
+    let project = state.project.read().expect("project lock");
+    let archived = load_archived_tasks(&project).unwrap_or_default();
+    let mut tasks = state.hosted_visible_tasks(&context, archived);
+    tasks.sort_by(|left, right| task::compare_task_ids(&left.id, &right.id));
+    let prefix = project
+        .config
+        .task_prefix
+        .clone()
+        .unwrap_or_else(|| "task".to_string());
+    let mut corpus =
+        state.hosted_visible_tasks(&context, task::load_tasks(&project).unwrap_or_default());
+    corpus.extend(tasks.clone());
+    let visible_documents = state.hosted_visible_documents_in(&context, &project);
+    let body: Vec<Value> = tasks
+        .iter()
+        .map(|task| {
+            let mut value = task_json_with(task, TaskJsonOptions::updated());
+            state.hosted_scrub_task_value(&mut value, &corpus, &visible_documents, &prefix);
+            value
+        })
+        .collect();
+    json_response(StatusCode::OK, Value::Array(body))
 }
 
 /// Moves one task back to the drafts.
@@ -9104,6 +9245,113 @@ async fn archive_document(
     }
 }
 
+/// Lists the archived documents of the project.
+async fn list_archived_documents(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+) -> Response {
+    let project = state.project.read().expect("project lock");
+    let store = DocumentStore::from_project(&project);
+    match store.list_archived_documents() {
+        Ok(documents) => {
+            let documents = state.hosted_visible_documents(&context, &project, documents);
+            let body: Vec<Value> = documents.iter().map(document_list_json).collect();
+            json_response(StatusCode::OK, Value::Array(body))
+        }
+        Err(_) => json_response(StatusCode::OK, Value::Array(Vec::new())),
+    }
+}
+
+/// Restores one archived document.
+async fn restore_document(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+) -> Response {
+    let project = state.project.read().expect("project lock");
+    let store = DocumentStore::from_project(&project);
+    if state.hosted_is_gated() {
+        let resolved = store
+            .get_document(
+                &id,
+                Some(hodei_boards_backlog::documents::DocumentSelectorKind::Managed),
+            )
+            .ok()
+            .flatten();
+        let allowed = resolved.as_ref().is_some_and(|document| {
+            hosted_canonical_document_allows(&state, &context, &project, document, true)
+        });
+        if !allowed {
+            return error_response(StatusCode::NOT_FOUND, "Document not found");
+        }
+        // Final-destination confinement, mirroring archive: the
+        // restored document path must pass `confine_write` against
+        // the canonical root before the move.
+        let dest_confined = resolved.as_ref().is_some_and(|document| {
+            let mut moved = document.clone();
+            moved.archived = false;
+            crate::hosted_isolation::confine_write(&project.root, &store.file_path(&moved))
+                .is_some()
+        });
+        if !dest_confined {
+            state.hosted_audit(&context, "document.restore", "traversal_denied");
+            return error_response(StatusCode::NOT_FOUND, "Document not found");
+        }
+    }
+    match store.restore_document(&id) {
+        Ok(Some(_)) => {
+            state.request_watch();
+            json_response(StatusCode::OK, json!({ "success": true }))
+        }
+        Ok(None) => error_response(StatusCode::NOT_FOUND, &format!("Document not found: {id}")),
+        Err(error) => error.http_response(),
+    }
+}
+
+/// Permanently deletes one archived document.
+async fn delete_document(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+) -> Response {
+    let project = state.project.read().expect("project lock");
+    let store = DocumentStore::from_project(&project);
+    if state.hosted_is_gated() {
+        let resolved = store
+            .get_document(
+                &id,
+                Some(hodei_boards_backlog::documents::DocumentSelectorKind::Managed),
+            )
+            .ok()
+            .flatten();
+        let allowed = resolved.as_ref().is_some_and(|document| {
+            hosted_canonical_document_allows(&state, &context, &project, document, true)
+        });
+        if !allowed {
+            return error_response(StatusCode::NOT_FOUND, "Document not found");
+        }
+        // Source confinement, mirroring archive: the archived
+        // document path must pass `confine_write` against the
+        // canonical root before removal.
+        let source_confined = resolved.as_ref().is_some_and(|document| {
+            crate::hosted_isolation::confine_write(&project.root, &store.file_path(document))
+                .is_some()
+        });
+        if !source_confined {
+            state.hosted_audit(&context, "document.delete", "traversal_denied");
+            return error_response(StatusCode::NOT_FOUND, "Document not found");
+        }
+    }
+    match store.delete_document(&id) {
+        Ok(Some(_)) => {
+            state.request_watch();
+            json_response(StatusCode::OK, json!({ "success": true }))
+        }
+        Ok(None) => error_response(StatusCode::NOT_FOUND, &format!("Document not found: {id}")),
+        Err(error) => error.http_response(),
+    }
+}
+
 /// Opens one managed document in the configured editor.
 async fn open_document_in_editor(
     State(state): State<LocalApiState>,
@@ -9586,6 +9834,101 @@ async fn archive_decision(
         }
     }
     match store.archive_decision(&id) {
+        Ok(Some(_)) => {
+            state.request_watch();
+            json_response(StatusCode::OK, json!({ "success": true }))
+        }
+        Ok(None) => error_response(StatusCode::NOT_FOUND, &format!("Decision not found: {id}")),
+        Err(error) => error.http_response(),
+    }
+}
+
+/// Lists the archived decisions of the project.
+async fn list_archived_decisions(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+) -> Response {
+    let project = state.project.read().expect("project lock");
+    let store = DecisionStore::from_project(&project);
+    match store.list_archived_decisions() {
+        Ok(decisions) => {
+            let decisions = state.hosted_visible_decisions(&context, &project, decisions);
+            let body: Vec<Value> = decisions.iter().map(decision_list_json).collect();
+            json_response(StatusCode::OK, Value::Array(body))
+        }
+        Err(error) => error.http_response(),
+    }
+}
+
+/// Restores one archived decision.
+async fn restore_decision(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+) -> Response {
+    let project = state.project.read().expect("project lock");
+    let store = DecisionStore::from_project(&project);
+    if state.hosted_is_gated() {
+        let resolved = store.get_decision(&id).ok().flatten();
+        let allowed = resolved.as_ref().is_some_and(|decision| {
+            hosted_canonical_decision_allows(&state, &context, &project, decision, true)
+        });
+        if !allowed {
+            return error_response(StatusCode::NOT_FOUND, "Decision not found");
+        }
+        // Final-destination confinement, mirroring archive: the
+        // restored decision path must pass `confine_write` against
+        // the canonical root before the move.
+        let dest_confined = resolved.as_ref().is_some_and(|decision| {
+            let mut moved = decision.clone();
+            moved.archived = false;
+            crate::hosted_isolation::confine_write(&project.root, &store.file_path(&moved))
+                .is_some()
+        });
+        if !dest_confined {
+            state.hosted_audit(&context, "decision.restore", "traversal_denied");
+            return error_response(StatusCode::NOT_FOUND, "Decision not found");
+        }
+    }
+    match store.restore_decision(&id) {
+        Ok(Some(_)) => {
+            state.request_watch();
+            json_response(StatusCode::OK, json!({ "success": true }))
+        }
+        Ok(None) => error_response(StatusCode::NOT_FOUND, &format!("Decision not found: {id}")),
+        Err(error) => error.http_response(),
+    }
+}
+
+/// Permanently deletes one archived decision.
+async fn delete_decision(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+) -> Response {
+    let project = state.project.read().expect("project lock");
+    let store = DecisionStore::from_project(&project);
+    if state.hosted_is_gated() {
+        let resolved = store.get_decision(&id).ok().flatten();
+        let allowed = resolved.as_ref().is_some_and(|decision| {
+            hosted_canonical_decision_allows(&state, &context, &project, decision, true)
+        });
+        if !allowed {
+            return error_response(StatusCode::NOT_FOUND, "Decision not found");
+        }
+        // Source confinement, mirroring archive: the archived
+        // decision path must pass `confine_write` against the
+        // canonical root before removal.
+        let source_confined = resolved.as_ref().is_some_and(|decision| {
+            crate::hosted_isolation::confine_write(&project.root, &store.file_path(decision))
+                .is_some()
+        });
+        if !source_confined {
+            state.hosted_audit(&context, "decision.delete", "traversal_denied");
+            return error_response(StatusCode::NOT_FOUND, "Decision not found");
+        }
+    }
+    match store.delete_decision(&id) {
         Ok(Some(_)) => {
             state.request_watch();
             json_response(StatusCode::OK, json!({ "success": true }))
