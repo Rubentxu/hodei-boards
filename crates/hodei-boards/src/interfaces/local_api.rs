@@ -1644,6 +1644,7 @@ pub fn router(state: LocalApiState) -> Router {
         .route("/statistics", get(spa_fallback))
         .route("/settings", get(spa_fallback))
         .route("/archived", get(spa_fallback))
+        .route("/my-work", get(spa_fallback))
         .route(
             crate::interfaces::web_assets::APP_JS_PATH,
             get(crate::interfaces::web_assets::app_js),

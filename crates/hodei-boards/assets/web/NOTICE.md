@@ -21,7 +21,15 @@ borrar, y desde HDB-61 con la coordinación visible en el detalle de tarea
 generación, vencimiento, razones y condición de reanudación—, acciones
 claim/renew/release con actor local persistido y diálogo propio para
 liberar, evidencia por criterio sin cambiar el estado de la tarea y botón
-para copiar la cápsula de contexto). El CSS y el favicon siguen siendo
+para copiar la cápsula de contexto), y desde HDB-62 con la vista
+«My work» (mi trabajo y consultas guardadas: el trabajo del actor
+local compartido —la misma clave `hodei-local-actor` de la sección
+Coordination— desde `GET /api/work/my-work`, con apertura del detalle
+de la tarea desde cada entrada; las saved queries —listar, ejecutar,
+guardar y borrar con `ConfirmDialog`— sobre `/api/work/saved-queries`;
+sin actor no se llama a la API y la vista explica qué mostrará; el
+Overview del workspace enlaza el My work de cada proyecto bajo
+`/projects/{id}` con el mismo componente). El CSS y el favicon siguen siendo
 byte a byte los del artefacto fijado. El binario Rust los embebe con
 `include_bytes!` (véase `src/interfaces/web_assets.rs`) y los sirve sin
 descargas en tiempo de ejecución: el CSS lleva las fuentes Geist como
@@ -132,8 +140,30 @@ conserva en el checkout del oráculo referenciado por `compat/oracle.lock`.
   conserva su nombre `chunk-t03whq8k.css` porque su contenido no cambia: el
   rebuild de HDB-61 lo reproduce byte a byte (SHA-256 idéntico), así que los
   estilos nuevos reutilizan utilidades ya presentes en el CSS fijado.
+- HDB-62: sobre la misma fuente (ya con los arreglos de HDB-58 a HDB-61)
+  se aplicó la vista «My work» en `src/web` del oráculo (componente
+  `MyWorkPage` en la ruta `/my-work` del proyecto, con el actor local
+  compartido extraído a `src/web/lib/local-actor.ts` —misma clave
+  `hodei-local-actor` que la sección Coordination de HDB-61, sin
+  identidad segunda—: lectura de `GET /api/work/my-work` solo con actor
+  no vacío, con estado vacío explicativo y sin llamar a la API cuando
+  el actor está vacío, y apertura del detalle de la tarea de cada
+  entrada por su ruta interna; saved queries —listar
+  `GET /api/work/saved-queries`, ejecutar
+  `GET /api/work/saved-queries/{id}/execute`, guardar
+  `POST /api/work/saved-queries` y borrar con `ConfirmDialog`— y enlace
+  por proyecto desde el Overview del workspace a
+  `/projects/{id}/my-work`, el mismo componente sin estado ni
+  contadores duplicados) y se reconstruyó el bundle con la misma
+  receta; el JS resultante (`chunk-8djjfqqx.js`) es el servido desde
+  entonces. Frente al artefacto del oráculo difiere en los arreglos de
+  HDB-58 a HDB-62, en la constante de plataforma de arriba y en el
+  sufijo hash. El CSS servido conserva su nombre
+  `chunk-t03whq8k.css` porque su contenido no cambia: el rebuild de
+  HDB-62 lo reproduce byte a byte (SHA-256 idéntico), así que los
+  estilos nuevos reutilizan utilidades ya presentes en el CSS fijado.
 
-## Receta de rebuild (HDB-58/HDB-59/HDB-60/HDB-61)
+## Receta de rebuild (HDB-58/HDB-59/HDB-60/HDB-61/HDB-62)
 
 Desde el checkout del oráculo (rama con los arreglos del cliente, con su
 `node_modules` presente o enlazado), sin red:
@@ -200,6 +230,23 @@ formulario `evidence-criterion-select`, `evidence-method`, `evidence-result`,
 `evidence-knowledge`, `evidence-note`, `evidence-add` y su confirmación
 `evidence-added`, y la copia `coordination-copy-context` con su resumen
 `coordination-context-copied`.
+
+Con HDB-62 se añaden `my-work-open` (enlace del sidebar),
+`workspace-my-work-open` (enlace por proyecto del Overview),
+`my-work-page`, el actor `my-work-actor` con `my-work-refresh`, los
+estados `my-work-no-actor`, `my-work-loading`, `my-work-empty` y
+`my-work-error` (con `my-work-error-retry` y `my-work-error-dismiss`),
+las filas `my-work-item`, la sección `saved-queries-section` con
+`saved-queries-loading`, `saved-query-error` (con
+`saved-query-error-retry` y `saved-query-error-dismiss`),
+`saved-query-empty` y las filas `saved-query-item` con
+`saved-query-execute` y `saved-query-delete` (con el `ConfirmDialog`
+`saved-query-delete-confirm` y sus sufijos `-dialog`, `-confirm` y
+`-cancel`), el panel `saved-query-results` con
+`saved-query-result-item` y `saved-query-results-empty`, el formulario
+`saved-query-form` con `saved-query-title`, `saved-query-id`,
+`saved-query-status`, `saved-query-text` y `saved-query-save`, y las
+confirmaciones `saved-query-saved` y `saved-query-deleted`.
 
 ## WebMCP en el navegador (HDB-59)
 
