@@ -249,6 +249,17 @@ pub struct ArchiveOutcome {
     pub milestone: Milestone,
 }
 
+/// Observable result of restoring an archived milestone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RestoreOutcome {
+    /// Restored milestone title.
+    pub title: String,
+    /// Restored milestone ID.
+    pub id: String,
+    /// Milestone snapshot as it was restored.
+    pub milestone: Milestone,
+}
+
 /// One milestone bucket for \`milestone list\`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MilestoneBucket {
@@ -1216,7 +1227,9 @@ fn apply_removal_task_policy(
     })
 }
 
-/// Removes a milestone by moving it to the archive and applying the requested task policy.
+/// Removes a milestone and applies the requested task policy: an
+/// active milestone moves to the archive, while an already archived
+/// one is deleted permanently.
 pub fn remove_milestone(
     project: &ProjectContext,
     name: &str,
@@ -1244,8 +1257,17 @@ pub fn remove_milestone_filtered(
     }
     let file_milestones = list_active_milestones(project);
     let archived_milestones = list_archived_milestones(project);
-    let source = find_active_by_alias(&name, &file_milestones)
-        .ok_or_else(|| MilestoneError::NotFound(format!("Milestone not found: \"{name}\"")))?;
+    let (source, permanently_delete) = match find_active_by_alias(&name, &file_milestones) {
+        Some(source) => (source, false),
+        None => match find_active_by_alias(&name, &archived_milestones) {
+            Some(source) => (source, true),
+            None => {
+                return Err(MilestoneError::NotFound(format!(
+                    "Milestone not found: \"{name}\""
+                )))
+            }
+        },
+    };
     // The removal runs under the identity lock of the milestone, so the move
     // to the archive cannot race another writer of the same record.
     let guard =
@@ -1317,7 +1339,12 @@ pub fn remove_milestone_filtered(
         }
         return Err(MutationError::Lock(error).into());
     }
-    if move_to_new_path(&source.file_path, &target_path).is_err() {
+    let moved = if permanently_delete {
+        fs::remove_file(&source.file_path).is_ok()
+    } else {
+        move_to_new_path(&source.file_path, &target_path).is_ok()
+    };
+    if !moved {
         if handling != TaskHandling::Keep {
             let _ = rollback_task_milestones(project, &previous);
         }
@@ -1363,6 +1390,54 @@ pub fn archive_milestone(
         title: source.title.clone(),
         id: source.id.clone(),
         milestone: source,
+    })
+}
+
+/// Restores one archived milestone file to the active folder without
+/// touching tasks or rewriting its bytes.
+pub fn restore_milestone(
+    project: &ProjectContext,
+    name: &str,
+) -> Result<RestoreOutcome, MilestoneError> {
+    let name = normalize_milestone_name(name);
+    if name.is_empty() {
+        return Err(MilestoneError::Validation(
+            "Milestone name cannot be empty.".to_string(),
+        ));
+    }
+    let archived = list_archived_milestones(project);
+    let Some(source) = find_active_by_alias(&name, &archived) else {
+        if let Some(active) = find_active_by_alias(&name, &list_active_milestones(project)) {
+            return Err(MilestoneError::Validation(format!(
+                "Milestone {} is not archived, so there is nothing to restore.",
+                active.id
+            )));
+        }
+        return Err(MilestoneError::NotFound(format!(
+            "Milestone not found: \"{name}\""
+        )));
+    };
+    // The restore runs under the identity lock of the milestone.
+    let guard =
+        acquire_content_record_lock(&project.backlog_path, MILESTONE_LOCK_SCOPE, &source.id)?;
+    let milestones_dir = project.backlog_path.join("milestones");
+    fs::create_dir_all(&milestones_dir).map_err(|error| io_error(&milestones_dir, error))?;
+    let target_path = milestones_dir.join(&source.file_name);
+    if fs::symlink_metadata(&target_path).is_ok() {
+        return Err(MilestoneError::Validation(format!(
+            "Milestone {} cannot be restored because {} already exists in the milestones folder.",
+            source.id, source.file_name
+        )));
+    }
+    guard.ensure_owned().map_err(MutationError::Lock)?;
+    move_to_new_path(&source.file_path, &target_path).map_err(MilestoneError::from)?;
+    let mut restored = source.clone();
+    restored.file_path = target_path;
+    restored.archived = false;
+    Ok(RestoreOutcome {
+        title: source.title.clone(),
+        id: source.id.clone(),
+        milestone: restored,
     })
 }
 

@@ -1904,6 +1904,9 @@ async fn archived_task_document_and_decision_restore_and_delete_round_trip() {
     std::fs::create_dir_all(backlog.join("archive").join("docs")).expect("archive docs dir");
     std::fs::create_dir_all(backlog.join("archive").join("decisions"))
         .expect("archive decisions dir");
+    std::fs::create_dir_all(backlog.join("archive").join("milestones"))
+        .expect("archive milestones dir");
+    std::fs::create_dir_all(backlog.join("milestones")).expect("milestones dir");
     let state = state_for(&root);
     let address = start_server(state).await;
     let id_of = |body: &str| -> String {
@@ -2141,6 +2144,80 @@ async fn archived_task_document_and_decision_restore_and_delete_round_trip() {
     );
     assert_eq!(status, 404, "deleted decision is gone: {body}");
 
+    // Milestone: restore round trip through the existing DELETE.
+    let (status, _, body) = request(
+        address,
+        "POST",
+        "/api/milestones",
+        Some(r#"{"title":"Trash Milestone"}"#),
+        None,
+    );
+    assert_eq!(status, 201, "{body}");
+    let milestone_id = id_of(&body);
+    let (status, _, body) = request(
+        address,
+        "POST",
+        &format!("/api/milestones/{milestone_id}/restore"),
+        None,
+        None,
+    );
+    assert_eq!(status, 400, "restore of an active milestone: {body}");
+    assert!(body.contains("is not archived"), "{body}");
+    let (status, _, body) = request(
+        address,
+        "POST",
+        &format!("/api/milestones/{milestone_id}/archive"),
+        None,
+        None,
+    );
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        archived_ids("/api/milestones/archived", address),
+        vec![milestone_id.clone()]
+    );
+    let (status, _, body) = request(
+        address,
+        "POST",
+        &format!("/api/milestones/{milestone_id}/restore"),
+        None,
+        None,
+    );
+    assert_eq!(status, 200, "{body}");
+    assert!(archived_ids("/api/milestones/archived", address).is_empty());
+    let (status, _, body) = request(
+        address,
+        "GET",
+        &format!("/api/milestones/{milestone_id}"),
+        None,
+        None,
+    );
+    assert_eq!(status, 200, "{body}");
+    let (status, _, body) = request(
+        address,
+        "POST",
+        &format!("/api/milestones/{milestone_id}/archive"),
+        None,
+        None,
+    );
+    assert_eq!(status, 200, "{body}");
+    let (status, _, body) = request(
+        address,
+        "DELETE",
+        &format!("/api/milestones/{milestone_id}"),
+        None,
+        None,
+    );
+    assert_eq!(status, 200, "delete of an archived milestone: {body}");
+    assert!(archived_ids("/api/milestones/archived", address).is_empty());
+    let (status, _, body) = request(
+        address,
+        "GET",
+        &format!("/api/milestones/{milestone_id}"),
+        None,
+        None,
+    );
+    assert_eq!(status, 404, "deleted milestone is gone: {body}");
+
     // Missing records answer not-found on all three new actions.
     let (status, _, body) = request(address, "POST", "/api/tasks/TASK-999/restore", None, None);
     assert_eq!(status, 404, "{body}");
@@ -2166,6 +2243,9 @@ async fn archived_task_document_and_decision_restore_and_delete_round_trip() {
         None,
     );
     assert_eq!(status, 404, "{body}");
+    let (status, _, body) = request(address, "POST", "/api/milestones/m-999/restore", None, None);
+    assert_eq!(status, 404, "{body}");
+    assert!(body.contains("Milestone not found"), "{body}");
 
     std::fs::remove_dir_all(&root).ok();
 }

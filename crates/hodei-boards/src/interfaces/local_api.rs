@@ -1631,6 +1631,7 @@ pub fn router(state: LocalApiState) -> Router {
                 .delete(delete_milestone),
         )
         .route("/api/milestones/{id}/archive", post(archive_milestone))
+        .route("/api/milestones/{id}/restore", post(restore_milestone))
         .route("/api/decision-statuses", get(get_decision_statuses))
         .route("/api/docs", get(list_documents).post(create_document))
         .route("/api/docs/archived", get(list_archived_documents))
@@ -8814,6 +8815,26 @@ async fn archive_milestone(
             error_response(StatusCode::NOT_FOUND, "Milestone not found")
         }
         Err(error) => error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
+    }
+}
+
+/// Restores one archived milestone to the milestones folder.
+async fn restore_milestone(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+) -> Response {
+    let project = state.project.read().expect("project lock");
+    if hosted_milestone_write_blocked(&state, &project, &id, &[], &None) {
+        state.hosted_audit(&context, "milestone.restore", "traversal_denied");
+        return error_response(StatusCode::NOT_FOUND, "Milestone not found");
+    }
+    match milestones::restore_milestone(&project, &id) {
+        Ok(_) => {
+            state.request_watch();
+            json_response(StatusCode::OK, json!({ "success": true }))
+        }
+        Err(error) => error.http_response(),
     }
 }
 

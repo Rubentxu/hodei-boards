@@ -270,3 +270,17 @@ con testids derivados `-cancel`/`-confirm`/`-dialog` sin duplicados y los
 `route-not-found` con enlace a Tasks ante rutas desconocidas (HDB-65, con el
 backend de HDB-65 en el producto). CSS y favicon quedan byte a byte idénticos
 a los fijados; el recibo `hdb-20` registra la divergencia con el oráculo.
+
+## Papelera completa HDB-66 (rebuild desde la rama hdb-66-papelera del oráculo)
+
+El bundle servido (`chunk-sv6qq5ky.js`) se reconstruyó desde la rama
+`hdb-66-papelera` del snapshot (base `hdb-wave-a` + HDB-66): la vista de
+archivados gana la pestaña de hitos (`trash-tab-milestone`, filas
+`trash-milestone-item`) con Restaurar por hito tras `ConfirmDialog` propio
+(base `trash-milestone-restore` y derivados `-dialog`/`-cancel`/`-confirm`,
+HDB-64) y Borrar permanente reutilizando el `DELETE` existente de hitos; el
+contador «Archived» del lateral suma también los hitos archivados. En el
+producto, `POST /api/milestones/{id}/restore` espeja al de tareas con el mismo
+error estructurado (`{error}` con 404 si no existe y 400 si no está
+archivado). CSS y favicon quedan byte a byte idénticos a los fijados; el
+recibo `hdb-20` registra la divergencia con el oráculo.

@@ -14,12 +14,12 @@ use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 
 const INDEX_HTML: &[u8] = include_bytes!("../../assets/web/index.html");
-const APP_JS: &[u8] = include_bytes!("../../assets/web/chunk-jqhdfbsp.js");
+const APP_JS: &[u8] = include_bytes!("../../assets/web/chunk-sv6qq5ky.js");
 const APP_CSS: &[u8] = include_bytes!("../../assets/web/chunk-t03whq8k.css");
 const FAVICON_PNG: &[u8] = include_bytes!("../../assets/web/favicon-nj6r3f8v.png");
 
 /// Route of the hashed script asset referenced by the shell.
-pub const APP_JS_PATH: &str = "/chunk-jqhdfbsp.js";
+pub const APP_JS_PATH: &str = "/chunk-sv6qq5ky.js";
 /// Route of the hashed stylesheet asset referenced by the shell.
 pub const APP_CSS_PATH: &str = "/chunk-t03whq8k.css";
 /// Route of the favicon asset referenced by the shell.
