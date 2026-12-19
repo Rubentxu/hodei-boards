@@ -70,6 +70,7 @@
     itemsRoot.textContent = '';
     (data.items || []).forEach(function (item) {
       var section = el('article', 'item' + (item.conflict ? ' conflict' : ''));
+      section.setAttribute('data-testid', 'change-item');
       section.appendChild(el('h3', null, item.taskId));
       section.appendChild(el('p', 'meta',
         'esperada ' + item.expectedRevision + ' · vigente ' + item.currentRevision +
@@ -86,10 +87,13 @@
       });
       section.appendChild(cols);
       var editor = el('textarea');
+      editor.setAttribute('aria-label', 'Borrador propuesto local');
+      editor.setAttribute('data-testid', 'change-item-draft');
       editor.value = item.proposed || item.original || '';
       section.appendChild(el('label', null, 'Borrador propuesto local'));
       section.appendChild(editor);
       var save = el('button', null, 'Guardar borrador');
+      save.setAttribute('data-testid', 'change-item-save-draft');
       save.type = 'button';
       save.addEventListener('click', function () {
         api('/api/tasks/changes/draft', 'POST', {
@@ -115,6 +119,7 @@
     var receipt = data.receipt || { items: [] };
     (receipt.items || []).forEach(function (entry) {
       var section = el('article', 'item');
+      section.setAttribute('data-testid', 'change-item');
       section.appendChild(el('h3', null, entry.taskId));
       if (receiptConfirmed(entry)) {
         // A confirmation is only announced with a pertinent receipt:
@@ -131,6 +136,7 @@
     });
     (data.conflicts || []).forEach(function (conflict) {
       var section = el('article', 'item conflict');
+      section.setAttribute('data-testid', 'change-item');
       section.appendChild(el('h3', null, conflict.taskId));
       section.appendChild(renderConflict({ conflict: conflict }));
       itemsRoot.appendChild(section);

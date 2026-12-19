@@ -3,19 +3,20 @@
 //! The assets are the files served on `/` and under their hashed names,
 //! embedded in the binary so the local API serves the client without a
 //! network or build step. Since HDB-58 the script is a rebuild of the
-//! pinned oracle source with the assignee fix; CSS and favicon remain
+//! pinned oracle source with the assignee fix, and since HDB-59 also with
+//! the client operability fixes; CSS and favicon remain
 //! byte-identical to the pinned oracle (see `assets/web/NOTICE.md`).
 
 use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 
 const INDEX_HTML: &[u8] = include_bytes!("../../assets/web/index.html");
-const APP_JS: &[u8] = include_bytes!("../../assets/web/chunk-mpwfvwn8.js");
+const APP_JS: &[u8] = include_bytes!("../../assets/web/chunk-tz4w3dz3.js");
 const APP_CSS: &[u8] = include_bytes!("../../assets/web/chunk-t03whq8k.css");
 const FAVICON_PNG: &[u8] = include_bytes!("../../assets/web/favicon-nj6r3f8v.png");
 
 /// Route of the hashed script asset referenced by the shell.
-pub const APP_JS_PATH: &str = "/chunk-mpwfvwn8.js";
+pub const APP_JS_PATH: &str = "/chunk-tz4w3dz3.js";
 /// Route of the hashed stylesheet asset referenced by the shell.
 pub const APP_CSS_PATH: &str = "/chunk-t03whq8k.css";
 /// Route of the favicon asset referenced by the shell.

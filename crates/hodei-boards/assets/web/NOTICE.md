@@ -1,13 +1,18 @@
 # Frontend heredado: procedencia y avisos
 
-Los ficheros de este directorio (`index.html`, `chunk-mpwfvwn8.js`,
+Los ficheros de este directorio (`index.html`, `chunk-tz4w3dz3.js`,
 `chunk-t03whq8k.css`, `favicon-nj6r3f8v.png`) proceden del cliente React
 original de Backlog.md fijado en `compat/oracle.lock` (commit
 `236629be15381f6c3694026854d6e53441b2280c`, paquete 1.57.4, fuente
-`src/web/` del snapshot), con una excepción: desde HDB-58 el JS es un
-rebuild offline de esa misma fuente con el arreglo del campo de
-responsable (el texto tecleado sin confirmar se perdía al guardar; véase
-«Procedencia verificable»). El CSS y el favicon siguen siendo
+`src/web/` del snapshot), con dos excepciones acumuladas: desde HDB-58
+el JS es un rebuild offline de esa misma fuente con el arreglo del campo
+de responsable (el texto tecleado sin confirmar se perdía al guardar), y
+desde HDB-59 con el arreglo de operabilidad del cliente (Escape en el
+modal de creación y en el buscador, nombres accesibles en formularios,
+`data-testid` estables, herramientas WebMCP defensivas, descarga y copia
+de rutas en el navegador en vez del editor del servidor, y revisión y
+perfil desde `GET /api/capabilities` en Ajustes; véase «Procedencia
+verificable» y «Convención de `data-testid`»). El CSS y el favicon siguen siendo
 byte a byte los del artefacto fijado. El binario Rust los embebe con
 `include_bytes!` (véase `src/interfaces/web_assets.rs`) y los sirve sin
 descargas en tiempo de ejecución: el CSS lleva las fuentes Geist como
@@ -58,7 +63,7 @@ conserva en el checkout del oráculo referenciado por `compat/oracle.lock`.
   cada asset embebido. Hasta HDB-20 el JS embebido era byte a byte el
   que sirve el oráculo fijado; desde HDB-58 el recibo distingue: el CSS
   y el favicon siguen coincidiendo con el oráculo, y el JS difiere por
-  el arreglo de HDB-58 (abajo).
+  los arreglos de HDB-58 y HDB-59 (abajo).
 - Un rebuild offline desde el snapshot (`bun scripts/build.ts` con
   `BACKLOG_BUILD_OUTDIR`, Bun 1.3.13 y el `node_modules` del checkout)
   reproduce el CSS y el favicon byte a byte; el JS difiere solo en la
@@ -72,7 +77,67 @@ conserva en el checkout del oráculo referenciado por `compat/oracle.lock`.
   cliente (confirmar el texto del campo de responsable al salir del
   campo y ofrecer como sugerencias los assignees del corpus ya cargado)
   y se reconstruyó el bundle con la misma receta; el JS resultante
-  (`chunk-mpwfvwn8.js`) es el servido desde entonces. Frente al artefacto
+  (`chunk-mpwfvwn8.js`) fue el servido desde entonces. Frente al artefacto
   del oráculo difiere en ese arreglo, en la constante de plataforma de
   arriba y en el sufijo hash. El CSS servido conserva su nombre
   `chunk-t03whq8k.css` porque su contenido no cambia.
+- HDB-59: sobre la misma fuente (ya con el arreglo de HDB-58) se aplicó
+  el arreglo de operabilidad del cliente en `src/web` del oráculo y se
+  reconstruyó el bundle con la misma receta; el JS resultante
+  (`chunk-tz4w3dz3.js`) es el servido desde entonces. Frente al artefacto del
+  oráculo difiere en los arreglos de HDB-58 y HDB-59, en la constante de
+  plataforma de arriba y en el sufijo hash. El CSS servido conserva su
+  nombre `chunk-t03whq8k.css` porque su contenido no cambia (el rebuild
+  lo reproduce byte a byte con otro sufijo hash, como en HDB-58).
+
+## Receta de rebuild (HDB-58/HDB-59)
+
+Desde el checkout del oráculo (rama con los arreglos del cliente, con su
+`node_modules` presente o enlazado), sin red:
+
+```sh
+BACKLOG_BUILD_OUTDIR=<salida> bun scripts/build.ts   # Bun 1.3.13
+```
+
+La salida contiene el JS y el CSS troceados por hash, el favicon y
+`web/index.html`. Se copian al producto solo tres cosas: el JS nuevo con
+su nombre hasheado a `crates/hodei-boards/assets/web/`, la referencia
+`src` de ese JS en `index.html` (el resto de la cáscara servida no se
+toca) y el nombre en `src/interfaces/web_assets.rs`. El CSS y el favicon
+del rebuild coinciden byte a byte con los fijados (mismo SHA-256), así
+que conservan su nombre servido. El recibo `hdb-20` se actualiza con el
+SHA-256 y el tamaño del JS nuevo en `embedded` y `candidate_served`
+(`byte_identical: false` con nota), igual que en HDB-58.
+
+## Convención de `data-testid` (HDB-59)
+
+Los `data-testid` son nombres estables en kebab-case con la forma
+`<area>-<accion>` (por ejemplo `task-save`, `global-search-open`), nunca
+ids generados por React (`_r_*`). Localizan las acciones principales para
+tests de navegador y agentes sin depender del texto visible ni del idioma.
+La página de cambios (`assets/hodei/changes.html`) espeja sus ids
+estables existentes: el `data-testid` vale igual que el `id`
+(`actor`, `reload`, `redo`, `apply`, `summary`, `items`,
+`hodei-change-app`) y los elementos dinámicos usan `change-item`,
+`change-item-draft` y `change-item-save-draft`.
+
+En la GUI principal están, entre otros: `global-search-open`,
+`global-search-input`, `global-search-dialog`, `task-create-open`,
+`task-create-dialog`, `task-save`, `task-cancel-edit`, `task-edit-open`,
+`task-close`, `task-more-actions`, `task-filter-open`,
+`task-search-input`, `draft-create-open`, `cleanup-open`,
+`cleanup-dialog`, `cleanup-execute`, `milestone-dialog`, `settings-save`,
+`settings-cancel`, `settings-revision`, `settings-profile`,
+`settings-version`, `settings-serving-profile`, `file-download`,
+`file-copy-path` y `record-download`.
+
+## WebMCP en el navegador (HDB-59)
+
+Si el navegador expone `navigator.modelContext`, el cliente registra las
+herramientas `create_task`, `search_tasks` y `update_task_status` sobre
+el mismo `apiClient` de la GUI (`src/web/lib/webmcp.ts` del oráculo). La
+forma exacta de la API WebMCP no es verificable en este entorno (ningún
+navegador disponible la expone), así que el adaptador es defensivo y
+mínimo: usa `registerTool` si existe y si no `registerTools`, ignora los
+registros rechazados uno a uno y es un no-op en navegadores sin WebMCP.
+Ningún backend cambia por esto.

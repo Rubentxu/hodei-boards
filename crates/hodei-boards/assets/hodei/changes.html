@@ -19,17 +19,17 @@ textarea{width:100%;min-height:8rem;font-family:ui-monospace,monospace}
 </style>
 </head>
 <body>
-<main id="hodei-change-app" data-capability="hodei-boards/change-proposal@1">
+<main id="hodei-change-app" data-testid="hodei-change-app" data-capability="hodei-boards/change-proposal@1">
 <header>
 <h1>Revisar y aplicar cambios propuestos</h1>
 <p class="meta">Capacidad Hodei <code>hodei-boards/change-proposal@1</code>. El lote del perfil Backlog conserva su contrato original. Un diff no concede permisos y no hay transacción distribuida: cada elemento reporta su propio recibo.</p>
-<label>Actor local: <input id="actor" value="local"></label>
-<button id="reload" type="button">Releer</button>
-<button id="redo" type="button">Rehacer propuesta</button>
-<button id="apply" type="button">Aplicar</button>
+<label>Actor local: <input id="actor" data-testid="actor" value="local"></label>
+<button id="reload" data-testid="reload" type="button">Releer</button>
+<button id="redo" data-testid="redo" type="button">Rehacer propuesta</button>
+<button id="apply" data-testid="apply" type="button">Aplicar</button>
 </header>
-<section id="summary" aria-live="polite">Sin efectos aplicados.</section>
-<section id="items"></section>
+<section id="summary" data-testid="summary" aria-live="polite">Sin efectos aplicados.</section>
+<section id="items" data-testid="items"></section>
 </main>
 <script src="/hodei/changes.js"></script>
 </body>
