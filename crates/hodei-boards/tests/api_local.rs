@@ -585,10 +585,11 @@ async fn the_project_file_boundary_rejects_escapes_and_reports_missing() {
         None,
     );
     assert_eq!(status, 422);
+    // An unknown extensionless page address serves the shell
+    // (HDB-65) so the client can show its not-found view.
     let (status, content_type, body) = request(address, "GET", "/nope", None, None);
-    assert_eq!(status, 404);
-    assert_eq!(content_type, "text/plain;charset=utf-8");
-    assert_eq!(body, "Not Found");
+    assert_eq!(status, 200, "{body}");
+    assert!(content_type.starts_with("text/html"), "{content_type}");
     std::fs::remove_dir_all(&root).ok();
 }
 
@@ -1647,6 +1648,251 @@ async fn uninitialized_server_serves_the_shell_and_creates_a_usable_project() {
         .find(|task| task["title"] == "First Task")
         .unwrap_or_else(|| panic!("created task missing: {body}"));
     assert_eq!(created["isReady"], serde_json::json!(true), "{body}");
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn unknown_page_routes_serve_the_shell_while_api_and_files_stay_404() {
+    let root = fixture_root();
+    let state = state_for(&root);
+    let address = start_server(state).await;
+
+    let (status, _, shell) = request(address, "GET", "/", None, None);
+    assert_eq!(status, 200);
+    for path in [
+        "/board",
+        "/tasks",
+        "/documentation",
+        "/my-work",
+        "/archived",
+    ] {
+        let (status, content_type, body) = request(address, "GET", path, None, None);
+        assert_eq!(status, 200, "{path}: {body}");
+        assert!(
+            content_type.starts_with("text/html"),
+            "{path}: {content_type}"
+        );
+        assert_eq!(body, shell, "{path} must serve the shell");
+    }
+    // Unknown extensionless pages (HDB-65): shell with 200 so the
+    // client reaches its not-found view with a way back to Tasks.
+    for path in ["/docs", "/needs-feedback", "/inventada/profunda"] {
+        let (status, content_type, body) = request(address, "GET", path, None, None);
+        assert_eq!(status, 200, "{path}: {body}");
+        assert!(
+            content_type.starts_with("text/html"),
+            "{path}: {content_type}"
+        );
+        assert_eq!(body, shell, "{path} must serve the shell");
+    }
+    // Unknown API addresses keep a JSON 404.
+    for path in ["/api/nope", "/api/inventada"] {
+        let (status, content_type, body) = request(address, "GET", path, None, None);
+        assert_eq!(status, 404, "{path}: {body}");
+        assert!(
+            content_type.starts_with("application/json"),
+            "{path}: {content_type}"
+        );
+        assert_eq!(body, r#"{"error":"Not Found"}"#, "{path}");
+    }
+    // Unknown files keep the plain-text 404.
+    for path in [
+        "/chunk-inventado.js",
+        "/favicon-inventado.png",
+        "/info.json",
+    ] {
+        let (status, content_type, body) = request(address, "GET", path, None, None);
+        assert_eq!(status, 404, "{path}: {body}");
+        assert_eq!(content_type, "text/plain;charset=utf-8", "{path}");
+        assert_eq!(body, "Not Found", "{path}");
+    }
+    // Only GET serves the shell for an unknown page.
+    let (status, _, body) = request(address, "POST", "/inventada", None, None);
+    assert_eq!(status, 404, "{body}");
+    assert_eq!(body, "Not Found");
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_project_created_externally_is_adopted_by_status_without_a_restart() {
+    use hodei_boards_backlog::project::{initialize_project, InitOptions};
+
+    let root = std::env::temp_dir().join(format!(
+        "hodei-boards-api-external-init-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|delta| delta.as_nanos())
+            .unwrap_or_default()
+    ));
+    std::fs::create_dir_all(&root).expect("fresh root");
+    let state = LocalApiState::uninitialized(
+        root.clone(),
+        DEFAULT_HOSTNAME,
+        IpAddr::V4(Ipv4Addr::LOCALHOST),
+    );
+    let address = start_server(state).await;
+
+    let (status, _, body) = request(address, "GET", "/api/status", None, None);
+    assert_eq!(status, 200, "{body}");
+    let parsed: serde_json::Value = serde_json::from_str(&body).expect("status json");
+    assert_eq!(parsed["initialized"], serde_json::json!(false), "{body}");
+    let (status, _, body) = request(address, "GET", "/api/tasks", None, None);
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body.trim(), "[]", "{body}");
+
+    // The project appears outside the server (the CLI init path).
+    initialize_project(
+        &root,
+        &InitOptions {
+            project_name: "External".to_string(),
+            no_git: true,
+            ..Default::default()
+        },
+    )
+    .expect("external init");
+
+    // The wizard submit now refuses instead of initializing over it.
+    let (status, _, body) = request(
+        address,
+        "POST",
+        "/api/init",
+        Some(r#"{"projectName":"Late","filesystemOnly":true}"#),
+        None,
+    );
+    assert_eq!(status, 400, "{body}");
+    assert!(body.contains("Project is already initialized"), "{body}");
+
+    // Status adopts the external project: the flag and the board
+    // behind it are real, not a flipped boolean.
+    let (status, _, body) = request(address, "GET", "/api/status", None, None);
+    assert_eq!(status, 200, "{body}");
+    let parsed: serde_json::Value = serde_json::from_str(&body).expect("status json");
+    assert_eq!(parsed["initialized"], serde_json::json!(true), "{body}");
+    assert_eq!(
+        parsed["backlogDirectory"],
+        serde_json::json!("backlog"),
+        "{body}"
+    );
+    let (status, _, body) = request(address, "GET", "/api/config", None, None);
+    assert_eq!(status, 200, "{body}");
+    assert!(body.contains("\"projectName\":\"External\""), "{body}");
+    let (status, _, body) = request(
+        address,
+        "POST",
+        "/api/tasks",
+        Some(r#"{"title":"Adopted Task"}"#),
+        None,
+    );
+    assert_eq!(status, 201, "{body}");
+    let (status, _, body) = request(address, "GET", "/api/tasks", None, None);
+    assert_eq!(status, 200, "{body}");
+    assert!(body.contains("Adopted Task"), "{body}");
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn workspace_unknown_routes_follow_the_same_page_api_and_file_matrix() {
+    use hodei_boards::interfaces::local_api::{workspace_router, WorkspaceApiState};
+    use hodei_boards_backlog::config::BacklogConfig;
+    use hodei_boards_backlog::project::ConfigLocation;
+    use hodei_boards_backlog::workspace::WorkspaceProject;
+    use std::collections::HashMap;
+
+    let root = fixture_root();
+    let manifest = root.join("backlog-workspace.yml");
+    std::fs::write(&manifest, "projects:\n  alpha: {path: .}\n").expect("manifest");
+    let mut alpha_state = state_for(&root);
+    alpha_state.mark_workspace_project("alpha".to_string(), manifest.clone());
+    let records_context = ProjectContext {
+        root: root.clone(),
+        backlog_dir_name: "records".to_string(),
+        backlog_path: root.join("records"),
+        config_path: manifest.clone(),
+        config_source: ConfigLocation::Folder,
+        config: BacklogConfig::default(),
+        config_written: false,
+    };
+    let records_state = LocalApiState::new(
+        records_context,
+        DEFAULT_HOSTNAME,
+        IpAddr::V4(Ipv4Addr::LOCALHOST),
+    );
+    let mut states: HashMap<String, LocalApiState> = HashMap::new();
+    states.insert("alpha".to_string(), alpha_state);
+    let ws_state = WorkspaceApiState::new(
+        manifest,
+        "records".to_string(),
+        vec![WorkspaceProject {
+            id: "alpha".to_string(),
+            path: root.clone(),
+            name: None,
+            error: None,
+        }],
+        states,
+        records_state,
+        DEFAULT_HOSTNAME,
+        IpAddr::V4(Ipv4Addr::LOCALHOST),
+    );
+    let listener = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+        .await
+        .expect("listener");
+    let address = listener.local_addr().expect("address");
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, workspace_router(ws_state)).await;
+    });
+
+    let (status, _, shell) = request(address, "GET", "/projects/alpha/board", None, None);
+    assert_eq!(status, 200);
+    // Under a known project the nested router answers like the
+    // single-project one (HDB-65).
+    let (status, content_type, body) =
+        request(address, "GET", "/projects/alpha/inventada", None, None);
+    assert_eq!(status, 200, "{body}");
+    assert!(content_type.starts_with("text/html"), "{content_type}");
+    assert_eq!(body, shell);
+    let (status, content_type, body) =
+        request(address, "GET", "/projects/alpha/api/nope", None, None);
+    assert_eq!(status, 404, "{body}");
+    assert!(
+        content_type.starts_with("application/json"),
+        "{content_type}"
+    );
+    assert_eq!(body, r#"{"error":"Not Found"}"#);
+    let (status, _, body) = request(
+        address,
+        "GET",
+        "/projects/alpha/chunk-inventado.js",
+        None,
+        None,
+    );
+    assert_eq!(status, 404, "{body}");
+    assert_eq!(body, "Not Found");
+    let (status, _, body) = request(
+        address,
+        "GET",
+        "/projects/alpha/assets/missing.txt",
+        None,
+        None,
+    );
+    assert_eq!(status, 404, "{body}");
+    assert_eq!(body, "Not Found");
+    // Workspace top level: unknown pages serve the shell, an
+    // unknown project id keeps its JSON 404, and the workspace's
+    // own /api/* keeps asking for a project.
+    let (status, _, body) = request(address, "GET", "/inventada", None, None);
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body, shell);
+    let (status, content_type, body) =
+        request(address, "GET", "/projects/nope/inventada", None, None);
+    assert_eq!(status, 404, "{body}");
+    assert!(
+        content_type.starts_with("application/json"),
+        "{content_type}"
+    );
+    let (status, _, body) = request(address, "GET", "/api/nope", None, None);
+    assert_eq!(status, 400, "{body}");
+    assert!(body.contains("A workspace project is required"), "{body}");
     std::fs::remove_dir_all(&root).ok();
 }
 

@@ -23,7 +23,7 @@ use axum::extract::{
     Extension, FromRequestParts, OriginalUri, Path as AxPath, Query, RawQuery, Request, State,
     WebSocketUpgrade,
 };
-use axum::http::{header, HeaderMap, StatusCode};
+use axum::http::{header, HeaderMap, Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::sse::Event as SseEvent;
 use axum::response::{IntoResponse, Response, Sse};
@@ -290,6 +290,48 @@ impl LocalApiState {
     /// Reports whether the project has been initialized.
     fn is_initialized(&self) -> bool {
         self.initialized.load(Ordering::SeqCst)
+    }
+
+    /// Re-probes the disk for a project created outside the server
+    /// (HDB-65) and adopts it when one now lives exactly at the
+    /// served root, so a server started uninitialized wakes up
+    /// without a restart. The adopted context is the same open the
+    /// startup path performs, so the board reads the real project,
+    /// not just the flag. Hosted states never adopt: only the local
+    /// uninitialized state has a root awaiting creation. Returns
+    /// whether the project is initialized after the probe.
+    fn refresh_external_initialization(&self) -> bool {
+        if self.is_initialized() {
+            return true;
+        }
+        if self.hosted.is_some() {
+            return false;
+        }
+        let root = self.project.read().expect("project lock").root.clone();
+        let opened = match hodei_boards_backlog::project::ProjectContext::open(&root) {
+            Ok(opened) => opened,
+            Err(_) => return false,
+        };
+        let same_root = match (
+            std::fs::canonicalize(&opened.root),
+            std::fs::canonicalize(&root),
+        ) {
+            (Ok(left), Ok(right)) => left == right,
+            _ => opened.root == root,
+        };
+        if !same_root {
+            return false;
+        }
+        let scope = crate::work_experience::local_scope(&opened);
+        let mut project = self.project.write().expect("project lock");
+        if self.is_initialized() {
+            return true;
+        }
+        *project = opened;
+        self.initialized.store(true, Ordering::SeqCst);
+        *self.task_metadata.lock().expect("task metadata lock") = TaskMetadataState::default();
+        *self.shell.lock().expect("shell lock") = hodei_boards_core::ShellState::new(scope, "");
+        true
     }
 
     /// Loads the content store once with every active task carrying metadata.
@@ -1213,7 +1255,13 @@ async fn guard_workspace_host(
 }
 
 /// Answers workspace addresses that no project route owns.
+///
+/// Unknown project ids and the workspace's own `/api/*` keep their
+/// JSON answers; any other unknown page address serves the shell
+/// (HDB-65) so the client shows its not-found view there too, and
+/// unknown files keep the plain-text 404.
 async fn workspace_fallback(
+    method: Method,
     Extension(state): Extension<WorkspaceApiState>,
     OriginalUri(uri): OriginalUri,
 ) -> Response {
@@ -1233,6 +1281,9 @@ async fn workspace_fallback(
             StatusCode::BAD_REQUEST,
             json!({"error": "A workspace project is required for this address."}),
         );
+    }
+    if method == Method::GET && !has_file_extension(path) {
+        return spa_fallback().await;
     }
     not_found_response()
 }
@@ -1981,8 +2032,48 @@ async fn guard_host(
     response
 }
 
-/// Answers an unknown route like the oracle's HTTP router.
-async fn not_found() -> Response {
+/// Returns the path a nested project router actually sees: under
+/// `/projects/{id}` the project owns everything after the id, so
+/// `/projects/alpha/api/nope` is that project's `/api/nope`
+/// (HDB-65). Single-project paths pass through unchanged.
+fn effective_page_path(path: &str) -> &str {
+    if let Some(rest) = path.strip_prefix("/projects/") {
+        if let Some(index) = rest.find('/') {
+            return &path["/projects/".len() + index..];
+        }
+    }
+    path
+}
+
+/// Reports whether the effective path names an API route.
+fn is_api_path(effective_path: &str) -> bool {
+    effective_path == "/api" || effective_path.starts_with("/api/")
+}
+
+/// Reports whether the last segment of the effective path carries a
+/// file extension, so unknown assets keep their plain 404 while
+/// page-like addresses (HDB-65) can serve the shell.
+fn has_file_extension(effective_path: &str) -> bool {
+    effective_path
+        .rsplit('/')
+        .next()
+        .is_some_and(|segment| segment.contains('.'))
+}
+
+/// Answers an unknown route (HDB-65): an unknown `/api/*` address
+/// keeps a JSON 404, an unknown file keeps the plain-text 404, and
+/// any other unknown page address serves the shell with 200 so the
+/// client can show its not-found view with a way back to Tasks
+/// instead of the bare `Not Found` dead end. Non-GET methods keep
+/// the plain 404.
+async fn not_found(method: Method, OriginalUri(uri): OriginalUri) -> Response {
+    let effective = effective_page_path(uri.path());
+    if is_api_path(effective) {
+        return error_response(StatusCode::NOT_FOUND, "Not Found");
+    }
+    if method == Method::GET && !has_file_extension(effective) {
+        return spa_fallback().await;
+    }
     not_found_response()
 }
 
@@ -2439,7 +2530,12 @@ async fn get_workspace() -> Response {
 }
 
 /// Reports the state of the project served by this server.
+///
+/// An uninitialized state re-probes the disk first (HDB-65), so a
+/// project created outside the server is adopted here instead of
+/// staying frozen at the startup snapshot until a restart.
 async fn get_status(State(state): State<LocalApiState>) -> Response {
+    state.refresh_external_initialization();
     let project = state.project.read().expect("project lock");
     if !state.is_initialized() {
         return json_response(
@@ -2604,6 +2700,9 @@ async fn init_project(
     if let Some(message) = task_prefix_error(task_prefix) {
         return error_response(StatusCode::BAD_REQUEST, &message);
     }
+    // An externally created project adopted here (HDB-65) refuses
+    // the wizard submit instead of initializing over it.
+    state.refresh_external_initialization();
     if state.is_initialized() {
         return error_response(StatusCode::BAD_REQUEST, "Project is already initialized");
     }
