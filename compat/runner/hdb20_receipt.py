@@ -36,12 +36,13 @@ DEFAULT_ORACLE = Path(
     "oracle-bin/backlog-oracle-236629be"
 )
 # Since HDB-58 the embedded script is a rebuild of the pinned source (assignee fix,
-# then the HDB-59 operability fixes, then the HDB-60 trash view and confirm dialog:
-# chunk-1fgv2a52.js); the pinned oracle still serves chunk-x36h4g4n.js, so a rerun now reports
+# then the HDB-59 operability fixes, then the HDB-60 trash view and confirm dialog,
+# then the HDB-61 coordination section:
+# chunk-xptqq6s8.js); the pinned oracle still serves chunk-x36h4g4n.js, so a rerun now reports
 # the divergence instead of byte identity (see assets/web/NOTICE.md).
 ASSET_NAMES = [
     "index.html",
-    "chunk-1fgv2a52.js",
+    "chunk-xptqq6s8.js",
     "chunk-t03whq8k.css",
     "favicon-nj6r3f8v.png",
 ]

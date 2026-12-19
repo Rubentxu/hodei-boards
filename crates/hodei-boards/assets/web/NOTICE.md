@@ -1,6 +1,6 @@
 # Frontend heredado: procedencia y avisos
 
-Los ficheros de este directorio (`index.html`, `chunk-1fgv2a52.js`,
+Los ficheros de este directorio (`index.html`, `chunk-xptqq6s8.js`,
 `chunk-t03whq8k.css`, `favicon-nj6r3f8v.png`) proceden del cliente React
 original de Backlog.md fijado en `compat/oracle.lock` (commit
 `236629be15381f6c3694026854d6e53441b2280c`, paquete 1.57.4, fuente
@@ -16,7 +16,12 @@ verificable» y «Convención de `data-testid`»), y desde HDB-60 con la
 papelera de la GUI (vista de archivados con restaurar y borrar para
 tareas, documentos y decisiones) y el diálogo de confirmación propio
 `ConfirmDialog` en lugar del `window.confirm` nativo al archivar y
-borrar. El CSS y el favicon siguen siendo
+borrar, y desde HDB-61 con la coordinación visible en el detalle de tarea
+(sección «Coordination»: elegibilidad legible —estado del claim, titular,
+generación, vencimiento, razones y condición de reanudación—, acciones
+claim/renew/release con actor local persistido y diálogo propio para
+liberar, evidencia por criterio sin cambiar el estado de la tarea y botón
+para copiar la cápsula de contexto). El CSS y el favicon siguen siendo
 byte a byte los del artefacto fijado. El binario Rust los embebe con
 `include_bytes!` (véase `src/interfaces/web_assets.rs`) y los sirve sin
 descargas en tiempo de ejecución: el CSS lleva las fuentes Geist como
@@ -67,7 +72,7 @@ conserva en el checkout del oráculo referenciado por `compat/oracle.lock`.
   cada asset embebido. Hasta HDB-20 el JS embebido era byte a byte el
   que sirve el oráculo fijado; desde HDB-58 el recibo distingue: el CSS
   y el favicon siguen coincidiendo con el oráculo, y el JS difiere por
-  los arreglos de HDB-58, HDB-59 y HDB-60 (abajo).
+  los arreglos de HDB-58, HDB-59, HDB-60 y HDB-61 (abajo).
 - Un rebuild offline desde el snapshot (`bun scripts/build.ts` con
   `BACKLOG_BUILD_OUTDIR`, Bun 1.3.13 y el `node_modules` del checkout)
   reproduce el CSS y el favicon byte a byte; el JS difiere solo en la
@@ -107,8 +112,28 @@ conserva en el checkout del oráculo referenciado por `compat/oracle.lock`.
   `chunk-t03whq8k.css` porque su contenido no cambia: el rebuild de
   HDB-60 lo reproduce byte a byte (SHA-256 idéntico), así que los
   estilos nuevos reutilizan utilidades ya presentes en el CSS fijado.
+- HDB-61: sobre la misma fuente (ya con los arreglos de HDB-58, HDB-59 y
+  HDB-60) se aplicó la coordinación visible en el detalle en `src/web` del
+  oráculo (componente `TaskCoordination` en la sección «Coordination» del
+  detalle de tarea: lectura de `GET /api/tasks/{id}/eligibility` con el actor
+  local —`claimState`, titular, generación, vencimiento, `eligible`, razones
+  legibles y `resumeCondition`—, acciones `claim`/`renew`/`release` del
+  perfil local con el actor editable persistido en `localStorage` (patrón
+  «Actor local» de `/hodei/changes`, clave `hodei-local-actor`), errores del
+  backend visibles y descartables y `ConfirmDialog` para liberar; evidencia
+  por criterio —listar `GET /api/tasks/{id}/evidence` y añadir soporte
+  declarado `POST /api/tasks/{id}/evidence` sin cambiar el estado— y botón
+  para copiar la cápsula de contexto de `GET /api/tasks/{id}/context` (el
+  mismo contenido que la CLI `context`) con confirmación visible y resumen
+  mínimo) y se reconstruyó el bundle con la misma receta; el JS resultante
+  (`chunk-xptqq6s8.js`) es el servido desde entonces. Frente al artefacto del
+  oráculo difiere en los arreglos de HDB-58, HDB-59, HDB-60 y HDB-61, en la
+  constante de plataforma de arriba y en el sufijo hash. El CSS servido
+  conserva su nombre `chunk-t03whq8k.css` porque su contenido no cambia: el
+  rebuild de HDB-61 lo reproduce byte a byte (SHA-256 idéntico), así que los
+  estilos nuevos reutilizan utilidades ya presentes en el CSS fijado.
 
-## Receta de rebuild (HDB-58/HDB-59/HDB-60)
+## Receta de rebuild (HDB-58/HDB-59/HDB-60/HDB-61)
 
 Desde el checkout del oráculo (rama con los arreglos del cliente, con su
 `node_modules` presente o enlazado), sin red:
@@ -159,6 +184,22 @@ botones `trash-task-restore`, `trash-task-delete`, `trash-document-restore`,
 `decision-archive-confirm` y `trash-delete-confirm`, cada uno con sus
 sufijos `-dialog`, `-confirm` y `-cancel` (el componente genérico
 `ConfirmDialog`).
+
+Con HDB-61 se añaden `task-coordination`, el actor `coordination-actor`,
+`coordination-claim-state`, `coordination-eligible`, `coordination-holder`,
+`coordination-generation`, `coordination-lease-expires`,
+`coordination-reasons`, `coordination-resume`, las acciones
+`coordination-claim`, `coordination-renew` y `coordination-release` (con el
+`ConfirmDialog` `coordination-release-confirm` y sus sufijos `-dialog`,
+`-confirm` y `-cancel`), el error `coordination-error` con
+`coordination-error-dismiss` y `coordination-error-retry`,
+`coordination-loading`, los grupos `coordination-evidence-group` e
+`historical` `coordination-evidence-historical` con sus filas
+`coordination-evidence-item` y el vacío `coordination-evidence-empty`, el
+formulario `evidence-criterion-select`, `evidence-method`, `evidence-result`,
+`evidence-knowledge`, `evidence-note`, `evidence-add` y su confirmación
+`evidence-added`, y la copia `coordination-copy-context` con su resumen
+`coordination-context-copied`.
 
 ## WebMCP en el navegador (HDB-59)
 
