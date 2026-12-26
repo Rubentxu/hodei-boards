@@ -781,6 +781,21 @@ fn commit_files_in_repo(
                 Ok(_) => {
                     if run_hooks {
                         let _ = run_commit_hook(repo_root, "post-commit", &[], &[]);
+                        // HDB-80: register this Boards-emitted commit
+                        // directly, keyed by the same commit identity
+                        // the post-commit event reconciles to, so both
+                        // provenances converge on one link. Best
+                        // effort by design: the commit already landed,
+                        // and the hook event plus a later
+                        // `hooks reconcile` recover the link if this
+                        // local write fails. Recording writes only
+                        // the local registry; it runs no Git command
+                        // that could re-enter the hooks.
+                        let _ = crate::git_events::record_boards_commit(
+                            repo_root,
+                            &commit_id,
+                            Some(message),
+                        );
                     }
                     return Ok(());
                 }

@@ -115,7 +115,7 @@ fn perf_phase(label: &str, start: Instant, load_before: (f64, f64, f64)) {
 
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task next|why            Choose or explain the next eligible work (reserve with next --claim)\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n    task fabric <op> <id>     Associate Fabric runs/publications as Boards evidence (HDB-38)\ndraft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  sync [options]            Synchronize a previewed change by mode with preview and no involuntary decisions (HDB-77)\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  hooks status|doctor|install|uninstall Manage local Git hook chains without breaking yours (HDB-79)\n  worktree start|inspect|cleanup Prepare, verify and preview-clean task worktrees across repos (HDB-86)\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id>|explain|bootstrap [options] Build a context capsule (HDB-30), explain resolution (HDB-67), or compose an agent bootstrap (HDB-87)\n  capabilities discover|describe Discover available capabilities for an actor and version (HDB-89)\n  work my-work|saved-queries|open|panels|sources|shell Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  dossier <id> [options]        Work dossier: native, observed and evidence planes without duplicating state (HDB-42)\n  handoff <id> [options]        Transfer briefing for a second agent: objective, decisions, pending, failed tests, checkpoint (HDB-88)\n  resume <id> [options]         Recover a task since a confirmed point (--since checkpoint): delta or full capsule, adoption assessed (HDB-88)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n  XDG_CONFIG_HOME/DATA_HOME/STATE_HOME/CACHE_HOME/RUNTIME_DIR  Per-user base dirs for personal descriptors, preferences and cache (native fallbacks; see context explain)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task next|why            Choose or explain the next eligible work (reserve with next --claim)\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n    task fabric <op> <id>     Associate Fabric runs/publications as Boards evidence (HDB-38)\ndraft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  sync [options]            Synchronize a previewed change by mode with preview and no involuntary decisions (HDB-77)\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  hooks status|doctor|install|uninstall|reconcile Manage local Git hook chains (HDB-79) and the Git event registry (HDB-80)\n  worktree start|inspect|cleanup Prepare, verify and preview-clean task worktrees across repos (HDB-86)\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id>|explain|bootstrap [options] Build a context capsule (HDB-30), explain resolution (HDB-67), or compose an agent bootstrap (HDB-87)\n  capabilities discover|describe Discover available capabilities for an actor and version (HDB-89)\n  work my-work|saved-queries|open|panels|sources|shell Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  dossier <id> [options]        Work dossier: native, observed and evidence planes without duplicating state (HDB-42)\n  handoff <id> [options]        Transfer briefing for a second agent: objective, decisions, pending, failed tests, checkpoint (HDB-88)\n  resume <id> [options]         Recover a task since a confirmed point (--since checkpoint): delta or full capsule, adoption assessed (HDB-88)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n  XDG_CONFIG_HOME/DATA_HOME/STATE_HOME/CACHE_HOME/RUNTIME_DIR  Per-user base dirs for personal descriptors, preferences and cache (native fallbacks; see context explain)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -11571,7 +11571,7 @@ fn empty_edit_input() -> EditTaskInput {
 fn _keep_task_error() -> Option<TaskError> {
     None
 }
-const HOOKS_HELP: &str = "Usage: hodei-boards hooks <status|doctor|install|uninstall> [options]\n\nManage local Git hook chains (post-checkout, post-commit, post-merge,\npost-rewrite, pre-push) without breaking the user's existing chain.\nInstallation is an explicit personal opt-in stored only in the Git\ndirectory; it is never read from the versioned .board file.\n\nCommands:\n  status                Report manager, core.hooksPath and per-hook state\n  doctor                Report incompatible managers, bypass mismatches and\n                        hooks that changed since installation\n  install [--integrate] Install a delegating chain preserving any previous hook\n  uninstall             Remove the managed chain, restoring previous hooks\n                        and preserving foreign or changed files\n\nOptions:\n  --integrate           Explicitly integrate with a detected manager\n                        (husky, lefthook, pre-commit, custom core.hooksPath)\n                        without changing its configuration\n  --plain | --json      Plain text (default) or versioned JSON\n  -h, --help            Display this help\n\nEffects:\n  A previous hook is preserved as a `.hodei-boards-prev` sidecar and runs\n  first with the same arguments and stdin; its veto is preserved. The\n  managed script then records one brief local idempotent event and\n  exits without network access. Install refuses in the hosted profile\n  and while bypass_git_hooks is enabled; the script also skips hosted\n  and HODEI_BOARDS_BYPASS_GIT_HOOKS=1 invocations. Uninstall leaves\n  foreign files untouched and reports hooks changed after installation\n  instead of deleting them (exit 1 when any hook changed).\n";
+const HOOKS_HELP: &str = "Usage: hodei-boards hooks <status|doctor|install|uninstall|reconcile> [options]\n\nManage local Git hook chains (post-checkout, post-commit, post-merge,\npost-rewrite, pre-push) without breaking the user's existing chain.\nInstallation is an explicit personal opt-in stored only in the Git\ndirectory; it is never read from the versioned .board file.\n\nCommands:\n  status                Report manager, core.hooksPath and per-hook state\n  doctor                Report incompatible managers, bypass mismatches and\n                        hooks that changed since installation\n  install [--integrate] Install a delegating chain preserving any previous hook\n  uninstall             Remove the managed chain, restoring previous hooks\n                        and preserving foreign or changed files\n  reconcile             Consume captured post-checkout/post-commit/post-merge\n                        events into the local branch/commit/merge registry\n                        (HDB-80): revalidate each captured checkout, bind a\n                        task only on an exact task-worktree match (a branch\n                        name alone only suggests), link each commit once,\n                        and keep unresolved merges unintegrated pending\n\nOptions:\n  --integrate           Explicitly integrate with a detected manager\n                        (husky, lefthook, pre-commit, custom core.hooksPath)\n                        without changing its configuration\n  --plain | --json      Plain text (default) or versioned JSON\n  -h, --help            Display this help\n\nEffects:\n  A previous hook is preserved as a `.hodei-boards-prev` sidecar and runs\n  first with the same arguments and stdin; its veto is preserved. The\n  managed script then records one brief local idempotent event carrying\n  the checkout destination captured at occurrence time and exits without\n  network access; a recording failure leaves a recoverable diagnostic in\n  hook-failures.log and never blocks Git. Install refuses in the hosted profile\n  and while bypass_git_hooks is enabled; the script also skips hosted\n  and HODEI_BOARDS_BYPASS_GIT_HOOKS=1 invocations. Uninstall leaves\n  foreign files untouched and reports hooks changed after installation\n  instead of deleting them (exit 1 when any hook changed). Reconcile is\n  read-only toward Git and the hook chain: it runs no hook, uses no\n  network, and a corrupt registry is reported instead of overwritten.\n";
 
 /// Resolves hook options from the project policy when a project is
 /// openable from the working directory; a bare Git checkout without a
@@ -12043,7 +12043,7 @@ fn run_hooks(args: &[String]) -> ExitCode {
     }
     if !matches!(
         command.as_str(),
-        "status" | "doctor" | "install" | "uninstall"
+        "status" | "doctor" | "install" | "uninstall" | "reconcile"
     ) {
         return fail(&format!(
             "error: unknown hooks command '{command}'\nRun 'hodei-boards hooks --help' for usage."
@@ -12198,6 +12198,75 @@ fn run_hooks(args: &[String]) -> ExitCode {
                 } else {
                     ExitCode::SUCCESS
                 }
+            }
+            Err(error) => fail(&error.to_string()),
+        },
+        "reconcile" => match hodei_boards_backlog::git_events::reconcile_git_events(&start) {
+            Ok(report) => {
+                if json {
+                    println!(
+                        "{}",
+                        serde_json::json!({
+                            "version": 1,
+                            "registry_path": report.registry_path,
+                            "events_seen": report.events_seen,
+                            "links_added": report.links_added,
+                            "links": report
+                                .links
+                                .iter()
+                                .map(|link| serde_json::to_value(link).unwrap_or(serde_json::Value::Null))
+                                .collect::<Vec<_>>(),
+                            "diagnostics": report.diagnostics,
+                        })
+                    );
+                } else {
+                    println!("Git registry: {}", report.registry_path);
+                    println!(
+                        "Events consumed: {} ({} links added, {} total)",
+                        report.events_seen,
+                        report.links_added,
+                        report.links.len()
+                    );
+                    for link in &report.links {
+                        let task = link.task_id.as_deref().unwrap_or("-");
+                        let suggested = if link.suggested_task_ids.is_empty() {
+                            String::new()
+                        } else {
+                            format!(" suggested={}", link.suggested_task_ids.join(","))
+                        };
+                        let state = if link.pending {
+                            "pending"
+                        } else if link.kind == hodei_boards_backlog::git_events::GitLinkKind::Merge
+                            && !link.integrated
+                        {
+                            "unresolved"
+                        } else {
+                            "linked"
+                        };
+                        println!(
+                            "  {} {} {} branch={} commit={} task={}{} source={} state={}",
+                            link.kind.as_str(),
+                            link.hook.as_deref().unwrap_or("-"),
+                            link.id.get(..8).unwrap_or(&link.id),
+                            link.branch.as_deref().unwrap_or("-"),
+                            link.commit.as_deref().unwrap_or("-"),
+                            task,
+                            suggested,
+                            link.source.as_str(),
+                            state,
+                        );
+                        for diagnostic in &link.diagnostics {
+                            println!("    diagnostic: {diagnostic}");
+                        }
+                    }
+                    if report.links.is_empty() {
+                        println!("  No Git links recorded.");
+                    }
+                    for diagnostic in &report.diagnostics {
+                        println!("Diagnostic: {diagnostic}");
+                    }
+                }
+                ExitCode::SUCCESS
             }
             Err(error) => fail(&error.to_string()),
         },

@@ -78,7 +78,7 @@ fn subcommands(path: &[&str]) -> &'static [&'static str] {
         ],
         ["draft"] => &["archive", "create", "edit", "list", "promote", "view"],
         ["extension"] => &["export", "import"],
-        ["hooks"] => &["doctor", "install", "status", "uninstall"],
+        ["hooks"] => &["doctor", "install", "reconcile", "status", "uninstall"],
         ["worktree"] => &["cleanup", "inspect", "start"],
         ["mcp"] => &["start"],
         ["milestone"] => &["add", "archive", "list", "remove", "rename"],

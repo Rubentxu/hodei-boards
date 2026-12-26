@@ -17,8 +17,15 @@
 //! Only after the previous hook succeeds (or none exists) does the
 //! script append one brief, idempotent local event line and exit 0;
 //! it never waits on the network and a recording failure never blocks
-//! Git. In a hosted-profile process (`HODEI_BOARDS_HOSTED_MODE`) the
-//! script exits 0 immediately without delegating or recording, so a
+//! Git. The event captures the checkout destination at occurrence
+//! time (branch, worktree root, Git and common directories, detached
+//! HEAD, HEAD commit and hook arguments; HDB-80) so a later consumer
+//! can revalidate that captured context instead of guessing from
+//! whatever checkout happens to be current then. A recording failure
+//! appends one diagnostic line to `hook-failures.log` (or stderr when
+//! even that is unwritable) and still exits 0. In a hosted-profile
+//! process (`HODEI_BOARDS_HOSTED_MODE`) the script exits 0
+//! immediately without delegating or recording, so a
 //! hosted checkout never executes tenant hook content; the library
 //! entry points likewise refuse to install in the hosted profile.
 //! The `bypass_git_hooks` project policy is honoured at install time
@@ -69,6 +76,10 @@ pub const HOOKS_MANIFEST_FILE: &str = "hooks-manifest.json";
 
 /// Append-only local event log written by the managed scripts.
 pub const HOOK_EVENTS_FILE: &str = "hook-events.log";
+
+/// Append-only local diagnostic log for events that could not be
+/// recorded in the event log (HDB-80).
+pub const HOOK_FAILURES_FILE: &str = "hook-failures.log";
 
 /// Environment variable marking a hosted-profile process.
 pub const HOSTED_MODE_ENV: &str = "HODEI_BOARDS_HOSTED_MODE";
@@ -672,17 +683,41 @@ if [ "${{{bypass_env}:-}}" = "1" ]; then
 fi
 git_common="$(git rev-parse --git-common-dir 2>/dev/null)" || git_common=""
 head="$(git rev-parse HEAD 2>/dev/null || printf 'none')"
+branch="$(git symbolic-ref --short -q HEAD 2>/dev/null || printf '')"
+detached=0
+if ! git symbolic-ref -q HEAD >/dev/null 2>&1; then detached=1; fi
+root="$(git rev-parse --show-toplevel 2>/dev/null || printf '')"
+gitdir="$(git rev-parse --absolute-git-dir 2>/dev/null || printf '')"
+case "$root" in
+  /*) ;;
+  "") ;;
+  *) root="$(pwd)/$root" ;;
+esac
+case "$gitdir" in
+  /*) ;;
+  "") ;;
+  *) gitdir="$(pwd)/$gitdir" ;;
+esac
 case "$git_common" in
   /*) ;;
   "") git_common=".git" ;;
   *) git_common="$(pwd)/$git_common" ;;
 esac
+branch_flat="$(printf '%s' "$branch" | tr '\t\n\r' '   ')"
+root_flat="$(printf '%s' "$root" | tr '\t\n\r' '   ')"
+gitdir_flat="$(printf '%s' "$gitdir" | tr '\t\n\r' '   ')"
+common_flat="$(printf '%s' "$git_common" | tr '\t\n\r' '   ')"
 digest_tmp="$(mktemp "${{TMPDIR:-/tmp}}/hodei-boards-hook.XXXXXX" 2>/dev/null)" || digest_tmp=""
 if [ -n "$digest_tmp" ]; then
   {{
     printf '%s\n%s\n' "$hook_name" "$head"
     for arg in "$@"; do printf '%s\n' "$arg"; done
     if [ -n "$tmp" ]; then cat "$tmp"; fi
+    printf '%s\n' "$branch_flat"
+    printf '%s\n' "$root_flat"
+    printf '%s\n' "$gitdir_flat"
+    printf '%s\n' "$common_flat"
+    printf '%s\n' "$detached"
   }} > "$digest_tmp"
   if command -v sha256sum >/dev/null 2>&1; then
     digest="$(sha256sum "$digest_tmp" | awk '{{print $1}}')"
@@ -702,16 +737,90 @@ if [ -n "$tmp" ]; then
   stdin_flat="$(tr '\n' ';' < "$tmp" | tr '\t' ' ')"
   rm -f "$tmp"
 fi
-event="$(printf 'v1\t%s\t%s\targs=%s\thead=%s\tstdin=%s' "$hook_name" "$digest" "$*" "$head" "$stdin_flat")"
-mkdir -p "$git_common/hodei-boards" 2>/dev/null || exit 0
+event="$(printf 'v2\t%s\t%s\targs=%s\thead=%s\tstdin=%s\tbranch=%s\troot=%s\tgitdir=%s\tcommon=%s\tdetached=%s' "$hook_name" "$digest" "$*" "$head" "$stdin_flat" "$branch_flat" "$root_flat" "$gitdir_flat" "$common_flat" "$detached")"
+if ! mkdir -p "$git_common/hodei-boards" 2>/dev/null; then
+  printf 'hodei-boards hook: could not create local hook state for %s event %s; run `hodei-boards hooks reconcile` after fixing the local hook state\n' "$hook_name" "$digest" >&2
+  exit 0
+fi
 log="$git_common/hodei-boards/hook-events.log"
-grep -Fxq "$event" "$log" 2>/dev/null || printf '%s\n' "$event" >> "$log" 2>/dev/null || true
+failures="$git_common/hodei-boards/hook-failures.log"
+if grep -Fxq "$event" "$log" 2>/dev/null; then
+  :
+elif printf '%s\n' "$event" >> "$log" 2>/dev/null; then
+  :
+else
+  printf 'v1\t%s\t%s\thead=%s\tbranch=%s\treason=event-log-append-failed\n' "$hook_name" "$digest" "$head" "$branch_flat" >> "$failures" 2>/dev/null || printf 'hodei-boards hook: could not record %s event %s; run `hodei-boards hooks reconcile` after fixing the local hook state\n' "$hook_name" "$digest" >&2
+fi
 exit 0
 "#,
         marker = MANAGED_HOOK_MARKER,
         hosted_env = HOSTED_MODE_ENV,
         bypass_env = BYPASS_HOOKS_ENV,
     )
+}
+
+/// Checkout destination captured by a managed hook at occurrence
+/// time (HDB-80).
+///
+/// The shell script fills the same fields from `git rev-parse` and
+/// `git symbolic-ref` while the hook runs, so a later consumer can
+/// revalidate the destination the event actually happened in. Empty
+/// string fields mean Git could not resolve that piece; consumers
+/// treat them as unknown, never as a match.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HookCheckoutCapture {
+    /// Short branch name at occurrence time; empty when detached.
+    pub branch: String,
+    /// Worktree top level at occurrence time.
+    pub worktree_root: String,
+    /// Per-worktree Git directory at occurrence time.
+    pub git_dir: String,
+    /// Clone-common Git directory at occurrence time.
+    pub common_dir: String,
+    /// Whether HEAD was detached at occurrence time.
+    pub detached: bool,
+}
+
+impl HookCheckoutCapture {
+    /// Captures the destination of `directory` through the CTX3
+    /// checkout identity (HDB-69), or an empty capture when the
+    /// directory does not resolve through Git.
+    #[must_use]
+    pub fn capture_at(directory: &Path) -> Self {
+        crate::project::CheckoutIdentity::capture_at(directory).map_or_else(Self::default, |id| {
+            Self {
+                branch: id.branch.unwrap_or_default(),
+                worktree_root: id
+                    .worktree_root
+                    .map(|path| path.display().to_string())
+                    .unwrap_or_default(),
+                git_dir: id
+                    .git_dir
+                    .map(|path| path.display().to_string())
+                    .unwrap_or_default(),
+                common_dir: id
+                    .common_dir
+                    .map(|path| path.display().to_string())
+                    .unwrap_or_default(),
+                detached: id.detached,
+            }
+        })
+    }
+
+    /// Flat field value as written in a v2 event line.
+    fn flat(value: &str) -> String {
+        value
+            .chars()
+            .map(|ch| {
+                if matches!(ch, '\t' | '\n' | '\r') {
+                    ' '
+                } else {
+                    ch
+                }
+            })
+            .collect()
+    }
 }
 
 fn event_digest(hook: &str, head: &str, args: &[String], stdin: &[u8]) -> String {
@@ -728,12 +837,46 @@ fn event_digest(hook: &str, head: &str, args: &[String], stdin: &[u8]) -> String
     sha256_hex(&material)
 }
 
+fn event_digest_v2(
+    hook: &str,
+    head: &str,
+    args: &[String],
+    stdin: &[u8],
+    capture: &HookCheckoutCapture,
+) -> String {
+    let mut material = Vec::new();
+    material.extend_from_slice(hook.as_bytes());
+    material.push(b'\n');
+    material.extend_from_slice(head.as_bytes());
+    material.push(b'\n');
+    for arg in args {
+        material.extend_from_slice(arg.as_bytes());
+        material.push(b'\n');
+    }
+    material.extend_from_slice(stdin);
+    for value in [
+        HookCheckoutCapture::flat(&capture.branch),
+        HookCheckoutCapture::flat(&capture.worktree_root),
+        HookCheckoutCapture::flat(&capture.git_dir),
+        HookCheckoutCapture::flat(&capture.common_dir),
+        if capture.detached {
+            "1".to_string()
+        } else {
+            "0".to_string()
+        },
+    ] {
+        material.extend_from_slice(value.as_bytes());
+        material.push(b'\n');
+    }
+    sha256_hex(&material)
+}
+
 /// Records one brief idempotent event in the local hook event log.
 ///
 /// Returns whether the event was appended; an identical hook, HEAD,
 /// arguments and stdin pair is recorded only once. This is the Rust
-/// twin of the managed shell script's recording step (same digest
-/// material and line format), useful to later consumers (HDB-80).
+/// twin of the legacy (v1) managed shell script recording step,
+/// useful to later consumers (HDB-80).
 pub fn record_hook_event(
     git_common_dir: &Path,
     hook: &str,
@@ -741,16 +884,63 @@ pub fn record_hook_event(
     args: &[String],
     stdin: &[u8],
 ) -> Result<bool, GitHooksError> {
+    record_hook_event_inner(git_common_dir, hook, head, args, stdin, None)
+}
+
+/// Records one brief idempotent v2 event carrying the checkout
+/// destination captured at occurrence time (HDB-80).
+///
+/// The digest covers the captured branch, worktree root, Git and
+/// common directories and detached flag in addition to hook, HEAD,
+/// arguments and stdin, so the same commit or branch switch in two
+/// linked worktrees of one clone is recorded once per checkout, and
+/// the same event replayed in the same checkout is recorded only
+/// once. This is the Rust twin of the managed shell script.
+pub fn record_hook_event_with_checkout(
+    git_common_dir: &Path,
+    hook: &str,
+    head: &str,
+    args: &[String],
+    stdin: &[u8],
+    capture: &HookCheckoutCapture,
+) -> Result<bool, GitHooksError> {
+    record_hook_event_inner(git_common_dir, hook, head, args, stdin, Some(capture))
+}
+
+fn record_hook_event_inner(
+    git_common_dir: &Path,
+    hook: &str,
+    head: &str,
+    args: &[String],
+    stdin: &[u8],
+    capture: Option<&HookCheckoutCapture>,
+) -> Result<bool, GitHooksError> {
     let dir = git_common_dir.join(HOOKS_STATE_DIR);
     create_dir(&dir)?;
-    let digest = event_digest(hook, head, args, stdin);
     let stdin_flat = String::from_utf8_lossy(stdin)
         .replace('\n', ";")
-        .replace('\t', " ");
-    let line = format!(
-        "v1\t{hook}\t{digest}\targs={}\thead={head}\tstdin={stdin_flat}",
-        args.join(" ")
-    );
+        .replace(['\t', '\r'], " ");
+    let line = match capture {
+        None => {
+            let digest = event_digest(hook, head, args, stdin);
+            format!(
+                "v1\t{hook}\t{digest}\targs={}\thead={head}\tstdin={stdin_flat}",
+                args.join(" ")
+            )
+        }
+        Some(capture) => {
+            let digest = event_digest_v2(hook, head, args, stdin, capture);
+            format!(
+                "v2\t{hook}\t{digest}\targs={}\thead={head}\tstdin={stdin_flat}\tbranch={}\troot={}\tgitdir={}\tcommon={}\tdetached={}",
+                args.join(" "),
+                HookCheckoutCapture::flat(&capture.branch),
+                HookCheckoutCapture::flat(&capture.worktree_root),
+                HookCheckoutCapture::flat(&capture.git_dir),
+                HookCheckoutCapture::flat(&capture.common_dir),
+                if capture.detached { "1" } else { "0" },
+            )
+        }
+    };
     let log_path = dir.join(HOOK_EVENTS_FILE);
     if let Ok(existing) = fs::read_to_string(&log_path) {
         if existing.lines().any(|value| value == line) {
@@ -1200,6 +1390,31 @@ pub fn diagnose_hooks(
             });
         }
     }
+    // HDB-80: surface registry state that needs reconciliation
+    // without running it here; doctor stays read-only.
+    match crate::git_events::load_git_registry(&layout.common_dir) {
+        Ok(links) => {
+            let pending: Vec<&crate::git_events::GitLink> =
+                links.iter().filter(|link| link.pending).collect();
+            if !pending.is_empty() {
+                findings.push(HookFinding {
+                    code: "git-events-pending".to_string(),
+                    hook: None,
+                    message: format!(
+                        "{} Git link(s) carry recoverable diagnostics (checkout drift or an unresolved merge); run `hodei-boards hooks reconcile` to revalidate them",
+                        pending.len()
+                    ),
+                });
+            }
+        }
+        Err(error) => findings.push(HookFinding {
+            code: "git-events-corrupt".to_string(),
+            hook: None,
+            message: format!(
+                "Git registry cannot be loaded ({error}); fix or remove it and run `hodei-boards hooks reconcile`"
+            ),
+        }),
+    }
     Ok(HookDoctorReport { status, findings })
 }
 
@@ -1216,6 +1431,88 @@ mod tests {
         assert!(script.contains(BYPASS_HOOKS_ENV));
         assert!(script.contains("\"$prev\" \"$@\""));
         assert!(script.contains("cat > \"$tmp\""));
+    }
+
+    #[test]
+    fn managed_script_captures_checkout_destination_without_network() {
+        let script = managed_hook_script("post-commit");
+        for needle in [
+            "symbolic-ref --short -q HEAD",
+            "rev-parse --show-toplevel",
+            "rev-parse --absolute-git-dir",
+            "branch=%s",
+            "root=%s",
+            "gitdir=%s",
+            "common=%s",
+            "detached=%s",
+            HOOK_FAILURES_FILE,
+            "event-log-append-failed",
+        ] {
+            assert!(script.contains(needle), "script misses {needle}");
+        }
+        for forbidden in ["curl", "wget", "fetch", "pull", "push", "clone", "nc "] {
+            assert!(
+                !script.contains(forbidden),
+                "hook script must never wait on the network ({forbidden})"
+            );
+        }
+    }
+
+    #[test]
+    fn record_event_with_checkout_is_idempotent_per_checkout() {
+        let dir =
+            std::env::temp_dir().join(format!("hodei-boards-hooks-v2-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let capture = HookCheckoutCapture {
+            branch: "feature/task-1".to_string(),
+            worktree_root: "/wt-a".to_string(),
+            git_dir: "/clone/.git/worktrees/a".to_string(),
+            common_dir: "/clone/.git".to_string(),
+            detached: false,
+        };
+        let args: Vec<String> = Vec::new();
+        assert!(record_hook_event_with_checkout(
+            &dir,
+            "post-commit",
+            "head1",
+            &args,
+            b"",
+            &capture
+        )
+        .expect("record"));
+        assert!(!record_hook_event_with_checkout(
+            &dir,
+            "post-commit",
+            "head1",
+            &args,
+            b"",
+            &capture
+        )
+        .expect("record again"));
+        // The same commit in another linked worktree of the clone
+        // is a different captured destination and records once more.
+        let other = HookCheckoutCapture {
+            worktree_root: "/wt-b".to_string(),
+            git_dir: "/clone/.git/worktrees/b".to_string(),
+            ..capture.clone()
+        };
+        assert!(
+            record_hook_event_with_checkout(&dir, "post-commit", "head1", &args, b"", &other)
+                .expect("record other checkout")
+        );
+        let log = fs::read_to_string(dir.join(HOOKS_STATE_DIR).join(HOOK_EVENTS_FILE))
+            .expect("event log");
+        assert_eq!(log.lines().count(), 2, "log: {log}");
+        assert!(
+            log.lines().all(|line| line.starts_with("v2\t")),
+            "log: {log}"
+        );
+        assert!(
+            log.lines()
+                .all(|line| line.contains("\tbranch=feature/task-1\t")),
+            "log: {log}"
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
