@@ -110,9 +110,7 @@ impl SyncInvocation {
     pub fn parse(value: &str) -> Option<Self> {
         match value.trim().to_lowercase().as_str() {
             "explicit-order" | "order" | "explicit" | "manual" => Some(Self::ExplicitOrder),
-            "background-event" | "event" | "automatic" | "auto" => {
-                Some(Self::BackgroundEvent)
-            }
+            "background-event" | "event" | "automatic" | "auto" => Some(Self::BackgroundEvent),
             _ => None,
         }
     }
@@ -573,10 +571,7 @@ pub struct SyncItemPlan {
     pub missing_authority: Vec<SensitiveDecision>,
 }
 
-fn missing_grants(
-    policy: &SyncPolicy,
-    sensitive: &[SensitiveDecision],
-) -> Vec<SensitiveDecision> {
+fn missing_grants(policy: &SyncPolicy, sensitive: &[SensitiveDecision]) -> Vec<SensitiveDecision> {
     sensitive
         .iter()
         .copied()
@@ -711,8 +706,7 @@ pub fn classify_sensitive(
             MergeConflictKind::DeleteVsEdit => delete = true,
             MergeConflictKind::ValueDiverged | MergeConflictKind::DependencyCycle => {}
         }
-        if conflict.field == FIELD_ACCEPTANCE_CRITERIA
-            || conflict.field == FIELD_DEFINITION_OF_DONE
+        if conflict.field == FIELD_ACCEPTANCE_CRITERIA || conflict.field == FIELD_DEFINITION_OF_DONE
         {
             change = true;
         }
@@ -771,8 +765,8 @@ mod tests {
 
     #[test]
     fn manual_background_is_skipped_and_offline_never_fetches_or_publishes() {
-        let manual_bg = SyncPolicy::new(SyncMode::Manual)
-            .with_invocation(SyncInvocation::BackgroundEvent);
+        let manual_bg =
+            SyncPolicy::new(SyncMode::Manual).with_invocation(SyncInvocation::BackgroundEvent);
         assert!(!manual_bg.allows_fetch());
         assert!(!manual_bg.allows_publish());
         let plan = plan_sync_item(&manual_bg, SyncItemOutcome::Converged, &[], true);
@@ -896,5 +890,3 @@ mod tests {
         assert!(good.validate().is_ok());
     }
 }
-
-

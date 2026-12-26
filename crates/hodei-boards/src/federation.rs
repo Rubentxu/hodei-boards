@@ -25,8 +25,7 @@ use hodei_boards_core::{
     AuthorityMode, BacklogSource, CoverageStatus, ExternalReference, FederationModelError,
     FetchDecision, FetchPage, GlobalWorkItemId, IndexDecision, NavigationEntry, ProviderFailure,
     ProviderStatus, RefCheck, RemoteEvent, SourceFreshness, SourceRevision, SyncCursorKey,
-    SyncInvocation,
-    SyncMode, SyncPolicy, SyncStatusView,
+    SyncInvocation, SyncMode, SyncPolicy, SyncStatusView,
 };
 use hodei_boards_store::{OpStoreError, SyncStore};
 use hodei_hrn::Hrn;

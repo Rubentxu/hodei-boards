@@ -47,12 +47,11 @@ use hodei_boards_core::{
     classify_sensitive, cyclic_dependencies, diff_fields, item_operation_id, merge_tasks,
     merge_tasks_with_resolutions, mint_preview_token, plan_sync_item, reconcile_pending,
     validate_preview_token, BatchReceipt, ClaimRecord, ClaimSnapshot, ConflictView, DiffStatus,
-    EffectState, FieldConflict, ItemReceipt, MergeChecklistItem, MergeComment,
-    MergeConflictKind, MergeOutcome, MergeSide, MergeTask, PreviewTargetBinding,
-    ProposalBinding, ProposalError, Reconciliation, RemoteEvent, RemoteEventKind,
-    SensitiveDecision, SyncItemDisposition, SyncItemOutcome, SyncPolicy,
-    BASELINE_BATCH_CONTRACT, CHANGE_CAPABILITY, CODE_CLAIM_CHANGED, CODE_TASK_CHANGED,
-    SYNC_POLICY_SCHEMA_VERSION,
+    EffectState, FieldConflict, ItemReceipt, MergeChecklistItem, MergeComment, MergeConflictKind,
+    MergeOutcome, MergeSide, MergeTask, PreviewTargetBinding, ProposalBinding, ProposalError,
+    Reconciliation, RemoteEvent, RemoteEventKind, SensitiveDecision, SyncItemDisposition,
+    SyncItemOutcome, SyncPolicy, BASELINE_BATCH_CONTRACT, CHANGE_CAPABILITY, CODE_CLAIM_CHANGED,
+    CODE_TASK_CHANGED, SYNC_POLICY_SCHEMA_VERSION,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -2633,11 +2632,7 @@ pub fn sync_changes(
         );
         let listed = sync_allow_listed(policy, &assessment.source.task_id, &prefix);
         let plan = plan_sync_item(policy, sync_outcome_of(assessment), &sensitive, listed);
-        let proposed_revision = match (
-            &assessment.merged,
-            &assessment.current,
-            plan.disposition,
-        ) {
+        let proposed_revision = match (&assessment.merged, &assessment.current, plan.disposition) {
             (Some(merged), Some((task, content, revision)), _)
                 if matches!(plan.disposition, SyncItemDisposition::Publish) =>
             {
@@ -2676,9 +2671,7 @@ pub fn sync_changes(
         let deletable: BTreeSet<String> = assessments
             .iter()
             .zip(&planned)
-            .filter(|(_, planned)| {
-                matches!(planned.plan.disposition, SyncItemDisposition::Publish)
-            })
+            .filter(|(_, planned)| matches!(planned.plan.disposition, SyncItemDisposition::Publish))
             .filter(|(assessment, _)| assessment.outcome == "deleted")
             .map(|(assessment, _)| assessment.source.task_id.clone())
             .collect();
@@ -2710,8 +2703,7 @@ pub fn sync_changes(
             }
         }
         if let Some(merged_token) = pulled_token.clone() {
-            if let Some(merged_preview) = store.load_preview(&merged_token).map_err(store_error)?
-            {
+            if let Some(merged_preview) = store.load_preview(&merged_token).map_err(store_error)? {
                 let mut subset: Vec<StoredPreviewItem> = Vec::new();
                 for item in merged_preview.items {
                     let Some(index) = assessments.iter().position(|assessment| {
@@ -2874,23 +2866,14 @@ pub fn sync_projects(jobs: Vec<SyncProjectJob>) -> Vec<SyncProjectOutcome> {
                 tenant,
                 ok: false,
                 code: Some("TENANT_MISMATCH".to_string()),
-                message: Some(
-                    "job tenant does not match the presented binding tenant".to_string(),
-                ),
+                message: Some("job tenant does not match the presented binding tenant".to_string()),
                 report: None,
             });
             continue;
         }
         let claims = FileClaimSource::for_project(&project);
         match sync_changes(
-            &project,
-            &token,
-            &presented,
-            &staged,
-            &claims,
-            now_unix,
-            &policy,
-            None,
+            &project, &token, &presented, &staged, &claims, now_unix, &policy, None,
         ) {
             Ok(report) => outcomes.push(SyncProjectOutcome {
                 label,

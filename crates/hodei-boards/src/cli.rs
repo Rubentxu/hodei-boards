@@ -1507,9 +1507,9 @@ fn apply_workspace_selection(args: &[String]) -> Result<Vec<String>, ExitCode> {
         "workspace" | "init" | "browser" | "mcp" | "instructions" | "agents"
     ) || (command == "sync" && rest.iter().any(|arg| arg == "--all"))
         || (command == "context"
-        && rest
-            .get(1)
-            .is_some_and(|subcommand| subcommand == "explain"));
+            && rest
+                .get(1)
+                .is_some_and(|subcommand| subcommand == "explain"));
     if !exempt && !command.starts_with('-') {
         if workspace_file.is_some() {
             return Err(fail(PROJECT_SELECTION_REQUIRED));
@@ -11710,9 +11710,9 @@ fn parse_sync_options(args: &[String]) -> Result<SyncCliOptions, ExitCode> {
                 return Ok(value.clone());
             }
             *cursor += 1;
-            args.get(*cursor).cloned().ok_or_else(|| {
-                fail(&format!("error: option '{name}' requires a value"))
-            })
+            args.get(*cursor)
+                .cloned()
+                .ok_or_else(|| fail(&format!("error: option '{name}' requires a value")))
         };
         match name.as_str() {
             "-h" | "--help" => return Err(print_help(SYNC_HELP)),
@@ -11723,9 +11723,7 @@ fn parse_sync_options(args: &[String]) -> Result<SyncCliOptions, ExitCode> {
             "--token-for" => {
                 let value = take(&mut cursor)?;
                 let Some((key, token)) = value.split_once('=') else {
-                    return Err(fail(
-                        "error: --token-for expects <project>=<token>",
-                    ));
+                    return Err(fail("error: --token-for expects <project>=<token>"));
                 };
                 options
                     .token_for
@@ -11762,7 +11760,9 @@ fn parse_sync_options(args: &[String]) -> Result<SyncCliOptions, ExitCode> {
             "--now" => {
                 let value = take(&mut cursor)?;
                 options.now = Some(value.trim().parse::<i64>().map_err(|_| {
-                    fail(&format!("error: invalid --now '{value}': expected unix seconds"))
+                    fail(&format!(
+                        "error: invalid --now '{value}': expected unix seconds"
+                    ))
                 })?);
             }
             other => return Err(fail(&format!("error: unknown option '{other}'"))),
@@ -11858,7 +11858,14 @@ fn run_sync(args: &[String]) -> ExitCode {
         let binding = crate::task_changes::local_binding(&project, &actor);
         let claims = crate::task_changes::FileClaimSource::for_project(&project);
         return match crate::task_changes::sync_changes(
-            &project, token, &binding, &[], &claims, now, &policy, None,
+            &project,
+            token,
+            &binding,
+            &[],
+            &claims,
+            now,
+            &policy,
+            None,
         ) {
             Ok(report) => {
                 if options.json {
@@ -11894,25 +11901,17 @@ fn run_sync(args: &[String]) -> ExitCode {
     };
     let mut entries: Vec<(String, String, PathBuf, Option<String>)> = Vec::new();
     if let Some(file) = &options.workspace_file {
-        let manifest = match hodei_boards_backlog::workspace::resolve_workspace_file(
-            &cwd,
-            Some(file),
-        ) {
-            Ok(path) => path,
-            Err(message) => return fail(&message),
-        };
-        let projects = match hodei_boards_backlog::workspace::read_workspace_projects(&manifest)
-        {
+        let manifest =
+            match hodei_boards_backlog::workspace::resolve_workspace_file(&cwd, Some(file)) {
+                Ok(path) => path,
+                Err(message) => return fail(&message),
+            };
+        let projects = match hodei_boards_backlog::workspace::read_workspace_projects(&manifest) {
             Ok(projects) => projects,
             Err(message) => return fail(&message),
         };
         for entry in projects {
-            entries.push((
-                entry.id.clone(),
-                entry.id,
-                entry.path,
-                entry.error,
-            ));
+            entries.push((entry.id.clone(), entry.id, entry.path, entry.error));
         }
     }
     for source in &options.sources {
@@ -11922,12 +11921,7 @@ fn run_sync(args: &[String]) -> ExitCode {
         } else {
             cwd.join(root)
         };
-        entries.push((
-            source.clone(),
-            source.clone(),
-            absolute,
-            None,
-        ));
+        entries.push((source.clone(), source.clone(), absolute, None));
     }
     let token_for = |key: &str, label: &str| -> Option<String> {
         options
