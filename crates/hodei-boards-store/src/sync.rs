@@ -444,9 +444,12 @@ impl SyncStore for SqliteOperationStore {
                 duplicates += 1;
             }
         }
-        let sequence = events
-            .last()
-            .map_or(existing_sequence, |event| event.sequence());
+        // The cursor is monotone: it advances to the last persisted
+        // event but never moves backwards, so replaying an old prefix
+        // page after a newer one cannot rewind the resume position.
+        let sequence = events.last().map_or(existing_sequence, |event| {
+            existing_sequence.max(event.sequence())
+        });
         // The cursor advances only here, after every insert above
         // succeeded inside this transaction; any error drops the
         // transaction without moving the stored cursor.
@@ -501,6 +504,9 @@ impl SyncStore for SqliteOperationStore {
             insert_event_on(&tx, key, event)?;
         }
         let sequence = events.last().map_or(0, |event| event.sequence());
+        // An incomplete snapshot leaves the rebuild flag set in the
+        // persisted cursor: only a complete snapshot clears it.
+        let needs_rebuild = !complete;
         upsert_cursor_on(
             &tx,
             key,
@@ -509,7 +515,7 @@ impl SyncStore for SqliteOperationStore {
             content_digest,
             observed_at_unix,
             complete,
-            false,
+            needs_rebuild,
         )?;
         tx.commit().map_err(backend)?;
         Ok(SyncCursor::new(
@@ -519,7 +525,7 @@ impl SyncStore for SqliteOperationStore {
             content_digest.map(str::to_string),
             observed_at_unix,
             complete,
-            false,
+            needs_rebuild,
         ))
     }
 

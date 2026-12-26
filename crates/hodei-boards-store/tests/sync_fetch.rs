@@ -194,3 +194,90 @@ async fn rebuild_replaces_staged_replica_and_clears_gap_flag() {
     assert_eq!(staged[0].sequence(), 10);
     assert!(staged[1].kind().is_tombstone());
 }
+
+#[tokio::test]
+async fn prefix_replay_never_moves_cursor_backwards() {
+    let store = SqliteOperationStore::in_memory().expect("store");
+    let key = key("acme", "src-a", "refs/heads/main");
+    let advanced = vec![
+        RemoteEvent::upsert(1, "HDB-1", "doc-1").expect("e1"),
+        RemoteEvent::upsert(2, "HDB-2", "doc-2").expect("e2"),
+        RemoteEvent::tombstone(3, "HDB-1").expect("e3"),
+    ];
+    store
+        .persist_fetch(&key, &advanced, &rev(3), None, 1_000, true, false)
+        .await
+        .expect("persist advanced page");
+    assert_eq!(
+        store
+            .load_cursor(&key)
+            .await
+            .expect("cursor")
+            .expect("cursor")
+            .sequence(),
+        3
+    );
+
+    // Reviewer probe: replaying only seq1 must not rewind cursor 3→1.
+    let prefix = store
+        .persist_fetch(
+            &key,
+            &[RemoteEvent::upsert(1, "HDB-1", "doc-1").expect("e1 replay")],
+            &rev(1),
+            None,
+            1_001,
+            true,
+            false,
+        )
+        .await
+        .expect("persist prefix replay");
+    assert_eq!(prefix.inserted, 0);
+    assert_eq!(prefix.duplicates, 1);
+    assert_eq!(prefix.cursor.sequence(), 3);
+    assert_eq!(
+        store
+            .load_cursor(&key)
+            .await
+            .expect("cursor")
+            .expect("cursor")
+            .sequence(),
+        3
+    );
+
+    // An older partial page arriving after an advanced one likewise
+    // leaves the cursor untouched, and staging keeps all 3 events.
+    let older = store
+        .persist_fetch(
+            &key,
+            &[
+                RemoteEvent::upsert(1, "HDB-1", "doc-1").expect("e1 again"),
+                RemoteEvent::upsert(2, "HDB-2", "doc-2").expect("e2 again"),
+            ],
+            &rev(2),
+            None,
+            1_002,
+            true,
+            false,
+        )
+        .await
+        .expect("persist older partial page");
+    assert_eq!(older.inserted, 0);
+    assert_eq!(older.cursor.sequence(), 3);
+    assert_eq!(store.staged_events(&key).await.expect("staged").len(), 3);
+
+    // Forward progress still works after the replays.
+    let forward = store
+        .persist_fetch(
+            &key,
+            &[RemoteEvent::upsert(4, "HDB-4", "doc-4").expect("e4")],
+            &rev(4),
+            None,
+            1_003,
+            true,
+            false,
+        )
+        .await
+        .expect("persist forward page");
+    assert_eq!(forward.inserted, 1);
+    assert_eq!(forward.cursor.sequence(), 4);
+}

@@ -798,3 +798,166 @@ async fn fetch_does_not_move_git_head_or_federated_index() {
     let seen: BTreeSet<&str> = after.items.iter().map(|_| "seen").collect();
     assert_eq!(seen.len(), 1);
 }
+
+#[tokio::test]
+async fn up_to_date_fetch_preserves_prior_gap_until_rebuild() {
+    let root = scratch("gap-preserved");
+    let registry = registry().await;
+    let remote = Arc::new(FakeRemote::default());
+    let store = sync_store(&root);
+    let sync = sync_service(POLICY_READ, registry.clone(), remote.clone(), store.clone());
+    let alice = context_for("alice").await;
+
+    remote.set_page(
+        0,
+        page(
+            1,
+            1,
+            vec![
+                RemoteEvent::upsert(1, "HDB-1", "remote-1").expect("e1"),
+                RemoteEvent::upsert(2, "HDB-2", "remote-2").expect("e2"),
+            ],
+            1_000,
+        ),
+    );
+    sync.fetch(&alice, &source_hrn(), REF, 1_000)
+        .await
+        .expect("initial fetch");
+
+    // Observe a history jump: gap flag set, cursor stays at 2.
+    remote.set_page(
+        2,
+        page(
+            9,
+            10,
+            vec![RemoteEvent::upsert(10, "HDB-9", "remote-10").expect("e10")],
+            2_000,
+        ),
+    );
+    let jumped = sync
+        .fetch(&alice, &source_hrn(), REF, 2_000)
+        .await
+        .expect("jumped fetch");
+    assert!(jumped.needs_rebuild);
+    assert_eq!(jumped.cursor_after, 2);
+
+    // A later page with nothing fresh must not clear the gap flag:
+    // no rebuild happened, so the gap is still unhealed.
+    remote.set_page(
+        2,
+        page(
+            1,
+            1,
+            vec![
+                RemoteEvent::upsert(1, "HDB-1", "remote-1").expect("e1 replay"),
+                RemoteEvent::upsert(2, "HDB-2", "remote-2").expect("e2 replay"),
+            ],
+            2_010,
+        ),
+    );
+    let replay = sync
+        .fetch(&alice, &source_hrn(), REF, 2_010)
+        .await
+        .expect("up-to-date fetch after gap");
+    assert!(replay.already_up_to_date);
+    assert_eq!(replay.duplicates_skipped, 2);
+    assert_eq!(replay.cursor_after, 2);
+    assert!(
+        replay.needs_rebuild,
+        "report must keep the preserved gap flag"
+    );
+    assert_eq!(replay.coverage, CoverageStatus::Partial);
+
+    let key = sync_key(REF);
+    let cursor = store
+        .load_cursor(&key)
+        .await
+        .expect("cursor")
+        .expect("cursor exists");
+    assert_eq!(cursor.sequence(), 2);
+    assert!(
+        cursor.needs_rebuild(),
+        "persisted cursor must keep the gap flag"
+    );
+
+    let status = sync
+        .status(&alice, &source_hrn(), REF, None, 0, 2_020, 3_600)
+        .await
+        .expect("status after preserved gap");
+    assert_eq!(status.state(), SyncState::NeedsRebuild);
+    assert_eq!(status.coverage(), CoverageStatus::Partial);
+}
+
+#[tokio::test]
+async fn incomplete_rebuild_report_matches_persisted_cursor() {
+    let root = scratch("rebuild-incomplete");
+    let registry = registry().await;
+    let remote = Arc::new(FakeRemote::default());
+    let store = sync_store(&root);
+    let sync = sync_service(POLICY_READ, registry.clone(), remote.clone(), store.clone());
+    let alice = context_for("alice").await;
+
+    remote.set_page(
+        0,
+        page(
+            1,
+            1,
+            vec![RemoteEvent::upsert(1, "HDB-1", "remote-1").expect("e1")],
+            1_000,
+        ),
+    );
+    sync.fetch(&alice, &source_hrn(), REF, 1_000)
+        .await
+        .expect("initial fetch");
+
+    // Rebuild from an incomplete snapshot: report and persisted
+    // cursor must agree that a rebuild is still required.
+    remote.set_page(
+        0,
+        FetchPage::new(
+            rev(8),
+            None,
+            5,
+            vec![
+                RemoteEvent::upsert(5, "HDB-5", "remote-5").expect("e5"),
+                RemoteEvent::tombstone(6, "HDB-1").expect("e6"),
+            ],
+            false,
+            3_000,
+        )
+        .expect("incomplete page"),
+    );
+    let rebuilt = sync
+        .rebuild(&alice, &source_hrn(), REF, 3_000)
+        .await
+        .expect("incomplete rebuild");
+    assert_eq!(rebuilt.applied, 2);
+    assert_eq!(rebuilt.tombstones_applied, 1);
+    assert_eq!(rebuilt.cursor_after, 6);
+    assert_eq!(rebuilt.coverage, CoverageStatus::Partial);
+    assert!(
+        rebuilt.needs_rebuild,
+        "report must reflect the persisted flag"
+    );
+
+    let key = sync_key(REF);
+    let cursor = store
+        .load_cursor(&key)
+        .await
+        .expect("cursor")
+        .expect("cursor exists");
+    assert_eq!(cursor.sequence(), 6);
+    assert!(
+        cursor.needs_rebuild(),
+        "persisted cursor must keep the flag"
+    );
+    assert!(!cursor.last_page_complete());
+    assert_eq!(rebuilt.needs_rebuild, cursor.needs_rebuild());
+
+    let status = sync
+        .status(&alice, &source_hrn(), REF, None, 0, 3_010, 3_600)
+        .await
+        .expect("status after incomplete rebuild");
+    assert_eq!(status.state(), SyncState::NeedsRebuild);
+    assert_eq!(status.coverage(), CoverageStatus::Partial);
+}

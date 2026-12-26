@@ -1053,6 +1053,10 @@ impl SyncService {
             FetchDecision::UpToDate {
                 duplicates_skipped, ..
             } => {
+                // An up-to-date page carries no fresh events, so it
+                // cannot fill a previously observed gap: the rebuild
+                // flag is preserved until a rebuild actually clears it.
+                let preserve_rebuild = cursor.as_ref().is_some_and(|c| c.needs_rebuild());
                 let recorded = self
                     .store
                     .record_observation(
@@ -1061,7 +1065,7 @@ impl SyncService {
                         page.content_digest(),
                         now_unix,
                         page.complete(),
-                        false,
+                        preserve_rebuild,
                     )
                     .await
                     .map_err(sync_store_error)?;
@@ -1074,12 +1078,12 @@ impl SyncService {
                     cursor_before,
                     recorded.sequence(),
                     Some(page.revision().clone()),
-                    if page.complete() {
+                    if page.complete() && !recorded.needs_rebuild() {
                         CoverageStatus::Complete
                     } else {
                         CoverageStatus::Partial
                     },
-                    false,
+                    recorded.needs_rebuild(),
                 ))
             }
             FetchDecision::Apply {
@@ -1226,12 +1230,13 @@ impl SyncService {
             cursor_before,
             cursor.sequence(),
             Some(page.revision().clone()),
-            if page.complete() {
+            if page.complete() && !cursor.needs_rebuild() {
                 CoverageStatus::Complete
             } else {
                 CoverageStatus::Partial
             },
-            !page.complete(),
+            // The persisted cursor is authoritative for the report.
+            cursor.needs_rebuild(),
         ))
     }
 
@@ -1255,10 +1260,12 @@ impl SyncService {
         let source = match self.registry.select_source_hrn(context, source_hrn) {
             Ok(source) => source,
             Err(_) => {
-                let _ = self
-                    .store
+                // A failed purge must surface instead of reporting a
+                // denied view while the staged rows still exist.
+                self.store
                     .purge_source(key.account(), key.source_key().as_str())
-                    .await;
+                    .await
+                    .map_err(sync_store_error)?;
                 return Ok(build_status_view(
                     key,
                     None,
