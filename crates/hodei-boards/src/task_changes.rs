@@ -9,26 +9,48 @@
 //! repeating any effect. A conflict preserves the proposed candidate in
 //! the sidecar store and exposes original, proposed and current state
 //! so the person can redo the proposal.
+//!
+//! Distributed integration (HDB-75 / DIST-SYN3) layers a three-way
+//! field merge over the same previews: common base (the previewed
+//! original), local candidate (the previewed proposal) and observed
+//! remote (the current file, or the latest staged snapshot folded
+//! from the sync staging store). Compatible field changes converge
+//! into a new merged preview; divergent fields are explained per
+//! field with their three versions and never resolved by wall-clock
+//! time. Dependent conflicts (delete versus edit, dependency
+//! cycles, acceptance of a modified criterion) retain only the
+//! affected task while independent tasks keep advancing. Resolving
+//! a field mints a new preview bound to the last observed remote
+//! revision, and publishing it revalidates that revision
+//! conditionally: a second race preserves the candidate without
+//! overwriting the newer remote state. Rejected proposals stay in
+//! the sidecar store as evidence.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use hodei_boards_backlog::claims::FileClaimStore;
 use hodei_boards_backlog::locks::{format_utc_seconds, sha256_hex};
-use hodei_boards_backlog::mutate::{self, EditTaskInput, MutationError};
+use hodei_boards_backlog::mutate::{
+    self, publish_task_document, render_task_document, EditTaskInput, MutationError,
+};
 use hodei_boards_backlog::project::ProjectContext;
 use hodei_boards_backlog::proposals::{
     FileProposalStore, StoredDraft, StoredOperation, StoredPreview, StoredPreviewItem,
     PROPOSALS_SCHEMA_VERSION,
 };
-use hodei_boards_backlog::task::{self, Task};
+use hodei_boards_backlog::structured::TaskComment;
+use hodei_boards_backlog::task::{self, ChecklistItem, Task};
 use hodei_boards_core::{
-    item_operation_id, mint_preview_token, reconcile_pending, validate_preview_token, BatchReceipt,
-    ClaimRecord, ClaimSnapshot, ConflictView, EffectState, ItemReceipt, PreviewTargetBinding,
-    ProposalBinding, ProposalError, Reconciliation, BASELINE_BATCH_CONTRACT, CHANGE_CAPABILITY,
-    CODE_CLAIM_CHANGED, CODE_TASK_CHANGED,
+    cyclic_dependencies, diff_fields, item_operation_id, merge_tasks, merge_tasks_with_resolutions,
+    mint_preview_token, reconcile_pending, validate_preview_token, BatchReceipt, ClaimRecord,
+    ClaimSnapshot, ConflictView, DiffStatus, EffectState, FieldConflict, ItemReceipt,
+    MergeChecklistItem, MergeComment, MergeConflictKind, MergeOutcome, MergeSide, MergeTask,
+    PreviewTargetBinding, ProposalBinding, ProposalError, Reconciliation, RemoteEvent,
+    RemoteEventKind, BASELINE_BATCH_CONTRACT, CHANGE_CAPABILITY, CODE_CLAIM_CHANGED,
+    CODE_TASK_CHANGED,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -478,6 +500,60 @@ fn preview_json(preview: &StoredPreview) -> Value {
     })
 }
 
+/// Mints a preview token over `items` and persists the preview in the
+/// sidecar store. Shared by the edit preview and the SYN3 merge
+/// previews so both bind tenant, actor, scope, targets and claims
+/// identically.
+fn mint_and_store_preview(
+    project: &ProjectContext,
+    binding: &ProposalBinding,
+    stored_items: Vec<StoredPreviewItem>,
+    now_unix: i64,
+    frozen_updated_date: String,
+) -> Result<StoredPreview, ChangeError> {
+    let targets: Vec<PreviewTargetBinding> = stored_items
+        .iter()
+        .map(|item| PreviewTargetBinding {
+            task_id: item.task_id.clone(),
+            expected_revision: item.expected_revision.clone(),
+            proposed_sha256: item
+                .proposed_revision
+                .clone()
+                .unwrap_or_else(|| item.expected_revision.clone()),
+            claim: item.claim.clone(),
+        })
+        .collect();
+    let nonce_counter = PREVIEW_NONCE.fetch_add(1, Ordering::SeqCst);
+    let nonce = format!("{now_unix}-{}-{nonce_counter}", std::process::id());
+    let token = mint_preview_token(binding, &targets, &nonce)?;
+    let preview = StoredPreview::new(
+        token,
+        nonce,
+        binding.clone(),
+        now_unix,
+        frozen_updated_date,
+        stored_items,
+    );
+    let store = FileProposalStore::for_project(project);
+    store.save_preview(&preview).map_err(store_error)?;
+    Ok(preview)
+}
+
+fn batch_id_for(token: &str, presented: Option<&str>) -> String {
+    match presented.filter(|value| !value.trim().is_empty()) {
+        Some(value) => value.trim().to_string(),
+        None => {
+            let suffix = token
+                .strip_prefix("hdbprev1-")
+                .unwrap_or(token)
+                .chars()
+                .take(16)
+                .collect::<String>();
+            format!("batch-{suffix}")
+        }
+    }
+}
+
 /// Builds a deterministic preview of `items` using the exact same edit
 /// validation and visible scope as apply, without touching task files,
 /// locks or claims. Only the proposal sidecar records the preview.
@@ -531,31 +607,13 @@ pub fn preview_changes(
             claim,
         });
     }
-    let targets: Vec<PreviewTargetBinding> = stored_items
-        .iter()
-        .map(|item| PreviewTargetBinding {
-            task_id: item.task_id.clone(),
-            expected_revision: item.expected_revision.clone(),
-            proposed_sha256: item
-                .proposed_revision
-                .clone()
-                .unwrap_or_else(|| item.expected_revision.clone()),
-            claim: item.claim.clone(),
-        })
-        .collect();
-    let nonce_counter = PREVIEW_NONCE.fetch_add(1, Ordering::SeqCst);
-    let nonce = format!("{now_unix}-{}-{nonce_counter}", std::process::id());
-    let token = mint_preview_token(binding, &targets, &nonce)?;
-    let preview = StoredPreview::new(
-        token,
-        nonce,
-        binding.clone(),
+    let preview = mint_and_store_preview(
+        project,
+        binding,
+        stored_items,
         now_unix,
         frozen_updated_date,
-        stored_items,
-    );
-    let store = FileProposalStore::for_project(project);
-    store.save_preview(&preview).map_err(store_error)?;
+    )?;
     Ok(preview_json(&preview))
 }
 
@@ -614,6 +672,7 @@ pub fn view_change(
             });
             let _ = draft;
         }
+        let (field_diff, merge_outcome_word) = merge_explanation(item, &snapshot.content);
         items.push(json!({
             "taskId": item.task_id,
             "expectedRevision": item.expected_revision,
@@ -629,6 +688,8 @@ pub fn view_change(
             "conflict": conflict,
             "preservedCandidate": preserved,
             "canRedo": true,
+            "fieldDiff": field_diff,
+            "mergeOutcome": merge_outcome_word,
         }));
     }
     Ok(json!({
@@ -662,18 +723,7 @@ pub fn apply_change(
 ) -> Result<Value, ChangeError> {
     let store = FileProposalStore::for_project(project);
     let preview = revalidate_preview(&store, token, presented)?;
-    let batch_id = match batch_id.filter(|value| !value.trim().is_empty()) {
-        Some(value) => value.trim().to_string(),
-        None => {
-            let suffix = token
-                .strip_prefix("hdbprev1-")
-                .unwrap_or(token)
-                .chars()
-                .take(16)
-                .collect::<String>();
-            format!("batch-{suffix}")
-        }
-    };
+    let batch_id = batch_id_for(token, batch_id);
     let mut receipts: Vec<ItemReceipt> = Vec::with_capacity(preview.items.len());
     let mut conflicts: Vec<ConflictView> = Vec::new();
     for item in &preview.items {
@@ -1267,4 +1317,1433 @@ pub fn preserved_draft(
     let store = FileProposalStore::for_project(project);
     let draft = store.latest_draft(token, task_id).map_err(store_error)?;
     Ok(draft.map(|draft| serde_json::to_value(draft).unwrap_or(Value::Null)))
+}
+
+// --- Distributed integration (HDB-75 / DIST-SYN3) ---------------------
+//
+// The merge itself is pure (core). This section only translates
+// parsed backlog tasks into merge snapshots, observes the remote
+// side (current file or staged events folded latest-per-task),
+// renders converged documents through the shared backlog writers
+// and publishes them conditionally through the existing proposal
+// receipts and preserved drafts. No second queue or identity
+// mechanism is introduced: staging comes from the sync store fed
+// in as already-loaded events, candidates and receipts reuse the
+// sidecar operation records, and the publish CAS is the same
+// expected-revision rule the journal push applies to its ref head.
+
+fn merge_from_task(task: &Task) -> MergeTask {
+    MergeTask {
+        title: task.title.clone(),
+        status: task.status.clone(),
+        priority: task.priority.clone(),
+        task_type: task.task_type.clone(),
+        project: task.project.clone(),
+        milestone: task.milestone.clone(),
+        due_date: task.due_date.clone(),
+        ordinal: task.ordinal,
+        assignee: task.assignee.clone(),
+        labels: task.labels.clone(),
+        dependencies: task.dependencies.clone(),
+        references: task.references.clone(),
+        documentation: task.documentation.clone(),
+        modified_files: task.modified_files.clone(),
+        description: task.description.clone(),
+        implementation_plan: task.implementation_plan.clone(),
+        implementation_notes: task.implementation_notes.clone(),
+        final_summary: task.final_summary.clone(),
+        acceptance_criteria: task
+            .acceptance_criteria_items
+            .iter()
+            .map(|item| MergeChecklistItem {
+                text: item.text.clone(),
+                checked: item.checked,
+            })
+            .collect(),
+        definition_of_done: task
+            .definition_of_done_items
+            .iter()
+            .map(|item| MergeChecklistItem {
+                text: item.text.clone(),
+                checked: item.checked,
+            })
+            .collect(),
+        comments: task
+            .comments
+            .iter()
+            .map(|comment| MergeComment {
+                author: comment.author.clone(),
+                created_date: comment.created_date.clone(),
+                body: comment.body.clone(),
+            })
+            .collect(),
+    }
+}
+
+fn task_from_merge(remote: &Task, merged: &MergeTask, updated_date: String) -> Task {
+    let mut task = remote.clone();
+    task.title = merged.title.clone();
+    task.status = merged.status.clone();
+    task.priority = merged.priority.clone();
+    task.task_type = merged.task_type.clone();
+    task.project = merged.project.clone();
+    task.milestone = merged.milestone.clone();
+    task.due_date = merged.due_date.clone();
+    task.ordinal = merged.ordinal;
+    task.assignee = merged.assignee.clone();
+    task.labels = merged.labels.clone();
+    task.dependencies = merged.dependencies.clone();
+    task.references = merged.references.clone();
+    task.documentation = merged.documentation.clone();
+    task.modified_files = merged.modified_files.clone();
+    task.description = merged.description.clone();
+    task.implementation_plan = merged.implementation_plan.clone();
+    task.implementation_notes = merged.implementation_notes.clone();
+    task.final_summary = merged.final_summary.clone();
+    task.acceptance_criteria_items = merged
+        .acceptance_criteria
+        .iter()
+        .enumerate()
+        .map(|(index, item)| ChecklistItem {
+            index: index as u32 + 1,
+            text: item.text.clone(),
+            checked: item.checked,
+        })
+        .collect();
+    task.definition_of_done_items = merged
+        .definition_of_done
+        .iter()
+        .enumerate()
+        .map(|(index, item)| ChecklistItem {
+            index: index as u32 + 1,
+            text: item.text.clone(),
+            checked: item.checked,
+        })
+        .collect();
+    task.comments = merged
+        .comments
+        .iter()
+        .enumerate()
+        .map(|(index, comment)| TaskComment {
+            index: index as u32 + 1,
+            body: comment.body.clone(),
+            created_date: comment.created_date.clone(),
+            author: comment.author.clone(),
+        })
+        .collect();
+    task.updated_date = Some(updated_date);
+    task
+}
+
+fn parse_merge(content: &str) -> Option<MergeTask> {
+    task::parse_task(content, None)
+        .ok()
+        .map(|task| merge_from_task(&task))
+}
+
+fn merge_outcome_word(outcome: &MergeOutcome) -> &'static str {
+    match outcome {
+        MergeOutcome::Converged(Some(_)) => "converged",
+        MergeOutcome::Converged(None) => "deleted",
+        MergeOutcome::Conflicted(conflicts) => {
+            if conflicts
+                .iter()
+                .any(|conflict| conflict.kind == MergeConflictKind::DeleteVsEdit)
+            {
+                "delete-vs-edit"
+            } else {
+                "conflicted"
+            }
+        }
+    }
+}
+
+/// Per-field explanation of a previewed item against the current
+/// file content, for `view_change`: base is the previewed original,
+/// local the previewed proposal, remote the current file.
+fn merge_explanation(item: &StoredPreviewItem, current_content: &str) -> (Value, String) {
+    let base = parse_merge(&item.original_content);
+    let local_content = item
+        .proposed_content
+        .as_deref()
+        .unwrap_or(&item.original_content);
+    let local = parse_merge(local_content);
+    let remote = parse_merge(current_content);
+    match (base, local, remote) {
+        (Some(base), Some(local), Some(remote)) => {
+            let diffs = diff_fields(Some(&base), &local, Some(&remote));
+            let word = merge_outcome_word(&merge_tasks(Some(&base), &local, Some(&remote)));
+            (
+                serde_json::to_value(&diffs).unwrap_or_else(|_| json!([])),
+                word.to_string(),
+            )
+        }
+        _ => (json!([]), "unparsed".to_string()),
+    }
+}
+
+/// Tasks inside a dependency cycle once `overrides` (merged
+/// dependency lists by canonical task ID) replace the current
+/// lists. Dependencies naming tasks outside the corpus cannot
+/// close a cycle and are dropped from the graph edges.
+fn cyclic_tasks(
+    project: &ProjectContext,
+    overrides: &BTreeMap<String, Vec<String>>,
+) -> Result<BTreeSet<String>, ChangeError> {
+    let prefix = task_prefix(project);
+    let tasks = task::load_tasks(project).map_err(|error| ChangeError::Store(error.to_string()))?;
+    let canonical = |raw: &str| {
+        tasks
+            .iter()
+            .find(|candidate| task::task_ids_equal(raw, &candidate.id, &prefix))
+            .map(|candidate| candidate.id.clone())
+    };
+    let mut graph: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for current in &tasks {
+        let deps = overrides
+            .get(&current.id)
+            .cloned()
+            .unwrap_or_else(|| current.dependencies.clone());
+        graph.insert(
+            current.id.clone(),
+            deps.iter().filter_map(|raw| canonical(raw)).collect(),
+        );
+    }
+    Ok(cyclic_dependencies(&graph))
+}
+
+fn changed_fields_between(current: &Task, merged: &MergeTask) -> Vec<String> {
+    let current_merge = merge_from_task(current);
+    diff_fields(Some(&current_merge), merged, Some(&current_merge))
+        .into_iter()
+        .filter(|diff| matches!(diff.status, DiffStatus::LocalOnly | DiffStatus::Converged))
+        .map(|diff| diff.field)
+        .collect()
+}
+
+/// Builds the stored preview item of one converged merge: the
+/// document rendered through the shared backlog writers over the
+/// current file content, bound to the current file revision.
+#[allow(clippy::too_many_arguments)]
+fn merged_preview_item(
+    task_id: &str,
+    current_task: &Task,
+    current_content: &str,
+    current_revision: &str,
+    merged: &MergeTask,
+    claim: ClaimSnapshot,
+    frozen_updated_date: &str,
+) -> Result<StoredPreviewItem, ChangeError> {
+    let merged_task = task_from_merge(current_task, merged, frozen_updated_date.to_string());
+    let document =
+        render_task_document(current_content, &merged_task).map_err(ChangeError::Invalid)?;
+    let proposed_revision = sha256_hex(document.as_bytes());
+    Ok(StoredPreviewItem {
+        task_id: task_id.to_string(),
+        edit: json!({ "merge": true, "title": merged.title }),
+        expected_revision: current_revision.to_string(),
+        original_content: current_content.to_string(),
+        proposed_revision: Some(proposed_revision),
+        proposed_content: Some(document.clone()),
+        changed_fields: changed_fields_between(current_task, merged),
+        mutated: document != current_content,
+        claim,
+    })
+}
+
+/// One item of a pull/resolve batch before publication decisions.
+struct ItemMerge {
+    source: StoredPreviewItem,
+    outcome: String,
+    diffs: Vec<hodei_boards_core::FieldDiff>,
+    conflicts: Vec<FieldConflict>,
+    merged: Option<MergeTask>,
+    current: Option<(Task, String, String)>,
+    preserved: bool,
+    staged_sequence: Option<u64>,
+}
+
+/// Demotes converged items whose merged dependencies cycle, builds
+/// one merged preview from the survivors and renders the per-item
+/// JSON report. Conflicted items keep their preserved candidates;
+/// independent converged items are never held back by them.
+#[allow(clippy::too_many_arguments)]
+fn finish_merge_batch(
+    project: &ProjectContext,
+    store: &FileProposalStore,
+    preview: &StoredPreview,
+    binding: &ProposalBinding,
+    mut items: Vec<ItemMerge>,
+    claims: &dyn ClaimSource,
+    now_unix: i64,
+    frozen_updated_date: String,
+) -> Result<(Option<StoredPreview>, Vec<Value>), ChangeError> {
+    let overrides: BTreeMap<String, Vec<String>> = items
+        .iter()
+        .filter(|item| item.outcome == "converged")
+        .filter_map(|item| {
+            item.merged
+                .as_ref()
+                .map(|merged| (item.source.task_id.clone(), merged.dependencies.clone()))
+        })
+        .collect();
+    let cyclic = if overrides.is_empty() {
+        BTreeSet::new()
+    } else {
+        cyclic_tasks(project, &overrides)?
+    };
+    let mut preview_items: Vec<StoredPreviewItem> = Vec::new();
+    for item in &mut items {
+        if item.outcome == "converged" && cyclic.contains(&item.source.task_id) {
+            let (base, local, remote) = item
+                .diffs
+                .iter()
+                .find(|diff| diff.field == "dependencies")
+                .map(|diff| (diff.base.clone(), diff.local.clone(), diff.remote.clone()))
+                .unwrap_or_default();
+            item.conflicts = vec![FieldConflict {
+                field: "dependencies".to_string(),
+                kind: MergeConflictKind::DependencyCycle,
+                base,
+                local,
+                remote,
+            }];
+            item.outcome = "conflicted".to_string();
+            item.merged = None;
+            let current_revision = item
+                .current
+                .as_ref()
+                .map(|(_, _, revision)| revision.clone());
+            save_candidate(
+                store,
+                preview,
+                &item.source,
+                current_revision,
+                "conflict",
+                now_unix,
+            )?;
+            item.preserved = true;
+        }
+        if item.outcome == "converged" {
+            if let (Some(merged), Some((current_task, current_content, current_revision))) =
+                (&item.merged, &item.current)
+            {
+                let claim_record = claims
+                    .current_claim(&item.source.task_id)
+                    .map_err(ChangeError::Store)?;
+                let claim = ClaimSnapshot::from_record(claim_record.as_ref(), now_unix);
+                preview_items.push(merged_preview_item(
+                    &item.source.task_id,
+                    current_task,
+                    current_content,
+                    current_revision,
+                    merged,
+                    claim,
+                    &frozen_updated_date,
+                )?);
+            }
+        }
+    }
+    let merged_preview = if preview_items.is_empty() {
+        None
+    } else {
+        Some(mint_and_store_preview(
+            project,
+            binding,
+            preview_items,
+            now_unix,
+            frozen_updated_date,
+        )?)
+    };
+    let item_jsons = items
+        .iter()
+        .map(|item| {
+            json!({
+                "taskId": item.source.task_id,
+                "outcome": item.outcome,
+                "fieldDiff": serde_json::to_value(&item.diffs).unwrap_or_else(|_| json!([])),
+                "conflicts": serde_json::to_value(&item.conflicts).unwrap_or_else(|_| json!([])),
+                "preservedCandidate": item.preserved,
+                "stagedSequence": item.staged_sequence,
+                "currentRevision": item.current.as_ref().map(|(_, _, revision)| revision.clone()),
+            })
+        })
+        .collect();
+    Ok((merged_preview, item_jsons))
+}
+
+fn unparsed_conflict() -> FieldConflict {
+    FieldConflict {
+        field: "task".to_string(),
+        kind: MergeConflictKind::ValueDiverged,
+        base: "<unparseable>".to_string(),
+        local: "<unparseable>".to_string(),
+        remote: "<unparseable>".to_string(),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn pull_item(
+    project: &ProjectContext,
+    store: &FileProposalStore,
+    preview: &StoredPreview,
+    item: &StoredPreviewItem,
+    staged: &[RemoteEvent],
+    prefix: &str,
+    now_unix: i64,
+    visible_ids: Option<&BTreeSet<String>>,
+) -> Result<ItemMerge, ChangeError> {
+    let snapshot = task_snapshot(project, &item.task_id, visible_ids)?;
+    let current = snapshot
+        .as_ref()
+        .map(|(task, snap)| (task.clone(), snap.content.clone(), snap.revision.clone()));
+    let current_revision = current.as_ref().map(|(_, _, revision)| revision.clone());
+    let best = staged
+        .iter()
+        .filter(|event| task::task_ids_equal(event.item_id(), &item.task_id, prefix))
+        .max_by_key(|event| event.sequence());
+    let staged_sequence = best.map(|event| event.sequence());
+    let observed_revision = match best.and_then(|event| event.kind().content()) {
+        Some(content) => Some(sha256_hex(content.as_bytes())),
+        None => current_revision.clone(),
+    };
+    let source = item.clone();
+    let local_content = item
+        .proposed_content
+        .as_deref()
+        .unwrap_or(&item.original_content);
+    let (Some(base_merge), Some(local_merge)) = (
+        parse_merge(&item.original_content),
+        parse_merge(local_content),
+    ) else {
+        save_candidate(
+            store,
+            preview,
+            item,
+            observed_revision,
+            "conflict",
+            now_unix,
+        )?;
+        return Ok(ItemMerge {
+            source,
+            outcome: "conflicted".to_string(),
+            diffs: Vec::new(),
+            conflicts: vec![unparsed_conflict()],
+            merged: None,
+            current,
+            preserved: true,
+            staged_sequence,
+        });
+    };
+    enum RemoteState {
+        Present(MergeTask),
+        Deleted,
+        Unparsed,
+    }
+    let remote_state = match best {
+        Some(event) => match event.kind() {
+            RemoteEventKind::Tombstone => RemoteState::Deleted,
+            RemoteEventKind::Upsert { content } => match parse_merge(content) {
+                Some(remote) => RemoteState::Present(remote),
+                None => RemoteState::Unparsed,
+            },
+        },
+        None => match &snapshot {
+            Some((_, snap)) => match parse_merge(&snap.content) {
+                Some(remote) => RemoteState::Present(remote),
+                None => RemoteState::Unparsed,
+            },
+            None => RemoteState::Deleted,
+        },
+    };
+    match remote_state {
+        RemoteState::Unparsed => {
+            save_candidate(
+                store,
+                preview,
+                item,
+                observed_revision,
+                "conflict",
+                now_unix,
+            )?;
+            Ok(ItemMerge {
+                source,
+                outcome: "conflicted".to_string(),
+                diffs: Vec::new(),
+                conflicts: vec![unparsed_conflict()],
+                merged: None,
+                current,
+                preserved: true,
+                staged_sequence,
+            })
+        }
+        RemoteState::Deleted => {
+            let diffs = diff_fields(Some(&base_merge), &local_merge, None);
+            let outcome = merge_tasks(Some(&base_merge), &local_merge, None);
+            match outcome {
+                MergeOutcome::Converged(None) => {
+                    if let Some((task, _, _)) = &current {
+                        if let Some(path) = &task.file_path {
+                            std::fs::remove_file(path)
+                                .map_err(|error| ChangeError::Store(error.to_string()))?;
+                        }
+                    }
+                    Ok(ItemMerge {
+                        source,
+                        outcome: "deleted".to_string(),
+                        diffs,
+                        conflicts: Vec::new(),
+                        merged: None,
+                        current: None,
+                        preserved: false,
+                        staged_sequence,
+                    })
+                }
+                MergeOutcome::Converged(Some(_)) => {
+                    save_candidate(
+                        store,
+                        preview,
+                        item,
+                        observed_revision,
+                        "conflict",
+                        now_unix,
+                    )?;
+                    Ok(ItemMerge {
+                        source,
+                        outcome: "conflicted".to_string(),
+                        diffs,
+                        conflicts: vec![unparsed_conflict()],
+                        merged: None,
+                        current,
+                        preserved: true,
+                        staged_sequence,
+                    })
+                }
+                MergeOutcome::Conflicted(conflicts) => {
+                    let word = merge_outcome_word(&MergeOutcome::Conflicted(conflicts.clone()));
+                    save_candidate(
+                        store,
+                        preview,
+                        item,
+                        observed_revision,
+                        "conflict",
+                        now_unix,
+                    )?;
+                    Ok(ItemMerge {
+                        source,
+                        outcome: word.to_string(),
+                        diffs,
+                        conflicts,
+                        merged: None,
+                        current,
+                        preserved: true,
+                        staged_sequence,
+                    })
+                }
+            }
+        }
+        RemoteState::Present(remote_merge) => {
+            let diffs = diff_fields(Some(&base_merge), &local_merge, Some(&remote_merge));
+            let outcome = merge_tasks(Some(&base_merge), &local_merge, Some(&remote_merge));
+            match outcome {
+                MergeOutcome::Converged(Some(merged)) => {
+                    if current.is_none() {
+                        let conflicts = vec![FieldConflict {
+                            field: "task".to_string(),
+                            kind: MergeConflictKind::DeleteVsEdit,
+                            base: base_merge.title.clone(),
+                            local: local_merge.title.clone(),
+                            remote: remote_merge.title.clone(),
+                        }];
+                        save_candidate(store, preview, item, None, "conflict", now_unix)?;
+                        Ok(ItemMerge {
+                            source,
+                            outcome: "delete-vs-edit".to_string(),
+                            diffs,
+                            conflicts,
+                            merged: None,
+                            current: None,
+                            preserved: true,
+                            staged_sequence,
+                        })
+                    } else {
+                        Ok(ItemMerge {
+                            source,
+                            outcome: "converged".to_string(),
+                            diffs,
+                            conflicts: Vec::new(),
+                            merged: Some(*merged),
+                            current,
+                            preserved: false,
+                            staged_sequence,
+                        })
+                    }
+                }
+                MergeOutcome::Converged(None) => {
+                    save_candidate(
+                        store,
+                        preview,
+                        item,
+                        observed_revision,
+                        "conflict",
+                        now_unix,
+                    )?;
+                    Ok(ItemMerge {
+                        source,
+                        outcome: "conflicted".to_string(),
+                        diffs,
+                        conflicts: vec![unparsed_conflict()],
+                        merged: None,
+                        current,
+                        preserved: true,
+                        staged_sequence,
+                    })
+                }
+                MergeOutcome::Conflicted(conflicts) => {
+                    let word = merge_outcome_word(&MergeOutcome::Conflicted(conflicts.clone()));
+                    save_candidate(
+                        store,
+                        preview,
+                        item,
+                        observed_revision,
+                        "conflict",
+                        now_unix,
+                    )?;
+                    Ok(ItemMerge {
+                        source,
+                        outcome: word.to_string(),
+                        diffs,
+                        conflicts,
+                        merged: None,
+                        current,
+                        preserved: true,
+                        staged_sequence,
+                    })
+                }
+            }
+        }
+    }
+}
+
+/// Pulls the observed remote state into a previewed proposal and
+/// merges it three-way (base, local candidate, remote).
+///
+/// `staged` is the already-loaded staged replica for the cursor
+/// (for example `SyncStore::staged_events` at the async edge): the
+/// latest event per task wins, an upsert contributes its document
+/// and a tombstone is a remote deletion. Without a staged event
+/// for a task, the current file is the observed remote. Converged
+/// items become one new merged preview bound to the current file
+/// revision; conflicted items (including delete versus edit) keep
+/// their preserved candidate and write nothing, while independent
+/// items still converge. Nothing is published here: call
+/// [`publish_merged_change`] with the returned preview token.
+#[allow(clippy::too_many_arguments)]
+pub fn pull_changes(
+    project: &ProjectContext,
+    token: &str,
+    presented: &ProposalBinding,
+    staged: &[RemoteEvent],
+    claims: &dyn ClaimSource,
+    now_unix: i64,
+    visible_ids: Option<&BTreeSet<String>>,
+) -> Result<Value, ChangeError> {
+    let store = FileProposalStore::for_project(project);
+    let preview = revalidate_preview(&store, token, presented)?;
+    let prefix = task_prefix(project);
+    let frozen_updated_date = format_utc_seconds(now_unix.max(0) as u64);
+    let mut items: Vec<ItemMerge> = Vec::with_capacity(preview.items.len());
+    for item in &preview.items {
+        items.push(pull_item(
+            project,
+            &store,
+            &preview,
+            item,
+            staged,
+            &prefix,
+            now_unix,
+            visible_ids,
+        )?);
+    }
+    let (merged_preview, item_jsons) = finish_merge_batch(
+        project,
+        &store,
+        &preview,
+        presented,
+        items,
+        claims,
+        now_unix,
+        frozen_updated_date,
+    )?;
+    let mut out = json!({
+        "capability": CHANGE_CAPABILITY,
+        "baselineBatchContract": BASELINE_BATCH_CONTRACT,
+        "token": preview.token,
+        "previewToken": merged_preview.as_ref().map(|merged| merged.token.clone()),
+        "items": item_jsons,
+    });
+    if let Some(merged) = &merged_preview {
+        out["preview"] = preview_json(merged);
+    }
+    Ok(out)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn resolve_item(
+    project: &ProjectContext,
+    store: &FileProposalStore,
+    preview: &StoredPreview,
+    item: &StoredPreviewItem,
+    resolutions: &BTreeMap<String, MergeSide>,
+    expected_remote_revision: &str,
+    now_unix: i64,
+    visible_ids: Option<&BTreeSet<String>>,
+) -> Result<ItemMerge, ChangeError> {
+    let snapshot = task_snapshot(project, &item.task_id, visible_ids)?;
+    let source = item.clone();
+    let local_content = item
+        .proposed_content
+        .as_deref()
+        .unwrap_or(&item.original_content);
+    let (Some(base_merge), Some(local_merge)) = (
+        parse_merge(&item.original_content),
+        parse_merge(local_content),
+    ) else {
+        let current_revision = snapshot.as_ref().map(|(_, snap)| snap.revision.clone());
+        save_candidate(store, preview, item, current_revision, "conflict", now_unix)?;
+        let current = snapshot.map(|(task, snap)| (task, snap.content, snap.revision));
+        return Ok(ItemMerge {
+            source,
+            outcome: "conflicted".to_string(),
+            diffs: Vec::new(),
+            conflicts: vec![unparsed_conflict()],
+            merged: None,
+            current,
+            preserved: true,
+            staged_sequence: None,
+        });
+    };
+    let Some((current_task, snap)) = snapshot else {
+        let diffs = diff_fields(Some(&base_merge), &local_merge, None);
+        let conflicts = vec![FieldConflict {
+            field: "task".to_string(),
+            kind: MergeConflictKind::DeleteVsEdit,
+            base: base_merge.title.clone(),
+            local: local_merge.title.clone(),
+            remote: "<deleted>".to_string(),
+        }];
+        save_candidate(store, preview, item, None, "conflict", now_unix)?;
+        return Ok(ItemMerge {
+            source,
+            outcome: "delete-vs-edit".to_string(),
+            diffs,
+            conflicts,
+            merged: None,
+            current: None,
+            preserved: true,
+            staged_sequence: None,
+        });
+    };
+    let current = (
+        current_task.clone(),
+        snap.content.clone(),
+        snap.revision.clone(),
+    );
+    let Some(remote_merge) = parse_merge(&snap.content) else {
+        save_candidate(
+            store,
+            preview,
+            item,
+            Some(snap.revision.clone()),
+            "conflict",
+            now_unix,
+        )?;
+        return Ok(ItemMerge {
+            source,
+            outcome: "conflicted".to_string(),
+            diffs: Vec::new(),
+            conflicts: vec![unparsed_conflict()],
+            merged: None,
+            current: Some(current),
+            preserved: true,
+            staged_sequence: None,
+        });
+    };
+    let diffs = diff_fields(Some(&base_merge), &local_merge, Some(&remote_merge));
+    if snap.revision != expected_remote_revision {
+        let observed = merge_tasks(Some(&base_merge), &local_merge, Some(&remote_merge));
+        let conflicts = observed.conflicts().to_vec();
+        save_candidate(
+            store,
+            preview,
+            item,
+            Some(snap.revision.clone()),
+            "conflict",
+            now_unix,
+        )?;
+        return Ok(ItemMerge {
+            source,
+            outcome: "stale-remote".to_string(),
+            diffs,
+            conflicts,
+            merged: None,
+            current: Some(current),
+            preserved: true,
+            staged_sequence: None,
+        });
+    }
+    let outcome = merge_tasks_with_resolutions(
+        Some(&base_merge),
+        &local_merge,
+        Some(&remote_merge),
+        resolutions,
+    );
+    match outcome {
+        MergeOutcome::Converged(Some(merged)) => Ok(ItemMerge {
+            source,
+            outcome: "converged".to_string(),
+            diffs,
+            conflicts: Vec::new(),
+            merged: Some(*merged),
+            current: Some(current),
+            preserved: false,
+            staged_sequence: None,
+        }),
+        MergeOutcome::Converged(None) | MergeOutcome::Conflicted(_) => {
+            let conflicts = outcome.conflicts().to_vec();
+            let word = merge_outcome_word(&outcome);
+            save_candidate(
+                store,
+                preview,
+                item,
+                Some(snap.revision.clone()),
+                "conflict",
+                now_unix,
+            )?;
+            Ok(ItemMerge {
+                source,
+                outcome: word.to_string(),
+                diffs,
+                conflicts,
+                merged: None,
+                current: Some(current),
+                preserved: true,
+                staged_sequence: None,
+            })
+        }
+    }
+}
+
+/// Resolves conflicted fields of a previewed proposal and mints a
+/// new merged preview bound to the last observed remote revision.
+///
+/// `resolutions` names, per field, the side to keep (`local` keeps
+/// the candidate value, `remote` the observed one). Resolution is
+/// conditional: when the current file revision no longer equals
+/// `expected_remote_revision` (a second race), nothing is previewed
+/// or written and the candidate is preserved with a `stale-remote`
+/// outcome. Unresolved divergent fields likewise stay conflicted.
+/// Publishing the returned preview revalidates its revision again
+/// (see [`publish_merged_change`]).
+#[allow(clippy::too_many_arguments)]
+pub fn resolve_change(
+    project: &ProjectContext,
+    token: &str,
+    presented: &ProposalBinding,
+    resolutions: &BTreeMap<String, MergeSide>,
+    expected_remote_revision: &str,
+    claims: &dyn ClaimSource,
+    now_unix: i64,
+    visible_ids: Option<&BTreeSet<String>>,
+) -> Result<Value, ChangeError> {
+    if expected_remote_revision.trim().is_empty() {
+        return Err(ChangeError::Invalid(
+            "expectedRemoteRevision is required".to_string(),
+        ));
+    }
+    let store = FileProposalStore::for_project(project);
+    let preview = revalidate_preview(&store, token, presented)?;
+    let frozen_updated_date = format_utc_seconds(now_unix.max(0) as u64);
+    let mut items: Vec<ItemMerge> = Vec::with_capacity(preview.items.len());
+    for item in &preview.items {
+        items.push(resolve_item(
+            project,
+            &store,
+            &preview,
+            item,
+            resolutions,
+            expected_remote_revision,
+            now_unix,
+            visible_ids,
+        )?);
+    }
+    let (merged_preview, item_jsons) = finish_merge_batch(
+        project,
+        &store,
+        &preview,
+        presented,
+        items,
+        claims,
+        now_unix,
+        frozen_updated_date,
+    )?;
+    let mut out = json!({
+        "capability": CHANGE_CAPABILITY,
+        "baselineBatchContract": BASELINE_BATCH_CONTRACT,
+        "token": preview.token,
+        "previewToken": merged_preview.as_ref().map(|merged| merged.token.clone()),
+        "replacesToken": preview.token,
+        "outcome": if merged_preview.is_some() { "converged" } else { "conflicted" },
+        "items": item_jsons,
+    });
+    if let Some(merged) = &merged_preview {
+        out["preview"] = preview_json(merged);
+    }
+    Ok(out)
+}
+
+/// Publishes a merged preview (from [`pull_changes`] or
+/// [`resolve_change`]) per item, with the same receipt and
+/// reconciliation contract as [`apply_change`].
+///
+/// Publication is conditional on the last observed revision: the
+/// file must still hash to each item's expected revision when the
+/// write starts, and the write itself revalidates under the task
+/// lock. A second race between resolution and publication rejects
+/// the item (`TASK_CHANGED`), preserves the merged candidate in
+/// the sidecar store and leaves the newer remote state untouched.
+/// Confirmed items are never replayed on retry; a lost response is
+/// reconciled by operation identity before any effect repeats.
+#[allow(clippy::too_many_arguments)]
+pub fn publish_merged_change(
+    project: &ProjectContext,
+    token: &str,
+    presented: &ProposalBinding,
+    batch_id: Option<&str>,
+    claims: &dyn ClaimSource,
+    now_unix: i64,
+    visible_ids: Option<&std::collections::BTreeSet<String>>,
+) -> Result<Value, ChangeError> {
+    let store = FileProposalStore::for_project(project);
+    let preview = revalidate_preview(&store, token, presented)?;
+    let batch_id = batch_id_for(token, batch_id);
+    let mut receipts: Vec<ItemReceipt> = Vec::with_capacity(preview.items.len());
+    let mut conflicts: Vec<ConflictView> = Vec::new();
+    for item in &preview.items {
+        let op_id = item_operation_id(&batch_id, &item.task_id, &item.expected_revision);
+        let prior_operation = store.load_operation(&op_id).map_err(store_error)?;
+        let prior_receipt = prior_operation.as_ref().and_then(|op| op.receipt.clone());
+        let was_prepared = prior_operation
+            .as_ref()
+            .is_some_and(|op| op.state == "prepared" || op.state == "indeterminate");
+        let snapshot = task_snapshot(project, &item.task_id, visible_ids)?;
+        let Some((_, snapshot)) = snapshot else {
+            let receipt = ItemReceipt::not_confirmed(
+                &op_id,
+                &item.task_id,
+                EffectState::Failed,
+                "TASK_NOT_FOUND",
+                "the task no longer exists or is not visible",
+                Some(item.expected_revision.clone()),
+                false,
+            );
+            if item.proposed_content.is_some() {
+                save_candidate(&store, &preview, item, None, "failed", now_unix)?;
+            }
+            persist_operation(
+                &store,
+                &preview,
+                &item.task_id,
+                &op_id,
+                &batch_id,
+                item,
+                "done",
+                Some(&receipt),
+                now_unix,
+                &batch_id,
+            )?;
+            receipts.push(receipt);
+            continue;
+        };
+        let claim_record = claims
+            .current_claim(&item.task_id)
+            .map_err(ChangeError::Store)?;
+        if item
+            .claim
+            .still_valid(claim_record.as_ref(), now_unix)
+            .is_err()
+        {
+            let receipt = ItemReceipt::not_confirmed(
+                &op_id,
+                &item.task_id,
+                EffectState::Rejected,
+                CODE_CLAIM_CHANGED,
+                "claim state changed since preview",
+                Some(item.expected_revision.clone()),
+                false,
+            );
+            if item.proposed_content.is_some() {
+                save_candidate(
+                    &store,
+                    &preview,
+                    item,
+                    Some(snapshot.revision.clone()),
+                    "claim-changed",
+                    now_unix,
+                )?;
+            }
+            persist_operation(
+                &store,
+                &preview,
+                &item.task_id,
+                &op_id,
+                &batch_id,
+                item,
+                "done",
+                Some(&receipt),
+                now_unix,
+                &batch_id,
+            )?;
+            receipts.push(receipt);
+            continue;
+        }
+        if !item.mutated {
+            let receipt = ItemReceipt::confirmed(
+                &op_id,
+                &item.task_id,
+                Some(item.expected_revision.clone()),
+                &item.expected_revision,
+                false,
+            );
+            persist_operation(
+                &store,
+                &preview,
+                &item.task_id,
+                &op_id,
+                &batch_id,
+                item,
+                "done",
+                Some(&receipt),
+                now_unix,
+                &batch_id,
+            )?;
+            receipts.push(receipt);
+            continue;
+        }
+        let Some(proposed_content) = item.proposed_content.clone() else {
+            let receipt = ItemReceipt::not_confirmed(
+                &op_id,
+                &item.task_id,
+                EffectState::Failed,
+                "VALIDATION",
+                "merged preview carries no proposed content",
+                Some(item.expected_revision.clone()),
+                false,
+            );
+            save_candidate(
+                &store,
+                &preview,
+                item,
+                Some(snapshot.revision.clone()),
+                "failed",
+                now_unix,
+            )?;
+            persist_operation(
+                &store,
+                &preview,
+                &item.task_id,
+                &op_id,
+                &batch_id,
+                item,
+                "done",
+                Some(&receipt),
+                now_unix,
+                &batch_id,
+            )?;
+            receipts.push(receipt);
+            continue;
+        };
+        let proposed_revision = item
+            .proposed_revision
+            .clone()
+            .unwrap_or_else(|| item.expected_revision.clone());
+        match reconcile_pending(
+            &op_id,
+            &item.task_id,
+            &item.expected_revision,
+            &proposed_revision,
+            &snapshot.revision,
+            prior_receipt.as_ref(),
+            was_prepared,
+        ) {
+            Reconciliation::AlreadyConfirmed(receipt) => {
+                receipts.push(receipt);
+                continue;
+            }
+            Reconciliation::ObserveConfirmed(receipt) => {
+                persist_operation(
+                    &store,
+                    &preview,
+                    &item.task_id,
+                    &op_id,
+                    &batch_id,
+                    item,
+                    "done",
+                    Some(&receipt),
+                    now_unix,
+                    &batch_id,
+                )?;
+                receipts.push(receipt);
+                continue;
+            }
+            Reconciliation::Conflict(receipt) => {
+                let conflict = build_conflict(&store, &preview, item, &snapshot, now_unix)?;
+                persist_operation(
+                    &store,
+                    &preview,
+                    &item.task_id,
+                    &op_id,
+                    &batch_id,
+                    item,
+                    "done",
+                    Some(&receipt),
+                    now_unix,
+                    &batch_id,
+                )?;
+                conflicts.push(conflict);
+                receipts.push(receipt);
+                continue;
+            }
+            Reconciliation::Indeterminate(receipt) => {
+                persist_operation(
+                    &store,
+                    &preview,
+                    &item.task_id,
+                    &op_id,
+                    &batch_id,
+                    item,
+                    "indeterminate",
+                    Some(&receipt),
+                    now_unix,
+                    &batch_id,
+                )?;
+                receipts.push(receipt);
+                continue;
+            }
+            Reconciliation::ApplyNow => {}
+        }
+        persist_operation(
+            &store,
+            &preview,
+            &item.task_id,
+            &op_id,
+            &batch_id,
+            item,
+            "prepared",
+            None,
+            now_unix,
+            &batch_id,
+        )?;
+        if snapshot.revision != item.expected_revision {
+            let receipt = ItemReceipt::not_confirmed(
+                &op_id,
+                &item.task_id,
+                EffectState::Rejected,
+                CODE_TASK_CHANGED,
+                "task changed between resolve and publish",
+                Some(item.expected_revision.clone()),
+                false,
+            );
+            let conflict = build_conflict(&store, &preview, item, &snapshot, now_unix)?;
+            persist_operation(
+                &store,
+                &preview,
+                &item.task_id,
+                &op_id,
+                &batch_id,
+                item,
+                "done",
+                Some(&receipt),
+                now_unix,
+                &batch_id,
+            )?;
+            conflicts.push(conflict);
+            receipts.push(receipt);
+            continue;
+        }
+        let merged_task = match task::parse_task(&proposed_content, None) {
+            Ok(parsed) => parsed,
+            Err(error) => {
+                let receipt = ItemReceipt::not_confirmed(
+                    &op_id,
+                    &item.task_id,
+                    EffectState::Failed,
+                    "VALIDATION",
+                    error.to_string(),
+                    Some(item.expected_revision.clone()),
+                    false,
+                );
+                save_candidate(
+                    &store,
+                    &preview,
+                    item,
+                    Some(snapshot.revision.clone()),
+                    "failed",
+                    now_unix,
+                )?;
+                persist_operation(
+                    &store,
+                    &preview,
+                    &item.task_id,
+                    &op_id,
+                    &batch_id,
+                    item,
+                    "done",
+                    Some(&receipt),
+                    now_unix,
+                    &batch_id,
+                )?;
+                receipts.push(receipt);
+                continue;
+            }
+        };
+        match publish_task_document(
+            project,
+            &item.task_id,
+            &merged_task,
+            &proposed_content,
+            &item.expected_revision,
+        ) {
+            Ok(path) => {
+                let resulting_revision = std::fs::read(&path)
+                    .map(|bytes| sha256_hex(&bytes))
+                    .map_err(|error| ChangeError::Store(error.to_string()))?;
+                if resulting_revision == proposed_revision {
+                    let receipt = ItemReceipt::confirmed(
+                        &op_id,
+                        &item.task_id,
+                        Some(item.expected_revision.clone()),
+                        &resulting_revision,
+                        false,
+                    );
+                    persist_operation(
+                        &store,
+                        &preview,
+                        &item.task_id,
+                        &op_id,
+                        &batch_id,
+                        item,
+                        "done",
+                        Some(&receipt),
+                        now_unix,
+                        &batch_id,
+                    )?;
+                    receipts.push(receipt);
+                } else {
+                    let receipt = ItemReceipt::not_confirmed(
+                        &op_id,
+                        &item.task_id,
+                        EffectState::Indeterminate,
+                        "PROPOSED_MISMATCH",
+                        "observed content does not match the merged proposal",
+                        Some(item.expected_revision.clone()),
+                        false,
+                    );
+                    save_candidate(
+                        &store,
+                        &preview,
+                        item,
+                        Some(resulting_revision),
+                        "failed",
+                        now_unix,
+                    )?;
+                    persist_operation(
+                        &store,
+                        &preview,
+                        &item.task_id,
+                        &op_id,
+                        &batch_id,
+                        item,
+                        "indeterminate",
+                        Some(&receipt),
+                        now_unix,
+                        &batch_id,
+                    )?;
+                    receipts.push(receipt);
+                }
+            }
+            Err(MutationError::TaskChanged { .. }) => {
+                let fresh = task_snapshot(project, &item.task_id, visible_ids)?;
+                let current = fresh.map(|(_, snap)| snap).unwrap_or(TaskSnapshot {
+                    content: String::new(),
+                    revision: String::new(),
+                });
+                let receipt = ItemReceipt::not_confirmed(
+                    &op_id,
+                    &item.task_id,
+                    EffectState::Rejected,
+                    CODE_TASK_CHANGED,
+                    "task changed between resolve and publish",
+                    Some(item.expected_revision.clone()),
+                    false,
+                );
+                let conflict = build_conflict(&store, &preview, item, &current, now_unix)?;
+                persist_operation(
+                    &store,
+                    &preview,
+                    &item.task_id,
+                    &op_id,
+                    &batch_id,
+                    item,
+                    "done",
+                    Some(&receipt),
+                    now_unix,
+                    &batch_id,
+                )?;
+                conflicts.push(conflict);
+                receipts.push(receipt);
+            }
+            Err(
+                error @ (MutationError::Validation(_) | MutationError::FrontmatterReference { .. }),
+            ) => {
+                let receipt = ItemReceipt::not_confirmed(
+                    &op_id,
+                    &item.task_id,
+                    EffectState::Failed,
+                    "VALIDATION",
+                    error.to_string(),
+                    Some(item.expected_revision.clone()),
+                    false,
+                );
+                save_candidate(
+                    &store,
+                    &preview,
+                    item,
+                    Some(snapshot.revision.clone()),
+                    "failed",
+                    now_unix,
+                )?;
+                persist_operation(
+                    &store,
+                    &preview,
+                    &item.task_id,
+                    &op_id,
+                    &batch_id,
+                    item,
+                    "done",
+                    Some(&receipt),
+                    now_unix,
+                    &batch_id,
+                )?;
+                receipts.push(receipt);
+            }
+            Err(
+                error @ (MutationError::NotFound { .. }
+                | MutationError::InvalidId { .. }
+                | MutationError::Ambiguous { .. }),
+            ) => {
+                let receipt = ItemReceipt::not_confirmed(
+                    &op_id,
+                    &item.task_id,
+                    EffectState::Failed,
+                    "TASK_NOT_FOUND",
+                    error.to_string(),
+                    Some(item.expected_revision.clone()),
+                    false,
+                );
+                save_candidate(
+                    &store,
+                    &preview,
+                    item,
+                    Some(snapshot.revision.clone()),
+                    "failed",
+                    now_unix,
+                )?;
+                persist_operation(
+                    &store,
+                    &preview,
+                    &item.task_id,
+                    &op_id,
+                    &batch_id,
+                    item,
+                    "done",
+                    Some(&receipt),
+                    now_unix,
+                    &batch_id,
+                )?;
+                receipts.push(receipt);
+            }
+            Err(error @ MutationError::Lock(_)) => {
+                let receipt = ItemReceipt::not_confirmed(
+                    &op_id,
+                    &item.task_id,
+                    EffectState::Failed,
+                    "LOCKED",
+                    error.to_string(),
+                    Some(item.expected_revision.clone()),
+                    false,
+                );
+                save_candidate(
+                    &store,
+                    &preview,
+                    item,
+                    Some(snapshot.revision.clone()),
+                    "failed",
+                    now_unix,
+                )?;
+                persist_operation(
+                    &store,
+                    &preview,
+                    &item.task_id,
+                    &op_id,
+                    &batch_id,
+                    item,
+                    "done",
+                    Some(&receipt),
+                    now_unix,
+                    &batch_id,
+                )?;
+                receipts.push(receipt);
+            }
+            Err(error) => {
+                let receipt = ItemReceipt::not_confirmed(
+                    &op_id,
+                    &item.task_id,
+                    EffectState::Indeterminate,
+                    "EFFECT_INDETERMINATE",
+                    error.to_string(),
+                    Some(item.expected_revision.clone()),
+                    false,
+                );
+                save_candidate(
+                    &store,
+                    &preview,
+                    item,
+                    Some(snapshot.revision.clone()),
+                    "indeterminate",
+                    now_unix,
+                )?;
+                persist_operation(
+                    &store,
+                    &preview,
+                    &item.task_id,
+                    &op_id,
+                    &batch_id,
+                    item,
+                    "indeterminate",
+                    Some(&receipt),
+                    now_unix,
+                    &batch_id,
+                )?;
+                receipts.push(receipt);
+            }
+        }
+    }
+    let batch_receipt = BatchReceipt::from_items(&batch_id, receipts);
+    Ok(json!({
+        "capability": CHANGE_CAPABILITY,
+        "baselineBatchContract": BASELINE_BATCH_CONTRACT,
+        "receipt": batch_receipt,
+        "conflicts": conflicts,
+    }))
 }

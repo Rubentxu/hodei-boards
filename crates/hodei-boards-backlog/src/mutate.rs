@@ -4209,6 +4209,182 @@ pub fn preview_edit_task_with_visible_ids(
     }
 }
 
+/// Renders the updated document for `task` over `original_content`,
+/// rewriting only the body sections that differ from the original
+/// task. Extracted from the shared edit pipeline tail so merged
+/// documents (HDB-75 / DIST-SYN3) render through the exact same
+/// structured-section, checklist and comment writers.
+fn render_updated_document(
+    original_content: &str,
+    loaded_path: &Path,
+    task: &Task,
+    unknown: &str,
+) -> Result<String, MutationError> {
+    let split = split_document(original_content).unwrap_or(DocumentSplit {
+        bom: "",
+        header: "",
+        body: original_content,
+        eol: "\n",
+    });
+    let eol = split.eol;
+    let original_body = split.body.to_string();
+    let mut body = original_body.clone();
+    let original_body_task = parse_task(&original_content, Some(&loaded_path))?;
+    let normalize_optional = |value: Option<&str>| -> String {
+        value
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
+            .unwrap_or("")
+            .to_string()
+    };
+    if normalize_optional(Some(&original_body_task.description))
+        != normalize_optional(Some(&task.description))
+    {
+        let current = get_structured_sections(&body);
+        let sections = StructuredSections {
+            description: Some(task.description.clone()),
+            implementation_plan: current.implementation_plan,
+            implementation_notes: current.implementation_notes,
+            final_summary: current.final_summary,
+        };
+        body = update_structured_sections(&body, &sections).map_err(MutationError::Validation)?;
+    }
+    let original_criteria =
+        parse_all_checklist_items(&original_body, ChecklistKind::AcceptanceCriteria);
+    if task.acceptance_criteria_items.is_empty()
+        || original_criteria != task.acceptance_criteria_items
+    {
+        body = update_checklist_content(
+            &body,
+            &task.acceptance_criteria_items,
+            ChecklistKind::AcceptanceCriteria,
+        )
+        .map_err(MutationError::Validation)?;
+    }
+    let original_definition_of_done =
+        parse_all_checklist_items(&original_body, ChecklistKind::DefinitionOfDone);
+    if task.definition_of_done_items.is_empty()
+        || original_definition_of_done != task.definition_of_done_items
+    {
+        body = update_checklist_content(
+            &body,
+            &task.definition_of_done_items,
+            ChecklistKind::DefinitionOfDone,
+        )
+        .map_err(MutationError::Validation)?;
+    }
+    if normalize_optional(original_body_task.implementation_plan.as_deref())
+        != normalize_optional(task.implementation_plan.as_deref())
+    {
+        let current = get_structured_sections(&body);
+        let sections = StructuredSections {
+            description: current.description,
+            implementation_plan: task.implementation_plan.clone(),
+            implementation_notes: current.implementation_notes,
+            final_summary: current.final_summary,
+        };
+        body = update_structured_sections(&body, &sections).map_err(MutationError::Validation)?;
+    }
+    if normalize_optional(original_body_task.implementation_notes.as_deref())
+        != normalize_optional(task.implementation_notes.as_deref())
+    {
+        let current = get_structured_sections(&body);
+        let sections = StructuredSections {
+            description: current.description,
+            implementation_plan: current.implementation_plan,
+            implementation_notes: task.implementation_notes.clone(),
+            final_summary: current.final_summary,
+        };
+        body = update_structured_sections(&body, &sections).map_err(MutationError::Validation)?;
+    }
+    let original_comments = parse_comments(&original_body);
+    let has_existing_comments = !original_comments.is_empty();
+    if (!task.comments.is_empty() || has_existing_comments) && original_comments != task.comments {
+        body = update_comments_content(&body, &task.comments).map_err(MutationError::Validation)?;
+    }
+    if original_body_task.questions != task.questions {
+        let updated_questions = crate::questions::write_questions(body.trim(), &task.questions)
+            .map_err(MutationError::Validation)?;
+        body = updated_questions;
+    }
+    if normalize_optional(original_body_task.final_summary.as_deref())
+        != normalize_optional(task.final_summary.as_deref())
+    {
+        let current = get_structured_sections(&body);
+        let sections = StructuredSections {
+            description: current.description,
+            implementation_plan: current.implementation_plan,
+            implementation_notes: current.implementation_notes,
+            final_summary: task.final_summary.clone(),
+        };
+        body = update_structured_sections(&body, &sections).map_err(MutationError::Validation)?;
+    }
+    Ok(build_document(task, &body, unknown, eol, split.bom))
+}
+
+/// Renders a complete task document from `task` over an existing
+/// document, preserving its unknown frontmatter verbatim (HDB-75 /
+/// DIST-SYN3). The caller owns the field values (for example a
+/// three-way merged task) and the `updated_date` it stamps; this
+/// helper only renders, through the same writers the edit pipeline
+/// uses, so comment authorship and stamps survive a merge.
+pub fn render_task_document(original_content: &str, task: &Task) -> Result<String, String> {
+    let unknown = match split_document(original_content) {
+        Some(split) => collect_unknown_frontmatter(split.header, split.eol),
+        None => String::new(),
+    };
+    render_updated_document(original_content, Path::new(""), task, &unknown)
+        .map_err(|error| error.to_string())
+}
+
+/// Conditionally writes an already-rendered task document (HDB-75 /
+/// DIST-SYN3): under the per-task lock, only when the file still
+/// hashes to `expected_revision`. A moved file fails with
+/// `TaskChanged` before anything is written, mirroring the edit
+/// pipeline's CAS. Dependency targets are revalidated like an
+/// edit, so a merged cycle cannot land through this path either.
+pub fn publish_task_document(
+    project: &ProjectContext,
+    task_id: &str,
+    task: &Task,
+    document: &str,
+    expected_revision: &str,
+) -> Result<PathBuf, MutationError> {
+    let (resolved, tasks, loaded_path) = resolve_edit_target(project, task_id)?;
+    let prefix = task_prefix(&project.config);
+    validate_dependency_target(&task.id, &task.dependencies, &[], &tasks, &prefix)?;
+    let guard = acquire_task_lock_with_transient_retry(project, &resolved.id, &loaded_path)?;
+    let raw_bytes = fs::read(&loaded_path).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            MutationError::Lock(LockError::TaskMoved {
+                task_id: resolved.id.clone(),
+            })
+        } else {
+            io_error(&loaded_path, error)
+        }
+    })?;
+    if sha256_hex(&raw_bytes) != expected_revision {
+        return Err(MutationError::TaskChanged {
+            id: resolved.id.clone(),
+        });
+    }
+    let target_path = resolve_target_path(&loaded_path, task, resolved.title != task.title)?;
+    let verify_owner = || -> Result<(), MutationError> {
+        guard.ensure_owned()?;
+        Ok(())
+    };
+    let changed = || MutationError::TaskChanged {
+        id: resolved.id.clone(),
+    };
+    let spec = AtomicWrite {
+        expected_preimage: expected_revision,
+        verify_owner: &verify_owner,
+        changed: &changed,
+    };
+    write_document_atomically(&loaded_path, &target_path, document, &spec)?;
+    Ok(target_path)
+}
+
 /// Applies an edit to one already resolved record (task or draft) under its lock.
 pub(crate) fn edit_record(
     project: &ProjectContext,
@@ -4807,99 +4983,8 @@ pub(crate) fn edit_record_mode(
     validate_preserved_yaml(&task.id, &unknown, &changed_keys)?;
     validate_owned_yaml_fields(&task.id, split.header)?;
     validate_merged_owned_fields(&task.id, split.header, &unknown)?;
-    let original_body = split.body.to_string();
-    let mut body = original_body.clone();
     let original_body_task = parse_task(&original_content, Some(&loaded_path))?;
-    let normalize_optional = |value: Option<&str>| -> String {
-        value
-            .map(str::trim)
-            .filter(|text| !text.is_empty())
-            .unwrap_or("")
-            .to_string()
-    };
-    if normalize_optional(Some(&original_body_task.description))
-        != normalize_optional(Some(&task.description))
-    {
-        let current = get_structured_sections(&body);
-        let sections = StructuredSections {
-            description: Some(task.description.clone()),
-            implementation_plan: current.implementation_plan,
-            implementation_notes: current.implementation_notes,
-            final_summary: current.final_summary,
-        };
-        body = update_structured_sections(&body, &sections).map_err(MutationError::Validation)?;
-    }
-    let original_criteria =
-        parse_all_checklist_items(&original_body, ChecklistKind::AcceptanceCriteria);
-    if task.acceptance_criteria_items.is_empty()
-        || original_criteria != task.acceptance_criteria_items
-    {
-        body = update_checklist_content(
-            &body,
-            &task.acceptance_criteria_items,
-            ChecklistKind::AcceptanceCriteria,
-        )
-        .map_err(MutationError::Validation)?;
-    }
-    let original_definition_of_done =
-        parse_all_checklist_items(&original_body, ChecklistKind::DefinitionOfDone);
-    if task.definition_of_done_items.is_empty()
-        || original_definition_of_done != task.definition_of_done_items
-    {
-        body = update_checklist_content(
-            &body,
-            &task.definition_of_done_items,
-            ChecklistKind::DefinitionOfDone,
-        )
-        .map_err(MutationError::Validation)?;
-    }
-    if normalize_optional(original_body_task.implementation_plan.as_deref())
-        != normalize_optional(task.implementation_plan.as_deref())
-    {
-        let current = get_structured_sections(&body);
-        let sections = StructuredSections {
-            description: current.description,
-            implementation_plan: task.implementation_plan.clone(),
-            implementation_notes: current.implementation_notes,
-            final_summary: current.final_summary,
-        };
-        body = update_structured_sections(&body, &sections).map_err(MutationError::Validation)?;
-    }
-    if normalize_optional(original_body_task.implementation_notes.as_deref())
-        != normalize_optional(task.implementation_notes.as_deref())
-    {
-        let current = get_structured_sections(&body);
-        let sections = StructuredSections {
-            description: current.description,
-            implementation_plan: current.implementation_plan,
-            implementation_notes: task.implementation_notes.clone(),
-            final_summary: current.final_summary,
-        };
-        body = update_structured_sections(&body, &sections).map_err(MutationError::Validation)?;
-    }
-    let original_comments = parse_comments(&original_body);
-    let has_existing_comments = !original_comments.is_empty();
-    if (!task.comments.is_empty() || has_existing_comments) && original_comments != task.comments {
-        body = update_comments_content(&body, &task.comments).map_err(MutationError::Validation)?;
-    }
-    if original_body_task.questions != task.questions {
-        let updated_questions = crate::questions::write_questions(body.trim(), &task.questions)
-            .map_err(MutationError::Validation)?;
-        body = updated_questions;
-    }
-    if normalize_optional(original_body_task.final_summary.as_deref())
-        != normalize_optional(task.final_summary.as_deref())
-    {
-        let current = get_structured_sections(&body);
-        let sections = StructuredSections {
-            description: current.description,
-            implementation_plan: current.implementation_plan,
-            implementation_notes: current.implementation_notes,
-            final_summary: task.final_summary.clone(),
-        };
-        body = update_structured_sections(&body, &sections).map_err(MutationError::Validation)?;
-    }
-    let document = build_document(&task, &body, &unknown, eol, split.bom);
+    let document = render_updated_document(&original_content, &loaded_path, &task, &unknown)?;
     let target_path = if draft {
         resolve_draft_target_path(project, &task)
     } else {

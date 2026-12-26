@@ -16,6 +16,7 @@ pub mod experience;
 pub mod extension;
 pub mod fabric;
 pub mod federation;
+pub mod merge;
 pub mod planning;
 pub mod portfolio;
 pub mod proposal;
@@ -108,6 +109,12 @@ pub use federation::{
     ProviderStatus, RefCheck, RemoteEvent, RemoteEventKind, RevisionKind, SourceFreshness,
     SourceRevision, SyncCursor, SyncCursorKey, SyncState, SyncStatusView, MAX_FETCH_CONTENT_LEN,
     MAX_SYNC_REF_LEN, REVISION_KIND_GIT_SHA, REVISION_KIND_PROVIDER_GENERATION,
+};
+pub use merge::{
+    comment_identity, cyclic_dependencies, diff_fields, merge_tasks, merge_tasks_with_resolutions,
+    DiffStatus, FieldConflict, FieldDiff, MergeChecklistItem, MergeComment, MergeConflictKind,
+    MergeOutcome, MergeSide, MergeTask, FIELD_ACCEPTANCE_CRITERIA, FIELD_COMMENTS,
+    FIELD_DEFINITION_OF_DONE, FIELD_TASK, MERGE_FIELDS, MERGE_SCHEMA_VERSION,
 };
 pub use planning::{
     build_hierarchy_view, build_planning_view, cyclic_task_ids, find_dependency_cycle,
