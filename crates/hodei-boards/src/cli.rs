@@ -115,7 +115,7 @@ fn perf_phase(label: &str, start: Instant, load_before: (f64, f64, f64)) {
 
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task next|why            Choose or explain the next eligible work (reserve with next --claim)\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n    task fabric <op> <id>     Associate Fabric runs/publications as Boards evidence (HDB-38)\ndraft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  hooks status|doctor|install|uninstall Manage local Git hook chains without breaking yours (HDB-79)\n  worktree start|inspect|cleanup Prepare, verify and preview-clean task worktrees across repos (HDB-86)\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id>|explain|bootstrap [options] Build a context capsule (HDB-30), explain resolution (HDB-67), or compose an agent bootstrap (HDB-87)\n  capabilities discover|describe Discover available capabilities for an actor and version (HDB-89)\n  work my-work|saved-queries|open|panels|sources|shell Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  dossier <id> [options]        Work dossier: native, observed and evidence planes without duplicating state (HDB-42)\n  handoff <id> [options]        Transfer briefing for a second agent: objective, decisions, pending, failed tests, checkpoint (HDB-88)\n  resume <id> [options]         Recover a task since a confirmed point (--since checkpoint): delta or full capsule, adoption assessed (HDB-88)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n  XDG_CONFIG_HOME/DATA_HOME/STATE_HOME/CACHE_HOME/RUNTIME_DIR  Per-user base dirs for personal descriptors, preferences and cache (native fallbacks; see context explain)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task next|why            Choose or explain the next eligible work (reserve with next --claim)\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n    task fabric <op> <id>     Associate Fabric runs/publications as Boards evidence (HDB-38)\ndraft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  sync [options]            Synchronize a previewed change by mode with preview and no involuntary decisions (HDB-77)\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  hooks status|doctor|install|uninstall Manage local Git hook chains without breaking yours (HDB-79)\n  worktree start|inspect|cleanup Prepare, verify and preview-clean task worktrees across repos (HDB-86)\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id>|explain|bootstrap [options] Build a context capsule (HDB-30), explain resolution (HDB-67), or compose an agent bootstrap (HDB-87)\n  capabilities discover|describe Discover available capabilities for an actor and version (HDB-89)\n  work my-work|saved-queries|open|panels|sources|shell Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  dossier <id> [options]        Work dossier: native, observed and evidence planes without duplicating state (HDB-42)\n  handoff <id> [options]        Transfer briefing for a second agent: objective, decisions, pending, failed tests, checkpoint (HDB-88)\n  resume <id> [options]         Recover a task since a confirmed point (--since checkpoint): delta or full capsule, adoption assessed (HDB-88)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n  XDG_CONFIG_HOME/DATA_HOME/STATE_HOME/CACHE_HOME/RUNTIME_DIR  Per-user base dirs for personal descriptors, preferences and cache (native fallbacks; see context explain)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -1505,7 +1505,8 @@ fn apply_workspace_selection(args: &[String]) -> Result<Vec<String>, ExitCode> {
     let exempt = matches!(
         command,
         "workspace" | "init" | "browser" | "mcp" | "instructions" | "agents"
-    ) || (command == "context"
+    ) || (command == "sync" && rest.iter().any(|arg| arg == "--all"))
+        || (command == "context"
         && rest
             .get(1)
             .is_some_and(|subcommand| subcommand == "explain"));
@@ -1571,6 +1572,7 @@ pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
         "search" => return run_search(&args[1..]),
         "doctor" => return run_doctor(&args[1..]),
         "hooks" => return run_hooks(&args[1..]),
+        "sync" => return run_sync(&args[1..]),
         "worktree" => return run_worktree(&args[1..]),
         "start" => return run_worktree_start_alias(&args[1..]),
         "cleanup" => return run_cleanup(&args[1..]),
@@ -11659,6 +11661,384 @@ fn hooks_status_json(status: &hodei_boards_backlog::git_hooks::HooksStatus) -> s
 }
 
 /// Runs the local Git hooks lifecycle command (HDB-79).
+const SYNC_HELP: &str = "Usage: hodei-boards sync [options]\n       hodei-boards sync --all [options]\n\nSynchronize a previewed task change under a mode policy (HDB-77 /\nDIST-SYN5): preview first, publish only what the mode, the\nsource policy and the specific decision grants allow, and never\npublish a decision involuntarily. The local surface merges the\npreviewed candidate against the current files (the already\nstaged state); downloading fresh remote pages is the hosted\nSyncService fetch advance, which applies the same mode gates\nbefore any adapter call. Conflicts are retained with their\ncandidate preserved; resolving them stays the explicit\n`task change` resolve path, never an automatic side effect.\n\nModes (--mode, default manual):\n  manual        Only this explicit invocation synchronizes.\n  assisted      Publishes exclusively tasks named by --allow\n                (repeatable or comma-separated; empty list\n                publishes nothing). Being listed never grants\n                a sensitive decision.\n  automatic     Follows the source policy and the specific\n                grants below without a per-item order; the\n                local project is an owned writable source.\n  offline       Opens no network, publishes nothing and\n                reports every outcome as provisional.\n\nOptions:\n  --actor <name>        Acting principal (required)\n  --token <t>           Proposal preview token (required; with\n                        --all it is the default for every project)\n  --token-for <key>=<t> Per-project token for --all, keyed by\n                        workspace project key or --source root\n                        (repeatable)\n  --allow <taskId>      Assisted allow-list entry (repeatable)\n  --authorize-accept-criteria  Specific grant: accept criteria\n  --authorize-delete    Specific grant: delete tasks\n  --authorize-change-criteria  Specific grant: change criteria\n  --dry-run             Preview only: write nothing at all\n  --all                 Synchronize every explicitly selected\n                        project, one result per project\n  --source <root>       Project root selection for --all\n                        (repeatable)\n  --workspace-file <p>  Workspace manifest selection for --all\n  --yes                 Confirm a writing --all run (required\n                        unless --dry-run or --mode offline)\n  --now <unix-seconds>  Observation instant (default: now)\n  --plain | --json      Plain text (default) or versioned JSON\n  -h, --help            Display this help\n\nEffects:\n  A publishing run merges through the gated SYN3 pull and\n  publishes only the planned subset with per-item receipts;\n  a converged deletion removes its file only when the delete\n  grant and the disposition both allow it. --dry-run, offline\n  and unordered manual runs write nothing (no staging, cursor,\n  sidecar or task files). --all requires an explicit selection\n  (--workspace-file or --source) and, for writing runs, --yes;\n  a project that fails to open or whose token does not\n  validate is reported as its own failed result while the\n  remaining projects still run. Exit 1 on usage errors, on a\n  failed single run, or when any --all project failed.\n";
+
+struct SyncCliOptions {
+    actor: Option<String>,
+    token: Option<String>,
+    token_for: Vec<(String, String)>,
+    mode: hodei_boards_core::SyncMode,
+    allow: Vec<String>,
+    decisions: hodei_boards_core::DecisionAuthority,
+    dry_run: bool,
+    all: bool,
+    yes: bool,
+    sources: Vec<String>,
+    workspace_file: Option<String>,
+    now: Option<i64>,
+    json: bool,
+}
+
+fn parse_sync_options(args: &[String]) -> Result<SyncCliOptions, ExitCode> {
+    use hodei_boards_core::DecisionAuthority;
+    let mut options = SyncCliOptions {
+        actor: None,
+        token: None,
+        token_for: Vec::new(),
+        mode: hodei_boards_core::SyncMode::Manual,
+        allow: Vec::new(),
+        decisions: DecisionAuthority::none(),
+        dry_run: false,
+        all: false,
+        yes: false,
+        sources: Vec::new(),
+        workspace_file: None,
+        now: None,
+        json: false,
+    };
+    let mut cursor = 0usize;
+    while cursor < args.len() {
+        let arg = &args[cursor];
+        let (name, inline) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with("--") => {
+                (name.to_string(), Some(value.to_string()))
+            }
+            _ => (arg.clone(), None),
+        };
+        let mut take = |cursor: &mut usize| -> Result<String, ExitCode> {
+            if let Some(value) = &inline {
+                return Ok(value.clone());
+            }
+            *cursor += 1;
+            args.get(*cursor).cloned().ok_or_else(|| {
+                fail(&format!("error: option '{name}' requires a value"))
+            })
+        };
+        match name.as_str() {
+            "-h" | "--help" => return Err(print_help(SYNC_HELP)),
+            "--json" => options.json = true,
+            "--plain" => options.json = false,
+            "--actor" => options.actor = Some(take(&mut cursor)?),
+            "--token" => options.token = Some(take(&mut cursor)?),
+            "--token-for" => {
+                let value = take(&mut cursor)?;
+                let Some((key, token)) = value.split_once('=') else {
+                    return Err(fail(
+                        "error: --token-for expects <project>=<token>",
+                    ));
+                };
+                options
+                    .token_for
+                    .push((key.trim().to_string(), token.trim().to_string()));
+            }
+            "--mode" => {
+                let value = take(&mut cursor)?;
+                options.mode = hodei_boards_core::SyncMode::parse(&value).ok_or_else(|| {
+                    fail(&format!(
+                        "error: invalid --mode '{value}': use manual, assisted, automatic or offline"
+                    ))
+                })?;
+            }
+            "--allow" => {
+                let value = take(&mut cursor)?;
+                options
+                    .allow
+                    .extend(value.split(',').map(|part| part.trim().to_string()));
+            }
+            "--authorize-accept-criteria" => {
+                options.decisions = options.decisions.grant_accept_criteria();
+            }
+            "--authorize-delete" => {
+                options.decisions = options.decisions.grant_delete();
+            }
+            "--authorize-change-criteria" => {
+                options.decisions = options.decisions.grant_change_criteria();
+            }
+            "--dry-run" => options.dry_run = true,
+            "--all" => options.all = true,
+            "--yes" => options.yes = true,
+            "--source" => options.sources.push(take(&mut cursor)?),
+            "--workspace-file" => options.workspace_file = Some(take(&mut cursor)?),
+            "--now" => {
+                let value = take(&mut cursor)?;
+                options.now = Some(value.trim().parse::<i64>().map_err(|_| {
+                    fail(&format!("error: invalid --now '{value}': expected unix seconds"))
+                })?);
+            }
+            other => return Err(fail(&format!("error: unknown option '{other}'"))),
+        }
+        cursor += 1;
+    }
+    Ok(options)
+}
+
+fn sync_policy_for(options: &SyncCliOptions) -> hodei_boards_core::SyncPolicy {
+    use hodei_boards_core::{SourceSyncPolicy, SyncPolicy};
+    SyncPolicy::new(options.mode)
+        .with_dry_run(options.dry_run)
+        .with_source(SourceSyncPolicy::owner_writable())
+        .with_decisions(options.decisions)
+        .with_allow_list(options.allow.iter().cloned())
+}
+
+fn print_sync_report_plain(report: &serde_json::Value) {
+    println!(
+        "sync mode={} dryRun={} provisional={}",
+        report["mode"].as_str().unwrap_or("?"),
+        report["dryRun"].as_bool().unwrap_or(false),
+        report["provisional"].as_bool().unwrap_or(false)
+    );
+    if let Some(items) = report["items"].as_array() {
+        for item in items {
+            println!(
+                "{} outcome={} disposition={} reason={}",
+                item["taskId"].as_str().unwrap_or("?"),
+                item["outcome"].as_str().unwrap_or("?"),
+                item["disposition"].as_str().unwrap_or("?"),
+                item["reason"].as_str().unwrap_or("?")
+            );
+        }
+    }
+    for task_id in report["deletionsApplied"]
+        .as_array()
+        .map(|values| values.iter().filter_map(|v| v.as_str()).collect::<Vec<_>>())
+        .unwrap_or_default()
+    {
+        println!("deleted {task_id}");
+    }
+    if let Some(receipt) = report["published"].as_object() {
+        println!(
+            "published confirmed={} rejected={} failed={} indeterminate={}",
+            receipt["confirmed"].as_u64().unwrap_or(0),
+            receipt["rejected"].as_u64().unwrap_or(0),
+            receipt["failed"].as_u64().unwrap_or(0),
+            receipt["indeterminate"].as_u64().unwrap_or(0)
+        );
+    }
+}
+
+fn sync_outcome_json(outcome: &crate::task_changes::SyncProjectOutcome) -> serde_json::Value {
+    serde_json::json!({
+        "label": outcome.label,
+        "tenant": outcome.tenant,
+        "ok": outcome.ok,
+        "code": outcome.code,
+        "message": outcome.message,
+        "report": outcome.report,
+    })
+}
+
+fn run_sync(args: &[String]) -> ExitCode {
+    use hodei_boards_core::SyncMode;
+    let options = match parse_sync_options(args) {
+        Ok(options) => options,
+        Err(code) => return code,
+    };
+    let Some(actor) = options
+        .actor
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(ToString::to_string)
+    else {
+        return fail(
+            "error: --actor is required; assignee, session and claim references do not substitute the acting principal",
+        );
+    };
+    let now = options.now.unwrap_or_else(crate::task_claims::claim_now);
+    let policy = sync_policy_for(&options);
+    if !options.all {
+        let Some(token) = options.token.as_deref().filter(|v| !v.trim().is_empty()) else {
+            return fail("error: --token <token> is required for sync");
+        };
+        let project = match project_context() {
+            Ok(project) => project,
+            Err(code) => return code,
+        };
+        let binding = crate::task_changes::local_binding(&project, &actor);
+        let claims = crate::task_changes::FileClaimSource::for_project(&project);
+        return match crate::task_changes::sync_changes(
+            &project, token, &binding, &[], &claims, now, &policy, None,
+        ) {
+            Ok(report) => {
+                if options.json {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&report)
+                            .unwrap_or_else(|_| report.to_string())
+                    );
+                } else {
+                    print_sync_report_plain(&report);
+                }
+                ExitCode::SUCCESS
+            }
+            Err(error) => fail(&format!("error: {}: {error}", error.code())),
+        };
+    }
+    // --all: explicit selection first, confirmation for writes,
+    // then one isolated result per selected project.
+    if options.workspace_file.is_none() && options.sources.is_empty() {
+        return fail(
+            "error: sync --all requires explicit selection: pass --workspace-file <path> or at least one --source <root>",
+        );
+    }
+    let writing = !options.dry_run && !matches!(options.mode, SyncMode::Offline);
+    if writing && !options.yes {
+        return fail(
+            "error: sync --all requires --yes to confirm the selected projects; nothing was synchronized",
+        );
+    }
+    let cwd = match resolve_runtime_cwd(None) {
+        Ok(path) => path,
+        Err(error) => return fail(&error.to_string()),
+    };
+    let mut entries: Vec<(String, String, PathBuf, Option<String>)> = Vec::new();
+    if let Some(file) = &options.workspace_file {
+        let manifest = match hodei_boards_backlog::workspace::resolve_workspace_file(
+            &cwd,
+            Some(file),
+        ) {
+            Ok(path) => path,
+            Err(message) => return fail(&message),
+        };
+        let projects = match hodei_boards_backlog::workspace::read_workspace_projects(&manifest)
+        {
+            Ok(projects) => projects,
+            Err(message) => return fail(&message),
+        };
+        for entry in projects {
+            entries.push((
+                entry.id.clone(),
+                entry.id,
+                entry.path,
+                entry.error,
+            ));
+        }
+    }
+    for source in &options.sources {
+        let root = PathBuf::from(source);
+        let absolute = if root.is_absolute() {
+            root.clone()
+        } else {
+            cwd.join(root)
+        };
+        entries.push((
+            source.clone(),
+            source.clone(),
+            absolute,
+            None,
+        ));
+    }
+    let token_for = |key: &str, label: &str| -> Option<String> {
+        options
+            .token_for
+            .iter()
+            .find(|(entry_key, _)| entry_key == key || entry_key == label)
+            .map(|(_, token)| token.clone())
+            .or_else(|| options.token.clone())
+    };
+    let mut failure_by_label: std::collections::BTreeMap<String, serde_json::Value> =
+        std::collections::BTreeMap::new();
+    let mut jobs: Vec<crate::task_changes::SyncProjectJob> = Vec::new();
+    for (label, key, path, entry_error) in &entries {
+        if let Some(message) = entry_error {
+            failure_by_label.insert(
+                label.clone(),
+                serde_json::json!({
+                    "label": label, "tenant": "local", "ok": false,
+                    "code": "PROJECT_UNREADABLE", "message": message, "report": null,
+                }),
+            );
+            continue;
+        }
+        let Some(token) = token_for(key, label).filter(|v| !v.trim().is_empty()) else {
+            failure_by_label.insert(
+                label.clone(),
+                serde_json::json!({
+                    "label": label, "tenant": "local", "ok": false,
+                    "code": "MISSING_TOKEN",
+                    "message": "no --token or --token-for token selected for this project",
+                    "report": null,
+                }),
+            );
+            continue;
+        };
+        match ProjectContext::open(path) {
+            Ok(project) => {
+                let binding = crate::task_changes::local_binding(&project, &actor);
+                jobs.push(crate::task_changes::SyncProjectJob {
+                    label: label.clone(),
+                    tenant: binding.tenant.clone(),
+                    project,
+                    token,
+                    presented: binding,
+                    staged: Vec::new(),
+                    policy: policy.clone(),
+                    now_unix: now,
+                });
+            }
+            Err(error) => {
+                failure_by_label.insert(
+                    label.clone(),
+                    serde_json::json!({
+                        "label": label, "tenant": "local", "ok": false,
+                        "code": "PROJECT_OPEN_FAILED", "message": error.to_string(),
+                        "report": null,
+                    }),
+                );
+            }
+        }
+    }
+    let outcomes = crate::task_changes::sync_projects(jobs);
+    let mut by_label: std::collections::BTreeMap<String, serde_json::Value> =
+        std::collections::BTreeMap::new();
+    let mut any_failed = !failure_by_label.is_empty();
+    for outcome in &outcomes {
+        if !outcome.ok {
+            any_failed = true;
+        }
+        by_label.insert(outcome.label.clone(), sync_outcome_json(outcome));
+    }
+    by_label.extend(failure_by_label);
+    let results: Vec<serde_json::Value> = entries
+        .iter()
+        .filter_map(|(label, _, _, _)| by_label.get(label).cloned())
+        .collect();
+    if options.json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&serde_json::json!({
+                "mode": options.mode.as_str(),
+                "dryRun": options.dry_run,
+                "provisional": policy.is_provisional(),
+                "results": results,
+            }))
+            .unwrap_or_else(|_| "null".to_string())
+        );
+    } else {
+        for result in &results {
+            let label = result["label"].as_str().unwrap_or("?");
+            if result["ok"].as_bool().unwrap_or(false) {
+                println!("{label}: ok");
+                if let Some(report) = result["report"].as_object() {
+                    print_sync_report_plain(&serde_json::Value::Object(report.clone()));
+                }
+            } else {
+                println!(
+                    "{label}: failed code={} message={}",
+                    result["code"].as_str().unwrap_or("?"),
+                    result["message"].as_str().unwrap_or("?")
+                );
+            }
+        }
+    }
+    if any_failed {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
 fn run_hooks(args: &[String]) -> ExitCode {
     use hodei_boards_backlog::git_hooks as hooks_api;
     let Some(command) = args.first() else {
