@@ -115,7 +115,7 @@ fn perf_phase(label: &str, start: Instant, load_before: (f64, f64, f64)) {
 
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n    task fabric <op> <id>     Associate Fabric runs/publications as Boards evidence (HDB-38)\ndraft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id>|explain [options] Build a deterministic context capsule (HDB-30), or explain project resolution (HDB-67)\n  work my-work|saved-queries|open|panels|sources|shell Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  dossier <id> [options]        Work dossier: native, observed and evidence planes without duplicating state (HDB-42)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n  XDG_CONFIG_HOME/DATA_HOME/STATE_HOME/CACHE_HOME/RUNTIME_DIR  Per-user base dirs for personal descriptors, preferences and cache (native fallbacks; see context explain)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n    task fabric <op> <id>     Associate Fabric runs/publications as Boards evidence (HDB-38)\ndraft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  hooks status|doctor|install|uninstall Manage local Git hook chains without breaking yours (HDB-79)\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id>|explain [options] Build a deterministic context capsule (HDB-30), or explain project resolution (HDB-67)\n  work my-work|saved-queries|open|panels|sources|shell Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  dossier <id> [options]        Work dossier: native, observed and evidence planes without duplicating state (HDB-42)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n  XDG_CONFIG_HOME/DATA_HOME/STATE_HOME/CACHE_HOME/RUNTIME_DIR  Per-user base dirs for personal descriptors, preferences and cache (native fallbacks; see context explain)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -1565,6 +1565,7 @@ pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
         "decision" | "decisions" => return run_decision(&args[1..]),
         "search" => return run_search(&args[1..]),
         "doctor" => return run_doctor(&args[1..]),
+        "hooks" => return run_hooks(&args[1..]),
         "cleanup" => return run_cleanup(&args[1..]),
         "milestone" | "milestones" => return run_milestone(first, &args[1..]),
         "extension" => return run_extension(&args[1..]),
@@ -10807,6 +10808,267 @@ fn empty_edit_input() -> EditTaskInput {
 #[allow(dead_code)]
 fn _keep_task_error() -> Option<TaskError> {
     None
+}
+const HOOKS_HELP: &str = "Usage: hodei-boards hooks <status|doctor|install|uninstall> [options]\n\nManage local Git hook chains (post-checkout, post-commit, post-merge,\npost-rewrite, pre-push) without breaking the user's existing chain.\nInstallation is an explicit personal opt-in stored only in the Git\ndirectory; it is never read from the versioned .board file.\n\nCommands:\n  status                Report manager, core.hooksPath and per-hook state\n  doctor                Report incompatible managers, bypass mismatches and\n                        hooks that changed since installation\n  install [--integrate] Install a delegating chain preserving any previous hook\n  uninstall             Remove the managed chain, restoring previous hooks\n                        and preserving foreign or changed files\n\nOptions:\n  --integrate           Explicitly integrate with a detected manager\n                        (husky, lefthook, pre-commit, custom core.hooksPath)\n                        without changing its configuration\n  --plain | --json      Plain text (default) or versioned JSON\n  -h, --help            Display this help\n\nEffects:\n  A previous hook is preserved as a `.hodei-boards-prev` sidecar and runs\n  first with the same arguments and stdin; its veto is preserved. The\n  managed script then records one brief local idempotent event and\n  exits without network access. Install refuses in the hosted profile\n  and while bypass_git_hooks is enabled; the script also skips hosted\n  and HODEI_BOARDS_BYPASS_GIT_HOOKS=1 invocations. Uninstall leaves\n  foreign files untouched and reports hooks changed after installation\n  instead of deleting them (exit 1 when any hook changed).\n";
+
+/// Resolves hook options from the project policy when a project is
+/// openable from the working directory; a bare Git checkout without a
+/// project still manages its local chain with no bypass policy.
+fn hooks_options(integrate: bool) -> hodei_boards_backlog::git_hooks::HooksOptions {
+    // Open without `project_context()`: that helper prints its failure
+    // to stderr, and a bare Git checkout must stay silent here.
+    let bypass_git_hooks = ProjectContext::open_runtime(None)
+        .map(|project| project.config.bypass_git_hooks == Some(true))
+        .unwrap_or(false);
+    hodei_boards_backlog::git_hooks::HooksOptions {
+        hosted: crate::hosted::hosted_mode_requested(),
+        bypass_git_hooks,
+        integrate,
+    }
+}
+
+fn hooks_start_dir() -> PathBuf {
+    resolve_runtime_cwd(None)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")))
+}
+
+fn print_hooks_status_plain(status: &hodei_boards_backlog::git_hooks::HooksStatus) {
+    println!("Repository: {}", status.repository_root);
+    println!("Hooks directory: {}", status.hooks_dir);
+    match &status.core_hooks_path {
+        Some(value) => println!("core.hooksPath: {value}"),
+        None => println!("core.hooksPath: (unset)"),
+    }
+    println!(
+        "Hook manager: {} ({})",
+        status.manager, status.manager_detail
+    );
+    if !status.integration_hint.is_empty() {
+        println!("Integration: {}", status.integration_hint);
+    }
+    println!(
+        "bypass_git_hooks: {}",
+        if status.bypass_git_hooks {
+            "true"
+        } else {
+            "false"
+        }
+    );
+    println!("Hooks:");
+    for hook in &status.hooks {
+        let previous = match &hook.previous_hook {
+            Some(name) => format!(" previous={name} present={}", hook.previous_present),
+            None => String::new(),
+        };
+        println!(
+            "  {}: {}{} executable={}",
+            hook.name, hook.state, previous, hook.executable
+        );
+    }
+    println!(
+        "Event log: {} ({} events)",
+        status.event_log, status.event_count
+    );
+}
+
+fn hooks_status_json(status: &hodei_boards_backlog::git_hooks::HooksStatus) -> serde_json::Value {
+    serde_json::json!({
+        "version": 1,
+        "repository_root": status.repository_root,
+        "hooks_dir": status.hooks_dir,
+        "core_hooks_path": status.core_hooks_path,
+        "manager": status.manager.as_str(),
+        "manager_detail": status.manager_detail,
+        "integration_hint": status.integration_hint,
+        "bypass_git_hooks": status.bypass_git_hooks,
+        "hosted": status.hosted,
+        "hooks": status.hooks.iter().map(|hook| serde_json::json!({
+            "name": hook.name,
+            "path": hook.path,
+            "state": hook.state.as_str(),
+            "previous_hook": hook.previous_hook,
+            "previous_present": hook.previous_present,
+            "previous_missing": hook.previous_missing,
+            "changed_since_install": hook.changed_since_install,
+            "executable": hook.executable,
+        })).collect::<Vec<_>>(),
+        "manifest_path": status.manifest_path,
+        "event_log": status.event_log,
+        "event_count": status.event_count,
+    })
+}
+
+/// Runs the local Git hooks lifecycle command (HDB-79).
+fn run_hooks(args: &[String]) -> ExitCode {
+    use hodei_boards_backlog::git_hooks as hooks_api;
+    let Some(command) = args.first() else {
+        return print_help(HOOKS_HELP);
+    };
+    if matches!(command.as_str(), "-h" | "--help" | "help") {
+        return print_help(HOOKS_HELP);
+    }
+    if !matches!(
+        command.as_str(),
+        "status" | "doctor" | "install" | "uninstall"
+    ) {
+        return fail(&format!(
+            "error: unknown hooks command '{command}'\nRun 'hodei-boards hooks --help' for usage."
+        ));
+    }
+    let mut json = false;
+    let mut integrate = false;
+    for arg in &args[1..] {
+        match arg.as_str() {
+            "-h" | "--help" => return print_help(HOOKS_HELP),
+            "--json" => json = true,
+            "--plain" => json = false,
+            "--integrate" if command == "install" => integrate = true,
+            other => {
+                return fail(&format!(
+                    "error: unexpected argument '{other}' for hooks {command}"
+                ));
+            }
+        }
+    }
+    let options = hooks_options(integrate);
+    let start = hooks_start_dir();
+    match command.as_str() {
+        "status" => match hooks_api::inspect_hooks(&start, &options) {
+            Ok(status) => {
+                if json {
+                    println!("{}", hooks_status_json(&status));
+                } else {
+                    print_hooks_status_plain(&status);
+                }
+                ExitCode::SUCCESS
+            }
+            Err(error) => fail(&error.to_string()),
+        },
+        "doctor" => match hooks_api::diagnose_hooks(&start, &options) {
+            Ok(report) => {
+                if json {
+                    println!(
+                        "{}",
+                        serde_json::json!({
+                            "version": 1,
+                            "status": hooks_status_json(&report.status),
+                            "findings": report.findings,
+                        })
+                    );
+                } else {
+                    print_hooks_status_plain(&report.status);
+                    if report.findings.is_empty() {
+                        println!("Doctor: no hook findings.");
+                    } else {
+                        println!("Doctor findings:");
+                        for finding in &report.findings {
+                            match &finding.hook {
+                                Some(hook) => {
+                                    println!("  [{}] {}: {}", finding.code, hook, finding.message)
+                                }
+                                None => println!("  [{}] {}", finding.code, finding.message),
+                            }
+                        }
+                    }
+                }
+                if report.has_findings() {
+                    ExitCode::from(1)
+                } else {
+                    ExitCode::SUCCESS
+                }
+            }
+            Err(error) => fail(&error.to_string()),
+        },
+        "install" => {
+            match hooks_api::install_hooks(&start, &options) {
+                Ok(outcome) => {
+                    if json {
+                        println!(
+                            "{}",
+                            serde_json::json!({
+                                "version": 1,
+                                "hooks_dir": outcome.hooks_dir,
+                                "manager": outcome.manager.as_str(),
+                                "integrated": outcome.integrated,
+                                "installed": outcome.installed,
+                                "already_installed": outcome.already_installed,
+                                "previous_preserved": outcome.previous_preserved,
+                            })
+                        );
+                    } else {
+                        println!("Hooks directory: {}", outcome.hooks_dir);
+                        println!("Hook manager: {}", outcome.manager);
+                        if outcome.integrated {
+                            println!("Integration: explicit --integrate; manager configuration unchanged.");
+                        }
+                        for name in &outcome.installed {
+                            println!("Installed {name}");
+                        }
+                        for name in &outcome.already_installed {
+                            println!("Already installed {name} (unchanged)");
+                        }
+                        for name in &outcome.previous_preserved {
+                            println!("Preserved previous {name} as {name}.hodei-boards-prev");
+                        }
+                        if outcome.installed.is_empty() && outcome.already_installed.is_empty() {
+                            println!("No hooks installed.");
+                        }
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(error) => fail(&error.to_string()),
+            }
+        }
+        "uninstall" => match hooks_api::uninstall_hooks(&start, &options) {
+            Ok(outcome) => {
+                let changed = !outcome.changed.is_empty();
+                if json {
+                    println!(
+                        "{}",
+                        serde_json::json!({
+                            "version": 1,
+                            "removed": outcome.removed,
+                            "restored_previous": outcome.restored_previous,
+                            "preserved_foreign": outcome.preserved_foreign,
+                            "changed": outcome.changed,
+                            "missing_previous": outcome.missing_previous,
+                        })
+                    );
+                } else {
+                    for name in &outcome.removed {
+                        println!("Removed {name}");
+                    }
+                    for name in &outcome.restored_previous {
+                        println!("Restored previous {name}");
+                    }
+                    for name in &outcome.preserved_foreign {
+                        println!("Preserved foreign {name} (untouched)");
+                    }
+                    for name in &outcome.changed {
+                        println!(
+                            "Changed since install {name}: preserved untouched; review it by hand"
+                        );
+                    }
+                    for name in &outcome.missing_previous {
+                        println!("Missing previous {name}: recorded previous hook was not found");
+                    }
+                    if outcome.removed.is_empty()
+                        && outcome.preserved_foreign.is_empty()
+                        && outcome.changed.is_empty()
+                    {
+                        println!("No managed hooks to remove.");
+                    }
+                }
+                if changed {
+                    ExitCode::from(1)
+                } else {
+                    ExitCode::SUCCESS
+                }
+            }
+            Err(error) => fail(&error.to_string()),
+        },
+        _ => fail("error: unknown hooks command"),
+    }
 }
 const DOCTOR_HELP: &str = "Usage: hodei-boards doctor [--fix] [--yes]\n\nDiagnose duplicate task, document and decision identities, self-referential and cyclic\ndependencies, archived task files stored outside the archive folder, and task files that\ncannot be read.\n\nOptions:\n  --fix   Apply the displayed duplicate task ID repair and archived task move\n  --yes   Confirm --fix without an interactive prompt\n  -h, --help  Display this help\n\nEffects:\n  Without --fix the command only reads the corpus. With --fix and --yes it renames the\n  duplicate task files that the preview named, rewrites their identity and moves the\n  archived task files into the archive folder, creating that folder when the corpus\n  does not have it. Records that are not named by the preview are never rewritten,\n  and a corpus that changed after the preview is left untouched and reported.\n  Exit 1 when the corpus holds findings that make lookups unreliable.\n";
 

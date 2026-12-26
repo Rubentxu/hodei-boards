@@ -25,6 +25,8 @@ pub mod evidence;
 pub mod extension;
 /// Fuse-compatible fuzzy search core.
 pub mod fuse;
+/// Local Git hook lifecycle: delegating install, status, doctor and uninstall (HDB-79).
+pub mod git_hooks;
 pub mod git_port;
 pub mod git_write;
 pub mod lifecycle;
@@ -72,6 +74,12 @@ pub use extension::{
     BaselinePayload, ExistingExtensionFields, ExportDocument, ExtensionPayload, ExtensionStatus,
     IdentityResolution, ImportOutcome, NamespaceInfo, ParsedExtension, PlanningPatch,
     PlanningPatchError, PlanningRead, RawField, RawSection, EXPORT_SCHEMA,
+};
+pub use git_hooks::{
+    diagnose_hooks, inspect_hooks, install_hooks, managed_hook_script, record_hook_event,
+    uninstall_hooks, GitHooksError, HookDoctorReport, HookFinding, HookInstallOutcome,
+    HookManagerDetection, HookManagerKind, HookState, HookStatus, HookUninstallOutcome,
+    HooksOptions, HooksStatus, HOOKS_MANIFEST_FILE, HOOK_EVENTS_FILE, MANAGED_HOOKS,
 };
 pub use git_port::{GitPort, LocalGitPort, NoGitPort};
 pub use git_write::{CommitFailure, GitWriteError};

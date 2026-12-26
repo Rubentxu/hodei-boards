@@ -41,6 +41,7 @@ const TOP_COMMANDS: &[&str] = &[
     "doctor",
     "draft",
     "extension",
+    "hooks",
     "init",
     "instructions",
     "mcp",
@@ -69,6 +70,7 @@ fn subcommands(path: &[&str]) -> &'static [&'static str] {
         ],
         ["draft"] => &["archive", "create", "edit", "list", "promote", "view"],
         ["extension"] => &["export", "import"],
+        ["hooks"] => &["doctor", "install", "status", "uninstall"],
         ["mcp"] => &["start"],
         ["milestone"] => &["add", "archive", "list", "remove", "rename"],
         ["task"] => &[
@@ -132,6 +134,8 @@ fn flags(path: &[&str]) -> Vec<&'static str> {
         ["cleanup"] => out.extend(["--age", "--dry-run", "--yes"]),
         ["completion", "install"] => out.push("--shell"),
         ["doctor"] => out.extend(["--fix", "--yes"]),
+        ["hooks"] => out.extend(["--help", "--json", "--plain"]),
+        ["hooks", "install"] => out.extend(["--help", "--integrate", "--json", "--plain"]),
         ["task"] | ["draft"] | ["doc"] | ["decision"] | ["search"] => {
             out.extend(["--json", "--plain"])
         }
