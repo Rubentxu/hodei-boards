@@ -14,7 +14,7 @@
 //! manifest and a project key and receives the one checkout that key
 //! names. Nothing here mutates a process-wide current project.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
@@ -1678,4 +1678,934 @@ pub fn promote_workspace_decision(
         crate::decisions::parse_decision(&finished).map_err(|error| failed(error.to_string()))?;
     result.path = moved.path;
     Ok(result)
+}
+
+// ---------------------------------------------------------------------------
+// Per-user base directories, personal descriptors and account preferences
+// (HDB-68 / DIST-CTX2).
+//
+// Two people can share one committed `.board` identity while each keeps a
+// private descriptor, instance aliases and preferences under their own
+// XDG base directories: nothing personal (absolute checkout paths,
+// account tokens, secrets) is ever written into the project tree.
+// ---------------------------------------------------------------------------
+
+/// Application directory name below the XDG config/data/state homes.
+pub const APP_DIR_NAME: &str = "hodei/boards";
+
+/// Application directory name below the XDG cache and runtime homes
+/// (kept identical to the historical task-cache location).
+pub const APP_CACHE_DIR_NAME: &str = "hodei-boards";
+
+/// Failures resolving per-user directories or reading personal files.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DirsError {
+    /// No usable home directory could be determined.
+    HomeUnavailable,
+    /// A scope segment cannot be used as a single path component.
+    InvalidSegment {
+        /// Which segment failed (instance, tenant or project).
+        kind: String,
+        /// Offending segment value.
+        value: String,
+    },
+    /// A personal file exists but is invalid; the path names its origin.
+    InvalidPersonalFile {
+        /// File that was rejected.
+        path: String,
+        /// Why it was rejected.
+        message: String,
+    },
+    /// Refusing an operation that would cross directory roles
+    /// (for example clearing a cache that overlaps config or state).
+    OverlappingRoles {
+        /// Directory that was refused.
+        path: String,
+        /// Role it overlaps.
+        role: String,
+    },
+    /// A filesystem operation failed.
+    Io {
+        /// Path involved.
+        path: String,
+        /// Operating-system error message.
+        message: String,
+    },
+}
+
+impl std::fmt::Display for DirsError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::HomeUnavailable => write!(
+                formatter,
+                "No home directory is available to resolve per-user directories"
+            ),
+            Self::InvalidSegment { kind, value } => write!(
+                formatter,
+                "Invalid {kind} segment {value:?}: expected a single token of letters, digits, '.', '_' or '-' starting with a letter or digit"
+            ),
+            Self::InvalidPersonalFile { path, message } => {
+                write!(formatter, "Invalid personal file {path}: {message}")
+            }
+            Self::OverlappingRoles { path, role } => write!(
+                formatter,
+                "Refusing to operate on {path} because it overlaps the {role} directory"
+            ),
+            Self::Io { path, message } => write!(formatter, "Cannot access {path}: {message}"),
+        }
+    }
+}
+
+impl std::error::Error for DirsError {}
+
+fn dirs_io(path: &Path, error: std::io::Error) -> DirsError {
+    DirsError::Io {
+        path: path.display().to_string(),
+        message: error.to_string(),
+    }
+}
+
+/// Whether a scope value can be one safe path component below the
+/// personal instances directory. Slashes, whitespace, control marks
+/// and dot-only names are rejected, so a declared scope can never
+/// traverse out of the instances tree.
+#[must_use]
+pub fn valid_account_segment(value: &str) -> bool {
+    let mut chars = value.chars();
+    match chars.next() {
+        Some(first) if first.is_ascii_alphanumeric() => {}
+        _ => return false,
+    }
+    value != "."
+        && value != ".."
+        && chars.all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-'))
+}
+
+/// Resolved per-user base directories for this application.
+///
+/// On Unix these follow the XDG base directory specification:
+/// `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`,
+/// `XDG_CACHE_HOME` and `XDG_RUNTIME_DIR` win when set to absolute
+/// paths (relative values are ignored, as the specification
+/// requires); otherwise the conventional `~/.config`,
+/// `~/.local/share`, `~/.local/state` and `~/.cache` homes apply, and
+/// the runtime directory stays unset. On macOS the Library folders
+/// are the native equivalents; on Windows `APPDATA`, `LOCALAPPDATA`
+/// and `TEMP` play those roles.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BoardsDirs {
+    /// Configuration home (`XDG_CONFIG_HOME` or equivalent).
+    pub config_home: PathBuf,
+    /// Data home (`XDG_DATA_HOME` or equivalent).
+    pub data_home: PathBuf,
+    /// State home (`XDG_STATE_HOME` or equivalent).
+    pub state_home: PathBuf,
+    /// Cache home (`XDG_CACHE_HOME` or equivalent).
+    pub cache_home: PathBuf,
+    /// Runtime directory (`XDG_RUNTIME_DIR`), when the platform and
+    /// environment provide one; never invented.
+    pub runtime_dir: Option<PathBuf>,
+}
+
+impl BoardsDirs {
+    /// Application configuration directory (`<config>/hodei/boards`).
+    #[must_use]
+    pub fn config_app_dir(&self) -> PathBuf {
+        self.config_home.join(APP_DIR_NAME)
+    }
+
+    /// Application data directory (`<data>/hodei/boards`).
+    #[must_use]
+    pub fn data_app_dir(&self) -> PathBuf {
+        self.data_home.join(APP_DIR_NAME)
+    }
+
+    /// Application state directory (`<state>/hodei/boards`).
+    #[must_use]
+    pub fn state_app_dir(&self) -> PathBuf {
+        self.state_home.join(APP_DIR_NAME)
+    }
+
+    /// Application cache directory (`<cache>/hodei-boards`), the one
+    /// location cache clearing may empty.
+    #[must_use]
+    pub fn cache_app_dir(&self) -> PathBuf {
+        self.cache_home.join(APP_CACHE_DIR_NAME)
+    }
+
+    /// Application runtime directory, when a runtime home exists.
+    #[must_use]
+    pub fn runtime_app_dir(&self) -> Option<PathBuf> {
+        self.runtime_dir
+            .as_ref()
+            .map(|dir| dir.join(APP_CACHE_DIR_NAME))
+    }
+
+    /// Directory holding every personal instance descriptor.
+    #[must_use]
+    pub fn instances_dir(&self) -> PathBuf {
+        self.config_app_dir().join("instances")
+    }
+
+    /// File holding local instance aliases (`instances.toml`).
+    #[must_use]
+    pub fn instance_aliases_file(&self) -> PathBuf {
+        self.config_app_dir().join("instances.toml")
+    }
+
+    /// Personal descriptor path for one committed scope:
+    /// `instances/<instance>/tenants/<tenant>/<project>.board`.
+    pub fn personal_descriptor_path(
+        &self,
+        instance: &str,
+        tenant: &str,
+        project: &str,
+    ) -> Result<PathBuf, DirsError> {
+        for (kind, value) in [
+            ("instance", instance),
+            ("tenant", tenant),
+            ("project", project),
+        ] {
+            if !valid_account_segment(value) {
+                return Err(DirsError::InvalidSegment {
+                    kind: kind.to_string(),
+                    value: value.to_string(),
+                });
+            }
+        }
+        Ok(self
+            .instances_dir()
+            .join(instance)
+            .join("tenants")
+            .join(tenant)
+            .join(format!("{project}.board")))
+    }
+
+    /// Personal preferences path for one account: the descriptor
+    /// tenant folder holds `preferences.toml` beside the descriptors.
+    pub fn personal_preferences_path(
+        &self,
+        instance: &str,
+        tenant: &str,
+    ) -> Result<PathBuf, DirsError> {
+        for (kind, value) in [("instance", instance), ("tenant", tenant)] {
+            if !valid_account_segment(value) {
+                return Err(DirsError::InvalidSegment {
+                    kind: kind.to_string(),
+                    value: value.to_string(),
+                });
+            }
+        }
+        Ok(self
+            .instances_dir()
+            .join(instance)
+            .join("tenants")
+            .join(tenant)
+            .join("preferences.toml"))
+    }
+}
+
+fn absolute_env_path(
+    get: &dyn Fn(&str) -> Option<std::ffi::OsString>,
+    name: &str,
+) -> Option<PathBuf> {
+    let raw = get(name)?;
+    if raw.is_empty() {
+        return None;
+    }
+    let path = PathBuf::from(raw);
+    // The XDG specification only honors absolute values; a relative
+    // one is ignored so it can never silently relocate user data.
+    path.is_absolute().then_some(path)
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn home_based_defaults(home: &Path) -> (PathBuf, PathBuf, PathBuf, PathBuf) {
+    (
+        home.join(".config"),
+        home.join(".local/share"),
+        home.join(".local/state"),
+        home.join(".cache"),
+    )
+}
+
+#[cfg(target_os = "macos")]
+fn home_based_defaults(home: &Path) -> (PathBuf, PathBuf, PathBuf, PathBuf) {
+    let support = home.join("Library/Application Support");
+    (
+        support.clone(),
+        support,
+        home.join("Library/Logs"),
+        home.join("Library/Caches"),
+    )
+}
+
+#[cfg(not(any(unix, target_os = "macos")))]
+fn home_based_defaults(home: &Path) -> (PathBuf, PathBuf, PathBuf, PathBuf) {
+    (
+        home.join(".config"),
+        home.join(".local/share"),
+        home.join(".local/state"),
+        home.join(".cache"),
+    )
+}
+
+/// Resolves the base directories from an injected environment lookup,
+/// so tests and callers can supply a hermetic environment.
+pub fn resolve_boards_dirs_with(
+    get: impl Fn(&str) -> Option<std::ffi::OsString>,
+) -> Result<BoardsDirs, DirsError> {
+    let home = get("HOME")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .ok_or(DirsError::HomeUnavailable)?;
+    let (config_default, data_default, state_default, cache_default) = home_based_defaults(&home);
+    let runtime_dir = absolute_env_path(&get, "XDG_RUNTIME_DIR").or_else(|| {
+        #[cfg(windows)]
+        {
+            absolute_env_path(&get, "TEMP")
+        }
+        #[cfg(not(windows))]
+        {
+            None
+        }
+    });
+    Ok(BoardsDirs {
+        config_home: absolute_env_path(&get, "XDG_CONFIG_HOME").unwrap_or(config_default),
+        data_home: absolute_env_path(&get, "XDG_DATA_HOME").unwrap_or(data_default),
+        state_home: absolute_env_path(&get, "XDG_STATE_HOME").unwrap_or(state_default),
+        cache_home: absolute_env_path(&get, "XDG_CACHE_HOME").unwrap_or(cache_default),
+        runtime_dir,
+    })
+}
+
+/// Resolves the base directories from the process environment.
+pub fn app_dirs() -> Result<BoardsDirs, DirsError> {
+    resolve_boards_dirs_with(|name| std::env::var_os(name))
+}
+
+/// Local names for canonical instance identifiers.
+///
+/// The registry file (`instances.toml` below the config app
+/// directory) maps short local aliases to the canonical instance a
+/// committed `.board` declares, for example `prod = "hodei.example"`.
+/// Aliases are per-user: they never appear in the project tree, and
+/// two users may name the same canonical instance differently.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct InstanceAliases {
+    /// Alias to canonical instance, in alias order.
+    map: BTreeMap<String, String>,
+}
+
+impl InstanceAliases {
+    /// Canonical instance for a name: the alias target when the name
+    /// is a registered alias, otherwise the name itself. Chains are
+    /// followed with a bounded walk so a cyclic registry resolves to
+    /// the last name before the cycle instead of looping.
+    #[must_use]
+    pub fn canonical_instance(&self, name: &str) -> String {
+        let mut current = name.to_string();
+        for _ in 0..8 {
+            match self.map.get(current.as_str()) {
+                Some(next) if next != &current => current = next.clone(),
+                _ => break,
+            }
+        }
+        current
+    }
+
+    /// Registered aliases pointing at one canonical instance, sorted.
+    #[must_use]
+    pub fn aliases_for(&self, canonical: &str) -> Vec<String> {
+        self.map
+            .iter()
+            .filter(|(_, target)| self.canonical_instance(target) == canonical)
+            .map(|(alias, _)| alias.clone())
+            .collect()
+    }
+
+    /// All registered alias to canonical pairs, in alias order.
+    #[must_use]
+    pub fn entries(&self) -> Vec<(String, String)> {
+        self.map
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect()
+    }
+}
+
+/// Parses the `instances.toml` alias registry subset.
+fn parse_instance_aliases(content: &str, path: &Path) -> Result<InstanceAliases, DirsError> {
+    let invalid = |message: String| DirsError::InvalidPersonalFile {
+        path: path.display().to_string(),
+        message,
+    };
+    let mut map: BTreeMap<String, String> = BTreeMap::new();
+    let mut in_aliases = true;
+    for raw_line in content.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if line.starts_with('[') && line.ends_with(']') {
+            in_aliases = line[1..line.len() - 1].trim() == "aliases";
+            continue;
+        }
+        if !in_aliases {
+            continue;
+        }
+        let separator = [line.find('='), line.find(':')]
+            .into_iter()
+            .flatten()
+            .min()
+            .ok_or_else(|| {
+                invalid(format!(
+                    "expected an `alias = \"instance\"` line, found {line:?}"
+                ))
+            })?;
+        let alias = line[..separator]
+            .trim()
+            .trim_matches(|ch| ch == '"' || ch == '\'');
+        let canonical = line[separator + 1..]
+            .trim()
+            .trim_matches(|ch| ch == '"' || ch == '\'');
+        if !valid_account_segment(alias) || !valid_account_segment(canonical) {
+            return Err(invalid(format!(
+                "invalid alias entry {line:?}: names must be single tokens"
+            )));
+        }
+        if map
+            .insert(alias.to_string(), canonical.to_string())
+            .is_some()
+        {
+            return Err(invalid(format!("duplicate alias {alias:?}")));
+        }
+    }
+    Ok(InstanceAliases { map })
+}
+
+/// Loads the local instance alias registry; a missing file means no
+/// aliases. An invalid registry is a typed error naming its origin;
+/// resolution can then continue with canonical names only.
+pub fn load_instance_aliases(dirs: &BoardsDirs) -> Result<InstanceAliases, DirsError> {
+    let path = dirs.instance_aliases_file();
+    if !path.is_file() {
+        return Ok(InstanceAliases::default());
+    }
+    let content = fs::read_to_string(&path).map_err(|error| dirs_io(&path, error))?;
+    parse_instance_aliases(&content, &path)
+}
+
+/// Per-account preferences, isolated by (instance, tenant).
+///
+/// Preferences are advisory only: they can shape local presentation
+/// (for example the preferred editor) but never grant scope,
+/// permissions or repository binding, which stay governed by the
+/// committed `.board` link and the repository match. An invalid
+/// preferences file is a typed error naming its origin and does not
+/// alter any project link.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PersonalPreferences {
+    /// Preferred editor command for this account, when set.
+    pub editor: Option<String>,
+}
+
+/// Loads the preferences of one account; a missing file means no
+/// preferences. Unknown versions and malformed lines are rejected
+/// with the file path as origin.
+pub fn load_personal_preferences(
+    dirs: &BoardsDirs,
+    instance: &str,
+    tenant: &str,
+) -> Result<Option<PersonalPreferences>, DirsError> {
+    let path = dirs.personal_preferences_path(instance, tenant)?;
+    if !path.is_file() {
+        return Ok(None);
+    }
+    let content = fs::read_to_string(&path).map_err(|error| dirs_io(&path, error))?;
+    let invalid = |message: String| DirsError::InvalidPersonalFile {
+        path: path.display().to_string(),
+        message,
+    };
+    let mut preferences = PersonalPreferences::default();
+    for raw_line in content.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let separator = [line.find('='), line.find(':')]
+            .into_iter()
+            .flatten()
+            .min()
+            .ok_or_else(|| invalid(format!("expected a `key = value` line, found {line:?}")))?;
+        let key = line[..separator].trim();
+        let value = line[separator + 1..]
+            .trim()
+            .trim_matches(|ch| ch == '"' || ch == '\'')
+            .to_string();
+        match key {
+            "version" => {
+                if value != "1" {
+                    return Err(invalid(format!(
+                        "unsupported preferences version {value:?}: expected 1"
+                    )));
+                }
+            }
+            "editor" => preferences.editor = Some(value),
+            // Unknown keys are ignored so newer files stay readable;
+            // they carry no authority (see PersonalPreferences).
+            _ => {}
+        }
+    }
+    Ok(Some(preferences))
+}
+
+/// Saves the preferences of one account, creating parent folders and
+/// publishing through a same-directory rename.
+pub fn save_personal_preferences(
+    dirs: &BoardsDirs,
+    instance: &str,
+    tenant: &str,
+    preferences: &PersonalPreferences,
+) -> Result<PathBuf, DirsError> {
+    let path = dirs.personal_preferences_path(instance, tenant)?;
+    let mut content = String::from("version = 1\n");
+    if let Some(editor) = &preferences.editor {
+        content.push_str(&format!(
+            "editor = \"{}\"\n",
+            editor.replace('\\', "\\\\").replace('"', "\\\"")
+        ));
+    }
+    write_atomic(&path, &content).map_err(|message| DirsError::Io {
+        path: path.display().to_string(),
+        message,
+    })?;
+    Ok(path)
+}
+
+/// Outcome of emptying the application cache directory.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CacheClearReport {
+    /// Directory that was emptied (now absent; recreated on demand).
+    pub directory: PathBuf,
+    /// Files removed.
+    pub removed_files: u64,
+    /// Bytes removed across those files.
+    pub removed_bytes: u64,
+}
+
+fn count_cache_tree(path: &Path) -> Result<(u64, u64), DirsError> {
+    let metadata = fs::metadata(path).map_err(|error| dirs_io(path, error))?;
+    if metadata.is_dir() {
+        let mut files = 0u64;
+        let mut bytes = 0u64;
+        let entries = fs::read_dir(path).map_err(|error| dirs_io(path, error))?;
+        for entry in entries {
+            let entry = entry.map_err(|error| dirs_io(path, error))?;
+            let (child_files, child_bytes) = count_cache_tree(&entry.path())?;
+            files += child_files;
+            bytes += child_bytes;
+        }
+        Ok((files, bytes))
+    } else {
+        Ok((1, metadata.len()))
+    }
+}
+
+/// Empties the application cache directory and nothing else.
+///
+/// Drafts live in the project tree, pending proposal and promotion
+/// records live in project or workspace record stores, and personal
+/// descriptors and preferences live in the config home: none of them
+/// is touched, because clearing only ever removes the cache app
+/// directory. The operation refuses - with a typed error - when the
+/// resolved cache directory overlaps the config, data, state or
+/// runtime app directories, so a hostile or mistaken
+/// `XDG_CACHE_HOME` can never turn a cache wipe into a config wipe.
+pub fn clear_cache(dirs: &BoardsDirs) -> Result<CacheClearReport, DirsError> {
+    let target = absolute_lexical(&dirs.cache_app_dir());
+    let mut roles: Vec<(PathBuf, &str)> = vec![
+        (absolute_lexical(&dirs.config_app_dir()), "config"),
+        (absolute_lexical(&dirs.data_app_dir()), "data"),
+        (absolute_lexical(&dirs.state_app_dir()), "state"),
+        (absolute_lexical(&dirs.cache_home), "cache home"),
+    ];
+    if let Some(runtime) = dirs.runtime_app_dir() {
+        roles.push((absolute_lexical(&runtime), "runtime"));
+    }
+    if target.parent().is_none() {
+        return Err(DirsError::OverlappingRoles {
+            path: target.display().to_string(),
+            role: "filesystem root".to_string(),
+        });
+    }
+    for (role_path, role) in &roles {
+        if target.starts_with(role_path) || role_path.starts_with(&target) {
+            // The cache home itself legitimately contains the cache
+            // app directory; only equality or containment in the
+            // other direction is an overlap.
+            if *role == "cache home" && target.starts_with(role_path) {
+                continue;
+            }
+            return Err(DirsError::OverlappingRoles {
+                path: target.display().to_string(),
+                role: role.to_string(),
+            });
+        }
+    }
+    if !target.exists() {
+        return Ok(CacheClearReport {
+            directory: target,
+            removed_files: 0,
+            removed_bytes: 0,
+        });
+    }
+    let (removed_files, removed_bytes) = count_cache_tree(&target)?;
+    fs::remove_dir_all(&target).map_err(|error| dirs_io(&target, error))?;
+    Ok(CacheClearReport {
+        directory: target,
+        removed_files,
+        removed_bytes,
+    })
+}
+
+/// Failure to obtain a credential from the system secret store.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CredentialError {
+    /// No system secret store is reachable (no Secret Service on
+    /// Linux, no `secret-tool`, no keychain on other platforms).
+    Unavailable(String),
+    /// The store answered but holds no credential for the account.
+    NotFound {
+        /// Service name that was looked up.
+        service: String,
+        /// Account name that was looked up.
+        account: String,
+    },
+    /// The lookup itself was invalid (empty or control-bearing names).
+    Invalid(String),
+}
+
+impl std::fmt::Display for CredentialError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Unavailable(detail) => {
+                write!(formatter, "System credential store unavailable: {detail}")
+            }
+            Self::NotFound { service, account } => write!(
+                formatter,
+                "No credential in the system secret store for service {service} account {account}"
+            ),
+            Self::Invalid(detail) => write!(formatter, "Invalid credential lookup: {detail}"),
+        }
+    }
+}
+
+impl std::error::Error for CredentialError {}
+
+/// Source of credentials: always the operating system's secret
+/// store, never a project file. Descriptors (`.board`, personal
+/// descriptors) declare scope only; the matching credential is
+/// fetched by (service, account) when a caller needs it.
+pub trait CredentialStore {
+    /// Returns the credential for (service, account), or `None` when
+    /// the store holds none. Absence is never filled from disk.
+    fn get(&self, service: &str, account: &str) -> Result<Option<String>, CredentialError>;
+}
+
+/// Account name under which a scope's credential is stored:
+/// `<instance>/<tenant>/<project>`.
+#[must_use]
+pub fn credential_account(instance: &str, tenant: &str, project: &str) -> String {
+    format!("{instance}/{tenant}/{project}")
+}
+
+/// Service name for Boards credentials in the system secret store.
+pub const CREDENTIAL_SERVICE: &str = "hodei-boards";
+
+/// Maps one `secret-tool lookup` outcome to a credential answer.
+/// Exit 0 yields the secret (a trailing newline is framing, not
+/// content); exit 1 with a service-activation failure means the
+/// Secret Service itself is unreachable, which is `Unavailable`,
+/// not `NotFound`.
+fn map_secret_tool_output(
+    success: bool,
+    stdout: &str,
+    stderr: &str,
+) -> Result<Option<String>, CredentialError> {
+    if success {
+        let secret = stdout.trim_end_matches(['\n', '\r']);
+        return Ok((!secret.is_empty()).then(|| secret.to_string()));
+    }
+    let detail = stderr.trim();
+    if detail.contains("not activatable")
+        || detail.contains("Cannot autolaunch")
+        || detail.contains("Failed to connect")
+    {
+        return Err(CredentialError::Unavailable(detail.to_string()));
+    }
+    Ok(None)
+}
+
+fn lookup_with_program(
+    program: &str,
+    service: &str,
+    account: &str,
+) -> Result<Option<String>, CredentialError> {
+    if service.is_empty()
+        || account.is_empty()
+        || service.chars().any(|ch| ch.is_control())
+        || account.chars().any(|ch| ch.is_control())
+    {
+        return Err(CredentialError::Invalid(
+            "service and account must be non-empty without control characters".to_string(),
+        ));
+    }
+    let output = Command::new(program)
+        .args(["lookup", "service", service, "account", account])
+        .output()
+        .map_err(|error| CredentialError::Unavailable(format!("cannot run {program}: {error}")))?;
+    map_secret_tool_output(
+        output.status.success(),
+        &String::from_utf8_lossy(&output.stdout),
+        &String::from_utf8_lossy(&output.stderr),
+    )
+}
+
+/// Credential store backed by the operating system's Secret Service
+/// via `secret-tool` on Unix. On platforms without Secret Service
+/// support it reports `Unavailable` instead of ever reading a
+/// credential from a file.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SystemCredentialStore;
+
+impl CredentialStore for SystemCredentialStore {
+    fn get(&self, service: &str, account: &str) -> Result<Option<String>, CredentialError> {
+        #[cfg(unix)]
+        {
+            lookup_with_program("secret-tool", service, account)
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = (service, account);
+            Err(CredentialError::Unavailable(
+                "no Secret Service backend is wired for this platform".to_string(),
+            ))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    fn env_of(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<std::ffi::OsString> {
+        let map: HashMap<String, String> = pairs
+            .iter()
+            .map(|(key, value)| ((*key).to_string(), (*value).to_string()))
+            .collect();
+        move |name| map.get(name).map(std::ffi::OsString::from)
+    }
+
+    fn temp_dirs(tag: &str) -> BoardsDirs {
+        let base =
+            std::env::temp_dir().join(format!("hb-workspace-dirs-{tag}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        BoardsDirs {
+            config_home: base.join("config"),
+            data_home: base.join("data"),
+            state_home: base.join("state"),
+            cache_home: base.join("cache"),
+            runtime_dir: Some(base.join("runtime")),
+        }
+    }
+
+    #[test]
+    fn dirs_honor_absolute_xdg_and_ignore_relative_values() {
+        let dirs = resolve_boards_dirs_with(env_of(&[
+            ("HOME", "/home/u"),
+            ("XDG_CONFIG_HOME", "/x/config"),
+            ("XDG_DATA_HOME", "relative/data"),
+            ("XDG_STATE_HOME", "/x/state"),
+            ("XDG_CACHE_HOME", ""),
+            ("XDG_RUNTIME_DIR", "/run/user/1000"),
+        ]))
+        .expect("dirs");
+        assert_eq!(dirs.config_home, PathBuf::from("/x/config"));
+        // Relative XDG values are ignored per spec.
+        assert_eq!(dirs.data_home, PathBuf::from("/home/u/.local/share"));
+        assert_eq!(dirs.state_home, PathBuf::from("/x/state"));
+        assert_eq!(dirs.cache_home, PathBuf::from("/home/u/.cache"));
+        assert_eq!(dirs.runtime_dir, Some(PathBuf::from("/run/user/1000")));
+        assert_eq!(
+            dirs.config_app_dir(),
+            PathBuf::from("/x/config/hodei/boards")
+        );
+        assert_eq!(
+            dirs.cache_app_dir(),
+            PathBuf::from("/home/u/.cache/hodei-boards")
+        );
+    }
+
+    #[test]
+    fn dirs_require_an_absolute_home_and_never_invent_runtime() {
+        assert_eq!(
+            resolve_boards_dirs_with(env_of(&[])).unwrap_err(),
+            DirsError::HomeUnavailable
+        );
+        assert_eq!(
+            resolve_boards_dirs_with(env_of(&[("HOME", "relative")])).unwrap_err(),
+            DirsError::HomeUnavailable
+        );
+        let dirs = resolve_boards_dirs_with(env_of(&[("HOME", "/home/u")])).expect("dirs");
+        assert_eq!(dirs.runtime_dir, None);
+    }
+
+    #[test]
+    fn descriptor_paths_reject_traversal_segments() {
+        let dirs = temp_dirs("segments");
+        let path = dirs
+            .personal_descriptor_path("hodei.example", "acme", "boards")
+            .expect("descriptor path");
+        assert!(path.ends_with("instances/hodei.example/tenants/acme/boards.board"));
+        for bad in ["../escape", "a/b", "..", ".hidden", "with space", ""] {
+            assert!(
+                dirs.personal_descriptor_path(bad, "acme", "boards")
+                    .is_err(),
+                "{bad:?} must be rejected"
+            );
+            assert!(
+                dirs.personal_descriptor_path("hodei.example", "acme", bad)
+                    .is_err(),
+                "{bad:?} must be rejected"
+            );
+        }
+        let _ = fs::remove_dir_all(dirs.config_home.parent().expect("base"));
+    }
+
+    #[test]
+    fn instance_aliases_parse_resolve_and_reject_duplicates() {
+        let content = "# mine\nprod = \"hodei.example\"\n[aliases]\nstage = hodei.example\n";
+        let aliases = parse_instance_aliases(content, Path::new("instances.toml")).expect("parse");
+        assert_eq!(aliases.canonical_instance("prod"), "hodei.example");
+        assert_eq!(aliases.canonical_instance("hodei.example"), "hodei.example");
+        assert_eq!(
+            aliases.aliases_for("hodei.example"),
+            vec!["prod".to_string(), "stage".to_string()]
+        );
+        let duplicate = parse_instance_aliases(
+            "prod = \"a.example\"\nprod = \"b.example\"\n",
+            Path::new("instances.toml"),
+        )
+        .expect_err("duplicate alias");
+        assert!(matches!(duplicate, DirsError::InvalidPersonalFile { .. }));
+    }
+
+    #[test]
+    fn preferences_are_isolated_per_account_and_version_checked() {
+        let dirs = temp_dirs("prefs");
+        let prefs = PersonalPreferences {
+            editor: Some("hx".to_string()),
+        };
+        save_personal_preferences(&dirs, "hodei.example", "acme", &prefs).expect("save");
+        assert_eq!(
+            load_personal_preferences(&dirs, "hodei.example", "acme").expect("load"),
+            Some(prefs)
+        );
+        // Another account sees no preferences: accounts stay isolated.
+        assert_eq!(
+            load_personal_preferences(&dirs, "hodei.example", "other").expect("load"),
+            None
+        );
+        // An unknown version is a typed error naming its origin.
+        let path = dirs
+            .personal_preferences_path("hodei.example", "acme")
+            .expect("path");
+        fs::write(&path, "version = 99\n").expect("seed bad prefs");
+        let error =
+            load_personal_preferences(&dirs, "hodei.example", "acme").expect_err("bad version");
+        assert!(
+            matches!(error, DirsError::InvalidPersonalFile { .. }),
+            "{error}"
+        );
+        let _ = fs::remove_dir_all(dirs.config_home.parent().expect("base"));
+    }
+
+    #[test]
+    fn clearing_cache_preserves_drafts_pending_and_personal_files() {
+        let dirs = temp_dirs("clear");
+        // Sentinels in every role that must survive a cache wipe:
+        // a project draft, a pending proposal record, state and config.
+        let project = dirs.data_home.parent().expect("base").join("project");
+        let draft = project.join("backlog/drafts/draft-1 - Draft.md");
+        let pending = project.join("backlog/.proposals/op-1/record.toml");
+        let state = dirs.state_app_dir().join("state.txt");
+        let config = dirs.config_app_dir().join("keep.toml");
+        let cache_file = dirs.cache_app_dir().join("tasks-1.bin");
+        let cache_nested = dirs.cache_app_dir().join("sub/blob.bin");
+        for path in [
+            &draft,
+            &pending,
+            &state,
+            &config,
+            &cache_file,
+            &cache_nested,
+        ] {
+            fs::create_dir_all(path.parent().expect("parent")).expect("dirs");
+            fs::write(path, "sentinel").expect("seed");
+        }
+        let report = clear_cache(&dirs).expect("clear");
+        assert_eq!(report.removed_files, 2);
+        assert_eq!(report.removed_bytes, 16);
+        assert!(!dirs.cache_app_dir().exists(), "cache dir removed");
+        for path in [&draft, &pending, &state, &config] {
+            assert!(
+                path.is_file(),
+                "must survive cache clearing: {}",
+                path.display()
+            );
+        }
+        let _ = fs::remove_dir_all(dirs.config_home.parent().expect("base"));
+    }
+
+    #[test]
+    fn clearing_cache_refuses_config_overlap() {
+        let mut dirs = temp_dirs("overlap");
+        dirs.cache_home = dirs.config_home.join("hodei/boards");
+        let error = clear_cache(&dirs).expect_err("overlap must be refused");
+        assert!(
+            matches!(error, DirsError::OverlappingRoles { .. }),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn secret_tool_output_mapping_never_invents_a_credential() {
+        assert_eq!(
+            map_secret_tool_output(true, "s3cr3t\n", "").expect("found"),
+            Some("s3cr3t".to_string())
+        );
+        assert_eq!(map_secret_tool_output(true, "\n", "").expect("empty"), None);
+        assert_eq!(map_secret_tool_output(false, "", "").expect("absent"), None);
+        let unavailable =
+            map_secret_tool_output(false, "", "secret-tool: The name is not activatable\n")
+                .expect_err("unavailable store");
+        assert!(matches!(unavailable, CredentialError::Unavailable(_)));
+        // A missing program or invalid lookup is typed, never a
+        // fallback to reading a secret from disk.
+        let missing =
+            lookup_with_program("hodei-boards-no-such-secret-program", "hodei-boards", "a/b")
+                .expect_err("missing program");
+        assert!(matches!(missing, CredentialError::Unavailable(_)));
+        assert!(matches!(
+            lookup_with_program("secret-tool", "", "a/b").expect_err("invalid"),
+            CredentialError::Invalid(_)
+        ));
+        assert_eq!(
+            credential_account("hodei.example", "acme", "boards"),
+            "hodei.example/acme/boards"
+        );
+    }
 }

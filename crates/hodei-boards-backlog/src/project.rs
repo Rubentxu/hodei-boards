@@ -690,6 +690,32 @@ pub fn parse_board_association(
         if effective_section == AssociationSection::Other {
             continue;
         }
+        // Fail closed on credential-shaped keys (HDB-68): a versioned
+        // or personal descriptor declares scope only. Secrets placed
+        // here would travel with the checkout or sit in a plain file,
+        // so the whole association is rejected with the origin named;
+        // the credential itself belongs in the system secret store
+        // (see workspace::SystemCredentialStore).
+        let normalized_key = key.trim().to_ascii_lowercase().replace('-', "_");
+        if matches!(
+            normalized_key.as_str(),
+            "token"
+                | "password"
+                | "passphrase"
+                | "secret"
+                | "client_secret"
+                | "api_key"
+                | "apikey"
+                | "auth_token"
+                | "access_token"
+                | "credential"
+                | "credentials"
+                | "private_key"
+        ) {
+            return Err(invalid(format!(
+                "credential key {key:?} must not be stored in a descriptor file; credentials come from the system secret store"
+            )));
+        }
         if key == "version" && effective_section == AssociationSection::Root {
             if value != "1" {
                 return Err(invalid(format!(
@@ -746,32 +772,122 @@ fn read_association_file(path: &Path) -> Result<Option<BoardAssociation>, Projec
     Ok(Some(parse_board_association(&content, path)?))
 }
 
+/// Soft variant of [`read_association_file`]: a missing file is
+/// `(None, None)`; an unreadable or invalid file is
+/// `(None, Some(reason))` where the reason names the origin path.
+/// Resolution degrades to the next source instead of failing, so an
+/// invalid descriptor never displaces a working link (HDB-68).
+fn read_association_file_soft(path: &Path) -> (Option<BoardAssociation>, Option<String>) {
+    if !path.is_file() {
+        return (None, None);
+    }
+    match fs::read_to_string(path).map_err(|error| io_error(path, error)) {
+        Ok(content) => match parse_board_association(&content, path) {
+            Ok(association) => (Some(association), None),
+            Err(error) => (None, Some(error.to_string())),
+        },
+        Err(error) => (None, Some(error.to_string())),
+    }
+}
+
 /// Finds the nearest `.board` for a candidate, searching from its root
 /// up to the enclosing Git top level (a monorepo association may live
 /// at the repository root while the project sits in a subdirectory).
-fn find_board_association(root: &Path) -> Result<Option<BoardAssociation>, ProjectError> {
+/// Soft variant: an invalid nearest `.board` yields its rejection
+/// reason instead of an error, and no farther file is consulted, so
+/// the previous (absent) link is what resolution falls back from.
+fn find_board_association_soft(root: &Path) -> (Option<BoardAssociation>, Option<String>) {
     let top = git_toplevel_at(root).filter(|top| root.starts_with(top));
     let mut current = root.to_path_buf();
     loop {
-        if let Some(association) = read_association_file(&current.join(BOARD_ASSOCIATION_FILE))? {
-            return Ok(Some(association));
+        let (association, rejection) =
+            read_association_file_soft(&current.join(BOARD_ASSOCIATION_FILE));
+        if association.is_some() || rejection.is_some() {
+            return (association, rejection);
         }
         if top.as_deref() == Some(current.as_path()) {
-            return Ok(None);
+            return (None, None);
         }
         let Some(parent) = current.parent().map(Path::to_path_buf) else {
-            return Ok(None);
+            return (None, None);
         };
         if parent == current {
-            return Ok(None);
+            return (None, None);
         }
         current = parent;
         if top.is_none() {
             // Without Git there is no repository boundary to search to:
             // only the project root itself carries an association.
-            return Ok(None);
+            return (None, None);
         }
     }
+}
+
+/// Loads the per-user XDG descriptor for a candidate's committed
+/// scope (HDB-68): `instances/<instance>/tenants/<tenant>/<project>.board`
+/// below the config app directory, with local alias segments tried
+/// after the canonical one. Returns the association, an origin-naming
+/// rejection reason, and whether the applied file was this descriptor.
+///
+/// The lookup is derived from the committed `.board` scope, so two
+/// users sharing one committed identity each find only their own
+/// descriptor. A descriptor that is invalid, of an unknown version,
+/// or declaring a different canonical instance is rejected softly:
+/// the committed link applies unchanged.
+fn load_xdg_personal_descriptor(
+    dirs: &crate::workspace::BoardsDirs,
+    aliases: &crate::workspace::InstanceAliases,
+    committed: Option<&BoardAssociation>,
+    project_name: &str,
+) -> (Option<BoardAssociation>, Option<String>) {
+    let instance = committed
+        .and_then(|association| association.instance.clone())
+        .unwrap_or_else(|| "local".to_string());
+    let tenant = committed
+        .and_then(|association| association.tenant.clone())
+        .unwrap_or_else(|| "local".to_string());
+    let project = committed
+        .and_then(|association| association.project.clone())
+        .unwrap_or_else(|| slug_token(project_name));
+    let canonical = aliases.canonical_instance(&instance);
+    let mut segments = vec![canonical.clone()];
+    for alias in aliases.aliases_for(&canonical) {
+        if !segments.contains(&alias) {
+            segments.push(alias);
+        }
+    }
+    for segment in &segments {
+        let Ok(path) = dirs.personal_descriptor_path(segment, &tenant, &project) else {
+            // A scope that cannot name a directory (for example an
+            // instance token with ':') simply has no XDG descriptor;
+            // the committed link is unaffected.
+            return (None, None);
+        };
+        if !path.is_file() {
+            continue;
+        }
+        let (association, rejection) = read_association_file_soft(&path);
+        if let Some(reason) = rejection {
+            return (
+                None,
+                Some(format!("personal descriptor rejected: {reason}")),
+            );
+        }
+        let association = association.expect("soft read returns one side");
+        if let Some(declared) = &association.instance {
+            if aliases.canonical_instance(declared) != canonical {
+                return (
+                    None,
+                    Some(format!(
+                        "personal descriptor {} declares instance {declared:?}, which is not the committed instance {instance:?} or one of its aliases; the committed link applies unchanged",
+                        path.display()
+                    )),
+                );
+            }
+        }
+        return (Some(association), None);
+    }
+    (None, None)
 }
 
 fn load_personal_association() -> Result<Option<BoardAssociation>, ProjectError> {
@@ -955,6 +1071,15 @@ pub struct ProjectCandidateExplanation {
     pub source: String,
     /// Association file that supplied the scope, when one applied.
     pub association_path: Option<String>,
+    /// Personal XDG descriptor that applied for this candidate, when
+    /// the applied association came from the per-user directory
+    /// (HDB-68); its path is the origin of the personal scope.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub personal_descriptor_path: Option<String>,
+    /// Personal preferences file of the effective account, when one
+    /// exists in the per-user config directory (HDB-68).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub personal_preferences_path: Option<String>,
     /// Whether an association was rejected for this candidate (for
     /// example a fork whose remotes do not match the declared
     /// repository, so it inherits no authorization from it).
@@ -1035,20 +1160,51 @@ fn candidate_project_name(root: &Path, resolution: &BacklogDirectoryResolution) 
 fn explain_candidate(
     root: &Path,
     personal: Option<&BoardAssociation>,
+    dirs: Option<&crate::workspace::BoardsDirs>,
+    aliases: &crate::workspace::InstanceAliases,
+    alias_rejection: Option<&str>,
 ) -> Result<ProjectCandidateExplanation, ProjectError> {
     let resolution = resolve_backlog_directory(root);
     let project_name = candidate_project_name(root, &resolution);
     let git_root = git_toplevel_at(root);
     let remotes = git_remotes_at(root);
-    let board = find_board_association(root)?;
+    let (board, board_rejection) = find_board_association_soft(root);
+
+    // Rejections accumulate with their origins instead of aborting
+    // the explanation (HDB-68): an invalid personal descriptor or
+    // alias registry explains itself and the committed link below
+    // still applies unchanged.
+    let mut rejections: Vec<String> = Vec::new();
+    if let Some(reason) = alias_rejection {
+        rejections.push(reason.to_string());
+    }
+    if let Some(reason) = board_rejection {
+        rejections.push(format!("board file rejected: {reason}"));
+    }
+    // The env-named personal association wins when present; the
+    // per-user XDG descriptor is consulted only without one.
+    let (xdg_personal, xdg_rejection) = match (personal, dirs) {
+        (None, Some(resolved)) => {
+            load_xdg_personal_descriptor(resolved, aliases, board.as_ref(), &project_name)
+        }
+        _ => (None, None),
+    };
+    if let Some(reason) = xdg_rejection {
+        rejections.push(reason);
+    }
 
     let mut declared_repository: Option<String> = None;
     let mut repository_matches: Option<bool> = None;
-    let mut rejection_reason: Option<String> = None;
     let mut applied: Option<(AssociationOrigin, &BoardAssociation)> = None;
-    for (origin, candidate) in [
-        (AssociationOrigin::PersonalAssociation, personal),
-        (AssociationOrigin::BoardFile, board.as_ref()),
+    let mut applied_xdg_descriptor = false;
+    for (origin, candidate, is_xdg) in [
+        (AssociationOrigin::PersonalAssociation, personal, false),
+        (
+            AssociationOrigin::PersonalAssociation,
+            xdg_personal.as_ref(),
+            true,
+        ),
+        (AssociationOrigin::BoardFile, board.as_ref(), false),
     ] {
         let Some(association) = candidate else {
             continue;
@@ -1063,7 +1219,7 @@ fn explain_candidate(
             declared_repository = Some(declared.clone());
             repository_matches = Some(matches);
             if !matches {
-                rejection_reason = Some(format!(
+                rejections.push(format!(
                     "declared repository {declared} matches no configured remote; a fork does not inherit this association"
                 ));
                 continue;
@@ -1075,6 +1231,7 @@ fn explain_candidate(
             repository_matches = None;
         }
         applied = Some((origin, association));
+        applied_xdg_descriptor = is_xdg;
         break;
     }
     debug_assert!(
@@ -1088,29 +1245,26 @@ fn explain_candidate(
     );
 
     let (origin, instance, tenant, project, source, association_path) = match applied {
-        Some((applied_origin, association)) => {
-            rejection_reason = None;
-            (
-                applied_origin,
-                association
-                    .instance
-                    .clone()
-                    .unwrap_or_else(|| "local".to_string()),
-                association
-                    .tenant
-                    .clone()
-                    .unwrap_or_else(|| "local".to_string()),
-                association
-                    .project
-                    .clone()
-                    .unwrap_or_else(|| slug_token(&project_name)),
-                association
-                    .source
-                    .clone()
-                    .unwrap_or_else(|| slug_token(&project_name)),
-                Some(association.path.display().to_string()),
-            )
-        }
+        Some((applied_origin, association)) => (
+            applied_origin,
+            association
+                .instance
+                .clone()
+                .unwrap_or_else(|| "local".to_string()),
+            association
+                .tenant
+                .clone()
+                .unwrap_or_else(|| "local".to_string()),
+            association
+                .project
+                .clone()
+                .unwrap_or_else(|| slug_token(&project_name)),
+            association
+                .source
+                .clone()
+                .unwrap_or_else(|| slug_token(&project_name)),
+            Some(association.path.display().to_string()),
+        ),
         None => {
             let origin = if git_root.is_some() {
                 AssociationOrigin::GitLocal
@@ -1129,6 +1283,14 @@ fn explain_candidate(
         }
     };
 
+    let personal_preferences_path = dirs.and_then(|resolved| {
+        resolved
+            .personal_preferences_path(&instance, &tenant)
+            .ok()
+            .filter(|path| path.is_file())
+            .map(|path| path.display().to_string())
+    });
+
     Ok(ProjectCandidateExplanation {
         root: root.display().to_string(),
         backlog_dir_name: resolution.backlog_dir_name.clone(),
@@ -1143,8 +1305,17 @@ fn explain_candidate(
         project,
         source,
         association_path,
-        association_rejected: rejection_reason.is_some(),
-        rejection_reason,
+        personal_descriptor_path: applied_xdg_descriptor.then(|| {
+            xdg_personal
+                .as_ref()
+                .expect("applied xdg descriptor")
+                .path
+                .display()
+                .to_string()
+        }),
+        personal_preferences_path,
+        association_rejected: !rejections.is_empty(),
+        rejection_reason: (!rejections.is_empty()).then(|| rejections.join("; ")),
         repository: RepositoryExplanation {
             root: git_root.map(|path| path.display().to_string()),
             remotes,
@@ -1164,12 +1335,42 @@ fn explain_candidate(
 pub fn explain_project_resolution(
     start_dir: &Path,
 ) -> Result<ProjectResolutionExplanation, ProjectError> {
+    let dirs = crate::workspace::app_dirs().ok();
+    explain_project_resolution_with_dirs(start_dir, dirs.as_ref())
+}
+
+/// [`explain_project_resolution`] with explicit per-user directories:
+/// `None` disables the XDG personal descriptor, alias registry and
+/// preferences lookup (resolution then uses only the env-named
+/// personal association and the committed `.board`). An invalid
+/// alias registry is reported per candidate as an origin-naming
+/// rejection and never blocks the committed link (HDB-68).
+pub fn explain_project_resolution_with_dirs(
+    start_dir: &Path,
+    dirs: Option<&crate::workspace::BoardsDirs>,
+) -> Result<ProjectResolutionExplanation, ProjectError> {
     let start = absolute_lexical(start_dir);
     let personal = load_personal_association()?;
+    let (aliases, alias_rejection) = match dirs {
+        Some(resolved) => match crate::workspace::load_instance_aliases(resolved) {
+            Ok(loaded) => (loaded, None),
+            Err(error) => (
+                crate::workspace::InstanceAliases::default(),
+                Some(format!("instance alias registry rejected: {error}")),
+            ),
+        },
+        None => (crate::workspace::InstanceAliases::default(), None),
+    };
     let roots = find_project_candidates(&start);
     let mut candidates: Vec<ProjectCandidateExplanation> = Vec::new();
     for root in &roots {
-        candidates.push(explain_candidate(root, personal.as_ref())?);
+        candidates.push(explain_candidate(
+            root,
+            personal.as_ref(),
+            dirs,
+            &aliases,
+            alias_rejection.as_deref(),
+        )?);
     }
     let selected_index: Option<usize> = if candidates.len() == 1 {
         Some(0)
@@ -1706,6 +1907,29 @@ mod tests {
             rejected,
             ProjectError::InvalidBoardAssociation { .. }
         ));
+    }
+
+    #[test]
+    fn board_association_rejects_credential_keys() {
+        let path = Path::new(".board");
+        for content in [
+            "token = \"s3cr3t\"\n",
+            "[board]\ninstance = \"hodei.example\"\npassword = \"s3cr3t\"\n",
+            "api_key: s3cr3t\n",
+            "client-secret = \"s3cr3t\"\n",
+        ] {
+            let rejected = parse_board_association(content, path)
+                .expect_err("credential keys must fail closed");
+            match &rejected {
+                ProjectError::InvalidBoardAssociation { message, .. } => {
+                    assert!(
+                        message.contains("system secret store"),
+                        "reason must name the credential origin: {message}"
+                    );
+                }
+                other => panic!("expected InvalidBoardAssociation, got {other:?}"),
+            }
+        }
     }
 
     #[test]

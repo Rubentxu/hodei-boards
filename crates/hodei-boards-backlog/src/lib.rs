@@ -83,13 +83,14 @@ pub use lifecycle::{
 pub use planning::{assign_planning, PlanningAssignError, PlanningAssignment};
 pub use project::{
     canonical_repository_url, declared_repository_matches, explain_project_resolution,
-    find_project_candidates, find_project_root, git_remotes_at, git_toplevel_at,
-    has_git_repository, initialize_project, normalize_project_backlog_directory,
-    parse_board_association, resolve_backlog_directory, resolve_project_root_for_open,
-    resolve_runtime_cwd, AssociationOrigin, BacklogDirectoryResolution, BoardAssociation,
-    ConfigLocation, GitRemote, InitOptions, InitOutcome, ProjectCandidateExplanation,
-    ProjectContext, ProjectError, ProjectResolutionExplanation, RepositoryExplanation,
-    BOARD_ASSOCIATION_FILE, EXPLAIN_SCHEMA_VERSION, PERSONAL_ASSOCIATION_ENV,
+    explain_project_resolution_with_dirs, find_project_candidates, find_project_root,
+    git_remotes_at, git_toplevel_at, has_git_repository, initialize_project,
+    normalize_project_backlog_directory, parse_board_association, resolve_backlog_directory,
+    resolve_project_root_for_open, resolve_runtime_cwd, AssociationOrigin,
+    BacklogDirectoryResolution, BoardAssociation, ConfigLocation, GitRemote, InitOptions,
+    InitOutcome, ProjectCandidateExplanation, ProjectContext, ProjectError,
+    ProjectResolutionExplanation, RepositoryExplanation, BOARD_ASSOCIATION_FILE,
+    EXPLAIN_SCHEMA_VERSION, PERSONAL_ASSOCIATION_ENV,
 };
 pub use proposals::{
     FileProposalStore, ProposalStoreError, StoredDraft, StoredOperation, StoredPreview,
@@ -109,12 +110,17 @@ pub use task::{
     terminal_status, ChecklistItem, Task, TaskError, TaskReadiness,
 };
 pub use workspace::{
-    count_tasks_by_status, current_git_branch, find_backlog_context, find_workspace_file_upwards,
-    open_project_readonly, promote_workspace_decision, read_project_counts, read_workspace_file,
-    read_workspace_project_summary, read_workspace_projects, require_workspace_project,
-    resolve_workspace_file, select_workspace_project, workspace_file_at, workspace_record_location,
-    BacklogContext, PromotionError, StatusCounts, WorkspaceFile, WorkspaceProject,
-    WorkspaceProjectSummary, WorkspaceRecordLocation, DEFAULT_WORKSPACE_FILE,
+    app_dirs, clear_cache, count_tasks_by_status, credential_account, current_git_branch,
+    find_backlog_context, find_workspace_file_upwards, load_instance_aliases,
+    load_personal_preferences, open_project_readonly, promote_workspace_decision,
+    read_project_counts, read_workspace_file, read_workspace_project_summary,
+    read_workspace_projects, require_workspace_project, resolve_boards_dirs_with,
+    resolve_workspace_file, save_personal_preferences, select_workspace_project,
+    valid_account_segment, workspace_file_at, workspace_record_location, BacklogContext,
+    BoardsDirs, CacheClearReport, CredentialError, CredentialStore, DirsError, InstanceAliases,
+    PersonalPreferences, PromotionError, StatusCounts, SystemCredentialStore, WorkspaceFile,
+    WorkspaceProject, WorkspaceProjectSummary, WorkspaceRecordLocation, APP_CACHE_DIR_NAME,
+    APP_DIR_NAME, CREDENTIAL_SERVICE, DEFAULT_WORKSPACE_FILE,
 };
 
 /// Managed Backlog.md agent guidelines written by init.

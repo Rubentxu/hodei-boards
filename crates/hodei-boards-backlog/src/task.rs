@@ -1617,16 +1617,12 @@ fn cache_base_dir() -> Option<PathBuf> {
         }
         return Some(PathBuf::from(dir));
     }
-    if let Some(xdg) = std::env::var_os("XDG_CACHE_HOME") {
-        if !xdg.is_empty() {
-            return Some(PathBuf::from(xdg).join("hodei-boards"));
-        }
-    }
-    let home = std::env::var_os("HOME")?;
-    if home.is_empty() {
-        return None;
-    }
-    Some(PathBuf::from(home).join(".cache").join("hodei-boards"))
+    // Shared per-user resolution (HDB-68): `$XDG_CACHE_HOME/hodei-boards`
+    // when absolute, else `~/.cache/hodei-boards`; relative XDG values
+    // are ignored per spec, and no home means no cache.
+    crate::workspace::app_dirs()
+        .ok()
+        .map(|dirs| dirs.cache_app_dir())
 }
 
 /// Cache file for one tasks directory, keyed by a hash of its full path.
