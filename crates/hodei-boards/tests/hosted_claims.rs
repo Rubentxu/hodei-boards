@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -22,7 +23,10 @@ use hodei_boards::hosted::{
     EffectiveBundle, HostedAuthorizer, HostedCorpus, HostedGate, HostedQueryService,
     InMemoryCorpusLoader, PolicyBundleDraft, TrustedScope,
 };
-use hodei_boards::hosted_claims::{claim_principal, HostedClaimError, HostedClaimService};
+use hodei_boards::hosted_claims::{
+    claim_principal, ClaimOperationOutcome, HostedClaimError, HostedClaimService,
+    ProvisionalOutcome,
+};
 use hodei_boards::interfaces::local_api::{router as local_router, LocalApiState};
 use hodei_boards::interfaces::mcp::{call_hosted_tool, HostedToolCall};
 use hodei_boards_backlog::claims::{now_unix, FileClaimStore};
@@ -35,8 +39,10 @@ use hodei_boards_core::{
     PRINCIPAL_SERVICE_ACCOUNT, PRINCIPAL_USER, PROVIDER_COMPATIBLE_FILE, PROVIDER_HOSTED_SQL,
 };
 use hodei_boards_store::{
-    ObservedOutcome, OpStoreError, OperationState, OperationStore, PrepareOperation, SourceProfile,
-    SqliteOperationStore,
+    AuditOutboxEvent, AuditOutboxRecord, ConfirmOperation, ObservedOutcome, OpStoreError,
+    OperationRecord, OperationState, OperationStore, OperationalReceipt, OperationalReceiptInput,
+    PrepareOperation, ProjectionHead, QueuedOperation, RebuildProjection, SourceProfile,
+    SqliteOperationStore, WriterLease,
 };
 use hodei_hrn::Hrn;
 use serde_json::{json, Value};
@@ -940,5 +946,877 @@ permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/bob", action == B
     #[cfg(not(feature = "hosted-postgres"))]
     {
         panic!("HDB29_TEST_DATABASE_URL set but hosted-postgres feature is disabled");
+    }
+}
+
+/// Deterministic network-edge fake (HDB-78): delegates to a real
+/// inner store, but can simulate a provider that does not respond
+/// (`down`) and a prepare whose response is lost after the journal
+/// committed (`lose_prepare_response`). Counts real prepare calls
+/// so tests can prove recovery never re-emits.
+struct FlakyStore {
+    inner: Arc<dyn OperationStore>,
+    down: AtomicBool,
+    lose_prepare_response: AtomicBool,
+    prepare_calls: AtomicUsize,
+}
+
+impl FlakyStore {
+    fn gate(&self) -> Result<(), OpStoreError> {
+        if self.down.load(Ordering::SeqCst) {
+            Err(OpStoreError::Backend("service not responding".to_string()))
+        } else {
+            Ok(())
+        }
+    }
+
+    fn prepare_count(&self) -> usize {
+        self.prepare_calls.load(Ordering::SeqCst)
+    }
+}
+
+#[async_trait]
+impl OperationStore for FlakyStore {
+    async fn prepare_and_enqueue_audit(
+        &self,
+        request: PrepareOperation,
+        audit: Option<AuditOutboxEvent>,
+    ) -> Result<OperationRecord, OpStoreError> {
+        self.gate()?;
+        self.prepare_calls.fetch_add(1, Ordering::SeqCst);
+        let result = self.inner.prepare_and_enqueue_audit(request, audit).await;
+        if result.is_ok() && self.lose_prepare_response.swap(false, Ordering::SeqCst) {
+            return Err(OpStoreError::Backend(
+                "response lost after journal commit".to_string(),
+            ));
+        }
+        result
+    }
+
+    async fn get(&self, idempotency_key: &str) -> Result<Option<OperationRecord>, OpStoreError> {
+        self.gate()?;
+        self.inner.get(idempotency_key).await
+    }
+
+    async fn receipt(
+        &self,
+        idempotency_key: &str,
+    ) -> Result<hodei_boards_store::Receipt, OpStoreError> {
+        self.gate()?;
+        self.inner.receipt(idempotency_key).await
+    }
+
+    async fn confirm_and_enqueue_audit(
+        &self,
+        confirmation: ConfirmOperation,
+        audit: Option<AuditOutboxEvent>,
+    ) -> Result<OperationRecord, OpStoreError> {
+        self.gate()?;
+        self.inner
+            .confirm_and_enqueue_audit(confirmation, audit)
+            .await
+    }
+
+    async fn fail(
+        &self,
+        idempotency_key: &str,
+        writer_id: &str,
+        generation: i64,
+        reason: &str,
+    ) -> Result<OperationRecord, OpStoreError> {
+        self.gate()?;
+        self.inner
+            .fail(idempotency_key, writer_id, generation, reason)
+            .await
+    }
+
+    async fn mark_indeterminate(
+        &self,
+        idempotency_key: &str,
+        writer_id: &str,
+        generation: i64,
+        reason: &str,
+    ) -> Result<OperationRecord, OpStoreError> {
+        self.gate()?;
+        self.inner
+            .mark_indeterminate(idempotency_key, writer_id, generation, reason)
+            .await
+    }
+
+    async fn reconcile(
+        &self,
+        idempotency_key: &str,
+        observed: ObservedOutcome,
+    ) -> Result<OperationRecord, OpStoreError> {
+        self.gate()?;
+        self.inner.reconcile(idempotency_key, observed).await
+    }
+
+    async fn acquire_writer(
+        &self,
+        source_key: &str,
+        ref_name: &str,
+        writer_id: &str,
+        expected: Option<WriterLease>,
+        lease_expires_at_unix: i64,
+    ) -> Result<WriterLease, OpStoreError> {
+        self.gate()?;
+        self.inner
+            .acquire_writer(
+                source_key,
+                ref_name,
+                writer_id,
+                expected,
+                lease_expires_at_unix,
+            )
+            .await
+    }
+
+    async fn current_writer(
+        &self,
+        source_key: &str,
+        ref_name: &str,
+    ) -> Result<Option<WriterLease>, OpStoreError> {
+        self.gate()?;
+        self.inner.current_writer(source_key, ref_name).await
+    }
+
+    async fn unresolved(
+        &self,
+        source_key: &str,
+        ref_name: &str,
+    ) -> Result<Vec<OperationRecord>, OpStoreError> {
+        self.gate()?;
+        self.inner.unresolved(source_key, ref_name).await
+    }
+
+    async fn queued(&self, idempotency_key: &str) -> Result<Option<QueuedOperation>, OpStoreError> {
+        self.gate()?;
+        self.inner.queued(idempotency_key).await
+    }
+
+    async fn pending_queue(
+        &self,
+        source_key: &str,
+        ref_name: &str,
+    ) -> Result<Vec<QueuedOperation>, OpStoreError> {
+        self.gate()?;
+        self.inner.pending_queue(source_key, ref_name).await
+    }
+
+    async fn confirmed_head(
+        &self,
+        source_key: &str,
+        ref_name: &str,
+    ) -> Result<Option<String>, OpStoreError> {
+        self.gate()?;
+        self.inner.confirmed_head(source_key, ref_name).await
+    }
+
+    async fn mark_published(&self, idempotency_key: &str) -> Result<OperationRecord, OpStoreError> {
+        self.gate()?;
+        self.inner.mark_published(idempotency_key).await
+    }
+
+    async fn record_operational_receipt(
+        &self,
+        input: OperationalReceiptInput,
+    ) -> Result<OperationalReceipt, OpStoreError> {
+        self.gate()?;
+        self.inner.record_operational_receipt(input).await
+    }
+
+    async fn operational_receipt(
+        &self,
+        idempotency_key: &str,
+    ) -> Result<Option<OperationalReceipt>, OpStoreError> {
+        self.gate()?;
+        self.inner.operational_receipt(idempotency_key).await
+    }
+
+    async fn rebuild_projection(
+        &self,
+        rebuild: RebuildProjection,
+    ) -> Result<ProjectionHead, OpStoreError> {
+        self.gate()?;
+        self.inner.rebuild_projection(rebuild).await
+    }
+
+    async fn projection(
+        &self,
+        source_key: &str,
+        ref_name: &str,
+    ) -> Result<Option<ProjectionHead>, OpStoreError> {
+        self.gate()?;
+        self.inner.projection(source_key, ref_name).await
+    }
+
+    async fn clear_projection(&self, source_key: &str, ref_name: &str) -> Result<(), OpStoreError> {
+        self.gate()?;
+        self.inner.clear_projection(source_key, ref_name).await
+    }
+
+    async fn enqueue_audit(
+        &self,
+        event: AuditOutboxEvent,
+    ) -> Result<AuditOutboxRecord, OpStoreError> {
+        self.gate()?;
+        self.inner.enqueue_audit(event).await
+    }
+
+    async fn pending_audit(&self) -> Result<Vec<AuditOutboxRecord>, OpStoreError> {
+        self.gate()?;
+        self.inner.pending_audit().await
+    }
+
+    async fn audit_event(&self, event_id: &str) -> Result<Option<AuditOutboxRecord>, OpStoreError> {
+        self.gate()?;
+        self.inner.audit_event(event_id).await
+    }
+
+    async fn mark_audit_delivered(
+        &self,
+        event_id: &str,
+        delivery_ref: &str,
+    ) -> Result<AuditOutboxRecord, OpStoreError> {
+        self.gate()?;
+        self.inner
+            .mark_audit_delivered(event_id, delivery_ref)
+            .await
+    }
+}
+
+fn flaky(inner: Arc<dyn OperationStore>) -> Arc<FlakyStore> {
+    Arc::new(FlakyStore {
+        inner,
+        down: AtomicBool::new(false),
+        lose_prepare_response: AtomicBool::new(false),
+        prepare_calls: AtomicUsize::new(0),
+    })
+}
+
+/// Criterion 1 (HDB-78): two machines (two service instances over
+/// two handles to the same durable file store) compete from the
+/// same base concurrently; exactly one confirms, and the loser
+/// sees the authorized holder, generation and expiry. The direct
+/// lease CAS on the same empty base mints exactly one generation.
+#[tokio::test]
+async fn two_clients_same_base_only_one_confirms() {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0);
+    let root = std::env::temp_dir().join(format!("hdb78-race-{}-{nanos}", std::process::id()));
+    let db_path = root.join("ops.db");
+    let store_a: Arc<dyn OperationStore> =
+        Arc::new(SqliteOperationStore::open_local(&db_path).expect("store a"));
+    let store_b: Arc<dyn OperationStore> =
+        Arc::new(SqliteOperationStore::open_local(&db_path).expect("store b"));
+    let service_a = HostedClaimService::new(store_a.clone(), authorizer());
+    let service_b = HostedClaimService::new(store_b.clone(), authorizer());
+    let alice = context_for("alice").await;
+    let bob = context_for("bob").await;
+    let alice_subject = claim_principal(&alice).expect("alice principal").subject;
+    let bob_subject = claim_principal(&bob).expect("bob principal").subject;
+
+    // Direct same-base CAS: both observed no lease for HDB-2.
+    let source_key = source_hrn().canonical();
+    let ref_hdb2 = claim_ref("HDB-2");
+    let (cas_a, cas_b) = tokio::join!(
+        store_a.acquire_writer(&source_key, &ref_hdb2, &alice_subject, None, 9_999),
+        store_b.acquire_writer(&source_key, &ref_hdb2, &bob_subject, None, 9_999),
+    );
+    let cas_results = [(alice_subject.clone(), cas_a), (bob_subject.clone(), cas_b)];
+    let cas_winners: Vec<_> = cas_results
+        .iter()
+        .filter_map(|(subject, result)| match result {
+            Ok(lease) => Some((subject.clone(), lease.clone())),
+            Err(_) => None,
+        })
+        .collect();
+    assert_eq!(cas_winners.len(), 1, "same-base CAS mints one lease");
+    let (cas_winner, cas_lease) = &cas_winners[0];
+    assert_eq!(cas_lease.generation, 1);
+    assert_eq!(cas_lease.lease_expires_at_unix, 9_999);
+    let cas_loser = cas_results
+        .iter()
+        .find(|(_, result)| result.is_err())
+        .expect("one CAS loser");
+    assert!(
+        matches!(
+            &cas_loser.1,
+            Err(OpStoreError::LeaseContended { holder_subject, generation: 1, lease_expires_at_unix: 9_999 })
+            if holder_subject.as_deref() == Some(cas_winner.as_str())
+        ),
+        "{:?}",
+        cas_loser.1
+    );
+
+    // Service-level race on HDB-1 from the same empty base.
+    let scope_a = scope();
+    let scope_b = scope();
+    let (result_a, result_b) = tokio::join!(
+        service_a.claim(&alice, &scope_a, "HDB-1", 60, 1_000, None, None),
+        service_b.claim(&bob, &scope_b, "HDB-1", 60, 1_000, None, None),
+    );
+    let results = [
+        (alice_subject.clone(), result_a),
+        (bob_subject.clone(), result_b),
+    ];
+    let winners: Vec<_> = results
+        .iter()
+        .filter_map(|(subject, result)| match result {
+            Ok(record) => Some((subject.clone(), record.clone())),
+            Err(_) => None,
+        })
+        .collect();
+    assert_eq!(winners.len(), 1, "exactly one client confirms");
+    let (winner_subject, winner_record) = &winners[0];
+    assert_eq!(winner_record.generation, 1);
+    assert_eq!(winner_record.lease_expires_at_unix, 1_060);
+    assert_eq!(
+        winner_record.holder_subject.as_deref(),
+        Some(winner_subject.as_str())
+    );
+    let loser = results
+        .iter()
+        .find(|(_, result)| result.is_err())
+        .expect("one loser");
+    assert!(
+        matches!(
+            &loser.1,
+            Err(HostedClaimError::Claim(ClaimError::Contended {
+                holder_subject,
+                generation: 1,
+                lease_expires_at_unix: 1_060,
+            })) if holder_subject.as_deref() == Some(winner_subject.as_str())
+        ),
+        "loser sees holder/generation/expiry: {:?}",
+        loser.1
+    );
+
+    // The winner confirms at the service point; a foreign-account
+    // principal learns nothing (NotFound, no holder facts).
+    let winner_service = if winner_subject == &alice_subject {
+        &service_a
+    } else {
+        &service_b
+    };
+    let winner_token = winner_record.token().expect("winner token");
+    winner_service
+        .assert_confirmation(&scope(), "HDB-1", &winner_token, 1_010, None)
+        .await
+        .expect("winner confirms");
+    let carol = context_for("carol").await;
+    let foreign = service_a
+        .claim(&carol, &scope(), "HDB-1", 60, 1_010, None, None)
+        .await
+        .expect_err("foreign account must not claim or learn the holder");
+    assert!(matches!(foreign, HostedClaimError::NotFound), "{foreign:?}");
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// Criterion 2 (HDB-78): an offline session keeps only a local
+/// provisional intention (no journal lease, no global exclusivity,
+/// no successor blocked). Its draft survives provisional expiry;
+/// confirming rechecks the observed generation: preserved with
+/// the live successor's holder/generation/expiry while he holds,
+/// confirmed as the next generation once his lease has lapsed
+/// with no unresolved operations.
+#[tokio::test]
+async fn offline_provisional_preserves_draft_and_rechecks_generation() {
+    let inner: Arc<dyn OperationStore> =
+        Arc::new(SqliteOperationStore::in_memory().expect("store"));
+    let flaky_store = flaky(inner.clone());
+    let alice_store: Arc<dyn OperationStore> = flaky_store.clone();
+    let service_a = HostedClaimService::new(alice_store, authorizer());
+    let service_b = HostedClaimService::new(inner.clone(), authorizer());
+    let alice = context_for("alice").await;
+    let bob = context_for("bob").await;
+    let alice_subject = claim_principal(&alice).expect("alice principal").subject;
+    let bob_subject = claim_principal(&bob).expect("bob principal").subject;
+
+    // Alice's machine cannot reach the provider.
+    flaky_store.down.store(true, Ordering::SeqCst);
+    let outcome = service_a
+        .claim_operation(
+            &alice,
+            &scope(),
+            "HDB-1",
+            "op-offline-1",
+            b"draft-bytes",
+            0,
+            60,
+            60,
+            1_000,
+            None,
+            None,
+        )
+        .await
+        .expect("offline journey keeps a provisional intent");
+    let intent = match outcome {
+        ClaimOperationOutcome::Provisional(intent) => intent,
+        other => panic!("expected provisional outcome, got {other:?}"),
+    };
+    assert!(!intent.grants_global_exclusivity());
+    assert_eq!(intent.draft, b"draft-bytes".to_vec());
+    assert_eq!(intent.observed_generation, 0);
+    assert_eq!(intent.provisional_expires_at_unix, 1_060);
+    assert!(intent.is_expired_at(5_000));
+    // No global lease exists: the provisional blocked nobody.
+    assert!(
+        inner
+            .current_writer(&source_hrn().canonical(), &claim_ref("HDB-1"))
+            .await
+            .expect("read lease")
+            .is_none(),
+        "provisional intent must not write the journal lease"
+    );
+    // A read-only principal cannot even register an intention.
+    let ingest = context_for("ingest").await;
+    let denied = service_a
+        .provisional_intent(
+            &ingest,
+            &scope(),
+            "HDB-1",
+            "op-ingest",
+            b"x".to_vec(),
+            0,
+            60,
+            1_000,
+        )
+        .await
+        .expect_err("read-only principal must not hold an intention");
+    assert!(
+        matches!(denied, HostedClaimError::NotAuthorized),
+        "{denied:?}"
+    );
+
+    // Bob, online on his own machine, confirms globally.
+    let bob_record = service_b
+        .claim(&bob, &scope(), "HDB-1", 60, 1_000, None, None)
+        .await
+        .expect("bob claims while alice is offline");
+    assert_eq!(bob_record.generation, 1);
+    assert_eq!(bob_record.lease_expires_at_unix, 1_060);
+    let bob_token = bob_record.token().expect("bob token");
+
+    // Bob cannot confirm Alice's intention for her.
+    let wrong_holder = service_b
+        .confirm_provisional(&bob, &scope(), &intent, 60, 1_030, None)
+        .await
+        .expect_err("another principal cannot confirm the intent");
+    assert!(
+        matches!(
+            wrong_holder,
+            HostedClaimError::Claim(ClaimError::WrongHolder)
+        ),
+        "{wrong_holder:?}"
+    );
+
+    // Alice reconnects while Bob's lease is live.
+    flaky_store.down.store(false, Ordering::SeqCst);
+    let preserved = service_a
+        .confirm_provisional(&alice, &scope(), &intent, 60, 1_030, None)
+        .await
+        .expect("generation check preserves the intent");
+    match &preserved {
+        ProvisionalOutcome::Preserved {
+            intent: kept,
+            holder_subject,
+            generation,
+            lease_expires_at_unix,
+        } => {
+            assert_eq!(kept.draft, b"draft-bytes".to_vec());
+            assert_eq!(holder_subject.as_deref(), Some(bob_subject.as_str()));
+            assert_eq!(*generation, 1);
+            assert_eq!(*lease_expires_at_unix, 1_060);
+        }
+        other => panic!("expected Preserved, got {other:?}"),
+    }
+    // Bob still confirms undisturbed; Alice's draft survives even
+    // past the provisional expiry, in the session registry.
+    service_b
+        .assert_confirmation(&scope(), "HDB-1", &bob_token, 1_030, None)
+        .await
+        .expect("bob undisturbed by the provisional intent");
+    let kept = service_a
+        .provisional(&scope(), "HDB-1", "op-offline-1")
+        .await
+        .expect("intent kept after expiry");
+    assert_eq!(kept.draft, b"draft-bytes".to_vec());
+    assert!(kept.is_expired_at(5_000));
+
+    // After Bob's lease lapses with no unresolved operations, the
+    // same intent confirms as generation 2 and is consumed.
+    let confirmed = service_a
+        .confirm_provisional(&alice, &scope(), &intent, 60, 5_000, None)
+        .await
+        .expect("confirm after successor lapse");
+    match confirmed {
+        ProvisionalOutcome::Confirmed(record) => {
+            assert_eq!(record.generation, 2);
+            assert_eq!(
+                record.holder_subject.as_deref(),
+                Some(alice_subject.as_str())
+            );
+            assert_eq!(record.lease_expires_at_unix, 5_060);
+        }
+        other => panic!("expected Confirmed, got {other:?}"),
+    }
+    assert!(
+        service_a
+            .provisional(&scope(), "HDB-1", "op-offline-1")
+            .await
+            .is_none(),
+        "confirmed intent is consumed"
+    );
+}
+
+/// Criterion 3 (HDB-78): a prepare response lost after the
+/// journal committed is recovered by consulting the operation
+/// key: the existing operation and its conserved draft are
+/// adopted, nothing is re-emitted (prepare ran once, the claim
+/// is not renewed), a semantic change under the same key is
+/// rejected, and no successor is reassigned by silence while the
+/// operation is unresolved. After the operation confirms and
+/// the holder validly releases, the successor acquires the next
+/// generation and the old token stays fenced.
+#[tokio::test]
+async fn lost_response_recovers_by_key_and_release_allows_succession() {
+    let inner: Arc<dyn OperationStore> =
+        Arc::new(SqliteOperationStore::in_memory().expect("store"));
+    let flaky_store = flaky(inner.clone());
+    flaky_store
+        .lose_prepare_response
+        .store(true, Ordering::SeqCst);
+    let alice_store: Arc<dyn OperationStore> = flaky_store.clone();
+    let service = HostedClaimService::new(alice_store, authorizer());
+    let alice = context_for("alice").await;
+    let bob = context_for("bob").await;
+
+    let first = service
+        .claim_operation(
+            &alice,
+            &scope(),
+            "HDB-1",
+            "op-lost-1",
+            b"work-body",
+            0,
+            3_600,
+            60,
+            1_000,
+            None,
+            None,
+        )
+        .await
+        .expect("lost prepare response still adopts the landed operation");
+    let (operation, record) = match first {
+        ClaimOperationOutcome::AdoptedExisting {
+            operation,
+            record,
+            draft,
+        } => {
+            assert_eq!(draft, b"work-body".to_vec(), "conserved draft recovered");
+            (operation, record.expect("adopted claim record"))
+        }
+        other => panic!("expected AdoptedExisting, got {other:?}"),
+    };
+    assert_eq!(operation.state, OperationState::Prepared);
+    assert_eq!(operation.generation, 1);
+    assert_eq!(record.generation, 1);
+    assert_eq!(record.lease_expires_at_unix, 4_600);
+    assert_eq!(flaky_store.prepare_count(), 1, "prepared exactly once");
+
+    // Retry after the lost response: consult-first adoption, no
+    // second prepare and no lease renewal (expiry unchanged).
+    let retry = service
+        .claim_operation(
+            &alice,
+            &scope(),
+            "HDB-1",
+            "op-lost-1",
+            b"work-body",
+            0,
+            3_600,
+            60,
+            1_010,
+            None,
+            None,
+        )
+        .await
+        .expect("retry adopts by key");
+    match retry {
+        ClaimOperationOutcome::AdoptedExisting {
+            operation: adopted,
+            record: adopted_record,
+            draft,
+        } => {
+            assert_eq!(adopted, operation);
+            assert_eq!(draft, b"work-body".to_vec());
+            assert_eq!(
+                adopted_record.expect("record").lease_expires_at_unix,
+                4_600,
+                "adoption must not renew or re-claim"
+            );
+        }
+        other => panic!("expected AdoptedExisting, got {other:?}"),
+    }
+    assert_eq!(flaky_store.prepare_count(), 1, "no duplicate emission");
+
+    // A semantic change under the same key needs a new identity.
+    let changed = service
+        .claim_operation(
+            &alice,
+            &scope(),
+            "HDB-1",
+            "op-lost-1",
+            b"other-body",
+            0,
+            3_600,
+            60,
+            1_010,
+            None,
+            None,
+        )
+        .await
+        .expect_err("different draft under the same key must fail");
+    assert!(
+        matches!(
+            changed,
+            HostedClaimError::Claim(ClaimError::InvalidInput("operation identity"))
+        ),
+        "{changed:?}"
+    );
+
+    // Silence reassignment check: long after Alice's lease expiry
+    // (4_600) the unresolved operation still quarantines Bob.
+    let quarantined = service
+        .claim_operation(
+            &bob,
+            &scope(),
+            "HDB-1",
+            "op-bob-1",
+            b"bob-body",
+            0,
+            3_600,
+            60,
+            100_000,
+            None,
+            None,
+        )
+        .await
+        .expect_err("unresolved operation blocks silent succession");
+    assert!(
+        matches!(
+            quarantined,
+            HostedClaimError::Claim(ClaimError::Quarantined { .. })
+        ),
+        "{quarantined:?}"
+    );
+
+    // Alice confirms her operation (generation rechecked), then
+    // validly releases; only then does Bob succeed at generation 2.
+    let confirmed = service
+        .confirm_claim_operation(
+            &alice,
+            &scope(),
+            "HDB-1",
+            "op-lost-1",
+            "commit-1",
+            "ref-1",
+            1_020,
+        )
+        .await
+        .expect("confirm claim operation");
+    assert_eq!(confirmed.state, OperationState::Confirmed);
+    let old_token = record.token().expect("alice token");
+    let released = service
+        .release(&alice, &scope(), "HDB-1", &old_token)
+        .await
+        .expect("valid release");
+    assert_eq!(released.status, "released");
+    assert_eq!(released.generation, 1);
+
+    let succession = service
+        .claim_operation(
+            &bob,
+            &scope(),
+            "HDB-1",
+            "op-bob-1",
+            b"bob-body",
+            1,
+            3_600,
+            60,
+            1_030,
+            None,
+            None,
+        )
+        .await
+        .expect("successor after valid release");
+    match succession {
+        ClaimOperationOutcome::Claimed { record, operation } => {
+            assert_eq!(record.generation, 2);
+            assert_eq!(operation.generation, 2);
+            assert_eq!(operation.state, OperationState::Prepared);
+        }
+        other => panic!("expected Claimed, got {other:?}"),
+    }
+    let fenced = service
+        .assert_confirmation(&scope(), "HDB-1", &old_token, 1_040, None)
+        .await
+        .expect_err("old generation stays fenced after succession");
+    assert!(
+        matches!(
+            fenced,
+            HostedClaimError::Claim(ClaimError::StaleGeneration {
+                current: 2,
+                presented: 1
+            })
+        ),
+        "{fenced:?}"
+    );
+}
+
+/// Criterion 3 (HDB-78), indeterminate side: a live but
+/// indeterminate operation is adopted without re-emission, blocks
+/// succession at any clock time, and only an explicit
+/// reconciliation (absent) frees the successor generation.
+#[tokio::test]
+async fn indeterminate_operation_blocks_succession_until_reconciled() {
+    let inner: Arc<dyn OperationStore> =
+        Arc::new(SqliteOperationStore::in_memory().expect("store"));
+    let service = HostedClaimService::new(inner.clone(), authorizer());
+    let alice = context_for("alice").await;
+    let bob = context_for("bob").await;
+    let alice_subject = claim_principal(&alice).expect("alice principal").subject;
+
+    let claimed = service
+        .claim_operation(
+            &alice,
+            &scope(),
+            "HDB-1",
+            "op-ind-1",
+            b"ind-body",
+            0,
+            60,
+            60,
+            1_000,
+            None,
+            None,
+        )
+        .await
+        .expect("alice claims with operation");
+    match claimed {
+        ClaimOperationOutcome::Claimed { record, operation } => {
+            assert_eq!(record.generation, 1);
+            assert_eq!(operation.state, OperationState::Prepared);
+        }
+        other => panic!("expected Claimed, got {other:?}"),
+    }
+    inner
+        .mark_indeterminate("op-ind-1", &alice_subject, 1, "crash window")
+        .await
+        .expect("operation becomes indeterminate");
+
+    // Adoption of the indeterminate operation: same key, same
+    // conserved draft, no re-emission decision made here.
+    let adopted = service
+        .claim_operation(
+            &alice,
+            &scope(),
+            "HDB-1",
+            "op-ind-1",
+            b"ind-body",
+            0,
+            60,
+            60,
+            2_000,
+            None,
+            None,
+        )
+        .await
+        .expect("indeterminate operation adopted by key");
+    match adopted {
+        ClaimOperationOutcome::AdoptedExisting {
+            operation,
+            record,
+            draft,
+        } => {
+            assert_eq!(operation.state, OperationState::Indeterminate);
+            assert_eq!(draft, b"ind-body".to_vec());
+            assert_eq!(record.expect("record").generation, 1);
+        }
+        other => panic!("expected AdoptedExisting, got {other:?}"),
+    }
+
+    // No reassignment by silence, however much time passes.
+    let blocked = service
+        .claim(&bob, &scope(), "HDB-1", 60, 1_000_000, None, None)
+        .await
+        .expect_err("indeterminate effect blocks succession forever");
+    assert!(
+        matches!(
+            blocked,
+            HostedClaimError::Claim(ClaimError::Quarantined { .. })
+        ),
+        "{blocked:?}"
+    );
+
+    // Explicit reconciliation (effect absent) fails the operation;
+    // adoption then reports the terminal result with no record,
+    // and only now does the successor acquire generation 2.
+    inner
+        .reconcile("op-ind-1", ObservedOutcome::Absent)
+        .await
+        .expect("reconcile absent");
+    let failed = service
+        .claim_operation(
+            &alice,
+            &scope(),
+            "HDB-1",
+            "op-ind-1",
+            b"ind-body",
+            0,
+            60,
+            60,
+            1_000_000,
+            None,
+            None,
+        )
+        .await
+        .expect("failed operation adopted by key");
+    match failed {
+        ClaimOperationOutcome::AdoptedExisting {
+            operation, record, ..
+        } => {
+            assert_eq!(operation.state, OperationState::Failed);
+            assert!(record.is_none(), "failed operation holds no claim");
+        }
+        other => panic!("expected AdoptedExisting, got {other:?}"),
+    }
+    let successor = service
+        .claim_operation(
+            &bob,
+            &scope(),
+            "HDB-1",
+            "op-bob-ind",
+            b"bob-body",
+            1,
+            60,
+            60,
+            1_000_000,
+            None,
+            None,
+        )
+        .await
+        .expect("successor after explicit reconciliation");
+    match successor {
+        ClaimOperationOutcome::Claimed { record, operation } => {
+            assert_eq!(record.generation, 2);
+            assert_eq!(operation.generation, 2);
+        }
+        other => panic!("expected Claimed, got {other:?}"),
     }
 }

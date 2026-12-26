@@ -43,6 +43,23 @@
 //! - A claim never grants read/write permission: claiming requires
 //!   write authority (direct or verified-delegated) up front, and
 //!   mutation confirmation revalidates both layers.
+//! - Recoverable journey (HDB-78 / DIST-CLA2): reserving from two
+//!   machines composes the journal primitives of DIST-SYN2 instead
+//!   of minting a second operation identity. The caller's operation
+//!   key is consulted before anything is emitted; an existing
+//!   operation (prepared, indeterminate, confirmed or failed) is
+//!   adopted with its conserved draft and never re-emitted, a
+//!   semantic change under the same key is rejected, and a lost
+//!   prepare response is recovered by consulting the key again.
+//!   While an operation is unresolved, silence and lease expiry
+//!   never reassign the scope: succession stays quarantined until
+//!   reconciliation or a valid confirmation plus release.
+//! - Offline session (HDB-78): when the selected provider does not
+//!   respond, the session keeps a provisional intent in its own
+//!   registry only. It writes no journal lease, grants no global
+//!   exclusivity and yields no token; its draft survives its own
+//!   expiry, and confirming it rechecks the observed generation
+//!   against the authority before any global claim is attempted.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -62,7 +79,10 @@ use hodei_boards_core::{
     VerifiedPrincipal as ClaimPrincipal, PRINCIPAL_SERVICE_ACCOUNT, PRINCIPAL_USER,
     PROVIDER_COMPATIBLE_FILE, PROVIDER_HOSTED_SQL,
 };
-use hodei_boards_store::{OpStoreError, OperationStore, WriterLease};
+use hodei_boards_store::{
+    payload_hash, ConfirmOperation, OpStoreError, OperationRecord, OperationState, OperationStore,
+    PrepareOperation, SourceProfile, WriterLease,
+};
 use hodei_hrn::Hrn;
 use tokio::sync::Mutex;
 
@@ -175,6 +195,113 @@ fn kind_of_subject(subject: &str) -> Option<String> {
     }
 }
 
+/// Maximum bytes accepted for a recoverable claim operation key.
+/// Mirrors the journal idempotency-key bound.
+pub const MAX_CLAIM_OPERATION_KEY_LEN: usize = 512;
+
+/// A local, provisional reservation intention of one offline
+/// session (HDB-78 / DIST-CLA2).
+///
+/// This is deliberately not a [`ClaimRecord`] and produces no
+/// [`ClaimToken`]: it is written only to this service instance's
+/// registry, never to the journal lease, the compatible file
+/// store or any other machine, so it grants no global exclusivity
+/// and blocks no successor. It conserves the caller's draft
+/// verbatim and the generation the session observed before going
+/// offline; confirming it rechecks that generation against the
+/// selected authority before a global claim is attempted. Expiry
+/// of the intention never deletes the draft.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProvisionalClaimIntent {
+    /// Canonical source HRN the intention targets.
+    pub source_key: String,
+    /// Task reserved provisionally (source + task is the scope).
+    pub task_id: String,
+    /// Verified principal that owns the intention.
+    pub principal: ClaimPrincipal,
+    /// Recoverable operation identity reused when the intention is
+    /// later emitted to the journal (never a second identity).
+    pub operation_key: String,
+    /// Caller's draft, conserved verbatim until confirmation or
+    /// explicit discard.
+    pub draft: Vec<u8>,
+    /// Generation observed when the session went offline (`0` when
+    /// no lease had been observed).
+    pub observed_generation: u64,
+    /// Provisional expiry as Unix seconds. Passing it preserves
+    /// the draft; it confers and removes no exclusivity.
+    pub provisional_expires_at_unix: i64,
+}
+
+impl ProvisionalClaimIntent {
+    /// Whether the provisional horizon has passed at `now_unix`.
+    /// Expiry never deletes the intent or its draft.
+    #[must_use]
+    pub fn is_expired_at(&self, now_unix: i64) -> bool {
+        now_unix >= self.provisional_expires_at_unix
+    }
+
+    /// Whether this intention excludes any other machine. Always
+    /// `false`: only a confirmed journal lease excludes globally.
+    #[must_use]
+    pub const fn grants_global_exclusivity(&self) -> bool {
+        false
+    }
+}
+
+/// Outcome of [`HostedClaimService::claim_operation`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ClaimOperationOutcome {
+    /// The global claim was acquired and the operation journaled
+    /// under the caller's key in one journey; the operation waits
+    /// in `Prepared` for its own confirmation.
+    Claimed {
+        /// The confirmed global claim record.
+        record: ClaimRecord,
+        /// The journaled operation under generation `record`.
+        operation: OperationRecord,
+    },
+    /// An operation already existed under the caller's key and was
+    /// adopted instead of re-emitted (lost-response recovery). Its
+    /// conserved draft rides back verbatim; `record` is the current
+    /// claim when the caller still holds the operation generation.
+    AdoptedExisting {
+        /// The existing journal operation, unchanged.
+        operation: OperationRecord,
+        /// Current claim record, when the caller still holds it.
+        record: Option<ClaimRecord>,
+        /// Conserved operation payload, recovered by key.
+        draft: Vec<u8>,
+    },
+    /// The selected provider did not respond. Only a local
+    /// provisional intention was kept: no journal lease was
+    /// written and no other machine is blocked.
+    Provisional(ProvisionalClaimIntent),
+}
+
+/// Outcome of [`HostedClaimService::confirm_provisional`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProvisionalOutcome {
+    /// The generation check passed and a global claim now holds.
+    Confirmed(ClaimRecord),
+    /// A live or quarantined successor blocks confirmation. The
+    /// holder facts are shown only because the caller holds write
+    /// authority over this source; the draft stays preserved in
+    /// the returned intent (and in the session registry).
+    Preserved {
+        /// The unconsumed provisional intention, draft included.
+        intent: ProvisionalClaimIntent,
+        /// Current holder subject, when an authorized caller may
+        /// see it.
+        holder_subject: Option<String>,
+        /// Current generation of the blocking record.
+        generation: u64,
+        /// Blocking lease expiry as Unix seconds (`0` when the
+        /// block is quarantine without a holder view).
+        lease_expires_at_unix: i64,
+    },
+}
+
 /// Serializes claim acquisition across every service instance in
 /// this process, so simultaneous incompatible claimants (even
 /// through different harnesses sharing one journal) cannot both be
@@ -196,6 +323,7 @@ pub struct HostedClaimService {
     authorizer: Arc<HostedAuthorizer>,
     file_store: Option<FileClaimStore>,
     registry: Mutex<BTreeMap<String, ClaimRecord>>,
+    provisional: Mutex<BTreeMap<String, ProvisionalClaimIntent>>,
     claim_lock: Mutex<()>,
 }
 
@@ -208,6 +336,7 @@ impl HostedClaimService {
             authorizer,
             file_store: None,
             registry: Mutex::new(BTreeMap::new()),
+            provisional: Mutex::new(BTreeMap::new()),
             claim_lock: Mutex::new(()),
         }
     }
@@ -384,6 +513,52 @@ impl HostedClaimService {
         Ok((record, journal_lease))
     }
 
+    /// Verifies account residency and write authority (direct or
+    /// verified-delegated) for one claim attempt. Shared by `claim`
+    /// and the recoverable/provisional journey so provider
+    /// selection by authority cannot diverge between paths. Returns
+    /// the validated grant clone and the delegator-may flag.
+    fn verify_claim_authority(
+        &self,
+        context: &VerifiedContext,
+        scope: &TrustedScope,
+        task_id: &str,
+        now_unix: i64,
+        delegation: &Option<(DelegationGrant, VerifiedContext)>,
+    ) -> Result<(Option<DelegationGrant>, bool), HostedClaimError> {
+        let principal = claim_principal(context)?;
+        if principal.account.as_deref() != Some(scope.account()) {
+            return Err(HostedClaimError::NotFound);
+        }
+        match delegation {
+            Some((grant, delegator_context)) => {
+                let delegator = claim_principal(delegator_context)?;
+                if delegator.subject != grant.delegator_subject
+                    || delegator.kind != grant.delegator_kind
+                    || delegator.account != grant.delegator_account
+                    || delegator.account.as_deref() != Some(scope.account())
+                {
+                    return Err(HostedClaimError::Claim(ClaimError::DelegationDenied {
+                        reason: "delegator does not match the grant",
+                    }));
+                }
+                let may = self
+                    .authorizer
+                    .can_write_task(delegator_context, scope, task_id);
+                // verify_delegation also runs inside decide_claim;
+                // surface its verdict before any lease is touched.
+                verify_delegation(grant, &principal, may, "claim", task_id, now_unix)?;
+                Ok((Some(grant.clone()), may))
+            }
+            None => {
+                if !self.authorizer.can_write_task(context, scope, task_id) {
+                    return Err(HostedClaimError::NotAuthorized);
+                }
+                Ok((None, false))
+            }
+        }
+    }
+
     /// Acquires or renews a hosted claim for the verified principal.
     ///
     /// Direct claims require the principal's own write authority over
@@ -411,36 +586,8 @@ impl HostedClaimService {
             .await;
         let _serial = self.claim_lock.lock().await;
         let principal = claim_principal(context)?;
-        if principal.account.as_deref() != Some(scope.account()) {
-            return Err(HostedClaimError::NotFound);
-        }
-        let (grant, delegator_may) = match &delegation {
-            Some((grant, delegator_context)) => {
-                let delegator = claim_principal(delegator_context)?;
-                if delegator.subject != grant.delegator_subject
-                    || delegator.kind != grant.delegator_kind
-                    || delegator.account != grant.delegator_account
-                    || delegator.account.as_deref() != Some(scope.account())
-                {
-                    return Err(HostedClaimError::Claim(ClaimError::DelegationDenied {
-                        reason: "delegator does not match the grant",
-                    }));
-                }
-                let may = self
-                    .authorizer
-                    .can_write_task(delegator_context, scope, task_id);
-                // verify_delegation inside decide_claim enforces the
-                // grant bounds; surface its verdict before any lease.
-                verify_delegation(grant, &principal, may, "claim", task_id, now_unix)?;
-                (Some(grant.clone()), may)
-            }
-            None => {
-                if !self.authorizer.can_write_task(context, scope, task_id) {
-                    return Err(HostedClaimError::NotAuthorized);
-                }
-                (None, false)
-            }
-        };
+        let (grant, delegator_may) =
+            self.verify_claim_authority(context, scope, task_id, now_unix, &delegation)?;
         let request = ClaimRequest {
             scope: task_id.to_string(),
             provider: PROVIDER_HOSTED_SQL.to_string(),
@@ -532,6 +679,512 @@ impl HostedClaimService {
         let key = Self::registry_key(&source_key, task_id);
         self.registry.lock().await.insert(key, record.clone());
         Ok(record)
+    }
+
+    fn provisional_key(source_key: &str, task_id: &str, operation_key: &str) -> String {
+        format!("{source_key}\n{task_id}\n{operation_key}")
+    }
+
+    fn check_operation_key(operation_key: &str) -> Result<(), HostedClaimError> {
+        if operation_key.is_empty()
+            || operation_key.len() > MAX_CLAIM_OPERATION_KEY_LEN
+            || operation_key.chars().any(char::is_control)
+        {
+            return Err(HostedClaimError::Claim(ClaimError::InvalidInput(
+                "operation key",
+            )));
+        }
+        Ok(())
+    }
+
+    /// Builds and registers a provisional intent in this session
+    /// only. Caller must already hold verified write authority
+    /// (direct or delegated) for the scope: this helper touches no
+    /// store, so nothing global can be granted or leaked here.
+    async fn register_provisional(
+        &self,
+        principal: ClaimPrincipal,
+        source_key: &str,
+        task_id: &str,
+        operation_key: &str,
+        draft: Vec<u8>,
+        observed_generation: u64,
+        provisional_ttl_secs: i64,
+        now_unix: i64,
+    ) -> Result<ProvisionalClaimIntent, HostedClaimError> {
+        Self::check_operation_key(operation_key)?;
+        if provisional_ttl_secs <= 0 {
+            return Err(HostedClaimError::Claim(ClaimError::InvalidInput(
+                "provisional ttl",
+            )));
+        }
+        let intent = ProvisionalClaimIntent {
+            source_key: source_key.to_string(),
+            task_id: task_id.to_string(),
+            principal,
+            operation_key: operation_key.to_string(),
+            draft,
+            observed_generation,
+            provisional_expires_at_unix: now_unix + provisional_ttl_secs,
+        };
+        self.provisional.lock().await.insert(
+            Self::provisional_key(source_key, task_id, operation_key),
+            intent.clone(),
+        );
+        Ok(intent)
+    }
+
+    /// Conserves a provisional intention for an offline session
+    /// (HDB-78). Requires direct write authority; delegated
+    /// sessions reach the same shape through
+    /// [`Self::claim_operation`], which verifies delegation first.
+    /// The intent is local to this service instance: no journal
+    /// lease or file claim is written, so no other machine is
+    /// blocked and no global exclusivity is granted. Re-registering
+    /// the same source+task+operation key replaces the kept copy.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn provisional_intent(
+        &self,
+        context: &VerifiedContext,
+        scope: &TrustedScope,
+        task_id: &str,
+        operation_key: &str,
+        draft: Vec<u8>,
+        observed_generation: u64,
+        provisional_ttl_secs: i64,
+        now_unix: i64,
+    ) -> Result<ProvisionalClaimIntent, HostedClaimError> {
+        let principal = claim_principal(context)?;
+        self.verify_claim_authority(context, scope, task_id, now_unix, &None)?;
+        self.register_provisional(
+            principal,
+            &scope.source_hrn().canonical(),
+            task_id,
+            operation_key,
+            draft,
+            observed_generation,
+            provisional_ttl_secs,
+            now_unix,
+        )
+        .await
+    }
+
+    /// Returns the provisional intent this session keeps for one
+    /// scope and operation key, even past its provisional expiry:
+    /// expiry preserves the draft instead of deleting it.
+    pub async fn provisional(
+        &self,
+        scope: &TrustedScope,
+        task_id: &str,
+        operation_key: &str,
+    ) -> Option<ProvisionalClaimIntent> {
+        self.provisional
+            .lock()
+            .await
+            .get(&Self::provisional_key(
+                &scope.source_hrn().canonical(),
+                task_id,
+                operation_key,
+            ))
+            .cloned()
+    }
+
+    /// Discards the kept provisional intent (draft included) for
+    /// one scope and operation key. Never touches the journal.
+    pub async fn discard_provisional(
+        &self,
+        scope: &TrustedScope,
+        task_id: &str,
+        operation_key: &str,
+    ) {
+        self.provisional.lock().await.remove(&Self::provisional_key(
+            &scope.source_hrn().canonical(),
+            task_id,
+            operation_key,
+        ));
+    }
+
+    /// Confirms a provisional intention against the selected
+    /// authority (HDB-78). The observed generation is rechecked
+    /// first: a successor generation that is live or quarantined
+    /// at `now_unix` preserves the intent (draft included) and
+    /// reports its holder, generation and expiry to this
+    /// authorized caller instead of reassigning by silence. Only
+    /// when no blocking successor stands does the ordinary claim
+    /// run and consume the intent. Direct write authority is
+    /// required, exactly as for a direct claim.
+    pub async fn confirm_provisional(
+        &self,
+        context: &VerifiedContext,
+        scope: &TrustedScope,
+        intent: &ProvisionalClaimIntent,
+        lease_ttl_secs: i64,
+        now_unix: i64,
+        observed_revision: Option<String>,
+    ) -> Result<ProvisionalOutcome, HostedClaimError> {
+        let principal = claim_principal(context)?;
+        if intent.principal != principal {
+            return Err(HostedClaimError::Claim(ClaimError::WrongHolder));
+        }
+        if intent.source_key != scope.source_hrn().canonical() {
+            return Err(HostedClaimError::Claim(ClaimError::InvalidInput(
+                "provisional scope",
+            )));
+        }
+        self.verify_claim_authority(context, scope, &intent.task_id, now_unix, &None)?;
+        let observed = self
+            .current_record(scope, &intent.task_id, now_unix)
+            .await?;
+        if let Some(current) = &observed {
+            let successor_moved = current.generation > intent.observed_generation
+                && !current.holder_matches(&principal);
+            if successor_moved && current.blocks_succession_at(now_unix) {
+                return Ok(ProvisionalOutcome::Preserved {
+                    intent: intent.clone(),
+                    holder_subject: current.holder_subject.clone(),
+                    generation: current.generation,
+                    lease_expires_at_unix: current.lease_expires_at_unix,
+                });
+            }
+        }
+        match self
+            .claim(
+                context,
+                scope,
+                &intent.task_id,
+                lease_ttl_secs,
+                now_unix,
+                observed_revision,
+                None,
+            )
+            .await
+        {
+            Ok(record) => {
+                self.discard_provisional(scope, &intent.task_id, &intent.operation_key)
+                    .await;
+                Ok(ProvisionalOutcome::Confirmed(record))
+            }
+            Err(HostedClaimError::Claim(ClaimError::Contended {
+                holder_subject,
+                generation,
+                lease_expires_at_unix,
+            })) => Ok(ProvisionalOutcome::Preserved {
+                intent: intent.clone(),
+                holder_subject,
+                generation,
+                lease_expires_at_unix,
+            }),
+            Err(HostedClaimError::Claim(ClaimError::Quarantined { .. })) => {
+                Ok(ProvisionalOutcome::Preserved {
+                    intent: intent.clone(),
+                    holder_subject: observed
+                        .as_ref()
+                        .and_then(|record| record.holder_subject.clone()),
+                    generation: observed
+                        .as_ref()
+                        .map_or(intent.observed_generation, |record| record.generation),
+                    lease_expires_at_unix: observed
+                        .as_ref()
+                        .map_or(0, |record| record.lease_expires_at_unix),
+                })
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Validates an existing journal operation against this claim
+    /// journey (source, claim ref, writer, profile, draft hash).
+    /// A mismatch is an identity error: a semantic change under
+    /// the same key requires a new operation identity.
+    fn check_claim_operation_identity(
+        &self,
+        existing: &OperationRecord,
+        source_key: &str,
+        task_id: &str,
+        principal: &ClaimPrincipal,
+        draft: &[u8],
+    ) -> Result<(), HostedClaimError> {
+        let same = existing.source_key == source_key
+            && existing.ref_name == Self::claim_ref(task_id)
+            && existing.writer_id == principal.subject
+            && existing.profile == SourceProfile::ServiceManaged
+            && existing.payload_hash == payload_hash(draft);
+        if same {
+            Ok(())
+        } else {
+            Err(HostedClaimError::Claim(ClaimError::InvalidInput(
+                "operation identity",
+            )))
+        }
+    }
+
+    /// Adopts an operation found by key: conserved draft back,
+    /// current record only while the operation generation still
+    /// holds. Never prepares or claims again.
+    async fn adopt_existing_operation(
+        &self,
+        scope: &TrustedScope,
+        task_id: &str,
+        operation_key: &str,
+        existing: OperationRecord,
+        caller_draft: &[u8],
+        now_unix: i64,
+    ) -> Result<ClaimOperationOutcome, HostedClaimError> {
+        let generation = existing.generation.max(0) as u64;
+        let record = match existing.state {
+            OperationState::Failed => None,
+            _ => {
+                let current = self.current_record(scope, task_id, now_unix).await?;
+                current.filter(|record| record.generation == generation)
+            }
+        };
+        if existing.state == OperationState::Confirmed && record.is_none() {
+            // The operation landed, but its generation no longer
+            // holds: adopting it as a live claim would resurrect
+            // a fenced token. Fail closed instead.
+            let current_generation = self
+                .current_record(scope, task_id, now_unix)
+                .await?
+                .map_or(0, |record| record.generation);
+            return Err(HostedClaimError::Claim(ClaimError::StaleGeneration {
+                current: current_generation,
+                presented: generation,
+            }));
+        }
+        let draft = match self.store.queued(operation_key).await {
+            Ok(Some(queued)) => queued.payload,
+            Ok(None) | Err(OpStoreError::MissingPayload { .. }) => caller_draft.to_vec(),
+            Err(error) => return Err(error.into()),
+        };
+        Ok(ClaimOperationOutcome::AdoptedExisting {
+            operation: existing,
+            record,
+            draft,
+        })
+    }
+
+    /// Recoverable claim journey from two machines (HDB-78):
+    /// consults the journal by `operation_key` before emitting,
+    /// acquires the global claim and journals `draft` as the
+    /// operation payload under that same key, and adopts any
+    /// existing result after a lost response instead of
+    /// re-emitting. Contention and quarantine surface as the
+    /// ordinary typed claim errors (holder, generation, expiry
+    /// for an authorized caller over this source). When the
+    /// selected provider does not respond (`Storage` on the
+    /// consult or the claim), only a local
+    /// [`ClaimOperationOutcome::Provisional`] intent is kept.
+    /// `observed_generation` is the base the session saw before
+    /// going offline, recorded on that provisional intent.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn claim_operation(
+        &self,
+        context: &VerifiedContext,
+        scope: &TrustedScope,
+        task_id: &str,
+        operation_key: &str,
+        draft: &[u8],
+        observed_generation: u64,
+        lease_ttl_secs: i64,
+        provisional_ttl_secs: i64,
+        now_unix: i64,
+        observed_revision: Option<String>,
+        delegation: Option<(DelegationGrant, VerifiedContext)>,
+    ) -> Result<ClaimOperationOutcome, HostedClaimError> {
+        Self::check_operation_key(operation_key)?;
+        let principal = claim_principal(context)?;
+        self.verify_claim_authority(context, scope, task_id, now_unix, &delegation)?;
+        let source_key = scope.source_hrn().canonical();
+        // Consult first (DIST-SYN2): an existing operation under
+        // this key is the recovered result, never a re-emission.
+        // A backend failure here means the selected provider is
+        // not responding: keep only a provisional intention.
+        let existing = match self.store.get(operation_key).await {
+            Ok(existing) => existing,
+            Err(OpStoreError::Backend(_)) => {
+                let intent = self
+                    .register_provisional(
+                        principal,
+                        &source_key,
+                        task_id,
+                        operation_key,
+                        draft.to_vec(),
+                        observed_generation,
+                        provisional_ttl_secs,
+                        now_unix,
+                    )
+                    .await?;
+                return Ok(ClaimOperationOutcome::Provisional(intent));
+            }
+            Err(error) => return Err(error.into()),
+        };
+        if let Some(existing) = existing {
+            self.check_claim_operation_identity(
+                &existing,
+                &source_key,
+                task_id,
+                &principal,
+                draft,
+            )?;
+            return self
+                .adopt_existing_operation(scope, task_id, operation_key, existing, draft, now_unix)
+                .await;
+        }
+        let record = match self
+            .claim(
+                context,
+                scope,
+                task_id,
+                lease_ttl_secs,
+                now_unix,
+                observed_revision,
+                delegation,
+            )
+            .await
+        {
+            Ok(record) => record,
+            Err(HostedClaimError::Storage) => {
+                let intent = self
+                    .register_provisional(
+                        principal,
+                        &source_key,
+                        task_id,
+                        operation_key,
+                        draft.to_vec(),
+                        observed_generation,
+                        provisional_ttl_secs,
+                        now_unix,
+                    )
+                    .await?;
+                return Ok(ClaimOperationOutcome::Provisional(intent));
+            }
+            Err(error) => return Err(error),
+        };
+        let prepare = PrepareOperation {
+            idempotency_key: operation_key.to_string(),
+            source_key: source_key.clone(),
+            ref_name: Self::claim_ref(task_id),
+            payload: draft.to_vec(),
+            profile: SourceProfile::ServiceManaged,
+            expected_old_ref_value: None,
+            writer_id: principal.subject.clone(),
+            generation: record.generation as i64,
+        };
+        match self.store.prepare_and_enqueue_audit(prepare, None).await {
+            Ok(operation) => Ok(ClaimOperationOutcome::Claimed { record, operation }),
+            Err(prepare_error) => {
+                // The prepare response may have been lost after
+                // the journal committed. Consult by key before
+                // any re-emission: adopt what actually landed,
+                // and fail closed (never re-prepare blindly)
+                // when nothing can be consulted.
+                match self.store.get(operation_key).await {
+                    Ok(Some(existing)) => {
+                        self.check_claim_operation_identity(
+                            &existing,
+                            &source_key,
+                            task_id,
+                            &principal,
+                            draft,
+                        )?;
+                        self.adopt_existing_operation(
+                            scope,
+                            task_id,
+                            operation_key,
+                            existing,
+                            draft,
+                            now_unix,
+                        )
+                        .await
+                    }
+                    Ok(None) => Err(prepare_error.into()),
+                    Err(error) => Err(error.into()),
+                }
+            }
+        }
+    }
+
+    /// Confirms a journaled claim operation at the journal point,
+    /// after rechecking the claim generation (HDB-78). A fenced
+    /// or released generation fails closed and leaves the
+    /// operation untouched for consultation; silence never
+    /// confirms on the caller's behalf.
+    pub async fn confirm_claim_operation(
+        &self,
+        context: &VerifiedContext,
+        scope: &TrustedScope,
+        task_id: &str,
+        operation_key: &str,
+        confirmed_commit: &str,
+        confirmed_ref_value: &str,
+        now_unix: i64,
+    ) -> Result<OperationRecord, HostedClaimError> {
+        Self::check_operation_key(operation_key)?;
+        let principal = claim_principal(context)?;
+        if principal.account.as_deref() != Some(scope.account()) {
+            return Err(HostedClaimError::NotFound);
+        }
+        let source_key = scope.source_hrn().canonical();
+        let operation = self
+            .store
+            .get(operation_key)
+            .await?
+            .ok_or(HostedClaimError::Claim(ClaimError::InvalidInput(
+                "operation key",
+            )))?;
+        if operation.source_key != source_key
+            || operation.ref_name != Self::claim_ref(task_id)
+            || operation.writer_id != principal.subject
+            || operation.profile != SourceProfile::ServiceManaged
+        {
+            return Err(HostedClaimError::Claim(ClaimError::InvalidInput(
+                "operation identity",
+            )));
+        }
+        let current = self
+            .current_record(scope, task_id, now_unix)
+            .await?
+            .ok_or(HostedClaimError::Claim(ClaimError::NotHeld))?;
+        // Generation, holder and lease rechecked against the
+        // refreshed record before confirming. The operation's own
+        // prepared state legitimately counts as unresolved in the
+        // record, so the generic confirmation quarantine check
+        // (meant for later mutations) must not reject the very
+        // operation being confirmed here; the store confirmation
+        // fences generation again at its own point.
+        let operation_generation = operation.generation.max(0) as u64;
+        if current.generation != operation_generation {
+            return Err(HostedClaimError::Claim(ClaimError::StaleGeneration {
+                current: current.generation,
+                presented: operation_generation,
+            }));
+        }
+        if current.status != "active" {
+            return Err(HostedClaimError::Claim(ClaimError::NotHeld));
+        }
+        if !current.holder_matches(&principal) {
+            return Err(HostedClaimError::Claim(ClaimError::WrongHolder));
+        }
+        if now_unix >= current.lease_expires_at_unix {
+            return Err(HostedClaimError::Claim(ClaimError::Expired {
+                generation: current.generation,
+            }));
+        }
+        let confirmed = self
+            .store
+            .confirm_and_enqueue_audit(
+                ConfirmOperation {
+                    idempotency_key: operation_key.to_string(),
+                    writer_id: principal.subject.clone(),
+                    generation: operation.generation,
+                    confirmed_commit: confirmed_commit.to_string(),
+                    confirmed_ref_value: confirmed_ref_value.to_string(),
+                    expected_old_ref_value: operation.expected_old_ref_value.clone(),
+                },
+                None,
+            )
+            .await?;
+        Ok(confirmed)
     }
 
     /// Renews the caller's own lease; generation and holder are fixed.
