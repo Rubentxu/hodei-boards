@@ -419,3 +419,84 @@ async fn invalid_inputs_are_typed_and_create_is_not_adoptable() {
 
     let _ = std::fs::remove_dir_all(&base);
 }
+
+#[tokio::test]
+async fn reimporting_earlier_bytes_rolls_back_without_duplicates() {
+    let base = temp_root("rollback");
+    let root = base.join("data").join("projects").join("demo");
+    let project = LocalProject::create(&root, params("demo", SourceProfile::ServiceManaged))
+        .expect("create project");
+    project
+        .create_task(NewTask {
+            title: "Original title".to_string(),
+            notes: Some("original note".to_string()),
+            acceptance_criteria: vec![ChecklistEntry::from("original criterion")],
+            ..NewTask::default()
+        })
+        .await
+        .expect("create original");
+
+    // Snapshot the original bytes as an earlier export.
+    let snapshot = base.join("snapshot");
+    let export = project.export_markdown(&snapshot).expect("export snapshot");
+    assert_eq!(export.task_ids, vec!["TASK-1".to_string()]);
+    let original_bytes =
+        std::fs::read_to_string(snapshot.join("tasks").join("task-1.md")).expect("read snapshot");
+
+    // Two edits move the confirmed head past the snapshot twice.
+    project
+        .edit_task(
+            "TASK-1",
+            TaskEdit {
+                title: Some("Edited title".to_string()),
+                ..TaskEdit::default()
+            },
+        )
+        .await
+        .expect("first edit");
+    project
+        .edit_task(
+            "TASK-1",
+            TaskEdit {
+                notes: Some("edited note".to_string()),
+                ..TaskEdit::default()
+            },
+        )
+        .await
+        .expect("second edit");
+    let edited = project
+        .get_task("TASK-1")
+        .expect("read edited")
+        .expect("edited exists");
+    assert_eq!(edited.title, "Edited title");
+    assert_eq!(edited.notes.as_deref(), Some("edited note"));
+
+    // Reimporting the earlier bytes restores them under the same
+    // identifier: no identity collision, no duplicate, same ID.
+    let rollback = project
+        .import_markdown(&snapshot)
+        .await
+        .expect("rollback import must not fail with a payload mismatch");
+    assert_eq!(rollback.updated, vec!["TASK-1".to_string()]);
+    assert!(rollback.created.is_empty());
+    assert!(rollback.unchanged.is_empty());
+    let restored = project
+        .get_task("TASK-1")
+        .expect("read restored")
+        .expect("restored exists");
+    assert_eq!(restored.id, "TASK-1");
+    assert_eq!(restored.title, "Original title");
+    assert_eq!(restored.notes.as_deref(), Some("original note"));
+    assert_eq!(restored.document, original_bytes);
+    assert_eq!(project.list_tasks().expect("list").len(), 1);
+
+    // Importing the same bytes once more is a no-op.
+    let again = project
+        .import_markdown(&snapshot)
+        .await
+        .expect("second rollback");
+    assert_eq!(again.unchanged, vec!["TASK-1".to_string()]);
+    assert!(again.created.is_empty() && again.updated.is_empty());
+
+    let _ = std::fs::remove_dir_all(&base);
+}

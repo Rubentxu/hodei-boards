@@ -1275,11 +1275,17 @@ impl LocalProject {
     }
 
     /// Journals one document mutation: lease, prepare (idempotent by
-    /// payload hash), write the replica file, then confirm at the
-    /// profile point. `ExternalRemote` stops at `Prepared` until
+    /// payload hash bound to the confirmed head it expects), write
+    /// the replica file, then confirm at the profile point.
+    /// `ExternalRemote` stops at `Prepared` until
     /// [`Self::confirm_git_ref`]; `ServiceManaged` confirms Boards by
     /// advancing its durable ref. The `build` closure runs under the
-    /// lease so ID allocation observes other writers' documents.
+    /// lease so ID allocation and edit snapshots observe other
+    /// writers' documents. Binding the expected head into the
+    /// idempotency key keeps an exact retry a replay, while
+    /// reapplying earlier bytes after the head moved (rollback by
+    /// reimport) is a fresh operation that restores the content
+    /// instead of colliding with the original identity.
     async fn journal_mutation<F>(
         &self,
         action: &str,
@@ -1294,16 +1300,22 @@ impl LocalProject {
             return Err(invalid(format!("invalid task id {task_id:?}")));
         }
         let payload = document.as_bytes();
-        let key = format!(
-            "local:{}:{}:{}",
-            self.manifest.slug,
-            task_id.to_lowercase(),
-            payload_hash(payload)
-        );
         let expected_old = self
             .store
             .confirmed_head(&self.manifest.source_key, &self.manifest.ref_name)
             .await?;
+        // The journal identity includes the expected head, so the
+        // key binds it too (hashed: a ref value may be long). Same
+        // payload at the same head replays; the same payload at a
+        // later head is a new operation restoring earlier bytes.
+        let head_tag = payload_hash(expected_old.as_deref().unwrap_or("").as_bytes());
+        let key = format!(
+            "local:{}:{}:{}:{}",
+            self.manifest.slug,
+            task_id.to_lowercase(),
+            payload_hash(payload),
+            head_tag
+        );
         let record = self
             .store
             .prepare_and_enqueue_audit(
@@ -1417,10 +1429,10 @@ impl LocalProject {
     ) -> Result<OperationRecord, LocalProjectError> {
         let wanted = task_id.trim();
         let loaded = self.load_all()?;
-        let (canonical, current) = loaded
+        let canonical = loaded
             .iter()
             .find(|(_, _, view)| view.id.eq_ignore_ascii_case(wanted))
-            .map(|(_, document, view)| (view.id.clone(), document.clone()))
+            .map(|(_, _, view)| view.id.clone())
             .ok_or_else(|| LocalProjectError::TaskNotFound {
                 task_id: wanted.to_string(),
             })?;
@@ -1456,8 +1468,20 @@ impl LocalProject {
             acceptance_criteria: criteria,
             dependencies,
         };
-        self.journal_mutation("edit", move |_| {
-            Ok((canonical.clone(), apply_edit(&current, &normalized)))
+        // The document snapshot is reloaded inside the build
+        // closure, under the writer lease, so a concurrent edit
+        // cannot be silently overwritten (lost update): the edit
+        // applies to the freshest stored bytes.
+        self.journal_mutation("edit", move |project| {
+            let fresh = project
+                .load_all()?
+                .into_iter()
+                .find(|(_, _, view)| view.id.eq_ignore_ascii_case(&canonical))
+                .map(|(_, document, _)| document)
+                .ok_or_else(|| LocalProjectError::TaskNotFound {
+                    task_id: canonical.clone(),
+                })?;
+            Ok((canonical.clone(), apply_edit(&fresh, &normalized)))
         })
         .await
     }
@@ -1551,7 +1575,15 @@ impl LocalProject {
     /// unique inside the source, dependencies resolvable against the
     /// stored-plus-incoming set). Reimporting identical bytes is a
     /// no-op per task (`unchanged`, no journal row, never a
-    /// duplicate); changed bytes update the same identifier.
+    /// duplicate); changed bytes update the same identifier, so
+    /// reimporting an earlier export after edits rolls the content
+    /// back to those bytes under the same identifiers.
+    ///
+    /// Application is per document, not atomic across the set: the
+    /// whole set validates before anything is written, but a journal
+    /// failure midway leaves earlier documents applied. Retrying
+    /// the import converges, because applied documents then read as
+    /// `unchanged`.
     pub async fn import_markdown(&self, source: &Path) -> Result<ImportReport, LocalProjectError> {
         let dir = {
             let nested = source.join(TASKS_DIR);
