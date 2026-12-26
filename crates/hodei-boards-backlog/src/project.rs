@@ -5,7 +5,28 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
+use serde::Serialize;
+
 use crate::config::{parse_config, serialize_config, BacklogConfig, ConfigError, ConfigNumber};
+
+/// File, at a project root or at the enclosing Git top level, that
+/// associates the checkout with a Boards instance scope.
+///
+/// The format is flat `key: value` lines with the keys `instance`,
+/// `tenant`, `project`, `source` and `repository`. Unknown keys are
+/// ignored so newer files stay readable.
+pub const BOARD_ASSOCIATION_FILE: &str = ".board";
+
+/// Environment variable naming a personal (per-user, uncommitted)
+/// association file with the same format as [`BOARD_ASSOCIATION_FILE`].
+///
+/// A personal association takes precedence over the committed `.board`
+/// file of the same project when its declared `repository`, when
+/// present, matches one of the checkout's Git remotes.
+pub const PERSONAL_ASSOCIATION_ENV: &str = "HODEI_BOARDS_ASSOCIATION_FILE";
+
+/// Schema version of the project-resolution explanation document.
+pub const EXPLAIN_SCHEMA_VERSION: u32 = 1;
 
 /// Where the project configuration file lives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,6 +49,19 @@ pub enum ProjectError {
     },
     /// No Backlog.md project was found from the working directory.
     NotFound,
+    /// More than one incompatible project contains the working directory
+    /// and none was explicitly selected, so opening is refused.
+    AmbiguousCandidates {
+        /// Candidate project roots, nearest first.
+        candidates: Vec<String>,
+    },
+    /// A `.board` or personal association file is malformed.
+    InvalidBoardAssociation {
+        /// Association file path.
+        path: String,
+        /// Why the file was rejected.
+        message: String,
+    },
     /// Configuration parsing failed with a value error.
     Config(ConfigError),
     /// The requested backlog directory is absolute, outside the project or empty.
@@ -52,6 +86,14 @@ impl fmt::Display for ProjectError {
                 write!(f, "Invalid directory from {source}: {path}")
             }
             Self::NotFound => write!(f, "No Backlog.md project found. Run \x60backlog init\x60 to initialize."),
+            Self::AmbiguousCandidates { candidates } => write!(
+                f,
+                "Ambiguous project: {} all contain the working directory. Run \x60hodei-boards context explain\x60 to inspect them, then select one explicitly: set BACKLOG_CWD to its root, run from that root, or use --workspace-project <key>.",
+                candidates.join(", ")
+            ),
+            Self::InvalidBoardAssociation { path, message } => {
+                write!(f, "Invalid board association in {path}: {message}")
+            }
             Self::Config(error) => error.fmt(f),
             Self::InvalidBacklogDirectory => write!(
                 f,
@@ -339,10 +381,33 @@ fn backlog_context_at(directory: &Path) -> bool {
     resolution.config_path.is_some() || directory.join("backlog.json").is_file()
 }
 
+/// Git work-tree top level enclosing a directory, when one exists.
+#[must_use]
+pub fn git_toplevel_at(start_dir: &Path) -> Option<PathBuf> {
+    let output = Command::new("git")
+        .args(["rev-parse", "--show-toplevel"])
+        .current_dir(start_dir)
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let root = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if root.is_empty() {
+        None
+    } else {
+        Some(PathBuf::from(root))
+    }
+}
+
 /// Finds the enclosing Backlog.md project root starting at a directory.
 ///
 /// Walks ancestors first and falls back to Git's work-tree root so a
 /// GIT_WORK_TREE outside the ancestry still resolves like upstream.
+///
+/// This is the legacy nearest-ancestor lookup. [`ProjectContext::open`]
+/// applies the stricter candidate policy of
+/// [`resolve_project_root_for_open`].
 pub fn find_project_root(start_dir: &Path) -> Option<PathBuf> {
     let mut current = start_dir.to_path_buf();
     loop {
@@ -355,24 +420,619 @@ pub fn find_project_root(start_dir: &Path) -> Option<PathBuf> {
         }
         current = parent;
     }
-    let output = Command::new("git")
-        .args(["rev-parse", "--show-toplevel"])
-        .current_dir(start_dir)
-        .output()
-        .ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let root = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    if root.is_empty() {
-        return None;
-    }
-    let root_path = PathBuf::from(root);
+    let root_path = git_toplevel_at(start_dir)?;
     if backlog_context_at(&root_path) {
         Some(root_path)
     } else {
         None
     }
+}
+
+/// Every Backlog.md project root enclosing a directory, nearest first.
+///
+/// Unlike [`find_project_root`], the ancestor walk does not stop at the
+/// first hit: in a monorepo an inner project and the project at the
+/// repository root can both contain the working directory. Git's
+/// work-tree top level is appended last when it is a project outside
+/// the ancestry (for example through `GIT_WORK_TREE`).
+#[must_use]
+pub fn find_project_candidates(start_dir: &Path) -> Vec<PathBuf> {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    let mut current = start_dir.to_path_buf();
+    loop {
+        if backlog_context_at(&current) && !candidates.contains(&current) {
+            candidates.push(current.clone());
+        }
+        let Some(parent) = current.parent().map(Path::to_path_buf) else {
+            break;
+        };
+        if parent == current {
+            break;
+        }
+        current = parent;
+    }
+    if let Some(root_path) = git_toplevel_at(start_dir) {
+        if backlog_context_at(&root_path) && !candidates.contains(&root_path) {
+            candidates.push(root_path);
+        }
+    }
+    candidates
+}
+
+/// Resolves the one project root an open may use from a directory.
+///
+/// A single candidate wins. When several incompatible candidates
+/// contain the directory, none is guessed: opening is refused with
+/// [`ProjectError::AmbiguousCandidates`] unless the directory itself
+/// is one candidate root, which counts as explicit selection (the
+/// same selection `--workspace-project` performs by pointing
+/// `BACKLOG_CWD` at the chosen root).
+pub fn resolve_project_root_for_open(start_dir: &Path) -> Result<PathBuf, ProjectError> {
+    let candidates = find_project_candidates(start_dir);
+    match candidates.as_slice() {
+        [] => Err(ProjectError::NotFound),
+        [only] => Ok(only.clone()),
+        _ => {
+            let start = absolute_lexical(start_dir);
+            if let Some(selected) = candidates
+                .iter()
+                .find(|root| absolute_lexical(root) == start)
+            {
+                return Ok(selected.clone());
+            }
+            Err(ProjectError::AmbiguousCandidates {
+                candidates: candidates
+                    .iter()
+                    .map(|root| root.display().to_string())
+                    .collect(),
+            })
+        }
+    }
+}
+
+fn absolute_lexical(path: &Path) -> PathBuf {
+    let joined = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .unwrap_or_else(|_| PathBuf::from("."))
+            .join(path)
+    };
+    normalize_path(&joined)
+}
+
+/// Where a candidate's instance scope came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AssociationOrigin {
+    /// A committed `.board` file associated the checkout.
+    BoardFile,
+    /// The per-user association named by
+    /// [`PERSONAL_ASSOCIATION_ENV`] associated the checkout.
+    PersonalAssociation,
+    /// A local Git checkout with no applicable association.
+    GitLocal,
+    /// A filesystem-only Markdown project with no Git repository.
+    LocalMarkdown,
+}
+
+impl AssociationOrigin {
+    /// Stable wire label of the origin.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::BoardFile => "board-file",
+            Self::PersonalAssociation => "personal-association",
+            Self::GitLocal => "git-local",
+            Self::LocalMarkdown => "local-markdown",
+        }
+    }
+}
+
+impl fmt::Display for AssociationOrigin {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// One parsed association file (`.board` or personal association).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BoardAssociation {
+    /// Declared instance, when present.
+    pub instance: Option<String>,
+    /// Declared tenant account, when present.
+    pub tenant: Option<String>,
+    /// Declared project identifier, when present.
+    pub project: Option<String>,
+    /// Declared source identifier, when present.
+    pub source: Option<String>,
+    /// Declared canonical repository URL, when present.
+    pub repository: Option<String>,
+    /// File the association was read from.
+    pub path: PathBuf,
+}
+
+fn valid_scope_token(value: &str) -> bool {
+    !value.is_empty()
+        && value
+            .chars()
+            .all(|c| !c.is_whitespace() && !c.is_control() && c != '/' && c != '@')
+}
+
+/// Parses association content in flat `key: value` lines.
+///
+/// Scope values must be single identity tokens; the `repository` value
+/// is a URL and is kept verbatim. Unknown keys are ignored.
+pub fn parse_board_association(
+    content: &str,
+    path: &Path,
+) -> Result<BoardAssociation, ProjectError> {
+    let mut association = BoardAssociation {
+        instance: None,
+        tenant: None,
+        project: None,
+        source: None,
+        repository: None,
+        path: path.to_path_buf(),
+    };
+    for raw_line in content.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let Some(colon) = line.find(':') else {
+            continue;
+        };
+        let key = line[..colon].trim();
+        let value = line[colon + 1..]
+            .trim()
+            .trim_matches(|c| c == '\'' || c == '"');
+        let slot = match key {
+            "instance" => &mut association.instance,
+            "tenant" | "account" => &mut association.tenant,
+            "project" | "project_id" | "projectId" => &mut association.project,
+            "source" | "source_id" | "sourceId" => &mut association.source,
+            "repository" | "repo" | "remote_url" | "remoteUrl" => &mut association.repository,
+            _ => continue,
+        };
+        if key == "repository" || key == "repo" || key.ends_with("_url") || key.ends_with("Url") {
+            if value.is_empty() || value.chars().any(|c| c.is_whitespace() || c.is_control()) {
+                return Err(ProjectError::InvalidBoardAssociation {
+                    path: path.display().to_string(),
+                    message: format!("invalid repository value {value:?}"),
+                });
+            }
+        } else if !valid_scope_token(value) {
+            return Err(ProjectError::InvalidBoardAssociation {
+                path: path.display().to_string(),
+                message: format!("invalid {key} value {value:?}: expected a single token"),
+            });
+        }
+        *slot = Some(value.to_string());
+    }
+    Ok(association)
+}
+
+fn read_association_file(path: &Path) -> Result<Option<BoardAssociation>, ProjectError> {
+    if !path.is_file() {
+        return Ok(None);
+    }
+    let content = fs::read_to_string(path).map_err(|error| io_error(path, error))?;
+    Ok(Some(parse_board_association(&content, path)?))
+}
+
+/// Finds the nearest `.board` for a candidate, searching from its root
+/// up to the enclosing Git top level (a monorepo association may live
+/// at the repository root while the project sits in a subdirectory).
+fn find_board_association(root: &Path) -> Result<Option<BoardAssociation>, ProjectError> {
+    let top = git_toplevel_at(root).filter(|top| root.starts_with(top));
+    let mut current = root.to_path_buf();
+    loop {
+        if let Some(association) = read_association_file(&current.join(BOARD_ASSOCIATION_FILE))? {
+            return Ok(Some(association));
+        }
+        if top.as_deref() == Some(current.as_path()) {
+            return Ok(None);
+        }
+        let Some(parent) = current.parent().map(Path::to_path_buf) else {
+            return Ok(None);
+        };
+        if parent == current {
+            return Ok(None);
+        }
+        current = parent;
+        if top.is_none() {
+            // Without Git there is no repository boundary to search to:
+            // only the project root itself carries an association.
+            return Ok(None);
+        }
+    }
+}
+
+fn load_personal_association() -> Result<Option<BoardAssociation>, ProjectError> {
+    let Ok(raw) = std::env::var(PERSONAL_ASSOCIATION_ENV) else {
+        return Ok(None);
+    };
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    let path = absolute_lexical(Path::new(trimmed));
+    if !path.is_file() {
+        return Err(ProjectError::Io {
+            path: path.display().to_string(),
+            message: format!(
+                "{PERSONAL_ASSOCIATION_ENV} names a personal association file that does not exist"
+            ),
+        });
+    }
+    read_association_file(&path)
+}
+
+/// Best-effort canonical form of a repository URL for identity
+/// comparison: scheme and user dropped, scp-like syntax folded to
+/// `host/path`, host lowercased, port and trailing `.git` or `/`
+/// removed. This is an identity heuristic, never a security proof.
+#[must_use]
+pub fn canonical_repository_url(raw: &str) -> String {
+    let mut value = raw.trim().to_string();
+    while value.ends_with('/') {
+        value.pop();
+    }
+    if let Some(stripped) = value.strip_suffix(".git") {
+        value = stripped.trim_end_matches('/').to_string();
+    }
+    // scp-like syntax: user@host:path (only outside a scheme URL, so a
+    // port in ssh://user@host:port/path is not mistaken for the path).
+    if let Some(at) = value.find('@') {
+        if !value[..at].contains("://") && !value[..at].contains('/') {
+            let rest = &value[at + 1..];
+            if let Some((host, path)) = rest.split_once(':') {
+                value = format!("{host}/{path}");
+            }
+        }
+    }
+    if let Some(scheme_end) = value.find("://") {
+        value = value[scheme_end + 3..].to_string();
+    }
+    if let Some(at) = value.find('@') {
+        let before = &value[..at];
+        if !before.contains('/') {
+            value = value[at + 1..].to_string();
+        }
+    }
+    let (host, path) = match value.split_once('/') {
+        Some((host, path)) => (host.to_string(), Some(path.to_string())),
+        None => (value.clone(), None),
+    };
+    let host = match host.split_once(':') {
+        Some((name, port)) if !port.is_empty() && port.chars().all(|c| c.is_ascii_digit()) => {
+            name.to_string()
+        }
+        _ => host,
+    };
+    let host = host.to_lowercase();
+    match path {
+        Some(path) => format!("{host}/{path}"),
+        None => host,
+    }
+}
+
+/// One configured Git remote of a checkout.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitRemote {
+    /// Remote name (for example `origin`).
+    pub name: String,
+    /// Configured remote URL as written.
+    pub url: String,
+}
+
+/// Lists the push URL of every configured Git remote of a directory.
+#[must_use]
+pub fn git_remotes_at(directory: &Path) -> Vec<GitRemote> {
+    let output = match Command::new("git")
+        .args(["remote", "-v"])
+        .current_dir(directory)
+        .output()
+    {
+        Ok(output) if output.status.success() => output,
+        _ => return Vec::new(),
+    };
+    let mut remotes: Vec<GitRemote> = Vec::new();
+    for line in String::from_utf8_lossy(&output.stdout).lines() {
+        let mut fields = line.split_whitespace();
+        let (Some(name), Some(url), Some(kind)) = (fields.next(), fields.next(), fields.next())
+        else {
+            continue;
+        };
+        if kind != "(push)" {
+            continue;
+        }
+        let remote = GitRemote {
+            name: name.to_string(),
+            url: url.to_string(),
+        };
+        if let Some(existing) = remotes.iter_mut().find(|r| r.name == remote.name) {
+            *existing = remote;
+        } else {
+            remotes.push(remote);
+        }
+    }
+    remotes
+}
+
+/// Repository facts explained for one candidate.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepositoryExplanation {
+    /// Git work-tree top level, when the candidate lives in a repo.
+    pub root: Option<String>,
+    /// Configured remotes (push URLs), in `git remote -v` order.
+    pub remotes: Vec<GitRemote>,
+    /// Repository URL declared by the considered association, if any.
+    pub declared_repository: Option<String>,
+    /// Whether the declared repository matches a configured remote:
+    /// `Some(true)`, `Some(false)` for a fork-like mismatch, or `None`
+    /// when no repository was declared.
+    pub repository_matches: Option<bool>,
+}
+
+/// One candidate project explained by [`explain_project_resolution`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectCandidateExplanation {
+    /// Candidate project root.
+    pub root: String,
+    /// Project-relative backlog directory name, when known.
+    pub backlog_dir_name: Option<String>,
+    /// Configuration file path, when known.
+    pub config_path: Option<String>,
+    /// Whether this candidate is the selected one.
+    pub selected: bool,
+    /// Origin of the candidate's effective scope.
+    pub origin: AssociationOrigin,
+    /// Effective instance scope.
+    pub instance: String,
+    /// Effective tenant account scope.
+    pub tenant: String,
+    /// Effective project identifier scope.
+    pub project: String,
+    /// Effective source identifier scope.
+    pub source: String,
+    /// Association file that supplied the scope, when one applied.
+    pub association_path: Option<String>,
+    /// Whether an association was rejected for this candidate (for
+    /// example a fork whose remotes do not match the declared
+    /// repository, so it inherits no authorization from it).
+    pub association_rejected: bool,
+    /// Human-readable rejection reason, when rejected.
+    pub rejection_reason: Option<String>,
+    /// Repository facts of the candidate.
+    pub repository: RepositoryExplanation,
+}
+
+/// Explanation of how a directory resolves to a project (HDB-67).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectResolutionExplanation {
+    /// Schema version of this document.
+    pub schema_version: u32,
+    /// Directory resolution started from (absolute, lexical).
+    pub start: String,
+    /// Origin of the selected candidate, when one is selected.
+    pub origin: Option<AssociationOrigin>,
+    /// Whether several incompatible candidates contain the start and
+    /// none was explicitly selected.
+    pub ambiguous: bool,
+    /// Selected project root, when one is selected.
+    pub selected_root: Option<String>,
+    /// Effective instance of the selected candidate.
+    pub instance: Option<String>,
+    /// Effective tenant account of the selected candidate.
+    pub tenant: Option<String>,
+    /// Effective project identifier of the selected candidate.
+    pub project: Option<String>,
+    /// Effective source identifier of the selected candidate.
+    pub source: Option<String>,
+    /// Every candidate found, nearest first.
+    pub candidates: Vec<ProjectCandidateExplanation>,
+}
+
+fn slug_token(raw: &str) -> String {
+    let cleaned: String = raw
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-' | '.') {
+                ch
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let cleaned = cleaned.trim_matches('-').to_string();
+    if cleaned.is_empty()
+        || !cleaned
+            .chars()
+            .next()
+            .is_some_and(|ch| ch.is_ascii_alphanumeric())
+    {
+        "local".to_string()
+    } else {
+        cleaned
+    }
+}
+
+fn candidate_project_name(root: &Path, resolution: &BacklogDirectoryResolution) -> String {
+    if let Some(config_path) = &resolution.config_path {
+        if let Ok(content) = fs::read_to_string(config_path) {
+            if let Ok(document) = parse_config(&content, config_path) {
+                let name = document.config.project_name.trim();
+                if !name.is_empty() {
+                    return name.to_string();
+                }
+            }
+        }
+    }
+    root.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "local".to_string())
+}
+
+fn explain_candidate(
+    root: &Path,
+    personal: Option<&BoardAssociation>,
+) -> Result<ProjectCandidateExplanation, ProjectError> {
+    let resolution = resolve_backlog_directory(root);
+    let project_name = candidate_project_name(root, &resolution);
+    let git_root = git_toplevel_at(root);
+    let remotes = git_remotes_at(root);
+    let board = find_board_association(root)?;
+
+    let mut declared_repository: Option<String> = None;
+    let mut repository_matches: Option<bool> = None;
+    let mut rejection_reason: Option<String> = None;
+    let mut applied: Option<(AssociationOrigin, &BoardAssociation)> = None;
+    for (origin, candidate) in [
+        (AssociationOrigin::PersonalAssociation, personal),
+        (AssociationOrigin::BoardFile, board.as_ref()),
+    ] {
+        let Some(association) = candidate else {
+            continue;
+        };
+        if let Some(declared) = &association.repository {
+            let declared_canonical = canonical_repository_url(declared);
+            let matches = remotes
+                .iter()
+                .any(|remote| canonical_repository_url(&remote.url) == declared_canonical);
+            if repository_matches.is_none() {
+                declared_repository = Some(declared.clone());
+                repository_matches = Some(matches);
+            }
+            if !matches {
+                rejection_reason = Some(format!(
+                    "declared repository {declared} matches no configured remote; a fork does not inherit this association"
+                ));
+                continue;
+            }
+        }
+        applied = Some((origin, association));
+        break;
+    }
+
+    let (origin, instance, tenant, project, source, association_path) = match applied {
+        Some((applied_origin, association)) => {
+            rejection_reason = None;
+            (
+                applied_origin,
+                association
+                    .instance
+                    .clone()
+                    .unwrap_or_else(|| "local".to_string()),
+                association
+                    .tenant
+                    .clone()
+                    .unwrap_or_else(|| "local".to_string()),
+                association
+                    .project
+                    .clone()
+                    .unwrap_or_else(|| slug_token(&project_name)),
+                association
+                    .source
+                    .clone()
+                    .unwrap_or_else(|| slug_token(&project_name)),
+                Some(association.path.display().to_string()),
+            )
+        }
+        None => {
+            let origin = if git_root.is_some() {
+                AssociationOrigin::GitLocal
+            } else {
+                AssociationOrigin::LocalMarkdown
+            };
+            let slug = slug_token(&project_name);
+            (
+                origin,
+                "local".to_string(),
+                "local".to_string(),
+                slug.clone(),
+                slug,
+                None,
+            )
+        }
+    };
+
+    Ok(ProjectCandidateExplanation {
+        root: root.display().to_string(),
+        backlog_dir_name: resolution.backlog_dir_name.clone(),
+        config_path: resolution
+            .config_path
+            .as_ref()
+            .map(|path| path.display().to_string()),
+        selected: false,
+        origin,
+        instance,
+        tenant,
+        project,
+        source,
+        association_path,
+        association_rejected: rejection_reason.is_some(),
+        rejection_reason,
+        repository: RepositoryExplanation {
+            root: git_root.map(|path| path.display().to_string()),
+            remotes,
+            declared_repository,
+            repository_matches,
+        },
+    })
+}
+
+/// Explains how a directory resolves to a project, without opening it
+/// for writing: origin and scope (instance, tenant, project, source)
+/// per candidate, plus its repository facts.
+///
+/// Selection follows [`resolve_project_root_for_open`]: a single
+/// candidate, or a start directory that is itself a candidate root,
+/// selects that candidate; otherwise the explanation is ambiguous.
+pub fn explain_project_resolution(
+    start_dir: &Path,
+) -> Result<ProjectResolutionExplanation, ProjectError> {
+    let start = absolute_lexical(start_dir);
+    let personal = load_personal_association()?;
+    let roots = find_project_candidates(&start);
+    let mut candidates: Vec<ProjectCandidateExplanation> = Vec::new();
+    for root in &roots {
+        candidates.push(explain_candidate(root, personal.as_ref())?);
+    }
+    let selected_index: Option<usize> = if candidates.len() == 1 {
+        Some(0)
+    } else if candidates
+        .iter()
+        .any(|candidate| Path::new(&candidate.root) == start.as_path())
+    {
+        candidates
+            .iter()
+            .position(|candidate| Path::new(&candidate.root) == start.as_path())
+    } else {
+        None
+    };
+    let ambiguous = selected_index.is_none() && !candidates.is_empty();
+    if let Some(index) = selected_index {
+        candidates[index].selected = true;
+    }
+    let selected = selected_index.map(|index| &candidates[index]);
+    Ok(ProjectResolutionExplanation {
+        schema_version: EXPLAIN_SCHEMA_VERSION,
+        start: start.display().to_string(),
+        origin: selected.map(|candidate| candidate.origin),
+        ambiguous,
+        selected_root: selected.map(|candidate| candidate.root.clone()),
+        instance: selected.map(|candidate| candidate.instance.clone()),
+        tenant: selected.map(|candidate| candidate.tenant.clone()),
+        project: selected.map(|candidate| candidate.project.clone()),
+        source: selected.map(|candidate| candidate.source.clone()),
+        candidates,
+    })
 }
 
 /// Resolves the working directory used by commands, honoring --cwd and
@@ -451,8 +1111,14 @@ pub struct ProjectContext {
 
 impl ProjectContext {
     /// Opens the project enclosing start_dir.
+    ///
+    /// When several incompatible projects contain the directory, the
+    /// open is refused with [`ProjectError::AmbiguousCandidates`]
+    /// before anything is read for migration or written, until the
+    /// caller selects one root explicitly (see
+    /// [`resolve_project_root_for_open`]).
     pub fn open(start_dir: &Path) -> Result<Self, ProjectError> {
-        let root = find_project_root(start_dir).ok_or(ProjectError::NotFound)?;
+        let root = resolve_project_root_for_open(start_dir)?;
         let resolution = resolve_backlog_directory(&root);
         let config_path = resolution
             .config_path
@@ -789,6 +1455,82 @@ mod tests {
         let resolution = resolve_backlog_directory(&base);
         assert_eq!(resolution.backlog_dir_name.as_deref(), Some("backlog"));
         assert_eq!(resolution.config_source, Some(ConfigLocation::Folder));
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn canonical_repository_url_folds_spellings_of_the_same_remote() {
+        let expected = "github.com/org/repo";
+        for spelling in [
+            "https://github.com/org/repo.git",
+            "https://github.com/org/repo/",
+            "git@github.com:org/repo.git",
+            "ssh://git@github.com/org/repo",
+            "ssh://git@github.com:22/org/repo.git",
+            "HTTPS://GitHub.COM/org/repo",
+        ] {
+            assert_eq!(canonical_repository_url(spelling), expected, "{spelling}");
+        }
+        assert_ne!(
+            canonical_repository_url("https://github.com/fork/repo.git"),
+            expected
+        );
+        assert_eq!(
+            canonical_repository_url("/srv/repos/org/repo.git"),
+            "/srv/repos/org/repo",
+        );
+    }
+
+    #[test]
+    fn board_association_parses_scope_and_rejects_bad_tokens() {
+        let path = Path::new(".board");
+        let parsed = parse_board_association(
+            "# comment\ninstance: hodei.example\ntenant: acme\nproject: boards\nsource: repo-main\nrepository: https://github.com/org/repo.git\nunknown_key: kept-out\n",
+            path,
+        )
+        .expect("parse .board");
+        assert_eq!(parsed.instance.as_deref(), Some("hodei.example"));
+        assert_eq!(parsed.tenant.as_deref(), Some("acme"));
+        assert_eq!(parsed.project.as_deref(), Some("boards"));
+        assert_eq!(parsed.source.as_deref(), Some("repo-main"));
+        assert_eq!(
+            parsed.repository.as_deref(),
+            Some("https://github.com/org/repo.git")
+        );
+        let rejected = parse_board_association("tenant: has space\n", path)
+            .expect_err("whitespace token must fail");
+        assert!(matches!(
+            rejected,
+            ProjectError::InvalidBoardAssociation { .. }
+        ));
+    }
+
+    #[test]
+    fn candidates_collect_nested_projects_and_exact_root_selects() {
+        let base = std::env::temp_dir().join(format!("hb-candidates-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let outer = base.clone();
+        let inner = base.join("pkg/inner");
+        let deep = inner.join("deep");
+        for root in [&outer, &inner] {
+            fs::create_dir_all(root.join("backlog/tasks")).unwrap();
+            fs::write(root.join("backlog/config.yml"), "project_name: \"P\"\n").unwrap();
+        }
+        fs::create_dir_all(&deep).unwrap();
+        let candidates = find_project_candidates(&deep);
+        assert_eq!(candidates, vec![inner.clone(), outer.clone()]);
+        assert_eq!(
+            resolve_project_root_for_open(&inner),
+            Ok(inner.clone()),
+            "the exact root is an explicit selection"
+        );
+        assert_eq!(resolve_project_root_for_open(&outer), Ok(outer.clone()),);
+        let refused = resolve_project_root_for_open(&deep)
+            .expect_err("two candidates from a subdir must not be guessed");
+        assert!(matches!(refused, ProjectError::AmbiguousCandidates { .. }));
+        let explanation = explain_project_resolution(&deep).expect("explain");
+        assert!(explanation.ambiguous);
+        assert_eq!(explanation.candidates.len(), 2);
         let _ = fs::remove_dir_all(&base);
     }
 }

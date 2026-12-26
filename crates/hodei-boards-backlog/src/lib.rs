@@ -82,9 +82,14 @@ pub use lifecycle::{
 };
 pub use planning::{assign_planning, PlanningAssignError, PlanningAssignment};
 pub use project::{
-    find_project_root, has_git_repository, initialize_project, normalize_project_backlog_directory,
-    resolve_backlog_directory, resolve_runtime_cwd, BacklogDirectoryResolution, ConfigLocation,
-    InitOptions, InitOutcome, ProjectContext, ProjectError,
+    canonical_repository_url, explain_project_resolution, find_project_candidates,
+    find_project_root, git_remotes_at, git_toplevel_at, has_git_repository, initialize_project,
+    normalize_project_backlog_directory, parse_board_association, resolve_backlog_directory,
+    resolve_project_root_for_open, resolve_runtime_cwd, AssociationOrigin,
+    BacklogDirectoryResolution, BoardAssociation, ConfigLocation, GitRemote, InitOptions,
+    InitOutcome, ProjectCandidateExplanation, ProjectContext, ProjectError,
+    ProjectResolutionExplanation, RepositoryExplanation, BOARD_ASSOCIATION_FILE,
+    EXPLAIN_SCHEMA_VERSION, PERSONAL_ASSOCIATION_ENV,
 };
 pub use proposals::{
     FileProposalStore, ProposalStoreError, StoredDraft, StoredOperation, StoredPreview,
@@ -104,8 +109,8 @@ pub use task::{
     terminal_status, ChecklistItem, Task, TaskError, TaskReadiness,
 };
 pub use workspace::{
-    count_tasks_by_status, current_git_branch, find_backlog_context, open_project_readonly,
-    promote_workspace_decision, read_project_counts, read_workspace_file,
+    count_tasks_by_status, current_git_branch, find_backlog_context, find_workspace_file_upwards,
+    open_project_readonly, promote_workspace_decision, read_project_counts, read_workspace_file,
     read_workspace_project_summary, read_workspace_projects, require_workspace_project,
     resolve_workspace_file, select_workspace_project, workspace_file_at, workspace_record_location,
     BacklogContext, PromotionError, StatusCounts, WorkspaceFile, WorkspaceProject,

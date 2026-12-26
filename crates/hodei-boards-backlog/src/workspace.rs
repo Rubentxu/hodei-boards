@@ -845,6 +845,45 @@ pub fn resolve_workspace_file(cwd: &Path, explicit: Option<&str>) -> Result<Path
     }
 }
 
+/// Finds the nearest enclosing workspace manifest, walking past
+/// project roots as well as plain folders.
+///
+/// [`find_backlog_context`] stops at the nearest project because a
+/// project owns its descendants; explicit `--workspace-project`
+/// selection is different: naming a key already says a workspace is
+/// meant, so entering from a subdirectory of a member project must
+/// still find the manifest above that project (HDB-67).
+pub fn find_workspace_file_upwards(start_dir: &Path) -> Result<Option<PathBuf>, String> {
+    let mut current = start_dir.to_path_buf();
+    loop {
+        if let Some(file) = workspace_file_at(&current)? {
+            return Ok(Some(file));
+        }
+        let Some(parent) = current.parent().map(Path::to_path_buf) else {
+            break;
+        };
+        if parent == current {
+            break;
+        }
+        current = parent;
+    }
+    let output = Command::new("git")
+        .args(["rev-parse", "--show-toplevel"])
+        .current_dir(start_dir)
+        .output();
+    if let Ok(output) = output {
+        if output.status.success() {
+            let root = String::from_utf8_lossy(&output.stdout).trim().to_string();
+            if !root.is_empty() {
+                if let Some(file) = workspace_file_at(Path::new(&root))? {
+                    return Ok(Some(file));
+                }
+            }
+        }
+    }
+    Ok(None)
+}
+
 /// Whether a root configuration would bind a project to a built-in
 /// backlog folder that does not exist yet.
 fn has_automatic_project_directory(project_root: &Path) -> bool {
