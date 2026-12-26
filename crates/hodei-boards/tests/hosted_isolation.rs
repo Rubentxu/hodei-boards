@@ -1743,6 +1743,7 @@ async fn ac2_move_decision_to_workspace_dest_escape_denied_hosted() {
             config_source: ConfigLocation::Folder,
             config: BacklogConfig::default(),
             config_written: false,
+            checkout: None,
         };
         let records_state =
             LocalApiState::new(records_context, "127.0.0.1", IpAddr::from([127, 0, 0, 1]));
@@ -2265,6 +2266,7 @@ async fn ac2_workspace_record_index_symlink_denied_hosted() {
         config_source: ConfigLocation::Folder,
         config: BacklogConfig::default(),
         config_written: false,
+        checkout: None,
     };
     let records_state =
         LocalApiState::new(records_context, "127.0.0.1", IpAddr::from([127, 0, 0, 1]));

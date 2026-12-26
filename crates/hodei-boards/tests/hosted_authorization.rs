@@ -1604,6 +1604,7 @@ async fn workspace_router_gated_composition_filters_own_routes() {
         config_source: ConfigLocation::Folder,
         config: BacklogConfig::default(),
         config_written: false,
+        checkout: None,
     };
     // The records state is composed WITHOUT a gate on purpose: the
     // workspace composition must close over the alpha gate instead

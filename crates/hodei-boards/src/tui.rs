@@ -1528,6 +1528,7 @@ pub fn workspace_records_project(manifest: &PathBuf) -> (ProjectContext, Option<
                 config_source: ConfigLocation::Folder,
                 config: BacklogConfig::default(),
                 config_written: false,
+                checkout: None,
             },
             None,
         ),
@@ -1545,6 +1546,7 @@ pub fn workspace_records_project(manifest: &PathBuf) -> (ProjectContext, Option<
                     config_source: ConfigLocation::Folder,
                     config: BacklogConfig::default(),
                     config_written: false,
+                    checkout: None,
                 },
                 Some(message),
             )
@@ -5230,6 +5232,7 @@ mod tests {
             config_source: hodei_boards_backlog::project::ConfigLocation::Folder,
             config: config(),
             config_written: false,
+            checkout: None,
         };
         let markdown = render_board_markdown(&project, &fixture());
         assert!(markdown.contains("# Kanban Board Export (powered by Backlog.md)"));

@@ -1549,6 +1549,7 @@ async fn open_project_answers_ok_in_single_and_workspace_modes() {
         config_source: ConfigLocation::Folder,
         config: BacklogConfig::default(),
         config_written: false,
+        checkout: None,
     };
     let records_state = LocalApiState::new(
         records_context,
@@ -1812,6 +1813,7 @@ async fn workspace_unknown_routes_follow_the_same_page_api_and_file_matrix() {
         config_source: ConfigLocation::Folder,
         config: BacklogConfig::default(),
         config_written: false,
+        checkout: None,
     };
     let records_state = LocalApiState::new(
         records_context,

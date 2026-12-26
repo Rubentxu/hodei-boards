@@ -1078,6 +1078,11 @@ pub fn open_project_readonly(
         .backlog_path
         .clone()
         .unwrap_or_else(|| project_path.join(&backlog_dir_name));
+    let checkout = if config.filesystem_only == Some(true) {
+        None
+    } else {
+        crate::project::checkout_identity_at(project_path)
+    };
     Ok(crate::project::ProjectContext {
         root: project_path.to_path_buf(),
         backlog_dir_name,
@@ -1088,6 +1093,7 @@ pub fn open_project_readonly(
             .unwrap_or(crate::project::ConfigLocation::Folder),
         config,
         config_written: false,
+        checkout,
     })
 }
 

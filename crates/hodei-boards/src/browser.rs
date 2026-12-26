@@ -253,6 +253,7 @@ fn run_workspace_mode(file: PathBuf, port: Option<u16>, host: String) -> ExitCod
         config_source: ConfigLocation::Folder,
         config: BacklogConfig::default(),
         config_written: false,
+        checkout: None,
     };
     let records_state = LocalApiState::new(records_context, &hostname, address);
     let workspace_state = WorkspaceApiState::new(

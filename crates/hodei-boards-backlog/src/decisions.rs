@@ -21,7 +21,7 @@ use crate::mutate::{
     move_to_new_path, sanitize_filename, write_document_atomically, write_new_file_owned,
     yaml_scalar, AtomicWrite, MutationError,
 };
-use crate::project::ProjectContext;
+use crate::project::{CheckoutIdentity, ProjectContext};
 use crate::questions::TaskQuestion;
 use crate::task::parse_task;
 
@@ -766,6 +766,7 @@ pub struct DecisionStore {
     create_lock_dir: PathBuf,
     zero_padded_ids: Option<u32>,
     decision_statuses: Vec<String>,
+    checkout_pin: Option<CheckoutIdentity>,
 }
 
 impl DecisionStore {
@@ -782,6 +783,7 @@ impl DecisionStore {
             create_lock_dir: create_lock_path(project),
             zero_padded_ids,
             decision_statuses: decision_status_values(&project.config),
+            checkout_pin: project.checkout.clone(),
         }
     }
 
@@ -797,6 +799,7 @@ impl DecisionStore {
                 .iter()
                 .map(|value| (*value).to_string())
                 .collect(),
+            checkout_pin: None,
         }
     }
 
@@ -944,8 +947,25 @@ impl DecisionStore {
         Ok(matches.first().map(|decision| (*decision).clone()))
     }
 
+    /// Revalidates the session checkout pinned by `from_project`
+    /// before a write (HDB-69); explicit-root stores carry no pin.
+    fn ensure_checkout_current(&self) -> Result<(), DecisionError> {
+        match &self.checkout_pin {
+            None => Ok(()),
+            Some(pin) => pin.ensure_current_at(&self.project_root).map_err(|error| {
+                DecisionError::Lock(crate::locks::LockError::CheckoutChanged {
+                    detail: match error {
+                        crate::project::ProjectError::CheckoutChanged { message } => message,
+                        other => other.to_string(),
+                    },
+                })
+            }),
+        }
+    }
+
     /// Acquires the project create lock for a multi-step decision operation.
     pub fn lock_create(&self) -> Result<crate::locks::CreateLockGuard, DecisionError> {
+        self.ensure_checkout_current()?;
         Ok(acquire_create_lock_at(&self.create_lock_dir)?)
     }
 
@@ -1054,6 +1074,7 @@ impl DecisionStore {
         assert_decision_section_input(input.consequences.as_deref(), "Consequences")?;
         assert_decision_section_input(input.alternatives.as_deref(), "Alternatives")?;
         let status = self.resolve_write_status(input.status.as_deref())?;
+        self.ensure_checkout_current()?;
         let guard = acquire_create_lock_at(&self.create_lock_dir)?;
         let id = self.generate_next_decision_id()?;
         let decision = Decision {
@@ -1109,6 +1130,7 @@ impl DecisionStore {
 
     /// Updates a decision under its record lock.
     pub fn update_decision(&self, input: DecisionUpdateInput) -> Result<Decision, DecisionError> {
+        self.ensure_checkout_current()?;
         let _create_guard = if input.superseded_by.is_some() {
             Some(acquire_create_lock_at(&self.create_lock_dir)?)
         } else {
@@ -1251,6 +1273,7 @@ impl DecisionStore {
         id: &str,
         direction: &'static str,
     ) -> Result<Option<DecisionChange>, DecisionError> {
+        self.ensure_checkout_current()?;
         let guard = match decision_id_key(id) {
             Some(key) => Some(acquire_content_record_lock(
                 &self.backlog_path,
@@ -1309,6 +1332,7 @@ impl DecisionStore {
 
     /// Permanently deletes an archived decision file, releasing its ID.
     pub fn delete_decision(&self, id: &str) -> Result<Option<DecisionChange>, DecisionError> {
+        self.ensure_checkout_current()?;
         let guard = match decision_id_key(id) {
             Some(key) => Some(acquire_content_record_lock(
                 &self.backlog_path,

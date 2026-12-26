@@ -12,7 +12,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::locks::{
-    acquire_content_record_lock, acquire_create_lock, sha256_hex, ContentRecordLockGuard, LockError,
+    acquire_content_record_lock, acquire_create_lock, ensure_session_checkout_current, sha256_hex,
+    ContentRecordLockGuard, LockError,
 };
 use crate::mutate::{
     edit_task, move_to_new_path, write_document_atomically, write_new_file_owned, AtomicWrite,
@@ -1082,6 +1083,7 @@ pub fn rename_milestone_filtered(
     // The rename runs under the identity lock of the milestone and only
     // commits while the file still holds the bytes the new content was
     // derived from, so a failed write leaves the record untouched.
+    ensure_session_checkout_current(project)?;
     let guard =
         acquire_content_record_lock(&project.backlog_path, MILESTONE_LOCK_SCOPE, &source.id)?;
     let verify_owner = milestone_owner_check(Some(&guard));
@@ -1270,6 +1272,7 @@ pub fn remove_milestone_filtered(
     };
     // The removal runs under the identity lock of the milestone, so the move
     // to the archive cannot race another writer of the same record.
+    ensure_session_checkout_current(project)?;
     let guard =
         acquire_content_record_lock(&project.backlog_path, MILESTONE_LOCK_SCOPE, &source.id)?;
     let mut combined = file_milestones.clone();
@@ -1378,6 +1381,7 @@ pub fn archive_milestone(
     let source = find_active_by_alias(&name, &active)
         .ok_or_else(|| MilestoneError::NotFound(format!("Milestone not found: \"{name}\"")))?;
     // The archive runs under the identity lock of the milestone.
+    ensure_session_checkout_current(project)?;
     let guard =
         acquire_content_record_lock(&project.backlog_path, MILESTONE_LOCK_SCOPE, &source.id)?;
     let archive_dir = project.backlog_path.join("archive").join("milestones");
@@ -1418,6 +1422,7 @@ pub fn restore_milestone(
         )));
     };
     // The restore runs under the identity lock of the milestone.
+    ensure_session_checkout_current(project)?;
     let guard =
         acquire_content_record_lock(&project.backlog_path, MILESTONE_LOCK_SCOPE, &source.id)?;
     let milestones_dir = project.backlog_path.join("milestones");

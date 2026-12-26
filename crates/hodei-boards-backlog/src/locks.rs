@@ -67,6 +67,12 @@ pub enum LockError {
         /// Task identifier shown in the message.
         task_id: String,
     },
+    /// The checkout pinned when the session opened changed before
+    /// the write (branch change, detached HEAD, or moved worktree).
+    CheckoutChanged {
+        /// Pinned-versus-current differences, in plain words.
+        detail: String,
+    },
     /// The lock could not be created or removed.
     Io {
         /// Path involved.
@@ -91,6 +97,10 @@ impl fmt::Display for LockError {
                     "Edit failed: {task_id} was moved or removed by another process."
                 )
             }
+            Self::CheckoutChanged { detail } => write!(
+                f,
+                "Checkout changed since this session was opened: {detail}. Refusing to write; reopen the session in the intended checkout and retry."
+            ),
             Self::Io { path, message } => write!(f, "Cannot access {path}: {message}"),
         }
     }
@@ -519,6 +529,26 @@ fn try_create_lock_dir(
     Ok(OwnedLock::create(lock_dir, stale_ms)?.map(|inner| CreateLockGuard { inner }))
 }
 
+/// Revalidates the checkout pinned by a session before any write
+/// takes a lock (HDB-69).
+///
+/// Providers that write outside the project locks (content records
+/// bound to explicit roots) call this guard directly. A changed
+/// checkout — branch switch, detached HEAD, moved worktree, or a
+/// different clone — fails with [`LockError::CheckoutChanged`]
+/// before anything is created, so the write is never redirected
+/// to another destination. Unpinned contexts always pass.
+pub fn ensure_session_checkout_current(project: &ProjectContext) -> Result<(), LockError> {
+    project
+        .ensure_checkout_unchanged()
+        .map_err(|error| match error {
+            crate::project::ProjectError::CheckoutChanged { message } => {
+                LockError::CheckoutChanged { detail: message }
+            }
+            other => LockError::Create(other.to_string()),
+        })
+}
+
 /// Acquires the project create lock with the default timeout policy.
 ///
 /// Returns the typed create-lock error when the lock remains held past the
@@ -533,6 +563,7 @@ pub fn acquire_create_lock_with(
     project: &ProjectContext,
     options: CreateLockOptions,
 ) -> Result<CreateLockGuard, LockError> {
+    ensure_session_checkout_current(project)?;
     let lock_dir = create_lock_path(project);
     let started = Instant::now();
     let timeout = Duration::from_millis(options.timeout_ms);
@@ -576,6 +607,7 @@ pub fn acquire_task_lock(
     task_id: &str,
     file_path: &Path,
 ) -> Result<TaskLockGuard, LockError> {
+    ensure_session_checkout_current(project)?;
     if !file_path.exists() {
         return Err(LockError::TaskMoved {
             task_id: task_id.to_string(),

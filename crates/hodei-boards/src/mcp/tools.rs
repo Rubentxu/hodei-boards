@@ -1954,8 +1954,19 @@ fn format_dod_defaults_items(items: &[String]) -> String {
 }
 
 /// Loads a fresh project context so config edits are visible to later calls.
+///
+/// The reload picks up configuration changes only: the checkout
+/// pinned when the session opened (HDB-69) is carried over, so a
+/// branch change, detached HEAD, or moved worktree still refuses
+/// the next write instead of silently re-pinning the session to
+/// whatever the root resolves to now. Reads keep working against
+/// the fresh configuration.
 fn reload_project(project: &ProjectContext) -> Option<ProjectContext> {
-    ProjectContext::open(&project.root).ok()
+    let mut fresh = ProjectContext::open(&project.root).ok()?;
+    if project.checkout.is_some() {
+        fresh.checkout = project.checkout.clone();
+    }
+    Some(fresh)
 }
 
 /// Reads the project Definition of Done defaults.
@@ -1987,6 +1998,9 @@ fn dod_upsert(project: &ProjectContext, args: &Map<String, Value>) -> Value {
             None,
         );
     };
+    if let Err(error) = fresh.ensure_checkout_unchanged() {
+        return error_result("VALIDATION_ERROR", &error.to_string(), None);
+    }
     fresh.config.definition_of_done = Some(items.clone());
     match fresh.save_config() {
         Ok(()) => text_result(format!(
@@ -2648,6 +2662,7 @@ fn workspace_records_project(workspace_file: &std::path::Path) -> Result<Project
         config_source: hodei_boards_backlog::project::ConfigLocation::Folder,
         config: hodei_boards_backlog::config::BacklogConfig::default(),
         config_written: false,
+        checkout: None,
     })
 }
 

@@ -22,7 +22,7 @@ use crate::mutate::{
     validate_preserved_yaml_with, write_document_atomically, write_new_file_owned, yaml_list,
     yaml_scalar, AtomicWrite, MutationError,
 };
-use crate::project::ProjectContext;
+use crate::project::{CheckoutIdentity, ProjectContext};
 use crate::task::parse_task;
 
 /// Line printed above an archived document by doc view.
@@ -277,6 +277,7 @@ pub struct DocumentStore {
     backlog_path: PathBuf,
     create_lock_dir: PathBuf,
     zero_padded_ids: Option<u32>,
+    checkout_pin: Option<CheckoutIdentity>,
 }
 
 impl DocumentStore {
@@ -293,6 +294,7 @@ impl DocumentStore {
             backlog_path: project.backlog_path.clone(),
             create_lock_dir: create_lock_path(project),
             zero_padded_ids,
+            checkout_pin: project.checkout.clone(),
         }
     }
 
@@ -309,6 +311,7 @@ impl DocumentStore {
             backlog_path: backlog_path.to_path_buf(),
             create_lock_dir: backlog_path.join(".locks").join("create"),
             zero_padded_ids: None,
+            checkout_pin: None,
         }
     }
 
@@ -317,6 +320,22 @@ impl DocumentStore {
     pub fn with_zero_padding(mut self, width: Option<u32>) -> Self {
         self.zero_padded_ids = width.filter(|value| *value > 0);
         self
+    }
+
+    /// Revalidates the session checkout pinned by `from_project`
+    /// before a write (HDB-69); explicit-root stores carry no pin.
+    fn ensure_checkout_current(&self) -> Result<(), DocumentError> {
+        match &self.checkout_pin {
+            None => Ok(()),
+            Some(pin) => pin.ensure_current_at(&self.project_root).map_err(|error| {
+                DocumentError::Lock(crate::locks::LockError::CheckoutChanged {
+                    detail: match error {
+                        crate::project::ProjectError::CheckoutChanged { message } => message,
+                        other => other.to_string(),
+                    },
+                })
+            }),
+        }
     }
 
     /// Project root used for project-relative report paths.
@@ -499,6 +518,7 @@ impl DocumentStore {
         let doc_type = normalize_document_type(input.doc_type.as_deref())?
             .unwrap_or("other")
             .to_string();
+        self.ensure_checkout_current()?;
         let guard = acquire_create_lock_at(&self.create_lock_dir)?;
         let id = self.generate_next_doc_id()?;
         guard.ensure_owned()?;
@@ -542,6 +562,7 @@ impl DocumentStore {
             Some(DocumentSelectorKind::File) => Some(format!("file:{selector}")),
             Some(DocumentSelectorKind::Managed) | None => document_id_key(&selector),
         };
+        self.ensure_checkout_current()?;
         let guard = match lock_key {
             Some(key) => Some(acquire_content_record_lock(
                 &self.backlog_path,
@@ -787,6 +808,7 @@ impl DocumentStore {
         id: &str,
         direction: &'static str,
     ) -> Result<Option<DocumentChange>, DocumentError> {
+        self.ensure_checkout_current()?;
         let guard = match document_id_key(id) {
             Some(key) => Some(acquire_content_record_lock(
                 &self.backlog_path,
@@ -846,6 +868,7 @@ impl DocumentStore {
 
     /// Permanently deletes an archived document file and releases its ID.
     pub fn delete_document(&self, id: &str) -> Result<Option<DocumentChange>, DocumentError> {
+        self.ensure_checkout_current()?;
         let guard = match document_id_key(id) {
             Some(key) => Some(acquire_content_record_lock(
                 &self.backlog_path,

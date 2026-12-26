@@ -980,10 +980,23 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
             workspace_file = Some(file);
         }
     }
+    // The launch directory pins the session through the same strict
+    // resolution the CLI uses (HDB-67/HDB-69): several incompatible
+    // candidates refuse startup instead of silently fixing the
+    // legacy nearest ancestor, while a launch directory that is
+    // itself a candidate root counts as explicit selection. No
+    // candidate keeps the fallback mode (no project yet).
     let launch_root = if workspace_file.is_some() {
         launch_dir
     } else {
-        hodei_boards_backlog::project::find_project_root(&launch_dir).unwrap_or(launch_dir)
+        match hodei_boards_backlog::project::resolve_project_root_for_open(&launch_dir) {
+            Ok(root) => root,
+            Err(hodei_boards_backlog::project::ProjectError::NotFound) => launch_dir,
+            Err(error) => {
+                eprintln!("{error}");
+                return ExitCode::FAILURE;
+            }
+        }
     };
     let mut server = match Server::new(launch_root, pinned, debug) {
         Ok(server) => server,

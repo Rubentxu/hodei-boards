@@ -264,6 +264,7 @@ impl LocalApiState {
             config_source: ConfigLocation::Folder,
             config: hodei_boards_backlog::config::BacklogConfig::default(),
             config_written: false,
+            checkout: None,
             root,
         };
         let (events, _) = broadcast::channel(256);

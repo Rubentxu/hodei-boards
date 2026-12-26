@@ -83,6 +83,13 @@ pub enum ProjectError {
     },
     /// Configuration parsing failed with a value error.
     Config(ConfigError),
+    /// The checkout pinned when a session opened no longer matches
+    /// the checkout that the pinned root resolves to now (branch
+    /// change, detached HEAD, or a moved worktree).
+    CheckoutChanged {
+        /// Pinned-versus-current differences, in plain words.
+        message: String,
+    },
     /// The requested backlog directory is absolute, outside the project or empty.
     InvalidBacklogDirectory,
     /// A custom backlog directory requires root configuration discovery.
@@ -114,6 +121,10 @@ impl fmt::Display for ProjectError {
                 write!(f, "Invalid board association in {path}: {message}")
             }
             Self::Config(error) => error.fmt(f),
+            Self::CheckoutChanged { message } => write!(
+                f,
+                "Checkout changed since this session was opened: {message}. Refusing to write; reopen the session in the intended checkout and retry."
+            ),
             Self::InvalidBacklogDirectory => write!(
                 f,
                 "Invalid --backlog-dir value. Use 'backlog', '.backlog', or a project-relative path inside the project."
@@ -417,6 +428,185 @@ pub fn git_toplevel_at(start_dir: &Path) -> Option<PathBuf> {
     } else {
         Some(PathBuf::from(root))
     }
+}
+
+/// Runs one Git plumbing command in a directory and returns its
+/// trimmed stdout on success.
+fn git_output_at(directory: &Path, args: &[&str]) -> Option<String> {
+    let output = Command::new("git")
+        .args(args)
+        .current_dir(directory)
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let value = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    (!value.is_empty()).then_some(value)
+}
+
+fn canonical_or_absolute(base: &Path, value: &str) -> PathBuf {
+    let path = Path::new(value);
+    let joined = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        base.join(path)
+    };
+    fs::canonicalize(&joined).unwrap_or_else(|_| normalize_path(&joined))
+}
+
+fn display_path(path: &Path) -> String {
+    path.display().to_string()
+}
+
+/// Git-resolved identity of one checkout: the clone (common Git
+/// directory), the worktree (per-worktree Git directory and top
+/// level), and the HEAD attachment (branch ref, or detached).
+///
+/// Two linked worktrees of one clone share `common_dir` but differ
+/// in `git_dir` and `worktree_root`; two clones on the same branch
+/// name differ in every directory. The commit SHA is deliberately
+/// not part of the identity: committing advances HEAD without
+/// changing which checkout a session belongs to (HDB-69).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckoutIdentity {
+    /// Git work-tree top level enclosing the directory.
+    pub worktree_root: Option<PathBuf>,
+    /// Per-worktree Git directory (`--absolute-git-dir`).
+    pub git_dir: Option<PathBuf>,
+    /// Clone-wide Git directory shared by linked worktrees.
+    pub common_dir: Option<PathBuf>,
+    /// Full HEAD ref (`refs/heads/<branch>`) when HEAD is attached.
+    pub head_ref: Option<String>,
+    /// Short branch name when HEAD is attached to a branch.
+    pub branch: Option<String>,
+    /// Whether HEAD is detached (no symbolic ref).
+    pub detached: bool,
+}
+
+impl CheckoutIdentity {
+    /// Resolves the checkout identity of a directory through Git, or
+    /// `None` when the directory is not inside a Git work tree (or
+    /// no longer exists).
+    #[must_use]
+    pub fn capture_at(directory: &Path) -> Option<Self> {
+        let worktree_root = canonical_or_absolute(
+            directory,
+            &git_output_at(directory, &["rev-parse", "--show-toplevel"])?,
+        );
+        let git_dir = canonical_or_absolute(
+            directory,
+            &git_output_at(directory, &["rev-parse", "--absolute-git-dir"])
+                .or_else(|| git_output_at(directory, &["rev-parse", "--git-dir"]))?,
+        );
+        let common_dir = canonical_or_absolute(
+            directory,
+            &git_output_at(
+                directory,
+                &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+            )
+            .or_else(|| git_output_at(directory, &["rev-parse", "--git-common-dir"]))?,
+        );
+        let head_ref = git_output_at(directory, &["symbolic-ref", "-q", "HEAD"]);
+        let branch = head_ref
+            .as_deref()
+            .and_then(|reference| reference.strip_prefix("refs/heads/"))
+            .map(str::to_string);
+        Some(Self {
+            detached: head_ref.is_none(),
+            branch,
+            head_ref,
+            worktree_root: Some(worktree_root),
+            git_dir: Some(git_dir),
+            common_dir: Some(common_dir),
+        })
+    }
+
+    /// Revalidates this pinned identity against the checkout that
+    /// `directory` resolves to now.
+    ///
+    /// A moved or removed worktree, a different clone, a branch
+    /// change, or a HEAD that became detached (or attached) since
+    /// the pin was taken yields [`ProjectError::CheckoutChanged`];
+    /// ordinary commits on the same branch pass.
+    pub fn ensure_current_at(&self, directory: &Path) -> Result<(), ProjectError> {
+        let changed = |message: String| ProjectError::CheckoutChanged { message };
+        let Some(current) = Self::capture_at(directory) else {
+            return Err(changed(format!(
+                "the pinned worktree at {} no longer resolves through Git (it was moved or removed)",
+                directory.display()
+            )));
+        };
+        let mut differences: Vec<String> = Vec::new();
+        if self.worktree_root != current.worktree_root {
+            differences.push(format!(
+                "worktree root moved from {} to {}",
+                self.worktree_root
+                    .as_deref()
+                    .map(display_path)
+                    .unwrap_or_else(|| "-".to_string()),
+                current
+                    .worktree_root
+                    .as_deref()
+                    .map(display_path)
+                    .unwrap_or_else(|| "-".to_string())
+            ));
+        }
+        if self.git_dir != current.git_dir {
+            differences.push(format!(
+                "git directory changed from {} to {}",
+                self.git_dir
+                    .as_deref()
+                    .map(display_path)
+                    .unwrap_or_else(|| "-".to_string()),
+                current
+                    .git_dir
+                    .as_deref()
+                    .map(display_path)
+                    .unwrap_or_else(|| "-".to_string())
+            ));
+        }
+        if self.common_dir != current.common_dir {
+            differences.push(format!(
+                "clone changed (common Git directory {} -> {})",
+                self.common_dir
+                    .as_deref()
+                    .map(display_path)
+                    .unwrap_or_else(|| "-".to_string()),
+                current
+                    .common_dir
+                    .as_deref()
+                    .map(display_path)
+                    .unwrap_or_else(|| "-".to_string())
+            ));
+        }
+        if self.head_ref != current.head_ref {
+            let describe = |identity: &Self| match &identity.branch {
+                Some(branch) => format!("branch '{branch}'"),
+                None if identity.detached => "a detached HEAD".to_string(),
+                None => "HEAD".to_string(),
+            };
+            differences.push(format!(
+                "HEAD changed from {} to {}",
+                describe(self),
+                describe(&current)
+            ));
+        }
+        if differences.is_empty() {
+            Ok(())
+        } else {
+            Err(changed(differences.join("; ")))
+        }
+    }
+}
+
+/// Resolves the checkout identity of a directory through Git.
+///
+/// See [`CheckoutIdentity::capture_at`].
+#[must_use]
+pub fn checkout_identity_at(directory: &Path) -> Option<CheckoutIdentity> {
+    CheckoutIdentity::capture_at(directory)
 }
 
 /// Finds the enclosing Backlog.md project root starting at a directory.
@@ -1069,6 +1259,15 @@ pub struct ProjectCandidateExplanation {
     pub backlog_dir_name: Option<String>,
     /// Configuration file path, when known.
     pub config_path: Option<String>,
+    /// Effective backlog destination directory for this candidate
+    /// (HDB-69): resolved through Git like the candidate root, so
+    /// worktrees of one clone and independent clones on the same
+    /// branch name report different destinations.
+    pub backlog_path: String,
+    /// Git-resolved checkout identity of this candidate (HDB-69):
+    /// clone common directory, per-worktree Git directory, and HEAD
+    /// attachment. All fields are `None` outside a Git work tree.
+    pub checkout: CheckoutIdentity,
     /// Whether this candidate is the selected one.
     pub selected: bool,
     /// Origin of the candidate's effective scope.
@@ -1179,6 +1378,7 @@ fn explain_candidate(
     let resolution = resolve_backlog_directory(root);
     let project_name = candidate_project_name(root, &resolution);
     let git_root = git_toplevel_at(root);
+    let checkout_identity = checkout_identity_at(root);
     let remotes = git_remotes_at(root);
     let (board, board_rejection) = find_board_association_soft(root);
 
@@ -1348,6 +1548,18 @@ fn explain_candidate(
             .map(|path| path.display().to_string())
     });
 
+    let backlog_path = resolution
+        .backlog_path
+        .clone()
+        .unwrap_or_else(|| root.join(resolution.backlog_dir_name.as_deref().unwrap_or("backlog")));
+    let checkout = checkout_identity.unwrap_or_else(|| CheckoutIdentity {
+        worktree_root: None,
+        git_dir: None,
+        common_dir: None,
+        head_ref: None,
+        branch: None,
+        detached: false,
+    });
     Ok(ProjectCandidateExplanation {
         root: root.display().to_string(),
         backlog_dir_name: resolution.backlog_dir_name.clone(),
@@ -1355,6 +1567,8 @@ fn explain_candidate(
             .config_path
             .as_ref()
             .map(|path| path.display().to_string()),
+        backlog_path: backlog_path.display().to_string(),
+        checkout,
         selected: false,
         origin,
         instance,
@@ -1525,6 +1739,13 @@ pub struct ProjectContext {
     pub config: BacklogConfig,
     /// Whether the migration wrote the configuration back to disk.
     pub config_written: bool,
+    /// Checkout identity pinned when this session opened the
+    /// project (HDB-69), or `None` for filesystem-only projects,
+    /// non-Git directories, and synthesized contexts that carry no
+    /// pin. Writes through the lock adapters revalidate the pin
+    /// before committing; a changed checkout refuses the write
+    /// instead of redirecting it to another destination.
+    pub checkout: Option<CheckoutIdentity>,
 }
 
 impl ProjectContext {
@@ -1578,6 +1799,13 @@ impl ProjectContext {
             );
             fs::write(&config_path, serialized).map_err(|error| io_error(&config_path, error))?;
         }
+        // Pin the real clone and worktree this session belongs to;
+        // filesystem-only projects carry no Git identity to pin.
+        let checkout = if config.filesystem_only == Some(true) {
+            None
+        } else {
+            checkout_identity_at(&root)
+        };
         Ok(Self {
             root,
             backlog_dir_name,
@@ -1586,6 +1814,7 @@ impl ProjectContext {
             config_source,
             config,
             config_written: dirty,
+            checkout,
         })
     }
 
@@ -1593,6 +1822,22 @@ impl ProjectContext {
     pub fn open_runtime(cwd_option: Option<&str>) -> Result<Self, ProjectError> {
         let cwd = resolve_runtime_cwd(cwd_option)?;
         Self::open(&cwd)
+    }
+
+    /// Revalidates the checkout pinned when this session opened
+    /// against the checkout its root resolves to now (HDB-69).
+    ///
+    /// Sessions without a pin (filesystem-only, non-Git, or
+    /// synthesized contexts) always pass. A pinned session whose
+    /// branch changed, whose HEAD became detached (or attached),
+    /// or whose worktree moved is refused with
+    /// [`ProjectError::CheckoutChanged`], so a write is never
+    /// redirected to a different destination than the pinned one.
+    pub fn ensure_checkout_unchanged(&self) -> Result<(), ProjectError> {
+        match &self.checkout {
+            None => Ok(()),
+            Some(pin) => pin.ensure_current_at(&self.root),
+        }
     }
 
     /// Persists the current configuration through the comment-preserving serializer.
