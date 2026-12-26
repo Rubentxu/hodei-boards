@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
+use hodei_boards_core::extension::is_operational_authority_key;
 use serde::Serialize;
 
 use crate::config::{parse_config, serialize_config, BacklogConfig, ConfigError, ConfigNumber};
@@ -687,34 +688,23 @@ pub fn parse_board_association(
             Some((head, tail)) => (association_section(head), tail.trim()),
             None => (section, raw_key),
         };
-        if effective_section == AssociationSection::Other {
-            continue;
-        }
-        // Fail closed on credential-shaped keys (HDB-68): a versioned
-        // or personal descriptor declares scope only. Secrets placed
-        // here would travel with the checkout or sit in a plain file,
-        // so the whole association is rejected with the origin named;
-        // the credential itself belongs in the system secret store
-        // (see workspace::SystemCredentialStore).
-        let normalized_key = key.trim().to_ascii_lowercase().replace('-', "_");
-        if matches!(
-            normalized_key.as_str(),
-            "token"
-                | "password"
-                | "passphrase"
-                | "secret"
-                | "client_secret"
-                | "api_key"
-                | "apikey"
-                | "auth_token"
-                | "access_token"
-                | "credential"
-                | "credentials"
-                | "private_key"
-        ) {
+        // Fail closed on credential-shaped keys (HDB-68/B2), checked
+        // before any section is skipped: a versioned or personal
+        // descriptor declares scope only, in every section. Secrets
+        // placed here would travel with the checkout or sit in a
+        // plain file, so the whole association is rejected with the
+        // origin named; the credential itself belongs in the system
+        // secret store (see workspace::SystemCredentialStore). The
+        // classification reuses the core operational-authority
+        // policy, which covers compound spellings such as
+        // `bearer_token`, `secret_key` and `passwd`.
+        if is_operational_authority_key(key) {
             return Err(invalid(format!(
                 "credential key {key:?} must not be stored in a descriptor file; credentials come from the system secret store"
             )));
+        }
+        if effective_section == AssociationSection::Other {
+            continue;
         }
         if key == "version" && effective_section == AssociationSection::Root {
             if value != "1" {
@@ -834,20 +824,31 @@ fn find_board_association_soft(root: &Path) -> (Option<BoardAssociation>, Option
 /// descriptor. A descriptor that is invalid, of an unknown version,
 /// or declaring a different canonical instance is rejected softly:
 /// the committed link applies unchanged.
+///
+/// Without a valid committed association there is no lookup at all
+/// (HDB-68/B1): defaulting the scope to `local`/`local` would let a
+/// descriptor planted there invent phantom scope for any
+/// unassociated or invalidly associated checkout.
 fn load_xdg_personal_descriptor(
     dirs: &crate::workspace::BoardsDirs,
     aliases: &crate::workspace::InstanceAliases,
     committed: Option<&BoardAssociation>,
     project_name: &str,
 ) -> (Option<BoardAssociation>, Option<String>) {
+    let Some(committed) = committed else {
+        return (None, None);
+    };
     let instance = committed
-        .and_then(|association| association.instance.clone())
+        .instance
+        .clone()
         .unwrap_or_else(|| "local".to_string());
     let tenant = committed
-        .and_then(|association| association.tenant.clone())
+        .tenant
+        .clone()
         .unwrap_or_else(|| "local".to_string());
     let project = committed
-        .and_then(|association| association.project.clone())
+        .project
+        .clone()
         .unwrap_or_else(|| slug_token(project_name));
     let canonical = aliases.canonical_instance(&instance);
     let mut segments = vec![canonical.clone()];
@@ -873,7 +874,18 @@ fn load_xdg_personal_descriptor(
                 Some(format!("personal descriptor rejected: {reason}")),
             );
         }
-        let association = association.expect("soft read returns one side");
+        // The file can vanish between the existence check above and
+        // the read: degrade to an origin-naming rejection instead of
+        // panicking, so the committed link below still applies.
+        let Some(association) = association else {
+            return (
+                None,
+                Some(format!(
+                    "personal descriptor {} could not be read (it may have been removed); the committed link applies unchanged",
+                    path.display()
+                )),
+            );
+        };
         if let Some(declared) = &association.instance {
             if aliases.canonical_instance(declared) != canonical {
                 return (
@@ -1193,22 +1205,63 @@ fn explain_candidate(
         rejections.push(reason);
     }
 
+    // The committed `.board` governs the repository binding
+    // (HDB-68/B1): when it declares a repository, that declaration
+    // is matched against the remotes with independence of any
+    // personal descriptor, and a personal descriptor cannot replace
+    // it with a different declaration. Personal scope only refines
+    // the account fields, inheriting whatever it omits from the
+    // committed association instead of falling back to defaults.
+    let committed_repository = board.as_ref().and_then(|b| b.repository.clone());
+    let committed_matches = committed_repository
+        .as_ref()
+        .map(|declared| declared_repository_matches(declared, &remotes));
+
     let mut declared_repository: Option<String> = None;
     let mut repository_matches: Option<bool> = None;
-    let mut applied: Option<(AssociationOrigin, &BoardAssociation)> = None;
-    let mut applied_xdg_descriptor = false;
-    for (origin, candidate, is_xdg) in [
-        (AssociationOrigin::PersonalAssociation, personal, false),
+    let mut applied: Option<(AssociationOrigin, &BoardAssociation, bool)> = None;
+    for (origin, candidate, is_xdg, is_personal) in [
+        (
+            AssociationOrigin::PersonalAssociation,
+            personal,
+            false,
+            true,
+        ),
         (
             AssociationOrigin::PersonalAssociation,
             xdg_personal.as_ref(),
             true,
+            true,
         ),
-        (AssociationOrigin::BoardFile, board.as_ref(), false),
+        (AssociationOrigin::BoardFile, board.as_ref(), false, false),
     ] {
         let Some(association) = candidate else {
             continue;
         };
+        if is_personal {
+            if let Some(declared) = &committed_repository {
+                if committed_matches != Some(true) {
+                    rejections.push(format!(
+                        "personal descriptor {} cannot override the committed repository binding {declared:?}, which matches no configured remote; a fork does not inherit this association",
+                        association.path.display()
+                    ));
+                    continue;
+                }
+                if let Some(own) = &association.repository {
+                    if canonical_repository_url(own) != canonical_repository_url(declared) {
+                        rejections.push(format!(
+                            "personal descriptor {} declares repository {own:?} but the committed .board declares {declared:?}; the committed binding governs",
+                            association.path.display()
+                        ));
+                        continue;
+                    }
+                }
+                declared_repository = Some(declared.clone());
+                repository_matches = Some(true);
+                applied = Some((origin, association, is_xdg));
+                break;
+            }
+        }
         if let Some(declared) = &association.repository {
             // Fail closed (HDB-67/B1): an association that declares a
             // repository identity (full URL or `[repository] name`)
@@ -1230,58 +1283,62 @@ fn explain_candidate(
             declared_repository = None;
             repository_matches = None;
         }
-        applied = Some((origin, association));
-        applied_xdg_descriptor = is_xdg;
+        applied = Some((origin, association, is_xdg));
         break;
     }
     debug_assert!(
-        match &applied {
-            None => true,
-            Some((_, association)) => {
-                association.repository.is_none() || repository_matches == Some(true)
-            }
-        },
+        declared_repository.is_none() || repository_matches == Some(true) || applied.is_none(),
         "scope must never apply with a declared identity and a null/false match"
     );
+    debug_assert!(
+        applied.is_none() || repository_matches != Some(false),
+        "applied scope must never carry a false repository match"
+    );
 
-    let (origin, instance, tenant, project, source, association_path) = match applied {
-        Some((applied_origin, association)) => (
-            applied_origin,
-            association
-                .instance
-                .clone()
-                .unwrap_or_else(|| "local".to_string()),
-            association
-                .tenant
-                .clone()
-                .unwrap_or_else(|| "local".to_string()),
-            association
-                .project
-                .clone()
-                .unwrap_or_else(|| slug_token(&project_name)),
-            association
-                .source
-                .clone()
-                .unwrap_or_else(|| slug_token(&project_name)),
-            Some(association.path.display().to_string()),
-        ),
-        None => {
-            let origin = if git_root.is_some() {
-                AssociationOrigin::GitLocal
-            } else {
-                AssociationOrigin::LocalMarkdown
-            };
-            let slug = slug_token(&project_name);
-            (
-                origin,
-                "local".to_string(),
-                "local".to_string(),
-                slug.clone(),
-                slug,
-                None,
-            )
-        }
-    };
+    let (origin, instance, tenant, project, source, association_path, applied_xdg_path) =
+        match applied {
+            Some((applied_origin, association, is_xdg)) => {
+                // Personal fields refine the committed scope: an
+                // omitted field inherits the committed value instead
+                // of falling back to a default.
+                let pick = |own: &Option<String>, committed: &Option<String>| {
+                    own.clone().or_else(|| committed.clone())
+                };
+                let base_instance = board.as_ref().and_then(|b| b.instance.clone());
+                let base_tenant = board.as_ref().and_then(|b| b.tenant.clone());
+                let base_project = board.as_ref().and_then(|b| b.project.clone());
+                let base_source = board.as_ref().and_then(|b| b.source.clone());
+                (
+                    applied_origin,
+                    pick(&association.instance, &base_instance)
+                        .unwrap_or_else(|| "local".to_string()),
+                    pick(&association.tenant, &base_tenant).unwrap_or_else(|| "local".to_string()),
+                    pick(&association.project, &base_project)
+                        .unwrap_or_else(|| slug_token(&project_name)),
+                    pick(&association.source, &base_source)
+                        .unwrap_or_else(|| slug_token(&project_name)),
+                    Some(association.path.display().to_string()),
+                    is_xdg.then(|| association.path.display().to_string()),
+                )
+            }
+            None => {
+                let origin = if git_root.is_some() {
+                    AssociationOrigin::GitLocal
+                } else {
+                    AssociationOrigin::LocalMarkdown
+                };
+                let slug = slug_token(&project_name);
+                (
+                    origin,
+                    "local".to_string(),
+                    "local".to_string(),
+                    slug.clone(),
+                    slug,
+                    None,
+                    None,
+                )
+            }
+        };
 
     let personal_preferences_path = dirs.and_then(|resolved| {
         resolved
@@ -1305,14 +1362,7 @@ fn explain_candidate(
         project,
         source,
         association_path,
-        personal_descriptor_path: applied_xdg_descriptor.then(|| {
-            xdg_personal
-                .as_ref()
-                .expect("applied xdg descriptor")
-                .path
-                .display()
-                .to_string()
-        }),
+        personal_descriptor_path: applied_xdg_path,
         personal_preferences_path,
         association_rejected: !rejections.is_empty(),
         rejection_reason: (!rejections.is_empty()).then(|| rejections.join("; ")),
@@ -1917,6 +1967,11 @@ mod tests {
             "[board]\ninstance = \"hodei.example\"\npassword = \"s3cr3t\"\n",
             "api_key: s3cr3t\n",
             "client-secret = \"s3cr3t\"\n",
+            "bearer_token = \"s3cr3t\"\n",
+            "secret_key = \"s3cr3t\"\n",
+            "passwd = \"s3cr3t\"\n",
+            "[other]\ntoken = \"s3cr3t\"\n",
+            "other.secret = \"s3cr3t\"\n",
         ] {
             let rejected = parse_board_association(content, path)
                 .expect_err("credential keys must fail closed");

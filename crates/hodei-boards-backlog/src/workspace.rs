@@ -1738,7 +1738,7 @@ impl std::fmt::Display for DirsError {
         match self {
             Self::HomeUnavailable => write!(
                 formatter,
-                "No home directory is available to resolve per-user directories"
+                "No directory is available for this role (no absolute XDG value and no usable home directory)"
             ),
             Self::InvalidSegment { kind, value } => write!(
                 formatter,
@@ -1783,25 +1783,28 @@ pub fn valid_account_segment(value: &str) -> bool {
 
 /// Resolved per-user base directories for this application.
 ///
-/// On Unix these follow the XDG base directory specification:
-/// `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`,
-/// `XDG_CACHE_HOME` and `XDG_RUNTIME_DIR` win when set to absolute
-/// paths (relative values are ignored, as the specification
-/// requires); otherwise the conventional `~/.config`,
-/// `~/.local/share`, `~/.local/state` and `~/.cache` homes apply, and
-/// the runtime directory stays unset. On macOS the Library folders
-/// are the native equivalents; on Windows `APPDATA`, `LOCALAPPDATA`
-/// and `TEMP` play those roles.
+/// Each role resolves independently: an absolute XDG value
+/// (`XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`,
+/// `XDG_CACHE_HOME`, `XDG_RUNTIME_DIR`) wins for its role (relative
+/// values are ignored, as the specification requires), and a usable
+/// `HOME` supplies the conventional defaults (`~/.config`,
+/// `~/.local/share`, `~/.local/state`, `~/.cache`). A role with
+/// neither stays unset (`None`) instead of failing the whole
+/// resolution, so an absolute XDG config home keeps working without
+/// `HOME`. On macOS the Library folders are the HOME-based defaults;
+/// on Windows only the runtime role falls back to `TEMP` when
+/// `XDG_RUNTIME_DIR` is absent (no `APPDATA`/`LOCALAPPDATA` values
+/// are read), and the other roles use the HOME-based defaults.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BoardsDirs {
-    /// Configuration home (`XDG_CONFIG_HOME` or equivalent).
-    pub config_home: PathBuf,
-    /// Data home (`XDG_DATA_HOME` or equivalent).
-    pub data_home: PathBuf,
-    /// State home (`XDG_STATE_HOME` or equivalent).
-    pub state_home: PathBuf,
-    /// Cache home (`XDG_CACHE_HOME` or equivalent).
-    pub cache_home: PathBuf,
+    /// Configuration home (`XDG_CONFIG_HOME` or equivalent), when resolvable.
+    pub config_home: Option<PathBuf>,
+    /// Data home (`XDG_DATA_HOME` or equivalent), when resolvable.
+    pub data_home: Option<PathBuf>,
+    /// State home (`XDG_STATE_HOME` or equivalent), when resolvable.
+    pub state_home: Option<PathBuf>,
+    /// Cache home (`XDG_CACHE_HOME` or equivalent), when resolvable.
+    pub cache_home: Option<PathBuf>,
     /// Runtime directory (`XDG_RUNTIME_DIR`), when the platform and
     /// environment provide one; never invented.
     pub runtime_dir: Option<PathBuf>,
@@ -1810,27 +1813,31 @@ pub struct BoardsDirs {
 impl BoardsDirs {
     /// Application configuration directory (`<config>/hodei/boards`).
     #[must_use]
-    pub fn config_app_dir(&self) -> PathBuf {
-        self.config_home.join(APP_DIR_NAME)
+    pub fn config_app_dir(&self) -> Option<PathBuf> {
+        self.config_home
+            .as_ref()
+            .map(|home| home.join(APP_DIR_NAME))
     }
 
     /// Application data directory (`<data>/hodei/boards`).
     #[must_use]
-    pub fn data_app_dir(&self) -> PathBuf {
-        self.data_home.join(APP_DIR_NAME)
+    pub fn data_app_dir(&self) -> Option<PathBuf> {
+        self.data_home.as_ref().map(|home| home.join(APP_DIR_NAME))
     }
 
     /// Application state directory (`<state>/hodei/boards`).
     #[must_use]
-    pub fn state_app_dir(&self) -> PathBuf {
-        self.state_home.join(APP_DIR_NAME)
+    pub fn state_app_dir(&self) -> Option<PathBuf> {
+        self.state_home.as_ref().map(|home| home.join(APP_DIR_NAME))
     }
 
     /// Application cache directory (`<cache>/hodei-boards`), the one
     /// location cache clearing may empty.
     #[must_use]
-    pub fn cache_app_dir(&self) -> PathBuf {
-        self.cache_home.join(APP_CACHE_DIR_NAME)
+    pub fn cache_app_dir(&self) -> Option<PathBuf> {
+        self.cache_home
+            .as_ref()
+            .map(|home| home.join(APP_CACHE_DIR_NAME))
     }
 
     /// Application runtime directory, when a runtime home exists.
@@ -1843,14 +1850,18 @@ impl BoardsDirs {
 
     /// Directory holding every personal instance descriptor.
     #[must_use]
-    pub fn instances_dir(&self) -> PathBuf {
-        self.config_app_dir().join("instances")
+    pub fn instances_dir(&self) -> Option<PathBuf> {
+        self.config_app_dir().map(|dir| dir.join("instances"))
     }
 
     /// File holding local instance aliases (`instances.toml`).
     #[must_use]
-    pub fn instance_aliases_file(&self) -> PathBuf {
-        self.config_app_dir().join("instances.toml")
+    pub fn instance_aliases_file(&self) -> Option<PathBuf> {
+        self.config_app_dir().map(|dir| dir.join("instances.toml"))
+    }
+
+    fn require_instances_dir(&self) -> Result<PathBuf, DirsError> {
+        self.instances_dir().ok_or(DirsError::HomeUnavailable)
     }
 
     /// Personal descriptor path for one committed scope:
@@ -1874,7 +1885,7 @@ impl BoardsDirs {
             }
         }
         Ok(self
-            .instances_dir()
+            .require_instances_dir()?
             .join(instance)
             .join("tenants")
             .join(tenant)
@@ -1897,7 +1908,7 @@ impl BoardsDirs {
             }
         }
         Ok(self
-            .instances_dir()
+            .require_instances_dir()?
             .join(instance)
             .join("tenants")
             .join(tenant)
@@ -1955,12 +1966,14 @@ fn home_based_defaults(home: &Path) -> (PathBuf, PathBuf, PathBuf, PathBuf) {
 pub fn resolve_boards_dirs_with(
     get: impl Fn(&str) -> Option<std::ffi::OsString>,
 ) -> Result<BoardsDirs, DirsError> {
+    // HOME only supplies defaults: a role whose absolute XDG value
+    // is present resolves without it, and a role with neither stays
+    // unset instead of failing every other role (HDB-68 minor c).
     let home = get("HOME")
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
-        .filter(|path| path.is_absolute())
-        .ok_or(DirsError::HomeUnavailable)?;
-    let (config_default, data_default, state_default, cache_default) = home_based_defaults(&home);
+        .filter(|path| path.is_absolute());
+    let defaults = home.as_deref().map(home_based_defaults);
     let runtime_dir = absolute_env_path(&get, "XDG_RUNTIME_DIR").or_else(|| {
         #[cfg(windows)]
         {
@@ -1971,11 +1984,24 @@ pub fn resolve_boards_dirs_with(
             None
         }
     });
+    let pick = |xdg: Option<PathBuf>, fallback: Option<PathBuf>| xdg.or(fallback);
     Ok(BoardsDirs {
-        config_home: absolute_env_path(&get, "XDG_CONFIG_HOME").unwrap_or(config_default),
-        data_home: absolute_env_path(&get, "XDG_DATA_HOME").unwrap_or(data_default),
-        state_home: absolute_env_path(&get, "XDG_STATE_HOME").unwrap_or(state_default),
-        cache_home: absolute_env_path(&get, "XDG_CACHE_HOME").unwrap_or(cache_default),
+        config_home: pick(
+            absolute_env_path(&get, "XDG_CONFIG_HOME"),
+            defaults.as_ref().map(|d| d.0.clone()),
+        ),
+        data_home: pick(
+            absolute_env_path(&get, "XDG_DATA_HOME"),
+            defaults.as_ref().map(|d| d.1.clone()),
+        ),
+        state_home: pick(
+            absolute_env_path(&get, "XDG_STATE_HOME"),
+            defaults.as_ref().map(|d| d.2.clone()),
+        ),
+        cache_home: pick(
+            absolute_env_path(&get, "XDG_CACHE_HOME"),
+            defaults.as_ref().map(|d| d.3.clone()),
+        ),
         runtime_dir,
     })
 }
@@ -2089,7 +2115,9 @@ fn parse_instance_aliases(content: &str, path: &Path) -> Result<InstanceAliases,
 /// aliases. An invalid registry is a typed error naming its origin;
 /// resolution can then continue with canonical names only.
 pub fn load_instance_aliases(dirs: &BoardsDirs) -> Result<InstanceAliases, DirsError> {
-    let path = dirs.instance_aliases_file();
+    let Some(path) = dirs.instance_aliases_file() else {
+        return Ok(InstanceAliases::default());
+    };
     if !path.is_file() {
         return Ok(InstanceAliases::default());
     }
@@ -2196,7 +2224,14 @@ pub struct CacheClearReport {
 }
 
 fn count_cache_tree(path: &Path) -> Result<(u64, u64), DirsError> {
-    let metadata = fs::metadata(path).map_err(|error| dirs_io(path, error))?;
+    // Never follow symlinks (HDB-68 minor b): a link is counted as
+    // one entry of its own length, so a cycle cannot fail the whole
+    // clear and a linked outside tree is never counted or removed
+    // through the cache (`remove_dir_all` removes links themselves).
+    let metadata = fs::symlink_metadata(path).map_err(|error| dirs_io(path, error))?;
+    if metadata.file_type().is_symlink() {
+        return Ok((1, metadata.len()));
+    }
     if metadata.is_dir() {
         let mut files = 0u64;
         let mut bytes = 0u64;
@@ -2224,13 +2259,23 @@ fn count_cache_tree(path: &Path) -> Result<(u64, u64), DirsError> {
 /// runtime app directories, so a hostile or mistaken
 /// `XDG_CACHE_HOME` can never turn a cache wipe into a config wipe.
 pub fn clear_cache(dirs: &BoardsDirs) -> Result<CacheClearReport, DirsError> {
-    let target = absolute_lexical(&dirs.cache_app_dir());
-    let mut roles: Vec<(PathBuf, &str)> = vec![
-        (absolute_lexical(&dirs.config_app_dir()), "config"),
-        (absolute_lexical(&dirs.data_app_dir()), "data"),
-        (absolute_lexical(&dirs.state_app_dir()), "state"),
-        (absolute_lexical(&dirs.cache_home), "cache home"),
-    ];
+    let Some(cache_app) = dirs.cache_app_dir() else {
+        return Err(DirsError::HomeUnavailable);
+    };
+    let target = absolute_lexical(&cache_app);
+    let mut roles: Vec<(PathBuf, &str)> = Vec::new();
+    if let Some(config) = dirs.config_app_dir() {
+        roles.push((absolute_lexical(&config), "config"));
+    }
+    if let Some(data) = dirs.data_app_dir() {
+        roles.push((absolute_lexical(&data), "data"));
+    }
+    if let Some(state) = dirs.state_app_dir() {
+        roles.push((absolute_lexical(&state), "state"));
+    }
+    if let Some(cache_home) = &dirs.cache_home {
+        roles.push((absolute_lexical(cache_home), "cache home"));
+    }
     if let Some(runtime) = dirs.runtime_app_dir() {
         roles.push((absolute_lexical(&runtime), "runtime"));
     }
@@ -2409,15 +2454,21 @@ mod tests {
         move |name| map.get(name).map(std::ffi::OsString::from)
     }
 
+    fn cleanup_base(dirs: &BoardsDirs) {
+        if let Some(config_home) = &dirs.config_home {
+            let _ = fs::remove_dir_all(config_home.parent().expect("base"));
+        }
+    }
+
     fn temp_dirs(tag: &str) -> BoardsDirs {
         let base =
             std::env::temp_dir().join(format!("hb-workspace-dirs-{tag}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         BoardsDirs {
-            config_home: base.join("config"),
-            data_home: base.join("data"),
-            state_home: base.join("state"),
-            cache_home: base.join("cache"),
+            config_home: Some(base.join("config")),
+            data_home: Some(base.join("data")),
+            state_home: Some(base.join("state")),
+            cache_home: Some(base.join("cache")),
             runtime_dir: Some(base.join("runtime")),
         }
     }
@@ -2433,32 +2484,39 @@ mod tests {
             ("XDG_RUNTIME_DIR", "/run/user/1000"),
         ]))
         .expect("dirs");
-        assert_eq!(dirs.config_home, PathBuf::from("/x/config"));
+        assert_eq!(dirs.config_home, Some(PathBuf::from("/x/config")));
         // Relative XDG values are ignored per spec.
-        assert_eq!(dirs.data_home, PathBuf::from("/home/u/.local/share"));
-        assert_eq!(dirs.state_home, PathBuf::from("/x/state"));
-        assert_eq!(dirs.cache_home, PathBuf::from("/home/u/.cache"));
+        assert_eq!(dirs.data_home, Some(PathBuf::from("/home/u/.local/share")));
+        assert_eq!(dirs.state_home, Some(PathBuf::from("/x/state")));
+        assert_eq!(dirs.cache_home, Some(PathBuf::from("/home/u/.cache")));
         assert_eq!(dirs.runtime_dir, Some(PathBuf::from("/run/user/1000")));
         assert_eq!(
             dirs.config_app_dir(),
-            PathBuf::from("/x/config/hodei/boards")
+            Some(PathBuf::from("/x/config/hodei/boards"))
         );
         assert_eq!(
             dirs.cache_app_dir(),
-            PathBuf::from("/home/u/.cache/hodei-boards")
+            Some(PathBuf::from("/home/u/.cache/hodei-boards"))
         );
     }
 
     #[test]
-    fn dirs_require_an_absolute_home_and_never_invent_runtime() {
-        assert_eq!(
-            resolve_boards_dirs_with(env_of(&[])).unwrap_err(),
-            DirsError::HomeUnavailable
-        );
-        assert_eq!(
-            resolve_boards_dirs_with(env_of(&[("HOME", "relative")])).unwrap_err(),
-            DirsError::HomeUnavailable
-        );
+    fn dirs_resolve_per_role_without_home_and_never_invent_runtime() {
+        // No HOME at all: roles with absolute XDG values still
+        // resolve; the rest stay unset instead of failing wholesale.
+        let dirs = resolve_boards_dirs_with(env_of(&[
+            ("XDG_CONFIG_HOME", "/x/config"),
+            ("XDG_CACHE_HOME", "/x/cache"),
+        ]))
+        .expect("dirs");
+        assert_eq!(dirs.config_home, Some(PathBuf::from("/x/config")));
+        assert_eq!(dirs.cache_home, Some(PathBuf::from("/x/cache")));
+        assert_eq!(dirs.data_home, None);
+        assert_eq!(dirs.state_home, None);
+        assert_eq!(dirs.runtime_dir, None);
+        // A relative HOME is unusable and only loses its defaults.
+        let dirs = resolve_boards_dirs_with(env_of(&[("HOME", "relative")])).expect("dirs");
+        assert_eq!(dirs.config_home, None);
         let dirs = resolve_boards_dirs_with(env_of(&[("HOME", "/home/u")])).expect("dirs");
         assert_eq!(dirs.runtime_dir, None);
     }
@@ -2482,7 +2540,7 @@ mod tests {
                 "{bad:?} must be rejected"
             );
         }
-        let _ = fs::remove_dir_all(dirs.config_home.parent().expect("base"));
+        cleanup_base(&dirs);
     }
 
     #[test]
@@ -2530,7 +2588,7 @@ mod tests {
             matches!(error, DirsError::InvalidPersonalFile { .. }),
             "{error}"
         );
-        let _ = fs::remove_dir_all(dirs.config_home.parent().expect("base"));
+        cleanup_base(&dirs);
     }
 
     #[test]
@@ -2538,13 +2596,21 @@ mod tests {
         let dirs = temp_dirs("clear");
         // Sentinels in every role that must survive a cache wipe:
         // a project draft, a pending proposal record, state and config.
-        let project = dirs.data_home.parent().expect("base").join("project");
+        let base = dirs
+            .data_home
+            .as_ref()
+            .expect("data home")
+            .parent()
+            .expect("base")
+            .to_path_buf();
+        let project = base.join("project");
         let draft = project.join("backlog/drafts/draft-1 - Draft.md");
         let pending = project.join("backlog/.proposals/op-1/record.toml");
-        let state = dirs.state_app_dir().join("state.txt");
-        let config = dirs.config_app_dir().join("keep.toml");
-        let cache_file = dirs.cache_app_dir().join("tasks-1.bin");
-        let cache_nested = dirs.cache_app_dir().join("sub/blob.bin");
+        let state = dirs.state_app_dir().expect("state dir").join("state.txt");
+        let config = dirs.config_app_dir().expect("config dir").join("keep.toml");
+        let cache_dir = dirs.cache_app_dir().expect("cache dir");
+        let cache_file = cache_dir.join("tasks-1.bin");
+        let cache_nested = cache_dir.join("sub/blob.bin");
         for path in [
             &draft,
             &pending,
@@ -2559,7 +2625,7 @@ mod tests {
         let report = clear_cache(&dirs).expect("clear");
         assert_eq!(report.removed_files, 2);
         assert_eq!(report.removed_bytes, 16);
-        assert!(!dirs.cache_app_dir().exists(), "cache dir removed");
+        assert!(!cache_dir.exists(), "cache dir removed");
         for path in [&draft, &pending, &state, &config] {
             assert!(
                 path.is_file(),
@@ -2567,13 +2633,42 @@ mod tests {
                 path.display()
             );
         }
-        let _ = fs::remove_dir_all(dirs.config_home.parent().expect("base"));
+        cleanup_base(&dirs);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn clearing_cache_tolerates_symlink_cycles_and_outside_targets() {
+        let dirs = temp_dirs("symlinks");
+        let cache_dir = dirs.cache_app_dir().expect("cache dir");
+        let outside = dirs
+            .config_home
+            .as_ref()
+            .expect("config home")
+            .parent()
+            .expect("base")
+            .join("outside.txt");
+        fs::create_dir_all(&cache_dir).expect("cache dir");
+        fs::write(&outside, "outside-sentinel").expect("outside file");
+        std::os::unix::fs::symlink(&outside, cache_dir.join("escape-link")).expect("link out");
+        std::os::unix::fs::symlink(&cache_dir, cache_dir.join("loop-link")).expect("link loop");
+        let report = clear_cache(&dirs).expect("clear with links");
+        assert_eq!(report.removed_files, 2, "{report:?}");
+        assert!(!cache_dir.exists(), "cache tree removed");
+        assert_eq!(
+            fs::read_to_string(&outside).expect("outside survives"),
+            "outside-sentinel"
+        );
+        cleanup_base(&dirs);
     }
 
     #[test]
     fn clearing_cache_refuses_config_overlap() {
         let mut dirs = temp_dirs("overlap");
-        dirs.cache_home = dirs.config_home.join("hodei/boards");
+        dirs.cache_home = dirs
+            .config_home
+            .clone()
+            .map(|config_home| config_home.join("hodei/boards"));
         let error = clear_cache(&dirs).expect_err("overlap must be refused");
         assert!(
             matches!(error, DirsError::OverlappingRoles { .. }),

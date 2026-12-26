@@ -326,10 +326,10 @@ fn clearing_the_cache_preserves_drafts_and_pending_records() {
     fs::write(cache_dir.join("sub/blob.bin"), "blob").expect("cache blob");
 
     let dirs = hodei_boards_backlog::workspace::BoardsDirs {
-        config_home: xdg_config.clone(),
-        data_home: xdg_cache.join("data-home"),
-        state_home: xdg_cache.join("state-home"),
-        cache_home: xdg_cache.clone(),
+        config_home: Some(xdg_config.clone()),
+        data_home: Some(xdg_cache.join("data-home")),
+        state_home: Some(xdg_cache.join("state-home")),
+        cache_home: Some(xdg_cache.clone()),
         runtime_dir: None,
     };
     let report = hodei_boards_backlog::workspace::clear_cache(&dirs).expect("clear cache");
@@ -350,4 +350,191 @@ fn clearing_the_cache_preserves_drafts_and_pending_records() {
     let _ = fs::remove_dir_all(&root);
     let _ = fs::remove_dir_all(&xdg_cache);
     let _ = fs::remove_dir_all(&xdg_config);
+}
+
+fn write_descriptor(xdg: &Path, segments: &[&str], content: &str) -> PathBuf {
+    assert_eq!(segments.len(), 3, "instance, tenant, project");
+    let dir = xdg
+        .join("hodei/boards/instances")
+        .join(segments[0])
+        .join("tenants")
+        .join(segments[1]);
+    fs::create_dir_all(&dir).expect("descriptor dir");
+    let path = dir.join(format!("{}.board", segments[2]));
+    fs::write(&path, content).expect("descriptor");
+    path
+}
+
+/// B1 probes: the committed repository binding governs personal
+/// descriptors. P1: a fork does not inherit personal scope either.
+/// P2: a descriptor declaring a different matching repository does
+/// not replace the committed declaration. P3: omitted descriptor
+/// fields inherit the committed scope.
+#[test]
+fn committed_repository_binding_governs_personal_descriptors() {
+    // P1: fork remote, committed declares org/mono, descriptor has
+    // no [repository] at all.
+    let fork = scratch("b1-fork");
+    make_project(&fork, "Mono Project");
+    git(&fork, &["init", "-q"]);
+    git(
+        &fork,
+        &[
+            "remote",
+            "add",
+            "origin",
+            "https://example.invalid/fork/mono.git",
+        ],
+    );
+    fs::write(fork.join(".board"), COMMITTED_BOARD).expect(".board");
+    let xdg1 = scratch("b1-fork-xdg");
+    write_descriptor(
+        &xdg1,
+        &["hodei.example", "acme", "boards"],
+        "version = 1\n[board]\ntenant = \"beta-user\"\n",
+    );
+    let explained = explain_json(&fork, &[("XDG_CONFIG_HOME", xdg1.to_str().expect("utf8"))]);
+    assert_eq!(explained["origin"], "git-local", "P1: {explained}");
+    assert_eq!(explained["tenant"], "local", "P1: {explained}");
+    let candidate = &explained["candidates"][0];
+    assert_eq!(candidate["associationRejected"], true, "P1: {explained}");
+    assert_eq!(
+        candidate["repository"]["declaredRepository"], "org/mono",
+        "P1: {explained}"
+    );
+    assert_eq!(
+        candidate["repository"]["repositoryMatches"], false,
+        "P1: {explained}"
+    );
+
+    // P2: descriptor declares other/mono (which has a matching
+    // remote); the committed org/mono declaration must govern.
+    let root2 = scratch("b1-other-repo");
+    make_checkout(&root2);
+    git(
+        &root2,
+        &[
+            "remote",
+            "add",
+            "other",
+            "https://example.invalid/other/mono.git",
+        ],
+    );
+    let xdg2 = scratch("b1-other-xdg");
+    write_descriptor(
+        &xdg2,
+        &["hodei.example", "acme", "boards"],
+        "version = 1\n[board]\ntenant = \"beta-user\"\n[repository]\nname = \"other/mono\"\n",
+    );
+    let explained = explain_json(&root2, &[("XDG_CONFIG_HOME", xdg2.to_str().expect("utf8"))]);
+    assert_eq!(explained["origin"], "board-file", "P2: {explained}");
+    assert_eq!(explained["tenant"], "acme", "P2: {explained}");
+    let candidate = &explained["candidates"][0];
+    assert_eq!(candidate["associationRejected"], true, "P2: {explained}");
+    assert!(
+        candidate["rejectionReason"]
+            .as_str()
+            .expect("reason")
+            .contains("committed binding governs"),
+        "P2: {explained}"
+    );
+    assert_eq!(
+        candidate["repository"]["declaredRepository"], "org/mono",
+        "P2: {explained}"
+    );
+    assert_eq!(
+        candidate["repository"]["repositoryMatches"], true,
+        "P2: {explained}"
+    );
+
+    // P3: descriptor declares only tenant; instance and project are
+    // inherited from the committed .board, not defaults.
+    let root3 = scratch("b1-partial");
+    make_checkout(&root3);
+    let xdg3 = scratch("b1-partial-xdg");
+    write_descriptor(
+        &xdg3,
+        &["hodei.example", "acme", "boards"],
+        "version = 1\n[board]\ntenant = \"beta-user\"\n",
+    );
+    let explained = explain_json(&root3, &[("XDG_CONFIG_HOME", xdg3.to_str().expect("utf8"))]);
+    assert_eq!(
+        explained["origin"], "personal-association",
+        "P3: {explained}"
+    );
+    assert_eq!(explained["instance"], "hodei.example", "P3: {explained}");
+    assert_eq!(explained["tenant"], "beta-user", "P3: {explained}");
+    assert_eq!(explained["project"], "boards", "P3: {explained}");
+    let candidate = &explained["candidates"][0];
+    assert_eq!(candidate["associationRejected"], false, "P3: {explained}");
+    assert_eq!(
+        candidate["repository"]["declaredRepository"], "org/mono",
+        "P3: {explained}"
+    );
+
+    let _ = fs::remove_dir_all(&fork);
+    let _ = fs::remove_dir_all(&xdg1);
+    let _ = fs::remove_dir_all(&root2);
+    let _ = fs::remove_dir_all(&xdg2);
+    let _ = fs::remove_dir_all(&root3);
+    let _ = fs::remove_dir_all(&xdg3);
+}
+
+/// B1/B2 edge probes: an invalid committed `.board` (unknown
+/// version) must not reveal a descriptor planted at the default
+/// local/local scope, and credential-shaped keys reject the whole
+/// association in every section spelling.
+#[test]
+fn invalid_committed_board_reveals_no_phantom_scope_and_credentials_reject() {
+    let root = scratch("b1-phantom");
+    make_checkout(&root);
+    fs::write(
+        root.join(".board"),
+        "version = 99\n[board]\ninstance = \"hodei.example\"\ntenant = \"acme\"\nproject = \"boards\"\n",
+    )
+    .expect("bad board");
+    let xdg = scratch("b1-phantom-xdg");
+    // Planted at the would-be default lookup (local/local/<slug>):
+    // it must never apply without a valid committed association.
+    write_descriptor(
+        &xdg,
+        &["local", "local", "Mono-Project"],
+        "version = 1\n[board]\ntenant = \"phantom\"\n",
+    );
+    let explained = explain_json(&root, &[("XDG_CONFIG_HOME", xdg.to_str().expect("utf8"))]);
+    assert_eq!(explained["origin"], "git-local", "{explained}");
+    assert_eq!(explained["tenant"], "local", "{explained}");
+    assert_eq!(explained["instance"], "local", "{explained}");
+    let candidate = &explained["candidates"][0];
+    assert_eq!(candidate["associationRejected"], true, "{explained}");
+    assert!(
+        candidate["rejectionReason"]
+            .as_str()
+            .expect("reason")
+            .contains("unsupported association version"),
+        "{explained}"
+    );
+
+    // B2 variants through the binary: compound spellings and a
+    // credential key hiding in an unknown section all reject.
+    for content in [
+        "bearer_token = \"x\"\n",
+        "secret_key = \"x\"\n",
+        "passwd = \"x\"\n",
+        "[other]\ntoken = \"x\"\n",
+    ] {
+        fs::write(root.join(".board"), content).expect("credential board");
+        let explained = explain_json(&root, &[]);
+        assert_eq!(explained["origin"], "git-local", "{content:?}: {explained}");
+        let reason = explained["candidates"][0]["rejectionReason"]
+            .as_str()
+            .expect("reason");
+        assert!(
+            reason.contains("system secret store"),
+            "{content:?}: {reason}"
+        );
+    }
+
+    let _ = fs::remove_dir_all(&root);
+    let _ = fs::remove_dir_all(&xdg);
 }

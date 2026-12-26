@@ -1622,7 +1622,7 @@ fn cache_base_dir() -> Option<PathBuf> {
     // are ignored per spec, and no home means no cache.
     crate::workspace::app_dirs()
         .ok()
-        .map(|dirs| dirs.cache_app_dir())
+        .and_then(|dirs| dirs.cache_app_dir())
 }
 
 /// Cache file for one tasks directory, keyed by a hash of its full path.
