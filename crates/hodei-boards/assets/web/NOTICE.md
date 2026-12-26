@@ -259,6 +259,14 @@ mínimo: usa `registerTool` si existe y si no `registerTools`, ignora los
 registros rechazados uno a uno y es un no-op en navegadores sin WebMCP.
 Ningún backend cambia por esto.
 
+El catálogo de capacidades de HDB-89 (`capabilities discover|describe`,
+las herramientas MCP `capabilities_discover`/`capabilities_describe` y
+`GET /api/capabilities/discover|describe`) mapea estas tres herramientas
+a las capacidades `task.create`, `task.search` y `task.edit` (en WebMCP,
+`task.edit` expone solo el cambio de estado). El resto de capacidades
+esta ausente en la superficie WebMCP y asi se anuncia: ausente nunca se
+confunde con denegado. El bundle no cambia por esto.
+
 ## Ola A HDB-63/64/65 (rebuild desde la cadena hdb-wave-a del oráculo)
 
 El bundle servido (`chunk-jqhdfbsp.js`) se reconstruyó una sola vez desde la

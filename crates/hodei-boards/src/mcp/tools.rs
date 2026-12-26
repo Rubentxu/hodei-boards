@@ -223,8 +223,12 @@ fn call_tool_inner(
 ) -> Result<Value, ToolFailure> {
     // The stdio server has no credential channel: in hosted mode it
     // must not serve records unfiltered (HDB-27). Hosted MCP calls
-    // go through `interfaces::mcp::call_hosted_tool` instead.
-    if crate::hosted::hosted_mode_requested() {
+    // go through `interfaces::mcp::call_hosted_tool` instead. The
+    // capability discovery tools are the one exception: they serve
+    // no records, and answering with a denied verdict (HDB-89) is
+    // exactly how this surface reports the hosted refusal.
+    let is_discovery = matches!(name, "capabilities_discover" | "capabilities_describe");
+    if crate::hosted::hosted_mode_requested() && !is_discovery {
         return Err(ToolFailure::Tool(
             "hosted profile: stdio MCP is a local-profile surface; use the hosted MCP entry point"
                 .to_string(),
@@ -270,6 +274,8 @@ fn dispatch(
 ) -> Result<Value, ToolFailure> {
     match name {
         "get_backlog_instructions" => Ok(instructions(args)),
+        "capabilities_discover" => Ok(capabilities_discover(args)),
+        "capabilities_describe" => Ok(capabilities_describe(args)),
         "task_view" => Ok(task_view(project, args)),
         "task_list" => Ok(task_list(project, args)),
         "task_search" => Ok(task_search(project, args)),
@@ -336,6 +342,55 @@ fn instructions(args: &Map<String, Value>) -> Value {
             "text": text
         }),
     )
+}
+
+/// Builds a discovery request from validated tool arguments. The
+/// schema already restricts the enums; an unparseable value simply
+/// leaves that filter unset rather than failing the call.
+fn discovery_request(args: &Map<String, Value>) -> crate::capabilities::DiscoveryRequest {
+    let mut request =
+        crate::capabilities::DiscoveryRequest::new(crate::capabilities::current_profile());
+    request.actor = str_arg(args, "actor").filter(|value| !value.trim().is_empty());
+    request.presented = str_arg(args, "permission")
+        .and_then(|value| crate::capabilities::Permission::parse(&value));
+    request.surface =
+        str_arg(args, "surface").and_then(|value| crate::capabilities::Surface::parse(&value));
+    if let Some(version) = args.get("version").and_then(Value::as_u64) {
+        request.version = u32::try_from(version).unwrap_or(u32::MAX);
+    }
+    request
+}
+
+/// Lists the capabilities available to the requesting actor (HDB-89).
+/// The structured content is the same versioned document the CLI and
+/// the local API return.
+fn capabilities_discover(args: &Map<String, Value>) -> Value {
+    let document = crate::capabilities::discover(&discovery_request(args));
+    structured_result(
+        crate::capabilities::render_discover_plain(&document),
+        document,
+    )
+}
+
+/// Describes one capability for the requesting actor (HDB-89). An
+/// absent verdict and a denied verdict are different tool errors
+/// with different codes, so a client never has to guess whether the
+/// tool exists.
+fn capabilities_describe(args: &Map<String, Value>) -> Value {
+    let id = str_arg(args, "id").unwrap_or_default();
+    let description = crate::capabilities::describe(&id, &discovery_request(args));
+    let text = crate::capabilities::render_describe_plain(&description.document);
+    match description.status {
+        crate::capabilities::DescribeStatus::Available => {
+            structured_result(text, description.document)
+        }
+        crate::capabilities::DescribeStatus::Absent => {
+            error_result("CAPABILITY_ABSENT", &text, Some(description.document))
+        }
+        crate::capabilities::DescribeStatus::Denied => {
+            error_result("PERMISSION_DENIED", &text, Some(description.document))
+        }
+    }
 }
 
 /// Reads a list argument with oracle clearable semantics.

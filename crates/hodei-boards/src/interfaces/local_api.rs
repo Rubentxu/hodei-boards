@@ -1545,6 +1545,8 @@ pub fn router(state: LocalApiState) -> Router {
     let guarded = Router::new()
         .route("/api/version", get(get_version))
         .route("/api/capabilities", get(get_capabilities))
+        .route("/api/capabilities/discover", get(get_capabilities_discover))
+        .route("/api/capabilities/describe", get(get_capabilities_describe))
         .route("/api/workspace", get(get_workspace))
         .route("/api/statuses", get(get_statuses))
         .route("/api/status", get(get_status))
@@ -2147,6 +2149,75 @@ async fn get_capabilities() -> Response {
             }
         }),
     )
+}
+
+/// Builds a discovery request from query parameters for the local
+/// API (HDB-89). This server is the local profile, so the profile is
+/// always local here; invalid enum or version values answer 400
+/// instead of being silently ignored.
+fn capability_request(
+    pairs: &[(String, String)],
+) -> Result<crate::capabilities::DiscoveryRequest, Response> {
+    let mut request =
+        crate::capabilities::DiscoveryRequest::new(crate::capabilities::Profile::Local);
+    request.actor = query_first(pairs, "actor").filter(|value| !value.trim().is_empty());
+    if let Some(raw) = query_first(pairs, "permission") {
+        let permission = crate::capabilities::Permission::parse(&raw).ok_or_else(|| {
+            error_response(StatusCode::BAD_REQUEST, "permission must be read or write")
+        })?;
+        request.presented = Some(permission);
+    }
+    if let Some(raw) = query_first(pairs, "surface") {
+        request.surface = Some(crate::capabilities::Surface::parse(&raw).ok_or_else(|| {
+            error_response(
+                StatusCode::BAD_REQUEST,
+                "surface must be cli, mcp or webmcp",
+            )
+        })?);
+    }
+    if let Some(raw) = query_first(pairs, "version") {
+        request.version = raw.trim().parse::<u32>().map_err(|_| {
+            error_response(
+                StatusCode::BAD_REQUEST,
+                "version must be a non-negative integer",
+            )
+        })?;
+    }
+    Ok(request)
+}
+
+/// Lists the capabilities available to the requesting actor on this
+/// local profile (HDB-89): the same versioned discovery document the
+/// CLI and MCP surfaces return.
+async fn get_capabilities_discover(RawQuery(raw_query): RawQuery) -> Response {
+    let pairs = query_pairs(raw_query.as_deref());
+    match capability_request(&pairs) {
+        Ok(request) => json_response(StatusCode::OK, crate::capabilities::discover(&request)),
+        Err(response) => response,
+    }
+}
+
+/// Describes one capability for the requesting actor (HDB-89):
+/// 200 when available, 404 when absent (unknown id, not on that
+/// surface, unsupported version) and 403 when denied. Absent and
+/// denied stay distinct so a browser client never has to guess
+/// whether the tool exists.
+async fn get_capabilities_describe(RawQuery(raw_query): RawQuery) -> Response {
+    let pairs = query_pairs(raw_query.as_deref());
+    let Some(id) = query_first(&pairs, "id").filter(|value| !value.trim().is_empty()) else {
+        return error_response(StatusCode::BAD_REQUEST, "id query parameter is required");
+    };
+    let request = match capability_request(&pairs) {
+        Ok(request) => request,
+        Err(response) => return response,
+    };
+    let description = crate::capabilities::describe(&id, &request);
+    let status = match description.status {
+        crate::capabilities::DescribeStatus::Available => StatusCode::OK,
+        crate::capabilities::DescribeStatus::Absent => StatusCode::NOT_FOUND,
+        crate::capabilities::DescribeStatus::Denied => StatusCode::FORBIDDEN,
+    };
+    json_response(status, description.document)
 }
 
 /// Process start instant backing the ops uptime gauge.

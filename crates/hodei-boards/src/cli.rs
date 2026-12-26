@@ -115,7 +115,7 @@ fn perf_phase(label: &str, start: Instant, load_before: (f64, f64, f64)) {
 
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task next|why            Choose or explain the next eligible work (reserve with next --claim)\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n    task fabric <op> <id>     Associate Fabric runs/publications as Boards evidence (HDB-38)\ndraft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  hooks status|doctor|install|uninstall Manage local Git hook chains without breaking yours (HDB-79)\n  worktree start|inspect|cleanup Prepare, verify and preview-clean task worktrees across repos (HDB-86)\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id>|explain [options] Build a deterministic context capsule (HDB-30), or explain project resolution (HDB-67)\n  work my-work|saved-queries|open|panels|sources|shell Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  dossier <id> [options]        Work dossier: native, observed and evidence planes without duplicating state (HDB-42)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n  XDG_CONFIG_HOME/DATA_HOME/STATE_HOME/CACHE_HOME/RUNTIME_DIR  Per-user base dirs for personal descriptors, preferences and cache (native fallbacks; see context explain)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task next|why            Choose or explain the next eligible work (reserve with next --claim)\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n    task fabric <op> <id>     Associate Fabric runs/publications as Boards evidence (HDB-38)\ndraft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  hooks status|doctor|install|uninstall Manage local Git hook chains without breaking yours (HDB-79)\n  worktree start|inspect|cleanup Prepare, verify and preview-clean task worktrees across repos (HDB-86)\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id>|explain [options] Build a deterministic context capsule (HDB-30), or explain project resolution (HDB-67)\n  capabilities discover|describe Discover available capabilities for an actor and version (HDB-89)\n  work my-work|saved-queries|open|panels|sources|shell Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  dossier <id> [options]        Work dossier: native, observed and evidence planes without duplicating state (HDB-42)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n  XDG_CONFIG_HOME/DATA_HOME/STATE_HOME/CACHE_HOME/RUNTIME_DIR  Per-user base dirs for personal descriptors, preferences and cache (native fallbacks; see context explain)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -1545,9 +1545,14 @@ pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
     // HDB-27: the local CLI (and the TUI commands behind it) are
     // single-user filesystem surfaces with no credential channel.
     // In a hosted-mode process they refuse outright instead of
-    // serving records outside the hosted filter.
+    // serving records outside the hosted filter. Capability
+    // discovery (HDB-89) is exempt: it serves no records and its
+    // whole job is reporting that refusal as a denied verdict.
     if crate::hosted::hosted_mode_requested()
-        && !matches!(first.as_str(), "-h" | "--help" | "-V" | "--version")
+        && !matches!(
+            first.as_str(),
+            "-h" | "--help" | "-V" | "--version" | "capabilities" | "discover" | "describe"
+        )
     {
         return fail(
             "error: hosted profile: the local CLI is a local-profile surface and refuses to serve records in hosted mode",
@@ -1572,6 +1577,12 @@ pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
         "milestone" | "milestones" => return run_milestone(first, &args[1..]),
         "extension" => return run_extension(&args[1..]),
         "context" => return run_context(&args[1..]),
+        "capabilities" => return run_capabilities(&args[1..]),
+        "discover" | "describe" => {
+            let mut routed = vec![first.clone()];
+            routed.extend(args[1..].iter().cloned());
+            return run_capabilities(&routed);
+        }
         "work" => return run_work(&args[1..]),
         "plan" => return run_plan(&args[1..]),
         "portfolio" => return run_portfolio(&args[1..]),
@@ -8701,6 +8712,136 @@ fn run_context_explain(args: &[String]) -> ExitCode {
         }
     } else {
         print!("{}", render_resolution_explain_plain(&explanation));
+    }
+    ExitCode::SUCCESS
+}
+
+const CAPABILITIES_HELP: &str = "Usage: hodei-boards capabilities discover [options]\n       hodei-boards capabilities describe <id> [options]\n       hodei-boards discover [options]          (alias of capabilities discover)\n       hodei-boards describe <id> [options]     (alias of capabilities describe)\n\nDiscover and describe the versioned capability catalog (HDB-89 / DIST-API1):\nwhat the CLI, MCP and WebMCP surfaces can do, with each capability's input,\noutput, permission, effects, offline availability and idempotency.\nDiscovery is progressive: `discover` lists only the capabilities available\nto the requesting actor, surface and catalog version. `describe` answers\nwith a three-way verdict that never conflates the two failures:\nabsent (status absent: unknown id, no handler on that surface, or an\nunsupported version) is not denied (status denied: the capability exists\nbut the actor's profile or presented permission does not allow it).\nIn hosted mode the local surfaces refuse records, so discovery there\nreports every known capability as denied by the hosted profile.\n\nOptions:\n  --actor <name>        Declared actor the discovery is for (echoed back)\n  --permission <perm>   Permission the actor presents: read or write\n                        (default: the full local set, read and write)\n  --surface <surface>   Only capabilities handled on this surface:\n                        cli, mcp or webmcp (default: any)\n  --version <n>         Requested catalog version (default: current, 1)\n  --json                Print the versioned document as JSON\n  --plain               Print the plain-text rendering (default)\n  -h, --help            Display this help\n\nExit 0 when discovery answers (an unsupported version answers with an\nempty list and versionStatus unsupported) or when describe finds the\ncapability available. Describe exits 1 on absent and on denied; the\nJSON/plain document still carries the verdict and its reason.\n";
+
+/// Runs `capabilities discover|describe` (aliases `discover` and
+/// `describe` route here): report the versioned catalog for one
+/// actor, surface and version without touching any record.
+fn run_capabilities(args: &[String]) -> ExitCode {
+    let Some(verb) = args.first() else {
+        return print_help(CAPABILITIES_HELP);
+    };
+    if matches!(verb.as_str(), "-h" | "--help" | "help") {
+        return print_help(CAPABILITIES_HELP);
+    }
+    if !matches!(verb.as_str(), "discover" | "describe") {
+        return fail(&format!(
+            "error: unknown command '{verb}' for capabilities\nRun 'hodei-boards capabilities --help' to see available commands."
+        ));
+    }
+    let is_describe = verb == "describe";
+    let mut request =
+        crate::capabilities::DiscoveryRequest::new(crate::capabilities::current_profile());
+    let mut json_output = false;
+    let mut plain_output = false;
+    let mut capability_id: Option<String> = None;
+    let mut index = 1usize;
+    while index < args.len() {
+        let arg = &args[index];
+        let (name, inline_value) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
+            _ => (arg.as_str(), None),
+        };
+        let take_value = |label: &str, index: &mut usize| -> Result<String, ExitCode> {
+            if let Some(value) = inline_value.clone() {
+                return Ok(value);
+            }
+            *index += 1;
+            match args.get(*index) {
+                Some(value) if !value.starts_with('-') => Ok(value.clone()),
+                _ => Err(fail(&format!("error: option '{label}' argument missing"))),
+            }
+        };
+        match name {
+            "-h" | "--help" => return print_help(CAPABILITIES_HELP),
+            "--json" => json_output = true,
+            "--plain" => plain_output = true,
+            "--actor" => match take_value("--actor", &mut index) {
+                Ok(value) => request.actor = Some(value),
+                Err(code) => return code,
+            },
+            "--permission" => match take_value("--permission", &mut index) {
+                Ok(value) => match crate::capabilities::Permission::parse(&value) {
+                    Some(permission) => request.presented = Some(permission),
+                    None => {
+                        return fail(&format!(
+                            "error: --permission must be 'read' or 'write', got '{value}'"
+                        ));
+                    }
+                },
+                Err(code) => return code,
+            },
+            "--surface" => match take_value("--surface", &mut index) {
+                Ok(value) => match crate::capabilities::Surface::parse(&value) {
+                    Some(surface) => request.surface = Some(surface),
+                    None => {
+                        return fail(&format!(
+                            "error: --surface must be 'cli', 'mcp' or 'webmcp', got '{value}'"
+                        ));
+                    }
+                },
+                Err(code) => return code,
+            },
+            "--version" => match take_value("--version", &mut index) {
+                Ok(value) => match value.trim().parse::<u32>() {
+                    Ok(parsed) => request.version = parsed,
+                    Err(_) => return fail("error: --version must be a non-negative integer"),
+                },
+                Err(code) => return code,
+            },
+            other if other.starts_with('-') => {
+                return fail(&format!("error: unknown option '{other}'"));
+            }
+            positional => {
+                if !is_describe {
+                    return fail(&format!("error: unexpected argument '{positional}'"));
+                }
+                if capability_id.is_some() {
+                    return fail(&format!("error: unexpected argument '{positional}'"));
+                }
+                capability_id = Some(positional.to_string());
+            }
+        }
+        index += 1;
+    }
+    if json_output && plain_output {
+        return fail("--json cannot be combined with --plain.");
+    }
+    if is_describe {
+        let Some(id) = capability_id else {
+            return fail("error: missing required argument 'capabilityId'");
+        };
+        let description = crate::capabilities::describe(&id, &request);
+        if json_output {
+            match serde_json::to_string_pretty(&description.document) {
+                Ok(json) => println!("{json}"),
+                Err(error) => {
+                    return fail(&format!("error: cannot serialize description: {error}"));
+                }
+            }
+        } else {
+            print!(
+                "{}",
+                crate::capabilities::render_describe_plain(&description.document)
+            );
+        }
+        return match description.status {
+            crate::capabilities::DescribeStatus::Available => ExitCode::SUCCESS,
+            _ => ExitCode::from(1),
+        };
+    }
+    let document = crate::capabilities::discover(&request);
+    if json_output {
+        match serde_json::to_string_pretty(&document) {
+            Ok(json) => println!("{json}"),
+            Err(error) => return fail(&format!("error: cannot serialize discovery: {error}")),
+        }
+    } else {
+        print!("{}", crate::capabilities::render_discover_plain(&document));
     }
     ExitCode::SUCCESS
 }

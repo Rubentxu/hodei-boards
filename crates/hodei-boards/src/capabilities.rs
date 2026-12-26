@@ -1,0 +1,1290 @@
+//! Versioned capability catalog and progressive discovery (HDB-89 /
+//! DIST-API1).
+//!
+//! The catalog is the single declaration of what each surface can do:
+//! every MCP tool of the pinned catalog, the CLI-only context and
+//! next-work commands, and the discovery commands themselves. Each
+//! entry carries its input requirements, output nature, permission,
+//! effects, offline availability and idempotency, plus the handler
+//! handle on every surface that implements it (CLI command, MCP tool
+//! name, WebMCP tool name in the browser bundle).
+//!
+//! Discovery is progressive: `discover` lists only the capabilities
+//! available to the requesting actor, surface and catalog version, and
+//! `describe` answers with a three-way verdict that never conflates
+//! an *absent* capability (unknown, not on that surface, or not in
+//! that version) with a *denied* one (present but the actor's profile
+//! or presented permission does not allow it). The catalog reflects
+//! real handlers only; the detector tests in
+//! `tests/capability_discovery.rs` fail on any declaration without a
+//! handler and on any contract change that was not made deliberately.
+
+use std::sync::OnceLock;
+
+use serde_json::{json, Map, Value};
+
+/// Schema version of the discovery and description documents.
+pub const CATALOG_SCHEMA_VERSION: u32 = 1;
+
+/// Pinned MCP tool metadata asset, shared with the MCP server so the
+/// catalog can never drift from the announced tools.
+const MCP_TOOLS_ASSET: &str = include_str!("../assets/mcp/tools.json");
+
+/// One surface a capability can be handled on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Surface {
+    /// The `hodei-boards` command line.
+    Cli,
+    /// The MCP stdio server.
+    Mcp,
+    /// The browser WebMCP tools over the local API.
+    WebMcp,
+}
+
+impl Surface {
+    /// Parses a surface name as accepted by `--surface` and the APIs.
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_lowercase().as_str() {
+            "cli" => Some(Self::Cli),
+            "mcp" => Some(Self::Mcp),
+            "webmcp" | "web" | "browser" => Some(Self::WebMcp),
+            _ => None,
+        }
+    }
+
+    /// Stable surface name used in documents.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Cli => "cli",
+            Self::Mcp => "mcp",
+            Self::WebMcp => "webmcp",
+        }
+    }
+}
+
+/// Permission a capability requires from the requesting actor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Permission {
+    /// Reading only; no record changes.
+    Read,
+    /// Creating, changing or removing records.
+    Write,
+}
+
+impl Permission {
+    /// Parses a permission name (`read` or `write`).
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_lowercase().as_str() {
+            "read" => Some(Self::Read),
+            "write" => Some(Self::Write),
+            _ => None,
+        }
+    }
+
+    /// Stable permission name used in documents.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Read => "read",
+            Self::Write => "write",
+        }
+    }
+}
+
+/// Serving profile of the asking process. The discovery surfaces in
+/// this binary are local-profile surfaces: in hosted mode they refuse
+/// to serve records (HDB-27), so every catalogued capability is
+/// present but denied there, never silently absent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Profile {
+    /// Local single-user filesystem profile.
+    Local,
+    /// Hosted profile (`HODEI_BOARDS_HOSTED_MODE`): local surfaces
+    /// refuse outright.
+    Hosted,
+}
+
+impl Profile {
+    /// Stable profile name used in documents.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Local => "local",
+            Self::Hosted => "hosted",
+        }
+    }
+}
+
+/// Resolves the profile of this process for discovery requests.
+#[must_use]
+pub fn current_profile() -> Profile {
+    if crate::hosted::hosted_mode_requested() {
+        Profile::Hosted
+    } else {
+        Profile::Local
+    }
+}
+
+/// CLI handle of a capability: the invocation template and the
+/// `--help` probe that proves the handler exists.
+#[derive(Debug, Clone, Copy)]
+pub struct CliHandle {
+    /// Invocation template shown to callers, for example
+    /// `task view <id> [options]`.
+    pub command: &'static str,
+    /// Command path whose `--help` prints the handler help.
+    pub help: &'static [&'static str],
+}
+
+/// One catalogued capability.
+#[derive(Debug, Clone)]
+pub struct Capability {
+    /// Stable capability identifier, for example `task.view`.
+    pub id: &'static str,
+    /// Human-readable title.
+    pub title: String,
+    /// Human-readable description of what the capability does.
+    pub description: String,
+    /// Permission the actor must hold.
+    pub permission: Permission,
+    /// Effect class: `read-only`, `write` or `destructive`.
+    pub effects: &'static str,
+    /// Whether the capability works fully offline (local profile).
+    pub offline: bool,
+    /// Whether repeating the same call is safe (reads always; writes
+    /// only where the pinned annotations promise idempotency).
+    pub idempotent: bool,
+    /// CLI handle, when the CLI implements the capability.
+    pub cli: Option<CliHandle>,
+    /// MCP tool name, when the MCP server announces it.
+    pub mcp_tool: Option<&'static str>,
+    /// WebMCP tool name, when the browser bundle registers it.
+    pub webmcp_tool: Option<&'static str>,
+    /// Required input parameters on the handling surfaces.
+    pub required: Vec<String>,
+    /// Known input parameter names on the handling surfaces.
+    pub properties: Vec<String>,
+    /// Output summary for callers deciding without calling.
+    pub output: String,
+}
+
+/// Mapping from an MCP tool of the pinned catalog to its capability
+/// identifier and its handlers on the other surfaces. An empty CLI
+/// command or WebMCP name means that surface does not implement the
+/// capability (absent there, by declaration).
+struct McpMapping {
+    /// MCP tool name in the pinned catalog.
+    tool: &'static str,
+    /// Stable capability identifier.
+    id: &'static str,
+    /// CLI invocation template.
+    cli_command: &'static str,
+    /// CLI `--help` probe path.
+    cli_help: &'static [&'static str],
+    /// WebMCP tool name in the browser bundle.
+    webmcp_tool: &'static str,
+}
+
+const fn mcp(
+    tool: &'static str,
+    id: &'static str,
+    cli_command: &'static str,
+    cli_help: &'static [&'static str],
+    webmcp_tool: &'static str,
+) -> McpMapping {
+    McpMapping {
+        tool,
+        id,
+        cli_command,
+        cli_help,
+        webmcp_tool,
+    }
+}
+
+/// Every MCP tool of the pinned catalog, mapped to its capability.
+const MCP_MAPPINGS: &[McpMapping] = &[
+    mcp(
+        "get_backlog_instructions",
+        "instructions.get",
+        "instructions [guide]",
+        &["instructions"],
+        "",
+    ),
+    mcp(
+        "task_create",
+        "task.create",
+        "task create <title> [options]",
+        &["task", "create"],
+        "create_task",
+    ),
+    mcp(
+        "task_list",
+        "task.list",
+        "task list [options]",
+        &["task", "list"],
+        "",
+    ),
+    mcp(
+        "task_search",
+        "task.search",
+        "search [query] [options]",
+        &["search"],
+        "search_tasks",
+    ),
+    mcp(
+        "task_edit",
+        "task.edit",
+        "task edit <id> [options]",
+        &["task", "edit"],
+        "update_task_status",
+    ),
+    mcp(
+        "task_view",
+        "task.view",
+        "task view <id> [options]",
+        &["task", "view"],
+        "",
+    ),
+    mcp(
+        "task_explain_eligibility",
+        "task.explain",
+        "task explain <id> [options]",
+        &["task", "explain"],
+        "",
+    ),
+    mcp(
+        "task_claim",
+        "task.claim",
+        "task claim <id> --actor <name>",
+        &["task", "claim"],
+        "",
+    ),
+    mcp(
+        "task_renew",
+        "task.renew",
+        "task renew <id> --actor <name> --generation <n>",
+        &["task", "renew"],
+        "",
+    ),
+    mcp(
+        "task_release",
+        "task.release",
+        "task release <id> --actor <name> --generation <n>",
+        &["task", "release"],
+        "",
+    ),
+    mcp(
+        "task_ask",
+        "task.ask",
+        "task ask <id> <question>",
+        &["task", "ask"],
+        "",
+    ),
+    mcp(
+        "task_answer",
+        "task.answer",
+        "task answer <id> <n> <answer>",
+        &["task", "answer"],
+        "",
+    ),
+    mcp(
+        "task_promote_answer",
+        "task.promote-answer",
+        "task promote-answer <id> <n>",
+        &["task", "promote-answer"],
+        "",
+    ),
+    mcp(
+        "task_archive",
+        "task.archive",
+        "task archive <id>",
+        &["task", "archive"],
+        "",
+    ),
+    mcp(
+        "task_delete",
+        "task.delete",
+        "task delete <id>",
+        &["task", "delete"],
+        "",
+    ),
+    mcp(
+        "task_restore",
+        "task.restore",
+        "task restore <id>",
+        &["task", "restore"],
+        "",
+    ),
+    mcp(
+        "milestone_list",
+        "milestone.list",
+        "milestone list",
+        &["milestone", "list"],
+        "",
+    ),
+    mcp(
+        "milestone_add",
+        "milestone.add",
+        "milestone add <title> [options]",
+        &["milestone", "add"],
+        "",
+    ),
+    mcp(
+        "milestone_rename",
+        "milestone.rename",
+        "milestone rename <idOrTitle> <title>",
+        &["milestone", "rename"],
+        "",
+    ),
+    mcp(
+        "milestone_remove",
+        "milestone.remove",
+        "milestone remove <id>",
+        &["milestone", "remove"],
+        "",
+    ),
+    mcp(
+        "milestone_archive",
+        "milestone.archive",
+        "milestone archive <id>",
+        &["milestone", "archive"],
+        "",
+    ),
+    mcp("definition_of_done_defaults_get", "dod.get", "", &[], ""),
+    mcp(
+        "definition_of_done_defaults_upsert",
+        "dod.upsert",
+        "",
+        &[],
+        "",
+    ),
+    mcp(
+        "document_list",
+        "doc.list",
+        "doc list [options]",
+        &["doc", "list"],
+        "",
+    ),
+    mcp(
+        "document_view",
+        "doc.view",
+        "doc view <id> [options]",
+        &["doc", "view"],
+        "",
+    ),
+    mcp(
+        "document_create",
+        "doc.create",
+        "doc create <title> [options]",
+        &["doc", "create"],
+        "",
+    ),
+    mcp(
+        "document_update",
+        "doc.update",
+        "doc update <id> [options]",
+        &["doc", "update"],
+        "",
+    ),
+    mcp(
+        "document_archive",
+        "doc.archive",
+        "doc archive <id>",
+        &["doc", "archive"],
+        "",
+    ),
+    mcp(
+        "document_restore",
+        "doc.restore",
+        "doc restore <id>",
+        &["doc", "restore"],
+        "",
+    ),
+    mcp(
+        "document_delete",
+        "doc.delete",
+        "doc delete <id>",
+        &["doc", "delete"],
+        "",
+    ),
+    mcp(
+        "document_search",
+        "doc.search",
+        "doc search <query> [options]",
+        &["doc", "search"],
+        "",
+    ),
+    mcp(
+        "decision_list",
+        "decision.list",
+        "decision list [options]",
+        &["decision", "list"],
+        "",
+    ),
+    mcp(
+        "decision_view",
+        "decision.view",
+        "decision view <id> [options]",
+        &["decision", "view"],
+        "",
+    ),
+    mcp(
+        "decision_create",
+        "decision.create",
+        "decision create <title> [options]",
+        &["decision", "create"],
+        "",
+    ),
+    mcp(
+        "decision_update",
+        "decision.update",
+        "decision edit <id> [options]",
+        &["decision", "edit"],
+        "",
+    ),
+    mcp(
+        "task_evidence_list",
+        "evidence.list",
+        "task evidence list <id>",
+        &["task", "evidence"],
+        "",
+    ),
+    mcp(
+        "task_evidence_add",
+        "evidence.add",
+        "task evidence add <id> [options]",
+        &["task", "evidence"],
+        "",
+    ),
+    mcp(
+        "task_evidence_accept",
+        "evidence.accept",
+        "task evidence accept <id> --accept-by <actor>",
+        &["task", "evidence"],
+        "",
+    ),
+    mcp(
+        "task_semantic_explain",
+        "task.semantic-explain",
+        "task semantic-explain <id> [options]",
+        &["task", "semantic-explain"],
+        "",
+    ),
+    mcp(
+        "task_context_capsule",
+        "context.capsule",
+        "context <id> [options]",
+        &["context"],
+        "",
+    ),
+    mcp(
+        "task_change_preview",
+        "change.preview",
+        "task change preview --actor <a> --input <file>",
+        &["task", "change"],
+        "",
+    ),
+    mcp(
+        "task_change_apply",
+        "change.apply",
+        "task change apply --actor <a> --token <t>",
+        &["task", "change"],
+        "",
+    ),
+    mcp(
+        "task_change_view",
+        "change.view",
+        "task change view --actor <a> --token <t>",
+        &["task", "change"],
+        "",
+    ),
+    mcp(
+        "task_change_draft",
+        "change.draft",
+        "task change draft --actor <a> --token <t> --task <id>",
+        &["task", "change"],
+        "",
+    ),
+    mcp(
+        "task_change_redo",
+        "change.redo",
+        "task change redo --actor <a> --token <t>",
+        &["task", "change"],
+        "",
+    ),
+    mcp(
+        "capabilities_discover",
+        "capabilities.discover",
+        "capabilities discover [options]",
+        &["capabilities", "discover"],
+        "",
+    ),
+    mcp(
+        "capabilities_describe",
+        "capabilities.describe",
+        "capabilities describe <id> [options]",
+        &["capabilities", "describe"],
+        "",
+    ),
+];
+
+/// Permission, effects and idempotency overrides where the pinned
+/// annotations do not tell the whole story. `task_evidence_list` is a
+/// pure read although its pinned annotation only denies destruction.
+fn permission_override(tool: &str) -> Option<(Permission, &'static str, bool)> {
+    match tool {
+        "task_evidence_list" => Some((Permission::Read, "read-only", true)),
+        _ => None,
+    }
+}
+
+/// Derives permission, effects and idempotency from the pinned MCP
+/// annotations: read-only tools need the read permission and are
+/// idempotent; destructive tools change records destructively;
+/// idempotent writes repeat safely.
+fn classify(entry: &Value) -> (Permission, &'static str, bool) {
+    let annotations = entry.get("annotations").cloned().unwrap_or(Value::Null);
+    let flag = |name: &str| annotations.get(name).and_then(Value::as_bool) == Some(true);
+    if let Some(override_) = permission_override(
+        entry
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or_default(),
+    ) {
+        return override_;
+    }
+    if flag("readOnlyHint") {
+        (Permission::Read, "read-only", true)
+    } else if flag("destructiveHint") {
+        (Permission::Write, "destructive", flag("idempotentHint"))
+    } else {
+        (Permission::Write, "write", flag("idempotentHint"))
+    }
+}
+
+/// Input contract overrides for the four tools whose schema is
+/// generated from the project configuration at runtime
+/// (`mcp::schemas`), so the pinned asset carries no schema for them.
+/// These mirror the generators; the detector test compares them
+/// against the live `tools/list` schemas and fails on any drift.
+/// Property names are configuration-independent (only enum values
+/// follow the configuration).
+fn dynamic_input_override(
+    tool: &str,
+) -> Option<(&'static [&'static str], &'static [&'static str])> {
+    match tool {
+        "task_create" => Some((
+            &["title"],
+            &[
+                "acceptanceCriteria",
+                "assignee",
+                "definitionOfDoneAdd",
+                "dependencies",
+                "description",
+                "disableDefinitionOfDoneDefaults",
+                "documentation",
+                "dueDate",
+                "finalSummary",
+                "labels",
+                "milestone",
+                "modifiedFiles",
+                "ordinal",
+                "parentTaskId",
+                "priority",
+                "references",
+                "status",
+                "title",
+                "type",
+            ],
+        )),
+        "task_list" => Some((
+            &[],
+            &[
+                "assignee",
+                "labels",
+                "limit",
+                "milestone",
+                "needsFeedback",
+                "ready",
+                "search",
+                "status",
+                "type",
+                "unassigned",
+            ],
+        )),
+        "task_search" => Some((
+            &[],
+            &[
+                "limit",
+                "modifiedFiles",
+                "priority",
+                "query",
+                "status",
+                "type",
+            ],
+        )),
+        "task_edit" => Some((
+            &["id"],
+            &[
+                "acceptanceCriteriaAdd",
+                "acceptanceCriteriaCheck",
+                "acceptanceCriteriaRemove",
+                "acceptanceCriteriaSet",
+                "acceptanceCriteriaUncheck",
+                "addDocumentation",
+                "addReferences",
+                "assignee",
+                "commentAuthor",
+                "commentsAppend",
+                "definitionOfDoneAdd",
+                "definitionOfDoneCheck",
+                "definitionOfDoneRemove",
+                "definitionOfDoneUncheck",
+                "dependencies",
+                "description",
+                "documentation",
+                "dueDate",
+                "finalSummary",
+                "finalSummaryAppend",
+                "finalSummaryClear",
+                "id",
+                "implementationNotes",
+                "labels",
+                "milestone",
+                "modifiedFiles",
+                "notesAppend",
+                "notesClear",
+                "notesSet",
+                "ordinal",
+                "planAppend",
+                "planClear",
+                "planSet",
+                "priority",
+                "references",
+                "removeDocumentation",
+                "removeReferences",
+                "status",
+                "title",
+                "type",
+            ],
+        )),
+        _ => None,
+    }
+}
+
+/// Output summary by effect class.
+fn output_summary(effects: &str) -> String {
+    match effects {
+        "read-only" => "Read-only result; no record changes.".to_string(),
+        "destructive" => {
+            "Removal result; references to the removed record are cleaned.".to_string()
+        }
+        _ => "The handling surface result for the applied change.".to_string(),
+    }
+}
+
+/// Reads a string array field of a schema object, sorted for stable
+/// documents and contract comparisons.
+fn schema_strings(schema: &Value, key: &str) -> Vec<String> {
+    let mut values: Vec<String> = schema
+        .get(key)
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    values.sort();
+    values.dedup();
+    values
+}
+
+/// Builds the catalog from the pinned MCP metadata plus the CLI-only
+/// capabilities. MCP entries keep the pinned description and schema
+/// requirements; classification comes from the pinned annotations
+/// unless a documented override applies.
+fn build_catalog() -> Vec<Capability> {
+    let parsed: Value = serde_json::from_str(MCP_TOOLS_ASSET).unwrap_or_else(|_| json!({}));
+    let tools = parsed
+        .get("tools")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut catalog: Vec<Capability> = Vec::new();
+    for mapping in MCP_MAPPINGS {
+        let Some(entry) = tools
+            .iter()
+            .find(|entry| entry.get("name").and_then(Value::as_str) == Some(mapping.tool))
+        else {
+            continue;
+        };
+        let (permission, effects, idempotent) = classify(entry);
+        let annotations = entry.get("annotations").cloned().unwrap_or(Value::Null);
+        let title = annotations
+            .get("title")
+            .and_then(Value::as_str)
+            .unwrap_or(mapping.tool)
+            .to_string();
+        let mut description = entry
+            .get("description")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        if mapping.webmcp_tool == "update_task_status" {
+            description.push_str(" On WebMCP only the status change is exposed.");
+        }
+        let schema = entry.get("schema").cloned().unwrap_or_else(|| json!({}));
+        let (required, properties) = match dynamic_input_override(mapping.tool) {
+            Some((required, properties)) => (
+                required.iter().map(|value| value.to_string()).collect(),
+                properties.iter().map(|value| value.to_string()).collect(),
+            ),
+            None => (
+                schema_strings(&schema, "required"),
+                schema
+                    .get("properties")
+                    .and_then(Value::as_object)
+                    .map(|object| {
+                        let mut names: Vec<String> = object.keys().cloned().collect();
+                        names.sort();
+                        names
+                    })
+                    .unwrap_or_default(),
+            ),
+        };
+        catalog.push(Capability {
+            id: mapping.id,
+            title,
+            description,
+            permission,
+            effects,
+            offline: true,
+            idempotent,
+            cli: (!mapping.cli_command.is_empty()).then_some(CliHandle {
+                command: mapping.cli_command,
+                help: mapping.cli_help,
+            }),
+            mcp_tool: Some(mapping.tool),
+            webmcp_tool: (!mapping.webmcp_tool.is_empty()).then_some(mapping.webmcp_tool),
+            required,
+            properties,
+            output: output_summary(effects),
+        });
+    }
+    catalog.extend(cli_only_capabilities());
+    catalog.sort_by(|left, right| left.id.cmp(right.id));
+    catalog
+}
+
+/// Capabilities only the CLI implements. Absent on MCP and WebMCP by
+/// declaration; discovery on those surfaces must not announce them.
+fn cli_only_capabilities() -> Vec<Capability> {
+    vec![
+        Capability {
+            id: "context.explain",
+            title: "Explain Project Resolution".to_string(),
+            description: "Explain how the working directory resolves to a project (origin, scope and repository facts) without opening anything for writing.".to_string(),
+            permission: Permission::Read,
+            effects: "read-only",
+            offline: true,
+            idempotent: true,
+            cli: Some(CliHandle {
+                command: "context explain [options]",
+                help: &["context", "explain"],
+            }),
+            mcp_tool: None,
+            webmcp_tool: None,
+            required: Vec::new(),
+            properties: vec!["cwd".to_string()],
+            output: output_summary("read-only"),
+        },
+        Capability {
+            id: "task.next",
+            title: "Choose Next Work".to_string(),
+            description: "Choose the next eligible task deterministically; previews only unless --claim reserves it for the actor.".to_string(),
+            permission: Permission::Write,
+            effects: "write",
+            offline: true,
+            idempotent: false,
+            cli: Some(CliHandle {
+                command: "task next [options]",
+                help: &["task", "next"],
+            }),
+            mcp_tool: None,
+            webmcp_tool: None,
+            required: Vec::new(),
+            properties: vec!["actor".to_string(), "claim".to_string()],
+            output: "The selected task with its selection keys; with --claim, the reservation and its context capsule.".to_string(),
+        },
+        Capability {
+            id: "task.why",
+            title: "Explain Next Work".to_string(),
+            description: "Explain why one task is or is not the next eligible work, with rank and tie-break keys.".to_string(),
+            permission: Permission::Read,
+            effects: "read-only",
+            offline: true,
+            idempotent: true,
+            cli: Some(CliHandle {
+                command: "task why <id> [options]",
+                help: &["task", "why"],
+            }),
+            mcp_tool: None,
+            webmcp_tool: None,
+            required: Vec::new(),
+            properties: vec!["actor".to_string()],
+            output: output_summary("read-only"),
+        },
+    ]
+}
+
+/// Returns the full versioned catalog, sorted by capability id.
+#[must_use]
+pub fn catalog() -> &'static Vec<Capability> {
+    static CATALOG: OnceLock<Vec<Capability>> = OnceLock::new();
+    CATALOG.get_or_init(build_catalog)
+}
+
+/// Finds one capability by its stable identifier.
+#[must_use]
+pub fn find_capability(id: &str) -> Option<&'static Capability> {
+    catalog().iter().find(|capability| capability.id == id)
+}
+
+/// One discovery or description request: who asks (actor name and the
+/// permission the actor presents), on which surface, at which catalog
+/// version, in which serving profile. Enforcement stays in each
+/// surface; discovery only reports against this presented context.
+#[derive(Debug, Clone)]
+pub struct DiscoveryRequest {
+    /// Declared actor name, echoed back in documents.
+    pub actor: Option<String>,
+    /// Permission set the actor presents; `None` means the full local
+    /// set (`read` and `write`) in the local profile.
+    pub presented: Option<Permission>,
+    /// Surface to filter by; `None` announces every surface handle.
+    pub surface: Option<Surface>,
+    /// Requested catalog version.
+    pub version: u32,
+    /// Serving profile of the asking process.
+    pub profile: Profile,
+}
+
+impl DiscoveryRequest {
+    /// Builds a request for the current catalog version.
+    #[must_use]
+    pub fn new(profile: Profile) -> Self {
+        Self {
+            actor: None,
+            presented: None,
+            surface: None,
+            version: CATALOG_SCHEMA_VERSION,
+            profile,
+        }
+    }
+
+    /// Effective permissions after the profile gate: hosted mode
+    /// grants nothing on these local-profile surfaces.
+    #[must_use]
+    pub fn effective_permissions(&self) -> Vec<Permission> {
+        match self.profile {
+            Profile::Hosted => Vec::new(),
+            Profile::Local => match self.presented {
+                Some(permission) => vec![permission],
+                None => vec![Permission::Read, Permission::Write],
+            },
+        }
+    }
+
+    /// Whether the requested catalog version is the current one.
+    #[must_use]
+    pub fn version_supported(&self) -> bool {
+        self.version == CATALOG_SCHEMA_VERSION
+    }
+}
+
+/// Whether a capability has a handler on the requested surface.
+fn handles_on(capability: &Capability, surface: Option<Surface>) -> bool {
+    match surface {
+        None => {
+            capability.cli.is_some()
+                || capability.mcp_tool.is_some()
+                || capability.webmcp_tool.is_some()
+        }
+        Some(Surface::Cli) => capability.cli.is_some(),
+        Some(Surface::Mcp) => capability.mcp_tool.is_some(),
+        Some(Surface::WebMcp) => capability.webmcp_tool.is_some(),
+    }
+}
+
+/// Serializes one capability entry for discovery documents.
+fn capability_json(capability: &Capability) -> Value {
+    let mut handles = Map::new();
+    if let Some(cli) = capability.cli {
+        handles.insert("cli".to_string(), json!(cli.command));
+    }
+    if let Some(tool) = capability.mcp_tool {
+        handles.insert("mcp".to_string(), json!(tool));
+    }
+    if let Some(tool) = capability.webmcp_tool {
+        handles.insert("webmcp".to_string(), json!(tool));
+    }
+    let mut document = json!({
+        "id": capability.id,
+        "title": capability.title,
+        "description": capability.description,
+        "permission": capability.permission.as_str(),
+        "effects": capability.effects,
+        "offline": capability.offline,
+        "idempotent": capability.idempotent,
+        "handles": Value::Object(handles),
+        "input": {
+            "required": capability.required,
+            "properties": capability.properties,
+        },
+        "output": capability.output,
+    });
+    if let Some(cli) = capability.cli {
+        document["cliHelp"] = json!(cli.help);
+    }
+    document
+}
+
+/// Builds the discovery document: only the capabilities available to
+/// this actor, surface and version are listed. An unsupported version
+/// or a denied profile lists nothing and says why, so callers never
+/// mistake an empty answer for an empty catalog.
+#[must_use]
+pub fn discover(request: &DiscoveryRequest) -> Value {
+    let permissions = request.effective_permissions();
+    let supported = request.version_supported();
+    let listed: Vec<Value> = if supported {
+        catalog()
+            .iter()
+            .filter(|capability| handles_on(capability, request.surface))
+            .filter(|capability| permissions.contains(&capability.permission))
+            .map(capability_json)
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let count = listed.len();
+    json!({
+        "schemaVersion": CATALOG_SCHEMA_VERSION,
+        "kind": "capability-discovery",
+        "catalogVersion": CATALOG_SCHEMA_VERSION,
+        "actor": request.actor,
+        "profile": request.profile.as_str(),
+        "requestedVersion": request.version,
+        "versionStatus": if supported { "supported" } else { "unsupported" },
+        "permissions": permissions.iter().map(|p| p.as_str()).collect::<Vec<_>>(),
+        "surface": request.surface.map(|s| s.as_str()),
+        "count": count,
+        "capabilities": listed,
+    })
+}
+
+/// Verdict of a `describe` answer. `Absent` and `Denied` are distinct
+/// outcomes with distinct reasons; conflating them would either leak
+/// capabilities the actor may not see or hide tools that exist.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DescribeStatus {
+    /// The capability exists and is available to this actor.
+    Available,
+    /// The capability does not exist for this actor, surface or
+    /// version (unknown id, no handler on that surface, or an
+    /// unsupported catalog version).
+    Absent,
+    /// The capability exists but this actor may not use it (hosted
+    /// profile, or the presented permission is insufficient).
+    Denied,
+}
+
+impl DescribeStatus {
+    /// Stable status name used in documents and error codes.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Available => "available",
+            Self::Absent => "absent",
+            Self::Denied => "denied",
+        }
+    }
+}
+
+/// Full result of describing one capability.
+#[derive(Debug, Clone)]
+pub struct Description {
+    /// Three-way verdict.
+    pub status: DescribeStatus,
+    /// Machine-readable reason: `ok`, `unknown-capability`,
+    /// `not-on-surface`, `unsupported-version`, `hosted-profile` or
+    /// `permission-denied`.
+    pub reason: &'static str,
+    /// The versioned description document.
+    pub document: Value,
+}
+
+/// Describes one capability for this actor, surface and version.
+/// Precedence is deliberate: an unknown id is always absent (never
+/// denied), a version or surface miss is absent, and only an existing
+/// capability the actor may not use is denied.
+#[must_use]
+pub fn describe(id: &str, request: &DiscoveryRequest) -> Description {
+    let (status, reason, capability) = match find_capability(id) {
+        None => (DescribeStatus::Absent, "unknown-capability", None),
+        Some(capability) => {
+            if !request.version_supported() {
+                (
+                    DescribeStatus::Absent,
+                    "unsupported-version",
+                    Some(capability),
+                )
+            } else if !handles_on(capability, request.surface) {
+                (DescribeStatus::Absent, "not-on-surface", Some(capability))
+            } else if request.profile == Profile::Hosted {
+                (DescribeStatus::Denied, "hosted-profile", Some(capability))
+            } else if !request
+                .effective_permissions()
+                .contains(&capability.permission)
+            {
+                (
+                    DescribeStatus::Denied,
+                    "permission-denied",
+                    Some(capability),
+                )
+            } else {
+                (DescribeStatus::Available, "ok", Some(capability))
+            }
+        }
+    };
+    // An absent verdict never carries the entry: the capability does
+    // not exist for this actor, surface or version, so there is
+    // nothing to hand back. A denied verdict does carry it, which is
+    // exactly how denied differs from absent.
+    let shown = if status == DescribeStatus::Absent {
+        None
+    } else {
+        capability
+    };
+    let document = json!({
+        "schemaVersion": CATALOG_SCHEMA_VERSION,
+        "kind": "capability-description",
+        "catalogVersion": CATALOG_SCHEMA_VERSION,
+        "id": id,
+        "status": status.as_str(),
+        "reason": reason,
+        "actor": request.actor,
+        "profile": request.profile.as_str(),
+        "requestedVersion": request.version,
+        "surface": request.surface.map(|s| s.as_str()),
+        "capability": shown.map(capability_json),
+    });
+    Description {
+        status,
+        reason,
+        document,
+    }
+}
+
+/// Renders a discovery document as plain text, one capability per
+/// line with its permission, effects and surface handles.
+#[must_use]
+pub fn render_discover_plain(document: &Value) -> String {
+    let mut out = format!(
+        "Capabilities catalog v{} for profile {} ({} available):\n",
+        document
+            .get("catalogVersion")
+            .and_then(Value::as_u64)
+            .unwrap_or(0),
+        document
+            .get("profile")
+            .and_then(Value::as_str)
+            .unwrap_or("local"),
+        document.get("count").and_then(Value::as_u64).unwrap_or(0),
+    );
+    if document.get("versionStatus").and_then(Value::as_str) == Some("unsupported") {
+        out.push_str(&format!(
+            "Requested version {} is not supported by catalog v{}; nothing is available at that version.\n",
+            document.get("requestedVersion").and_then(Value::as_u64).unwrap_or(0),
+            CATALOG_SCHEMA_VERSION,
+        ));
+    }
+    if let Some(entries) = document.get("capabilities").and_then(Value::as_array) {
+        for entry in entries {
+            let id = entry.get("id").and_then(Value::as_str).unwrap_or_default();
+            let permission = entry
+                .get("permission")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            let effects = entry
+                .get("effects")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            let handles = entry
+                .get("handles")
+                .and_then(Value::as_object)
+                .map(|object| {
+                    object
+                        .iter()
+                        .map(|(surface, handle)| {
+                            format!("{surface}={}", handle.as_str().unwrap_or_default())
+                        })
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                })
+                .unwrap_or_default();
+            out.push_str(&format!("{id}  {permission}  {effects}  [{handles}]\n"));
+        }
+    }
+    out
+}
+
+/// Renders a description document as plain text.
+#[must_use]
+pub fn render_describe_plain(document: &Value) -> String {
+    let id = document
+        .get("id")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let status = document
+        .get("status")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let reason = document
+        .get("reason")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let mut out = format!("{id}: {status} ({reason})\n");
+    if let Some(entry) = document.get("capability") {
+        if !entry.is_null() {
+            if let Some(description) = entry.get("description").and_then(Value::as_str) {
+                out.push_str(&format!("  {description}\n"));
+            }
+            if let Some(handles) = entry.get("handles").and_then(Value::as_object) {
+                for (surface, handle) in handles {
+                    out.push_str(&format!(
+                        "  {surface}: {}\n",
+                        handle.as_str().unwrap_or_default()
+                    ));
+                }
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn local_request() -> DiscoveryRequest {
+        DiscoveryRequest::new(Profile::Local)
+    }
+
+    fn listed_ids(document: &Value) -> Vec<String> {
+        document["capabilities"]
+            .as_array()
+            .expect("capabilities array")
+            .iter()
+            .filter_map(|entry| entry["id"].as_str().map(str::to_string))
+            .collect()
+    }
+
+    #[test]
+    fn discover_lists_context_explain_and_task_view() {
+        let document = discover(&local_request());
+        let ids = listed_ids(&document);
+        assert!(ids.contains(&"task.view".to_string()), "{ids:?}");
+        assert!(ids.contains(&"context.explain".to_string()), "{ids:?}");
+        assert!(ids.contains(&"context.capsule".to_string()), "{ids:?}");
+        assert_eq!(document["schemaVersion"], json!(1));
+        assert_eq!(document["count"].as_u64().expect("count"), ids.len() as u64);
+    }
+
+    #[test]
+    fn discover_on_webmcp_lists_only_the_browser_tools() {
+        let mut request = local_request();
+        request.surface = Some(Surface::WebMcp);
+        let ids = listed_ids(&discover(&request));
+        assert_eq!(ids, ["task.create", "task.edit", "task.search"]);
+    }
+
+    #[test]
+    fn discover_with_read_permission_lists_only_reads() {
+        let mut request = local_request();
+        request.presented = Some(Permission::Read);
+        let document = discover(&request);
+        for entry in document["capabilities"].as_array().expect("array") {
+            assert_eq!(entry["permission"], json!("read"), "{entry}");
+        }
+        assert!(!listed_ids(&document).contains(&"task.create".to_string()));
+    }
+
+    #[test]
+    fn discover_in_hosted_profile_lists_nothing() {
+        let document = discover(&DiscoveryRequest::new(Profile::Hosted));
+        assert_eq!(document["count"], json!(0));
+        assert_eq!(document["permissions"], json!([]));
+    }
+
+    #[test]
+    fn discover_with_unsupported_version_lists_nothing_and_says_so() {
+        let mut request = local_request();
+        request.version = CATALOG_SCHEMA_VERSION + 1;
+        let document = discover(&request);
+        assert_eq!(document["count"], json!(0));
+        assert_eq!(document["versionStatus"], json!("unsupported"));
+    }
+
+    #[test]
+    fn describe_distinguishes_absent_from_denied() {
+        let unknown = describe("task.nope", &local_request());
+        assert_eq!(unknown.status, DescribeStatus::Absent);
+        assert_eq!(unknown.reason, "unknown-capability");
+        assert!(unknown.document["capability"].is_null());
+
+        let mut webmcp_request = local_request();
+        webmcp_request.surface = Some(Surface::WebMcp);
+        let not_on_surface = describe("task.view", &webmcp_request);
+        assert_eq!(not_on_surface.status, DescribeStatus::Absent);
+        assert_eq!(not_on_surface.reason, "not-on-surface");
+        assert!(not_on_surface.document["capability"].is_null());
+
+        let mut read_request = local_request();
+        read_request.presented = Some(Permission::Read);
+        let denied = describe("task.create", &read_request);
+        assert_eq!(denied.status, DescribeStatus::Denied);
+        assert_eq!(denied.reason, "permission-denied");
+        assert_eq!(denied.document["capability"]["id"], json!("task.create"));
+
+        let available = describe("task.view", &local_request());
+        assert_eq!(available.status, DescribeStatus::Available);
+        assert_eq!(available.reason, "ok");
+    }
+
+    #[test]
+    fn describe_in_hosted_profile_denies_known_but_absents_unknown() {
+        let hosted = DiscoveryRequest::new(Profile::Hosted);
+        let known = describe("task.view", &hosted);
+        assert_eq!(known.status, DescribeStatus::Denied);
+        assert_eq!(known.reason, "hosted-profile");
+        let unknown = describe("task.nope", &hosted);
+        assert_eq!(unknown.status, DescribeStatus::Absent);
+        assert_eq!(unknown.reason, "unknown-capability");
+    }
+
+    #[test]
+    fn describe_with_unsupported_version_is_absent() {
+        let mut request = local_request();
+        request.version = CATALOG_SCHEMA_VERSION + 1;
+        let described = describe("task.view", &request);
+        assert_eq!(described.status, DescribeStatus::Absent);
+        assert_eq!(described.reason, "unsupported-version");
+    }
+}

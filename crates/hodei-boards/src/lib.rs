@@ -12,6 +12,8 @@ pub mod browser;
 pub mod browser_export;
 pub mod build_identity;
 pub mod build_info;
+/// Versioned capability catalog and discovery (HDB-89 / DIST-API1).
+pub mod capabilities;
 /// Local CLI commands for initialization, configuration and task reading.
 pub mod cli;
 /// Shell completion scripts and the internal completion protocol.

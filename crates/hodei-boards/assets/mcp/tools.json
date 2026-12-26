@@ -1335,6 +1335,90 @@
     ],
     "additionalProperties": false
    }
+  },
+  {
+   "name": "capabilities_discover",
+   "description": "Discover the capabilities available to this actor, surface and catalog version. Only available capabilities are listed; absent and denied capabilities are never announced here (use capabilities_describe for the verdict on one).",
+   "annotations": {
+    "title": "Discover Capabilities",
+    "readOnlyHint": true,
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "actor": {
+      "type": "string",
+      "minLength": 1
+     },
+     "permission": {
+      "type": "string",
+      "enum": [
+       "read",
+       "write"
+      ]
+     },
+     "surface": {
+      "type": "string",
+      "enum": [
+       "cli",
+       "mcp",
+       "webmcp"
+      ]
+     },
+     "version": {
+      "type": "integer",
+      "minimum": 1
+     }
+    },
+    "required": [],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "capabilities_describe",
+   "description": "Describe one catalogued capability for this actor, surface and catalog version. The verdict distinguishes absent (unknown, not on that surface, or unsupported version) from denied (present but not permitted for this actor).",
+   "annotations": {
+    "title": "Describe Capability",
+    "readOnlyHint": true,
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1
+     },
+     "actor": {
+      "type": "string",
+      "minLength": 1
+     },
+     "permission": {
+      "type": "string",
+      "enum": [
+       "read",
+       "write"
+      ]
+     },
+     "surface": {
+      "type": "string",
+      "enum": [
+       "cli",
+       "mcp",
+       "webmcp"
+      ]
+     },
+     "version": {
+      "type": "integer",
+      "minimum": 1
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "additionalProperties": false
+   }
   }
  ]
 }
