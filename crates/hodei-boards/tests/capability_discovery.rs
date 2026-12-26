@@ -478,6 +478,7 @@ const GOLDEN: &[&str] = &[
     "change.preview|read|read-only|true|true|cli,mcp|actor,items",
     "change.redo|write|write|true|false|cli,mcp|actor,token",
     "change.view|read|read-only|true|true|cli,mcp|actor,token",
+    "context.bootstrap|read|read-only|true|true|cli,mcp|",
     "context.capsule|read|read-only|true|true|cli,mcp|id",
     "context.explain|read|read-only|true|true|cli|",
     "decision.create|write|write|true|false|cli,mcp|title",

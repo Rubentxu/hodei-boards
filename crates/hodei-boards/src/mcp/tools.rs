@@ -290,6 +290,7 @@ fn dispatch(
         "task_explain_eligibility" => Ok(task_explain_eligibility(project, args)),
         "task_semantic_explain" => Ok(task_semantic_explain(project, args)),
         "task_context_capsule" => Ok(task_context_capsule(project, args)),
+        "context_bootstrap" => Ok(context_bootstrap(project, args)),
         "task_claim" => Ok(task_claim(project, args)),
         "task_renew" => Ok(task_renew_release(project, args, true)),
         "task_release" => Ok(task_renew_release(project, args, false)),
@@ -743,6 +744,61 @@ fn task_context_capsule(project: &ProjectContext, args: &Map<String, Value>) -> 
                 error_result(&document.code, &document.message, Some(details))
             } else {
                 error_result("CONTEXT_UNAVAILABLE", &error.to_string(), None)
+            }
+        }
+    }
+}
+
+/// Agent bootstrap (HDB-87 / DIST-AG2): same shared composition
+/// and scope resolution as the CLI `context bootstrap` command.
+/// Verdicts for denied, absent or incompatible skill references
+/// are part of the successful document; only an unknown task or
+/// an insufficient mandatory budget is a tool error.
+fn context_bootstrap(project: &ProjectContext, args: &Map<String, Value>) -> Value {
+    let mut params =
+        crate::task_context::BootstrapRequestParams::new(crate::task_claims::claim_now());
+    params.task_id = str_arg(args, "taskId").filter(|value| !value.trim().is_empty());
+    let requested_task = params.task_id.clone().unwrap_or_default();
+    if let Some(budget) = args
+        .get("budget")
+        .and_then(Value::as_u64)
+        .and_then(|value| u32::try_from(value).ok())
+    {
+        params.budget = budget;
+    }
+    params.presented = str_arg(args, "permission")
+        .and_then(|value| crate::capabilities::Permission::parse(&value));
+    if let Some(version) = args.get("version").and_then(Value::as_u64) {
+        params.catalog_version = u32::try_from(version).unwrap_or(u32::MAX);
+    }
+    if let Some(skills) = args.get("requestedSkills").and_then(Value::as_array) {
+        params.requested_skill_ids = skills
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect();
+    }
+    match crate::task_context::build_bootstrap_local(
+        project,
+        crate::capabilities::Surface::Mcp,
+        &params,
+    ) {
+        Ok(bootstrap) => {
+            let text = crate::task_context::render_plain_bootstrap(&bootstrap);
+            let value = serde_json::to_value(&bootstrap).unwrap_or(Value::Null);
+            structured_result(text, value)
+        }
+        Err(crate::task_context::BootstrapAdapterError::NotFound) => error_result(
+            "NOT_FOUND",
+            &format!("Task {requested_task} not found"),
+            None,
+        ),
+        Err(error) => {
+            if let Some(document) = crate::task_context::bootstrap_error_document(&error) {
+                let details = serde_json::to_value(&document).unwrap_or(Value::Null);
+                error_result(&document.code, &document.message, Some(details))
+            } else {
+                error_result("BOOTSTRAP_UNAVAILABLE", &error.to_string(), None)
             }
         }
     }

@@ -1191,6 +1191,52 @@
    }
   },
   {
+   "name": "context_bootstrap",
+   "description": "Compose the agent bootstrap for this checkout: effective tenant/project/source scope, applicable configuration references, authorized skill references with verdicts and an optional versioned task capsule reference, under one explicit budget with declared omissions. References only: nothing is written or installed, and a local rule never widens permissions.",
+   "annotations": {
+    "title": "Agent Bootstrap",
+    "readOnlyHint": true,
+    "destructiveHint": false
+   },
+   "schema": {
+    "type": "object",
+    "properties": {
+     "taskId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 50
+     },
+     "budget": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Explicit budget in the declared unit (bytes / canonical-json-bytes)."
+     },
+     "permission": {
+      "type": "string",
+      "enum": [
+       "read",
+       "write"
+      ],
+      "description": "Permission ceiling presented by the caller; effective permissions never exceed it."
+     },
+     "version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Requested catalog version."
+     },
+     "requestedSkills": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Skill identifiers a local rule asks about; each gets a verdict and nothing is installed."
+     }
+    },
+    "required": [],
+    "additionalProperties": false
+   }
+  },
+  {
    "name": "task_change_preview",
    "description": "Preview one or more task edits deterministically (Hodei change-proposal capability). Uses the same validation and scope as apply; reserves no claim and writes no task. Returns a bound preview token plus original and proposed content.",
    "annotations": {

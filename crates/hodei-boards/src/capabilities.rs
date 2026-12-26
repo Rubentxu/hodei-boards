@@ -481,6 +481,13 @@ const MCP_MAPPINGS: &[McpMapping] = &[
         "",
     ),
     mcp(
+        "context_bootstrap",
+        "context.bootstrap",
+        "context bootstrap [options]",
+        &["context", "bootstrap"],
+        "",
+    ),
+    mcp(
         "task_change_preview",
         "change.preview",
         "task change preview --actor <a> --input <file>",

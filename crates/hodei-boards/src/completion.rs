@@ -129,6 +129,7 @@ fn flags(path: &[&str]) -> Vec<&'static str> {
         ]),
         ["browser"] => out.extend(["--host", "--port"]),
         ["context"] => out.extend([
+            "bootstrap",
             "explain",
             "--budget",
             "--checkpoint",
@@ -139,6 +140,15 @@ fn flags(path: &[&str]) -> Vec<&'static str> {
             "--save-checkpoint",
         ]),
         ["context", "explain"] => out.extend(["--cwd", "--json", "--plain"]),
+        ["context", "bootstrap"] => out.extend([
+            "--budget",
+            "--json",
+            "--permission",
+            "--plain",
+            "--skill",
+            "--task",
+            "--version",
+        ]),
         ["capabilities"] | ["discover"] | ["describe"] => out.extend(["--json", "--plain"]),
         ["capabilities", "discover"] | ["capabilities", "describe"] => out.extend([
             "--actor",

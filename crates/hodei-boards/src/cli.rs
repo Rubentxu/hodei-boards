@@ -115,7 +115,7 @@ fn perf_phase(label: &str, start: Instant, load_before: (f64, f64, f64)) {
 
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task next|why            Choose or explain the next eligible work (reserve with next --claim)\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n    task fabric <op> <id>     Associate Fabric runs/publications as Boards evidence (HDB-38)\ndraft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  hooks status|doctor|install|uninstall Manage local Git hook chains without breaking yours (HDB-79)\n  worktree start|inspect|cleanup Prepare, verify and preview-clean task worktrees across repos (HDB-86)\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id>|explain [options] Build a deterministic context capsule (HDB-30), or explain project resolution (HDB-67)\n  capabilities discover|describe Discover available capabilities for an actor and version (HDB-89)\n  work my-work|saved-queries|open|panels|sources|shell Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  dossier <id> [options]        Work dossier: native, observed and evidence planes without duplicating state (HDB-42)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n  XDG_CONFIG_HOME/DATA_HOME/STATE_HOME/CACHE_HOME/RUNTIME_DIR  Per-user base dirs for personal descriptors, preferences and cache (native fallbacks; see context explain)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task next|why            Choose or explain the next eligible work (reserve with next --claim)\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n    task fabric <op> <id>     Associate Fabric runs/publications as Boards evidence (HDB-38)\ndraft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  hooks status|doctor|install|uninstall Manage local Git hook chains without breaking yours (HDB-79)\n  worktree start|inspect|cleanup Prepare, verify and preview-clean task worktrees across repos (HDB-86)\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id>|explain|bootstrap [options] Build a context capsule (HDB-30), explain resolution (HDB-67), or compose an agent bootstrap (HDB-87)\n  capabilities discover|describe Discover available capabilities for an actor and version (HDB-89)\n  work my-work|saved-queries|open|panels|sources|shell Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  dossier <id> [options]        Work dossier: native, observed and evidence planes without duplicating state (HDB-42)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n  XDG_CONFIG_HOME/DATA_HOME/STATE_HOME/CACHE_HOME/RUNTIME_DIR  Per-user base dirs for personal descriptors, preferences and cache (native fallbacks; see context explain)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -8548,7 +8548,7 @@ fn run_dossier(args: &[String]) -> ExitCode {
     }
 }
 
-const CONTEXT_HELP: &str = "Usage: hodei-boards context <id> [options]\n       hodei-boards context explain [options]\n\nBuild a deterministic, versioned context capsule (HDB-30) for one task.\nThe capsule carries authorized context only: never a credential, grant or claim.\nThe explain form reports how the working directory resolves to a project\n(HDB-67): origin and scope (instance, tenant, project, source) and\nrepository facts for every candidate, without opening anything for writing.\n\nOptions:\n  --budget <bytes>           Explicit budget in the declared unit (default 16384)\n  --checkpoint <file>        Incremental checkpoint from a previous capsule\n  --save-checkpoint <file>   Write the next checkpoint as JSON\n  --max-age <seconds>        Maximum accepted checkpoint age (default 3600)\n  --cwd <path>               Directory to resolve the project from (explain only; overrides BACKLOG_CWD)\n  --json                     Print the versioned document as JSON\n  --plain                    Print the plain-text rendering (default)\n  -h, --help                 Display this help\n\nExit 1 with a structured error document on BUDGET_INSUFFICIENT or CHECKPOINT_REJECTED.\nWhen the resolution is ambiguous, explain still exits 0 and lists every\ncandidate; ordinary commands refuse to open the project until one root is\nselected explicitly (BACKLOG_CWD=<root>, running from that root, or\n--workspace-project <key>).\n";
+const CONTEXT_HELP: &str = "Usage: hodei-boards context <id> [options]\n       hodei-boards context explain [options]\n       hodei-boards context bootstrap [options]\n\nBuild a deterministic, versioned context capsule (HDB-30) for one task.\nThe capsule carries authorized context only: never a credential, grant or claim.\nThe explain form reports how the working directory resolves to a project\n(HDB-67): origin and scope (instance, tenant, project, source) and\nrepository facts for every candidate, without opening anything for writing. The bootstrap form (HDB-87) composes effective scope, configuration references, skill verdicts and an optional task reference for an agent starting here; run 'context bootstrap --help' for its options.\n\nOptions:\n  --budget <bytes>           Explicit budget in the declared unit (default 16384)\n  --checkpoint <file>        Incremental checkpoint from a previous capsule\n  --save-checkpoint <file>   Write the next checkpoint as JSON\n  --max-age <seconds>        Maximum accepted checkpoint age (default 3600)\n  --cwd <path>               Directory to resolve the project from (explain only; overrides BACKLOG_CWD)\n  --json                     Print the versioned document as JSON\n  --plain                    Print the plain-text rendering (default)\n  -h, --help                 Display this help\n\nExit 1 with a structured error document on BUDGET_INSUFFICIENT or CHECKPOINT_REJECTED.\nWhen the resolution is ambiguous, explain still exits 0 and lists every\ncandidate; ordinary commands refuse to open the project until one root is\nselected explicitly (BACKLOG_CWD=<root>, running from that root, or\n--workspace-project <key>).\n";
 
 const CONTEXT_EXPLAIN_HELP: &str = "Usage: hodei-boards context explain [options]\n\nExplain project resolution (HDB-67) from a directory: the origin of the\nscope (.board file, personal association, or local Git/Markdown checkout)\nand its instance, tenant, project and source, plus repository facts\n(top level and remotes) for every candidate project enclosing the\ndirectory. A .board association whose declared repository matches no\nconfigured remote is rejected, so a fork inherits no authorization from\nit. Nothing is opened for writing and no configuration is migrated.\n\nEach candidate also reports its effective destination (HDB-69): the Git-resolved\ncheckout (per-worktree git directory, clone common directory, branch or\ndetached HEAD) and the backlog directory a write would land in. Two worktrees\nof one clone share the common directory but keep their own git directory and\nbacklog folder; two clones on the same branch name differ in all of them. A\nsession opened on a project pins that checkout: if the branch changes, HEAD\nbecomes detached, or the worktree moves, the next write is refused instead of\nbeing redirected to another destination.\n\n.board syntax (also accepted via HODEI_BOARDS_ASSOCIATION_FILE, a\npersonal per-user association file with the same syntax that takes\nprecedence over .board):\n  version = 1\n  [board]\n  instance = \"hodei.example\"\n  tenant = \"acme\"\n  project = \"boards\"\n  [repository]\n  name = \"org/mono\"        (path identity, or url = \"<full remote URL>\")\nFlat `key: value` lines are also accepted. The declared repository\nidentity must match a configured remote (org/mono matches a remote\nending in /org/mono); with no matching remote the association is\nrejected whole and the checkout resolves as a local project.\n\nPersonal descriptor (HDB-68): without HODEI_BOARDS_ASSOCIATION_FILE,\neach user\'s own descriptor is loaded from\n$XDG_CONFIG_HOME/hodei/boards/instances/<instance>/tenants/<tenant>/<project>.board\n(derived from the committed scope; a local alias of the instance from\n$XDG_CONFIG_HOME/hodei/boards/instances.toml, e.g. prod = \"hodei.example\",\nis tried after the canonical directory). It uses the same syntax,\nmay set this user\'s tenant/source, and never overrides the\nrepository binding. Per-account preferences live beside it as\npreferences.toml. Base directories follow XDG_CONFIG_HOME,\nXDG_DATA_HOME, XDG_STATE_HOME, XDG_CACHE_HOME and XDG_RUNTIME_DIR\nwith native fallbacks (~/.config, ~/.local/share, ~/.local/state,\n~/.cache; runtime only when XDG_RUNTIME_DIR is set). Descriptors\ndeclare scope only: credential keys (token, password, api_key, ...)\nare rejected, and credentials are read from the system secret store\n(service hodei-boards, account <instance>/<tenant>/<project>).\n\nAn invalid committed .board, personal descriptor or alias registry\n(or one of unknown version) is reported per candidate with its\norigin and does not alter the previous link: resolution falls back\nto the next source and still exits 0. Only an env-named personal\nassociation that is missing or invalid exits 1.\n\nOptions:\n  --cwd <path>   Directory to resolve from (overrides BACKLOG_CWD)\n  --json         Versioned JSON explanation\n  --plain        Plain text explanation (default)\n  -h, --help     Display this help\n\nExit 0 when a project resolves or candidates are ambiguous (both are\nreported); exit 1 when no project encloses the directory or the\nenv-named personal association is invalid.\n";
 
@@ -8846,9 +8846,154 @@ fn run_capabilities(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+const CONTEXT_BOOTSTRAP_HELP: &str = "Usage: hodei-boards context bootstrap [options]\n\nCompose the agent bootstrap for this checkout (HDB-87 / DIST-AG2): the effective tenant, project, repository and task references, applicable configuration revisions, and authorized skill references with verdicts, under one explicit budget. References only: nothing is written, no skill or instruction body is copied into the repository, and nothing is installed. A local rule can only narrow permissions: the effective set is the serving profile intersected with --permission, so asking for a write skill under a read ceiling answers denied, an unknown skill answers absent, and an unsupported catalog version answers incompatible-version. Whatever the budget omits is declared in the document, never cut silently. This is the same composition the MCP context_bootstrap tool returns.\n\nOptions:\n  --task <id>            Reference one task capsule by versioned reference\n  --budget <bytes>       Explicit budget in the declared unit (default 16384)\n  --permission <perm>    Permission ceiling presented: read or write (default: full local set)\n  --version <n>          Requested catalog version (default: current)\n  --skill <id>           Ask about one skill reference (repeatable)\n  --json                 Print the versioned document as JSON\n  --plain                Print the plain-text rendering (default)\n  -h, --help             Display this help\n\nExit 0 when the bootstrap answers, including denied, absent or incompatible skill verdicts. Exit 1 on an unknown task, malformed options, or BUDGET_INSUFFICIENT with the exact minimum budget.\n";
+
+/// Runs `context bootstrap`: compose scope, configuration
+/// references, skill verdicts and an optional task reference
+/// (HDB-87). Shares the adapter with MCP, so both surfaces
+/// resolve the same effective scope from the same checkout.
+fn run_context_bootstrap(args: &[String]) -> ExitCode {
+    let mut task_id: Option<String> = None;
+    let mut budget: Option<u32> = None;
+    let mut presented: Option<crate::capabilities::Permission> = None;
+    let mut catalog_version: Option<u32> = None;
+    let mut requested_skill_ids: Vec<String> = Vec::new();
+    let mut json_output = false;
+    let mut index = 0usize;
+    while index < args.len() {
+        let arg = &args[index];
+        let (name, inline_value) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
+            _ => (arg.as_str(), None),
+        };
+        let take_value = |label: &str, index: &mut usize| -> Result<String, String> {
+            if let Some(value) = inline_value.clone() {
+                return Ok(value);
+            }
+            *index += 1;
+            match args.get(*index) {
+                Some(value) if !value.starts_with("--") => Ok(value.clone()),
+                _ => Err(format!("error: option '{label}' argument missing")),
+            }
+        };
+        match name {
+            "-h" | "--help" => return print_help(CONTEXT_BOOTSTRAP_HELP),
+            "--json" => json_output = true,
+            "--plain" => json_output = false,
+            "--task" => match take_value("--task", &mut index) {
+                Ok(value) if task_id.is_none() => task_id = Some(value),
+                Ok(_) => return fail("error: option '--task' may only be given once"),
+                Err(message) => return fail(&message),
+            },
+            "--budget" => match take_value("--budget", &mut index) {
+                Ok(value) if budget.is_none() => match value.trim().parse::<u32>() {
+                    Ok(parsed) => budget = Some(parsed),
+                    Err(_) => return fail("error: --budget must be a non-negative integer"),
+                },
+                Ok(_) => return fail("error: option '--budget' may only be given once"),
+                Err(message) => return fail(&message),
+            },
+            "--permission" => match take_value("--permission", &mut index) {
+                Ok(value) if presented.is_none() => {
+                    match crate::capabilities::Permission::parse(&value) {
+                        Some(parsed) => presented = Some(parsed),
+                        None => {
+                            return fail("error: --permission must be 'read' or 'write'");
+                        }
+                    }
+                }
+                Ok(_) => return fail("error: option '--permission' may only be given once"),
+                Err(message) => return fail(&message),
+            },
+            "--version" => match take_value("--version", &mut index) {
+                Ok(value) if catalog_version.is_none() => match value.trim().parse::<u32>() {
+                    Ok(parsed) => catalog_version = Some(parsed),
+                    Err(_) => return fail("error: --version must be a non-negative integer"),
+                },
+                Ok(_) => return fail("error: option '--version' may only be given once"),
+                Err(message) => return fail(&message),
+            },
+            "--skill" => match take_value("--skill", &mut index) {
+                Ok(value) => requested_skill_ids.push(value),
+                Err(message) => return fail(&message),
+            },
+            other if other.starts_with('-') => {
+                return fail(&format!("error: unknown option '{other}'"));
+            }
+            positional => {
+                return fail(&format!("error: unexpected argument '{positional}'"));
+            }
+        }
+        index += 1;
+    }
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let mut params =
+        crate::task_context::BootstrapRequestParams::new(crate::task_claims::claim_now());
+    params.task_id = task_id;
+    params.budget = budget.unwrap_or(hodei_boards_core::DEFAULT_BUDGET_BYTES);
+    params.presented = presented;
+    params.catalog_version = catalog_version.unwrap_or(crate::capabilities::CATALOG_SCHEMA_VERSION);
+    params.requested_skill_ids = requested_skill_ids;
+    match crate::task_context::build_bootstrap_local(
+        &project,
+        crate::capabilities::Surface::Cli,
+        &params,
+    ) {
+        Ok(bootstrap) => {
+            if json_output {
+                match serde_json::to_string_pretty(&bootstrap) {
+                    Ok(json) => println!("{json}"),
+                    Err(error) => {
+                        return fail(&format!("error: cannot serialize bootstrap: {error}"));
+                    }
+                }
+            } else {
+                print!(
+                    "{}",
+                    crate::task_context::render_plain_bootstrap(&bootstrap)
+                );
+            }
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            if let Some(document) = crate::task_context::bootstrap_error_document(&error) {
+                if json_output {
+                    match serde_json::to_string_pretty(&document) {
+                        Ok(json) => println!("{json}"),
+                        Err(_) => println!("{}", document.message),
+                    }
+                } else {
+                    println!("error: {}", document.code);
+                    println!("message: {}", document.message);
+                    if let Some(minimum) = document.minimum_budget {
+                        println!("minimumBudget: {minimum}");
+                    }
+                    if let Some(unit) = &document.unit {
+                        println!("unit: {unit}");
+                    }
+                    if let Some(counter) = &document.counter {
+                        println!("counter: {counter}");
+                    }
+                    if let Some(requested) = document.requested_budget {
+                        println!("requestedBudget: {requested}");
+                    }
+                }
+                return ExitCode::from(1);
+            }
+            fail(&format!("error: {error}"))
+        }
+    }
+}
+
 fn run_context(args: &[String]) -> ExitCode {
     if args.first().is_some_and(|first| first == "explain") {
         return run_context_explain(&args[1..]);
+    }
+    if args.first().is_some_and(|first| first == "bootstrap") {
+        return run_context_bootstrap(&args[1..]);
     }
     let mut task_id: Option<String> = None;
     let mut budget: u32 = hodei_boards_core::DEFAULT_BUDGET_BYTES;
