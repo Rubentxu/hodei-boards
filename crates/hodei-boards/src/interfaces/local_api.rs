@@ -4199,6 +4199,9 @@ fn local_claim_error_response(error: &hodei_boards_backlog::claims::ClaimStoreEr
             | ClaimError::ProviderMismatch { .. },
         ) => error_response(StatusCode::CONFLICT, &error.to_string()),
         ClaimStoreError::Claim(_) => error_response(StatusCode::BAD_REQUEST, &error.to_string()),
+        ClaimStoreError::CheckoutChanged { .. } => {
+            error_response(StatusCode::CONFLICT, &error.to_string())
+        }
         ClaimStoreError::LockTimeout { .. } => {
             error_response(StatusCode::SERVICE_UNAVAILABLE, &error.to_string())
         }

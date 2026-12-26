@@ -1532,9 +1532,9 @@ pub fn explain_task_semantic(
     )
     .map_err(|error| match error {
         ClaimStoreError::LockTimeout { .. } => "claim-store-timeout".to_string(),
-        ClaimStoreError::Claim(_) | ClaimStoreError::Io { .. } => {
-            "claim-store-unavailable".to_string()
-        }
+        ClaimStoreError::Claim(_)
+        | ClaimStoreError::Io { .. }
+        | ClaimStoreError::CheckoutChanged { .. } => "claim-store-unavailable".to_string(),
     });
     let evidence = {
         let store = FileEvidenceStore::for_project(project);

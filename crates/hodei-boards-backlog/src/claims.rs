@@ -20,6 +20,24 @@
 //! channel, so it declares verified delegation unsupported
 //! (`delegation_supported = false` in every report) and refuses grant
 //! presentations instead of treating a context reference as a grant.
+//!
+//! Shared exclusivity across sibling worktrees (HDB-72 / DIST-CLA1):
+//! a store built for a project whose session pinned a Git checkout
+//! identity (HDB-69) keeps its records under the clone's common Git
+//! directory — the same anchor the create lock uses — discriminated
+//! by the project-relative backlog location, so linked worktrees of
+//! one clone contend for one reservation per source and task while
+//! independent clones and distinct projects in one clone reserve
+//! the same human task ID independently. Records written before the
+//! shared location existed keep governing the checkout that wrote
+//! them through a read fallback to its legacy `.locks` directory —
+//! honored at home (holder, generation and lease continue
+//! uninterrupted) without being converted into global reservations:
+//! the first shared write for a scope becomes the record every
+//! sibling worktree shares (new writes also mirror to the legacy
+//! directory best-effort for older binaries in the same checkout),
+//! and mutating operations revalidate the pinned checkout before
+//! touching the store, mirroring the task locks.
 
 use std::collections::{HashSet, VecDeque};
 use std::fmt;
@@ -36,7 +54,7 @@ use serde_json::{json, Value};
 
 use crate::config::BacklogConfig;
 use crate::locks::{content_record_lock_name, sha256_hex};
-use crate::project::ProjectContext;
+use crate::project::{CheckoutIdentity, ProjectContext, ProjectError};
 use crate::task::{self, Task};
 
 /// Failure of a file claim store operation.
@@ -57,6 +75,12 @@ pub enum ClaimStoreError {
         /// Scope whose mutex timed out.
         scope: String,
     },
+    /// The checkout pinned when the session opened changed before
+    /// the write (branch change, detached HEAD, or moved worktree).
+    CheckoutChanged {
+        /// Pinned-versus-current differences, in plain words.
+        detail: String,
+    },
 }
 
 impl fmt::Display for ClaimStoreError {
@@ -67,6 +91,10 @@ impl fmt::Display for ClaimStoreError {
             Self::LockTimeout { scope } => {
                 write!(f, "claim lock for {scope} was held past the timeout; retry")
             }
+            Self::CheckoutChanged { detail } => write!(
+                f,
+                "Checkout changed since this session was opened: {detail}. Refusing to write; reopen the session in the intended checkout and retry."
+            ),
         }
     }
 }
@@ -144,29 +172,154 @@ impl Drop for ClaimMutex {
     }
 }
 
+/// Checkout identity pinned by the session that built this store
+/// (HDB-69), revalidated before every mutating operation.
+#[derive(Debug, Clone)]
+struct CheckoutPin {
+    root: PathBuf,
+    checkout: CheckoutIdentity,
+}
+
+/// Source discriminator of a project's claims inside one clone: the
+/// backlog location relative to the Git work-tree root. Sibling
+/// worktrees of one clone resolve the same relative location, while
+/// distinct projects sharing a clone (a monorepo root and an inner
+/// project) resolve different ones, so the same human task ID is
+/// reserved per source and task in both cases.
+fn claim_source_key(project: &ProjectContext) -> String {
+    let joined = |parts: &[&str]| {
+        parts
+            .iter()
+            .filter(|part| !part.is_empty())
+            .map(|part| part.replace('\\', "/"))
+            .collect::<Vec<_>>()
+            .join("/")
+    };
+    if let Some(worktree_root) = project
+        .checkout
+        .as_ref()
+        .and_then(|checkout| checkout.worktree_root.as_deref())
+    {
+        if let Ok(relative) = project.backlog_path.strip_prefix(worktree_root) {
+            let key = relative.to_string_lossy().replace('\\', "/");
+            if !key.is_empty() {
+                return key;
+            }
+        }
+        if let Ok(relative) = project.root.strip_prefix(worktree_root) {
+            let key = joined(&[
+                &relative.to_string_lossy(),
+                project.backlog_dir_name.as_str(),
+            ]);
+            if !key.is_empty() {
+                return key;
+            }
+        }
+    }
+    if project.backlog_dir_name.is_empty() {
+        ".".to_string()
+    } else {
+        project.backlog_dir_name.clone()
+    }
+}
+
+/// Shared locks directory of a project's claims, anchored at the
+/// clone's common Git directory like the create lock, or `None` when
+/// the project carries no Git checkout identity to share through
+/// (filesystem-only projects and synthesized contexts).
+fn shared_claim_locks_dir(project: &ProjectContext) -> Option<PathBuf> {
+    if project.config.filesystem_only == Some(true) {
+        return None;
+    }
+    let common_dir = project.checkout.as_ref()?.common_dir.as_deref()?;
+    Some(
+        common_dir
+            .join("backlog.md")
+            .join("locks")
+            .join("claims")
+            .join(sha256_hex(claim_source_key(project).as_bytes())),
+    )
+}
+
 /// Durable compatible-profile claim store under one backlog directory.
+///
+/// Records live under the legacy `<backlog>/.locks` directory, or —
+/// when built for a project with a pinned Git checkout identity —
+/// under the shared clone directory of [`shared_claim_locks_dir`],
+/// with the legacy directory kept as a read fallback and a
+/// best-effort write mirror (HDB-72).
 #[derive(Debug, Clone)]
 pub struct FileClaimStore {
     backlog_path: PathBuf,
+    shared_locks_dir: Option<PathBuf>,
+    pin: Option<CheckoutPin>,
 }
 
 impl FileClaimStore {
-    /// Builds a store for an explicit backlog path.
+    /// Builds a store for an explicit backlog path. Records stay
+    /// under that backlog's own `.locks` directory: no sharing
+    /// anchor can be derived from a bare path, so sibling worktrees
+    /// must use [`Self::for_project`] to contend with each other.
     #[must_use]
     pub fn new(backlog_path: impl Into<PathBuf>) -> Self {
         Self {
             backlog_path: backlog_path.into(),
+            shared_locks_dir: None,
+            pin: None,
         }
     }
 
-    /// Builds a store for a project context.
+    /// Builds a store for a project context: shared across the
+    /// sibling worktrees of the project's clone when the session
+    /// pinned a checkout identity, legacy-local otherwise.
     #[must_use]
     pub fn for_project(project: &ProjectContext) -> Self {
-        Self::new(project.backlog_path.clone())
+        Self {
+            backlog_path: project.backlog_path.clone(),
+            shared_locks_dir: shared_claim_locks_dir(project),
+            pin: project.checkout.as_ref().map(|checkout| CheckoutPin {
+                root: project.root.clone(),
+                checkout: checkout.clone(),
+            }),
+        }
+    }
+
+    /// Whether records are kept in a clone-shared directory rather
+    /// than only under this checkout's legacy `.locks`.
+    fn has_shared_dir(&self) -> bool {
+        self.shared_locks_dir.is_some()
+    }
+
+    fn legacy_locks_dir(&self) -> PathBuf {
+        self.backlog_path.join(".locks")
     }
 
     fn locks_dir(&self) -> PathBuf {
-        self.backlog_path.join(".locks")
+        self.shared_locks_dir
+            .clone()
+            .unwrap_or_else(|| self.legacy_locks_dir())
+    }
+
+    /// Revalidates the pinned checkout before a mutation (HDB-69):
+    /// a session whose clone, worktree or HEAD attachment changed
+    /// since it opened refuses instead of writing its reservation
+    /// into a destination it no longer belongs to. Unpinned stores
+    /// always pass.
+    fn ensure_pinned_checkout_current(&self) -> Result<(), ClaimStoreError> {
+        let Some(pin) = &self.pin else {
+            return Ok(());
+        };
+        pin.checkout
+            .ensure_current_at(&pin.root)
+            .map_err(|error| match error {
+                ProjectError::CheckoutChanged { message } => {
+                    ClaimStoreError::CheckoutChanged { detail: message }
+                }
+                other => ClaimStoreError::Io {
+                    path: pin.root.display().to_string(),
+                    message: other.to_string(),
+                },
+            })
     }
 
     fn record_name(scope: &str) -> String {
@@ -178,28 +331,49 @@ impl FileClaimStore {
             .join(format!("{}.json", Self::record_name(scope)))
     }
 
+    fn legacy_record_path(&self, scope: &str) -> PathBuf {
+        self.legacy_locks_dir()
+            .join(format!("{}.json", Self::record_name(scope)))
+    }
+
     fn mutex_path(&self, scope: &str) -> PathBuf {
         self.locks_dir()
             .join(format!("{}.mutex", Self::record_name(scope)))
     }
 
-    /// Reads the current record of a scope, when one exists. A corrupt
+    /// Reads the record stored at one explicit path. A corrupt
     /// record is an IO failure (fail-closed), never a free scope.
-    pub fn current(&self, scope: &str) -> Result<Option<ClaimRecord>, ClaimStoreError> {
-        let path = self.record_path(scope);
-        match fs::read_to_string(&path) {
+    fn read_record_at(path: &Path) -> Result<Option<ClaimRecord>, ClaimStoreError> {
+        match fs::read_to_string(path) {
             Ok(content) => serde_json::from_str(&content)
                 .map(Some)
-                .map_err(|error| io(&path, error)),
+                .map_err(|error| io(path, error)),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(error) => Err(io(&path, error)),
+            Err(error) => Err(io(path, error)),
         }
     }
 
-    fn write_record(&self, record: &ClaimRecord) -> Result<(), ClaimStoreError> {
-        let dir = self.locks_dir();
-        fs::create_dir_all(&dir).map_err(|error| io(&dir, error))?;
-        let path = self.record_path(&record.scope);
+    /// Reads the current record of a scope, when one exists. The
+    /// shared record is authoritative; a reservation written before
+    /// the shared location existed is still honored from this
+    /// checkout's legacy directory when no shared record exists
+    /// yet, so upgrading the checkout that wrote it never frees its
+    /// live lease or resets its generation. Legacy records are not
+    /// converted into global ones: they govern their own checkout
+    /// until the first shared write supersedes them.
+    /// A corrupt record is an IO failure (fail-closed), never a
+    /// free scope.
+    pub fn current(&self, scope: &str) -> Result<Option<ClaimRecord>, ClaimStoreError> {
+        match Self::read_record_at(&self.record_path(scope))? {
+            Some(record) => Ok(Some(record)),
+            None if self.has_shared_dir() => Self::read_record_at(&self.legacy_record_path(scope)),
+            None => Ok(None),
+        }
+    }
+
+    fn write_record_to(&self, record: &ClaimRecord, dir: &Path) -> Result<(), ClaimStoreError> {
+        fs::create_dir_all(dir).map_err(|error| io(dir, error))?;
+        let path = dir.join(format!("{}.json", Self::record_name(&record.scope)));
         let counter = WRITE_COUNTER.fetch_add(1, Ordering::SeqCst);
         let tmp = dir.join(format!(
             ".{}.{}.{}-{counter}.tmp",
@@ -215,6 +389,21 @@ impl FileClaimStore {
         })
     }
 
+    fn write_record(&self, record: &ClaimRecord) -> Result<(), ClaimStoreError> {
+        let dir = self.locks_dir();
+        self.write_record_to(record, &dir)?;
+        if self.has_shared_dir() {
+            // Best-effort mirror to this checkout's legacy directory
+            // so an older binary sharing this exact checkout still
+            // sees the reservation. The shared record stays the
+            // authority for every current reader; a mirror failure
+            // never turns a committed claim into a reported failure.
+            let legacy = self.legacy_locks_dir();
+            let _ = self.write_record_to(record, &legacy);
+        }
+        Ok(())
+    }
+
     /// Acquires or renews a claim under the compatible provider.
     ///
     /// The request principal must be a declared local principal: an
@@ -222,6 +411,7 @@ impl FileClaimStore {
     /// and a hosted provider request is refused here instead of
     /// creating a second independent reservation.
     pub fn claim(&self, request: ClaimRequest) -> Result<ClaimRecord, ClaimStoreError> {
+        self.ensure_pinned_checkout_current()?;
         if request.provider != PROVIDER_COMPATIBLE_FILE {
             return Err(ClaimError::ProviderMismatch {
                 current_provider: PROVIDER_COMPATIBLE_FILE.to_string(),
@@ -244,6 +434,7 @@ impl FileClaimStore {
         lease_ttl_secs: i64,
         now_unix: i64,
     ) -> Result<ClaimRecord, ClaimStoreError> {
+        self.ensure_pinned_checkout_current()?;
         let _mutex = ClaimMutex::acquire(self.mutex_path(&token.scope), &token.scope)?;
         let existing = self.current(&token.scope)?;
         let record = decide_renew(existing.as_ref(), token, lease_ttl_secs, now_unix)?;
@@ -254,6 +445,7 @@ impl FileClaimStore {
     /// Releases a claim, leaving a tombstone generation that fences
     /// every older token. Quarantine, when present, survives release.
     pub fn release(&self, token: &ClaimToken) -> Result<ClaimRecord, ClaimStoreError> {
+        self.ensure_pinned_checkout_current()?;
         let _mutex = ClaimMutex::acquire(self.mutex_path(&token.scope), &token.scope)?;
         let existing = self.current(&token.scope)?;
         let record = decide_release(existing.as_ref(), token)?;
@@ -269,6 +461,7 @@ impl FileClaimStore {
         scope: &str,
         unresolved_operations: u64,
     ) -> Result<ClaimRecord, ClaimStoreError> {
+        self.ensure_pinned_checkout_current()?;
         let _mutex = ClaimMutex::acquire(self.mutex_path(scope), scope)?;
         let Some(existing) = self.current(scope)? else {
             return Err(ClaimError::NotHeld.into());
@@ -290,6 +483,7 @@ impl FileClaimStore {
         current_revision: Option<&str>,
         mutate: impl FnOnce() -> T,
     ) -> Result<T, ClaimStoreError> {
+        self.ensure_pinned_checkout_current()?;
         let _mutex = ClaimMutex::acquire(self.mutex_path(&token.scope), &token.scope)?;
         let existing = self.current(&token.scope)?;
         check_confirmation(existing.as_ref(), token, now_unix, current_revision)?;
@@ -783,6 +977,14 @@ mod tests {
         }
     }
 
+    fn shared_store(backlog: PathBuf, shared: PathBuf) -> FileClaimStore {
+        FileClaimStore {
+            backlog_path: backlog,
+            shared_locks_dir: Some(shared),
+            pin: None,
+        }
+    }
+
     fn task(id: &str, status: &str, dependencies: &[&str]) -> Task {
         Task {
             id: id.to_string(),
@@ -904,6 +1106,159 @@ mod tests {
             fs::read_to_string(&task_file).expect("read"),
             "v2-external",
             "the external edit neither gains fencing nor is overwritten"
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn shared_sibling_stores_honor_legacy_record_and_fence_succession() {
+        let root = scratch("shared-legacy");
+        fs::create_dir_all(root.join("backlog-a")).expect("backlog a");
+        fs::create_dir_all(root.join("backlog-b")).expect("backlog b");
+        let shared = root.join("clone-shared");
+        // Reservation written by a legacy-only store in checkout A.
+        let legacy = FileClaimStore::new(root.join("backlog-a"));
+        let first = legacy
+            .claim(claim_request("alice", 100))
+            .expect("legacy alice claims");
+        let old_token = first.token().expect("token");
+        // The legacy lease governs its own checkout: the upgraded
+        // store in A still contends for successors, and its holder
+        // renews the same generation there. That first shared write
+        // is what the sibling in B then shares.
+        let home = shared_store(root.join("backlog-a"), shared.clone());
+        let error = home
+            .claim(claim_request("bob", 110))
+            .expect_err("legacy lease contends at home");
+        assert!(
+            matches!(
+                error,
+                ClaimStoreError::Claim(CoreClaimError::Contended { .. })
+            ),
+            "{error:?}"
+        );
+        let renewed = home
+            .renew(&old_token, 60, 110)
+            .expect("holder renews her legacy lease at home");
+        assert_eq!(renewed.generation, 1);
+        let sibling = shared_store(root.join("backlog-b"), shared.clone());
+        let error = sibling
+            .claim(claim_request("bob", 110))
+            .expect_err("shared lease contends in the sibling");
+        assert!(
+            matches!(
+                error,
+                ClaimStoreError::Claim(CoreClaimError::Contended { .. })
+            ),
+            "{error:?}"
+        );
+        // Successor in B after the renewed lease expires.
+        let second = sibling
+            .claim(claim_request("bob", 1_000))
+            .expect("bob succeeds in the sibling");
+        assert_eq!(second.generation, 2);
+        // From checkout A the old token is fenced for every operation.
+        let error = home
+            .renew(&old_token, 60, 1_010)
+            .expect_err("stale renew is fenced");
+        assert!(
+            matches!(
+                error,
+                ClaimStoreError::Claim(CoreClaimError::StaleGeneration { .. })
+            ),
+            "{error:?}"
+        );
+        let error = home
+            .release(&old_token)
+            .expect_err("stale release is fenced");
+        assert!(
+            matches!(
+                error,
+                ClaimStoreError::Claim(CoreClaimError::StaleGeneration { .. })
+            ),
+            "{error:?}"
+        );
+        let marker = root.join("mutated.txt");
+        let error = home
+            .confirm_mutation(&old_token, 1_010, None, || {
+                fs::write(&marker, "stale-writer").expect("write");
+            })
+            .expect_err("stale confirmation is fenced");
+        assert!(
+            matches!(
+                error,
+                ClaimStoreError::Claim(CoreClaimError::StaleGeneration { .. })
+            ),
+            "{error:?}"
+        );
+        assert!(!marker.exists(), "fenced mutation must not run");
+        let new_token = second.token().expect("token");
+        home.confirm_mutation(&new_token, 1_010, None, || {
+            fs::write(&marker, "bob").expect("write");
+        })
+        .expect("successor confirms");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn independent_shared_dirs_reserve_the_same_scope_independently() {
+        let root = scratch("shared-sources");
+        let source_a = shared_store(root.join("backlog-a"), root.join("shared-a"));
+        let first = source_a
+            .claim(claim_request("alice", 100))
+            .expect("alice claims in source a");
+        assert_eq!(first.generation, 1);
+        let source_b = shared_store(root.join("backlog-b"), root.join("shared-b"));
+        let second = source_b
+            .claim(claim_request("bob", 100))
+            .expect("bob claims the same scope in source b");
+        assert_eq!(second.generation, 1);
+        // Alice's generation-1 token from source A is not bob's
+        // property (nor hers) in source B.
+        let alice_token = first.token().expect("token");
+        let error = source_b
+            .renew(&alice_token, 60, 110)
+            .expect_err("foreign token must not renew in source b");
+        assert!(
+            matches!(error, ClaimStoreError::Claim(CoreClaimError::WrongHolder)),
+            "{error:?}"
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn pinned_checkout_change_refuses_claim_before_writing() {
+        let root = scratch("pin");
+        let repo = root.join("repo");
+        fs::create_dir_all(&repo).expect("repo dir");
+        let init = std::process::Command::new("git")
+            .args(["init", "-q", "-b", "main"])
+            .current_dir(&repo)
+            .output()
+            .expect("git init");
+        assert!(init.status.success(), "git init failed");
+        let mut identity = CheckoutIdentity::capture_at(&repo).expect("capture checkout");
+        identity.head_ref = Some("refs/heads/moved".to_string());
+        identity.branch = Some("moved".to_string());
+        let shared = root.join("shared");
+        let store = FileClaimStore {
+            backlog_path: repo.join("backlog"),
+            shared_locks_dir: Some(shared.clone()),
+            pin: Some(CheckoutPin {
+                root: repo.clone(),
+                checkout: identity,
+            }),
+        };
+        let error = store
+            .claim(claim_request("alice", 100))
+            .expect_err("changed checkout refuses the claim");
+        assert!(
+            matches!(error, ClaimStoreError::CheckoutChanged { .. }),
+            "{error:?}"
+        );
+        assert!(
+            !shared.exists(),
+            "nothing is written for a changed checkout"
         );
         let _ = fs::remove_dir_all(&root);
     }

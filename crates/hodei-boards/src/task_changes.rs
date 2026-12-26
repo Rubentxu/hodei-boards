@@ -288,7 +288,7 @@ pub trait ClaimSource {
 
 /// File-profile claim reader.
 pub struct FileClaimSource {
-    backlog_path: PathBuf,
+    store: FileClaimStore,
 }
 
 impl FileClaimSource {
@@ -296,14 +296,14 @@ impl FileClaimSource {
     #[must_use]
     pub fn for_project(project: &ProjectContext) -> Self {
         Self {
-            backlog_path: project.backlog_path.clone(),
+            store: FileClaimStore::for_project(project),
         }
     }
 }
 
 impl ClaimSource for FileClaimSource {
     fn current_claim(&self, task_id: &str) -> Result<Option<ClaimRecord>, String> {
-        FileClaimStore::new(&self.backlog_path)
+        self.store
             .current(task_id)
             .map_err(|error| error.to_string())
     }
