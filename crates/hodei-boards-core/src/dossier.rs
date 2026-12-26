@@ -63,6 +63,16 @@
 //!   contributes no count, instant or identifier at all (AC3).
 //!   Nothing is persisted: there is no cost file or table, and
 //!   `creates_cost_ledger` stays false (AC4).
+//! - Push publication (HDB-81 / DIST-GIT3) is a pure per-ref
+//!   derivation over captured intentions and verified evidence:
+//!   a pre-push hook records only that a push was requested,
+//!   never that it published. Confirmation requires the remote
+//!   reference observed at the expected commit or an
+//!   authenticated provider event; integration requires a
+//!   recorded merge (HDB-80) and is never inferred from a push,
+//!   and no push state ever closes a task. A proven rejection
+//!   and an unknown outcome (disconnect, timeout) stay distinct
+//!   states, and a timeout is never a success.
 
 use std::collections::BTreeMap;
 
@@ -71,7 +81,8 @@ use serde::{Deserialize, Serialize};
 use crate::claims::ClaimRecord;
 use crate::context::{ContextCapsule, ContextDelta, ContextResync};
 use crate::evidence::{
-    criterion_identity, EvidenceReport, ExecutionResult, RecordKind, SupportDerivedState,
+    criterion_identity, sha256_hex, EvidenceReport, ExecutionResult, RecordKind,
+    SupportDerivedState,
 };
 use crate::execution::{
     derive_delivery_state, DeliveryState, ExecutionReceipt, ExecutionRequest, ExecutionRoute,
@@ -3628,6 +3639,493 @@ pub fn build_transfer_resume(
     }
 }
 
+/// DTO schema version emitted by the push-publication derivation (HDB-81).
+pub const PUSH_PUBLICATION_SCHEMA_VERSION: &str = "hodei-boards/push-publication@1";
+
+/// Confirmation provenance: explicit remote-reference query
+/// (`ls-remote` or equivalent) observed the expected commit.
+pub const PUSH_CONFIRMED_BY_REMOTE_REFERENCE: &str = "remote-reference";
+/// Confirmation provenance: an authenticated provider push event.
+pub const PUSH_CONFIRMED_BY_PROVIDER_EVENT: &str = "provider-event";
+/// Confirmation provenance: a recorded integrated merge (HDB-80).
+pub const PUSH_CONFIRMED_BY_MERGE: &str = "merge";
+
+/// Per-ref publication state of one pushed reference (HDB-81).
+///
+/// The lifecycle is `requested -> confirmed -> integrated`, with
+/// `rejected` (the remote proved the ref was not published) and
+/// `unknown` (disconnect, timeout or an inconclusive
+/// observation) as distinct side states. Requested records the
+/// pre-push intention only; it never reads as published.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PushRefState {
+    /// A pre-push hook captured the intention; nothing verified.
+    Requested,
+    /// The remote reference was observed at the expected commit,
+    /// or an authenticated provider event reported it.
+    Confirmed,
+    /// A merge of the published commit is recorded as integrated
+    /// (HDB-80). Reachable only from confirmed.
+    Integrated,
+    /// The remote proved this ref was not published: it answered
+    /// with a rejection, or a definitive query still shows the
+    /// previous commit.
+    Rejected,
+    /// The outcome is unknown: disconnect, timeout or an
+    /// inconclusive observation. Never a success.
+    Unknown,
+}
+
+impl Default for PushRefState {
+    fn default() -> Self {
+        Self::Requested
+    }
+}
+
+impl PushRefState {
+    /// Stable wire label of the state.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Requested => "requested",
+            Self::Confirmed => "confirmed",
+            Self::Integrated => "integrated",
+            Self::Rejected => "rejected",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+/// One requested ref update parsed from a pre-push intention.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PushRefRequest {
+    /// Local ref being pushed (`HEAD`, a branch, a tag).
+    pub local_ref: String,
+    /// Commit the local ref points at (all-zero for a deletion).
+    pub local_commit: String,
+    /// Remote ref the update targets.
+    pub remote_ref: String,
+    /// Remote commit before the push (all-zero when absent).
+    pub previous_remote_commit: String,
+}
+
+/// One ref with its publication state inside a push attempt.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PushRefPublication {
+    /// Local ref as requested.
+    pub local_ref: String,
+    /// Remote ref as requested.
+    pub remote_ref: String,
+    /// Commit expected on the remote ref after the push
+    /// (all-zero for a deletion).
+    pub expected_commit: String,
+    /// Remote commit before the push (all-zero when absent).
+    pub previous_remote_commit: String,
+    /// Current publication state of this ref.
+    #[serde(default)]
+    pub state: PushRefState,
+    /// Evidence that reached the current state (`remote-reference`,
+    /// `provider-event` or `merge`), when any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirmed_by: Option<String>,
+    /// Authenticated provider event identities already applied,
+    /// so a repeated webhook delivery is a no-op.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub provider_event_ids: Vec<String>,
+    /// Recoverable diagnostics recorded on this ref.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub diagnostics: Vec<String>,
+}
+
+/// One push attempt: every ref requested together, each with its
+/// own publication state (partial success stays partial).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PushPublication {
+    /// Stable attempt identity derived from the remote locator
+    /// digest and each ref's expected commit, so the pre-push
+    /// intention, a repeated webhook and a later query converge
+    /// on this one record.
+    pub id: String,
+    /// Remote name as passed to the push, when it was a name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote_name: Option<String>,
+    /// Remote locator kept for later explicit queries, when it
+    /// carries no credentials; `None` when withheld (the digest
+    /// below still identifies the attempt).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote_locator: Option<String>,
+    /// Digest of the raw remote name or locator, for matching
+    /// provider events without persisting credentials.
+    pub remote_locator_digest: String,
+    /// Branch captured at intention time, when hook-derived.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checkout_branch: Option<String>,
+    /// Worktree root captured at intention time, when hook-derived.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree_root: Option<String>,
+    /// Clone-common Git directory captured at intention time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub common_dir: Option<String>,
+    /// Task bound through an exact task-worktree match.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_id: Option<String>,
+    /// Tasks suggested by a branch-name coincidence only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub suggested_task_ids: Vec<String>,
+    /// Per-ref publication records, in remote-ref order.
+    pub refs: Vec<PushRefPublication>,
+    /// Digest of the originating pre-push hook event, when any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event_digest: Option<String>,
+    /// Recoverable diagnostics recorded on this attempt.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub diagnostics: Vec<String>,
+}
+
+impl PushPublication {
+    /// Publication state of one remote ref, when requested.
+    #[must_use]
+    pub fn state_of(&self, remote_ref: &str) -> Option<PushRefState> {
+        self.refs
+            .iter()
+            .find(|record| record.remote_ref == remote_ref)
+            .map(|record| record.state)
+    }
+}
+
+/// Evidence presented to the pure push transitions (HDB-81).
+///
+/// Authentication of a provider event is decided by the caller
+/// (signature verification needs the provider secret, which
+/// never reaches this pure layer); an unauthenticated event is
+/// ignored here as well, so no path can confirm from it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PushEvidence {
+    /// An explicit query observed this commit on the remote ref
+    /// (`None` when the ref is absent remotely).
+    RemoteReferenceObserved {
+        /// Commit currently on the remote ref, when present.
+        observed_commit: Option<String>,
+    },
+    /// A provider push webhook reported this commit for the ref.
+    ProviderPushEvent {
+        /// Provider event identity (idempotency key).
+        event_id: String,
+        /// Commit the provider reports for the ref.
+        commit: String,
+        /// Whether the caller authenticated the event.
+        authenticated: bool,
+    },
+    /// The remote answered that it refuses this ref update.
+    RemoteRejection {
+        /// Short detail from the refusal.
+        detail: String,
+    },
+    /// The attempt or the verification query failed without a
+    /// definitive remote answer (disconnect, timeout, refusal
+    /// to connect). Never a success.
+    TransportFailure {
+        /// Short detail of the failure.
+        detail: String,
+    },
+    /// A recorded merge (HDB-80) integrates the published commit.
+    MergeObserved {
+        /// Whether the merge stands integrated.
+        integrated: bool,
+    },
+}
+
+/// Result of parsing pre-push intention lines.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PushRefsParse {
+    /// Requested ref updates, in line order.
+    pub refs: Vec<PushRefRequest>,
+    /// Recoverable diagnostics for skipped malformed segments.
+    pub diagnostics: Vec<String>,
+}
+
+/// Parses pre-push ref lines into requested updates (HDB-81).
+///
+/// Accepts the real hook stdin form (one
+/// `local_ref local_sha remote_ref remote_sha` line per ref,
+/// tab or space separated) and the flattened form the managed
+/// hook script writes into the event log (lines joined with
+/// `;`, tabs flattened to spaces). Malformed segments are
+/// skipped with a diagnostic; nothing is invented for them.
+#[must_use]
+pub fn parse_pre_push_refs(stdin: &str) -> PushRefsParse {
+    let mut parsed = PushRefsParse::default();
+    for segment in stdin.split(['\n', ';']) {
+        let segment = segment.trim();
+        if segment.is_empty() {
+            continue;
+        }
+        let fields: Vec<&str> = segment.split_whitespace().collect();
+        if fields.len() != 4 {
+            parsed.diagnostics.push(format!(
+                "skipping malformed pre-push ref segment {segment:?}: expected 4 fields, found {}",
+                fields.len()
+            ));
+            continue;
+        }
+        parsed.refs.push(PushRefRequest {
+            local_ref: fields[0].to_string(),
+            local_commit: fields[1].to_string(),
+            remote_ref: fields[2].to_string(),
+            previous_remote_commit: fields[3].to_string(),
+        });
+    }
+    parsed
+}
+
+/// Stable identity of one push attempt (HDB-81).
+///
+/// Derived from the remote locator digest and each requested
+/// ref's expected commit only: the previous remote commit and
+/// the local ref spelling are excluded so the pre-push
+/// intention, an authenticated provider event and a later
+/// explicit query for the same intended transition converge on
+/// one attempt instead of duplicating it.
+#[must_use]
+pub fn push_attempt_id(remote_locator_digest: &str, refs: &[PushRefRequest]) -> String {
+    let mut keys: Vec<(&str, &str)> = refs
+        .iter()
+        .map(|request| (request.remote_ref.as_str(), request.local_commit.as_str()))
+        .collect();
+    keys.sort();
+    keys.dedup();
+    let mut material = String::from("push\u{0}");
+    material.push_str(remote_locator_digest);
+    for (remote_ref, local_commit) in keys {
+        material.push('\u{0}');
+        material.push_str(remote_ref);
+        material.push('\u{0}');
+        material.push_str(local_commit);
+    }
+    sha256_hex(material.as_bytes())
+}
+
+/// Builds a freshly requested push attempt from a pre-push
+/// intention (HDB-81). Every ref starts `requested`: the hook
+/// proves somebody asked, never that the remote published.
+#[must_use]
+pub fn requested_push_publication(
+    remote_name: Option<String>,
+    remote_locator: Option<String>,
+    remote_locator_digest: String,
+    checkout_branch: Option<String>,
+    worktree_root: Option<String>,
+    common_dir: Option<String>,
+    event_digest: Option<String>,
+    mut requests: Vec<PushRefRequest>,
+) -> PushPublication {
+    requests.sort_by(|left, right| {
+        left.remote_ref
+            .cmp(&right.remote_ref)
+            .then_with(|| left.local_commit.cmp(&right.local_commit))
+    });
+    requests.dedup();
+    let id = push_attempt_id(&remote_locator_digest, &requests);
+    PushPublication {
+        id,
+        remote_name,
+        remote_locator,
+        remote_locator_digest,
+        checkout_branch,
+        worktree_root,
+        common_dir,
+        task_id: None,
+        suggested_task_ids: Vec::new(),
+        refs: requests
+            .into_iter()
+            .map(|request| PushRefPublication {
+                local_ref: request.local_ref,
+                remote_ref: request.remote_ref,
+                expected_commit: request.local_commit,
+                previous_remote_commit: request.previous_remote_commit,
+                state: PushRefState::Requested,
+                confirmed_by: None,
+                provider_event_ids: Vec::new(),
+                diagnostics: Vec::new(),
+            })
+            .collect(),
+        event_digest,
+        diagnostics: Vec::new(),
+    }
+}
+
+fn is_zero_commit(value: &str) -> bool {
+    !value.is_empty() && value.chars().all(|ch| ch == '0')
+}
+
+fn observed_matches(observed: &Option<String>, expected: &str) -> bool {
+    if is_zero_commit(expected) {
+        observed.is_none()
+    } else {
+        observed.as_deref() == Some(expected)
+    }
+}
+
+fn push_ref_diagnostic(diagnostics: &mut Vec<String>, message: String) {
+    if !diagnostics.contains(&message) {
+        diagnostics.push(message);
+    }
+}
+
+fn confirm_push_ref(record: &mut PushRefPublication, confirmed_by: &str) -> bool {
+    match record.state {
+        PushRefState::Confirmed | PushRefState::Integrated => false,
+        PushRefState::Requested | PushRefState::Rejected | PushRefState::Unknown => {
+            record.state = PushRefState::Confirmed;
+            record.confirmed_by = Some(confirmed_by.to_string());
+            true
+        }
+    }
+}
+
+/// Applies one evidence item to one ref record (HDB-81).
+///
+/// Returns whether the ref state changed. Rules:
+/// - Only a remote reference observed at the expected commit or
+///   an authenticated provider event confirms; a transport
+///   failure, timeout or disconnect never confirms and never
+///   downgrades a proven state.
+/// - A definitive observation still showing the previous commit
+///   proves the ref was not published (`rejected`); a proven
+///   rejection is still overridden by later positive proof.
+/// - Repeating the same evidence is a no-op: provider event
+///   identities are recorded once and diagnostics never
+///   duplicate.
+/// - `integrated` is reached only from `confirmed` through
+///   merge evidence; no push evidence integrates directly.
+pub fn transition_push_ref(record: &mut PushRefPublication, evidence: &PushEvidence) -> bool {
+    match evidence {
+        PushEvidence::RemoteReferenceObserved { observed_commit } => {
+            if observed_matches(observed_commit, &record.expected_commit) {
+                return confirm_push_ref(record, PUSH_CONFIRMED_BY_REMOTE_REFERENCE);
+            }
+            if observed_matches(observed_commit, &record.previous_remote_commit) {
+                return match record.state {
+                    PushRefState::Confirmed | PushRefState::Integrated => {
+                        push_ref_diagnostic(
+                            &mut record.diagnostics,
+                            "remote reference diverged from the confirmed commit; the confirmation stands".to_string(),
+                        );
+                        false
+                    }
+                    PushRefState::Rejected => false,
+                    PushRefState::Requested | PushRefState::Unknown => {
+                        record.state = PushRefState::Rejected;
+                        push_ref_diagnostic(
+                            &mut record.diagnostics,
+                            "remote reference still at the previous commit after the push attempt; the ref was not published".to_string(),
+                        );
+                        true
+                    }
+                };
+            }
+            match record.state {
+                PushRefState::Requested => {
+                    record.state = PushRefState::Unknown;
+                    push_ref_diagnostic(
+                        &mut record.diagnostics,
+                        "remote reference observed at an unexpected commit; publication is unknown"
+                            .to_string(),
+                    );
+                    true
+                }
+                PushRefState::Unknown
+                | PushRefState::Rejected
+                | PushRefState::Confirmed
+                | PushRefState::Integrated => {
+                    push_ref_diagnostic(
+                        &mut record.diagnostics,
+                        "remote reference observed at an unexpected commit; publication is unknown"
+                            .to_string(),
+                    );
+                    false
+                }
+            }
+        }
+        PushEvidence::ProviderPushEvent {
+            event_id,
+            commit,
+            authenticated,
+        } => {
+            if !authenticated {
+                push_ref_diagnostic(
+                    &mut record.diagnostics,
+                    format!("unverified provider push event {event_id} ignored; authentication is required"),
+                );
+                return false;
+            }
+            if record.provider_event_ids.iter().any(|id| id == event_id) {
+                return false;
+            }
+            if commit != &record.expected_commit {
+                push_ref_diagnostic(
+                    &mut record.diagnostics,
+                    format!("provider push event {event_id} reports a different commit; ignored for this ref"),
+                );
+                return false;
+            }
+            record.provider_event_ids.push(event_id.clone());
+            confirm_push_ref(record, PUSH_CONFIRMED_BY_PROVIDER_EVENT)
+        }
+        PushEvidence::RemoteRejection { detail } => {
+            match record.state {
+                PushRefState::Requested | PushRefState::Unknown => {
+                    record.state = PushRefState::Rejected;
+                    push_ref_diagnostic(
+                        &mut record.diagnostics,
+                        format!("remote rejected the push: {detail}"),
+                    );
+                    true
+                }
+                PushRefState::Rejected => false,
+                PushRefState::Confirmed | PushRefState::Integrated => {
+                    push_ref_diagnostic(
+                    &mut record.diagnostics,
+                    format!("late rejection evidence ignored for an already confirmed ref: {detail}"),
+                );
+                    false
+                }
+            }
+        }
+        PushEvidence::TransportFailure { detail } => match record.state {
+            PushRefState::Requested => {
+                record.state = PushRefState::Unknown;
+                push_ref_diagnostic(
+                    &mut record.diagnostics,
+                    format!("push outcome unknown: {detail}"),
+                );
+                true
+            }
+            PushRefState::Unknown => {
+                push_ref_diagnostic(
+                    &mut record.diagnostics,
+                    format!("push outcome unknown: {detail}"),
+                );
+                false
+            }
+            PushRefState::Rejected | PushRefState::Confirmed | PushRefState::Integrated => false,
+        },
+        PushEvidence::MergeObserved { integrated } => {
+            if *integrated && record.state == PushRefState::Confirmed {
+                record.state = PushRefState::Integrated;
+                record.confirmed_by = Some(PUSH_CONFIRMED_BY_MERGE.to_string());
+                true
+            } else {
+                false
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
@@ -4562,5 +5060,285 @@ mod tests {
         let (mode, omitted) = classify_resume_mode(None, true);
         assert_eq!(mode, RESUME_MODE_UNKNOWN);
         assert!(!omitted);
+    }
+
+    fn push_ref(state: PushRefState, expected: &str, previous: &str) -> PushRefPublication {
+        PushRefPublication {
+            local_ref: "HEAD".to_string(),
+            remote_ref: "refs/heads/feature/x".to_string(),
+            expected_commit: expected.to_string(),
+            previous_remote_commit: previous.to_string(),
+            state,
+            confirmed_by: None,
+            provider_event_ids: Vec::new(),
+            diagnostics: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn pre_push_refs_parse_real_and_flattened_forms() {
+        let real = parse_pre_push_refs(
+            "HEAD\tabc123\trefs/heads/feature/x\t0000000000000000000000000000000000000000\nrefs/heads/y\tdef456\trefs/heads/y\t999\n",
+        );
+        assert!(real.diagnostics.is_empty(), "{real:?}");
+        assert_eq!(real.refs.len(), 2);
+        assert_eq!(real.refs[0].remote_ref, "refs/heads/feature/x");
+        assert_eq!(real.refs[0].local_commit, "abc123");
+        assert_eq!(real.refs[1].previous_remote_commit, "999");
+
+        let flat = parse_pre_push_refs(
+            "HEAD abc123 refs/heads/feature/x 0000000000000000000000000000000000000000;refs/heads/y def456 refs/heads/y 999",
+        );
+        assert_eq!(flat.refs, real.refs);
+
+        let malformed = parse_pre_push_refs("HEAD only-two-fields\nHEAD a refs/heads/z 0");
+        assert_eq!(malformed.refs.len(), 1);
+        assert_eq!(malformed.diagnostics.len(), 1);
+    }
+
+    #[test]
+    fn push_attempt_identity_converges_across_provenances() {
+        let refs = vec![PushRefRequest {
+            local_ref: "HEAD".to_string(),
+            local_commit: "abc123".to_string(),
+            remote_ref: "refs/heads/feature/x".to_string(),
+            previous_remote_commit: "previous-sha".to_string(),
+        }];
+        let with_previous = push_attempt_id("locator-digest", &refs);
+        let mut without_previous = refs.clone();
+        without_previous[0].previous_remote_commit = String::new();
+        without_previous[0].local_ref = "refs/heads/other".to_string();
+        assert_eq!(
+            with_previous,
+            push_attempt_id("locator-digest", &without_previous)
+        );
+        assert_ne!(with_previous, push_attempt_id("other-locator", &refs));
+    }
+
+    #[test]
+    fn requested_push_starts_every_ref_requested() {
+        let publication = requested_push_publication(
+            Some("origin".to_string()),
+            Some("file:///tmp/bare.git".to_string()),
+            "locator-digest".to_string(),
+            Some("feature/x".to_string()),
+            Some("/wt".to_string()),
+            Some("/clone/.git".to_string()),
+            Some("digest-1".to_string()),
+            vec![
+                PushRefRequest {
+                    local_ref: "HEAD".to_string(),
+                    local_commit: "bbb".to_string(),
+                    remote_ref: "refs/heads/b".to_string(),
+                    previous_remote_commit: "000".to_string(),
+                },
+                PushRefRequest {
+                    local_ref: "HEAD".to_string(),
+                    local_commit: "aaa".to_string(),
+                    remote_ref: "refs/heads/a".to_string(),
+                    previous_remote_commit: "000".to_string(),
+                },
+            ],
+        );
+        assert_eq!(
+            publication.state_of("refs/heads/a"),
+            Some(PushRefState::Requested)
+        );
+        assert_eq!(
+            publication.state_of("refs/heads/b"),
+            Some(PushRefState::Requested)
+        );
+        assert_eq!(
+            publication.refs[0].remote_ref, "refs/heads/a",
+            "refs sorted by remote ref"
+        );
+    }
+
+    #[test]
+    fn remote_observation_confirms_and_unchanged_proves_rejection() {
+        let mut record = push_ref(PushRefState::Requested, "abc", "prev");
+        assert!(transition_push_ref(
+            &mut record,
+            &PushEvidence::RemoteReferenceObserved {
+                observed_commit: Some("abc".to_string()),
+            }
+        ));
+        assert_eq!(record.state, PushRefState::Confirmed);
+        assert_eq!(
+            record.confirmed_by.as_deref(),
+            Some(PUSH_CONFIRMED_BY_REMOTE_REFERENCE)
+        );
+        // Repeating the same observation is a no-op.
+        assert!(!transition_push_ref(
+            &mut record,
+            &PushEvidence::RemoteReferenceObserved {
+                observed_commit: Some("abc".to_string()),
+            }
+        ));
+
+        let mut unchanged = push_ref(PushRefState::Requested, "abc", "prev");
+        assert!(transition_push_ref(
+            &mut unchanged,
+            &PushEvidence::RemoteReferenceObserved {
+                observed_commit: Some("prev".to_string()),
+            }
+        ));
+        assert_eq!(unchanged.state, PushRefState::Rejected);
+        // Positive proof later overrides the earlier inference.
+        assert!(transition_push_ref(
+            &mut unchanged,
+            &PushEvidence::RemoteReferenceObserved {
+                observed_commit: Some("abc".to_string()),
+            }
+        ));
+        assert_eq!(unchanged.state, PushRefState::Confirmed);
+    }
+
+    #[test]
+    fn transport_failure_is_unknown_never_success() {
+        let mut record = push_ref(PushRefState::Requested, "abc", "prev");
+        assert!(transition_push_ref(
+            &mut record,
+            &PushEvidence::TransportFailure {
+                detail: "timed out after 15s".to_string(),
+            }
+        ));
+        assert_eq!(record.state, PushRefState::Unknown);
+        // A later definitive query still reconciles the same record.
+        assert!(transition_push_ref(
+            &mut record,
+            &PushEvidence::RemoteReferenceObserved {
+                observed_commit: Some("abc".to_string()),
+            }
+        ));
+        assert_eq!(record.state, PushRefState::Confirmed);
+        // And a later transport failure never downgrades proof.
+        assert!(!transition_push_ref(
+            &mut record,
+            &PushEvidence::TransportFailure {
+                detail: "timed out".to_string(),
+            }
+        ));
+        assert_eq!(record.state, PushRefState::Confirmed);
+    }
+
+    #[test]
+    fn provider_events_require_authentication_and_deduplicate() {
+        let mut record = push_ref(PushRefState::Requested, "abc", "prev");
+        assert!(!transition_push_ref(
+            &mut record,
+            &PushEvidence::ProviderPushEvent {
+                event_id: "evt-1".to_string(),
+                commit: "abc".to_string(),
+                authenticated: false,
+            }
+        ));
+        assert_eq!(record.state, PushRefState::Requested);
+        assert!(record.provider_event_ids.is_empty());
+
+        assert!(transition_push_ref(
+            &mut record,
+            &PushEvidence::ProviderPushEvent {
+                event_id: "evt-1".to_string(),
+                commit: "abc".to_string(),
+                authenticated: true,
+            }
+        ));
+        assert_eq!(record.state, PushRefState::Confirmed);
+        assert_eq!(
+            record.confirmed_by.as_deref(),
+            Some(PUSH_CONFIRMED_BY_PROVIDER_EVENT)
+        );
+
+        // A repeated webhook delivery changes and records nothing.
+        let diagnostics_before = record.diagnostics.len();
+        assert!(!transition_push_ref(
+            &mut record,
+            &PushEvidence::ProviderPushEvent {
+                event_id: "evt-1".to_string(),
+                commit: "abc".to_string(),
+                authenticated: true,
+            }
+        ));
+        assert_eq!(record.provider_event_ids, vec!["evt-1".to_string()]);
+        assert_eq!(record.diagnostics.len(), diagnostics_before);
+
+        // A mismatched commit never confirms.
+        let mut other = push_ref(PushRefState::Requested, "abc", "prev");
+        assert!(!transition_push_ref(
+            &mut other,
+            &PushEvidence::ProviderPushEvent {
+                event_id: "evt-2".to_string(),
+                commit: "different".to_string(),
+                authenticated: true,
+            }
+        ));
+        assert_eq!(other.state, PushRefState::Requested);
+    }
+
+    #[test]
+    fn remote_rejection_is_distinct_from_unknown() {
+        let mut record = push_ref(PushRefState::Requested, "abc", "prev");
+        assert!(transition_push_ref(
+            &mut record,
+            &PushEvidence::RemoteRejection {
+                detail: "non-fast-forward".to_string(),
+            }
+        ));
+        assert_eq!(record.state, PushRefState::Rejected);
+        assert_ne!(record.state.as_str(), PushRefState::Unknown.as_str());
+
+        // Rejection never downgrades an already confirmed ref.
+        let mut confirmed = push_ref(PushRefState::Confirmed, "abc", "prev");
+        assert!(!transition_push_ref(
+            &mut confirmed,
+            &PushEvidence::RemoteRejection {
+                detail: "late refusal".to_string(),
+            }
+        ));
+        assert_eq!(confirmed.state, PushRefState::Confirmed);
+    }
+
+    #[test]
+    fn only_confirmed_refs_integrate_and_only_via_merge() {
+        let mut requested = push_ref(PushRefState::Requested, "abc", "prev");
+        assert!(!transition_push_ref(
+            &mut requested,
+            &PushEvidence::MergeObserved { integrated: true }
+        ));
+        assert_eq!(requested.state, PushRefState::Requested);
+
+        let mut confirmed = push_ref(PushRefState::Confirmed, "abc", "prev");
+        assert!(!transition_push_ref(
+            &mut confirmed,
+            &PushEvidence::MergeObserved { integrated: false }
+        ));
+        assert_eq!(confirmed.state, PushRefState::Confirmed);
+        assert!(transition_push_ref(
+            &mut confirmed,
+            &PushEvidence::MergeObserved { integrated: true }
+        ));
+        assert_eq!(confirmed.state, PushRefState::Integrated);
+    }
+
+    #[test]
+    fn deletion_confirms_only_when_the_ref_is_absent() {
+        let zero = "0".repeat(40);
+        let mut still_present = push_ref(PushRefState::Requested, &zero, "prev");
+        assert!(transition_push_ref(
+            &mut still_present,
+            &PushEvidence::RemoteReferenceObserved {
+                observed_commit: Some("prev".to_string()),
+            }
+        ));
+        assert_eq!(still_present.state, PushRefState::Rejected);
+        let mut record = push_ref(PushRefState::Requested, &zero, "prev");
+        assert!(transition_push_ref(
+            &mut record,
+            &PushEvidence::RemoteReferenceObserved {
+                observed_commit: None,
+            }
+        ));
+        assert_eq!(record.state, PushRefState::Confirmed);
     }
 }

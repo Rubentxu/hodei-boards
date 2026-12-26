@@ -51,6 +51,7 @@ pub use context::{
 pub use dossier::{
     assess_adoption, build_dossier, build_transfer_briefing, build_transfer_resume,
     classify_resume_mode, dossier_intervention_id, external_finding_reference_id,
+    parse_pre_push_refs, push_attempt_id, requested_push_publication, transition_push_ref,
     AdoptionAssessment, CostAccessInput, CostMetric, CostSourceAccess, CostSum, DossierCandidate,
     DossierCapsuleRef, DossierChronologyEntry, DossierClaimRef, DossierControl, DossierCoverage,
     DossierCriterion, DossierCriterionInput, DossierDecisionInput, DossierDecisionRef,
@@ -59,7 +60,8 @@ pub use dossier::{
     DossierObservedPlane, DossierObservedReceipt, DossierQuestionInput, DossierQuestionRef,
     DossierReceiptInput, DossierReviewDecision, DossierSourceRef, DossierTaskInput, DossierView,
     EvidenceCost, ExecutionCost, ExecutionCostEntry, ExternalFindingInput, OperationJournalCost,
-    OperationalCost, TransferBriefing, TransferCheckpointRef, TransferFailedTest,
+    OperationalCost, PushEvidence, PushPublication, PushRefPublication, PushRefRequest,
+    PushRefState, PushRefsParse, TransferBriefing, TransferCheckpointRef, TransferFailedTest,
     TransferObjective, TransferOpenQuestion, TransferReservation, TransferResume,
     TransferUnfulfilledCriterion, WorkExperienceCost, ADOPTION_HOLDER_CONFIRMED,
     ADOPTION_NOT_REQUESTED, ADOPTION_REFUSED, CONTROL_AVAILABLE, CONTROL_BLOCKED_UNKNOWN,
@@ -68,8 +70,10 @@ pub use dossier::{
     INTERVENTION_CONFLICT, INTERVENTION_EVIDENCE_PENDING, INTERVENTION_EVIDENCE_STALE,
     INTERVENTION_QUESTION_OPEN, INTERVENTION_UNKNOWN_RESULT, NATIVE_COMPLETED, NATIVE_PENDING,
     NATIVE_UNCONFIGURED, PHASE_ACKNOWLEDGED, PHASE_OBSERVED_RESULT, PHASE_REGISTERED,
-    PHASE_REJECTED, PHASE_UNKNOWN_RESULT, RESUME_MODE_DELTA, RESUME_MODE_FULL,
-    RESUME_MODE_RESYNC_FULL, RESUME_MODE_UNKNOWN, TRANSFER_SCHEMA_VERSION,
+    PHASE_REJECTED, PHASE_UNKNOWN_RESULT, PUSH_CONFIRMED_BY_MERGE,
+    PUSH_CONFIRMED_BY_PROVIDER_EVENT, PUSH_CONFIRMED_BY_REMOTE_REFERENCE,
+    PUSH_PUBLICATION_SCHEMA_VERSION, RESUME_MODE_DELTA, RESUME_MODE_FULL, RESUME_MODE_RESYNC_FULL,
+    RESUME_MODE_UNKNOWN, TRANSFER_SCHEMA_VERSION,
 };
 pub use evidence::{
     acceptance_confirmation, build_report, build_report_with_freshness, criterion_identity,
