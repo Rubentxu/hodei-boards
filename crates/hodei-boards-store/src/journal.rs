@@ -13,6 +13,20 @@
 //! the journal records that the caller observed (or performed) the
 //! conditional ref update; the journal and the Git ref are reconciled on
 //! recovery instead of pretending they committed atomically.
+//!
+//! Offline conservation (HDB-74 / DIST-SYN2): preparation persists the
+//! reproducible payload body together with its destination (source,
+//! ref, explicit CAS base, writer identity and generation) in the same
+//! transaction as the operation row, so a kill during the save leaves
+//! both records or neither and a restart hands the original body and
+//! destination back. The hash kept by a remote journal never replaces
+//! this local queue copy: until the receipt is persisted, the local
+//! copy is the one that can be re-emitted. [`push_queued`] is the push
+//! parcours over these primitives: it consults the operation by its
+//! idempotency key before emitting, revalidates identity, authority,
+//! revision and generation, never re-emits an indeterminate operation
+//! blindly, and persists the receipt through the ordinary confirm or
+//! reconcile transitions.
 
 use std::fmt;
 use std::path::PathBuf;
@@ -189,6 +203,23 @@ pub enum OpStoreError {
         /// State the operation is in.
         state: OperationState,
     },
+    /// The operation predates payload conservation (or its body was
+    /// otherwise never stored): only its hash survives, which cannot
+    /// reproduce the payload, so re-emission refuses to guess.
+    MissingPayload {
+        /// Operation identity whose body is missing.
+        key: String,
+    },
+    /// The queued destination does not match the authority the caller
+    /// presented (source, ref or profile differ), so nothing is emitted.
+    AuthorityMismatch {
+        /// Operation identity.
+        key: String,
+        /// Authority presented by the caller (`source ref profile`).
+        expected: String,
+        /// Authority recorded in the queued operation.
+        actual: String,
+    },
     /// The local-state path lies inside the canonical backlog tree.
     InsideCanonicalTree(PathBuf),
     /// The SQL backend failed.
@@ -234,6 +265,18 @@ impl fmt::Display for OpStoreError {
                     "operation {key} in state {state} cannot take this transition"
                 )
             }
+            Self::MissingPayload { key } => write!(
+                f,
+                "operation {key} has no conserved payload body, only its hash"
+            ),
+            Self::AuthorityMismatch {
+                key,
+                expected,
+                actual,
+            } => write!(
+                f,
+                "operation {key} authority {actual} does not match presented {expected}"
+            ),
             Self::InsideCanonicalTree(path) => {
                 write!(
                     f,
@@ -351,7 +394,9 @@ pub struct PrepareOperation {
     pub source_key: String,
     /// Ref being mutated.
     pub ref_name: String,
-    /// Operation payload; only its SHA-256 hash is kept as identity.
+    /// Operation payload. Its SHA-256 hash is the identity checked on
+    /// replay, and the body itself is conserved with the operation so
+    /// it can be reproduced after a restart until the receipt lands.
     pub payload: Vec<u8>,
     /// Where confirmation becomes durable for this source.
     pub profile: SourceProfile,
@@ -480,6 +525,134 @@ impl From<&OperationRecord> for Receipt {
             publication_state: record.publication_state.clone(),
         }
     }
+}
+
+/// One operation with its conserved reproducible payload: the local
+/// queue copy of a change.
+///
+/// The destination rides in the record (canonical source, ref, explicit
+/// CAS base, profile, writer identity and generation); the body rides
+/// beside it. Both were written in the transaction that prepared the
+/// operation, so they survive or vanish together. A remote journal
+/// keeping only the payload hash cannot substitute this copy: the hash
+/// proves which body belongs to the operation, never replaces it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QueuedOperation {
+    /// The journaled operation (destination and state).
+    pub record: OperationRecord,
+    /// The original payload body, verbatim.
+    pub payload: Vec<u8>,
+}
+
+impl QueuedOperation {
+    /// Verifies the conserved body still hashes to the recorded
+    /// identity. A mismatch means the local copy was corrupted or
+    /// swapped; callers must refuse to emit it.
+    pub fn verify_payload_hash(&self) -> Result<(), OpStoreError> {
+        if payload_hash(&self.payload) == self.record.payload_hash {
+            Ok(())
+        } else {
+            Err(OpStoreError::Backend(format!(
+                "queued payload for {} does not match its recorded hash",
+                self.record.idempotency_key
+            )))
+        }
+    }
+}
+
+/// Attaches a stored body to its record, failing closed when the body
+/// is absent (row written before payload conservation) or corrupt.
+pub(crate) fn attach_payload(
+    record: OperationRecord,
+    payload: Option<Vec<u8>>,
+) -> Result<QueuedOperation, OpStoreError> {
+    let payload = payload.ok_or_else(|| OpStoreError::MissingPayload {
+        key: record.idempotency_key.clone(),
+    })?;
+    let queued = QueuedOperation { record, payload };
+    queued.verify_payload_hash()?;
+    Ok(queued)
+}
+
+/// Authority a push presents: the destination it is willing to emit to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PushAuthority {
+    /// Canonical source HRN the port submits to.
+    pub source_key: String,
+    /// Ref the port submits to.
+    pub ref_name: String,
+    /// Confirmation profile the port operates under.
+    pub profile: SourceProfile,
+}
+
+impl PushAuthority {
+    fn render(&self) -> String {
+        format!(
+            "{} {} {}",
+            self.source_key,
+            self.ref_name,
+            self.profile.as_str()
+        )
+    }
+
+    fn matches(&self, record: &OperationRecord) -> bool {
+        self.source_key == record.source_key
+            && self.ref_name == record.ref_name
+            && self.profile == record.profile
+    }
+
+    fn render_record(record: &OperationRecord) -> String {
+        format!(
+            "{} {} {}",
+            record.source_key,
+            record.ref_name,
+            record.profile.as_str()
+        )
+    }
+}
+
+/// What one emission attempt observed at the remote side.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SubmitOutcome {
+    /// The remote applied the payload at this commit and ref value.
+    Applied {
+        /// Commit the remote points the ref at.
+        confirmed_commit: String,
+        /// Ref value after the conditional update.
+        confirmed_ref_value: String,
+    },
+    /// The remote conclusively did not apply the payload.
+    NotApplied,
+    /// The answer was lost or the outcome is otherwise unknown: the
+    /// payload may or may not have landed. The operation must be
+    /// consulted (observed) before any re-emission.
+    Unknown {
+        /// Why the outcome is unknown.
+        reason: String,
+    },
+}
+
+/// Remote side of a push: submits one queued operation and reports
+/// what is actually there when asked.
+///
+/// This is the seam where a concrete transport (a conditional Git ref
+/// update, a hosted API) plugs in; the journal owns conservation,
+/// consultation and receipt persistence around it. Implementations
+/// must make `submit` conditional on the queued CAS base and must
+/// make `observe` answer from the remote's persisted state, keyed by
+/// the operation identity in the queued record.
+#[async_trait]
+pub trait PushPort: Send + Sync {
+    /// The authority this port emits to.
+    fn authority(&self) -> PushAuthority;
+
+    /// Emits the queued payload once, conditionally on its recorded
+    /// base, and reports the observed outcome.
+    async fn submit(&self, queued: &QueuedOperation) -> Result<SubmitOutcome, OpStoreError>;
+
+    /// Reports what the remote actually holds for this operation,
+    /// without emitting anything.
+    async fn observe(&self, queued: &QueuedOperation) -> Result<ObservedOutcome, OpStoreError>;
 }
 
 /// Request to confirm a prepared operation at its profile point.
@@ -835,6 +1008,23 @@ pub trait OperationStore: Send + Sync {
         ref_name: &str,
     ) -> Result<Vec<OperationRecord>, OpStoreError>;
 
+    /// Returns one operation with its conserved payload body (the
+    /// local reproducible copy), when the operation exists. Rows
+    /// written before payload conservation fail with
+    /// [`OpStoreError::MissingPayload`]; a body that no longer hashes
+    /// to the recorded identity fails closed as a backend error.
+    async fn queued(&self, idempotency_key: &str) -> Result<Option<QueuedOperation>, OpStoreError>;
+
+    /// Lists the local queue for a source and ref: every unresolved
+    /// operation in preparation order, payload bodies attached. This
+    /// is the copy that survives until each receipt is persisted; an
+    /// empty result means nothing local awaits emission.
+    async fn pending_queue(
+        &self,
+        source_key: &str,
+        ref_name: &str,
+    ) -> Result<Vec<QueuedOperation>, OpStoreError>;
+
     /// Returns the last confirmed ref value (CAS head), when confirmed.
     async fn confirmed_head(
         &self,
@@ -897,4 +1087,158 @@ pub trait OperationStore: Send + Sync {
         event_id: &str,
         delivery_ref: &str,
     ) -> Result<AuditOutboxRecord, OpStoreError>;
+}
+
+/// Pushes one queued operation to `port` and persists its receipt.
+///
+/// The operation is consulted by its idempotency key before anything
+/// is emitted, and the consultation revalidates, in order: the
+/// conserved body against its recorded hash (identity), the queued
+/// destination against the port's authority, and the presenting
+/// writer/generation against the operation's own. Then:
+///
+/// - `Confirmed`: the stored receipt is returned and the port is
+///   never called, so repeating a push whose first response was lost
+///   yields the same receipt with no duplicate change.
+/// - `Failed`: the stored receipt is returned; a terminal operation
+///   is never re-emitted. A semantic change needs a new operation
+///   identity, not a reuse of this key (and reusing the key with a
+///   different payload already fails at prepare time).
+/// - `Indeterminate`: the port is asked what it actually holds
+///   (`observe`) and the operation is reconciled from that answer
+///   before any re-emission is even considered; a blind resubmit
+///   under the same key never happens.
+/// - `Prepared`: the CAS base is revalidated against the confirmed
+///   head and the lease against the presenting generation before
+///   the single emission. `Applied` persists the receipt through
+///   the ordinary conditional confirm; `NotApplied` fails the
+///   operation; `Unknown` marks it indeterminate and returns that
+///   receipt, leaving consultation as the next step.
+///
+/// Errors are returned, never swallowed: if the port applied the
+/// payload but persisting the receipt fails, the error surfaces and
+/// the operation stays consultable by key instead of being silently
+/// re-emitted. No cross-system atomicity is claimed; the persisted
+/// receipt, not the caller's memory of a response, is the truth.
+pub async fn push_queued<S>(
+    store: &S,
+    port: &dyn PushPort,
+    idempotency_key: &str,
+    writer_id: &str,
+    generation: i64,
+) -> Result<Receipt, OpStoreError>
+where
+    S: OperationStore + ?Sized,
+{
+    check_key(idempotency_key, "idempotencyKey")?;
+    check_actor(writer_id, "writerId")?;
+    if generation < 1 {
+        return Err(invalid("generation must be >= 1"));
+    }
+    // Consult first: the local queue copy is authoritative until the
+    // receipt is persisted, and a missing key is an error, never an
+    // invitation to invent a body.
+    let queued = store
+        .queued(idempotency_key)
+        .await?
+        .ok_or_else(|| OpStoreError::NotFound {
+            key: idempotency_key.to_string(),
+        })?;
+    queued.verify_payload_hash()?;
+    let record = queued.record.clone();
+    let authority = port.authority();
+    if !authority.matches(&record) {
+        return Err(OpStoreError::AuthorityMismatch {
+            key: idempotency_key.to_string(),
+            expected: authority.render(),
+            actual: PushAuthority::render_record(&record),
+        });
+    }
+    if record.writer_id != writer_id || record.generation != generation {
+        let current = store
+            .current_writer(&record.source_key, &record.ref_name)
+            .await?
+            .map_or(record.generation, |lease| lease.generation);
+        return Err(OpStoreError::StaleGeneration {
+            current,
+            presented: generation,
+        });
+    }
+    match record.state {
+        OperationState::Confirmed | OperationState::Failed => {
+            Ok(store.receipt(idempotency_key).await?)
+        }
+        OperationState::Indeterminate => {
+            let observed = port.observe(&queued).await?;
+            let resolved = store.reconcile(idempotency_key, observed).await?;
+            Ok(Receipt::from(&resolved))
+        }
+        OperationState::Prepared => {
+            // Revalidate revision and generation before emitting:
+            // the explicit base must still be the confirmed head and
+            // the presenting writer must still hold the lease.
+            let head = store
+                .confirmed_head(&record.source_key, &record.ref_name)
+                .await?;
+            if head != record.expected_old_ref_value {
+                return Err(OpStoreError::StaleRef { current: head });
+            }
+            match store
+                .current_writer(&record.source_key, &record.ref_name)
+                .await?
+            {
+                None => {
+                    return Err(OpStoreError::NoWriter {
+                        source_key: record.source_key.clone(),
+                        ref_name: record.ref_name.clone(),
+                    });
+                }
+                Some(lease) if lease.writer_id != writer_id || lease.generation != generation => {
+                    return Err(OpStoreError::StaleGeneration {
+                        current: lease.generation,
+                        presented: generation,
+                    });
+                }
+                Some(_) => {}
+            }
+            match port.submit(&queued).await? {
+                SubmitOutcome::Applied {
+                    confirmed_commit,
+                    confirmed_ref_value,
+                } => {
+                    let confirmed = store
+                        .confirm_and_enqueue_audit(
+                            ConfirmOperation {
+                                idempotency_key: idempotency_key.to_string(),
+                                writer_id: writer_id.to_string(),
+                                generation,
+                                confirmed_commit,
+                                confirmed_ref_value,
+                                expected_old_ref_value: record.expected_old_ref_value.clone(),
+                            },
+                            None,
+                        )
+                        .await?;
+                    Ok(Receipt::from(&confirmed))
+                }
+                SubmitOutcome::NotApplied => {
+                    let failed = store
+                        .fail(
+                            idempotency_key,
+                            writer_id,
+                            generation,
+                            "not-applied-on-push",
+                        )
+                        .await?;
+                    Ok(Receipt::from(&failed))
+                }
+                SubmitOutcome::Unknown { reason } => {
+                    let indeterminate = store
+                        .mark_indeterminate(idempotency_key, writer_id, generation, &reason)
+                        .await?;
+                    Ok(Receipt::from(&indeterminate))
+                }
+            }
+        }
+    }
 }

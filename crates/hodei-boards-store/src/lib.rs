@@ -22,10 +22,11 @@ pub mod sqlite;
 pub mod sync;
 
 pub use journal::{
-    canonical_source_key, payload_hash, ActorProvenance, AuditOutboxEvent, AuditOutboxRecord,
-    ConfirmOperation, ObservedOutcome, OpStoreError, OperationRecord, OperationState,
-    OperationStore, OperationalReceipt, OperationalReceiptInput, PrepareOperation, ProjectionEntry,
-    ProjectionHead, RebuildProjection, Receipt, SourceProfile, WriterLease,
+    canonical_source_key, payload_hash, push_queued, ActorProvenance, AuditOutboxEvent,
+    AuditOutboxRecord, ConfirmOperation, ObservedOutcome, OpStoreError, OperationRecord,
+    OperationState, OperationStore, OperationalReceipt, OperationalReceiptInput, PrepareOperation,
+    ProjectionEntry, ProjectionHead, PushAuthority, PushPort, QueuedOperation, RebuildProjection,
+    Receipt, SourceProfile, SubmitOutcome, WriterLease,
 };
 pub use local_project::{
     ChecklistEntry, ExportReport, ImportReport, LocalProject, LocalProjectError,

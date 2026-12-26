@@ -168,6 +168,31 @@ pub async fn run_contract_suite(store: Arc<dyn OperationStore>) {
     );
     assert_eq!(pending[0].event.provenance.identity(), long_actor_hrn());
 
+    // Offline conservation (HDB-74): the queued copy carries the
+    // original body with its destination, and the hash alone (what a
+    // remote journal keeps) is never mistaken for the body.
+    let queued = store
+        .queued("op-1")
+        .await
+        .expect("queued op-1")
+        .expect("op-1 is queued");
+    assert_eq!(
+        queued.record, rec,
+        "queued destination is the journaled operation"
+    );
+    assert_eq!(
+        queued.payload,
+        b"payload-1".to_vec(),
+        "original body conserved"
+    );
+    let queue = store.pending_queue(&src, REF).await.expect("pending queue");
+    assert!(
+        queue
+            .iter()
+            .any(|q| q.record.idempotency_key == "op-1" && q.payload == b"payload-1".to_vec()),
+        "op-1 sits in the local queue with its body: {queue:?}"
+    );
+
     // AC1: same identity, different payload is rejected.
     let err = store
         .prepare_and_enqueue_audit(

@@ -30,6 +30,15 @@
 //!   rebuild could not reproduce from `tasks/` plus the journal, so
 //!   there is no cache role to confuse with authority.
 //!
+//! Offline conservation (HDB-74 / DIST-SYN2): preparation persists
+//! the document body with its destination in the journal transaction,
+//! so a kill between prepare and the replica write (or between the
+//! write and a `ServiceManaged` confirm) leaves the change recoverable
+//! from the local queue alone. [`LocalProject::recover_pending`]
+//! replays those bodies to their files - and completes the
+//! `ServiceManaged` confirmations the crash interrupted - without
+//! ever guessing an indeterminate outcome.
+//!
 //! Confirmation follows the journal profile exactly: for
 //! [`SourceProfile::ServiceManaged`] Boards itself confirms by
 //! advancing its durable ref (`boards:<n>`, publication left
@@ -1755,6 +1764,116 @@ impl LocalProject {
             .store
             .confirmed_head(&self.manifest.source_key, &self.manifest.ref_name)
             .await?)
+    }
+
+    /// Replays every unresolved queued operation of this project to
+    /// its replica file, returning the task ids whose file was
+    /// (re)written or whose interrupted confirmation was completed.
+    ///
+    /// This closes the kill windows of [`Self::journal_mutation`]:
+    /// a crash after the journal transaction committed but before
+    /// the file write left the body only in the queue, and a crash
+    /// after the write but before a `ServiceManaged` confirm left
+    /// the file ahead of the journal. Recovery rewrites the file
+    /// verbatim from the conserved body and, for `ServiceManaged`
+    /// at the profile point, revalidates head and lease and repeats
+    /// the exact confirm the mutation would have persisted. An
+    /// `ExternalRemote` operation stays `Prepared` (its Git point
+    /// is the caller's observation, never invented here), and an
+    /// `Indeterminate` operation keeps its state: its file is
+    /// restored, but resolving it still requires an observed
+    /// outcome via reconciliation. Queued operations naming a
+    /// different authority than this project's manifest fail closed
+    /// instead of being replayed into the wrong project.
+    pub async fn recover_pending(&self) -> Result<Vec<String>, LocalProjectError> {
+        let queue = self
+            .store
+            .pending_queue(&self.manifest.source_key, &self.manifest.ref_name)
+            .await?;
+        let mut recovered = Vec::new();
+        for queued in queue {
+            let record = &queued.record;
+            if record.source_key != self.manifest.source_key
+                || record.ref_name != self.manifest.ref_name
+                || record.profile != self.manifest.profile
+            {
+                return Err(LocalProjectError::Journal(
+                    OpStoreError::AuthorityMismatch {
+                        key: record.idempotency_key.clone(),
+                        expected: format!(
+                            "{} {} {}",
+                            self.manifest.source_key,
+                            self.manifest.ref_name,
+                            self.manifest.profile.as_str()
+                        ),
+                        actual: format!(
+                            "{} {} {}",
+                            record.source_key,
+                            record.ref_name,
+                            record.profile.as_str()
+                        ),
+                    },
+                ));
+            }
+            let document = String::from_utf8(queued.payload.clone()).map_err(|_| {
+                invalid(format!(
+                    "queued payload for {} is not valid UTF-8",
+                    record.idempotency_key
+                ))
+            })?;
+            let view = parse_view(&document, &self.tasks_dir())?;
+            if !valid_task_id(&view.id) {
+                return Err(invalid(format!(
+                    "queued payload for {} names invalid task id {:?}",
+                    record.idempotency_key, view.id
+                )));
+            }
+            let file = self.task_file(&view.id);
+            let mut changed = false;
+            let current = fs::read(&file).ok();
+            if current.as_deref() != Some(queued.payload.as_slice()) {
+                write_file_atomic(&file, &queued.payload)?;
+                changed = true;
+            }
+            if record.state == OperationState::Prepared
+                && self.manifest.profile == SourceProfile::ServiceManaged
+            {
+                let lease = self.acquire_lease().await?;
+                let sequence: i64 = record
+                    .expected_old_ref_value
+                    .as_deref()
+                    .and_then(|head| head.strip_prefix("boards:"))
+                    .and_then(|n| n.parse().ok())
+                    .unwrap_or(0);
+                let confirmed_ref = format!("boards:{}", sequence + 1);
+                let confirmed_commit = format!("local:{}", record.payload_hash);
+                self.store
+                    .confirm_and_enqueue_audit(
+                        ConfirmOperation {
+                            idempotency_key: record.idempotency_key.clone(),
+                            writer_id: self.manifest.writer_id.clone(),
+                            generation: lease.generation,
+                            confirmed_commit: confirmed_commit.clone(),
+                            confirmed_ref_value: confirmed_ref.clone(),
+                            expected_old_ref_value: record.expected_old_ref_value.clone(),
+                        },
+                        Some(self.audit_event(
+                            &record.idempotency_key,
+                            "confirm",
+                            "recover",
+                            "confirmed",
+                            Some(confirmed_commit),
+                            Some(confirmed_ref),
+                        )),
+                    )
+                    .await?;
+                changed = true;
+            }
+            if changed {
+                recovered.push(view.id);
+            }
+        }
+        Ok(recovered)
     }
 }
 

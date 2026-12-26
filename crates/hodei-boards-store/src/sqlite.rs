@@ -14,10 +14,11 @@ use async_trait::async_trait;
 use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
 
 use crate::journal::{
-    canonical_source_key, check_prepare_identity, payload_hash, ActorProvenance, AuditOutboxEvent,
-    AuditOutboxRecord, ConfirmOperation, ObservedOutcome, OpStoreError, OperationRecord,
-    OperationState, OperationStore, OperationalReceipt, OperationalReceiptInput, PrepareOperation,
-    ProjectionEntry, ProjectionHead, RebuildProjection, SourceProfile, WriterLease, MAX_REF_LEN,
+    attach_payload, canonical_source_key, check_prepare_identity, payload_hash, ActorProvenance,
+    AuditOutboxEvent, AuditOutboxRecord, ConfirmOperation, ObservedOutcome, OpStoreError,
+    OperationRecord, OperationState, OperationStore, OperationalReceipt, OperationalReceiptInput,
+    PrepareOperation, ProjectionEntry, ProjectionHead, QueuedOperation, RebuildProjection,
+    SourceProfile, WriterLease, MAX_REF_LEN,
 };
 
 const SCHEMA: &str = "
@@ -27,6 +28,7 @@ CREATE TABLE IF NOT EXISTS operations (
     source_key TEXT NOT NULL,
     ref_name TEXT NOT NULL,
     payload_hash TEXT NOT NULL,
+    payload BLOB,
     profile TEXT NOT NULL,
     state TEXT NOT NULL,
     writer_id TEXT NOT NULL,
@@ -303,6 +305,7 @@ fn init_schema(conn: &mut Connection) -> Result<(), OpStoreError> {
         .map_err(backend)?;
     tx.execute_batch(SCHEMA).map_err(backend)?;
     migrate_writer_leases(&tx)?;
+    migrate_operations_payload(&tx)?;
     tx.commit().map_err(backend)
 }
 
@@ -331,6 +334,25 @@ fn migrate_writer_leases(conn: &Connection) -> Result<(), OpStoreError> {
             [],
         )
         .map_err(backend)?;
+    }
+    Ok(())
+}
+
+/// Adds the conserved payload body column to databases created
+/// before it existed; pre-existing rows read as missing payload
+/// (`MissingPayload`) and can never be silently re-emitted.
+fn migrate_operations_payload(conn: &Connection) -> Result<(), OpStoreError> {
+    let mut stmt = conn
+        .prepare("PRAGMA table_info(operations)")
+        .map_err(backend)?;
+    let columns = stmt
+        .query_map([], |row| row.get::<_, String>(1))
+        .map_err(backend)?;
+    let has_payload = columns.filter_map(Result::ok).any(|name| name == "payload");
+    drop(stmt);
+    if !has_payload {
+        conn.execute("ALTER TABLE operations ADD COLUMN payload BLOB", [])
+            .map_err(backend)?;
     }
     Ok(())
 }
@@ -592,16 +614,21 @@ impl OperationStore for SqliteOperationStore {
             &request.writer_id,
             request.generation,
         )?;
+        // The operation row and its conserved payload body commit in
+        // this same transaction: a kill mid-save rolls both back, so
+        // after a restart either the whole queued operation (body and
+        // destination) is recoverable or none of it exists.
         let inserted = tx.execute(
             "INSERT INTO operations (idempotency_key, source_key, ref_name, payload_hash, \
-             profile, state, writer_id, generation, expected_old_ref_value, \
-             publication_state) VALUES (?1, ?2, ?3, ?4, ?5, 'prepared', ?6, ?7, ?8, \
+             payload, profile, state, writer_id, generation, expected_old_ref_value, \
+             publication_state) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'prepared', ?7, ?8, ?9, \
              'not-applicable')",
             params![
                 request.idempotency_key,
                 source_key,
                 request.ref_name,
                 hash,
+                request.payload,
                 request.profile.as_str(),
                 request.writer_id,
                 request.generation,
@@ -948,6 +975,51 @@ impl OperationStore for SqliteOperationStore {
         Ok(out)
     }
 
+    async fn queued(&self, idempotency_key: &str) -> Result<Option<QueuedOperation>, OpStoreError> {
+        let conn = self.conn.lock().map_err(|_| poisoned())?;
+        let row = conn
+            .query_row(
+                &format!(
+                    "SELECT {RECORD_COLUMNS}, payload FROM operations \
+                     WHERE idempotency_key = ?1"
+                ),
+                params![idempotency_key],
+                |row| Ok((row_to_record(row)?, row.get::<_, Option<Vec<u8>>>(13)?)),
+            )
+            .optional()
+            .map_err(backend)?;
+        match row {
+            Some((record, payload)) => Ok(Some(attach_payload(record, payload)?)),
+            None => Ok(None),
+        }
+    }
+
+    async fn pending_queue(
+        &self,
+        source_key: &str,
+        ref_name: &str,
+    ) -> Result<Vec<QueuedOperation>, OpStoreError> {
+        let source_key = canonical_source_key(source_key)?;
+        let conn = self.conn.lock().map_err(|_| poisoned())?;
+        let mut stmt = conn
+            .prepare(&format!(
+                "SELECT {RECORD_COLUMNS}, payload FROM operations WHERE source_key = ?1 \
+                      AND ref_name = ?2 AND state IN ('prepared', 'indeterminate') ORDER BY seq"
+            ))
+            .map_err(backend)?;
+        let rows = stmt
+            .query_map(params![source_key, ref_name], |row| {
+                Ok((row_to_record(row)?, row.get::<_, Option<Vec<u8>>>(13)?))
+            })
+            .map_err(backend)?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (record, payload) = row.map_err(backend)?;
+            out.push(attach_payload(record, payload)?);
+        }
+        Ok(out)
+    }
+
     async fn confirmed_head(
         &self,
         source_key: &str,
@@ -1267,5 +1339,116 @@ impl SqliteOperationStore {
         )?;
         tx.commit().map_err(backend)?;
         get_op_on(&conn, idempotency_key)?.ok_or_else(|| not_found(idempotency_key))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::journal::SourceProfile;
+
+    /// A database written before payload conservation existed gains
+    /// the column at open; its legacy rows keep their hash identity
+    /// and receipt, but their missing bodies fail closed with
+    /// `MissingPayload` instead of being re-emitted as guesses, while
+    /// newly prepared operations conserve their payload normally.
+    #[tokio::test]
+    async fn legacy_rows_without_payload_fail_closed_after_migration() {
+        let dir = std::env::temp_dir().join(format!(
+            "hdb74-legacy-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let db_path = dir.join("ops.db");
+        let src = "hrn:hodei:boards:global:acme:BacklogSource/legacy-src";
+        {
+            let conn = Connection::open(&db_path).expect("raw open");
+            conn.execute_batch(
+                "CREATE TABLE operations (
+                    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                    idempotency_key TEXT NOT NULL UNIQUE,
+                    source_key TEXT NOT NULL,
+                    ref_name TEXT NOT NULL,
+                    payload_hash TEXT NOT NULL,
+                    profile TEXT NOT NULL,
+                    state TEXT NOT NULL,
+                    writer_id TEXT NOT NULL,
+                    generation INTEGER NOT NULL,
+                    expected_old_ref_value TEXT,
+                    confirmed_commit TEXT,
+                    confirmed_ref_value TEXT,
+                    failure_reason TEXT,
+                    publication_state TEXT NOT NULL
+                );
+                CREATE TABLE writer_leases (
+                    source_key TEXT NOT NULL,
+                    ref_name TEXT NOT NULL,
+                    writer_id TEXT NOT NULL,
+                    generation INTEGER NOT NULL,
+                    PRIMARY KEY (source_key, ref_name)
+                );",
+            )
+            .expect("legacy schema");
+            conn.execute(
+                "INSERT INTO operations (idempotency_key, source_key, ref_name, \
+                 payload_hash, profile, state, writer_id, generation, publication_state) \
+                 VALUES ('legacy-1', ?1, 'refs/heads/main', ?2, 'external-remote', \
+                 'prepared', 'writer-a', 1, 'not-applicable')",
+                params![src, payload_hash(b"legacy-body")],
+            )
+            .expect("legacy row");
+            conn.execute(
+                "INSERT INTO writer_leases (source_key, ref_name, writer_id, generation) \
+                 VALUES (?1, 'refs/heads/main', 'writer-a', 1)",
+                params![src],
+            )
+            .expect("legacy lease");
+        }
+
+        let store = SqliteOperationStore::open_local(&db_path).expect("open migrates");
+        let record = store
+            .get("legacy-1")
+            .await
+            .expect("get legacy")
+            .expect("legacy record survives migration");
+        assert_eq!(record.payload_hash, payload_hash(b"legacy-body"));
+        let err = store
+            .queued("legacy-1")
+            .await
+            .expect_err("legacy body must fail closed");
+        assert!(
+            matches!(err, OpStoreError::MissingPayload { ref key } if key == "legacy-1"),
+            "unexpected: {err:?}"
+        );
+        let receipt = store.receipt("legacy-1").await.expect("legacy receipt");
+        assert_eq!(receipt.state, OperationState::Prepared);
+
+        store
+            .prepare_and_enqueue_audit(
+                PrepareOperation {
+                    idempotency_key: "fresh-1".to_string(),
+                    source_key: src.to_string(),
+                    ref_name: "refs/heads/main".to_string(),
+                    payload: b"fresh-body".to_vec(),
+                    profile: SourceProfile::ExternalRemote,
+                    expected_old_ref_value: None,
+                    writer_id: "writer-a".to_string(),
+                    generation: 1,
+                },
+                None,
+            )
+            .await
+            .expect("prepare after migration");
+        let queued = store
+            .queued("fresh-1")
+            .await
+            .expect("queued fresh")
+            .expect("fresh queued");
+        assert_eq!(queued.payload, b"fresh-body".to_vec());
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

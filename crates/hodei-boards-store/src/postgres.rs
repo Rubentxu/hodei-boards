@@ -16,11 +16,11 @@ use async_trait::async_trait;
 use sqlx::{PgConnection, PgPool, Row};
 
 use crate::journal::{
-    canonical_source_key, check_actor, check_key, check_prepare_identity, check_ref_value,
-    payload_hash, ActorProvenance, AuditOutboxEvent, AuditOutboxRecord, ConfirmOperation,
-    ObservedOutcome, OpStoreError, OperationRecord, OperationState, OperationStore,
-    OperationalReceipt, OperationalReceiptInput, PrepareOperation, ProjectionEntry, ProjectionHead,
-    RebuildProjection, SourceProfile, WriterLease, MAX_REF_LEN,
+    attach_payload, canonical_source_key, check_actor, check_key, check_prepare_identity,
+    check_ref_value, payload_hash, ActorProvenance, AuditOutboxEvent, AuditOutboxRecord,
+    ConfirmOperation, ObservedOutcome, OpStoreError, OperationRecord, OperationState,
+    OperationStore, OperationalReceipt, OperationalReceiptInput, PrepareOperation, ProjectionEntry,
+    ProjectionHead, QueuedOperation, RebuildProjection, SourceProfile, WriterLease, MAX_REF_LEN,
 };
 
 const SCHEMA: &str = "
@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS operations (
     source_key TEXT NOT NULL,
     ref_name TEXT NOT NULL,
     payload_hash TEXT NOT NULL,
+    payload BYTEA,
     profile TEXT NOT NULL,
     state TEXT NOT NULL,
     writer_id TEXT NOT NULL,
@@ -49,6 +50,7 @@ CREATE TABLE IF NOT EXISTS writer_leases (
     PRIMARY KEY (source_key, ref_name)
 );
 ALTER TABLE writer_leases ADD COLUMN IF NOT EXISTS lease_expires_at_unix BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE operations ADD COLUMN IF NOT EXISTS payload BYTEA;
 CREATE TABLE IF NOT EXISTS confirmed_heads (
     source_key TEXT NOT NULL,
     ref_name TEXT NOT NULL,
@@ -431,8 +433,9 @@ impl OperationStore for PgOperationStore {
             request.generation,
         )
         .await?;
-        let inserted = sqlx::query("INSERT INTO operations (idempotency_key, source_key, ref_name, payload_hash, profile, state, writer_id, generation, expected_old_ref_value, publication_state) VALUES ($1, $2, $3, $4, $5, 'prepared', $6, $7, $8, 'not-applicable')")
+        let inserted = sqlx::query("INSERT INTO operations (idempotency_key, source_key, ref_name, payload_hash, payload, profile, state, writer_id, generation, expected_old_ref_value, publication_state) VALUES ($1, $2, $3, $4, $5, $6, 'prepared', $7, $8, $9, 'not-applicable')")
             .bind(&request.idempotency_key).bind(&source_key).bind(&request.ref_name).bind(&hash)
+            .bind(&request.payload)
             .bind(request.profile.as_str()).bind(&request.writer_id).bind(request.generation)
             .bind(&request.expected_old_ref_value)
             .execute(&mut *tx).await;
@@ -816,6 +819,41 @@ impl OperationStore for PgOperationStore {
         let rows = sqlx::query(&format!("SELECT {RECORD_COLUMNS} FROM operations WHERE source_key = $1 AND ref_name = $2 AND state IN ('prepared', 'indeterminate') ORDER BY seq"))
             .bind(&source_key).bind(ref_name).fetch_all(&mut *conn).await.map_err(backend)?;
         Ok(rows.iter().map(row_to_record).collect())
+    }
+
+    async fn queued(&self, idempotency_key: &str) -> Result<Option<QueuedOperation>, OpStoreError> {
+        let mut conn = self.pool.acquire().await.map_err(backend)?;
+        let row = sqlx::query(&format!(
+            "SELECT {RECORD_COLUMNS}, payload FROM operations WHERE idempotency_key = $1"
+        ))
+        .bind(idempotency_key)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(backend)?;
+        match row {
+            Some(row) => {
+                let payload: Option<Vec<u8>> = row.get("payload");
+                Ok(Some(attach_payload(row_to_record(&row), payload)?))
+            }
+            None => Ok(None),
+        }
+    }
+
+    async fn pending_queue(
+        &self,
+        source_key: &str,
+        ref_name: &str,
+    ) -> Result<Vec<QueuedOperation>, OpStoreError> {
+        let source_key = canonical_source_key(source_key)?;
+        let mut conn = self.pool.acquire().await.map_err(backend)?;
+        let rows = sqlx::query(&format!("SELECT {RECORD_COLUMNS}, payload FROM operations WHERE source_key = $1 AND ref_name = $2 AND state IN ('prepared', 'indeterminate') ORDER BY seq"))
+            .bind(&source_key).bind(ref_name).fetch_all(&mut *conn).await.map_err(backend)?;
+        let mut out = Vec::with_capacity(rows.len());
+        for row in &rows {
+            let payload: Option<Vec<u8>> = row.get("payload");
+            out.push(attach_payload(row_to_record(row), payload)?);
+        }
+        Ok(out)
     }
 
     async fn confirmed_head(

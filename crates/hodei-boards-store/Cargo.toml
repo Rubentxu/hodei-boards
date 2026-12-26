@@ -23,5 +23,6 @@ sha2 = "0.10"
 sqlx = { version = "0.8", default-features = false, features = ["postgres", "runtime-tokio", "tls-none"], optional = true }
 
 [dev-dependencies]
+async-trait = "0.1"
 sqlx = { version = "0.8", default-features = false, features = ["postgres", "runtime-tokio", "tls-none"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
