@@ -21,6 +21,7 @@ pub mod planning;
 pub mod portfolio;
 pub mod proposal;
 pub mod registry;
+pub mod sync_policy;
 pub mod work_item;
 
 pub use claims::{
@@ -154,6 +155,11 @@ pub use registry::{
     PreviewEntry, Project, RegistryError, RepositoryBinding, SourceCapabilities, SourceId,
     TargetState, HRN_BACKLOG_SOURCE_TYPE, HRN_BOARD_VIEW_TYPE, HRN_PROJECT_TYPE,
     HRN_REPOSITORY_TYPE,
+};
+pub use sync_policy::{
+    classify_sensitive, plan_sync_item, DecisionAuthority, SensitiveDecision, SourceSyncPolicy,
+    SyncInvocation, SyncItemDisposition, SyncItemOutcome, SyncItemPlan, SyncMode, SyncPolicy,
+    SyncPolicyError, SYNC_POLICY_SCHEMA_VERSION,
 };
 pub use work_item::{
     rewrite_structured_refs, AliasAssignment, AliasError, AliasState, HumanAlias,
