@@ -129,9 +129,13 @@ pub use proposal::{
     CODE_TASK_CHANGED, CODE_TOKEN_INVALID, CODE_TOKEN_NOT_TRANSFERABLE, PREVIEW_TOKEN_PREFIX,
 };
 pub use registry::{
-    AuthorityMode, BacklogSource, BoardView, CanonicalLocation, Project, RegistryError,
-    RepositoryBinding, SourceCapabilities, SourceId, HRN_BACKLOG_SOURCE_TYPE, HRN_BOARD_VIEW_TYPE,
-    HRN_PROJECT_TYPE, HRN_REPOSITORY_TYPE,
+    attach_to_bindings, binding_matches_remotes, canonical_repository_identity, clone_url,
+    detach_from_bindings, plan_clone, preview_discoveries, repository_identity_matches,
+    same_repository_identity, AttachOutcome, AuthorityMode, BacklogSource, BoardView,
+    CanonicalLocation, CloneAction, DiscoveryPreview, ObservedCheckout, PreviewClassification,
+    PreviewEntry, Project, RegistryError, RepositoryBinding, SourceCapabilities, SourceId,
+    TargetState, HRN_BACKLOG_SOURCE_TYPE, HRN_BOARD_VIEW_TYPE, HRN_PROJECT_TYPE,
+    HRN_REPOSITORY_TYPE,
 };
 pub use work_item::{WorkItemRef, HRN_RESOURCE_TYPE, HRN_SERVICE};
 
