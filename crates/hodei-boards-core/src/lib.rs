@@ -102,10 +102,13 @@ pub use fabric::{
     FABRIC_MAPPING_SCHEMA_VERSION, FABRIC_PROTO_PATH, FABRIC_PROTO_REVISION, FABRIC_RUNTIME,
 };
 pub use federation::{
-    check_owner_revision, index_decision, project_navigation, CoverageStatus, ExternalReference,
-    FederationModelError, GlobalWorkItemId, IndexDecision, NavigationEntry, NavigationKind,
-    ProviderFailure, ProviderStatus, RefCheck, RevisionKind, SourceFreshness, SourceRevision,
-    REVISION_KIND_GIT_SHA, REVISION_KIND_PROVIDER_GENERATION,
+    build_status_view, check_owner_revision, decide_fetch, index_decision, project_navigation,
+    CoverageStatus, ExternalReference, FederationModelError, FetchDecision, FetchPage,
+    GlobalWorkItemId, IndexDecision, NavigationEntry, NavigationKind, ProviderFailure,
+    ProviderStatus, RefCheck, RemoteEvent, RemoteEventKind, RevisionKind, SourceFreshness,
+    SourceRevision, SyncCursor, SyncCursorKey, SyncState, SyncStatusView,
+    MAX_FETCH_CONTENT_LEN, MAX_SYNC_REF_LEN, REVISION_KIND_GIT_SHA,
+    REVISION_KIND_PROVIDER_GENERATION,
 };
 pub use planning::{
     build_hierarchy_view, build_planning_view, cyclic_task_ids, find_dependency_cycle,
