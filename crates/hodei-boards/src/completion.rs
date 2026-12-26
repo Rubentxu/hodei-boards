@@ -82,9 +82,11 @@ fn subcommands(path: &[&str]) -> &'static [&'static str] {
             "demote",
             "edit",
             "list",
+            "next",
             "promote-answer",
             "restore",
             "view",
+            "why",
         ],
         ["workspace"] => &["browse", "decision", "doc", "list"],
         ["workspace", "decision"] => &[
@@ -139,6 +141,10 @@ fn flags(path: &[&str]) -> Vec<&'static str> {
         ["task"] | ["draft"] | ["doc"] | ["decision"] | ["search"] => {
             out.extend(["--json", "--plain"])
         }
+        ["task", "next"] => out.extend([
+            "--actor", "--budget", "--claim", "--json", "--plain", "--ttl",
+        ]),
+        ["task", "why"] => out.extend(["--actor", "--json", "--plain"]),
         ["task", "list"] => out.extend([
             "--assignee",
             "--count",

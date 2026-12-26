@@ -25,10 +25,13 @@ use hodei_boards::hosted::{
 };
 use hodei_boards::hosted_claims::{
     claim_principal, ClaimOperationOutcome, HostedClaimError, HostedClaimService,
-    ProvisionalOutcome,
+    NextClaimOperationOutcome, ProvisionalOutcome,
 };
 use hodei_boards::interfaces::local_api::{router as local_router, LocalApiState};
 use hodei_boards::interfaces::mcp::{call_hosted_tool, HostedToolCall};
+use hodei_boards::task_claims::{
+    build_next_candidates, build_why_reports, rank_next_candidates, NextCandidate,
+};
 use hodei_boards_backlog::claims::{now_unix, FileClaimStore};
 use hodei_boards_backlog::config::BacklogConfig;
 use hodei_boards_backlog::locks::sha256_hex;
@@ -2072,4 +2075,365 @@ async fn provisional_expiry_saturates_near_i64_max() {
         .await
         .expect("provisional intent near i64::MAX");
     assert_eq!(intent.provisional_expires_at_unix, i64::MAX);
+}
+
+// --- HDB-85 (DIST-AG1): coordinated next claim over the journal ---
+
+const NEXT_POLICY: &str = r#"
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadSource", resource == Boards::BacklogSource::"hrn:hodei:boards:global:acme:BacklogSource/src-main");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"WriteSource", resource == Boards::BacklogSource::"hrn:hodei:boards:global:acme:BacklogSource/src-main");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/HDB-1");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"WriteWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/HDB-1");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/HDB-2");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"WriteWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/HDB-2");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/bob", action == Boards::Action::"ReadSource", resource == Boards::BacklogSource::"hrn:hodei:boards:global:acme:BacklogSource/src-main");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/bob", action == Boards::Action::"WriteSource", resource == Boards::BacklogSource::"hrn:hodei:boards:global:acme:BacklogSource/src-main");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/bob", action == Boards::Action::"ReadWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/HDB-1");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/bob", action == Boards::Action::"WriteWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/HDB-1");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/bob", action == Boards::Action::"ReadWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/HDB-2");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/bob", action == Boards::Action::"WriteWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/HDB-2");
+"#;
+
+fn next_authorizer() -> Arc<HostedAuthorizer> {
+    let bundle = PolicyBundleDraft::new("rev-next", None, NEXT_POLICY)
+        .publish()
+        .expect("valid next bundle");
+    Arc::new(HostedAuthorizer::new(bundle))
+}
+
+fn next_task(id: &str, priority: &str, deps: &[&str]) -> Task {
+    let mut task = task(id, &format!("Title {id}"), "To Do", deps);
+    task.priority = Some(priority.to_string());
+    task
+}
+
+async fn ranked_next(
+    service: &HostedClaimService,
+    context: &VerifiedContext,
+    tasks: &[Task],
+) -> Vec<NextCandidate> {
+    let mut reports = Vec::new();
+    for candidate in tasks {
+        reports.push(
+            service
+                .explain_eligibility(context, &scope(), candidate, tasks, &config(), 1_000, None)
+                .await
+                .expect("explain candidate"),
+        );
+    }
+    rank_next_candidates(build_next_candidates(tasks, &reports, &config()))
+}
+
+/// Criterion 1 (hosted): both clients rank the same base before
+/// anyone claims; previewing reserves nothing, then the two
+/// next-claim journeys receive distinct tasks and the loser
+/// records the contended top candidate in its skips.
+#[tokio::test]
+async fn hosted_two_clients_next_claim_receive_distinct_tasks() {
+    let store: Arc<dyn OperationStore> =
+        Arc::new(SqliteOperationStore::in_memory().expect("store"));
+    let service_a = HostedClaimService::new(store.clone(), next_authorizer());
+    let service_b = HostedClaimService::new(store.clone(), next_authorizer());
+    let alice = context_for("alice").await;
+    let bob = context_for("bob").await;
+    // Deliberately unordered input: ranking must put high-priority
+    // HDB-1 first for both clients from the same base.
+    let tasks = vec![
+        next_task("HDB-2", "low", &[]),
+        next_task("HDB-1", "high", &[]),
+    ];
+    let alice_candidates = ranked_next(&service_a, &alice, &tasks).await;
+    let bob_candidates = ranked_next(&service_b, &bob, &tasks).await;
+    assert_eq!(alice_candidates[0].task_id, "HDB-1");
+    assert_eq!(bob_candidates[0].task_id, "HDB-1");
+    assert!(
+        service_a
+            .current_record(&scope(), "HDB-1", 1_000)
+            .await
+            .expect("current record")
+            .is_none(),
+        "ranking/preview must reserve nothing"
+    );
+
+    let alice_outcome = service_a
+        .claim_next_operation(
+            &alice,
+            &scope(),
+            &alice_candidates,
+            "op-alice-next",
+            3_600,
+            60,
+            1_000,
+        )
+        .await
+        .expect("alice next claim");
+    match &alice_outcome {
+        NextClaimOperationOutcome::Claimed {
+            task_id,
+            operation_key,
+            record,
+            skipped,
+            recovered_existing,
+            ..
+        } => {
+            assert_eq!(task_id, "HDB-1");
+            assert_eq!(operation_key, "op-alice-next:next:HDB-1");
+            assert_eq!(record.generation, 1);
+            assert!(skipped.is_empty());
+            assert!(!recovered_existing);
+        }
+        other => panic!("expected alice Claimed, got {other:?}"),
+    }
+
+    let bob_outcome = service_b
+        .claim_next_operation(
+            &bob,
+            &scope(),
+            &bob_candidates,
+            "op-bob-next",
+            3_600,
+            60,
+            1_010,
+        )
+        .await
+        .expect("bob next claim");
+    match &bob_outcome {
+        NextClaimOperationOutcome::Claimed {
+            task_id,
+            record,
+            skipped,
+            ..
+        } => {
+            assert_eq!(task_id, "HDB-2", "bob receives the distinct task");
+            assert_eq!(record.generation, 1);
+            assert_eq!(skipped.len(), 1);
+            assert_eq!(skipped[0].task_id, "HDB-1");
+            assert!(
+                skipped[0].reason.contains("held by another actor"),
+                "skip reason: {}",
+                skipped[0].reason
+            );
+        }
+        other => panic!("expected bob Claimed HDB-2, got {other:?}"),
+    }
+}
+
+/// Criterion 3 (hosted): after a confirmed next-claim reservation
+/// whose context delivery failed, recovering by the exact
+/// operation identity and conserved draft returns the same
+/// reservation without re-emitting the operation and without
+/// reserving another task; a changed draft under the same key
+/// fails closed.
+#[tokio::test]
+async fn hosted_next_recovery_by_operation_without_reserving_another() {
+    let inner: Arc<dyn OperationStore> =
+        Arc::new(SqliteOperationStore::in_memory().expect("store"));
+    let flaky_store = flaky(inner.clone());
+    let alice_store: Arc<dyn OperationStore> = flaky_store.clone();
+    let service = HostedClaimService::new(alice_store, next_authorizer());
+    let alice = context_for("alice").await;
+    let bob = context_for("bob").await;
+    let tasks = vec![
+        next_task("HDB-1", "high", &[]),
+        next_task("HDB-2", "low", &[]),
+    ];
+    let candidates = ranked_next(&service, &alice, &tasks).await;
+    let outcome = service
+        .claim_next_operation(
+            &alice,
+            &scope(),
+            &candidates,
+            "op-rec-next",
+            3_600,
+            60,
+            1_000,
+        )
+        .await
+        .expect("alice next claim");
+    let (operation_key, draft, record, operation) = match &outcome {
+        NextClaimOperationOutcome::Claimed {
+            task_id,
+            operation_key,
+            record,
+            operation,
+            draft,
+            ..
+        } => {
+            assert_eq!(task_id, "HDB-1");
+            (
+                operation_key.clone(),
+                draft.clone(),
+                record.clone(),
+                operation.clone(),
+            )
+        }
+        other => panic!("expected Claimed, got {other:?}"),
+    };
+    assert_eq!(flaky_store.prepare_count(), 1, "prepared exactly once");
+
+    // Simulated context-delivery failure after confirmation: the
+    // caller keeps only the operation receipt (key + draft) and
+    // recovers by operation. Nothing is re-emitted, the lease is
+    // not renewed, and HDB-2 stays unreserved.
+    let recovered = service
+        .recover_claim_operation(
+            &alice,
+            &scope(),
+            "HDB-1",
+            &operation_key,
+            &draft,
+            3_600,
+            60,
+            1_010,
+        )
+        .await
+        .expect("recover by operation");
+    match &recovered {
+        NextClaimOperationOutcome::Claimed {
+            task_id,
+            record: recovered_record,
+            operation: recovered_operation,
+            draft: recovered_draft,
+            recovered_existing,
+            ..
+        } => {
+            assert_eq!(task_id, "HDB-1");
+            assert!(*recovered_existing, "must adopt the existing operation");
+            // Same confirmed reservation: scope, holder, generation
+            // and lease. The recovered record also reflects the
+            // journal quarantine of its own prepared operation,
+            // which the pre-prepare record could not yet show.
+            assert_eq!(recovered_record.scope, record.scope);
+            assert_eq!(recovered_record.holder_subject, record.holder_subject);
+            assert_eq!(recovered_record.generation, record.generation);
+            assert_eq!(
+                recovered_record.lease_expires_at_unix,
+                record.lease_expires_at_unix
+            );
+            assert_eq!(*recovered_operation, operation);
+            assert_eq!(*recovered_draft, draft);
+        }
+        other => panic!("expected recovered Claimed, got {other:?}"),
+    }
+    assert_eq!(flaky_store.prepare_count(), 1, "no duplicate emission");
+    assert!(
+        service
+            .current_record(&scope(), "HDB-2", 1_010)
+            .await
+            .expect("current HDB-2")
+            .is_none(),
+        "recovery must not reserve another task"
+    );
+
+    // A changed draft under the same key fails closed and still
+    // reserves nothing else.
+    let changed = service
+        .recover_claim_operation(
+            &alice,
+            &scope(),
+            "HDB-1",
+            &operation_key,
+            b"tampered-draft",
+            3_600,
+            60,
+            1_020,
+        )
+        .await
+        .expect_err("changed draft under same key must fail");
+    assert!(
+        matches!(
+            changed,
+            HostedClaimError::Claim(ClaimError::InvalidInput("operation identity"))
+        ),
+        "{changed:?}"
+    );
+    assert_eq!(flaky_store.prepare_count(), 1);
+
+    // Bob can still take the second task afterwards, proving the
+    // recovery above reserved nothing for alice beyond HDB-1.
+    let bob_candidates = ranked_next(&service, &bob, &tasks).await;
+    let bob_outcome = service
+        .claim_next_operation(
+            &bob,
+            &scope(),
+            &bob_candidates,
+            "op-bob-next2",
+            3_600,
+            60,
+            1_030,
+        )
+        .await
+        .expect("bob next claim after recovery");
+    match &bob_outcome {
+        NextClaimOperationOutcome::Claimed {
+            task_id, record, ..
+        } => {
+            assert_eq!(task_id, "HDB-2");
+            assert_eq!(record.generation, 1);
+        }
+        other => panic!("expected bob Claimed HDB-2, got {other:?}"),
+    }
+}
+
+/// Criterion 2 (hosted why): an authorized visible blocker is
+/// named with its rank and tie-break keys, while a blocker outside
+/// the caller's visible corpus is counted, never named.
+#[tokio::test]
+async fn hosted_why_names_authorized_blockers_and_hides_unauthorized_ones() {
+    let service = HostedClaimService::new(
+        Arc::new(SqliteOperationStore::in_memory().expect("store")),
+        next_authorizer(),
+    );
+    let alice = context_for("alice").await;
+    let tasks = vec![
+        next_task("HDB-1", "low", &[]),
+        next_task("HDB-2", "high", &["HDB-1"]),
+    ];
+
+    let mut reports = Vec::new();
+    for candidate in &tasks {
+        reports.push(
+            service
+                .explain_eligibility(&alice, &scope(), candidate, &tasks, &config(), 1_000, None)
+                .await
+                .expect("explain candidate"),
+        );
+    }
+    let why = build_why_reports(build_next_candidates(&tasks, &reports, &config()));
+    let blocked = why
+        .iter()
+        .find(|entry| entry.task_id == "HDB-2")
+        .expect("HDB-2 why");
+    assert!(!blocked.eligible);
+    assert_eq!(blocked.rank, None);
+    assert_eq!(blocked.selected_next_task_id.as_deref(), Some("HDB-1"));
+    assert_eq!(blocked.eligibility.visible_blocking_dependencies, ["HDB-1"]);
+    assert_eq!(blocked.tie_break_keys[0], "eligible=false");
+    assert_eq!(blocked.tie_break_keys[1], "priority-rank=3");
+
+    // Same task explained against a corpus that hides the blocker:
+    // counted, never named anywhere in the rendering.
+    let hidden_report = service
+        .explain_eligibility(
+            &alice,
+            &scope(),
+            &tasks[1],
+            &tasks[1..],
+            &config(),
+            1_000,
+            None,
+        )
+        .await
+        .expect("explain with hidden blocker");
+    assert_eq!(hidden_report.hidden_or_missing_dependencies, 1);
+    let hidden_why = build_why_reports(build_next_candidates(
+        &tasks[1..],
+        &[hidden_report],
+        &config(),
+    ));
+    let rendered = hodei_boards::task_claims::render_why_plain(&hidden_why[0]);
+    assert!(
+        !rendered.contains("HDB-1"),
+        "hidden blocker must never be named: {rendered}"
+    );
 }

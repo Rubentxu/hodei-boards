@@ -279,6 +279,52 @@ pub enum ClaimOperationOutcome {
     Provisional(ProvisionalClaimIntent),
 }
 
+/// Outcome of [`HostedClaimService::claim_next_operation`] and
+/// [`HostedClaimService::recover_claim_operation`] (HDB-85).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NextClaimOperationOutcome {
+    /// Exactly one task was reserved through the existing
+    /// recoverable claim journey. `operation_key` is the journal
+    /// identity that reserved it and `draft` its conserved
+    /// payload; recovering repeats the same key and draft.
+    Claimed {
+        /// Reserved task identifier.
+        task_id: String,
+        /// Journal operation identity used for this reservation.
+        operation_key: String,
+        /// Confirmed claim record at the operation generation.
+        record: ClaimRecord,
+        /// Journal operation under that record generation.
+        operation: OperationRecord,
+        /// Conserved operation payload, recovered verbatim.
+        draft: Vec<u8>,
+        /// Candidates skipped by contention before this one.
+        skipped: Vec<crate::task_claims::NextSkippedCandidate>,
+        /// Whether an existing operation was adopted by key.
+        recovered_existing: bool,
+    },
+    /// The selected provider did not respond for this task. Only
+    /// a local provisional intention exists: no journal lease was
+    /// written and no global exclusivity was granted. The loop
+    /// stops here instead of provisionally reserving another task.
+    Provisional {
+        /// Task the provisional intention targets.
+        task_id: String,
+        /// Operation identity reserved for later emission.
+        operation_key: String,
+        /// Local provisional intention, draft included.
+        intent: ProvisionalClaimIntent,
+        /// Candidates skipped by contention before this one.
+        skipped: Vec<crate::task_claims::NextSkippedCandidate>,
+    },
+    /// No candidate could be reserved; every skip carries its
+    /// typed reason and no new reservation was minted.
+    NoWork {
+        /// Candidates skipped during the loop, in order.
+        skipped: Vec<crate::task_claims::NextSkippedCandidate>,
+    },
+}
+
 /// Outcome of [`HostedClaimService::confirm_provisional`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProvisionalOutcome {
@@ -1220,6 +1266,210 @@ impl HostedClaimService {
             )
             .await?;
         Ok(confirmed)
+    }
+
+    fn next_claim_operation_key(base: &str, task_id: &str) -> Result<String, HostedClaimError> {
+        let key = format!("{base}:next:{task_id}");
+        Self::check_operation_key(&key)?;
+        Ok(key)
+    }
+
+    fn next_claim_draft(candidate: &crate::task_claims::NextCandidate) -> Vec<u8> {
+        format!(
+            "next-claim\ntask={}\npriority={}\npriority-rank={}\ndependents={}\nordinal={}\ntie-break={}",
+            candidate.task_id,
+            candidate.priority.as_deref().unwrap_or("-"),
+            candidate.priority_rank,
+            candidate.dependents_count,
+            candidate
+                .ordinal
+                .map(|ordinal| ordinal.to_string())
+                .unwrap_or_else(|| "-".to_string()),
+            candidate.tie_break_keys().join(","),
+        )
+        .into_bytes()
+    }
+
+    /// Reserves exactly one of the ranked eligible `candidates`
+    /// for the verified principal (HDB-85 / DIST-AG1), composing
+    /// [`Self::claim_operation`] instead of minting a second
+    /// reservation mechanism. The per-candidate journal identity
+    /// is derived deterministically from the caller's
+    /// `operation_key_base`, so a retry with the same base and the
+    /// same candidate consults and adopts the existing operation
+    /// under that key and never re-emits it. Contended or
+    /// quarantined candidates are skipped with their typed reason
+    /// recorded; a provisional (provider-down) result stops the
+    /// loop; any other typed failure aborts fail-closed. Callers
+    /// must rank `candidates` against a fresh authoritative
+    /// corpus (never a readiness index): this service revalidates
+    /// authority and claim state, but task status and dependencies
+    /// are the caller's fresh snapshot.
+    pub async fn claim_next_operation(
+        &self,
+        context: &VerifiedContext,
+        scope: &TrustedScope,
+        candidates: &[crate::task_claims::NextCandidate],
+        operation_key_base: &str,
+        lease_ttl_secs: i64,
+        provisional_ttl_secs: i64,
+        now_unix: i64,
+    ) -> Result<NextClaimOperationOutcome, HostedClaimError> {
+        Self::check_operation_key(operation_key_base)?;
+        let mut skipped: Vec<crate::task_claims::NextSkippedCandidate> = Vec::new();
+        for candidate in candidates {
+            if !candidate.eligibility.eligible {
+                skipped.push(crate::task_claims::NextSkippedCandidate {
+                    task_id: candidate.task_id.clone(),
+                    reason: "not eligible against the authoritative corpus".to_string(),
+                });
+                continue;
+            }
+            let operation_key =
+                Self::next_claim_operation_key(operation_key_base, &candidate.task_id)?;
+            let draft = Self::next_claim_draft(candidate);
+            let observed_generation = candidate.eligibility.claim_generation.unwrap_or(0);
+            match self
+                .claim_operation(
+                    context,
+                    scope,
+                    &candidate.task_id,
+                    &operation_key,
+                    &draft,
+                    observed_generation,
+                    lease_ttl_secs,
+                    provisional_ttl_secs,
+                    now_unix,
+                    None,
+                    None,
+                )
+                .await
+            {
+                Ok(ClaimOperationOutcome::Claimed { record, operation }) => {
+                    return Ok(NextClaimOperationOutcome::Claimed {
+                        task_id: candidate.task_id.clone(),
+                        operation_key,
+                        record,
+                        operation,
+                        draft,
+                        skipped,
+                        recovered_existing: false,
+                    });
+                }
+                Ok(ClaimOperationOutcome::AdoptedExisting {
+                    operation,
+                    record: Some(record),
+                    draft: recovered_draft,
+                }) => {
+                    return Ok(NextClaimOperationOutcome::Claimed {
+                        task_id: candidate.task_id.clone(),
+                        operation_key,
+                        record,
+                        operation,
+                        draft: recovered_draft,
+                        skipped,
+                        recovered_existing: true,
+                    });
+                }
+                Ok(ClaimOperationOutcome::AdoptedExisting { .. }) => {
+                    skipped.push(crate::task_claims::NextSkippedCandidate {
+                        task_id: candidate.task_id.clone(),
+                        reason: "adopted operation no longer holds the task".to_string(),
+                    });
+                }
+                Ok(ClaimOperationOutcome::Provisional(intent)) => {
+                    return Ok(NextClaimOperationOutcome::Provisional {
+                        task_id: candidate.task_id.clone(),
+                        operation_key,
+                        intent,
+                        skipped,
+                    });
+                }
+                Err(HostedClaimError::Claim(
+                    error @ (ClaimError::Contended { .. } | ClaimError::Quarantined { .. }),
+                )) => {
+                    skipped.push(crate::task_claims::NextSkippedCandidate {
+                        task_id: candidate.task_id.clone(),
+                        reason: error.to_string(),
+                    });
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(NextClaimOperationOutcome::NoWork { skipped })
+    }
+
+    /// Recovers one confirmed next-claim reservation by its exact
+    /// operation identity and conserved draft (HDB-85 criterion 3).
+    /// This never re-selects work: it consults the journal under
+    /// `operation_key` through [`Self::claim_operation`], so the
+    /// existing operation is adopted unchanged, no second task is
+    /// reserved, and a changed draft under the same key fails
+    /// closed as an identity mismatch.
+    pub async fn recover_claim_operation(
+        &self,
+        context: &VerifiedContext,
+        scope: &TrustedScope,
+        task_id: &str,
+        operation_key: &str,
+        draft: &[u8],
+        lease_ttl_secs: i64,
+        provisional_ttl_secs: i64,
+        now_unix: i64,
+    ) -> Result<NextClaimOperationOutcome, HostedClaimError> {
+        Self::check_operation_key(operation_key)?;
+        match self
+            .claim_operation(
+                context,
+                scope,
+                task_id,
+                operation_key,
+                draft,
+                0,
+                lease_ttl_secs,
+                provisional_ttl_secs,
+                now_unix,
+                None,
+                None,
+            )
+            .await?
+        {
+            ClaimOperationOutcome::Claimed { record, operation } => {
+                Ok(NextClaimOperationOutcome::Claimed {
+                    task_id: task_id.to_string(),
+                    operation_key: operation_key.to_string(),
+                    record,
+                    operation,
+                    draft: draft.to_vec(),
+                    skipped: Vec::new(),
+                    recovered_existing: false,
+                })
+            }
+            ClaimOperationOutcome::AdoptedExisting {
+                operation,
+                record: Some(record),
+                draft: recovered_draft,
+            } => Ok(NextClaimOperationOutcome::Claimed {
+                task_id: task_id.to_string(),
+                operation_key: operation_key.to_string(),
+                record,
+                operation,
+                draft: recovered_draft,
+                skipped: Vec::new(),
+                recovered_existing: true,
+            }),
+            ClaimOperationOutcome::AdoptedExisting { .. } => {
+                Err(HostedClaimError::Claim(ClaimError::NotHeld))
+            }
+            ClaimOperationOutcome::Provisional(intent) => {
+                Ok(NextClaimOperationOutcome::Provisional {
+                    task_id: task_id.to_string(),
+                    operation_key: operation_key.to_string(),
+                    intent,
+                    skipped: Vec::new(),
+                })
+            }
+        }
     }
 
     /// Renews the caller's own lease; generation and holder are fixed.
