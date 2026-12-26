@@ -48,6 +48,21 @@
 //! GitLink merge already recorded as integrated whose merge
 //! commit is (or has as a parent) the confirmed commit; a
 //! confirmed push never closes a task and never implies a merge.
+//!
+//! Rewrite traceability (HDB-82 / DIST-GIT4) consumes the
+//! `post-rewrite` events of HDB-79 as one `rewrite` link per
+//! captured event in this same registry (no second link book):
+//! every reported old-to-new pair is conserved verbatim, including
+//! a squash reporting several origins against one destination.
+//! Commit links a captured chain supersedes gain a diagnostic
+//! naming the terminal commit; the evidence layer derives
+//! `needs-revalidation` for supports bound to superseded
+//! revisions from these pairs. Without a hook, reconciliation
+//! instead checks that each registered commit still resolves and
+//! stays reachable from HEAD at its captured checkout: an
+//! unexplained divergence is flagged pending with a diagnostic,
+//! the previous references are preserved untouched, and no
+//! equivalence between commits is ever invented.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -58,8 +73,8 @@ use std::process::{Command, Stdio};
 use serde::{Deserialize, Serialize};
 
 use hodei_boards_core::{
-    parse_pre_push_refs, requested_push_publication, transition_push_ref, PushEvidence,
-    PushPublication, PushRefRequest, PushRefState,
+    parse_post_rewrite_pairs, parse_pre_push_refs, requested_push_publication, rewrite_terminal,
+    transition_push_ref, PushEvidence, PushPublication, PushRefRequest, PushRefState, RewritePair,
 };
 
 use crate::git_hooks::{
@@ -121,6 +136,9 @@ pub enum GitLinkKind {
     Commit,
     /// A merge commit or a completed merge.
     Merge,
+    /// A captured `post-rewrite` occurrence (amend, rebase,
+    /// squash) conserving its origin/destination pairs (HDB-82).
+    Rewrite,
 }
 
 impl GitLinkKind {
@@ -131,6 +149,7 @@ impl GitLinkKind {
             Self::Checkout => "checkout",
             Self::Commit => "commit",
             Self::Merge => "merge",
+            Self::Rewrite => "rewrite",
         }
     }
 }
@@ -212,6 +231,15 @@ pub struct GitLink {
     pub diagnostics: Vec<String>,
     /// Digest of the originating hook event, when hook-derived.
     pub event_digest: Option<String>,
+    /// Origin/destination pairs conserved from a `post-rewrite`
+    /// event (HDB-82; rewrite links only, empty otherwise). A
+    /// squash keeps several origins against one destination.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rewrites: Vec<RewritePair>,
+    /// Rewrite command captured at occurrence time (`amend` or
+    /// `rebase`; rewrite links only, when the event carried one).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rewrite_command: Option<String>,
 }
 
 impl GitLink {
@@ -245,6 +273,11 @@ pub struct GitReconcileReport {
     pub pushes: Vec<PushPublication>,
     /// Push attempts created by this pass.
     pub pushes_added: usize,
+    /// Every captured origin/destination rewrite pair in the
+    /// registry after this pass (HDB-82), deduplicated and in
+    /// origin/destination order. Empty when no `post-rewrite`
+    /// event was ever captured: none are invented here.
+    pub rewrites: Vec<RewritePair>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -734,6 +767,13 @@ fn link_id(
             )
             .as_bytes(),
         ),
+        (GitLinkKind::Rewrite, _) => sha256_hex(
+            format!(
+                "rewrite\u{0}{digest}\u{0}{}\u{0}{}",
+                capture.worktree_root, capture.branch
+            )
+            .as_bytes(),
+        ),
         (_, Some(commit)) => sha256_hex(
             format!(
                 "{}\u{0}{commit}\u{0}{}",
@@ -758,14 +798,17 @@ fn build_link_from_event(
     event: &ParsedEvent,
     bindings: &[ManifestBinding],
     fallback_root: &Path,
-) -> Option<GitLink> {
+) -> (Option<GitLink>, Vec<String>) {
     let capture = event.capture.clone().unwrap_or_default();
     let legacy = event.capture.is_none();
-    let (kind, commit, file_only) = match event.hook.as_str() {
+    let mut parse_diagnostics: Vec<String> = Vec::new();
+    let (kind, commit, file_only, rewrites, rewrite_command) = match event.hook.as_str() {
         "post-checkout" => (
             GitLinkKind::Checkout,
             event.args.get(1).cloned().or_else(|| event.head.clone()),
             event.args.get(2).map(String::as_str) == Some("0"),
+            Vec::new(),
+            None,
         ),
         "post-commit" => {
             let root = commit_lookup_root(&capture, fallback_root);
@@ -773,12 +816,33 @@ fn build_link_from_event(
                 Some(commit) if commit_is_merge(&root, commit) => GitLinkKind::Merge,
                 _ => GitLinkKind::Commit,
             };
-            (kind, event.head.clone(), false)
+            (kind, event.head.clone(), false, Vec::new(), None)
         }
-        "post-merge" => (GitLinkKind::Merge, event.head.clone(), false),
-        _ => return None,
+        "post-merge" => (
+            GitLinkKind::Merge,
+            event.head.clone(),
+            false,
+            Vec::new(),
+            None,
+        ),
+        "post-rewrite" => {
+            let parsed = parse_post_rewrite_pairs(&event.stdin);
+            if parsed.pairs.is_empty() {
+                return (None, parsed.diagnostics);
+            }
+            parse_diagnostics = parsed.diagnostics;
+            (
+                GitLinkKind::Rewrite,
+                event.head.clone(),
+                false,
+                parsed.pairs,
+                event.args.first().cloned(),
+            )
+        }
+        _ => return (None, Vec::new()),
     };
     let mut diagnostics: Vec<String> = Vec::new();
+    diagnostics.extend(parse_diagnostics);
     let resolution = if legacy {
         diagnostics.push(
             "legacy hook event without a captured checkout destination; no task is bound from it"
@@ -808,22 +872,27 @@ fn build_link_from_event(
                 || line.contains("no longer resolves")
                 || line.contains("matches several task bindings")
         });
-    Some(GitLink {
-        id: link_id(kind, commit.as_deref(), &capture, &event.digest),
-        kind,
-        hook: Some(event.hook.clone()),
-        commit,
-        branch: (!capture.branch.is_empty()).then(|| capture.branch.clone()),
-        checkout: capture,
-        task_id: resolution.task_id,
-        suggested_task_ids: resolution.suggested_task_ids,
-        source: GitLinkSource::HookEvent,
-        file_only,
-        integrated: kind != GitLinkKind::Merge || !unresolved,
-        pending,
-        diagnostics,
-        event_digest: Some(event.digest.clone()),
-    })
+    (
+        Some(GitLink {
+            id: link_id(kind, commit.as_deref(), &capture, &event.digest),
+            kind,
+            hook: Some(event.hook.clone()),
+            commit,
+            branch: (!capture.branch.is_empty()).then(|| capture.branch.clone()),
+            checkout: capture,
+            task_id: resolution.task_id,
+            suggested_task_ids: resolution.suggested_task_ids,
+            source: GitLinkSource::HookEvent,
+            file_only,
+            integrated: kind != GitLinkKind::Merge || !unresolved,
+            pending,
+            diagnostics,
+            event_digest: Some(event.digest.clone()),
+            rewrites,
+            rewrite_command,
+        }),
+        Vec::new(),
+    )
 }
 
 /// Refreshes drift and merge state of a link kept without a fresh
@@ -1078,6 +1147,113 @@ fn apply_merge_evidence(pushes: &mut [PushPublication], links: &[GitLink], fallb
     }
 }
 
+/// Every captured rewrite pair of a link set (HDB-82),
+/// deduplicated and in origin/destination order.
+#[must_use]
+pub fn rewrite_pairs_from_links(links: &[GitLink]) -> Vec<RewritePair> {
+    let mut pairs: Vec<RewritePair> = Vec::new();
+    for link in links {
+        for pair in &link.rewrites {
+            if !pairs.contains(pair) {
+                pairs.push(pair.clone());
+            }
+        }
+    }
+    pairs.sort_by(|left, right| {
+        left.old_commit
+            .cmp(&right.old_commit)
+            .then_with(|| left.new_commit.cmp(&right.new_commit))
+    });
+    pairs
+}
+
+fn git_exit_ok(directory: &Path, args: &[&str]) -> bool {
+    Command::new("git")
+        .args(args)
+        .current_dir(directory)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .is_ok_and(|output| output.status.success())
+}
+
+/// Whether `commit` still resolves to a commit object in the
+/// clone at `root` (read-only).
+fn commit_resolves(root: &Path, commit: &str) -> bool {
+    let object = format!("{commit}^{{commit}}");
+    git_text_at(root, &["rev-parse", "--verify", "-q", &object])
+        .is_some_and(|value| !value.is_empty())
+}
+
+/// Whether `ancestor` is reachable from `descendant` (equal
+/// counts) in the clone at `root` (read-only).
+fn commit_is_ancestor(root: &Path, ancestor: &str, descendant: &str) -> bool {
+    git_exit_ok(root, &["merge-base", "--is-ancestor", ancestor, descendant])
+}
+
+fn push_diagnostic(link: &mut GitLink, diagnostic: String) {
+    if !link.diagnostics.contains(&diagnostic) {
+        link.diagnostics.push(diagnostic);
+    }
+}
+
+/// Post-pass traceability over one link (HDB-82).
+///
+/// A commit a captured rewrite chain supersedes gains a
+/// diagnostic naming its terminal commit (the reference itself is
+/// preserved verbatim). A registered commit that neither resolves
+/// nor stays reachable from HEAD at its captured checkout — and
+/// that no captured rewrite explains — is divergence: flagged
+/// pending with a diagnostic, preserved untouched, and never
+/// mapped to any other commit. Checkout links carry only a
+/// contextual HEAD, so branch drift already covers them.
+fn apply_rewrite_trace(link: &mut GitLink, pairs: &[RewritePair], fallback_root: &Path) {
+    if link.kind == GitLinkKind::Checkout {
+        return;
+    }
+    let Some(commit) = link.commit.clone() else {
+        return;
+    };
+    if let Some(terminal) = rewrite_terminal(&commit, pairs).filter(|terminal| terminal != &commit)
+    {
+        push_diagnostic(
+            link,
+            format!(
+                "commit {commit} superseded by captured rewrite to {terminal}; evidence bound to this revision needs revalidation"
+            ),
+        );
+        return;
+    }
+    let resolve_root = commit_lookup_root(&link.checkout, fallback_root);
+    if !commit_resolves(&resolve_root, &commit) {
+        push_diagnostic(
+            link,
+            format!(
+                "registered commit {commit} no longer resolves in this clone and no captured rewrite explains it; the reference is preserved and no equivalence is invented"
+            ),
+        );
+        link.pending = true;
+        return;
+    }
+    let captured_root = (!link.checkout.worktree_root.is_empty()
+        && Path::new(&link.checkout.worktree_root).exists())
+    .then(|| PathBuf::from(&link.checkout.worktree_root));
+    if let Some(captured_root) = captured_root {
+        if let Some(head) = current_head_at(&captured_root) {
+            if head != commit && !commit_is_ancestor(&captured_root, &commit, &head) {
+                push_diagnostic(
+                    link,
+                    format!(
+                        "registered commit {commit} is not reachable from current HEAD {head} at the captured checkout and no captured rewrite explains it; the reference is preserved and no equivalence is invented"
+                    ),
+                );
+                link.pending = true;
+            }
+        }
+    }
+}
+
 /// Reconciles the local hook events of a checkout into the Git
 /// registry (HDB-80).
 ///
@@ -1158,7 +1334,10 @@ pub fn reconcile_git_events(start: &Path) -> Result<GitReconcileReport, GitEvent
             }
             continue;
         }
-        let Some(mut link) = build_link_from_event(&event, &bindings, &start_root) else {
+        let (link_option, parse_diagnostics) =
+            build_link_from_event(&event, &bindings, &start_root);
+        let Some(mut link) = link_option else {
+            diagnostics.extend(parse_diagnostics);
             continue;
         };
         events_seen += 1;
@@ -1216,7 +1395,11 @@ pub fn reconcile_git_events(start: &Path) -> Result<GitReconcileReport, GitEvent
             start_root.display()
         ));
     }
-    let links: Vec<GitLink> = by_id.into_values().collect();
+    let mut links: Vec<GitLink> = by_id.into_values().collect();
+    let rewrites = rewrite_pairs_from_links(&links);
+    for link in links.iter_mut() {
+        apply_rewrite_trace(link, &rewrites, &start_root);
+    }
     let mut pushes: Vec<PushPublication> = pushes_by_id.into_values().collect();
     apply_merge_evidence(&mut pushes, &links, &start_root);
     save_registry_file(&registry_path, &links)?;
@@ -1229,6 +1412,7 @@ pub fn reconcile_git_events(start: &Path) -> Result<GitReconcileReport, GitEvent
         links_added,
         pushes,
         pushes_added,
+        rewrites,
     })
 }
 
@@ -1349,6 +1533,8 @@ pub fn record_boards_commit(
         pending: unresolved,
         diagnostics,
         event_digest: None,
+        rewrites: Vec::new(),
+        rewrite_command: None,
     };
     by_id.insert(id, link);
     let links: Vec<GitLink> = by_id.into_values().collect();
@@ -1859,5 +2045,67 @@ mod tests {
             merged.refs[0].previous_remote_commit, "prev",
             "the intention enriches the provider record"
         );
+    }
+
+    fn link_with_rewrites(pairs: Vec<RewritePair>) -> GitLink {
+        GitLink {
+            id: format!("link-{}", pairs.len()),
+            kind: GitLinkKind::Rewrite,
+            hook: Some("post-rewrite".to_string()),
+            commit: Some("head".to_string()),
+            branch: Some("main".to_string()),
+            checkout: capture("main", "/wt"),
+            task_id: None,
+            suggested_task_ids: Vec::new(),
+            source: GitLinkSource::HookEvent,
+            file_only: false,
+            integrated: true,
+            pending: false,
+            diagnostics: Vec::new(),
+            event_digest: Some("digest".to_string()),
+            rewrites: pairs,
+            rewrite_command: Some("rebase".to_string()),
+        }
+    }
+
+    fn rewrite_pair(old: &str, new: &str) -> RewritePair {
+        RewritePair {
+            old_commit: old.to_string(),
+            new_commit: new.to_string(),
+        }
+    }
+
+    #[test]
+    fn rewrite_pairs_from_links_dedups_sorts_and_conserves_squash() {
+        let links = vec![
+            link_with_rewrites(vec![
+                rewrite_pair("s2", "final"),
+                rewrite_pair("s1", "final"),
+            ]),
+            link_with_rewrites(vec![
+                rewrite_pair("s1", "final"),
+                rewrite_pair("s3", "final"),
+            ]),
+        ];
+        assert_eq!(
+            rewrite_pairs_from_links(&links),
+            vec![
+                rewrite_pair("s1", "final"),
+                rewrite_pair("s2", "final"),
+                rewrite_pair("s3", "final"),
+            ],
+            "several origins against one destination all survive"
+        );
+        assert!(rewrite_pairs_from_links(&[]).is_empty());
+    }
+
+    #[test]
+    fn rewrite_link_identity_is_per_occurrence() {
+        let captured = capture("feature/task-1", "/wt-task");
+        let a = link_id(GitLinkKind::Rewrite, Some("new"), &captured, "digest-a");
+        let b = link_id(GitLinkKind::Rewrite, Some("new"), &captured, "digest-b");
+        let a_again = link_id(GitLinkKind::Rewrite, Some("new"), &captured, "digest-a");
+        assert_eq!(a, a_again, "the same occurrence converges");
+        assert_ne!(a, b, "distinct occurrences keep distinct links");
     }
 }

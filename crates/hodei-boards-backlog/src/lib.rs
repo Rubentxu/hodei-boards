@@ -69,8 +69,8 @@ pub use documents::{
 pub use evidence::{
     artifact_state, build_export, criterion_at, current_criteria, execute_command,
     execute_command_with_profile, mint_record_id, render_report_plain, report_for,
-    report_for_with_freshness, report_with, report_with_freshness, EvidenceStoreError,
-    FileEvidenceStore,
+    report_for_with_freshness, report_with, report_with_freshness,
+    report_with_freshness_and_rewrites, EvidenceStoreError, FileEvidenceStore,
 };
 pub use extension::{
     build_export_document, existing_extension_fields, extension_import_blocker, parse_extension,
@@ -81,9 +81,10 @@ pub use extension::{
 };
 pub use git_events::{
     git_push_registry_path, git_registry_path, load_git_push_registry, load_git_registry,
-    reconcile_git_events, record_boards_commit, record_provider_push_event, verify_git_pushes,
-    GitEventsError, GitLink, GitLinkKind, GitLinkSource, GitPushVerifyReport, GitReconcileReport,
-    ProviderPushEvent, GIT_PUSH_QUERY_TIMEOUT_SECS, GIT_PUSH_REGISTRY_FILE, GIT_REGISTRY_FILE,
+    reconcile_git_events, record_boards_commit, record_provider_push_event,
+    rewrite_pairs_from_links, verify_git_pushes, GitEventsError, GitLink, GitLinkKind,
+    GitLinkSource, GitPushVerifyReport, GitReconcileReport, ProviderPushEvent,
+    GIT_PUSH_QUERY_TIMEOUT_SECS, GIT_PUSH_REGISTRY_FILE, GIT_REGISTRY_FILE,
 };
 pub use git_hooks::{
     diagnose_hooks, inspect_hooks, install_hooks, managed_hook_script, record_hook_event,

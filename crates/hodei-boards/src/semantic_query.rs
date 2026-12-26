@@ -708,6 +708,7 @@ fn aggregate_status(group: &CriterionGroup, historical: bool) -> String {
         SupportDerivedState::NotAvailable,
         SupportDerivedState::Stale,
         SupportDerivedState::StaleRevision,
+        SupportDerivedState::NeedsRevalidation,
     ] {
         if group
             .supports
@@ -792,6 +793,13 @@ fn explain_criterion(
                 "support-stale-revision",
                 format!(
                     "re-run support {} against the current task and code revisions for criterion {hash}; the stale-revision support accredits nothing current",
+                    record.id
+                ),
+            )),
+            SupportDerivedState::NeedsRevalidation => causes.push(ref_cause(
+                "support-needs-revalidation",
+                format!(
+                    "re-run support {} against the rewritten code revision for criterion {hash}; the needs-revalidation support accredits nothing current",
                     record.id
                 ),
             )),

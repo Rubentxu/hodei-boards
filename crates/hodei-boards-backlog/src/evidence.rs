@@ -22,10 +22,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use hodei_boards_core::{
-    build_report, build_report_with_freshness, criterion_identity, validate_references,
-    ArtifactState, CurrentCriterion, EvidenceError, EvidenceExport, EvidenceRecord, EvidenceReport,
-    ExecutionResult, FreshnessRequirement, RecordKind, RecordOrigin, SupportFreshness,
-    EVIDENCE_SCHEMA_VERSION,
+    build_report, build_report_with_freshness_and_rewrites, criterion_identity,
+    validate_references, ArtifactState, CurrentCriterion, EvidenceError, EvidenceExport,
+    EvidenceRecord, EvidenceReport, ExecutionResult, FreshnessRequirement, RecordKind,
+    RecordOrigin, RewritePair, SupportFreshness, EVIDENCE_SCHEMA_VERSION,
 };
 use serde::{Deserialize, Serialize};
 
@@ -515,14 +515,53 @@ pub fn report_with(
     )
 }
 
-/// Loads the store of `project` and builds the report for `task`.
+/// Captured commit rewrites of this clone (HDB-82), read from the
+/// local Git registry recorded from `post-rewrite` events.
+///
+/// A missing registry (or a project outside Git) yields no pairs;
+/// a corrupt registry fails closed with a typed error instead of
+/// silently accrediting supports a captured rewrite superseded.
+/// Explicit-records reports ([`report_with`]) never consult the
+/// registry: their caller owns the context.
+fn captured_rewrite_pairs(
+    project: &ProjectContext,
+) -> Result<Vec<RewritePair>, EvidenceStoreError> {
+    let common_dir = match &project.checkout {
+        Some(checkout) => checkout.common_dir.clone(),
+        None => crate::project::CheckoutIdentity::capture_at(&project.root)
+            .and_then(|identity| identity.common_dir),
+    };
+    let Some(common_dir) = common_dir else {
+        return Ok(Vec::new());
+    };
+    let links = crate::git_events::load_git_registry(&common_dir).map_err(|error| {
+        EvidenceStoreError::Io {
+            path: crate::git_events::git_registry_path(&common_dir)
+                .display()
+                .to_string(),
+            message: error.to_string(),
+        }
+    })?;
+    Ok(crate::git_events::rewrite_pairs_from_links(&links))
+}
+
+/// Loads the store of `project` and builds the report for `task`,
+/// honouring the clone's captured commit rewrites (HDB-82).
 pub fn report_for(
     project: &ProjectContext,
     task: &Task,
 ) -> Result<EvidenceReport, EvidenceStoreError> {
     let store = FileEvidenceStore::for_project(project);
     let records = store.load(&task.id)?;
-    Ok(report_with(task, &records, &project.root))
+    let rewrites = captured_rewrite_pairs(project)?;
+    Ok(report_with_freshness_and_rewrites(
+        task,
+        &records,
+        &project.root,
+        None,
+        None,
+        &rewrites,
+    ))
 }
 
 /// Builds the report for already-loaded records observing
@@ -539,8 +578,31 @@ pub fn report_with_freshness(
     current_code_revision: Option<String>,
     freshness: Option<&FreshnessRequirement>,
 ) -> EvidenceReport {
+    report_with_freshness_and_rewrites(
+        task,
+        records,
+        artifact_root,
+        current_code_revision,
+        freshness,
+        &[],
+    )
+}
+
+/// Builds the report for already-loaded records observing
+/// `current_code_revision`, optionally demanding revision
+/// freshness (HDB-53), and honouring captured commit rewrites
+/// (HDB-82) supplied by the caller.
+#[must_use]
+pub fn report_with_freshness_and_rewrites(
+    task: &Task,
+    records: &[EvidenceRecord],
+    artifact_root: &Path,
+    current_code_revision: Option<String>,
+    freshness: Option<&FreshnessRequirement>,
+    rewrites: &[RewritePair],
+) -> EvidenceReport {
     let current = current_criteria(task);
-    build_report_with_freshness(
+    build_report_with_freshness_and_rewrites(
         &task.id,
         task_revision(task),
         &task.status,
@@ -549,6 +611,7 @@ pub fn report_with_freshness(
         |locator| artifact_state(artifact_root, locator),
         current_code_revision,
         freshness,
+        rewrites,
     )
 }
 
@@ -563,12 +626,14 @@ pub fn report_for_with_freshness(
 ) -> Result<EvidenceReport, EvidenceStoreError> {
     let store = FileEvidenceStore::for_project(project);
     let records = store.load(&task.id)?;
-    Ok(report_with_freshness(
+    let rewrites = captured_rewrite_pairs(project)?;
+    Ok(report_with_freshness_and_rewrites(
         task,
         &records,
         &project.root,
         current_code_revision,
         freshness,
+        &rewrites,
     ))
 }
 
@@ -725,6 +790,11 @@ fn render_group_body(lines: &mut Vec<String>, group: &hodei_boards_core::Criteri
         );
         if support.freshness != SupportFreshness::Unknown {
             line.push_str(&format!(" freshness={}", support.freshness.as_str()));
+        }
+        if let Some(superseded_by) = &support.superseded_by {
+            line.push_str(&format!(
+                " rewrite=superseded superseded-by={superseded_by}"
+            ));
         }
         if let Some(code_revision) = &support.record.code_revision {
             line.push_str(&format!(" code-revision={code_revision}"));
