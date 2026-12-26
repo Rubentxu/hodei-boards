@@ -76,13 +76,16 @@ pub use dossier::{
     RESUME_MODE_UNKNOWN, TRANSFER_SCHEMA_VERSION,
 };
 pub use evidence::{
-    acceptance_confirmation, build_report, build_report_with_freshness, criterion_identity,
-    derive_support_state, derive_support_state_with_freshness, is_sha256_hex,
-    normalize_criterion_text, sha256_hex, support_freshness, validate_references,
+    acceptance_confirmation, build_report, build_report_with_freshness,
+    build_report_with_freshness_and_rewrites, criterion_identity, derive_support_state,
+    derive_support_state_with_freshness, derive_support_state_with_freshness_and_rewrites,
+    evidence_rewrite_status, is_sha256_hex, normalize_criterion_text, parse_post_rewrite_pairs,
+    rewrite_terminal, sha256_hex, superseded_by, support_freshness, validate_references,
     AcceptanceConfirmation, AcceptanceView, ArtifactState, CriterionGroup, CurrentCriterion,
     EvaluationVerdict, EvidenceError, EvidenceExport, EvidenceRecord, EvidenceReport,
-    ExecutionResult, FreshnessRequirement, KnowledgeClass, RecordKind, RecordOrigin,
-    SupportDerivedState, SupportFreshness, SupportView, EVIDENCE_SCHEMA_VERSION,
+    EvidenceRewriteStatus, ExecutionResult, FreshnessRequirement, KnowledgeClass, RecordKind,
+    RecordOrigin, RewritePair, RewritePairsParse, SupportDerivedState, SupportFreshness,
+    SupportView, EVIDENCE_SCHEMA_VERSION,
 };
 pub use execution::{
     derive_delivery_state, evaluate_receipt, latest_result_receipt, ConsumedRequest,

@@ -38,6 +38,16 @@
 //! A consumer that needs code- or body-fresh accreditation demands
 //! it; a support whose provenance then differs (or is absent where
 //! demanded) stops accrediting in current.
+//!
+//! Rewrite traceability (HDB-82) sits beside freshness: when the
+//! caller supplies commit rewrites captured from `post-rewrite`
+//! events (amend, rebase, squash), a support whose recorded
+//! `codeRevision` is the origin of a captured rewrite derives
+//! `needs-revalidation` instead of `verified` and fulfills nothing,
+//! while the record itself stays preserved verbatim as history. A
+//! rewrite the caller cannot supply proves nothing either way: with
+//! no captured pairs the derivation is exactly the pre-HDB-82 one,
+//! and no equivalence between commits is ever invented here.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -645,6 +655,14 @@ pub enum SupportDerivedState {
     /// it accredits nothing in current, while the record itself
     /// stays preserved verbatim as history.
     StaleRevision,
+    /// Otherwise `verified`, but a captured commit rewrite
+    /// (HDB-82: amend, rebase or squash reported through
+    /// `post-rewrite`) superseded the exact code revision this
+    /// support ran against. Never fulfills: the execution spoke
+    /// about a commit that no longer stands, so it needs a fresh
+    /// validation against the rewritten revision. The record
+    /// itself stays preserved verbatim as history.
+    NeedsRevalidation,
     /// Nothing was executed.
     NotRun,
     /// Execution blocked.
@@ -664,6 +682,7 @@ impl SupportDerivedState {
             Self::NotAvailable => "not-available",
             Self::Stale => "stale",
             Self::StaleRevision => "stale-revision",
+            Self::NeedsRevalidation => "needs-revalidation",
             Self::NotRun => "not-run",
             Self::Blocked => "blocked",
             Self::Failed => "failed",
@@ -864,9 +883,235 @@ pub fn derive_support_state_with_freshness(
     artifact_state: impl Fn(&str) -> ArtifactState,
     freshness: Option<&FreshnessRequirement>,
 ) -> SupportDerivedState {
+    derive_support_state_with_freshness_and_rewrites(
+        record,
+        criterion_present,
+        artifact_state,
+        freshness,
+        &[],
+    )
+}
+
+/// One captured commit rewrite: the commit Git replaced (`old`) and
+/// the commit it stands for now (`new`) (HDB-82).
+///
+/// Pairs come from `post-rewrite` stdin lines
+/// (`<old> <new>`, one per rewritten commit). A squash reports
+/// several origins against the same destination; both sides of
+/// every pair are conserved verbatim, never merged away.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RewritePair {
+    /// Commit replaced by the rewrite.
+    pub old_commit: String,
+    /// Commit the old commit was rewritten to.
+    pub new_commit: String,
+}
+
+/// Result of parsing `post-rewrite` stdin (HDB-82).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RewritePairsParse {
+    /// Parsed origin/destination pairs, deduplicated, in line order.
+    pub pairs: Vec<RewritePair>,
+    /// Recoverable diagnostics for skipped malformed segments.
+    pub diagnostics: Vec<String>,
+}
+
+/// Parses `post-rewrite` stdin into origin/destination pairs
+/// (HDB-82).
+///
+/// Accepts the real hook stdin form (one `<old> <new>` line per
+/// rewritten commit, with optional trailing fields Git may append)
+/// and the flattened form the managed hook script writes into the
+/// event log (lines joined with `;`). Malformed segments are
+/// skipped with a diagnostic; nothing is invented for them.
+#[must_use]
+pub fn parse_post_rewrite_pairs(stdin: &str) -> RewritePairsParse {
+    let mut parsed = RewritePairsParse::default();
+    for segment in stdin.split(['\n', ';']) {
+        let segment = segment.trim();
+        if segment.is_empty() {
+            continue;
+        }
+        let fields: Vec<&str> = segment.split_whitespace().collect();
+        if fields.len() < 2 {
+            parsed.diagnostics.push(format!(
+                "skipping malformed post-rewrite segment {segment:?}: expected at least 2 fields, found {}",
+                fields.len()
+            ));
+            continue;
+        }
+        let pair = RewritePair {
+            old_commit: fields[0].to_string(),
+            new_commit: fields[1].to_string(),
+        };
+        if !parsed.pairs.contains(&pair) {
+            parsed.pairs.push(pair);
+        }
+    }
+    parsed
+}
+
+/// Resolves the terminal commit a captured rewrite chain leads to
+/// (HDB-82).
+///
+/// Follows `old -> new` edges transitively (an amend may rewrite a
+/// commit a later rebase rewrites again; a squash reports several
+/// origins converging on one destination, plus the intermediate
+/// amend pairs behind it). Returns `Some(terminal)` only when
+/// every path from `commit` converges on exactly one terminal —
+/// including `commit` itself when no captured pair touches it.
+/// Returns `None` (unknown, fail closed) when the captured pairs
+/// leave the resolution ambiguous (several terminals) or cyclic
+/// (no terminal): no equivalence is invented for those.
+#[must_use]
+pub fn rewrite_terminal(commit: &str, pairs: &[RewritePair]) -> Option<String> {
+    let mut edges: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for pair in pairs {
+        edges
+            .entry(pair.old_commit.as_str())
+            .or_default()
+            .insert(pair.new_commit.as_str());
+    }
+    let mut terminals: BTreeSet<String> = BTreeSet::new();
+    let mut visited: BTreeSet<&str> = BTreeSet::new();
+    let mut frontier: Vec<&str> = vec![commit];
+    while let Some(node) = frontier.pop() {
+        if !visited.insert(node) {
+            continue;
+        }
+        let next: Vec<&str> = edges
+            .get(node)
+            .map(|targets| {
+                targets
+                    .iter()
+                    .copied()
+                    .filter(|target| *target != node)
+                    .collect()
+            })
+            .unwrap_or_default();
+        if next.is_empty() {
+            terminals.insert(node.to_string());
+        } else {
+            frontier.extend(next);
+        }
+    }
+    if terminals.len() == 1 {
+        terminals.into_iter().next()
+    } else {
+        None
+    }
+}
+
+/// Descriptive rewrite status of one support record's recorded
+/// code revision against the captured rewrites (HDB-82).
+///
+/// Exposure only, like [`SupportFreshness`]: it never changes the
+/// derived state by itself. `unknown` means the record declared no
+/// code revision, or the captured pairs leave its resolution
+/// ambiguous or cyclic, so no currency is claimed either way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum EvidenceRewriteStatus {
+    /// The recorded code revision is known and no captured rewrite
+    /// supersedes it (it may itself be a rewrite destination).
+    Current,
+    /// Some compared revision cannot be compared.
+    #[default]
+    Unknown,
+    /// A captured rewrite chain superseded the recorded code
+    /// revision: the exact commit the support ran against no
+    /// longer stands. The record stays as history and needs a
+    /// fresh validation against the rewritten revision.
+    Superseded,
+}
+
+impl EvidenceRewriteStatus {
+    /// Canonical wire name.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Current => "current",
+            Self::Unknown => "unknown",
+            Self::Superseded => "superseded",
+        }
+    }
+
+    /// Whether a captured rewrite superseded the recorded code
+    /// revision.
+    #[must_use]
+    pub const fn is_superseded(self) -> bool {
+        matches!(self, Self::Superseded)
+    }
+}
+
+fn rewrite_assessment(
+    record: &EvidenceRecord,
+    rewrites: &[RewritePair],
+) -> (EvidenceRewriteStatus, Option<String>) {
+    if rewrites.is_empty() {
+        // The caller supplied no captured rewrites: no currency is
+        // claimed either way, and reports keep their previous shape.
+        return (EvidenceRewriteStatus::Unknown, None);
+    }
+    let Some(code_revision) = &record.code_revision else {
+        return (EvidenceRewriteStatus::Unknown, None);
+    };
+    match rewrite_terminal(code_revision, rewrites) {
+        Some(terminal) if terminal == *code_revision => (EvidenceRewriteStatus::Current, None),
+        Some(terminal) => (EvidenceRewriteStatus::Superseded, Some(terminal)),
+        None => (EvidenceRewriteStatus::Unknown, None),
+    }
+}
+
+/// Compares a record's recorded code revision with the captured
+/// rewrites (HDB-82). With no captured pairs supplied — or no
+/// declared code revision — the status is `unknown`; with pairs
+/// supplied, `current` means no captured rewrite supersedes the
+/// recorded revision.
+#[must_use]
+pub fn evidence_rewrite_status(
+    record: &EvidenceRecord,
+    rewrites: &[RewritePair],
+) -> EvidenceRewriteStatus {
+    rewrite_assessment(record, rewrites).0
+}
+
+/// Terminal commit a captured rewrite chain superseded the
+/// record's code revision with, when superseded (HDB-82).
+#[must_use]
+pub fn superseded_by(record: &EvidenceRecord, rewrites: &[RewritePair]) -> Option<String> {
+    rewrite_assessment(record, rewrites).1
+}
+
+/// Derives the state of one support record, demanding freshness
+/// (HDB-53) and honouring captured commit rewrites (HDB-82).
+///
+/// An otherwise fulfilling (`verified`) support whose recorded
+/// code revision a captured rewrite superseded derives
+/// `needs-revalidation` and fulfills nothing; that positive
+/// knowledge of supersession wins over a satisfied freshness
+/// demand. With no captured pairs touching the record this is
+/// exactly [`derive_support_state_with_freshness`]. Non-fulfilling
+/// states keep their precise meaning: a superseded `declared`
+/// support stays `declared` (its descriptive rewrite status still
+/// signals the supersession).
+pub fn derive_support_state_with_freshness_and_rewrites(
+    record: &EvidenceRecord,
+    criterion_present: bool,
+    artifact_state: impl Fn(&str) -> ArtifactState,
+    freshness: Option<&FreshnessRequirement>,
+    rewrites: &[RewritePair],
+) -> SupportDerivedState {
     let state = derive_support_state(record, criterion_present, artifact_state);
+    if !state.fulfills() {
+        return state;
+    }
+    if evidence_rewrite_status(record, rewrites).is_superseded() {
+        return SupportDerivedState::NeedsRevalidation;
+    }
     match freshness {
-        Some(requirement) if state.fulfills() && !requirement.is_satisfied_by(record) => {
+        Some(requirement) if !requirement.is_satisfied_by(record) => {
             SupportDerivedState::StaleRevision
         }
         _ => state,
@@ -928,6 +1173,10 @@ fn freshness_is_unknown(freshness: &SupportFreshness) -> bool {
     *freshness == SupportFreshness::Unknown
 }
 
+fn rewrite_status_is_unknown(status: &EvidenceRewriteStatus) -> bool {
+    *status == EvidenceRewriteStatus::Unknown
+}
+
 /// One support record with its derived presentation state.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -943,6 +1192,18 @@ pub struct SupportView {
     /// the field still deserialize as `unknown`.
     #[serde(default, skip_serializing_if = "freshness_is_unknown")]
     pub freshness: SupportFreshness,
+    /// Descriptive rewrite status of the recorded code revision
+    /// against the captured rewrites this report was derived under
+    /// (HDB-82). Absent from the wire when `unknown`, so reports
+    /// without comparable captured rewrites keep their previous
+    /// shape; old documents without the field still deserialize
+    /// as `unknown`.
+    #[serde(default, skip_serializing_if = "rewrite_status_is_unknown")]
+    pub rewrite_status: EvidenceRewriteStatus,
+    /// Terminal commit a captured rewrite chain superseded the
+    /// recorded code revision with, when superseded (HDB-82).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub superseded_by: Option<String>,
 }
 
 /// One acceptance decision with its presentation confirmation.
@@ -1004,6 +1265,12 @@ pub struct EvidenceReport {
     /// whose states are exactly the pre-HDB-53 ones.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub required_freshness: Option<FreshnessRequirement>,
+    /// Captured commit rewrites this report was derived under
+    /// (HDB-82), when the caller supplied any. Absent for the
+    /// default derivation, whose states are exactly the
+    /// pre-HDB-82 ones.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rewrites: Vec<RewritePair>,
     /// Current native task status, observed verbatim. Evidence
     /// never writes it (AC4).
     pub task_status: String,
@@ -1076,6 +1343,42 @@ pub fn build_report_with_freshness(
     current_code_revision: Option<String>,
     freshness: Option<&FreshnessRequirement>,
 ) -> EvidenceReport {
+    build_report_with_freshness_and_rewrites(
+        task_id,
+        task_revision,
+        task_status,
+        current,
+        records,
+        artifact_state,
+        current_code_revision,
+        freshness,
+        &[],
+    )
+}
+
+/// Builds the full report optionally demanding revision freshness
+/// (HDB-53), observing a current code revision, and honouring
+/// captured commit rewrites (HDB-82).
+///
+/// `rewrites` are the origin/destination pairs captured from
+/// `post-rewrite` events (amend, rebase, squash) known to the
+/// caller; this pure layer invents none. A support whose recorded
+/// code revision a captured chain superseded derives
+/// `needs-revalidation`, fulfills nothing, and keeps its record
+/// verbatim as history. Passing no rewrites reproduces
+/// [`build_report_with_freshness`] exactly.
+#[allow(clippy::too_many_arguments)]
+pub fn build_report_with_freshness_and_rewrites(
+    task_id: &str,
+    task_revision: Option<String>,
+    task_status: &str,
+    current: &[CurrentCriterion],
+    records: &[EvidenceRecord],
+    artifact_state: impl Fn(&str) -> ArtifactState,
+    current_code_revision: Option<String>,
+    freshness: Option<&FreshnessRequirement>,
+    rewrites: &[RewritePair],
+) -> EvidenceReport {
     let current_code_revision =
         current_code_revision.or_else(|| freshness.and_then(|req| req.code_revision.clone()));
     let required_freshness = freshness
@@ -1125,15 +1428,17 @@ pub fn build_report_with_freshness(
         }
         match record.kind {
             RecordKind::Support => {
-                let state = derive_support_state_with_freshness(
+                let state = derive_support_state_with_freshness_and_rewrites(
                     record,
                     present,
                     &artifact_state,
                     required_freshness.as_ref(),
+                    rewrites,
                 );
                 if present && state.fulfills() {
                     group.fulfilled_by_verified_support = true;
                 }
+                let (rewrite_status, superseded_by) = rewrite_assessment(record, rewrites);
                 group.supports.push(SupportView {
                     record: record.clone(),
                     derived_state: state,
@@ -1142,6 +1447,8 @@ pub fn build_report_with_freshness(
                         task_revision.as_deref(),
                         current_code_revision.as_deref(),
                     ),
+                    rewrite_status,
+                    superseded_by,
                 });
             }
             RecordKind::Claim => group.claims.push(record.clone()),
@@ -1165,6 +1472,7 @@ pub fn build_report_with_freshness(
         task_revision,
         current_code_revision,
         required_freshness,
+        rewrites: rewrites.to_vec(),
         task_status: task_status.to_string(),
         criteria,
         historical,
@@ -1776,14 +2084,210 @@ mod tests {
             record,
             derived_state: SupportDerivedState::Verified,
             freshness: SupportFreshness::Unknown,
+            rewrite_status: EvidenceRewriteStatus::Unknown,
+            superseded_by: None,
         };
         let wire = serde_json::to_value(&view).expect("serialize view");
         assert!(
             wire.get("freshness").is_none(),
             "unknown stays off the wire"
         );
+        assert!(
+            wire.get("rewriteStatus").is_none(),
+            "unknown rewrite status stays off the wire"
+        );
+        assert!(wire.get("supersededBy").is_none(), "{wire}");
         let reparsed: SupportView =
             serde_json::from_value(wire).expect("view without freshness parses");
         assert_eq!(reparsed.freshness, SupportFreshness::Unknown);
+        assert_eq!(reparsed.rewrite_status, EvidenceRewriteStatus::Unknown);
+        assert_eq!(reparsed.superseded_by, None);
+    }
+
+    fn pair(old: &str, new: &str) -> RewritePair {
+        RewritePair {
+            old_commit: old.to_string(),
+            new_commit: new.to_string(),
+        }
+    }
+
+    #[test]
+    fn post_rewrite_pairs_parse_real_flattened_and_malformed() {
+        let real = parse_post_rewrite_pairs("old1 new1\nold2 new2 extra\n");
+        assert_eq!(
+            real.pairs,
+            vec![pair("old1", "new1"), pair("old2", "new2")],
+            "{real:?}"
+        );
+        assert!(real.diagnostics.is_empty(), "{real:?}");
+        let flattened = parse_post_rewrite_pairs("old1 new1;old2 new2;");
+        assert_eq!(flattened.pairs, real.pairs, "{flattened:?}");
+        let malformed = parse_post_rewrite_pairs("lonely\nold1 new1\n");
+        assert_eq!(malformed.pairs, vec![pair("old1", "new1")]);
+        assert_eq!(malformed.diagnostics.len(), 1, "{malformed:?}");
+        let duplicate = parse_post_rewrite_pairs("old1 new1\nold1 new1\n");
+        assert_eq!(duplicate.pairs, vec![pair("old1", "new1")]);
+    }
+
+    #[test]
+    fn rewrite_terminal_follows_chains_and_squash_without_inventing() {
+        let chain = vec![pair("a", "b"), pair("b", "c")];
+        assert_eq!(rewrite_terminal("a", &chain).as_deref(), Some("c"));
+        assert_eq!(rewrite_terminal("b", &chain).as_deref(), Some("c"));
+        assert_eq!(rewrite_terminal("c", &chain).as_deref(), Some("c"));
+        assert_eq!(
+            rewrite_terminal("untouched", &chain).as_deref(),
+            Some("untouched")
+        );
+        // Squash: several origins converge on one destination, with
+        // the intermediate amend pairs behind the same squash.
+        let squash = vec![
+            pair("s1", "mid"),
+            pair("mid", "final"),
+            pair("s1", "final"),
+            pair("s2", "final"),
+            pair("s3", "final"),
+        ];
+        for origin in ["s1", "mid", "s2", "s3"] {
+            assert_eq!(
+                rewrite_terminal(origin, &squash).as_deref(),
+                Some("final"),
+                "{origin}"
+            );
+        }
+        // Cycle and ambiguity stay unknown: nothing is invented.
+        let cycle = vec![pair("x", "y"), pair("y", "x")];
+        assert_eq!(rewrite_terminal("x", &cycle), None);
+        let ambiguous = vec![pair("a", "b"), pair("a", "c")];
+        assert_eq!(rewrite_terminal("a", &ambiguous), None);
+        // A self-pair is identity, never a loop.
+        let identity = vec![pair("a", "a")];
+        assert_eq!(rewrite_terminal("a", &identity).as_deref(), Some("a"));
+    }
+
+    #[test]
+    fn superseded_support_needs_revalidation_others_unchanged() {
+        let text = "Rewrite criterion holds";
+        let hash = criterion_identity(text);
+        let rewrites = vec![pair("code-old", "code-new")];
+        let unchecked = |_: &str| ArtifactState::Unchecked;
+        let mut record = executed_with_provenance(&hash, text, None, Some("code-old".to_string()));
+        record.id = "ev-superseded".to_string();
+        assert_eq!(
+            evidence_rewrite_status(&record, &rewrites),
+            EvidenceRewriteStatus::Superseded
+        );
+        assert_eq!(
+            superseded_by(&record, &rewrites).as_deref(),
+            Some("code-new")
+        );
+        // Without captured pairs the same record accredits as before.
+        assert_eq!(
+            derive_support_state_with_freshness_and_rewrites(&record, true, unchecked, None, &[],),
+            SupportDerivedState::Verified
+        );
+        let degraded = derive_support_state_with_freshness_and_rewrites(
+            &record, true, unchecked, None, &rewrites,
+        );
+        assert_eq!(degraded, SupportDerivedState::NeedsRevalidation);
+        assert!(!degraded.fulfills());
+        assert_eq!(degraded.as_str(), "needs-revalidation");
+        // A fresh support against the rewritten revision accredits.
+        let fresh = executed_with_provenance(&hash, text, None, Some("code-new".to_string()));
+        assert_eq!(
+            evidence_rewrite_status(&fresh, &rewrites),
+            EvidenceRewriteStatus::Current
+        );
+        assert_eq!(superseded_by(&fresh, &rewrites), None);
+        assert_eq!(
+            derive_support_state_with_freshness_and_rewrites(
+                &fresh, true, unchecked, None, &rewrites,
+            ),
+            SupportDerivedState::Verified
+        );
+        // No declared code revision: unknown, derivation unchanged.
+        let bare = executed(&hash, text);
+        assert_eq!(
+            evidence_rewrite_status(&bare, &rewrites),
+            EvidenceRewriteStatus::Unknown
+        );
+        assert_eq!(
+            derive_support_state_with_freshness_and_rewrites(
+                &bare, true, unchecked, None, &rewrites,
+            ),
+            SupportDerivedState::Verified
+        );
+        // A declared (never fulfilling) support keeps its precise
+        // state; only the descriptive status signals supersession.
+        let mut declared = support(
+            &hash,
+            text,
+            ExecutionResult::Pass,
+            KnowledgeClass::Declared,
+            RecordOrigin::Local,
+        );
+        declared.code_revision = Some("code-old".to_string());
+        assert_eq!(
+            derive_support_state_with_freshness_and_rewrites(
+                &declared, true, unchecked, None, &rewrites,
+            ),
+            SupportDerivedState::Declared
+        );
+        assert!(evidence_rewrite_status(&declared, &rewrites).is_superseded());
+    }
+
+    #[test]
+    fn report_with_rewrites_preserves_record_and_stops_fulfilling() {
+        let text = "Rewrite criterion holds";
+        let hash = criterion_identity(text);
+        let rewrites = vec![pair("code-old", "code-new"), pair("other", "code-new")];
+        let mut record = executed_with_provenance(&hash, text, None, Some("code-old".to_string()));
+        record.id = "ev-report-rewrite".to_string();
+        let before = record.clone();
+        let current = vec![CurrentCriterion {
+            index: 1,
+            text: text.to_string(),
+        }];
+        let report = build_report_with_freshness_and_rewrites(
+            "TASK-1",
+            None,
+            "To Do",
+            &current,
+            std::slice::from_ref(&record),
+            |_| ArtifactState::Unchecked,
+            Some("code-new".to_string()),
+            None,
+            &rewrites,
+        );
+        assert_eq!(report.rewrites, rewrites);
+        assert!(!report.criteria[0].fulfilled_by_verified_support);
+        let support = &report.criteria[0].supports[0];
+        assert_eq!(
+            support.record, before,
+            "the record is preserved verbatim as history"
+        );
+        assert_eq!(support.record.code_revision.as_deref(), Some("code-old"));
+        assert_eq!(
+            support.derived_state,
+            SupportDerivedState::NeedsRevalidation
+        );
+        assert_eq!(support.rewrite_status, EvidenceRewriteStatus::Superseded);
+        assert_eq!(support.superseded_by.as_deref(), Some("code-new"));
+        // The pre-HDB-82 report over the same record still accredits
+        // and carries no rewrite exposure.
+        let plain = build_report(
+            "TASK-1",
+            None,
+            "To Do",
+            &current,
+            std::slice::from_ref(&record),
+            |_| ArtifactState::Unchecked,
+        );
+        assert!(plain.criteria[0].fulfilled_by_verified_support);
+        assert!(plain.rewrites.is_empty());
+        assert_eq!(
+            plain.criteria[0].supports[0].rewrite_status,
+            EvidenceRewriteStatus::Unknown
+        );
     }
 }

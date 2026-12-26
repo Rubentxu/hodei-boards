@@ -1532,6 +1532,14 @@ fn gap_for_state(
                 criterion.criterion_hash
             )),
         ),
+        SupportDerivedState::NeedsRevalidation => (
+            "needs-revalidation",
+            "the support was verified, but a captured amend/rebase rewrite superseded the exact code revision it ran against; it accredits nothing current until revalidated, and the record stays verbatim as history",
+            Some(format!(
+                "re-run support {reference_id} against the rewritten code revision and record new observed support for criterion identity {}",
+                criterion.criterion_hash
+            )),
+        ),
         SupportDerivedState::Declared => (
             "declared",
             "support is asserted but was not executed and checked here; a declaration alone never fulfills",
