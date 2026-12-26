@@ -1741,6 +1741,14 @@ impl LocalProject {
         Ok(self.store.get(idempotency_key).await?)
     }
 
+    /// Durable operation store backing this project (same database
+    /// file), so composition code can read unresolved operations and
+    /// sync staging without opening a second authority.
+    #[must_use]
+    pub fn operation_store(&self) -> &SqliteOperationStore {
+        &self.store
+    }
+
     /// Returns the last confirmed ref value at the profile point.
     pub async fn confirmed_head(&self) -> Result<Option<String>, LocalProjectError> {
         Ok(self

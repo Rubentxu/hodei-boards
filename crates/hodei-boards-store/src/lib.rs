@@ -19,6 +19,7 @@ pub mod local_project;
 pub mod postgres;
 pub mod registry;
 pub mod sqlite;
+pub mod sync;
 
 pub use journal::{
     canonical_source_key, payload_hash, ActorProvenance, AuditOutboxEvent, AuditOutboxRecord,
@@ -30,6 +31,7 @@ pub use local_project::{
     ChecklistEntry, ExportReport, ImportReport, LocalProject, LocalProjectError,
     LocalProjectParams, NewTask, ProjectAuthority, TaskEdit, TaskSnapshot, TaskSummary,
 };
+pub use sync::{PersistFetchOutcome, SyncStore};
 #[cfg(feature = "hosted-postgres")]
 pub use postgres::PgOperationStore;
 pub use sqlite::SqliteOperationStore;

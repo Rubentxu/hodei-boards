@@ -75,6 +75,31 @@ CREATE TABLE IF NOT EXISTS projection_entries (
     content TEXT NOT NULL,
     PRIMARY KEY (source_key, ref_name, ord)
 );
+CREATE TABLE IF NOT EXISTS sync_cursors (
+    account TEXT NOT NULL,
+    source_key TEXT NOT NULL,
+    ref_name TEXT NOT NULL,
+    sequence INTEGER NOT NULL,
+    revision_kind TEXT,
+    revision_value TEXT,
+    revision_provider TEXT,
+    revision_git_ref TEXT,
+    content_digest TEXT,
+    observed_at_unix INTEGER NOT NULL,
+    last_page_complete INTEGER NOT NULL DEFAULT 0,
+    needs_rebuild INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (account, source_key, ref_name)
+);
+CREATE TABLE IF NOT EXISTS sync_staged_events (
+    account TEXT NOT NULL,
+    source_key TEXT NOT NULL,
+    ref_name TEXT NOT NULL,
+    sequence INTEGER NOT NULL,
+    item_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    content TEXT,
+    PRIMARY KEY (account, source_key, ref_name, sequence)
+);
 CREATE TABLE IF NOT EXISTS audit_outbox (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
     event_id TEXT NOT NULL UNIQUE,
@@ -92,17 +117,17 @@ CREATE TABLE IF NOT EXISTS audit_outbox (
 );
 ";
 
-fn backend(error: impl std::fmt::Display) -> OpStoreError {
+pub(crate) fn backend(error: impl std::fmt::Display) -> OpStoreError {
     OpStoreError::Backend(error.to_string())
 }
 
-fn poisoned() -> OpStoreError {
+pub(crate) fn poisoned() -> OpStoreError {
     OpStoreError::Backend("sqlite store lock poisoned".to_string())
 }
 
 /// Local SQLite operation store.
 pub struct SqliteOperationStore {
-    conn: Mutex<Connection>,
+    pub(crate) conn: Mutex<Connection>,
 }
 
 impl std::fmt::Debug for SqliteOperationStore {
