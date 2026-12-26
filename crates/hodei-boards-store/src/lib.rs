@@ -14,6 +14,7 @@
 #![forbid(unsafe_code)]
 
 pub mod journal;
+pub mod local_project;
 #[cfg(feature = "hosted-postgres")]
 pub mod postgres;
 pub mod registry;
@@ -24,6 +25,10 @@ pub use journal::{
     ConfirmOperation, ObservedOutcome, OpStoreError, OperationRecord, OperationState,
     OperationStore, OperationalReceipt, OperationalReceiptInput, PrepareOperation, ProjectionEntry,
     ProjectionHead, RebuildProjection, Receipt, SourceProfile, WriterLease,
+};
+pub use local_project::{
+    ChecklistEntry, ExportReport, ImportReport, LocalProject, LocalProjectError,
+    LocalProjectParams, NewTask, ProjectAuthority, TaskEdit, TaskSnapshot, TaskSummary,
 };
 #[cfg(feature = "hosted-postgres")]
 pub use postgres::PgOperationStore;

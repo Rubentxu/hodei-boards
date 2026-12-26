@@ -1898,6 +1898,26 @@ impl BoardsDirs {
             .join(format!("{project}.board")))
     }
 
+    /// Root of one managed local project (HDB-70 / DIST-LOC1):
+    /// `<data>/hodei/boards/projects/<slug>`.
+    ///
+    /// The data home is the durable role - unlike the cache, a
+    /// managed project's Markdown and journal must survive cache
+    /// clearing - and the slug is a single validated segment, so the
+    /// path can never traverse out of the projects tree. The store
+    /// crate owns the layout below this root; this method only
+    /// applies the per-user directory policy.
+    pub fn managed_project_path(&self, slug: &str) -> Result<PathBuf, DirsError> {
+        if !valid_account_segment(slug) {
+            return Err(DirsError::InvalidSegment {
+                kind: "project".to_string(),
+                value: slug.to_string(),
+            });
+        }
+        let data_dir = self.data_app_dir().ok_or(DirsError::HomeUnavailable)?;
+        Ok(data_dir.join("projects").join(slug))
+    }
+
     /// Personal preferences path for one account: the descriptor
     /// tenant folder holds `preferences.toml` beside the descriptors.
     pub fn personal_preferences_path(
@@ -2477,6 +2497,45 @@ mod tests {
             cache_home: Some(base.join("cache")),
             runtime_dir: Some(base.join("runtime")),
         }
+    }
+
+    #[test]
+    fn managed_project_path_lives_under_the_data_home() {
+        let dirs = temp_dirs("managed-project");
+        let path = dirs
+            .managed_project_path("demo")
+            .expect("managed project path");
+        assert_eq!(
+            path,
+            dirs.data_app_dir()
+                .expect("data app dir")
+                .join("projects")
+                .join("demo")
+        );
+        // A traversal slug can never escape the projects tree.
+        for bad in ["../x", "a/b", "", ".hidden", ".."] {
+            let error = dirs
+                .managed_project_path(bad)
+                .expect_err("invalid slug must be refused");
+            assert!(
+                matches!(error, DirsError::InvalidSegment { .. }),
+                "{bad:?}: {error:?}"
+            );
+        }
+        // Without a data home the durable role stays unavailable
+        // instead of silently falling back to another directory.
+        let bare = BoardsDirs {
+            config_home: None,
+            data_home: None,
+            state_home: None,
+            cache_home: None,
+            runtime_dir: None,
+        };
+        assert_eq!(
+            bare.managed_project_path("demo"),
+            Err(DirsError::HomeUnavailable)
+        );
+        cleanup_base(&dirs);
     }
 
     #[test]
