@@ -80,8 +80,10 @@ pub use extension::{
     PlanningPatchError, PlanningRead, RawField, RawSection, EXPORT_SCHEMA,
 };
 pub use git_events::{
-    git_registry_path, load_git_registry, reconcile_git_events, record_boards_commit,
-    GitEventsError, GitLink, GitLinkKind, GitLinkSource, GitReconcileReport, GIT_REGISTRY_FILE,
+    git_push_registry_path, git_registry_path, load_git_push_registry, load_git_registry,
+    reconcile_git_events, record_boards_commit, record_provider_push_event, verify_git_pushes,
+    GitEventsError, GitLink, GitLinkKind, GitLinkSource, GitPushVerifyReport, GitReconcileReport,
+    ProviderPushEvent, GIT_PUSH_QUERY_TIMEOUT_SECS, GIT_PUSH_REGISTRY_FILE, GIT_REGISTRY_FILE,
 };
 pub use git_hooks::{
     diagnose_hooks, inspect_hooks, install_hooks, managed_hook_script, record_hook_event,

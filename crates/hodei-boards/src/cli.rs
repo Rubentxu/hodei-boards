@@ -11571,7 +11571,7 @@ fn empty_edit_input() -> EditTaskInput {
 fn _keep_task_error() -> Option<TaskError> {
     None
 }
-const HOOKS_HELP: &str = "Usage: hodei-boards hooks <status|doctor|install|uninstall|reconcile> [options]\n\nManage local Git hook chains (post-checkout, post-commit, post-merge,\npost-rewrite, pre-push) without breaking the user's existing chain.\nInstallation is an explicit personal opt-in stored only in the Git\ndirectory; it is never read from the versioned .board file.\n\nCommands:\n  status                Report manager, core.hooksPath and per-hook state\n  doctor                Report incompatible managers, bypass mismatches and\n                        hooks that changed since installation\n  install [--integrate] Install a delegating chain preserving any previous hook\n  uninstall             Remove the managed chain, restoring previous hooks\n                        and preserving foreign or changed files\n  reconcile             Consume captured post-checkout/post-commit/post-merge\n                        events into the local branch/commit/merge registry\n                        (HDB-80): revalidate each captured checkout, bind a\n                        task only on an exact task-worktree match (a branch\n                        name alone only suggests), link each commit once,\n                        and keep unresolved merges unintegrated pending\n\nOptions:\n  --integrate           Explicitly integrate with a detected manager\n                        (husky, lefthook, pre-commit, custom core.hooksPath)\n                        without changing its configuration\n  --plain | --json      Plain text (default) or versioned JSON\n  -h, --help            Display this help\n\nEffects:\n  A previous hook is preserved as a `.hodei-boards-prev` sidecar and runs\n  first with the same arguments and stdin; its veto is preserved. The\n  managed script then records one brief local idempotent event carrying\n  the checkout destination captured at occurrence time and exits without\n  network access; a recording failure leaves a recoverable diagnostic in\n  hook-failures.log and never blocks Git. Install refuses in the hosted profile\n  and while bypass_git_hooks is enabled; the script also skips hosted\n  and HODEI_BOARDS_BYPASS_GIT_HOOKS=1 invocations. Uninstall leaves\n  foreign files untouched and reports hooks changed after installation\n  instead of deleting them (exit 1 when any hook changed). Reconcile is\n  read-only toward Git and the hook chain: it runs no hook, uses no\n  network, and a corrupt registry is reported instead of overwritten.\n";
+const HOOKS_HELP: &str = "Usage: hodei-boards hooks <status|doctor|install|uninstall|reconcile|verify-pushes> [options]\n\nManage local Git hook chains (post-checkout, post-commit, post-merge,\npost-rewrite, pre-push) without breaking the user's existing chain.\nInstallation is an explicit personal opt-in stored only in the Git\ndirectory; it is never read from the versioned .board file.\n\nCommands:\n  status                Report manager, core.hooksPath and per-hook state\n  doctor                Report incompatible managers, bypass mismatches and\n                        hooks that changed since installation\n  install [--integrate] Install a delegating chain preserving any previous hook\n  uninstall             Remove the managed chain, restoring previous hooks\n                        and preserving foreign or changed files\n  reconcile             Consume captured post-checkout/post-commit/post-merge\n                        events into the local branch/commit/merge registry\n                        (HDB-80): revalidate each captured checkout, bind a\n                        task only on an exact task-worktree match (a branch\n                        name alone only suggests), link each commit once,\n                        and keep unresolved merges unintegrated pending\n  verify-pushes         Run the explicit bounded remote-reference query (HDB-81): confirm refs observed at the expected commit, prove rejection when the remote still shows the previous commit, leave timeouts unknown, and join integrated merges\n\nOptions:\n  --integrate           Explicitly integrate with a detected manager\n                        (husky, lefthook, pre-commit, custom core.hooksPath)\n                        without changing its configuration\n  --plain | --json      Plain text (default) or versioned JSON\n  -h, --help            Display this help\n\nEffects:\n  A previous hook is preserved as a `.hodei-boards-prev` sidecar and runs\n  first with the same arguments and stdin; its veto is preserved. The\n  managed script then records one brief local idempotent event carrying\n  the checkout destination captured at occurrence time and exits without\n  network access; a recording failure leaves a recoverable diagnostic in\n  hook-failures.log and never blocks Git. Install refuses in the hosted profile\n  and while bypass_git_hooks is enabled; the script also skips hosted\n  and HODEI_BOARDS_BYPASS_GIT_HOOKS=1 invocations. Uninstall leaves\n  foreign files untouched and reports hooks changed after installation\n  instead of deleting them (exit 1 when any hook changed). Reconcile is\n  read-only toward Git and the hook chain: it runs no hook, uses no\n  network, and a corrupt registry is reported instead of overwritten. Pre-push events reconcile as requested intentions only (HDB-81), never as publications; a confirmed push implies neither a merge nor task closure.\n";
 
 /// Resolves hook options from the project policy when a project is
 /// openable from the working directory; a bare Git checkout without a
@@ -12033,6 +12033,36 @@ fn run_sync(args: &[String]) -> ExitCode {
     }
 }
 
+/// Prints one plain line per recorded push ref (HDB-81),
+/// mirroring the Git link lines of `hooks reconcile`.
+fn print_push_publications(pushes: &[hodei_boards_core::PushPublication]) {
+    for push in pushes {
+        for record in &push.refs {
+            let task = push.task_id.as_deref().unwrap_or("-");
+            let by = record.confirmed_by.as_deref().unwrap_or("-");
+            println!(
+                "  push {} {} {} commit={} state={} by={} task={}",
+                push.id.get(..8).unwrap_or(&push.id),
+                push.remote_name.as_deref().unwrap_or("-"),
+                record.remote_ref,
+                record
+                    .expected_commit
+                    .get(..8)
+                    .unwrap_or(&record.expected_commit),
+                record.state.as_str(),
+                by,
+                task,
+            );
+            for diagnostic in &record.diagnostics {
+                println!("    diagnostic: {diagnostic}");
+            }
+        }
+        for diagnostic in &push.diagnostics {
+            println!("    diagnostic: {diagnostic}");
+        }
+    }
+}
+
 fn run_hooks(args: &[String]) -> ExitCode {
     use hodei_boards_backlog::git_hooks as hooks_api;
     let Some(command) = args.first() else {
@@ -12043,7 +12073,7 @@ fn run_hooks(args: &[String]) -> ExitCode {
     }
     if !matches!(
         command.as_str(),
-        "status" | "doctor" | "install" | "uninstall" | "reconcile"
+        "status" | "doctor" | "install" | "uninstall" | "reconcile" | "verify-pushes"
     ) {
         return fail(&format!(
             "error: unknown hooks command '{command}'\nRun 'hodei-boards hooks --help' for usage."
@@ -12216,6 +12246,12 @@ fn run_hooks(args: &[String]) -> ExitCode {
                                 .iter()
                                 .map(|link| serde_json::to_value(link).unwrap_or(serde_json::Value::Null))
                                 .collect::<Vec<_>>(),
+                            "pushes_added": report.pushes_added,
+                            "pushes": report
+                                .pushes
+                                .iter()
+                                .map(|push| serde_json::to_value(push).unwrap_or(serde_json::Value::Null))
+                                .collect::<Vec<_>>(),
                             "diagnostics": report.diagnostics,
                         })
                     );
@@ -12261,6 +12297,49 @@ fn run_hooks(args: &[String]) -> ExitCode {
                     }
                     if report.links.is_empty() {
                         println!("  No Git links recorded.");
+                    }
+                    if report.pushes.is_empty() {
+                        println!("  No push attempts recorded.");
+                    } else {
+                        print_push_publications(&report.pushes);
+                    }
+                    for diagnostic in &report.diagnostics {
+                        println!("Diagnostic: {diagnostic}");
+                    }
+                }
+                ExitCode::SUCCESS
+            }
+            Err(error) => fail(&error.to_string()),
+        },
+        "verify-pushes" => match hodei_boards_backlog::git_events::verify_git_pushes(&start) {
+            Ok(report) => {
+                if json {
+                    println!(
+                        "{}",
+                        serde_json::json!({
+                            "version": 1,
+                            "registry_path": report.registry_path,
+                            "queries_run": report.queries_run,
+                            "transitions": report.transitions,
+                            "pushes": report
+                                .pushes
+                                .iter()
+                                .map(|push| serde_json::to_value(push).unwrap_or(serde_json::Value::Null))
+                                .collect::<Vec<_>>(),
+                            "diagnostics": report.diagnostics,
+                        })
+                    );
+                } else {
+                    println!("Git push registry: {}", report.registry_path);
+                    println!(
+                        "Remote queries: {} ({} transitions, {} attempts)",
+                        report.queries_run,
+                        report.transitions,
+                        report.pushes.len()
+                    );
+                    print_push_publications(&report.pushes);
+                    if report.pushes.is_empty() {
+                        println!("  No push attempts recorded.");
                     }
                     for diagnostic in &report.diagnostics {
                         println!("Diagnostic: {diagnostic}");

@@ -28,6 +28,26 @@
 //! unresolved merge stands at the captured checkout for the
 //! captured HEAD; otherwise the link stays pending with a
 //! diagnostic a later reconciliation can clear.
+//!
+//! Push publication (HDB-81 / DIST-GIT3) consumes the `pre-push`
+//! events of HDB-79 as intention only. Reconciliation turns each
+//! captured pre-push into one attempt record in a sibling local
+//! registry (`git-pushes.json`), every requested ref starting
+//! `requested` — a hook proves somebody asked, never that the
+//! remote published. Confirmation arrives afterwards, through
+//! the explicit remote-reference query of `verify_git_pushes`
+//! (`git ls-remote` against the resolved remote, bounded by a
+//! timeout that stays `unknown`, never a success) or through an
+//! authenticated provider event recorded with
+//! `record_provider_push_event`. Both converge on the same
+//! attempt identity, so a repeated webhook and a later query
+//! reconcile without duplicating records. A proven rejection
+//! (the remote answered no, or a definitive query still shows
+//! the previous commit) stays distinct from an unknown outcome
+//! (disconnect or timeout). Integration is joined only from a
+//! GitLink merge already recorded as integrated whose merge
+//! commit is (or has as a parent) the confirmed commit; a
+//! confirmed push never closes a task and never implies a merge.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -36,6 +56,11 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use serde::{Deserialize, Serialize};
+
+use hodei_boards_core::{
+    parse_pre_push_refs, requested_push_publication, transition_push_ref, PushEvidence,
+    PushPublication, PushRefRequest, PushRefState,
+};
 
 use crate::git_hooks::{
     HookCheckoutCapture, HOOKS_STATE_DIR, HOOK_EVENTS_FILE, HOOK_FAILURES_FILE,
@@ -49,6 +74,16 @@ pub const GIT_REGISTRY_FILE: &str = "git-links.json";
 
 /// Current registry schema version.
 pub const GIT_REGISTRY_VERSION: u32 = 1;
+
+/// File, inside the hook state directory, holding push attempts.
+pub const GIT_PUSH_REGISTRY_FILE: &str = "git-pushes.json";
+
+/// Current push registry schema version.
+pub const GIT_PUSH_REGISTRY_VERSION: u32 = 1;
+
+/// Bound for one explicit remote-reference query (HDB-81). A
+/// query that exceeds it stays `unknown`; it is never a success.
+pub const GIT_PUSH_QUERY_TIMEOUT_SECS: u64 = 15;
 
 /// Failure of a Git event registry operation.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -203,6 +238,13 @@ pub struct GitReconcileReport {
     pub events_seen: usize,
     /// Links created by this pass.
     pub links_added: usize,
+    /// Push attempts after this pass (HDB-81), in identity order.
+    /// Pre-push events only ever record intention here; this
+    /// pass runs no network query, so no ref is confirmed by it
+    /// (only the local merge join can advance a confirmed ref).
+    pub pushes: Vec<PushPublication>,
+    /// Push attempts created by this pass.
+    pub pushes_added: usize,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -216,6 +258,82 @@ struct GitRegistry {
 #[must_use]
 pub fn git_registry_path(common_dir: &Path) -> PathBuf {
     common_dir.join(HOOKS_STATE_DIR).join(GIT_REGISTRY_FILE)
+}
+
+/// Path of the push registry for one clone-common Git directory.
+#[must_use]
+pub fn git_push_registry_path(common_dir: &Path) -> PathBuf {
+    common_dir
+        .join(HOOKS_STATE_DIR)
+        .join(GIT_PUSH_REGISTRY_FILE)
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+struct GitPushRegistry {
+    version: u32,
+    #[serde(default)]
+    pushes: Vec<PushPublication>,
+}
+
+fn load_push_registry_file(path: &Path) -> Result<Vec<PushPublication>, GitEventsError> {
+    let content = match fs::read_to_string(path) {
+        Ok(content) => content,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => {
+            return Err(GitEventsError::Message(format!(
+                "cannot read Git push registry {}: {error}",
+                path.display()
+            )))
+        }
+    };
+    let registry: GitPushRegistry = serde_json::from_str(&content).map_err(|error| {
+        GitEventsError::Message(format!(
+            "Git push registry {} is corrupt ({error}); it was preserved untouched - fix or remove it and reconcile again",
+            path.display()
+        ))
+    })?;
+    Ok(registry.pushes)
+}
+
+/// Loads the registered push attempts of one clone (HDB-81).
+///
+/// A missing registry loads as empty; a corrupt one is a typed
+/// error and the file is left untouched.
+pub fn load_git_push_registry(common_dir: &Path) -> Result<Vec<PushPublication>, GitEventsError> {
+    load_push_registry_file(&git_push_registry_path(common_dir))
+}
+
+fn save_push_registry_file(path: &Path, pushes: &[PushPublication]) -> Result<(), GitEventsError> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|error| {
+            GitEventsError::Message(format!(
+                "cannot create Git push registry directory {}: {error}",
+                parent.display()
+            ))
+        })?;
+    }
+    let registry = GitPushRegistry {
+        version: GIT_PUSH_REGISTRY_VERSION,
+        pushes: pushes.to_vec(),
+    };
+    let content = serde_json::to_string_pretty(&registry).map_err(|error| {
+        GitEventsError::Message(format!("cannot encode Git push registry: {error}"))
+    })?;
+    let temporary = path.with_extension(format!("tmp-{}", std::process::id()));
+    fs::write(&temporary, format!("{content}\n")).map_err(|error| {
+        GitEventsError::Message(format!(
+            "cannot write Git push registry {}: {error}",
+            path.display()
+        ))
+    })?;
+    fs::rename(&temporary, path).map_err(|error| {
+        let _ = fs::remove_file(&temporary);
+        GitEventsError::Message(format!(
+            "cannot store Git push registry {}: {error}",
+            path.display()
+        ))
+    })?;
+    Ok(())
 }
 
 fn git_text_at(directory: &Path, args: &[&str]) -> Option<String> {
@@ -256,6 +374,7 @@ struct ParsedEvent {
     digest: String,
     args: Vec<String>,
     head: Option<String>,
+    stdin: String,
     capture: Option<HookCheckoutCapture>,
 }
 
@@ -272,6 +391,7 @@ fn parse_event_line(line: &str) -> Result<ParsedEvent, String> {
     }
     let mut args: Vec<String> = Vec::new();
     let mut head: Option<String> = None;
+    let mut stdin = String::new();
     let mut capture = HookCheckoutCapture::default();
     let mut has_capture = false;
     for field in fields {
@@ -281,7 +401,7 @@ fn parse_event_line(line: &str) -> Result<ParsedEvent, String> {
         match key {
             "args" => args = value.split_whitespace().map(str::to_string).collect(),
             "head" => head = (!value.is_empty() && value != "none").then(|| value.to_string()),
-            "stdin" => {}
+            "stdin" => stdin = value.to_string(),
             "branch" => {
                 capture.branch = value.to_string();
                 has_capture = true;
@@ -307,6 +427,7 @@ fn parse_event_line(line: &str) -> Result<ParsedEvent, String> {
         digest,
         args,
         head,
+        stdin,
         capture: has_capture.then_some(capture),
     })
 }
@@ -725,6 +846,238 @@ fn refresh_link(link: &mut GitLink, fallback_root: &Path) {
     link.diagnostics = diagnostics;
 }
 
+/// Digest identifying a remote locator without persisting it
+/// (HDB-81). The pre-push hook reports the locator exactly as
+/// configured; provider events must present the same string to
+/// converge on the same attempt.
+fn remote_locator_digest(raw_locator: &str) -> String {
+    sha256_hex(raw_locator.as_bytes())
+}
+
+/// Whether a pre-push argument spells a locator (URL or path)
+/// rather than a configured remote name.
+fn locator_argument_looks_like_value(value: &str) -> bool {
+    value.contains("://")
+        || value.starts_with('/')
+        || value.starts_with('.')
+        || value.ends_with(".git")
+        || (value.contains('@') && value.contains(':'))
+}
+
+/// Whether a locator can be persisted for later explicit queries
+/// without storing credentials: no userinfo in a URL authority
+/// and no scp-like `user@host` spelling.
+fn locator_is_credential_free(locator: &str) -> bool {
+    if let Some((_, rest)) = locator.split_once("://") {
+        let authority = rest.split('/').next().unwrap_or_default();
+        return !authority.contains('@');
+    }
+    !(locator.contains('@') && locator.contains(':'))
+}
+
+/// Remote name, safely persistable locator and locator digest
+/// derived from the pre-push hook arguments (HDB-81).
+struct RemoteParts {
+    name: Option<String>,
+    stored_locator: Option<String>,
+    digest: String,
+}
+
+fn remote_parts(args: &[String]) -> RemoteParts {
+    let raw_name = args.first().map(String::as_str);
+    let raw_url = args.get(1).map(String::as_str);
+    let material = raw_url.or(raw_name).unwrap_or_default();
+    let name = match (raw_name, raw_url) {
+        (Some(value), Some(_)) => Some(value.to_string()),
+        (Some(value), None) if !locator_argument_looks_like_value(value) => Some(value.to_string()),
+        _ => None,
+    };
+    let stored_locator = raw_url
+        .filter(|value| locator_is_credential_free(value))
+        .or_else(|| {
+            raw_name.filter(|value| {
+                locator_argument_looks_like_value(value) && locator_is_credential_free(value)
+            })
+        })
+        .map(str::to_string);
+    RemoteParts {
+        name,
+        stored_locator,
+        digest: remote_locator_digest(material),
+    }
+}
+
+/// Builds the requested attempt for one captured pre-push event
+/// (HDB-81), plus global diagnostics when no ref could be parsed.
+fn build_requested_push_from_event(
+    event: &ParsedEvent,
+    bindings: &[ManifestBinding],
+) -> (Option<PushPublication>, Vec<String>) {
+    let parsed = parse_pre_push_refs(&event.stdin);
+    if parsed.refs.is_empty() {
+        return (None, parsed.diagnostics);
+    }
+    let capture = event.capture.clone().unwrap_or_default();
+    let legacy = event.capture.is_none();
+    let mut diagnostics: Vec<String> = parsed.diagnostics;
+    let resolution = if legacy {
+        diagnostics.push(
+            "legacy hook event without a captured checkout destination; no task is bound from it"
+                .to_string(),
+        );
+        TaskResolution::default()
+    } else {
+        let resolution = resolve_task_binding(&capture, &bindings);
+        diagnostics.extend(resolution.diagnostics.iter().cloned());
+        diagnostics.extend(revalidate_captured(&capture));
+        resolution
+    };
+    let parts = remote_parts(&event.args);
+    let mut attempt = requested_push_publication(
+        parts.name,
+        parts.stored_locator,
+        parts.digest,
+        (!capture.branch.is_empty()).then(|| capture.branch.clone()),
+        (!capture.worktree_root.is_empty()).then(|| capture.worktree_root.clone()),
+        (!capture.common_dir.is_empty()).then(|| capture.common_dir.clone()),
+        Some(event.digest.clone()),
+        parsed.refs,
+    );
+    attempt.task_id = resolution.task_id;
+    attempt.suggested_task_ids = resolution.suggested_task_ids;
+    attempt.diagnostics = diagnostics;
+    (Some(attempt), Vec::new())
+}
+
+/// Merges one freshly requested attempt into the registry,
+/// preserving every already-proven ref state (HDB-81).
+/// Returns whether a new attempt was created.
+fn merge_requested_push(
+    by_id: &mut BTreeMap<String, PushPublication>,
+    incoming: PushPublication,
+) -> bool {
+    if by_id.contains_key(&incoming.id) {
+        enrich_push(by_id.get_mut(&incoming.id).expect("present"), incoming);
+        return false;
+    }
+    // Converge on a provider-created attempt whose refs are a
+    // subset of this intention (the webhook arrived first).
+    let reusable_id = by_id
+        .values()
+        .find(|candidate| {
+            candidate.remote_locator_digest == incoming.remote_locator_digest
+                && !candidate.refs.is_empty()
+                && candidate.refs.iter().all(|record| {
+                    incoming.refs.iter().any(|inc| {
+                        inc.remote_ref == record.remote_ref
+                            && inc.expected_commit == record.expected_commit
+                    })
+                })
+        })
+        .map(|candidate| candidate.id.clone());
+    if let Some(existing) = reusable_id.and_then(|id| by_id.get_mut(&id)) {
+        enrich_push(existing, incoming);
+        return false;
+    }
+    by_id.insert(incoming.id.clone(), incoming);
+    true
+}
+
+fn enrich_push(existing: &mut PushPublication, incoming: PushPublication) {
+    if existing.remote_name.is_none() {
+        existing.remote_name = incoming.remote_name;
+    }
+    if existing.remote_locator.is_none() {
+        existing.remote_locator = incoming.remote_locator;
+    }
+    if existing.checkout_branch.is_none() {
+        existing.checkout_branch = incoming.checkout_branch;
+    }
+    if existing.worktree_root.is_none() {
+        existing.worktree_root = incoming.worktree_root;
+    }
+    if existing.common_dir.is_none() {
+        existing.common_dir = incoming.common_dir;
+    }
+    if existing.task_id.is_none() {
+        existing.task_id = incoming.task_id;
+    }
+    if existing.suggested_task_ids.is_empty() {
+        existing.suggested_task_ids = incoming.suggested_task_ids;
+    }
+    if existing.event_digest.is_none() {
+        existing.event_digest = incoming.event_digest;
+    }
+    for diagnostic in incoming.diagnostics {
+        if !existing.diagnostics.contains(&diagnostic) {
+            existing.diagnostics.push(diagnostic);
+        }
+    }
+    for record in incoming.refs {
+        let existing_record = existing.refs.iter_mut().find(|candidate| {
+            candidate.remote_ref == record.remote_ref
+                && candidate.expected_commit == record.expected_commit
+        });
+        match existing_record {
+            Some(candidate) => {
+                // A provider-created record carries an unknown
+                // previous commit; the intention knows it.
+                if candidate.previous_remote_commit.is_empty() {
+                    candidate.previous_remote_commit = record.previous_remote_commit;
+                }
+            }
+            None => existing.refs.push(record),
+        }
+    }
+    existing.refs.sort_by(|left, right| {
+        left.remote_ref
+            .cmp(&right.remote_ref)
+            .then_with(|| left.expected_commit.cmp(&right.expected_commit))
+    });
+}
+
+/// Parents of one commit in the clone at `root`, when resolvable.
+fn commit_parents(root: &Path, commit: &str) -> Vec<String> {
+    git_text_at(root, &["rev-list", "--parents", "-n", "1", commit])
+        .map(|line| {
+            line.split_whitespace()
+                .skip(1)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Advances confirmed refs whose commit a recorded integrated
+/// merge (HDB-80) contains to `integrated` (HDB-81). A push
+/// alone never reaches this state.
+fn apply_merge_evidence(pushes: &mut [PushPublication], links: &[GitLink], fallback_root: &Path) {
+    for push in pushes.iter_mut() {
+        let root = match &push.worktree_root {
+            Some(root) if Path::new(root).exists() => PathBuf::from(root),
+            _ => fallback_root.to_path_buf(),
+        };
+        for record in push.refs.iter_mut() {
+            if record.state != PushRefState::Confirmed {
+                continue;
+            }
+            let integrated = links.iter().any(|link| {
+                link.kind == GitLinkKind::Merge
+                    && link.integrated
+                    && link.commit.as_deref().is_some_and(|merge_commit| {
+                        merge_commit == record.expected_commit
+                            || commit_parents(&root, merge_commit)
+                                .iter()
+                                .any(|parent| parent == &record.expected_commit)
+                    })
+            });
+            if integrated {
+                transition_push_ref(record, &PushEvidence::MergeObserved { integrated: true });
+            }
+        }
+    }
+}
+
 /// Reconciles the local hook events of a checkout into the Git
 /// registry (HDB-80).
 ///
@@ -758,6 +1111,12 @@ pub fn reconcile_git_events(start: &Path) -> Result<GitReconcileReport, GitEvent
         .into_iter()
         .map(|link| (link.id.clone(), link))
         .collect();
+    let push_registry_path = git_push_registry_path(&common_dir);
+    let mut pushes_by_id: BTreeMap<String, PushPublication> =
+        load_push_registry_file(&push_registry_path)?
+            .into_iter()
+            .map(|push| (push.id.clone(), push))
+            .collect();
     let (bindings, mut diagnostics) = load_bindings(&common_dir);
 
     let failures_path = state_dir.join(HOOK_FAILURES_FILE);
@@ -771,6 +1130,7 @@ pub fn reconcile_git_events(start: &Path) -> Result<GitReconcileReport, GitEvent
     let events_content = fs::read_to_string(&events_path).unwrap_or_default();
     let mut events_seen = 0usize;
     let mut links_added = 0usize;
+    let mut pushes_added = 0usize;
     let mut touched: BTreeSet<String> = BTreeSet::new();
     for line in events_content
         .lines()
@@ -785,6 +1145,19 @@ pub fn reconcile_git_events(start: &Path) -> Result<GitReconcileReport, GitEvent
                 continue;
             }
         };
+        if event.hook == "pre-push" {
+            // Intention only (HDB-81): never a publication. The
+            // attempt converges by identity; proven states are
+            // preserved across repeated events.
+            let (incoming, parse_diagnostics) = build_requested_push_from_event(&event, &bindings);
+            diagnostics.extend(parse_diagnostics);
+            if let Some(incoming) = incoming {
+                if merge_requested_push(&mut pushes_by_id, incoming) {
+                    pushes_added += 1;
+                }
+            }
+            continue;
+        }
         let Some(mut link) = build_link_from_event(&event, &bindings, &start_root) else {
             continue;
         };
@@ -844,13 +1217,18 @@ pub fn reconcile_git_events(start: &Path) -> Result<GitReconcileReport, GitEvent
         ));
     }
     let links: Vec<GitLink> = by_id.into_values().collect();
+    let mut pushes: Vec<PushPublication> = pushes_by_id.into_values().collect();
+    apply_merge_evidence(&mut pushes, &links, &start_root);
     save_registry_file(&registry_path, &links)?;
+    save_push_registry_file(&push_registry_path, &pushes)?;
     Ok(GitReconcileReport {
         registry_path: registry_path.display().to_string(),
         links,
         diagnostics,
         events_seen,
         links_added,
+        pushes,
+        pushes_added,
     })
 }
 
@@ -978,6 +1356,302 @@ pub fn record_boards_commit(
     Ok(true)
 }
 
+/// Outcome of one explicit push verification pass (HDB-81).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitPushVerifyReport {
+    /// Push registry file written by this pass.
+    pub registry_path: String,
+    /// All registered push attempts after this pass, in identity order.
+    pub pushes: Vec<PushPublication>,
+    /// Global recoverable diagnostics (unresolvable locators).
+    pub diagnostics: Vec<String>,
+    /// Remote-reference queries actually run by this pass.
+    pub queries_run: usize,
+    /// Refs whose state changed during this pass.
+    pub transitions: usize,
+}
+
+/// One provider push notification (HDB-81).
+///
+/// The caller owns signature verification (it needs the
+/// provider secret); `authenticated` must be true only for an
+/// event whose signature verified. Unauthenticated events
+/// never confirm anything and never create an attempt.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderPushEvent {
+    /// Provider event identity (idempotency key).
+    pub event_id: String,
+    /// Remote locator exactly as configured on this clone (the
+    /// string Git reports for the remote), so the notification
+    /// converges on the pre-push intention when both exist.
+    pub remote_locator: String,
+    /// Remote ref the provider reports.
+    pub remote_ref: String,
+    /// Commit the provider reports for the ref.
+    pub commit: String,
+    /// Whether the caller authenticated the event.
+    pub authenticated: bool,
+}
+
+/// Runs one bounded `git ls-remote` query (HDB-81).
+///
+/// Returns the commit observed on the exact ref, `Ok(None)` when
+/// the ref is absent, or `Err(detail)` when no definitive answer
+/// arrived (nonzero exit, spawn failure or timeout).
+fn ls_remote_ref(
+    directory: &Path,
+    locator: &str,
+    remote_ref: &str,
+    timeout: std::time::Duration,
+) -> Result<Option<String>, String> {
+    let mut child = Command::new("git")
+        .args(["ls-remote", "--", locator, remote_ref])
+        .current_dir(directory)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| format!("cannot run git ls-remote: {error}"))?;
+    let deadline = std::time::Instant::now() + timeout;
+    loop {
+        let exited = child
+            .try_wait()
+            .map_err(|error| format!("cannot wait for git ls-remote: {error}"))?;
+        if exited.is_some() {
+            break;
+        }
+        if std::time::Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!(
+                "git ls-remote timed out after {}s; publication stays unknown",
+                timeout.as_secs()
+            ));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let output = child
+        .wait_with_output()
+        .map_err(|error| format!("cannot collect git ls-remote output: {error}"))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let detail = stderr
+            .lines()
+            .map(str::trim)
+            .find(|line| !line.is_empty())
+            .unwrap_or("git ls-remote failed");
+        let trimmed: String = detail.chars().take(200).collect();
+        return Err(format!("git ls-remote failed: {trimmed}"));
+    }
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    for line in stdout.lines() {
+        let mut fields = line.split_whitespace();
+        if let (Some(commit), Some(name)) = (fields.next(), fields.next()) {
+            if name == remote_ref {
+                return Ok(Some(commit.to_string()));
+            }
+        }
+    }
+    Ok(None)
+}
+
+fn resolve_push_locator(root: &Path, push: &PushPublication) -> Option<String> {
+    if let Some(name) = &push.remote_name {
+        if let Some(url) = git_text_at(root, &["remote", "get-url", "--", name]) {
+            if !url.is_empty() {
+                return Some(url);
+            }
+        }
+    }
+    push.remote_locator.clone()
+}
+
+/// Verifies recorded push intentions against their remotes (HDB-81).
+///
+/// For every ref not already confirmed or integrated, runs one
+/// explicit bounded `git ls-remote` query for its remote ref:
+/// observed at the expected commit confirms, still at the
+/// previous commit proves the ref was not published, and a
+/// query without a definitive answer (disconnect, timeout)
+/// leaves the ref `unknown` — a timeout is never a success.
+/// Afterwards the recorded integrated merges join confirmed
+/// refs to `integrated`. This is the explicit query path that
+/// needs no webhook. Only the local push registry is written;
+/// repeating the pass converges on the same records.
+pub fn verify_git_pushes(start: &Path) -> Result<GitPushVerifyReport, GitEventsError> {
+    let identity =
+        CheckoutIdentity::capture_at(start).ok_or_else(|| GitEventsError::NotGitRepository {
+            path: start.display().to_string(),
+        })?;
+    let common_dir = identity.common_dir.clone().ok_or_else(|| {
+        GitEventsError::Message(
+            "cannot resolve the clone-common Git directory for this checkout".to_string(),
+        )
+    })?;
+    let start_root = identity
+        .worktree_root
+        .clone()
+        .unwrap_or_else(|| start.to_path_buf());
+    let registry_path = git_push_registry_path(&common_dir);
+    let mut pushes = load_push_registry_file(&registry_path)?;
+    let links = load_registry_file(&git_registry_path(&common_dir))?;
+    let timeout = std::time::Duration::from_secs(GIT_PUSH_QUERY_TIMEOUT_SECS);
+    let before: Vec<Vec<PushRefState>> = pushes
+        .iter()
+        .map(|push| push.refs.iter().map(|record| record.state).collect())
+        .collect();
+    let mut diagnostics = Vec::new();
+    let mut queries_run = 0usize;
+    for push in pushes.iter_mut() {
+        let needs_query = push.refs.iter().any(|record| {
+            !matches!(
+                record.state,
+                PushRefState::Confirmed | PushRefState::Integrated
+            )
+        });
+        let locator = if needs_query {
+            resolve_push_locator(&start_root, push)
+        } else {
+            None
+        };
+        if needs_query && locator.is_none() {
+            diagnostics.push(format!(
+                "push {}: cannot resolve the remote locator for an explicit query; its refs stay unknown",
+                push.id.get(..8).unwrap_or(&push.id)
+            ));
+        }
+        for record in push.refs.iter_mut() {
+            if matches!(
+                record.state,
+                PushRefState::Confirmed | PushRefState::Integrated
+            ) {
+                continue;
+            }
+            match &locator {
+                Some(locator) => {
+                    queries_run += 1;
+                    let evidence =
+                        match ls_remote_ref(&start_root, locator, &record.remote_ref, timeout) {
+                            Ok(observed) => PushEvidence::RemoteReferenceObserved {
+                                observed_commit: observed,
+                            },
+                            Err(detail) => PushEvidence::TransportFailure { detail },
+                        };
+                    transition_push_ref(record, &evidence);
+                }
+                None => {
+                    transition_push_ref(
+                        record,
+                        &PushEvidence::TransportFailure {
+                            detail: "cannot resolve the remote locator for an explicit query"
+                                .to_string(),
+                        },
+                    );
+                }
+            }
+        }
+    }
+    apply_merge_evidence(&mut pushes, &links, &start_root);
+    let transitions = pushes
+        .iter()
+        .zip(before.iter())
+        .map(|(push, states)| {
+            push.refs
+                .iter()
+                .zip(states.iter())
+                .filter(|(record, previous)| record.state != **previous)
+                .count()
+        })
+        .sum();
+    save_push_registry_file(&registry_path, &pushes)?;
+    Ok(GitPushVerifyReport {
+        registry_path: registry_path.display().to_string(),
+        pushes,
+        diagnostics,
+        queries_run,
+        transitions,
+    })
+}
+
+/// Records one provider push notification (HDB-81).
+///
+/// Converges on the attempt recorded from the pre-push
+/// intention when the locator digest, remote ref and reported
+/// commit match; a repeated event identity is then a no-op.
+/// With no matching attempt, an authenticated event creates a
+/// single-ref attempt (its previous remote commit stays
+/// unknown) that a later pre-push reconciliation merges into;
+/// an unauthenticated event creates nothing. Returns whether
+/// a new attempt was created.
+pub fn record_provider_push_event(
+    start: &Path,
+    event: &ProviderPushEvent,
+) -> Result<bool, GitEventsError> {
+    let identity =
+        CheckoutIdentity::capture_at(start).ok_or_else(|| GitEventsError::NotGitRepository {
+            path: start.display().to_string(),
+        })?;
+    let common_dir = identity.common_dir.clone().ok_or_else(|| {
+        GitEventsError::Message(
+            "cannot resolve the clone-common Git directory for this checkout".to_string(),
+        )
+    })?;
+    let registry_path = git_push_registry_path(&common_dir);
+    let mut pushes = load_push_registry_file(&registry_path)?;
+    let digest = remote_locator_digest(&event.remote_locator);
+    let evidence = PushEvidence::ProviderPushEvent {
+        event_id: event.event_id.clone(),
+        commit: event.commit.clone(),
+        authenticated: event.authenticated,
+    };
+    let matching = pushes.iter_mut().find(|push| {
+        push.remote_locator_digest == digest
+            && push.refs.iter().any(|record| {
+                record.remote_ref == event.remote_ref && record.expected_commit == event.commit
+            })
+    });
+    if let Some(push) = matching {
+        if let Some(record) = push.refs.iter_mut().find(|record| {
+            record.remote_ref == event.remote_ref && record.expected_commit == event.commit
+        }) {
+            transition_push_ref(record, &evidence);
+        }
+        save_push_registry_file(&registry_path, &pushes)?;
+        return Ok(false);
+    }
+    if !event.authenticated {
+        return Ok(false);
+    }
+    let stored_locator =
+        locator_is_credential_free(&event.remote_locator).then(|| event.remote_locator.clone());
+    let mut attempt = requested_push_publication(
+        None,
+        stored_locator,
+        digest,
+        None,
+        None,
+        None,
+        None,
+        vec![PushRefRequest {
+            local_ref: event.remote_ref.clone(),
+            local_commit: event.commit.clone(),
+            remote_ref: event.remote_ref.clone(),
+            previous_remote_commit: String::new(),
+        }],
+    );
+    attempt.diagnostics.push(
+        "created from an authenticated provider event without a local pre-push intention; the local ref and previous remote commit are unknown"
+            .to_string(),
+    );
+    if let Some(record) = attempt.refs.first_mut() {
+        transition_push_ref(record, &evidence);
+    }
+    pushes.push(attempt);
+    save_push_registry_file(&registry_path, &pushes)?;
+    Ok(true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1087,5 +1761,103 @@ mod tests {
         let c = link_id(GitLinkKind::Commit, Some("abc"), &other_root, "digest-a");
         assert_eq!(a, b, "same commit and root converge regardless of digest");
         assert_ne!(a, c, "different checkouts keep distinct links");
+    }
+
+    #[test]
+    fn credential_bearing_locators_are_withheld_but_named_remotes_resolve() {
+        assert!(locator_is_credential_free("file:///tmp/bare.git"));
+        assert!(locator_is_credential_free("https://host/repo.git"));
+        assert!(locator_is_credential_free("/tmp/bare.git"));
+        assert!(!locator_is_credential_free(
+            "https://user:pass@host/repo.git"
+        ));
+        assert!(!locator_is_credential_free("git@host:repo.git"));
+
+        let named = remote_parts(&[
+            "origin".to_string(),
+            "https://user:pass@host/repo.git".to_string(),
+        ]);
+        assert_eq!(named.name.as_deref(), Some("origin"));
+        assert_eq!(named.stored_locator, None, "credentials never persist");
+        assert_eq!(
+            named.digest,
+            remote_locator_digest("https://user:pass@host/repo.git")
+        );
+
+        let by_path = remote_parts(&["file:///tmp/bare.git".to_string()]);
+        assert_eq!(by_path.name, None);
+        assert_eq!(
+            by_path.stored_locator.as_deref(),
+            Some("file:///tmp/bare.git")
+        );
+    }
+
+    #[test]
+    fn merge_requested_push_preserves_proven_states() {
+        use hodei_boards_core::PushRefState as State;
+
+        let mut attempt = requested_push_publication(
+            Some("origin".to_string()),
+            Some("file:///tmp/bare.git".to_string()),
+            remote_locator_digest("file:///tmp/bare.git"),
+            None,
+            None,
+            None,
+            Some("digest-1".to_string()),
+            vec![PushRefRequest {
+                local_ref: "HEAD".to_string(),
+                local_commit: "abc".to_string(),
+                remote_ref: "refs/heads/feature/x".to_string(),
+                previous_remote_commit: "prev".to_string(),
+            }],
+        );
+        attempt.refs[0].state = State::Confirmed;
+        let mut by_id: BTreeMap<String, PushPublication> =
+            BTreeMap::from([(attempt.id.clone(), attempt.clone())]);
+
+        // Reconciling the same intention again creates nothing
+        // and never resets the confirmed ref to requested.
+        assert!(!merge_requested_push(&mut by_id, attempt.clone()));
+        assert_eq!(by_id.len(), 1);
+        let kept = by_id.get(&attempt.id).expect("kept attempt");
+        assert_eq!(
+            kept.state_of("refs/heads/feature/x"),
+            Some(State::Confirmed)
+        );
+
+        // A provider-created subset converges on the intention.
+        let mut provider = requested_push_publication(
+            None,
+            Some("file:///tmp/bare.git".to_string()),
+            remote_locator_digest("file:///tmp/bare.git"),
+            None,
+            None,
+            None,
+            None,
+            vec![PushRefRequest {
+                local_ref: "refs/heads/feature/x".to_string(),
+                local_commit: "abc".to_string(),
+                remote_ref: "refs/heads/feature/x".to_string(),
+                previous_remote_commit: String::new(),
+            }],
+        );
+        provider.refs[0].state = State::Confirmed;
+        let mut by_id: BTreeMap<String, PushPublication> =
+            BTreeMap::from([(provider.id.clone(), provider)]);
+        assert!(!merge_requested_push(&mut by_id, attempt.clone()));
+        assert_eq!(
+            by_id.len(),
+            1,
+            "webhook-first and intention converge on one attempt"
+        );
+        let merged = by_id.values().next().expect("merged attempt");
+        assert_eq!(
+            merged.state_of("refs/heads/feature/x"),
+            Some(State::Confirmed)
+        );
+        assert_eq!(
+            merged.refs[0].previous_remote_commit, "prev",
+            "the intention enriches the provider record"
+        );
     }
 }
