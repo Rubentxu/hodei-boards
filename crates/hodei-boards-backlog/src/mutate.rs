@@ -19,8 +19,9 @@ use crate::config::{
 };
 use crate::extension::render_extension_block;
 use crate::locks::{
-    acquire_content_record_lock, acquire_create_lock, acquire_task_lock, sha256_hex,
-    utc_now_timestamp, ContentRecordLockGuard, LockError, TaskLockGuard, CREATE_LOCK_LOST_MESSAGE,
+    acquire_content_record_lock, acquire_create_lock, acquire_task_lock,
+    ensure_session_checkout_current, sha256_hex, utc_now_timestamp, ContentRecordLockGuard,
+    LockError, TaskLockGuard, CREATE_LOCK_LOST_MESSAGE,
 };
 use crate::project::ProjectContext;
 use crate::structured::{
@@ -4358,6 +4359,10 @@ pub(crate) fn edit_record_mode(
         _task_guard = None;
         _draft_guard = None;
     } else if draft {
+        // The draft branch takes no task/create lock, so revalidate
+        // the pinned checkout (HDB-69) before creating the draft
+        // lock in this tree.
+        ensure_session_checkout_current(project)?;
         _draft_guard = Some(acquire_content_record_lock(
             &project.backlog_path,
             "draft",

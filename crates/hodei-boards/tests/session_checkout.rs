@@ -613,3 +613,267 @@ fn mcp_start_refuses_ambiguous_directory() {
 
     cleanup(&root);
 }
+
+/// Relative file tree under `backlog/`, for untouched-tree assertions.
+fn backlog_tree(root: &Path) -> Vec<String> {
+    fn walk(base: &Path, dir: &Path, out: &mut Vec<String>) {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                walk(base, &path, out);
+            } else if let Ok(relative) = path.strip_prefix(base) {
+                out.push(relative.display().to_string());
+            }
+        }
+    }
+    let mut tree = Vec::new();
+    walk(root, &root.join("backlog"), &mut tree);
+    tree.sort();
+    tree
+}
+
+fn draft_files(root: &Path) -> Vec<PathBuf> {
+    let dir = root.join("backlog/drafts");
+    let Ok(entries) = fs::read_dir(&dir) else {
+        return Vec::new();
+    };
+    let mut files: Vec<PathBuf> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "md"))
+        .collect();
+    files.sort();
+    files
+}
+
+/// Creates a draft on `main`, commits it, and points `other` at the
+/// same commit so the draft file exists on both branches. Returns
+/// the canonical draft ID.
+fn seed_draft_on_both_branches(repo: &Path) -> String {
+    use hodei_boards_backlog::mutate::CreateTaskInput;
+    use hodei_boards_backlog::project::ProjectContext;
+
+    let context = ProjectContext::open(repo).expect("open seed session");
+    let created = hodei_boards_backlog::lifecycle::create_draft(
+        &context,
+        CreateTaskInput {
+            title: "Probe draft".to_string(),
+            status: Some("Draft".to_string()),
+            ..Default::default()
+        },
+    )
+    .expect("create draft");
+    let draft_id = created.task.id.clone();
+    git(repo, &["add", "-A"]);
+    git(repo, &["commit", "-q", "--no-verify", "-m", "chore: draft"]);
+    git(repo, &["branch", "other"]);
+    draft_id
+}
+
+/// Criterion 2 follow-up (library, reviewer probe): draft writes in
+/// a pinned session refuse after a branch change — before any file
+/// or lock is touched in the other branch's tree — and recover on
+/// returning to the pinned branch.
+#[test]
+fn draft_writes_refuse_after_branch_change_without_touching_files() {
+    use hodei_boards_backlog::lifecycle::{archive_draft, edit_draft, promote_draft};
+    use hodei_boards_backlog::mutate::EditTaskInput;
+    use hodei_boards_backlog::project::ProjectContext;
+
+    let repo = scratch("draftpin");
+    make_repo(&repo);
+    let draft_id = seed_draft_on_both_branches(&repo);
+    let context = ProjectContext::open(&repo).expect("open pinned session on main");
+    assert_eq!(draft_files(&repo).len(), 1, "draft seeded");
+    let draft_path = draft_files(&repo)[0].clone();
+    let original = fs::read_to_string(&draft_path).expect("draft content");
+
+    git(&repo, &["checkout", "-q", "other"]);
+    assert_eq!(
+        draft_files(&repo).len(),
+        1,
+        "the draft file exists on the other branch too"
+    );
+    let tree_before = backlog_tree(&repo);
+
+    let edited = edit_draft(
+        &context,
+        &draft_id,
+        EditTaskInput {
+            add_labels: vec!["probe".to_string()],
+            ..Default::default()
+        },
+    )
+    .expect_err("draft edit must refuse after the branch change");
+    assert!(
+        edited.to_string().contains("Checkout changed"),
+        "refusal names the checkout change: {edited}"
+    );
+    assert_eq!(
+        fs::read_to_string(&draft_path).expect("draft content after refusal"),
+        original,
+        "draft content untouched by the refused edit"
+    );
+    assert_eq!(
+        backlog_tree(&repo),
+        tree_before,
+        "refused edit touches no file"
+    );
+
+    let archived = archive_draft(&context, &draft_id)
+        .expect_err("draft archive must refuse after the branch change");
+    assert!(
+        archived.to_string().contains("Checkout changed"),
+        "refusal names the checkout change: {archived}"
+    );
+    assert_eq!(
+        backlog_tree(&repo),
+        tree_before,
+        "refused archive touches no file"
+    );
+    assert!(
+        !repo.join("backlog/archive/drafts").exists()
+            || fs::read_dir(repo.join("backlog/archive/drafts"))
+                .expect("archive drafts dir")
+                .flatten()
+                .count()
+                == 0,
+        "nothing lands in archive/drafts"
+    );
+
+    let promoted = promote_draft(&context, &draft_id)
+        .expect_err("draft promote must refuse after the branch change");
+    assert!(
+        promoted.to_string().contains("Checkout changed"),
+        "refusal names the checkout change: {promoted}"
+    );
+    assert_eq!(
+        backlog_tree(&repo),
+        tree_before,
+        "refused promote creates no transient task"
+    );
+    assert!(task_files(&repo).is_empty(), "no task copy was created");
+
+    // Recovery: back on the pinned branch the same session writes.
+    git(&repo, &["checkout", "-q", "main"]);
+    edit_draft(
+        &context,
+        &draft_id,
+        EditTaskInput {
+            add_labels: vec!["probe".to_string()],
+            ..Default::default()
+        },
+    )
+    .expect("draft edit works again on the pinned branch");
+    assert!(
+        fs::read_to_string(&draft_path)
+            .expect("draft content after recovery")
+            .contains("probe"),
+        "recovered edit lands in the pinned tree"
+    );
+    archive_draft(&context, &draft_id).expect("draft archive works on the pinned branch");
+    assert!(draft_files(&repo).is_empty(), "draft moved out of drafts/");
+    assert_eq!(
+        fs::read_dir(repo.join("backlog/archive/drafts"))
+            .expect("archive drafts dir")
+            .flatten()
+            .count(),
+        1,
+        "archived draft lands in archive/drafts"
+    );
+
+    cleanup(&repo);
+}
+
+/// Criterion 2 follow-up (persistent MCP, reviewer probe): a pinned
+/// session on `main` refuses `task_edit` and `task_archive` on a
+/// draft after `git checkout other`, writing nowhere, and recovers
+/// on returning to `main`.
+#[test]
+fn pinned_mcp_session_refuses_draft_writes_after_branch_change() {
+    let repo = scratch("mcpdraft");
+    make_repo(&repo);
+    let draft_id = seed_draft_on_both_branches(&repo);
+    let pinned = repo.to_str().expect("utf8 repo").to_string();
+    let mut session = McpSession::start(&repo, &["--cwd", &pinned]);
+    session.initialize();
+
+    git(&repo, &["checkout", "-q", "other"]);
+    let draft_path = draft_files(&repo)[0].clone();
+    let original = fs::read_to_string(&draft_path).expect("draft content");
+    let tree_before = backlog_tree(&repo);
+
+    let refused_edit = session.request(
+        "tools/call",
+        json!({"name": "task_edit", "arguments": {"id": draft_id, "labels": ["probe"]}}),
+    );
+    let text = mcp_text(&refused_edit);
+    assert!(
+        text.contains("Checkout changed"),
+        "MCP draft edit refusal explains the checkout change: {refused_edit}"
+    );
+    assert_eq!(
+        fs::read_to_string(&draft_path).expect("draft content after refusal"),
+        original,
+        "draft content untouched by the refused MCP edit"
+    );
+    assert_eq!(
+        backlog_tree(&repo),
+        tree_before,
+        "refused MCP edit touches no file"
+    );
+
+    let refused_archive = session.request(
+        "tools/call",
+        json!({"name": "task_archive", "arguments": {"id": draft_id}}),
+    );
+    let text = mcp_text(&refused_archive);
+    assert!(
+        text.contains("Checkout changed"),
+        "MCP draft archive refusal explains the checkout change: {refused_archive}"
+    );
+    assert_eq!(
+        backlog_tree(&repo),
+        tree_before,
+        "refused MCP archive touches no file"
+    );
+    assert_eq!(
+        draft_files(&repo).len(),
+        1,
+        "draft not moved by refused archive"
+    );
+
+    git(&repo, &["checkout", "-q", "main"]);
+    let edited = session.request(
+        "tools/call",
+        json!({"name": "task_edit", "arguments": {"id": draft_id, "labels": ["probe"]}}),
+    );
+    assert!(
+        edited.get("error").is_none(),
+        "MCP draft edit recovers on the pinned branch: {edited}"
+    );
+    assert!(
+        fs::read_to_string(&draft_path)
+            .expect("draft content after recovery")
+            .contains("probe"),
+        "recovered MCP edit lands in the pinned tree"
+    );
+    let archived = session.request(
+        "tools/call",
+        json!({"name": "task_archive", "arguments": {"id": draft_id}}),
+    );
+    assert!(
+        archived.get("error").is_none(),
+        "MCP draft archive recovers on the pinned branch: {archived}"
+    );
+    assert!(
+        draft_files(&repo).is_empty(),
+        "draft archived after recovery"
+    );
+    session.finish();
+
+    cleanup(&repo);
+}

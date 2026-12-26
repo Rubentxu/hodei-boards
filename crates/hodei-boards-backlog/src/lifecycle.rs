@@ -11,8 +11,9 @@ use std::path::{Path, PathBuf};
 
 use crate::config::ConfigNumber;
 use crate::locks::{
-    acquire_content_record_lock, acquire_create_lock, acquire_task_lock, sha256_hex,
-    utc_now_timestamp, ContentRecordLockGuard, LockError, TaskLockGuard,
+    acquire_content_record_lock, acquire_create_lock, acquire_task_lock,
+    ensure_session_checkout_current, sha256_hex, utc_now_timestamp, ContentRecordLockGuard,
+    LockError, TaskLockGuard,
 };
 use crate::mutate::{
     build_document, collect_unknown_frontmatter, extract_task_id_from_filename,
@@ -226,6 +227,12 @@ fn acquire_draft_record_lock(
     project: &ProjectContext,
     canonical_id: &str,
 ) -> Result<ContentRecordLockGuard, LifecycleError> {
+    // Revalidate the pinned checkout before creating any lock in
+    // this tree (HDB-69): a session whose branch changed refuses
+    // here, before the draft lock directory exists in the wrong
+    // checkout. Covers archive, promote (before its transient task
+    // creation) and the vacated-reference cleanup draft guards.
+    ensure_session_checkout_current(project)?;
     Ok(acquire_content_record_lock(
         &project.backlog_path,
         "draft",
@@ -1133,6 +1140,9 @@ pub fn edit_draft(
     requested: &str,
     input: crate::mutate::EditTaskInput,
 ) -> Result<crate::mutate::MutatedTask, LifecycleError> {
+    // Entering the draft edit path revalidates the pinned checkout
+    // (HDB-69) before any draft lock or write in this tree.
+    ensure_session_checkout_current(project)?;
     let Some((path, canonical_id)) = resolve_draft_path(project, requested)? else {
         return Err(LifecycleError::DraftNotFound {
             id: requested.to_string(),
@@ -1326,6 +1336,10 @@ fn prepare_vacated_cleanup(
     vacated_task_id: &str,
     prefix: &str,
 ) -> Result<HeldCleanup, LifecycleError> {
+    // A cleanup whose candidates are all drafts takes no guarded
+    // task lock, so revalidate the pinned checkout up front
+    // (HDB-69) before collecting or locking anything.
+    ensure_session_checkout_current(project)?;
     for _attempt in 0..3 {
         let candidates = collect_cleanup_candidates(project, vacated_task_id, prefix)?;
         // Hold every dependent record lock before any write: task locks first,
