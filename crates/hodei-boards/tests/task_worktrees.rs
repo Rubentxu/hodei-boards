@@ -774,3 +774,175 @@ fn expired_lease_alone_never_releases_or_removes_anything() {
 
     let _ = fs::remove_dir_all(&root);
 }
+
+/// Regression (independent review of 5e1069d): an expired lease must
+/// not let another actor take the session through `start` with a
+/// different worktrees directory. The pre-claim guard now refuses
+/// whenever the live reservation still matches another session's
+/// manifest, regardless of destination, so no succession generation
+/// is minted and the owner's manifest, claim and cleanup survive.
+/// The owner herself may still resume after expiry (generation 1
+/// to 2 through her own session).
+#[test]
+fn expired_lease_cannot_be_taken_by_start_in_another_worktrees_dir() {
+    use hodei_boards_backlog::project::ProjectContext;
+    use hodei_boards_backlog::workspace::{
+        cleanup_task_worktree_manifest, load_task_worktree_manifest, start_task_worktrees,
+        task_worktree_manifest_path, TaskWorktreeCleanupRequest, TaskWorktreeError,
+        TaskWorktreeRepoRequest, TaskWorktreeStartRequest,
+    };
+
+    let root = scratch("expired-other-dir");
+    let primary = root.join("repo-a");
+    let second = root.join("repo-b");
+    let trees = root.join("trees");
+    let other_trees = root.join("other-trees");
+    make_primary_repo(&primary);
+    make_plain_repo(&second);
+
+    let project = ProjectContext::open(&primary).expect("open primary");
+    let repo_requests = || {
+        vec![
+            TaskWorktreeRepoRequest {
+                source: primary.clone(),
+                branch: None,
+            },
+            TaskWorktreeRepoRequest {
+                source: second.clone(),
+                branch: None,
+            },
+        ]
+    };
+    let store = hodei_boards_backlog::claims::FileClaimStore::for_project(&project);
+    let claim_snapshot = |what: &str| {
+        let held = store
+            .current("TASK-1")
+            .expect("claim read")
+            .unwrap_or_else(|| panic!("claim must stand after {what}"));
+        (
+            held.holder_subject.clone(),
+            held.generation,
+            held.status.clone(),
+        )
+    };
+
+    let started = start_task_worktrees(
+        &project,
+        &TaskWorktreeStartRequest {
+            task_id: "TASK-1".to_string(),
+            session_id: "s1".to_string(),
+            actor: "alice".to_string(),
+            repos: repo_requests(),
+            worktrees_dir: Some(trees.clone()),
+            branch: None,
+            ttl_secs: 10,
+            now_unix: 1_000,
+        },
+    )
+    .expect("alice start at t=1000");
+    assert_eq!(started.claim_generation, 1);
+    let dest_a = started.entries[0].worktree.clone();
+    let dest_b = started.entries[1].worktree.clone();
+    let common = started.entries[0].source_common_dir.clone();
+    let alice_manifest_path = task_worktree_manifest_path(&common, "TASK-1", "s1");
+    let manifest_bytes_before = fs::read(&alice_manifest_path).expect("alice manifest bytes");
+
+    // Bob, at t=2000 with alice's lease expired, through start in a
+    // DIFFERENT worktrees directory: refused before minting.
+    let bob = start_task_worktrees(
+        &project,
+        &TaskWorktreeStartRequest {
+            task_id: "TASK-1".to_string(),
+            session_id: "s2".to_string(),
+            actor: "bob".to_string(),
+            repos: repo_requests(),
+            worktrees_dir: Some(other_trees.clone()),
+            branch: None,
+            ttl_secs: 10,
+            now_unix: 2_000,
+        },
+    );
+    assert!(
+        matches!(bob, Err(TaskWorktreeError::SessionMismatch(_))),
+        "bob start must be refused pre-claim: {bob:?}"
+    );
+    assert_eq!(
+        claim_snapshot("bob start"),
+        (Some("alice".to_string()), 1, "active".to_string()),
+        "no succession generation was minted"
+    );
+    assert_eq!(
+        fs::read(&alice_manifest_path).expect("alice manifest bytes after"),
+        manifest_bytes_before,
+        "alice manifest is byte-identical"
+    );
+    assert!(
+        !task_worktree_manifest_path(&common, "TASK-1", "s2").exists(),
+        "no bob manifest was persisted"
+    );
+    assert!(!other_trees.exists(), "bob created no trees");
+    assert!(dest_a.is_dir() && dest_b.is_dir(), "alice trees stay");
+
+    // The owner herself may resume after expiry: same session,
+    // succession 1 -> 2, trees reused.
+    let resumed = start_task_worktrees(
+        &project,
+        &TaskWorktreeStartRequest {
+            task_id: "TASK-1".to_string(),
+            session_id: "s1".to_string(),
+            actor: "alice".to_string(),
+            repos: repo_requests(),
+            worktrees_dir: Some(trees.clone()),
+            branch: None,
+            ttl_secs: 10,
+            now_unix: 2_000,
+        },
+    )
+    .expect("alice resumes her own session after expiry");
+    assert_eq!(resumed.claim_generation, 2, "{resumed:?}");
+    assert!(resumed.resumed, "{resumed:?}");
+
+    // A second bob attempt after the new expiry is refused too.
+    let bob_again = start_task_worktrees(
+        &project,
+        &TaskWorktreeStartRequest {
+            task_id: "TASK-1".to_string(),
+            session_id: "s2".to_string(),
+            actor: "bob".to_string(),
+            repos: repo_requests(),
+            worktrees_dir: Some(other_trees.clone()),
+            branch: None,
+            ttl_secs: 10,
+            now_unix: 3_000,
+        },
+    );
+    assert!(
+        matches!(bob_again, Err(TaskWorktreeError::SessionMismatch(_))),
+        "{bob_again:?}"
+    );
+    assert_eq!(
+        claim_snapshot("second bob start"),
+        (Some("alice".to_string()), 2, "active".to_string())
+    );
+
+    // Alice's cleanup still works end to end.
+    let manifest = load_task_worktree_manifest(&alice_manifest_path).expect("alice manifest");
+    assert_eq!(manifest.claim_generation, 2);
+    let finished = cleanup_task_worktree_manifest(
+        &project,
+        &manifest,
+        &TaskWorktreeCleanupRequest {
+            task_id: "TASK-1".to_string(),
+            session_id: "s1".to_string(),
+            actor: "alice".to_string(),
+            confirm: true,
+            now_unix: 3_000,
+        },
+    )
+    .expect("alice cleanup after bob attempts");
+    assert!(finished.is_complete(), "{finished:?}");
+    assert!(finished.claim_released, "{finished:?}");
+    assert!(!dest_a.exists() && !dest_b.exists());
+
+    let _ = fs::remove_dir_all(&root);
+}

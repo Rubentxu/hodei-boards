@@ -3326,25 +3326,40 @@ pub fn start_task_worktrees(
     }
     // Another session's binding for this task is never disturbed:
     // refuse before claiming or creating anything when a computed
-    // destination already belongs to a different session.
+    // destination already belongs to a different session, and also
+    // when the live reservation still matches that other session's
+    // manifest — even past lease expiry, which never proves the
+    // owning session stopped. Without this second check, starting
+    // the same task in a different worktrees directory would mint
+    // the succession and strand the owner's trees under a foreign
+    // reservation that cleanup must then preserve. The owning
+    // session itself is exempt and may resume (its expired lease
+    // succeeds to the next generation through the claim store).
     let destinations: Vec<PathBuf> = resolved
         .iter()
         .map(|(toplevel, common, _)| {
             task_worktree_destination(&worktrees_dir, &task_slug, toplevel, common)
         })
         .collect();
+    let live_claim = crate::claims::FileClaimStore::for_project(project).current(&task.id)?;
     for other in list_task_worktree_manifests(&primary_common, &task.id)? {
         if other.session_id == request.session_id {
             continue;
         }
-        if other.entries.iter().any(|entry| {
+        let overlaps = other.entries.iter().any(|entry| {
             destinations
                 .iter()
                 .any(|dest| same_path(&entry.worktree, dest))
-        }) {
+        });
+        let claim_still_binds_other = live_claim.as_ref().is_some_and(|held| {
+            held.status == "active"
+                && held.holder_subject.as_deref() == Some(other.actor.as_str())
+                && held.generation == other.claim_generation
+        });
+        if overlaps || claim_still_binds_other {
             return Err(TaskWorktreeError::SessionMismatch(format!(
-                "task {} worktrees already belong to session {}; refusing to change another agent's session",
-                task.id, other.session_id
+                "task {} worktrees already belong to session {} (actor {}, generation {}); refusing to change another agent's session",
+                task.id, other.session_id, other.actor, other.claim_generation
             )));
         }
     }
