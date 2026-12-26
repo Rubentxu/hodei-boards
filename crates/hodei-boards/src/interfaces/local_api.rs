@@ -5867,6 +5867,14 @@ async fn get_work_dossier(
         Err(crate::task_dossier::DossierError::Io(message)) => {
             error_response(StatusCode::INTERNAL_SERVER_ERROR, &message)
         }
+        Err(crate::task_dossier::DossierError::CheckpointRejected(rejection)) => {
+            // Unreachable on this route (it supplies no checkpoint),
+            // answered honestly instead of masking the variant.
+            error_response(
+                StatusCode::BAD_REQUEST,
+                &format!("CHECKPOINT_REJECTED: {}", rejection.reason),
+            )
+        }
     }
 }
 

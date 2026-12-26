@@ -115,7 +115,7 @@ fn perf_phase(label: &str, start: Instant, load_before: (f64, f64, f64)) {
 
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task next|why            Choose or explain the next eligible work (reserve with next --claim)\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n    task fabric <op> <id>     Associate Fabric runs/publications as Boards evidence (HDB-38)\ndraft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  hooks status|doctor|install|uninstall Manage local Git hook chains without breaking yours (HDB-79)\n  worktree start|inspect|cleanup Prepare, verify and preview-clean task worktrees across repos (HDB-86)\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id>|explain|bootstrap [options] Build a context capsule (HDB-30), explain resolution (HDB-67), or compose an agent bootstrap (HDB-87)\n  capabilities discover|describe Discover available capabilities for an actor and version (HDB-89)\n  work my-work|saved-queries|open|panels|sources|shell Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  dossier <id> [options]        Work dossier: native, observed and evidence planes without duplicating state (HDB-42)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n  XDG_CONFIG_HOME/DATA_HOME/STATE_HOME/CACHE_HOME/RUNTIME_DIR  Per-user base dirs for personal descriptors, preferences and cache (native fallbacks; see context explain)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task next|why            Choose or explain the next eligible work (reserve with next --claim)\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n    task fabric <op> <id>     Associate Fabric runs/publications as Boards evidence (HDB-38)\ndraft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  hooks status|doctor|install|uninstall Manage local Git hook chains without breaking yours (HDB-79)\n  worktree start|inspect|cleanup Prepare, verify and preview-clean task worktrees across repos (HDB-86)\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id>|explain|bootstrap [options] Build a context capsule (HDB-30), explain resolution (HDB-67), or compose an agent bootstrap (HDB-87)\n  capabilities discover|describe Discover available capabilities for an actor and version (HDB-89)\n  work my-work|saved-queries|open|panels|sources|shell Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  dossier <id> [options]        Work dossier: native, observed and evidence planes without duplicating state (HDB-42)\n  handoff <id> [options]        Transfer briefing for a second agent: objective, decisions, pending, failed tests, checkpoint (HDB-88)\n  resume <id> [options]         Recover a task since a confirmed point (--since checkpoint): delta or full capsule, adoption assessed (HDB-88)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n  XDG_CONFIG_HOME/DATA_HOME/STATE_HOME/CACHE_HOME/RUNTIME_DIR  Per-user base dirs for personal descriptors, preferences and cache (native fallbacks; see context explain)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -1587,6 +1587,8 @@ pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
         "plan" => return run_plan(&args[1..]),
         "portfolio" => return run_portfolio(&args[1..]),
         "dossier" => return run_dossier(&args[1..]),
+        "handoff" => return run_handoff(&args[1..]),
+        "resume" => return run_resume(&args[1..]),
         "board" => return crate::tui::run_board_command(&args[1..]),
         "overview" => return run_overview_cmd(&args[1..]),
         "browser" => {
@@ -8548,7 +8550,265 @@ fn run_dossier(args: &[String]) -> ExitCode {
     }
 }
 
-const CONTEXT_HELP: &str = "Usage: hodei-boards context <id> [options]\n       hodei-boards context explain [options]\n       hodei-boards context bootstrap [options]\n\nBuild a deterministic, versioned context capsule (HDB-30) for one task.\nThe capsule carries authorized context only: never a credential, grant or claim.\nThe explain form reports how the working directory resolves to a project\n(HDB-67): origin and scope (instance, tenant, project, source) and\nrepository facts for every candidate, without opening anything for writing. The bootstrap form (HDB-87) composes effective scope, configuration references, skill verdicts and an optional task reference for an agent starting here; run 'context bootstrap --help' for its options.\n\nOptions:\n  --budget <bytes>           Explicit budget in the declared unit (default 16384)\n  --checkpoint <file>        Incremental checkpoint from a previous capsule\n  --save-checkpoint <file>   Write the next checkpoint as JSON\n  --max-age <seconds>        Maximum accepted checkpoint age (default 3600)\n  --cwd <path>               Directory to resolve the project from (explain only; overrides BACKLOG_CWD)\n  --json                     Print the versioned document as JSON\n  --plain                    Print the plain-text rendering (default)\n  -h, --help                 Display this help\n\nExit 1 with a structured error document on BUDGET_INSUFFICIENT or CHECKPOINT_REJECTED.\nWhen the resolution is ambiguous, explain still exits 0 and lists every\ncandidate; ordinary commands refuse to open the project until one root is\nselected explicitly (BACKLOG_CWD=<root>, running from that root, or\n--workspace-project <key>).\n";
+const HANDOFF_HELP: &str = "Usage: hodei-boards handoff <id> [options]\n\nTransfer one task to a second agent (HDB-88 / DIST-AG3): the briefing a successor recovers without any conversational history — objective (title, status, criteria), linked project decisions, open questions, pending interventions and unfulfilled criteria, failed tests, the confirmed-point checkpoint reference and the reservation state as a reference. Everything derives from the dossier planes (native task, observed execution/coordination, criterion evidence) and the shared context capsule; no second knowledge registry is created and no conversational history is copied anywhere. Reading a handoff creates no claim, moves no reservation and re-executes nothing: the recorded holder and generation stand until an ordinary claim, renewal or release moves them.\n\nOptions:\n  --save-checkpoint <file>  Write the confirmed-point checkpoint document for a successor to hand back as 'resume --since <file>' (same document 'context --save-checkpoint' writes)\n  --now <unix-seconds>      Observation instant (default: now)\n  --plain / --json          Plain text (default) or versioned JSON\n  -h, --help                Display this help\n\nExit 1 on a missing task (uniform not-found), malformed options, or a --save-checkpoint that could not be written or built. Reading never writes a task byte.\n";
+
+fn read_checkpoint_document(path: &str) -> Result<hodei_boards_core::ContextCheckpoint, ExitCode> {
+    let content = match fs::read_to_string(path) {
+        Ok(content) => content,
+        Err(error) => {
+            return Err(fail(&format!(
+                "error: cannot read checkpoint {path}: {error}"
+            )));
+        }
+    };
+    match serde_json::from_str::<hodei_boards_core::ContextCheckpoint>(&content) {
+        Ok(checkpoint) => Ok(checkpoint),
+        Err(_) => Err(fail(
+            "error: CHECKPOINT_REJECTED: checkpoint document is malformed",
+        )),
+    }
+}
+
+fn print_checkpoint_rejection(
+    rejection: &hodei_boards_core::CheckpointRejection,
+    json_output: bool,
+) -> ExitCode {
+    let document =
+        hodei_boards_core::ContextBuildError::CheckpointRejected(rejection.clone()).to_document();
+    if json_output {
+        match serde_json::to_string_pretty(&document) {
+            Ok(json) => println!("{json}"),
+            Err(_) => println!("{}", document.message),
+        }
+    } else {
+        println!("error: {}", document.code);
+        println!("message: {}", document.message);
+        if let Some(hrn) = &document.task_hrn {
+            println!("task: {hrn}");
+        }
+        if let Some(reason) = &document.reason {
+            println!("reason: {reason}");
+        }
+        if !document.authorized_references.is_empty() {
+            println!("authorizedReferences:");
+            for reference in &document.authorized_references {
+                let target = reference
+                    .hrn
+                    .clone()
+                    .or_else(|| reference.locator.clone())
+                    .unwrap_or_default();
+                println!("  - {}: {}", reference.kind, target);
+            }
+        }
+        println!(
+            "next: request a fresh full capsule without --since, or fetch an authorized reference above"
+        );
+    }
+    ExitCode::from(1)
+}
+
+fn run_handoff(args: &[String]) -> ExitCode {
+    let mut task_id: Option<String> = None;
+    let mut now: Option<i64> = None;
+    let mut save_checkpoint: Option<String> = None;
+    let mut json_output = false;
+    let mut index = 0usize;
+    while index < args.len() {
+        let arg = &args[index];
+        let (name, inline_value) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
+            _ => (arg.as_str(), None),
+        };
+        let take_value = |label: &str, index: &mut usize| -> Result<String, String> {
+            if let Some(value) = inline_value.clone() {
+                return Ok(value);
+            }
+            *index += 1;
+            match args.get(*index) {
+                Some(value) if !value.starts_with("--") => Ok(value.clone()),
+                _ => Err(format!("error: option '{label}' argument missing")),
+            }
+        };
+        match name {
+            "-h" | "--help" => return print_help(HANDOFF_HELP),
+            "--json" => json_output = true,
+            "--plain" => json_output = false,
+            "--now" => match take_value("--now", &mut index) {
+                Ok(value) => match value.trim().parse::<i64>() {
+                    Ok(parsed) => now = Some(parsed),
+                    Err(_) => return fail("error: --now must be unix seconds"),
+                },
+                Err(message) => return fail(&message),
+            },
+            "--save-checkpoint" => match take_value("--save-checkpoint", &mut index) {
+                Ok(value) => save_checkpoint = Some(value),
+                Err(message) => return fail(&message),
+            },
+            other if other.starts_with('-') => {
+                return fail(&format!("error: unknown option '{other}'"));
+            }
+            positional => {
+                if task_id.is_some() {
+                    return fail(&format!("error: unexpected argument '{positional}'"));
+                }
+                task_id = Some(positional.to_string());
+            }
+        }
+        index += 1;
+    }
+    let Some(task_id) = task_id else {
+        return fail("error: missing required argument 'taskId'");
+    };
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let now = now.unwrap_or_else(crate::task_claims::claim_now);
+    let (briefing, checkpoint) = match crate::task_dossier::handoff_local(&project, &task_id, now) {
+        Ok(outcome) => outcome,
+        Err(crate::task_dossier::DossierError::NotFound) => {
+            return fail("error: task not found");
+        }
+        Err(error) => return fail(&format!("error: {error}")),
+    };
+    if let Some(path) = save_checkpoint {
+        match checkpoint {
+            Some(checkpoint) => match serde_json::to_string_pretty(&checkpoint) {
+                Ok(json) => {
+                    if let Err(error) = fs::write(&path, format!("{json}\n")) {
+                        return fail(&format!("error: cannot write checkpoint {path}: {error}"));
+                    }
+                }
+                Err(error) => {
+                    return fail(&format!("error: cannot serialize checkpoint: {error}"));
+                }
+            },
+            None => {
+                return fail(
+                    "error: cannot save checkpoint: no capsule was built for this task (context declared unknown)",
+                );
+            }
+        }
+    }
+    if json_output {
+        match serde_json::to_string_pretty(&briefing) {
+            Ok(json) => println!("{json}"),
+            Err(error) => return fail(&format!("error: cannot serialize handoff: {error}")),
+        }
+    } else {
+        print!("{}", crate::task_dossier::render_transfer_plain(&briefing));
+    }
+    ExitCode::SUCCESS
+}
+
+const RESUME_HELP: &str = "Usage: hodei-boards resume <id> [options]\n\nResume one task from the last confirmed point (HDB-88 / DIST-AG3): rebuild the transfer briefing with the context capsule anchored at the checkpoint handed over by 'handoff --save-checkpoint' (or 'context --save-checkpoint'), so the outcome explains what changed since that point. A checkpoint from another scope (account, source, task or incarnation) or an invalid one (malformed, tampered digest, future issuance) is rejected with CHECKPOINT_REJECTED and no delta is invented; a base that no longer anchors within --max-age yields the resync outcome with the complete authorized capsule offered in its place. Recovering context never transfers the reservation: the recorded holder and generation stand, and with --actor the outcome assesses adoption — holder-confirmed only for the current holder with an active lease, no unresolved operations and an unmoved revision — while every continuation still requires revalidating authority and generation before any effect. An expired lease frees nothing by itself.\n\nOptions:\n  --since <file>         Confirmed-point checkpoint document to resume from\n  --max-age <seconds>    Maximum accepted checkpoint age (default 3600)\n  --actor <name>         Presenting actor whose adoption is assessed (never reserves)\n  --now <unix-seconds>   Observation instant (default: now)\n  --plain / --json       Plain text (default) or versioned JSON\n  -h, --help             Display this help\n\nExit 1 on a missing task (uniform not-found), malformed options, an unreadable or malformed checkpoint document, or CHECKPOINT_REJECTED. An adoption refusal is a finding, not a failure: the command still exits 0 and states the reason. Reading never writes a task byte and never creates or moves a claim.\n";
+
+fn run_resume(args: &[String]) -> ExitCode {
+    let mut task_id: Option<String> = None;
+    let mut since_path: Option<String> = None;
+    let mut max_age: i64 = hodei_boards_core::DEFAULT_CHECKPOINT_MAX_AGE_SECS;
+    let mut actor: Option<String> = None;
+    let mut now: Option<i64> = None;
+    let mut json_output = false;
+    let mut index = 0usize;
+    while index < args.len() {
+        let arg = &args[index];
+        let (name, inline_value) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
+            _ => (arg.as_str(), None),
+        };
+        let take_value = |label: &str, index: &mut usize| -> Result<String, String> {
+            if let Some(value) = inline_value.clone() {
+                return Ok(value);
+            }
+            *index += 1;
+            match args.get(*index) {
+                Some(value) if !value.starts_with("--") => Ok(value.clone()),
+                _ => Err(format!("error: option '{label}' argument missing")),
+            }
+        };
+        match name {
+            "-h" | "--help" => return print_help(RESUME_HELP),
+            "--json" => json_output = true,
+            "--plain" => json_output = false,
+            "--since" => match take_value("--since", &mut index) {
+                Ok(value) => since_path = Some(value),
+                Err(message) => return fail(&message),
+            },
+            "--max-age" => match take_value("--max-age", &mut index) {
+                Ok(value) => match value.trim().parse::<i64>() {
+                    Ok(parsed) if parsed > 0 => max_age = parsed,
+                    _ => return fail("error: --max-age must be a positive integer"),
+                },
+                Err(message) => return fail(&message),
+            },
+            "--actor" => match take_value("--actor", &mut index) {
+                Ok(value) => actor = Some(value),
+                Err(message) => return fail(&message),
+            },
+            "--now" => match take_value("--now", &mut index) {
+                Ok(value) => match value.trim().parse::<i64>() {
+                    Ok(parsed) => now = Some(parsed),
+                    Err(_) => return fail("error: --now must be unix seconds"),
+                },
+                Err(message) => return fail(&message),
+            },
+            other if other.starts_with('-') => {
+                return fail(&format!("error: unknown option '{other}'"));
+            }
+            positional => {
+                if task_id.is_some() {
+                    return fail(&format!("error: unexpected argument '{positional}'"));
+                }
+                task_id = Some(positional.to_string());
+            }
+        }
+        index += 1;
+    }
+    let Some(task_id) = task_id else {
+        return fail("error: missing required argument 'taskId'");
+    };
+    let since = match since_path {
+        Some(path) => match read_checkpoint_document(&path) {
+            Ok(checkpoint) => Some(checkpoint),
+            Err(code) => return code,
+        },
+        None => None,
+    };
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    let now = now.unwrap_or_else(crate::task_claims::claim_now);
+    let resume = match crate::task_dossier::resume_local(
+        &project,
+        &task_id,
+        since,
+        max_age,
+        actor.as_deref(),
+        now,
+    ) {
+        Ok(resume) => resume,
+        Err(crate::task_dossier::DossierError::NotFound) => {
+            return fail("error: task not found");
+        }
+        Err(crate::task_dossier::DossierError::CheckpointRejected(rejection)) => {
+            return print_checkpoint_rejection(&rejection, json_output);
+        }
+        Err(error) => return fail(&format!("error: {error}")),
+    };
+    if json_output {
+        match serde_json::to_string_pretty(&resume) {
+            Ok(json) => println!("{json}"),
+            Err(error) => return fail(&format!("error: cannot serialize resume: {error}")),
+        }
+    } else {
+        print!("{}", crate::task_dossier::render_resume_plain(&resume));
+    }
+    ExitCode::SUCCESS
+}
+
+const CONTEXT_HELP: &str = "Usage: hodei-boards context <id> [options]\n       hodei-boards context explain [options]\n       hodei-boards context bootstrap [options]\n\nBuild a deterministic, versioned context capsule (HDB-30) for one task.\nThe capsule carries authorized context only: never a credential, grant or claim.\nThe explain form reports how the working directory resolves to a project\n(HDB-67): origin and scope (instance, tenant, project, source) and\nrepository facts for every candidate, without opening anything for writing. The bootstrap form (HDB-87) composes effective scope, configuration references, skill verdicts and an optional task reference for an agent starting here; run 'context bootstrap --help' for its options.\n\nOptions:\n  --budget <bytes>           Explicit budget in the declared unit (default 16384)\n  --checkpoint <file>        Incremental checkpoint from a previous capsule\n  --since <file>             Alias of --checkpoint (HDB-88): capsule with the delta since that confirmed point\n  --save-checkpoint <file>   Write the next checkpoint as JSON\n  --max-age <seconds>        Maximum accepted checkpoint age (default 3600)\n  --cwd <path>               Directory to resolve the project from (explain only; overrides BACKLOG_CWD)\n  --json                     Print the versioned document as JSON\n  --plain                    Print the plain-text rendering (default)\n  -h, --help                 Display this help\n\nExit 1 with a structured error document on BUDGET_INSUFFICIENT or CHECKPOINT_REJECTED.\nWhen the resolution is ambiguous, explain still exits 0 and lists every\ncandidate; ordinary commands refuse to open the project until one root is\nselected explicitly (BACKLOG_CWD=<root>, running from that root, or\n--workspace-project <key>).\n";
 
 const CONTEXT_EXPLAIN_HELP: &str = "Usage: hodei-boards context explain [options]\n\nExplain project resolution (HDB-67) from a directory: the origin of the\nscope (.board file, personal association, or local Git/Markdown checkout)\nand its instance, tenant, project and source, plus repository facts\n(top level and remotes) for every candidate project enclosing the\ndirectory. A .board association whose declared repository matches no\nconfigured remote is rejected, so a fork inherits no authorization from\nit. Nothing is opened for writing and no configuration is migrated.\n\nEach candidate also reports its effective destination (HDB-69): the Git-resolved\ncheckout (per-worktree git directory, clone common directory, branch or\ndetached HEAD) and the backlog directory a write would land in. Two worktrees\nof one clone share the common directory but keep their own git directory and\nbacklog folder; two clones on the same branch name differ in all of them. A\nsession opened on a project pins that checkout: if the branch changes, HEAD\nbecomes detached, or the worktree moves, the next write is refused instead of\nbeing redirected to another destination.\n\n.board syntax (also accepted via HODEI_BOARDS_ASSOCIATION_FILE, a\npersonal per-user association file with the same syntax that takes\nprecedence over .board):\n  version = 1\n  [board]\n  instance = \"hodei.example\"\n  tenant = \"acme\"\n  project = \"boards\"\n  [repository]\n  name = \"org/mono\"        (path identity, or url = \"<full remote URL>\")\nFlat `key: value` lines are also accepted. The declared repository\nidentity must match a configured remote (org/mono matches a remote\nending in /org/mono); with no matching remote the association is\nrejected whole and the checkout resolves as a local project.\n\nPersonal descriptor (HDB-68): without HODEI_BOARDS_ASSOCIATION_FILE,\neach user\'s own descriptor is loaded from\n$XDG_CONFIG_HOME/hodei/boards/instances/<instance>/tenants/<tenant>/<project>.board\n(derived from the committed scope; a local alias of the instance from\n$XDG_CONFIG_HOME/hodei/boards/instances.toml, e.g. prod = \"hodei.example\",\nis tried after the canonical directory). It uses the same syntax,\nmay set this user\'s tenant/source, and never overrides the\nrepository binding. Per-account preferences live beside it as\npreferences.toml. Base directories follow XDG_CONFIG_HOME,\nXDG_DATA_HOME, XDG_STATE_HOME, XDG_CACHE_HOME and XDG_RUNTIME_DIR\nwith native fallbacks (~/.config, ~/.local/share, ~/.local/state,\n~/.cache; runtime only when XDG_RUNTIME_DIR is set). Descriptors\ndeclare scope only: credential keys (token, password, api_key, ...)\nare rejected, and credentials are read from the system secret store\n(service hodei-boards, account <instance>/<tenant>/<project>).\n\nAn invalid committed .board, personal descriptor or alias registry\n(or one of unknown version) is reported per candidate with its\norigin and does not alter the previous link: resolution falls back\nto the next source and still exits 0. Only an env-named personal\nassociation that is missing or invalid exits 1.\n\nOptions:\n  --cwd <path>   Directory to resolve from (overrides BACKLOG_CWD)\n  --json         Versioned JSON explanation\n  --plain        Plain text explanation (default)\n  -h, --help     Display this help\n\nExit 0 when a project resolves or candidates are ambiguous (both are\nreported); exit 1 when no project encloses the directory or the\nenv-named personal association is invalid.\n";
 
@@ -9036,8 +9296,16 @@ fn run_context(args: &[String]) -> ExitCode {
                 },
                 Err(message) => return fail(&message),
             },
-            "--checkpoint" => match take_value("--checkpoint", &mut index) {
-                Ok(value) => checkpoint_path = Some(value),
+            "--checkpoint" | "--since" => match take_value(name, &mut index) {
+                Ok(value) => {
+                    if checkpoint_path
+                        .as_deref()
+                        .is_some_and(|existing| existing != value)
+                    {
+                        return fail("error: --checkpoint and --since must name the same file");
+                    }
+                    checkpoint_path = Some(value);
+                }
                 Err(message) => return fail(&message),
             },
             "--save-checkpoint" => match take_value("--save-checkpoint", &mut index) {

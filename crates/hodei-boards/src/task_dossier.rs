@@ -14,6 +14,20 @@
 //! the local journal may create its operational-state database
 //! beside the project, exactly like the read-only execution
 //! state surface, but no journal record is added by a read.
+//!
+//! Task transfer (HDB-88 / DIST-AG3) derives from this same
+//! dossier: `handoff_local` projects the briefing a second
+//! agent recovers without conversational history (objective,
+//! linked decisions, open questions, pending interventions,
+//! unfulfilled criteria, failed tests, confirmed-point
+//! checkpoint and untouched reservation), and `resume_local`
+//! rebuilds it against the capsule anchored at a supplied
+//! checkpoint — delta when the base still anchors, resync full
+//! capsule when it does not, rejection when the checkpoint is
+//! foreign or invalid. Neither creates or moves a claim:
+//! adoption of live operations is only assessed, never
+//! granted, and always requires revalidation of holder and
+//! generation before any effect.
 
 use std::collections::BTreeSet;
 
@@ -25,9 +39,11 @@ use hodei_boards_backlog::evidence::current_criteria;
 use hodei_boards_backlog::project::ProjectContext;
 use hodei_boards_backlog::task::{self, Task};
 use hodei_boards_core::{
-    build_dossier, criterion_identity, sha256_hex, ContextCapsule, DossierCriterionInput,
+    build_dossier, build_transfer_briefing, build_transfer_resume, criterion_identity, sha256_hex,
+    ContextBuildError, ContextCapsule, ContextCheckpoint, DossierCriterionInput,
     DossierDecisionInput, DossierExecutionInput, DossierInput, DossierQuestionInput,
-    DossierReceiptInput, DossierTaskInput, DossierView, EvidenceReport,
+    DossierReceiptInput, DossierTaskInput, DossierView, EvidenceReport, TransferBriefing,
+    TransferResume,
 };
 
 /// Typed failure of a dossier request at the application seam.
@@ -38,6 +54,13 @@ pub enum DossierError {
     NotFound,
     /// An authorized source could not be read (sanitized).
     Io(String),
+    /// A supplied transfer checkpoint is foreign or invalid
+    /// (HDB-88): another account/source/task/incarnation, a
+    /// malformed or tampered document, or a future issuance.
+    /// The rejection carries no content from any scope; the
+    /// caller may still fetch the authorized references or
+    /// request a fresh full capsule without a checkpoint.
+    CheckpointRejected(hodei_boards_core::CheckpointRejection),
 }
 
 impl std::fmt::Display for DossierError {
@@ -45,6 +68,9 @@ impl std::fmt::Display for DossierError {
         match self {
             Self::NotFound => f.write_str("task not found"),
             Self::Io(message) => write!(f, "dossier source unavailable: {message}"),
+            Self::CheckpointRejected(rejection) => {
+                write!(f, "CHECKPOINT_REJECTED: {}", rejection.reason)
+            }
         }
     }
 }
@@ -299,10 +325,40 @@ pub fn capsule_local(
     task_id: &str,
     now_unix: i64,
 ) -> Result<Option<ContextCapsule>, DossierError> {
-    let request = task_context::ContextRequestParams::new(task_id, now_unix);
+    capsule_local_with_checkpoint(
+        project,
+        task_id,
+        now_unix,
+        None,
+        hodei_boards_core::DEFAULT_CHECKPOINT_MAX_AGE_SECS,
+    )
+}
+
+/// Shared capsule anchored at an optional confirmed-point
+/// checkpoint (HDB-88). A foreign or invalid checkpoint is a
+/// typed rejection, never a silent degradation: the caller
+/// must not receive a partial view pretending the base
+/// anchored. A base that no longer anchors within the age
+/// bound is not an error here — the pure builder marks the
+/// capsule with its resync/full-snapshot outcome instead.
+/// Other refusals (for example budget) keep the declared
+/// unknown degradation of [`capsule_local`].
+pub fn capsule_local_with_checkpoint(
+    project: &ProjectContext,
+    task_id: &str,
+    now_unix: i64,
+    checkpoint: Option<ContextCheckpoint>,
+    max_checkpoint_age_secs: i64,
+) -> Result<Option<ContextCapsule>, DossierError> {
+    let mut request = task_context::ContextRequestParams::new(task_id, now_unix);
+    request.checkpoint = checkpoint;
+    request.max_checkpoint_age_secs = max_checkpoint_age_secs;
     match task_context::build_local(project, &request) {
         Ok(capsule) => Ok(Some(capsule)),
         Err(task_context::TaskContextError::NotFound) => Err(DossierError::NotFound),
+        Err(task_context::TaskContextError::Build(ContextBuildError::CheckpointRejected(
+            rejection,
+        ))) => Err(DossierError::CheckpointRejected(rejection)),
         Err(_) => Ok(None),
     }
 }
@@ -420,11 +476,49 @@ pub async fn dossier_local_async_with_findings(
     external_findings: Vec<hodei_boards_core::ExternalFindingInput>,
     external_findings_known: bool,
 ) -> Result<DossierView, DossierError> {
+    dossier_local_async_with_checkpoint(
+        project,
+        task_id,
+        request_ids,
+        now_unix,
+        external_findings,
+        external_findings_known,
+        None,
+        hodei_boards_core::DEFAULT_CHECKPOINT_MAX_AGE_SECS,
+    )
+    .await
+}
+
+/// Local dossier whose shared capsule is anchored at an
+/// optional confirmed-point checkpoint (HDB-88): a foreign or
+/// invalid checkpoint rejects the whole request with the
+/// typed checkpoint error, a base that no longer anchors
+/// within the age bound yields the builder's full-snapshot
+/// resync capsule, and every other plane is collected exactly
+/// as in the plain dossier. Reading writes no task byte and
+/// creates or moves no claim.
+#[allow(clippy::too_many_arguments)]
+pub async fn dossier_local_async_with_checkpoint(
+    project: &ProjectContext,
+    task_id: &str,
+    request_ids: &[String],
+    now_unix: i64,
+    external_findings: Vec<hodei_boards_core::ExternalFindingInput>,
+    external_findings_known: bool,
+    checkpoint: Option<ContextCheckpoint>,
+    max_checkpoint_age_secs: i64,
+) -> Result<DossierView, DossierError> {
     let all = task::load_all_tasks(project).map_err(|error| DossierError::Io(error.to_string()))?;
     let task = task::resolve_task_for_view(project, &all, task_id)
         .map_err(|error| DossierError::Io(error.to_string()))?
         .ok_or(DossierError::NotFound)?;
-    let capsule = capsule_local(project, &task.id, now_unix)?;
+    let capsule = capsule_local_with_checkpoint(
+        project,
+        &task.id,
+        now_unix,
+        checkpoint,
+        max_checkpoint_age_secs,
+    )?;
     let task_in = task_input(project, &task);
     let (all_decisions, decisions_known) = decisions_with_known(project);
     let questions = question_inputs(&task, &all_decisions);
@@ -849,5 +943,302 @@ pub fn render_operational_cost_plain(cost: &hodei_boards_core::OperationalCost) 
         cost_metric_plain(&cost.wall_clock_seconds),
         cost.creates_cost_ledger
     ));
+    out
+}
+
+/// Builds the transfer handoff of one task (HDB-88): the
+/// briefing a second agent recovers without conversational
+/// history, plus the full confirmed-point checkpoint document
+/// of the capsule built for this view, when one was built —
+/// the document a successor hands back as `resume --since`.
+/// Reading creates no reservation and re-executes nothing.
+pub async fn handoff_local_async(
+    project: &ProjectContext,
+    task_id: &str,
+    now_unix: i64,
+) -> Result<(TransferBriefing, Option<ContextCheckpoint>), DossierError> {
+    let view =
+        dossier_local_async_with_findings(project, task_id, &[], now_unix, Vec::new(), false)
+            .await?;
+    let checkpoint = view
+        .capsule
+        .as_ref()
+        .map(|capsule| capsule.checkpoint.clone());
+    Ok((build_transfer_briefing(&view), checkpoint))
+}
+
+/// Synchronous transfer handoff for CLI-style callers.
+pub fn handoff_local(
+    project: &ProjectContext,
+    task_id: &str,
+    now_unix: i64,
+) -> Result<(TransferBriefing, Option<ContextCheckpoint>), DossierError> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|error| DossierError::Io(error.to_string()))?;
+    runtime.block_on(handoff_local_async(project, task_id, now_unix))
+}
+
+/// Resumes one task from an optional confirmed point (HDB-88):
+/// the dossier is rebuilt with its capsule anchored at
+/// `since`, so the outcome carries the incremental delta when
+/// the base still anchors, the resync full capsule when it no
+/// longer does, and the adoption assessment for `actor`
+/// against the reservation as observed now. A foreign or
+/// invalid `since` rejects with the typed checkpoint error
+/// before any view is returned; recovering context never
+/// transfers the reservation.
+pub async fn resume_local_async(
+    project: &ProjectContext,
+    task_id: &str,
+    since: Option<ContextCheckpoint>,
+    max_checkpoint_age_secs: i64,
+    actor: Option<&str>,
+    now_unix: i64,
+) -> Result<TransferResume, DossierError> {
+    let checkpoint_supplied = since.is_some();
+    let base_checkpoint_manifest_digest = since
+        .as_ref()
+        .map(|checkpoint| checkpoint.manifest_digest.clone());
+    let view = dossier_local_async_with_checkpoint(
+        project,
+        task_id,
+        &[],
+        now_unix,
+        Vec::new(),
+        false,
+        since,
+        max_checkpoint_age_secs,
+    )
+    .await?;
+    Ok(build_transfer_resume(
+        &view,
+        checkpoint_supplied,
+        base_checkpoint_manifest_digest,
+        actor,
+    ))
+}
+
+/// Synchronous transfer resume for CLI-style callers.
+#[allow(clippy::too_many_arguments)]
+pub fn resume_local(
+    project: &ProjectContext,
+    task_id: &str,
+    since: Option<ContextCheckpoint>,
+    max_checkpoint_age_secs: i64,
+    actor: Option<&str>,
+    now_unix: i64,
+) -> Result<TransferResume, DossierError> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|error| DossierError::Io(error.to_string()))?;
+    runtime.block_on(resume_local_async(
+        project,
+        task_id,
+        since,
+        max_checkpoint_age_secs,
+        actor,
+        now_unix,
+    ))
+}
+
+/// Plain-text form of a transfer briefing (HDB-88): objective,
+/// decisions, open questions, pending work, failed tests,
+/// confirmed point and reservation state, in that order. The
+/// same facts the versioned JSON carries; nothing is added.
+#[must_use]
+pub fn render_transfer_plain(briefing: &TransferBriefing) -> String {
+    let mut out = format!(
+        "Transfer handoff for {} (read-only; reserves and re-executes nothing)\n",
+        briefing.task_id
+    );
+    let objective = &briefing.objective;
+    out.push_str(&format!(
+        "Objective: [{}] {} link {}\n",
+        objective.status, objective.title, objective.deep_link
+    ));
+    for criterion in &objective.criteria {
+        out.push_str(&format!(
+            "  criterion #{} [{}] {}{}\n",
+            criterion.index,
+            criterion.hash,
+            criterion.text,
+            if criterion.checked { " (checked)" } else { "" }
+        ));
+    }
+    out.push_str("Decisions:\n");
+    if briefing.decisions.is_empty() {
+        out.push_str("  none linked\n");
+    }
+    for decision in &briefing.decisions {
+        out.push_str(&format!(
+            "  decision {} [{}] {} (question {})\n",
+            decision.id,
+            decision.status,
+            decision.title,
+            decision
+                .source_index
+                .map(|index| index.to_string())
+                .unwrap_or_else(|| "-".to_string())
+        ));
+    }
+    out.push_str("Open questions:\n");
+    if briefing.open_questions.is_empty() {
+        out.push_str("  none\n");
+    }
+    for question in &briefing.open_questions {
+        out.push_str(&format!(
+            "  question #{} asked {} decision={}\n",
+            question.index,
+            question.created_date,
+            question.decision_id.as_deref().unwrap_or("-")
+        ));
+    }
+    out.push_str("Pending:\n");
+    if briefing.pending_interventions.is_empty() && briefing.unfulfilled_criteria.is_empty() {
+        out.push_str("  none\n");
+    }
+    for intervention in &briefing.pending_interventions {
+        out.push_str(&format!(
+            "  [{}] {} cause={} next={}\n",
+            intervention.kind, intervention.id, intervention.cause, intervention.next_action
+        ));
+    }
+    for criterion in &briefing.unfulfilled_criteria {
+        out.push_str(&format!(
+            "  unfulfilled {} {} gaps={}\n",
+            criterion.criterion_hash,
+            criterion.criterion_text,
+            criterion
+                .gaps
+                .iter()
+                .map(|gap| gap.code.as_str())
+                .collect::<Vec<_>>()
+                .join(",")
+        ));
+    }
+    if let Some(next) = &briefing.next_check {
+        out.push_str(&format!("  next-check: {next}\n"));
+    }
+    out.push_str(&format!(
+        "  candidates={:?} fulfilling={:?} pending-requests={:?} unknown-result={:?} reconcile-first={}\n",
+        briefing.candidate_receipt_ids,
+        briefing.fulfilling_record_ids,
+        briefing.pending_request_ids,
+        briefing.unknown_result_request_ids,
+        briefing.reconcile_before_successor
+    ));
+    out.push_str("Failed tests:\n");
+    if briefing.failed_tests.is_empty() {
+        out.push_str("  none recorded as failed\n");
+    }
+    for failed in &briefing.failed_tests {
+        out.push_str(&format!(
+            "  {} criterion={} producer={} method={} result={} state={} historical={}\n",
+            failed.record_id,
+            failed.criterion_hash,
+            failed.producer,
+            failed.method,
+            failed.result,
+            failed.derived_state,
+            failed.historical
+        ));
+    }
+    out.push_str(&format!(
+        "Checkpoint: capsule={} manifest={} checkpoint-manifest={} issued-at={}\n",
+        briefing.checkpoint.capsule_id.as_deref().unwrap_or("-"),
+        briefing
+            .checkpoint
+            .manifest_digest
+            .as_deref()
+            .unwrap_or("-"),
+        briefing
+            .checkpoint
+            .checkpoint_manifest_digest
+            .as_deref()
+            .unwrap_or("-"),
+        briefing
+            .checkpoint
+            .checkpoint_issued_at
+            .map(|at| at.to_string())
+            .unwrap_or_else(|| "-".to_string())
+    ));
+    let reservation = &briefing.reservation;
+    out.push_str(&format!(
+        "Reservation: holder={} provider={} generation={} lease={} expires={} transferred={} requires-revalidation={}\n",
+        reservation.holder_subject.as_deref().unwrap_or("-"),
+        reservation.provider.as_deref().unwrap_or("-"),
+        reservation
+            .generation
+            .map(|generation| generation.to_string())
+            .unwrap_or_else(|| "-".to_string()),
+        reservation.lease_state.as_deref().unwrap_or("-"),
+        reservation
+            .lease_expires_at_unix
+            .map(|expires| expires.to_string())
+            .unwrap_or_else(|| "-".to_string()),
+        reservation.transferred,
+        reservation.requires_revalidation_before_effect
+    ));
+    out.push_str(&format!(
+        "Coverage: capsule={} evidence={} executions={} claims={} decisions={}\n",
+        briefing.coverage.capsule_status,
+        briefing.coverage.evidence_status,
+        briefing.coverage.executions_status,
+        briefing.coverage.claims_status,
+        briefing.coverage.decisions_status
+    ));
+    out
+}
+
+/// Plain-text form of a resume outcome (HDB-88): the briefing
+/// preceded by the resume mode, the delta or resync summary
+/// and the adoption assessment for the presenting actor.
+#[must_use]
+pub fn render_resume_plain(resume: &TransferResume) -> String {
+    let mut out = format!(
+        "Resume mode: {} (base checkpoint manifest {})\n",
+        resume.mode,
+        resume
+            .base_checkpoint_manifest_digest
+            .as_deref()
+            .unwrap_or("-")
+    );
+    if let Some(resync) = &resume.resync {
+        out.push_str(&format!(
+            "Resync: reason={} full-snapshot={} (complete authorized capsule offered; no delta invented)\n",
+            resync.reason, resync.full_snapshot
+        ));
+    }
+    if let Some(delta) = &resume.delta {
+        out.push_str(&format!(
+            "Delta: criteria-changed={} dependencies-changed={} evidence-changed={} (base {} -> head {})\n",
+            delta.criteria_changed,
+            delta.dependencies_changed,
+            delta.evidence_changed,
+            delta.base_manifest_digest,
+            delta.head_manifest_digest
+        ));
+    }
+    if resume.delta_omitted_by_budget {
+        out.push_str("Delta: supplied checkpoint anchored but its delta block was omitted by budget; the full capsule above applies\n");
+    }
+    out.push_str(&format!(
+        "Adoption: actor={} verdict={} reason={} holder={} generation={} transferred={} requires-revalidation={}\n",
+        resume.adoption.actor.as_deref().unwrap_or("-"),
+        resume.adoption.verdict,
+        resume.adoption.reason.as_deref().unwrap_or("-"),
+        resume.adoption.holder_subject.as_deref().unwrap_or("-"),
+        resume
+            .adoption
+            .generation
+            .map(|generation| generation.to_string())
+            .unwrap_or_else(|| "-".to_string()),
+        resume.adoption.transferred,
+        resume.adoption.requires_revalidation_before_effect
+    ));
+    out.push_str(&render_transfer_plain(&resume.briefing));
     out
 }
