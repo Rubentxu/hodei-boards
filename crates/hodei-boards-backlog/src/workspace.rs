@@ -1360,7 +1360,7 @@ fn pending_receipt(text: &str) -> Option<(String, String)> {
 
 static TEMP_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-fn write_atomic(path: &Path, content: &str) -> Result<(), String> {
+pub(crate) fn write_atomic(path: &Path, content: &str) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
@@ -1939,6 +1939,29 @@ impl BoardsDirs {
             .join("tenants")
             .join(tenant)
             .join("preferences.toml"))
+    }
+
+    /// Local repository registry path for one account: the descriptor
+    /// tenant folder holds `repositories.toml` beside descriptors and
+    /// preferences (HDB-71). The file records locally attached
+    /// repository bindings keyed by their stable instance, tenant,
+    /// project and source identity; it declares no credentials and
+    /// never replaces the committed `.board` link.
+    pub fn repositories_path(&self, instance: &str, tenant: &str) -> Result<PathBuf, DirsError> {
+        for (kind, value) in [("instance", instance), ("tenant", tenant)] {
+            if !valid_account_segment(value) {
+                return Err(DirsError::InvalidSegment {
+                    kind: kind.to_string(),
+                    value: value.to_string(),
+                });
+            }
+        }
+        Ok(self
+            .require_instances_dir()?
+            .join(instance)
+            .join("tenants")
+            .join(tenant)
+            .join("repositories.toml"))
     }
 }
 

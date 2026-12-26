@@ -43,6 +43,8 @@ pub mod promotion;
 pub mod proposals;
 pub mod questions;
 pub mod render;
+/// Repository discovery, attachment and selective cloning (HDB-71).
+pub mod repo_registry;
 /// Shared task, document and decision search.
 pub mod search;
 pub mod status_callback;
@@ -107,6 +109,11 @@ pub use proposals::{
 pub use render::{
     render_draft_list_json, render_task_list_json, render_task_list_plain, render_task_view_json,
     render_task_view_plain, sort_for_list,
+};
+pub use repo_registry::{
+    attach_repository, clone_repository, detach_repository, discover_preview,
+    discover_repositories, load_repositories, CloneOutcome, RepoRegistryError, RepositoriesFile,
+    RepositoryRecord, DEFAULT_DISCOVER_DEPTH,
 };
 pub use status_callback::{
     execute_status_callback, CallbackProfile, StatusCallbackOptions, StatusCallbackResult,

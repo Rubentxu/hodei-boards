@@ -1118,47 +1118,9 @@ fn load_personal_association() -> Result<Option<BoardAssociation>, ProjectError>
 /// removed. This is an identity heuristic, never a security proof.
 #[must_use]
 pub fn canonical_repository_url(raw: &str) -> String {
-    let mut value = raw.trim().to_string();
-    while value.ends_with('/') {
-        value.pop();
-    }
-    if let Some(stripped) = value.strip_suffix(".git") {
-        value = stripped.trim_end_matches('/').to_string();
-    }
-    // scp-like syntax: user@host:path (only outside a scheme URL, so a
-    // port in ssh://user@host:port/path is not mistaken for the path).
-    if let Some(at) = value.find('@') {
-        if !value[..at].contains("://") && !value[..at].contains('/') {
-            let rest = &value[at + 1..];
-            if let Some((host, path)) = rest.split_once(':') {
-                value = format!("{host}/{path}");
-            }
-        }
-    }
-    if let Some(scheme_end) = value.find("://") {
-        value = value[scheme_end + 3..].to_string();
-    }
-    if let Some(at) = value.find('@') {
-        let before = &value[..at];
-        if !before.contains('/') {
-            value = value[at + 1..].to_string();
-        }
-    }
-    let (host, path) = match value.split_once('/') {
-        Some((host, path)) => (host.to_string(), Some(path.to_string())),
-        None => (value.clone(), None),
-    };
-    let host = match host.split_once(':') {
-        Some((name, port)) if !port.is_empty() && port.chars().all(|c| c.is_ascii_digit()) => {
-            name.to_string()
-        }
-        _ => host,
-    };
-    let host = host.to_lowercase();
-    match path {
-        Some(path) => format!("{host}/{path}"),
-        None => host,
-    }
+    // The stable-identity rule lives in the pure core crate (HDB-71);
+    // this adapter name is kept for existing callers and tests.
+    hodei_boards_core::canonical_repository_identity(raw)
 }
 
 /// One configured Git remote of a checkout.
@@ -1189,13 +1151,10 @@ pub struct GitRemote {
 /// never a neutral outcome.
 #[must_use]
 pub fn declared_repository_matches(declared: &str, remotes: &[GitRemote]) -> bool {
-    let declared_canonical = canonical_repository_url(declared);
-    remotes.iter().any(|remote| {
-        let remote_canonical = canonical_repository_url(&remote.url);
-        remote_canonical == declared_canonical
-            || (declared_canonical.contains('/')
-                && remote_canonical.ends_with(&format!("/{declared_canonical}")))
-    })
+    // Delegates to the pure core rule (HDB-71) so association checks
+    // and repository discovery share one stable identity.
+    let urls: Vec<String> = remotes.iter().map(|remote| remote.url.clone()).collect();
+    hodei_boards_core::repository_identity_matches(declared, &urls)
 }
 
 /// Lists the push URL of every configured Git remote of a directory.
