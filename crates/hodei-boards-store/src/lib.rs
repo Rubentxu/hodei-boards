@@ -13,6 +13,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod alias;
 pub mod journal;
 pub mod local_project;
 #[cfg(feature = "hosted-postgres")]
@@ -36,3 +37,5 @@ pub use local_project::{
 pub use postgres::PgOperationStore;
 pub use sqlite::SqliteOperationStore;
 pub use sync::{PersistFetchOutcome, SyncStore};
+
+pub use alias::{AliasStore, AliasStoreError};

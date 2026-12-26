@@ -102,6 +102,16 @@ CREATE TABLE IF NOT EXISTS sync_staged_events (
     content TEXT,
     PRIMARY KEY (account, source_key, ref_name, sequence)
 );
+CREATE TABLE IF NOT EXISTS alias_assignments (
+    source_key TEXT NOT NULL,
+    stable_id TEXT NOT NULL,
+    provisional_alias TEXT NOT NULL,
+    final_alias TEXT NOT NULL,
+    parent_stable_id TEXT,
+    pre_existing INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (source_key, stable_id),
+    UNIQUE (source_key, final_alias)
+);
 CREATE TABLE IF NOT EXISTS audit_outbox (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
     event_id TEXT NOT NULL UNIQUE,

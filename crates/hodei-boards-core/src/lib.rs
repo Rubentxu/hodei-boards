@@ -155,7 +155,11 @@ pub use registry::{
     TargetState, HRN_BACKLOG_SOURCE_TYPE, HRN_BOARD_VIEW_TYPE, HRN_PROJECT_TYPE,
     HRN_REPOSITORY_TYPE,
 };
-pub use work_item::{WorkItemRef, HRN_RESOURCE_TYPE, HRN_SERVICE};
+pub use work_item::{
+    rewrite_structured_refs, AliasAssignment, AliasError, AliasState, HumanAlias,
+    PendingAssignment, PublicationMap, RewriteReport, StableWorkItemId, TaskStructuredRefs,
+    WorkItemRef, HRN_RESOURCE_TYPE, HRN_SERVICE, MAX_OPERATION_KEY_LEN,
+};
 
 /// Product name reported by the composed binary.
 pub const PRODUCT_NAME: &str = "hodei-boards";
