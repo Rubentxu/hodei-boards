@@ -523,6 +523,89 @@ const GOLDEN: &[&str] = &[
     "task.why|read|read-only|true|true|cli|",
 ];
 
+/// Synthesizes one schema-valid value for a field, by its declared
+/// type, enum and constraints, with name-based defaults for strings
+/// (ids point at TASK-1, actors at "probe", dates at fixed values).
+/// The server validator enforces required presence, types, length,
+/// numeric bounds, enum membership and array items, but not nested
+/// object requirements, so objects synthesize as empty.
+fn synthetic_value(name: &str, schema: &Value) -> Value {
+    if let Some(options) = schema.get("enum").and_then(Value::as_array) {
+        if let Some(first) = options.first() {
+            return first.clone();
+        }
+    }
+    match schema.get("type").and_then(Value::as_str) {
+        Some("array") => {
+            let items = schema
+                .get("items")
+                .cloned()
+                .unwrap_or_else(|| json!({"type": "string"}));
+            if schema.get("maxItems").and_then(Value::as_u64) == Some(0) {
+                json!([])
+            } else {
+                json!([synthetic_value(name, &items)])
+            }
+        }
+        Some("object") => json!({}),
+        Some("boolean") => json!(false),
+        Some("integer") => {
+            let minimum = schema.get("minimum").and_then(Value::as_i64).unwrap_or(1);
+            json!(minimum.max(1))
+        }
+        Some("number") => {
+            let minimum = schema.get("minimum").and_then(Value::as_f64).unwrap_or(1.0);
+            json!(if minimum > 1.0 { minimum } else { 1.0 })
+        }
+        _ => {
+            let mut text = match schema.get("format").and_then(Value::as_str) {
+                Some("date") => "2026-01-01".to_string(),
+                Some("date-time") => "2026-01-01T00:00:00Z".to_string(),
+                Some("uri") | Some("url") => "https://example.invalid/probe".to_string(),
+                _ if name == "id" || name.ends_with("Id") => "TASK-1".to_string(),
+                _ if name == "status" => "To Do".to_string(),
+                _ if name == "token" => "probe-token".to_string(),
+                _ => "probe".to_string(),
+            };
+            if let Some(minimum) = schema.get("minLength").and_then(Value::as_u64) {
+                while (text.chars().count() as u64) < minimum {
+                    text.push('x');
+                }
+            }
+            if let Some(maximum) = schema.get("maxLength").and_then(Value::as_u64) {
+                text = text.chars().take(maximum as usize).collect();
+            }
+            json!(text)
+        }
+    }
+}
+
+/// Builds the minimal valid argument object for one live tool
+/// schema: every `required` property synthesized, plus `query` when
+/// the schema declares it (the search handler needs a selector even
+/// though its schema requires nothing). Only declared properties
+/// are ever sent, respecting `additionalProperties: false`.
+fn synthetic_arguments(schema: &Value) -> Value {
+    let properties = schema.get("properties").and_then(Value::as_object);
+    let mut arguments = serde_json::Map::new();
+    let insert = |arguments: &mut serde_json::Map<String, Value>, name: &str| {
+        if let Some(field_schema) = properties.and_then(|properties| properties.get(name)) {
+            arguments.insert(name.to_string(), synthetic_value(name, field_schema));
+        }
+    };
+    if let Some(required) = schema.get("required").and_then(Value::as_array) {
+        for field in required {
+            if let Some(name) = field.as_str() {
+                insert(&mut arguments, name);
+            }
+        }
+    }
+    if properties.is_some_and(|properties| properties.contains_key("query")) {
+        insert(&mut arguments, "query");
+    }
+    Value::Object(arguments)
+}
+
 #[test]
 fn catalog_matches_golden_and_every_declaration_has_a_handler() {
     let root = project(&temporary("detector"));
@@ -641,13 +724,36 @@ fn catalog_matches_golden_and_every_declaration_has_a_handler() {
             "input properties drifted for {name}"
         );
     }
-    for name in &announced {
-        let response = session.call_tool(name, json!({}));
+    // Handler probe (HDB-89 review B1): every announced tool is
+    // called with the minimal arguments its live schema requires,
+    // synthesized by type/name, so the call always passes schema
+    // validation and reaches dispatch. Calling with `{}` would let
+    // pre-dispatch validation mask a missing handler for every tool
+    // with required fields. Two assertions guard the probe itself:
+    // the answer must not be the protocol "Tool not found" (-32602),
+    // and it must not be the pre-dispatch validation failure shape
+    // (`Validation failed: ...`), which would mean the probe never
+    // reached dispatch. Handler-level errors (not found, handler
+    // validation after dispatch) are fine: they prove a handler ran.
+    for tool in tools {
+        let name = tool["name"].as_str().expect("tool name");
+        let arguments = synthetic_arguments(&tool["inputSchema"]);
+        let response = session.call_tool(name, arguments);
         let rpc_error = response.get("error").and_then(|error| error.get("code"));
         assert_ne!(
             rpc_error.and_then(Value::as_i64),
             Some(-32602),
             "declared MCP tool {name} has no handler: {response}"
+        );
+        let text = response["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap_or_default();
+        let code = response["result"]["structuredContent"]["code"]
+            .as_str()
+            .unwrap_or_default();
+        assert!(
+            !(code == "VALIDATION_ERROR" && text.starts_with("Validation failed:")),
+            "probe for {name} stopped at pre-dispatch validation: {response}"
         );
     }
     drop(session);
