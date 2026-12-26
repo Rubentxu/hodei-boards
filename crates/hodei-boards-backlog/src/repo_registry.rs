@@ -22,7 +22,11 @@
 //! - cloning one binding downloads only that repository and creates
 //!   no Home structure or sibling repository;
 //! - no credentials are stored: the registry file rejects
-//!   credential-shaped keys and clone URLs with password userinfo.
+//!   credential-shaped keys, and repository URLs with password
+//!   userinfo are rejected on attach, on clone, and at load time
+//!   (user-only userinfo without a password is accepted). Error
+//!   messages never echo the URL, so a secret cannot leak through
+//!   them.
 
 use std::fmt;
 use std::fs;
@@ -235,12 +239,20 @@ fn parse_repositories(content: &str, path: &Path) -> Result<RepositoriesFile, Re
             }
             "repository" => {
                 let parts: Vec<&str> = value.split('|').collect();
+                // A persisted password must be rejected at load, with
+                // no echo of the record (and therefore of the secret)
+                // in the message.
+                if parts.len() == 4 && has_credential_userinfo(parts[2]) {
+                    return Err(invalid_record(
+                        path,
+                        "repository record carries credential userinfo in its URL; credentials must not be stored in the repositories file"
+                            .to_string(),
+                    ));
+                }
                 if parts.len() != 4 {
                     return Err(invalid_record(
                         path,
-                        format!(
-                            "repository record must have project|binding|url|path fields, found {line:?}"
-                        ),
+                        "repository record must have project|binding|url|path fields".to_string(),
                     ));
                 }
                 records.push(RepositoryRecord {
@@ -314,6 +326,15 @@ fn binding_from_record(record: &RepositoryRecord) -> Result<RepositoryBinding, R
             record.binding_hrn
         )));
     }
+    // Defense in depth: records normally arrive through the parser,
+    // which already rejects password userinfo; never rebuild a
+    // binding around a secret either. The URL is not echoed.
+    if has_credential_userinfo(&record.canonical_url) {
+        return Err(RepoRegistryError::Invalid(format!(
+            "record {} carries credential userinfo in its URL; credentials must not be stored in the repositories file",
+            record.binding_hrn
+        )));
+    }
     let binding = RepositoryBinding::new(
         &partition,
         &region,
@@ -344,6 +365,17 @@ pub fn attach_repository(
     if binding.account() != tenant || project_hrn.account() != tenant {
         return Err(RepoRegistryError::Invalid(format!(
             "binding or project account does not match tenant {tenant:?}"
+        )));
+    }
+    // Same rejection as the clone path, applied before anything is
+    // read or written: a URL with password userinfo is a secret and
+    // must never reach the repositories file. The URL is not echoed
+    // in the error. User-only userinfo (no password) stays accepted,
+    // matching the existing clone policy.
+    if has_credential_userinfo(binding.canonical_url().as_str()) {
+        return Err(RepoRegistryError::Invalid(format!(
+            "binding {} carries credential userinfo in its repository URL; credentials come from the system secret store",
+            binding.hrn().canonical()
         )));
     }
     // Validate the storable spelling before touching the file.
@@ -1124,6 +1156,98 @@ mod tests {
         assert_eq!(
             again,
             RepoRegistryError::Core(RegistryError::RepositoryNotFound)
+        );
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    fn url_binding(segment: &str, url: &str) -> RepositoryBinding {
+        RepositoryBinding::new(
+            "hodei",
+            "global",
+            "acme",
+            segment,
+            CanonicalLocation::new(url).expect("url"),
+        )
+        .expect("binding")
+    }
+
+    #[test]
+    fn attach_rejects_password_userinfo_without_touching_the_file() {
+        let base = scratch("userinfo-attach");
+        let dirs = test_dirs(&base);
+        let project = project_hrn();
+        let file_path = dirs
+            .repositories_path("hodei.example", "acme")
+            .expect("registry path");
+        let secret = url_binding("secret-repo", "https://user:s3cret@host.invalid/x.git");
+
+        // Same rejection as the clone path, at attach time: no record
+        // is written and the secret never appears in the error.
+        let error = attach_repository(&dirs, "hodei.example", "acme", &project, &secret, None)
+            .expect_err("password userinfo must be rejected at attach");
+        assert!(matches!(error, RepoRegistryError::Invalid(_)), "{error:?}");
+        assert!(
+            !error.to_string().contains("s3cret"),
+            "error must not echo the secret: {error}"
+        );
+        assert!(!file_path.exists(), "rejected attach must write nothing");
+
+        // With an existing registry, a rejected attach leaves the
+        // file byte for byte intact.
+        let clean = url_binding("clean-repo", "https://host.invalid/clean.git");
+        assert_eq!(
+            attach_repository(&dirs, "hodei.example", "acme", &project, &clean, None)
+                .expect("clean attach"),
+            AttachOutcome::Attached
+        );
+        let before = fs::read_to_string(&file_path).expect("registry content");
+        let error = attach_repository(&dirs, "hodei.example", "acme", &project, &secret, None)
+            .expect_err("password userinfo must stay rejected");
+        assert!(!error.to_string().contains("s3cret"), "{error}");
+        assert_eq!(
+            fs::read_to_string(&file_path).expect("registry content after rejection"),
+            before,
+            "rejected attach must leave the file intact"
+        );
+
+        // Existing policy for user-only userinfo (no password): it is
+        // an identity, not a secret, and stays accepted — on attach
+        // exactly as on clone.
+        let user_only = url_binding("user-repo", "https://user@host.invalid/y.git");
+        assert_eq!(
+            attach_repository(&dirs, "hodei.example", "acme", &project, &user_only, None)
+                .expect("user-only userinfo attach"),
+            AttachOutcome::Attached
+        );
+        let loaded = load_repositories(&dirs, "hodei.example", "acme").expect("reload");
+        assert_eq!(loaded.records().len(), 2);
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn load_rejects_persisted_password_userinfo_without_echoing_it() {
+        let base = scratch("userinfo-load");
+        let dirs = test_dirs(&base);
+        let file_path = dirs
+            .repositories_path("hodei.example", "acme")
+            .expect("registry path");
+        fs::create_dir_all(file_path.parent().expect("tenant dir")).expect("tenant dir");
+        fs::write(
+            &file_path,
+            "version = 1\nrepository = \"hrn:hodei:boards:global:acme:Project/HDB|hrn:hodei:boards:global:acme:Repository/x|https://user:s3cret@host.invalid/x.git|\"\n",
+        )
+        .expect("poisoned registry");
+
+        let error = load_repositories(&dirs, "hodei.example", "acme")
+            .expect_err("persisted password userinfo must be rejected at load");
+        assert!(matches!(error, RepoRegistryError::Invalid(_)), "{error:?}");
+        assert!(
+            !error.to_string().contains("s3cret"),
+            "error must not echo the secret: {error}"
+        );
+        assert!(
+            error.to_string().contains(&file_path.display().to_string()),
+            "error must name its origin: {error}"
         );
         let _ = fs::remove_dir_all(&base);
     }
