@@ -712,3 +712,117 @@ fn ac3_resolve_and_republish_revalidate_last_revision() {
     assert_eq!(task.title, "Beta");
     let _ = fs::remove_dir_all(&root);
 }
+
+/// Review B1 (HDB-75): a staged upsert that is not this task must
+/// never integrate, even when the local candidate changed nothing.
+/// The backlog parser accepts frontmatter-less text as an empty
+/// task, so identity is validated before merging; garbage and a
+/// well-formed foreign document both conflict, preserve the
+/// candidate and leave the file byte-identical.
+#[tokio::test]
+async fn b1_staged_garbage_and_foreign_id_upserts_conflict_without_integrating() {
+    let foreign = "---\nid: TASK-9\ntitle: Foreign\nstatus: Done\ncreated_date: '2026-01-01T00:00:00Z'\nlabels: []\ndependencies: []\n---\n\n## Description\n\nForeign body.\n";
+    for (tag, payload) in [
+        ("garbage", "basura sin frontmatter\nesto no es una tarea\n"),
+        ("foreign", foreign),
+    ] {
+        let root = unique_project(&format!("b1-{tag}"));
+        let path = write_task(&root, "TASK-1", "Alpha");
+        let original = fs::read_to_string(&path).expect("original content");
+        // Local candidate with no changes: the case the guard miss
+        // used to converge into an empty remote task.
+        let (token, _) = preview(&root, vec![("TASK-1".to_string(), ChangeEdit::default())]);
+        let staged = stage(vec![
+            RemoteEvent::upsert(1, "TASK-1", payload).expect("upsert")
+        ])
+        .await;
+        let pulled = pull_changes(
+            &project(&root),
+            &token,
+            &binding(&root),
+            &staged,
+            &PreloadedClaims::new(),
+            NOW,
+            None,
+        )
+        .expect("pull");
+        let item = item(&pulled, "TASK-1");
+        assert_eq!(item["outcome"], json!("conflicted"), "{tag}: {pulled}");
+        assert_eq!(item["preservedCandidate"], json!(true), "{tag}: {pulled}");
+        assert_eq!(item["conflicts"][0]["field"], json!("task"), "{tag}");
+        assert_eq!(
+            item["conflicts"][0]["remote"],
+            json!("<unparseable>"),
+            "{tag}: {pulled}"
+        );
+        assert!(pulled["previewToken"].is_null(), "{tag}: {pulled}");
+        assert_eq!(
+            fs::read_to_string(&path).expect("file after pull"),
+            original,
+            "{tag}: task file must stay intact"
+        );
+        assert!(FileProposalStore::for_project(&project(&root))
+            .latest_draft(&token, "TASK-1")
+            .expect("draft lookup")
+            .is_some());
+        let _ = fs::remove_dir_all(&root);
+    }
+}
+
+/// Review B1 minor: a corrupt current file on disk is unparsed
+/// evidence, not a deletion. With no staged event it must report
+/// conflicted/unparsed (never deleted or delete-vs-edit), preserve
+/// the candidate and write nothing, whether or not local changed.
+#[test]
+fn b1_minor_corrupt_current_file_is_unparsed_not_deleted() {
+    for (tag, edit) in [
+        (
+            "unchanged",
+            ChangeEdit {
+                title: Some("Alpha".to_string()),
+                ..ChangeEdit::default()
+            },
+        ),
+        (
+            "changed",
+            ChangeEdit {
+                title: Some("Beta".to_string()),
+                ..ChangeEdit::default()
+            },
+        ),
+    ] {
+        let root = unique_project(&format!("b1-minor-{tag}"));
+        let path = write_task(&root, "TASK-1", "Alpha");
+        let (token, _) = preview(&root, vec![("TASK-1".to_string(), edit)]);
+        let garbage = "basura sin frontmatter\nel fichero esta corrupto\n";
+        fs::write(&path, garbage).expect("corrupt task file");
+        let pulled = pull_changes(
+            &project(&root),
+            &token,
+            &binding(&root),
+            &[],
+            &PreloadedClaims::new(),
+            NOW,
+            None,
+        )
+        .expect("pull");
+        let item = item(&pulled, "TASK-1");
+        assert_eq!(item["outcome"], json!("conflicted"), "{tag}: {pulled}");
+        assert_eq!(
+            item["conflicts"][0]["remote"],
+            json!("<unparseable>"),
+            "{tag}: {pulled}"
+        );
+        assert!(pulled["previewToken"].is_null(), "{tag}: {pulled}");
+        assert_eq!(
+            fs::read_to_string(&path).expect("file after pull"),
+            garbage,
+            "{tag}: corrupt file must stay untouched"
+        );
+        assert!(FileProposalStore::for_project(&project(&root))
+            .latest_draft(&token, "TASK-1")
+            .expect("draft lookup")
+            .is_some());
+        let _ = fs::remove_dir_all(&root);
+    }
+}

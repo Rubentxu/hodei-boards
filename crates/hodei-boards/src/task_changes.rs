@@ -1682,6 +1682,42 @@ fn unparsed_conflict() -> FieldConflict {
     }
 }
 
+/// Parses `content` as the merge snapshot of `expected_id`, refusing
+/// documents whose parsed identity is another task (or no task at
+/// all). The backlog parser accepts frontmatter-less text as an
+/// empty task, so an observed remote payload is only trusted when
+/// its parsed `id` names the item being integrated (review B1 on
+/// HDB-75): garbage and foreign documents both fail closed here.
+fn parse_merge_for(content: &str, expected_id: &str, prefix: &str) -> Option<MergeTask> {
+    let parsed = task::parse_task(content, None).ok()?;
+    if task::task_ids_equal(&parsed.id, expected_id, prefix) {
+        Some(merge_from_task(&parsed))
+    } else {
+        None
+    }
+}
+
+/// Whether a file for `task_id` sits in the active tasks directory
+/// even though the snapshot loader did not return it as that task
+/// (present but unloadable: skipped parse or a foreign document
+/// under this task's file name). Such a file is corrupt evidence,
+/// not a remote deletion, so callers label it unparsed/conflicted
+/// instead of deleted/delete-vs-edit.
+fn task_file_present_but_unloadable(project: &ProjectContext, task_id: &str, prefix: &str) -> bool {
+    let directory = project.tasks_dir();
+    let Ok(entries) = std::fs::read_dir(&directory) else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        let name = entry.file_name().to_string_lossy().to_string();
+        let Some(stem) = name.strip_suffix(".md") else {
+            return false;
+        };
+        let id_part = stem.split(" - ").next().unwrap_or(stem).trim();
+        task::task_ids_equal(id_part, task_id, prefix)
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 fn pull_item(
     project: &ProjectContext,
@@ -1698,6 +1734,8 @@ fn pull_item(
         .as_ref()
         .map(|(task, snap)| (task.clone(), snap.content.clone(), snap.revision.clone()));
     let current_revision = current.as_ref().map(|(_, _, revision)| revision.clone());
+    let unloadable_present =
+        current.is_none() && task_file_present_but_unloadable(project, &item.task_id, prefix);
     let best = staged
         .iter()
         .filter(|event| task::task_ids_equal(event.item_id(), &item.task_id, prefix))
@@ -1743,17 +1781,25 @@ fn pull_item(
     let remote_state = match best {
         Some(event) => match event.kind() {
             RemoteEventKind::Tombstone => RemoteState::Deleted,
-            RemoteEventKind::Upsert { content } => match parse_merge(content) {
-                Some(remote) => RemoteState::Present(remote),
-                None => RemoteState::Unparsed,
-            },
+            RemoteEventKind::Upsert { content } => {
+                match parse_merge_for(content, &item.task_id, prefix) {
+                    Some(remote) => RemoteState::Present(remote),
+                    None => RemoteState::Unparsed,
+                }
+            }
         },
         None => match &snapshot {
-            Some((_, snap)) => match parse_merge(&snap.content) {
+            Some((_, snap)) => match parse_merge_for(&snap.content, &item.task_id, prefix) {
                 Some(remote) => RemoteState::Present(remote),
                 None => RemoteState::Unparsed,
             },
-            None => RemoteState::Deleted,
+            None => {
+                if unloadable_present {
+                    RemoteState::Unparsed
+                } else {
+                    RemoteState::Deleted
+                }
+            }
         },
     };
     match remote_state {
@@ -1843,6 +1889,26 @@ fn pull_item(
             }
         }
         RemoteState::Present(remote_merge) => {
+            if unloadable_present {
+                save_candidate(
+                    store,
+                    preview,
+                    item,
+                    observed_revision,
+                    "conflict",
+                    now_unix,
+                )?;
+                return Ok(ItemMerge {
+                    source,
+                    outcome: "conflicted".to_string(),
+                    diffs: Vec::new(),
+                    conflicts: vec![unparsed_conflict()],
+                    merged: None,
+                    current: None,
+                    preserved: true,
+                    staged_sequence,
+                });
+            }
             let diffs = diff_fields(Some(&base_merge), &local_merge, Some(&remote_merge));
             let outcome = merge_tasks(Some(&base_merge), &local_merge, Some(&remote_merge));
             match outcome {
@@ -1931,8 +1997,12 @@ fn pull_item(
 /// `staged` is the already-loaded staged replica for the cursor
 /// (for example `SyncStore::staged_events` at the async edge): the
 /// latest event per task wins, an upsert contributes its document
-/// and a tombstone is a remote deletion. Without a staged event
-/// for a task, the current file is the observed remote. Converged
+/// and a tombstone is a remote deletion. An upsert whose parsed
+/// `id` does not name the staged task (garbage without frontmatter
+/// or another task's document) is unparsed: the item conflicts,
+/// its candidate is preserved and nothing is integrated. Without
+/// a staged event for a task, the current file is the observed
+/// remote. Converged
 /// items become one new merged preview bound to the current file
 /// revision; conflicted items (including delete versus edit) keep
 /// their preserved candidate and write nothing, while independent
@@ -2024,6 +2094,19 @@ fn resolve_item(
         });
     };
     let Some((current_task, snap)) = snapshot else {
+        if task_file_present_but_unloadable(project, &item.task_id, &task_prefix(project)) {
+            save_candidate(store, preview, item, None, "conflict", now_unix)?;
+            return Ok(ItemMerge {
+                source,
+                outcome: "conflicted".to_string(),
+                diffs: Vec::new(),
+                conflicts: vec![unparsed_conflict()],
+                merged: None,
+                current: None,
+                preserved: true,
+                staged_sequence: None,
+            });
+        }
         let diffs = diff_fields(Some(&base_merge), &local_merge, None);
         let conflicts = vec![FieldConflict {
             field: "task".to_string(),
@@ -2049,7 +2132,8 @@ fn resolve_item(
         snap.content.clone(),
         snap.revision.clone(),
     );
-    let Some(remote_merge) = parse_merge(&snap.content) else {
+    let Some(remote_merge) = parse_merge_for(&snap.content, &item.task_id, &task_prefix(project))
+    else {
         save_candidate(
             store,
             preview,
