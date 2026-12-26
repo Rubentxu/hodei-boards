@@ -12,9 +12,27 @@ use crate::config::{parse_config, serialize_config, BacklogConfig, ConfigError, 
 /// File, at a project root or at the enclosing Git top level, that
 /// associates the checkout with a Boards instance scope.
 ///
-/// The format is flat `key: value` lines with the keys `instance`,
-/// `tenant`, `project`, `source` and `repository`. Unknown keys are
-/// ignored so newer files stay readable.
+/// The canonical format is the sectioned form:
+///
+/// ```text
+/// version = 1
+/// [board]
+/// instance = "hodei.example"
+/// tenant = "acme"
+/// project = "boards"
+/// [repository]
+/// name = "org/mono"
+/// ```
+///
+/// Flat `key: value` lines (`instance:`, `tenant:`, `project:`,
+/// `source:`, `repository:`) are also accepted, with `:` or `=`
+/// separators in any section. `[repository] name` declares a path
+/// identity (`org/mono`) that is contrasted with the configured
+/// remotes by [`declared_repository_matches`]; a full URL may be
+/// declared instead with `repository` or `url`. Unknown keys and
+/// unknown sections are ignored so newer files stay readable, but a
+/// declared repository identity that matches no remote rejects the
+/// whole association (fail closed).
 pub const BOARD_ASSOCIATION_FILE: &str = ".board";
 
 /// Environment variable naming a personal (per-user, uncommitted)
@@ -559,14 +577,84 @@ fn valid_scope_token(value: &str) -> bool {
             .all(|c| !c.is_whitespace() && !c.is_control() && c != '/' && c != '@')
 }
 
-/// Parses association content in flat `key: value` lines.
+/// Which part of an association file a line belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AssociationSection {
+    /// Before any header: flat keys and `version`.
+    Root,
+    /// `[board]`: instance scope keys.
+    Board,
+    /// `[repository]`: declared repository identity (`name`/`url`).
+    Repository,
+    /// Any other `[section]`: parsed for shape, contributes nothing.
+    Other,
+}
+
+fn association_section(header: &str) -> AssociationSection {
+    match header.trim().to_ascii_lowercase().as_str() {
+        "board" => AssociationSection::Board,
+        "repository" => AssociationSection::Repository,
+        _ => AssociationSection::Other,
+    }
+}
+
+/// Removes a trailing `#` comment that sits outside quotes.
+fn strip_association_comment(line: &str) -> &str {
+    let mut quote: Option<char> = None;
+    for (index, ch) in line.char_indices() {
+        match quote {
+            Some(active) if ch == active => quote = None,
+            Some(_) => {}
+            None if ch == '"' || ch == '\'' => quote = Some(ch),
+            None if ch == '#' => return line[..index].trim_end(),
+            None => {}
+        }
+    }
+    line
+}
+
+fn unquote_association_value(value: &str) -> &str {
+    let trimmed = value.trim();
+    if trimmed.len() >= 2
+        && ((trimmed.starts_with('"') && trimmed.ends_with('"'))
+            || (trimmed.starts_with('\'') && trimmed.ends_with('\'')))
+    {
+        &trimmed[1..trimmed.len() - 1]
+    } else {
+        trimmed.trim_matches(|c| c == '\'' || c == '"')
+    }
+}
+
+fn is_repository_key(key: &str) -> bool {
+    matches!(
+        key,
+        "repository" | "repo" | "remote_url" | "remoteUrl" | "url"
+    )
+}
+
+/// Parses association content (`.board` or personal association).
 ///
-/// Scope values must be single identity tokens; the `repository` value
-/// is a URL and is kept verbatim. Unknown keys are ignored.
+/// Two spellings are accepted and may be mixed:
+///
+/// - the sectioned design form, with `[board]` scope keys and a
+///   `[repository]` identity (`name = "org/mono"` or `url = "..."`),
+///   using `=` or `:` separators and optionally quoted values;
+/// - the flat form of `key: value` lines at the root.
+///
+/// Scope values must be single identity tokens; a declared repository
+/// value (URL or path identity such as `org/mono`) must be a single
+/// whitespace-free token and is kept verbatim in
+/// [`BoardAssociation::repository`]. A `version` other than `1` is
+/// rejected instead of being silently misread. Unknown keys and
+/// unknown sections are ignored.
 pub fn parse_board_association(
     content: &str,
     path: &Path,
 ) -> Result<BoardAssociation, ProjectError> {
+    let invalid = |message: String| ProjectError::InvalidBoardAssociation {
+        path: path.display().to_string(),
+        message,
+    };
     let mut association = BoardAssociation {
         instance: None,
         tenant: None,
@@ -575,38 +663,75 @@ pub fn parse_board_association(
         repository: None,
         path: path.to_path_buf(),
     };
+    let mut section = AssociationSection::Root;
     for raw_line in content.lines() {
-        let line = raw_line.trim();
-        if line.is_empty() || line.starts_with('#') {
+        let line = strip_association_comment(raw_line).trim();
+        if line.is_empty() {
             continue;
         }
-        let Some(colon) = line.find(':') else {
+        if line.starts_with('[') && line.ends_with(']') {
+            section = association_section(&line[1..line.len() - 1]);
             continue;
+        }
+        let separator = [line.find('='), line.find(':')].into_iter().flatten().min();
+        let Some(separator) = separator else {
+            return Err(invalid(format!(
+                "expected a `key = value` or `key: value` line, found {line:?}"
+            )));
         };
-        let key = line[..colon].trim();
-        let value = line[colon + 1..]
-            .trim()
-            .trim_matches(|c| c == '\'' || c == '"');
-        let slot = match key {
-            "instance" => &mut association.instance,
-            "tenant" | "account" => &mut association.tenant,
-            "project" | "project_id" | "projectId" => &mut association.project,
-            "source" | "source_id" | "sourceId" => &mut association.source,
-            "repository" | "repo" | "remote_url" | "remoteUrl" => &mut association.repository,
+        let raw_key = line[..separator].trim();
+        let value = unquote_association_value(&line[separator + 1..]);
+        // Dotted TOML keys (`board.instance`, `repository.name`) route
+        // like their sectioned spelling.
+        let (effective_section, key) = match raw_key.split_once('.') {
+            Some((head, tail)) => (association_section(head), tail.trim()),
+            None => (section, raw_key),
+        };
+        if effective_section == AssociationSection::Other {
+            continue;
+        }
+        if key == "version" && effective_section == AssociationSection::Root {
+            if value != "1" {
+                return Err(invalid(format!(
+                    "unsupported association version {value:?}: expected 1"
+                )));
+            }
+            continue;
+        }
+        let is_repository_identity =
+            effective_section == AssociationSection::Repository && key == "name";
+        let slot = match (effective_section, key) {
+            (_, "instance") if effective_section != AssociationSection::Repository => {
+                &mut association.instance
+            }
+            (_, "tenant") | (_, "account")
+                if effective_section != AssociationSection::Repository =>
+            {
+                &mut association.tenant
+            }
+            (_, "project") | (_, "project_id") | (_, "projectId")
+                if effective_section != AssociationSection::Repository =>
+            {
+                &mut association.project
+            }
+            (_, "source") | (_, "source_id") | (_, "sourceId")
+                if effective_section != AssociationSection::Repository =>
+            {
+                &mut association.source
+            }
+            _ if is_repository_identity || is_repository_key(key) => &mut association.repository,
             _ => continue,
         };
-        if key == "repository" || key == "repo" || key.ends_with("_url") || key.ends_with("Url") {
+        if is_repository_identity || is_repository_key(key) {
             if value.is_empty() || value.chars().any(|c| c.is_whitespace() || c.is_control()) {
-                return Err(ProjectError::InvalidBoardAssociation {
-                    path: path.display().to_string(),
-                    message: format!("invalid repository value {value:?}"),
-                });
+                return Err(invalid(format!(
+                    "invalid repository value {value:?}: expected a URL or path identity without whitespace"
+                )));
             }
         } else if !valid_scope_token(value) {
-            return Err(ProjectError::InvalidBoardAssociation {
-                path: path.display().to_string(),
-                message: format!("invalid {key} value {value:?}: expected a single token"),
-            });
+            return Err(invalid(format!(
+                "invalid {key} value {value:?}: expected a single token"
+            )));
         }
         *slot = Some(value.to_string());
     }
@@ -728,6 +853,33 @@ pub struct GitRemote {
     pub url: String,
 }
 
+/// Contrasts a declared repository identity with the configured
+/// remotes of a checkout.
+///
+/// The declared identity is either a full repository URL
+/// (`https://github.com/org/mono.git`, `git@github.com:org/mono.git`)
+/// or a path identity (`[repository] name = "org/mono"`). Both sides
+/// are canonicalized with [`canonical_repository_url`]. A declared
+/// identity matches a remote when the canonical forms are equal, or —
+/// for path identities containing a `/` — when the canonical remote
+/// ends with `/` plus the declared path on a segment boundary (so
+/// `org/mono` matches `example.invalid/org/mono` but never
+/// `example.invalid/fork/mono`). A single-segment name can only match
+/// by exact equality, never by suffix, so it cannot bless a fork
+/// under another owner. Returns `false` when there are no remotes:
+/// declared identity with nothing to contrast against is a mismatch,
+/// never a neutral outcome.
+#[must_use]
+pub fn declared_repository_matches(declared: &str, remotes: &[GitRemote]) -> bool {
+    let declared_canonical = canonical_repository_url(declared);
+    remotes.iter().any(|remote| {
+        let remote_canonical = canonical_repository_url(&remote.url);
+        remote_canonical == declared_canonical
+            || (declared_canonical.contains('/')
+                && remote_canonical.ends_with(&format!("/{declared_canonical}")))
+    })
+}
+
 /// Lists the push URL of every configured Git remote of a directory.
 #[must_use]
 pub fn git_remotes_at(directory: &Path) -> Vec<GitRemote> {
@@ -770,7 +922,8 @@ pub struct RepositoryExplanation {
     pub root: Option<String>,
     /// Configured remotes (push URLs), in `git remote -v` order.
     pub remotes: Vec<GitRemote>,
-    /// Repository URL declared by the considered association, if any.
+    /// Repository identity declared by the considered association
+    /// (full URL or `[repository] name` path), if any.
     pub declared_repository: Option<String>,
     /// Whether the declared repository matches a configured remote:
     /// `Some(true)`, `Some(false)` for a fork-like mismatch, or `None`
@@ -901,24 +1054,38 @@ fn explain_candidate(
             continue;
         };
         if let Some(declared) = &association.repository {
-            let declared_canonical = canonical_repository_url(declared);
-            let matches = remotes
-                .iter()
-                .any(|remote| canonical_repository_url(&remote.url) == declared_canonical);
-            if repository_matches.is_none() {
-                declared_repository = Some(declared.clone());
-                repository_matches = Some(matches);
-            }
+            // Fail closed (HDB-67/B1): an association that declares a
+            // repository identity (full URL or `[repository] name`)
+            // only applies when that identity positively matches a
+            // configured remote. No remotes, or only fork remotes,
+            // means rejection — never scope applied with a null match.
+            let matches = declared_repository_matches(declared, &remotes);
+            declared_repository = Some(declared.clone());
+            repository_matches = Some(matches);
             if !matches {
                 rejection_reason = Some(format!(
                     "declared repository {declared} matches no configured remote; a fork does not inherit this association"
                 ));
                 continue;
             }
+        } else {
+            // No identity declared here: the effective declaration, if
+            // this association applies, is this one's (none).
+            declared_repository = None;
+            repository_matches = None;
         }
         applied = Some((origin, association));
         break;
     }
+    debug_assert!(
+        match &applied {
+            None => true,
+            Some((_, association)) => {
+                association.repository.is_none() || repository_matches == Some(true)
+            }
+        },
+        "scope must never apply with a declared identity and a null/false match"
+    );
 
     let (origin, instance, tenant, project, source, association_path) = match applied {
         Some((applied_origin, association)) => {
@@ -1503,6 +1670,85 @@ mod tests {
             rejected,
             ProjectError::InvalidBoardAssociation { .. }
         ));
+    }
+
+    #[test]
+    fn board_association_parses_design_toml_form() {
+        let path = Path::new(".board");
+        let parsed = parse_board_association(
+            "version = 1\n[board]\ninstance = \"hodei.example\"\ntenant = \"acme\"\nproject = \"boards\"\n[repository]\nname = \"org/mono\"\n",
+            path,
+        )
+        .expect("parse design form");
+        assert_eq!(parsed.instance.as_deref(), Some("hodei.example"));
+        assert_eq!(parsed.tenant.as_deref(), Some("acme"));
+        assert_eq!(parsed.project.as_deref(), Some("boards"));
+        assert_eq!(parsed.repository.as_deref(), Some("org/mono"));
+    }
+
+    #[test]
+    fn board_association_parses_sections_with_colon_separators() {
+        // The reviewer's probe variant: sections with `:` separators
+        // and a `[repository] name`. The declared identity must land
+        // in `repository`, never be silently ignored.
+        let path = Path::new(".board");
+        let parsed = parse_board_association(
+            "[board]\ninstance: hodei.example\ntenant: acme\nproject: boards\n[repository]\nname: org/mono\n",
+            path,
+        )
+        .expect("parse colon sections");
+        assert_eq!(parsed.instance.as_deref(), Some("hodei.example"));
+        assert_eq!(parsed.tenant.as_deref(), Some("acme"));
+        assert_eq!(parsed.repository.as_deref(), Some("org/mono"));
+        let rejected = parse_board_association("version = 2\n", path)
+            .expect_err("unsupported version must fail closed");
+        assert!(matches!(
+            rejected,
+            ProjectError::InvalidBoardAssociation { .. }
+        ));
+    }
+
+    #[test]
+    fn declared_repository_matches_name_against_remotes() {
+        let remote = |url: &str| GitRemote {
+            name: "origin".to_string(),
+            url: url.to_string(),
+        };
+        // Path identity `org/mono` matches the same repository on any
+        // host spelling, and a local path remote ending in org/mono.
+        assert!(declared_repository_matches(
+            "org/mono",
+            &[remote("https://example.invalid/org/mono.git")]
+        ));
+        assert!(declared_repository_matches(
+            "org/mono",
+            &[remote("git@example.invalid:org/mono.git")]
+        ));
+        assert!(declared_repository_matches(
+            "org/mono",
+            &[remote("/srv/repos/org/mono.git")]
+        ));
+        // A fork under another owner never matches the path identity.
+        assert!(!declared_repository_matches(
+            "org/mono",
+            &[remote("https://example.invalid/fork/mono.git")]
+        ));
+        assert!(!declared_repository_matches(
+            "org/mono",
+            &[remote("https://example.invalid/org/mono-fork.git")]
+        ));
+        // Full-URL declarations still fold spellings of the same remote.
+        assert!(declared_repository_matches(
+            "https://example.invalid/org/mono.git",
+            &[remote("git@example.invalid:org/mono.git")]
+        ));
+        // Single-segment names match only by exact equality.
+        assert!(!declared_repository_matches(
+            "mono",
+            &[remote("https://example.invalid/org/mono.git")]
+        ));
+        // Declared identity with no remotes is a mismatch, not neutral.
+        assert!(!declared_repository_matches("org/mono", &[]));
     }
 
     #[test]

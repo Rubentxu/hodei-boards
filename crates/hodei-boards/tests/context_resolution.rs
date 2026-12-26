@@ -536,3 +536,112 @@ fn unassociated_modes_keep_working() {
     let _ = fs::remove_dir_all(&ws);
     let _ = fs::remove_dir_all(&empty);
 }
+
+/// The sectioned design form (B1): `[board]` scope plus
+/// `[repository] name` path identity, in `.board` and in a personal
+/// association file.
+#[test]
+fn explain_uses_board_file_in_design_form() {
+    let root = scratch("board-design");
+    make_project(&root, "Mono Project");
+    git(&root, &["init", "-q"]);
+    git(
+        &root,
+        &[
+            "remote",
+            "add",
+            "origin",
+            "https://example.invalid/org/mono.git",
+        ],
+    );
+    fs::write(
+        root.join(".board"),
+        "version = 1\n[board]\ninstance = \"hodei.example\"\ntenant = \"acme\"\nproject = \"boards\"\n[repository]\nname = \"org/mono\"\n",
+    )
+    .expect(".board");
+
+    let explained = explain_json(&root, &[]);
+    assert_eq!(explained["origin"], "board-file", "{explained}");
+    assert_eq!(explained["instance"], "hodei.example", "{explained}");
+    assert_eq!(explained["tenant"], "acme", "{explained}");
+    assert_eq!(explained["project"], "boards", "{explained}");
+    let candidate = &explained["candidates"][0];
+    assert_eq!(
+        candidate["repository"]["declaredRepository"], "org/mono",
+        "{explained}"
+    );
+    assert_eq!(
+        candidate["repository"]["repositoryMatches"], true,
+        "{explained}"
+    );
+    assert_eq!(candidate["associationRejected"], false, "{explained}");
+
+    // The personal association accepts the same design form and wins.
+    let personal = root.join("personal.board");
+    fs::write(
+        &personal,
+        "version = 1\n[board]\ninstance = \"personal.example\"\ntenant = \"personal-tenant\"\n[repository]\nname = \"org/mono\"\n",
+    )
+    .expect("personal association");
+    let explained = explain_json(
+        &root,
+        &[(
+            "HODEI_BOARDS_ASSOCIATION_FILE",
+            personal.to_str().expect("utf8 path"),
+        )],
+    );
+    assert_eq!(explained["origin"], "personal-association", "{explained}");
+    assert_eq!(explained["tenant"], "personal-tenant", "{explained}");
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// B1 fork probe in the design form (and its colon-separator variant):
+/// a declared `[repository] name` that matches no real remote rejects
+/// the association — scope is never applied with a null match.
+#[test]
+fn fork_probe_in_design_form_is_rejected() {
+    let scenarios: [(&str, &str, Option<&str>); 3] = [
+        (
+            "toml-fork",
+            "version = 1\n[board]\ninstance = \"hodei.example\"\ntenant = \"acme\"\nproject = \"boards\"\n[repository]\nname = \"org/mono\"\n",
+            Some("https://example.invalid/fork/mono.git"),
+        ),
+        (
+            "colon-fork",
+            "[board]\ninstance: hodei.example\ntenant: acme\nproject: boards\n[repository]\nname: org/mono\n",
+            Some("https://example.invalid/fork/mono.git"),
+        ),
+        (
+            "toml-no-remote",
+            "version = 1\n[board]\ninstance = \"hodei.example\"\ntenant = \"acme\"\nproject = \"boards\"\n[repository]\nname = \"org/mono\"\n",
+            None,
+        ),
+    ];
+    for (tag, board_content, remote_url) in scenarios {
+        let root = scratch(tag);
+        make_project(&root, "Mono Project");
+        git(&root, &["init", "-q"]);
+        if let Some(url) = remote_url {
+            git(&root, &["remote", "add", "origin", url]);
+        }
+        fs::write(root.join(".board"), board_content).expect(".board");
+
+        let explained = explain_json(&root, &[]);
+        assert_eq!(explained["origin"], "git-local", "{tag}: {explained}");
+        assert_eq!(explained["tenant"], "local", "{tag}: {explained}");
+        assert_eq!(explained["instance"], "local", "{tag}: {explained}");
+        let candidate = &explained["candidates"][0];
+        assert_eq!(candidate["associationRejected"], true, "{tag}: {explained}");
+        assert_eq!(
+            candidate["repository"]["declaredRepository"], "org/mono",
+            "{tag}: {explained}"
+        );
+        assert_eq!(
+            candidate["repository"]["repositoryMatches"], false,
+            "{tag}: {explained}"
+        );
+
+        let _ = fs::remove_dir_all(&root);
+    }
+}
