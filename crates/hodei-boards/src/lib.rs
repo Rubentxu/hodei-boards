@@ -16,6 +16,10 @@ pub mod build_info;
 pub mod capabilities;
 /// Local CLI commands for initialization, configuration and task reading.
 pub mod cli;
+/// Optional per-user background sync daemon (HDB-84 / DIST-DAE1):
+/// private runtime socket, on-demand start, burst grouping,
+/// Markdown observation and cursor-based recovery.
+pub mod daemon;
 /// Shell completion scripts and the internal completion protocol.
 pub mod completion;
 /// External finding reference adapter (HDB-48 / A06): Guard,
