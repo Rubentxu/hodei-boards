@@ -12,7 +12,8 @@ use std::sync::Arc;
 
 use hodei_authz::VerifiedContext;
 use hodei_boards_core::{
-    AuthorityMode, BacklogSource, BoardView, CanonicalLocation, Project, RegistryError,
+    preview_discoveries as core_preview_discoveries, AttachOutcome, AuthorityMode, BacklogSource,
+    BoardView, CanonicalLocation, DiscoveryPreview, ObservedCheckout, Project, RegistryError,
     RepositoryBinding, SourceCapabilities, SourceId, WorkItemRef, HRN_BACKLOG_SOURCE_TYPE,
     HRN_PROJECT_TYPE, HRN_SERVICE,
 };
@@ -302,6 +303,159 @@ impl RegistryService {
             "allowed",
         );
         Ok(project)
+    }
+
+    fn load_project_for_attach(
+        &self,
+        context: &VerifiedContext,
+        project_hrn: &Hrn,
+        action: &'static str,
+    ) -> Result<Project, ScopeError> {
+        let account = context.account().as_str();
+        if project_hrn.account() != account {
+            self.record(action, context, None, "not_found");
+            return Err(ScopeError::NotFound);
+        }
+        if project_hrn.service() != HRN_SERVICE || project_hrn.resource_type() != HRN_PROJECT_TYPE {
+            self.record(action, context, None, "error");
+            return Err(ScopeError::InvalidInput(
+                "not a Boards project HRN".to_string(),
+            ));
+        }
+        let project = match self.store.project(account, project_hrn)? {
+            Some(project) if project.account() == account => project,
+            _ => {
+                self.record(action, context, None, "not_found");
+                return Err(ScopeError::NotFound);
+            }
+        };
+        Ok(project)
+    }
+
+    /// Attaches one repository binding to a registered project.
+    ///
+    /// Repeating the attach with the same identity and repository URL
+    /// is idempotent ([`AttachOutcome::AlreadyAttached`]) and never
+    /// duplicates the binding. The project keeps its single owning
+    /// task source: repositories are links, never second sources.
+    pub fn attach_repository(
+        &self,
+        context: &VerifiedContext,
+        project_hrn: &Hrn,
+        binding: RepositoryBinding,
+    ) -> Result<(Project, AttachOutcome), ScopeError> {
+        let project = self.load_project_for_attach(context, project_hrn, "attach_repository")?;
+        let (next, outcome) = match project.with_repository(binding.clone()) {
+            Ok(pair) => pair,
+            Err(RegistryError::RepositoryConflict | RegistryError::RepositoryUrlConflict) => {
+                self.record(
+                    "attach_repository",
+                    context,
+                    Some(project.owner_source().clone()),
+                    "conflict",
+                );
+                return Err(ScopeError::Conflict(binding.hrn().canonical()));
+            }
+            Err(RegistryError::AccountMismatch) => {
+                self.record(
+                    "attach_repository",
+                    context,
+                    Some(project.owner_source().clone()),
+                    "not_found",
+                );
+                return Err(ScopeError::NotFound);
+            }
+            Err(error) => return Err(error.into()),
+        };
+        self.store.replace_project(next.clone()).map_err(|error| {
+            let outcome = match &error {
+                StoreError::Conflict(_) => "conflict",
+                StoreError::Poisoned => "error",
+            };
+            self.record(
+                "attach_repository",
+                context,
+                Some(next.owner_source().clone()),
+                outcome,
+            );
+            ScopeError::from(error)
+        })?;
+        self.record(
+            "attach_repository",
+            context,
+            Some(next.owner_source().clone()),
+            "allowed",
+        );
+        Ok((next, outcome))
+    }
+
+    /// Detaches one repository binding from a registered project.
+    ///
+    /// This is a registry-only transition: no checkout, file, or Git
+    /// data is deleted or modified by detaching.
+    pub fn detach_repository(
+        &self,
+        context: &VerifiedContext,
+        project_hrn: &Hrn,
+        binding_hrn: &Hrn,
+    ) -> Result<Project, ScopeError> {
+        let project = self.load_project_for_attach(context, project_hrn, "detach_repository")?;
+        let next = match project.without_repository(binding_hrn) {
+            Ok(project) => project,
+            Err(RegistryError::AccountMismatch | RegistryError::RepositoryNotFound) => {
+                self.record(
+                    "detach_repository",
+                    context,
+                    Some(project.owner_source().clone()),
+                    "not_found",
+                );
+                return Err(ScopeError::NotFound);
+            }
+            Err(error) => return Err(error.into()),
+        };
+        self.store.replace_project(next.clone()).map_err(|error| {
+            let outcome = match &error {
+                StoreError::Conflict(_) => "conflict",
+                StoreError::Poisoned => "error",
+            };
+            self.record(
+                "detach_repository",
+                context,
+                Some(next.owner_source().clone()),
+                outcome,
+            );
+            ScopeError::from(error)
+        })?;
+        self.record(
+            "detach_repository",
+            context,
+            Some(next.owner_source().clone()),
+            "allowed",
+        );
+        Ok(next)
+    }
+
+    /// Previews observed checkouts against the bindings registered
+    /// for a project, without attaching anything.
+    ///
+    /// Identification is by stable canonical repository identity;
+    /// ambiguous matches are reported with both sides named instead
+    /// of being guessed.
+    pub fn preview_discoveries(
+        &self,
+        context: &VerifiedContext,
+        project_hrn: &Hrn,
+        observed: &[ObservedCheckout],
+    ) -> Result<DiscoveryPreview, ScopeError> {
+        let project = self.load_project_for_attach(context, project_hrn, "preview_discoveries")?;
+        let preview = core_preview_discoveries(project.repositories(), observed);
+        self.record(
+            "preview_discoveries",
+            context,
+            Some(project.owner_source().clone()),
+            "allowed",
+        );
+        Ok(preview)
     }
 
     /// Registers a read-only board view over an existing project and source.

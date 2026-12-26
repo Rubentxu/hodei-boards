@@ -13,7 +13,8 @@ use hodei_boards::registry::{
     RegisterProject, RegisterSource, RegisterView, RegistryService, RepositoryInput, ScopeError,
 };
 use hodei_boards_core::{
-    AuthorityMode, CanonicalLocation, SourceCapabilities, SourceId, WorkItemRef,
+    AttachOutcome, AuthorityMode, CanonicalLocation, ObservedCheckout, PreviewClassification,
+    RepositoryBinding, SourceCapabilities, SourceId, WorkItemRef,
 };
 use hodei_boards_store::registry::{InMemoryRegistryStore, RegistryStore};
 use hodei_hrn::Hrn;
@@ -463,4 +464,173 @@ async fn verify_principal_accepts_real_principal_and_rejects_forged_claims() {
     )
     .await;
     assert!(forged.is_err());
+}
+
+fn binding_input(path: &str, url: &str) -> RepositoryBinding {
+    RepositoryBinding::new(
+        "hodei",
+        "global",
+        "acme",
+        path,
+        CanonicalLocation::new(url).expect("url"),
+    )
+    .expect("binding")
+}
+
+#[tokio::test]
+async fn attach_detach_and_preview_links_repositories_without_duplication() {
+    let h = harness();
+    let alice = context_for("alice").await;
+    let carol = context_for("carol").await;
+    h.service
+        .register_source(&alice, owner_source("home-repo-hdb", HOME_SOURCE))
+        .expect("source");
+    let project = h
+        .service
+        .register_project(
+            &alice,
+            project_input("HDB", "Hodei Boards", "home-repo-hdb", &[]),
+        )
+        .expect("project");
+    let boards = binding_input("hodei-boards", "https://github.com/acme/boards.git");
+    let home = binding_input("hodei-boards-home", "https://github.com/acme/home.git");
+
+    // Attach is idempotent: the second call, even with another
+    // spelling of the same remote, keeps exactly one binding.
+    let (attached, outcome) = h
+        .service
+        .attach_repository(&alice, project.hrn(), boards.clone())
+        .expect("attach boards");
+    assert_eq!(outcome, AttachOutcome::Attached);
+    assert_eq!(attached.repositories().len(), 1);
+    let (again, outcome) = h
+        .service
+        .attach_repository(
+            &alice,
+            project.hrn(),
+            binding_input("hodei-boards", "https://github.com/acme/boards"),
+        )
+        .expect("attach boards again");
+    assert_eq!(outcome, AttachOutcome::AlreadyAttached);
+    assert_eq!(again, attached);
+
+    // A second repository joins the same project scope: selecting the
+    // project still opens the same single owning source and the same
+    // work item, now with both repositories linked.
+    let (both, outcome) = h
+        .service
+        .attach_repository(&alice, project.hrn(), home.clone())
+        .expect("attach home");
+    assert_eq!(outcome, AttachOutcome::Attached);
+    assert_eq!(both.repositories().len(), 2);
+    let selection = h
+        .service
+        .select_project(&alice, project.hrn())
+        .expect("select after attach");
+    assert_eq!(selection.source().source_id().as_str(), "home-repo-hdb");
+    assert_eq!(selection.repositories().len(), 2);
+    assert_eq!(
+        h.store.list_sources("acme").expect("sources").len(),
+        1,
+        "linking repositories never creates a second task source"
+    );
+    let item = WorkItemRef::new("hodei", "global", "acme", "HDB-71").expect("item");
+    assert_eq!(
+        h.service.resolve_work_item(&alice, &item).expect("resolve"),
+        item
+    );
+
+    // Preview identifies present repos by stable identity and names
+    // the ambiguity between two locals competing for one binding.
+    let preview = h
+        .service
+        .preview_discoveries(
+            &alice,
+            project.hrn(),
+            &[
+                ObservedCheckout::new(
+                    "/work/boards-a",
+                    vec!["git@github.com:acme/boards.git".to_string()],
+                    None,
+                ),
+                ObservedCheckout::new(
+                    "/work/boards-b",
+                    vec!["https://github.com/acme/boards.git".to_string()],
+                    None,
+                ),
+                ObservedCheckout::new(
+                    "/work/home",
+                    vec!["https://github.com/acme/home.git".to_string()],
+                    None,
+                ),
+                ObservedCheckout::new(
+                    "/work/other",
+                    vec!["https://github.com/acme/other.git".to_string()],
+                    None,
+                ),
+            ],
+        )
+        .expect("preview");
+    assert!(preview.has_ambiguity());
+    assert_eq!(preview.ambiguous().count(), 2);
+    assert_eq!(preview.already_present().count(), 1);
+    assert!(matches!(
+        preview.entries[2].classification,
+        PreviewClassification::AlreadyPresent { .. }
+    ));
+    assert_eq!(
+        preview.entries[3].classification,
+        PreviewClassification::Unmatched
+    );
+    // Previewing attaches nothing.
+    assert_eq!(
+        h.service
+            .select_project(&alice, project.hrn())
+            .expect("select after preview")
+            .repositories()
+            .len(),
+        2
+    );
+
+    // Cross-account attach/detach/preview are denied as not found.
+    assert_eq!(
+        h.service
+            .attach_repository(&carol, project.hrn(), boards.clone())
+            .unwrap_err(),
+        ScopeError::NotFound
+    );
+    assert_eq!(
+        h.service
+            .detach_repository(&carol, project.hrn(), boards.hrn())
+            .unwrap_err(),
+        ScopeError::NotFound
+    );
+    assert_eq!(
+        h.service
+            .preview_discoveries(&carol, project.hrn(), &[])
+            .unwrap_err(),
+        ScopeError::NotFound
+    );
+
+    // Detach removes only the named binding; a repeat detach is
+    // reported instead of silently succeeding.
+    let detached = h
+        .service
+        .detach_repository(&alice, project.hrn(), boards.hrn())
+        .expect("detach boards");
+    assert_eq!(detached.repositories().len(), 1);
+    assert_eq!(detached.repositories()[0].hrn(), home.hrn());
+    assert_eq!(
+        h.service
+            .detach_repository(&alice, project.hrn(), boards.hrn())
+            .unwrap_err(),
+        ScopeError::NotFound
+    );
+
+    let records = h.audit.records();
+    assert!(records.iter().any(|record| {
+        record.action == "attach_repository"
+            && record.tenant == "acme"
+            && record.outcome == "allowed"
+    }));
 }

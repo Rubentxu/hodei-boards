@@ -55,6 +55,12 @@ pub trait RegistryStore: Send + Sync {
     /// Looks up a project by account and canonical HRN.
     fn project(&self, account: &str, project_hrn: &Hrn) -> Result<Option<Project>, StoreError>;
 
+    /// Replaces an already-registered project with the same HRN, for
+    /// example after attaching or detaching one repository binding
+    /// (HDB-71). Replacing an unregistered identity conflicts instead
+    /// of silently creating it, so callers must load before replacing.
+    fn replace_project(&self, project: Project) -> Result<(), StoreError>;
+
     /// Lists the projects of an account.
     fn list_projects(&self, account: &str) -> Result<Vec<Project>, StoreError>;
 
@@ -148,6 +154,18 @@ impl RegistryStore for InMemoryRegistryStore {
             .projects
             .get(&(account.to_string(), project_hrn.canonical()))
             .cloned())
+    }
+
+    fn replace_project(&self, project: Project) -> Result<(), StoreError> {
+        let mut state = self.state.lock().map_err(|_| StoreError::Poisoned)?;
+        let key = (project.account().to_string(), project.hrn().canonical());
+        match state.projects.get(&key) {
+            Some(_) => {
+                state.projects.insert(key, project);
+                Ok(())
+            }
+            None => Err(StoreError::Conflict(project.hrn().canonical())),
+        }
     }
 
     fn list_projects(&self, account: &str) -> Result<Vec<Project>, StoreError> {
@@ -302,5 +320,53 @@ mod tests {
             .expect("lookup")
             .is_none());
         assert_eq!(store.list_views("acme").expect("views").len(), 1);
+    }
+
+    #[test]
+    fn replace_project_updates_bindings_and_rejects_absent_identities() {
+        let store = InMemoryRegistryStore::new();
+        let task_source = source("acme", "git+https://host/acme/home.git");
+        let repo_a = RepositoryBinding::new(
+            "hodei",
+            "global",
+            "acme",
+            "boards",
+            CanonicalLocation::new("https://host/acme/boards.git").expect("url"),
+        )
+        .expect("repo");
+        let repo_b = RepositoryBinding::new(
+            "hodei",
+            "global",
+            "acme",
+            "home",
+            CanonicalLocation::new("https://host/acme/home.git").expect("url"),
+        )
+        .expect("repo");
+        let project = Project::new(
+            "hodei",
+            "global",
+            "acme",
+            "HDB",
+            "Hodei Boards",
+            task_source.source_id().clone(),
+            vec![repo_a],
+        )
+        .expect("project");
+        // Replacing an unregistered identity conflicts.
+        assert!(matches!(
+            store.replace_project(project.clone()),
+            Err(StoreError::Conflict(_))
+        ));
+        store.insert_project(project.clone()).expect("insert");
+        let (updated, _) = project
+            .with_repository(repo_b.clone())
+            .expect("attach second repo");
+        store.replace_project(updated.clone()).expect("replace");
+        let loaded = store
+            .project("acme", project.hrn())
+            .expect("load")
+            .expect("some");
+        assert_eq!(loaded.repositories().len(), 2);
+        assert_eq!(loaded, updated);
     }
 }
