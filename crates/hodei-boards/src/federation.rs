@@ -24,7 +24,9 @@ use hodei_boards_core::{
     build_status_view, check_owner_revision, decide_fetch, index_decision, project_navigation,
     AuthorityMode, BacklogSource, CoverageStatus, ExternalReference, FederationModelError,
     FetchDecision, FetchPage, GlobalWorkItemId, IndexDecision, NavigationEntry, ProviderFailure,
-    ProviderStatus, RefCheck, SourceFreshness, SourceRevision, SyncCursorKey, SyncStatusView,
+    ProviderStatus, RefCheck, RemoteEvent, SourceFreshness, SourceRevision, SyncCursorKey,
+    SyncInvocation,
+    SyncMode, SyncPolicy, SyncStatusView,
 };
 use hodei_boards_store::{OpStoreError, SyncStore};
 use hodei_hrn::Hrn;
@@ -947,6 +949,34 @@ pub struct FetchReport {
     pub needs_rebuild: bool,
 }
 
+/// Outcome of a mode-gated sync advance (HDB-77 / DIST-SYN5).
+///
+/// `network_opened` is the evidence that offline and unordered
+/// manual runs never touched the adapter; `dry_run` previews call
+/// the adapter but persist nothing (no staged rows, no cursor).
+/// `staged` is the already-persisted replica the caller feeds to
+/// the SYN3 merge orchestration, loaded without integrating it.
+#[derive(Debug, Clone)]
+pub struct SyncFetchAdvance {
+    /// Mode of the run that produced this advance.
+    pub mode: SyncMode,
+    /// Whether the fetch adapter was called at all.
+    pub network_opened: bool,
+    /// Whether this advance only previewed a download.
+    pub dry_run: bool,
+    /// Whether the outcome is provisional (offline or unordered).
+    pub provisional: bool,
+    /// Why no download happened, when applicable.
+    pub skipped_reason: Option<&'static str>,
+    /// Fetch report, when a download was attempted. In a dry run
+    /// its counts describe what would be persisted and its cursor
+    /// never moved.
+    pub report: Option<FetchReport>,
+    /// Staged events persisted before this call (the replica the
+    /// merge orchestration consumes).
+    pub staged: Vec<RemoteEvent>,
+}
+
 fn sync_store_error(error: OpStoreError) -> FederationError {
     match error {
         OpStoreError::PayloadMismatch { key } => {
@@ -1240,6 +1270,164 @@ impl SyncService {
         ))
     }
 
+    /// Mode-gated download advance (HDB-77 / DIST-SYN5).
+    ///
+    /// The mode and trigger come from `policy`; the source policy
+    /// is always re-derived from the registered source, never
+    /// trusted from the caller. Offline runs and manual runs
+    /// without an explicit order never call the adapter and
+    /// return the already-staged replica as provisional.
+    /// Dry runs may call the adapter to preview the page but
+    /// persist nothing: no staged rows, no cursor movement.
+    /// Every other run delegates to [`SyncService::fetch`], which
+    /// only stages events and never integrates or moves a HEAD.
+    /// Permission loss purges the staged replica first, exactly
+    /// as in `fetch` and `status`.
+    pub async fn sync_fetch(
+        &self,
+        context: &VerifiedContext,
+        source_hrn: &Hrn,
+        ref_name: &str,
+        now_unix: i64,
+        policy: &SyncPolicy,
+    ) -> Result<SyncFetchAdvance, FederationError> {
+        let (source, key) = self.authorized(context, source_hrn, ref_name).await?;
+        let mode = policy.mode();
+        let dry_run = policy.dry_run();
+        let skipped_reason = if matches!(mode, SyncMode::Offline) {
+            Some("offline")
+        } else if matches!(mode, SyncMode::Manual)
+            && matches!(policy.invocation(), SyncInvocation::BackgroundEvent)
+        {
+            Some("manual-requires-explicit-order")
+        } else if !source.capabilities().can_read() {
+            Some("source-not-readable")
+        } else {
+            None
+        };
+        if let Some(reason) = skipped_reason {
+            let staged = self
+                .store
+                .staged_events(&key)
+                .await
+                .map_err(sync_store_error)?;
+            return Ok(SyncFetchAdvance {
+                mode,
+                network_opened: false,
+                dry_run,
+                provisional: true,
+                skipped_reason: Some(reason),
+                report: None,
+                staged,
+            });
+        }
+        if dry_run {
+            let cursor = self
+                .store
+                .load_cursor(&key)
+                .await
+                .map_err(sync_store_error)?;
+            let cursor_before = cursor.as_ref().map_or(0, |cursor| cursor.sequence());
+            let page = self
+                .adapter
+                .fetch_events(&source, ref_name, cursor_before)
+                .map_err(FederationError::Provider)?;
+            let (already_up_to_date, applied, tombstones, duplicates, needs_rebuild) =
+                match decide_fetch(cursor.as_ref(), &page)? {
+                    FetchDecision::UpToDate {
+                        duplicates_skipped, ..
+                    } => (
+                        true,
+                        0,
+                        0,
+                        duplicates_skipped,
+                        cursor.as_ref().is_some_and(|c| c.needs_rebuild()),
+                    ),
+                    FetchDecision::Apply {
+                        events,
+                        duplicates_skipped,
+                    } => {
+                        let tombstones = events
+                            .iter()
+                            .filter(|event| event.kind().is_tombstone())
+                            .count();
+                        (false, events.len(), tombstones, duplicates_skipped, false)
+                    }
+                    FetchDecision::Gap {
+                        prefix,
+                        duplicates_skipped,
+                        ..
+                    } => {
+                        let tombstones = prefix
+                            .iter()
+                            .filter(|event| event.kind().is_tombstone())
+                            .count();
+                        (false, prefix.len(), tombstones, duplicates_skipped, true)
+                    }
+                };
+            let staged = self
+                .store
+                .staged_events(&key)
+                .await
+                .map_err(sync_store_error)?;
+            return Ok(SyncFetchAdvance {
+                mode,
+                network_opened: true,
+                dry_run: true,
+                provisional: false,
+                skipped_reason: None,
+                report: Some(self.report(
+                    &key,
+                    already_up_to_date,
+                    applied,
+                    tombstones,
+                    duplicates,
+                    cursor_before,
+                    cursor_before,
+                    Some(page.revision().clone()),
+                    if needs_rebuild || !page.complete() {
+                        CoverageStatus::Partial
+                    } else {
+                        CoverageStatus::Complete
+                    },
+                    needs_rebuild,
+                )),
+                staged,
+            });
+        }
+        let report = self.fetch(context, source_hrn, ref_name, now_unix).await?;
+        let staged = self
+            .store
+            .staged_events(&key)
+            .await
+            .map_err(sync_store_error)?;
+        Ok(SyncFetchAdvance {
+            mode,
+            network_opened: true,
+            dry_run: false,
+            provisional: false,
+            skipped_reason: None,
+            report: Some(report),
+            staged,
+        })
+    }
+
+    /// Serializes a mode-gated sync advance to the wire JSON shape.
+    pub async fn sync_fetch_json(
+        &self,
+        context: &VerifiedContext,
+        source_hrn: &Hrn,
+        ref_name: &str,
+        now_unix: i64,
+        policy: &SyncPolicy,
+    ) -> Result<serde_json::Value, FederationError> {
+        Ok(sync_fetch_advance_json(
+            &self
+                .sync_fetch(context, source_hrn, ref_name, now_unix, policy)
+                .await?,
+        ))
+    }
+
     /// Offline status from persisted facts only: local base label and
     /// pending-local count are caller-supplied local facts (for
     /// example the journal head and unresolved count); no adapter is
@@ -1420,6 +1608,18 @@ fn fetch_report_json(report: &FetchReport) -> serde_json::Value {
         "revision": report.revision.as_ref().map(revision_json),
         "coverage": report.coverage.as_str(),
         "needsRebuild": report.needs_rebuild,
+    })
+}
+
+fn sync_fetch_advance_json(advance: &SyncFetchAdvance) -> serde_json::Value {
+    serde_json::json!({
+        "mode": advance.mode.as_str(),
+        "networkOpened": advance.network_opened,
+        "dryRun": advance.dry_run,
+        "provisional": advance.provisional,
+        "skippedReason": advance.skipped_reason,
+        "stagedCount": advance.staged.len(),
+        "report": advance.report.as_ref().map(fetch_report_json),
     })
 }
 

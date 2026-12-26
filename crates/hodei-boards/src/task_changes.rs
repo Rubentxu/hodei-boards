@@ -44,13 +44,15 @@ use hodei_boards_backlog::proposals::{
 use hodei_boards_backlog::structured::TaskComment;
 use hodei_boards_backlog::task::{self, ChecklistItem, Task};
 use hodei_boards_core::{
-    cyclic_dependencies, diff_fields, item_operation_id, merge_tasks, merge_tasks_with_resolutions,
-    mint_preview_token, reconcile_pending, validate_preview_token, BatchReceipt, ClaimRecord,
-    ClaimSnapshot, ConflictView, DiffStatus, EffectState, FieldConflict, ItemReceipt,
-    MergeChecklistItem, MergeComment, MergeConflictKind, MergeOutcome, MergeSide, MergeTask,
-    PreviewTargetBinding, ProposalBinding, ProposalError, Reconciliation, RemoteEvent,
-    RemoteEventKind, BASELINE_BATCH_CONTRACT, CHANGE_CAPABILITY, CODE_CLAIM_CHANGED,
-    CODE_TASK_CHANGED,
+    classify_sensitive, cyclic_dependencies, diff_fields, item_operation_id, merge_tasks,
+    merge_tasks_with_resolutions, mint_preview_token, plan_sync_item, reconcile_pending,
+    validate_preview_token, BatchReceipt, ClaimRecord, ClaimSnapshot, ConflictView, DiffStatus,
+    EffectState, FieldConflict, ItemReceipt, MergeChecklistItem, MergeComment,
+    MergeConflictKind, MergeOutcome, MergeSide, MergeTask, PreviewTargetBinding,
+    ProposalBinding, ProposalError, Reconciliation, RemoteEvent, RemoteEventKind,
+    SensitiveDecision, SyncItemDisposition, SyncItemOutcome, SyncPolicy,
+    BASELINE_BATCH_CONTRACT, CHANGE_CAPABILITY, CODE_CLAIM_CHANGED, CODE_TASK_CHANGED,
+    SYNC_POLICY_SCHEMA_VERSION,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -1728,6 +1730,7 @@ fn pull_item(
     prefix: &str,
     now_unix: i64,
     visible_ids: Option<&BTreeSet<String>>,
+    deletable: Option<&BTreeSet<String>>,
 ) -> Result<ItemMerge, ChangeError> {
     let snapshot = task_snapshot(project, &item.task_id, visible_ids)?;
     let current = snapshot
@@ -1828,10 +1831,21 @@ fn pull_item(
             let outcome = merge_tasks(Some(&base_merge), &local_merge, None);
             match outcome {
                 MergeOutcome::Converged(None) => {
-                    if let Some((task, _, _)) = &current {
-                        if let Some(path) = &task.file_path {
-                            std::fs::remove_file(path)
-                                .map_err(|error| ChangeError::Store(error.to_string()))?;
+                    // A converged deletion removes the file only
+                    // when the caller gated this task as deletable
+                    // (HDB-77): with a gate, unlisted tasks keep
+                    // their file and are reported as deleted only.
+                    let may_delete = deletable.is_none_or(|allowed| {
+                        allowed
+                            .iter()
+                            .any(|id| task::task_ids_equal(id, &item.task_id, prefix))
+                    });
+                    if may_delete {
+                        if let Some((task, _, _)) = &current {
+                            if let Some(path) = &task.file_path {
+                                std::fs::remove_file(path)
+                                    .map_err(|error| ChangeError::Store(error.to_string()))?;
+                            }
                         }
                     }
                     Ok(ItemMerge {
@@ -2018,6 +2032,36 @@ pub fn pull_changes(
     now_unix: i64,
     visible_ids: Option<&BTreeSet<String>>,
 ) -> Result<Value, ChangeError> {
+    pull_changes_gated(
+        project,
+        token,
+        presented,
+        staged,
+        claims,
+        now_unix,
+        visible_ids,
+        None,
+    )
+}
+
+/// Like [`pull_changes`], but a converged remote deletion removes
+/// the local file only for tasks named in `deletable` (canonical
+/// task identity, prefix spellings accepted). `None` keeps the
+/// legacy ungated behaviour. Gated-out deletions are reported
+/// with outcome `deleted` and their file is preserved untouched,
+/// so a sync policy can hold a deletion back without losing the
+/// merged preview of independent items (HDB-77).
+#[allow(clippy::too_many_arguments)]
+pub fn pull_changes_gated(
+    project: &ProjectContext,
+    token: &str,
+    presented: &ProposalBinding,
+    staged: &[RemoteEvent],
+    claims: &dyn ClaimSource,
+    now_unix: i64,
+    visible_ids: Option<&BTreeSet<String>>,
+    deletable: Option<&BTreeSet<String>>,
+) -> Result<Value, ChangeError> {
     let store = FileProposalStore::for_project(project);
     let preview = revalidate_preview(&store, token, presented)?;
     let prefix = task_prefix(project);
@@ -2033,6 +2077,7 @@ pub fn pull_changes(
             &prefix,
             now_unix,
             visible_ids,
+            deletable,
         )?);
     }
     let (merged_preview, item_jsons) = finish_merge_batch(
@@ -2284,6 +2329,588 @@ pub fn resolve_change(
         out["preview"] = preview_json(merged);
     }
     Ok(out)
+}
+
+// --- Mode-gated synchronization (HDB-77 / DIST-SYN5) ------------------
+//
+// `sync_changes` orchestrates the primitives above under a pure
+// core policy: the caller supplies the already-staged replica
+// (loaded at the async edge from the SYN1 store; this function
+// never opens the network itself) and a previewed local
+// candidate. Planning is a read-only assessment that mirrors
+// `pull_item` without its effects: a dry run, an offline run, a
+// manual run without an order and a source that accepts no
+// publication stop there and write nothing at all. A publishing
+// run delegates integration to the gated pull (conflicts keep
+// their preserved candidates, deletions apply only to gated
+// tasks), then mints a subset preview holding exactly the items
+// whose assessed plan is `Publish` and whose merged document
+// still matches the assessment, and publishes only that subset
+// through the same conditional receipt path. Sensitive decisions
+// (accepting a criterion, deleting, changing criteria) publish
+// only with their specific grant; conflicts are never resolved
+// here and stay retained for the explicit SYN3 resolution path.
+
+/// Read-only assessment of one preview item against the observed
+/// remote (latest staged event per task, else the current file).
+/// Mirrors the remote-state logic of `pull_item` without any of
+/// its effects: no candidate is preserved, no file is removed,
+/// no preview is minted.
+struct ItemAssessment {
+    source: StoredPreviewItem,
+    outcome: String,
+    diffs: Vec<hodei_boards_core::FieldDiff>,
+    conflicts: Vec<FieldConflict>,
+    merged: Option<MergeTask>,
+    current: Option<(Task, String, String)>,
+    staged_sequence: Option<u64>,
+}
+
+fn assess_pull_item(
+    project: &ProjectContext,
+    item: &StoredPreviewItem,
+    staged: &[RemoteEvent],
+    prefix: &str,
+    visible_ids: Option<&BTreeSet<String>>,
+) -> Result<ItemAssessment, ChangeError> {
+    let snapshot = task_snapshot(project, &item.task_id, visible_ids)?;
+    let current = snapshot
+        .as_ref()
+        .map(|(task, snap)| (task.clone(), snap.content.clone(), snap.revision.clone()));
+    let unloadable_present =
+        current.is_none() && task_file_present_but_unloadable(project, &item.task_id, prefix);
+    let best = staged
+        .iter()
+        .filter(|event| task::task_ids_equal(event.item_id(), &item.task_id, prefix))
+        .max_by_key(|event| event.sequence());
+    let staged_sequence = best.map(|event| event.sequence());
+    let source = item.clone();
+    let local_content = item
+        .proposed_content
+        .as_deref()
+        .unwrap_or(&item.original_content);
+    let (Some(base_merge), Some(local_merge)) = (
+        parse_merge(&item.original_content),
+        parse_merge(local_content),
+    ) else {
+        return Ok(ItemAssessment {
+            source,
+            outcome: "conflicted".to_string(),
+            diffs: Vec::new(),
+            conflicts: vec![unparsed_conflict()],
+            merged: None,
+            current,
+            staged_sequence,
+        });
+    };
+    enum RemoteState {
+        Present(MergeTask),
+        Deleted,
+        Unparsed,
+    }
+    let remote_state = match best {
+        Some(event) => match event.kind() {
+            RemoteEventKind::Tombstone => RemoteState::Deleted,
+            RemoteEventKind::Upsert { content } => {
+                match parse_merge_for(content, &item.task_id, prefix) {
+                    Some(remote) => RemoteState::Present(remote),
+                    None => RemoteState::Unparsed,
+                }
+            }
+        },
+        None => match &snapshot {
+            Some((_, snap)) => match parse_merge_for(&snap.content, &item.task_id, prefix) {
+                Some(remote) => RemoteState::Present(remote),
+                None => RemoteState::Unparsed,
+            },
+            None => {
+                if unloadable_present {
+                    RemoteState::Unparsed
+                } else {
+                    RemoteState::Deleted
+                }
+            }
+        },
+    };
+    let conflicted = |outcome: &str,
+                      diffs: Vec<hodei_boards_core::FieldDiff>,
+                      conflicts: Vec<FieldConflict>|
+     -> ItemAssessment {
+        ItemAssessment {
+            source: source.clone(),
+            outcome: outcome.to_string(),
+            diffs,
+            conflicts,
+            merged: None,
+            current: current.clone(),
+            staged_sequence,
+        }
+    };
+    match remote_state {
+        RemoteState::Unparsed => Ok(conflicted(
+            "conflicted",
+            Vec::new(),
+            vec![unparsed_conflict()],
+        )),
+        RemoteState::Deleted => {
+            let diffs = diff_fields(Some(&base_merge), &local_merge, None);
+            match merge_tasks(Some(&base_merge), &local_merge, None) {
+                MergeOutcome::Converged(None) => Ok(ItemAssessment {
+                    source,
+                    outcome: "deleted".to_string(),
+                    diffs,
+                    conflicts: Vec::new(),
+                    merged: None,
+                    current,
+                    staged_sequence,
+                }),
+                MergeOutcome::Converged(Some(_)) => {
+                    Ok(conflicted("conflicted", diffs, vec![unparsed_conflict()]))
+                }
+                MergeOutcome::Conflicted(conflicts) => {
+                    let word = merge_outcome_word(&MergeOutcome::Conflicted(conflicts.clone()));
+                    Ok(conflicted(word, diffs, conflicts))
+                }
+            }
+        }
+        RemoteState::Present(remote_merge) => {
+            if unloadable_present {
+                return Ok(conflicted(
+                    "conflicted",
+                    Vec::new(),
+                    vec![unparsed_conflict()],
+                ));
+            }
+            let diffs = diff_fields(Some(&base_merge), &local_merge, Some(&remote_merge));
+            match merge_tasks(Some(&base_merge), &local_merge, Some(&remote_merge)) {
+                MergeOutcome::Converged(Some(merged)) => {
+                    if current.is_none() {
+                        let conflicts = vec![FieldConflict {
+                            field: "task".to_string(),
+                            kind: MergeConflictKind::DeleteVsEdit,
+                            base: base_merge.title.clone(),
+                            local: local_merge.title.clone(),
+                            remote: remote_merge.title.clone(),
+                        }];
+                        Ok(conflicted("delete-vs-edit", diffs, conflicts))
+                    } else {
+                        Ok(ItemAssessment {
+                            source,
+                            outcome: "converged".to_string(),
+                            diffs,
+                            conflicts: Vec::new(),
+                            merged: Some(*merged),
+                            current,
+                            staged_sequence,
+                        })
+                    }
+                }
+                MergeOutcome::Converged(None) => {
+                    Ok(conflicted("conflicted", diffs, vec![unparsed_conflict()]))
+                }
+                MergeOutcome::Conflicted(conflicts) => {
+                    let word = merge_outcome_word(&MergeOutcome::Conflicted(conflicts.clone()));
+                    Ok(conflicted(word, diffs, conflicts))
+                }
+            }
+        }
+    }
+}
+
+fn sync_outcome_of(assessment: &ItemAssessment) -> SyncItemOutcome {
+    match assessment.outcome.as_str() {
+        "converged" => SyncItemOutcome::Converged,
+        "deleted" => SyncItemOutcome::Deleted,
+        _ => SyncItemOutcome::Conflicted,
+    }
+}
+
+fn sync_allow_listed(policy: &SyncPolicy, task_id: &str, prefix: &str) -> bool {
+    policy
+        .allow_list()
+        .iter()
+        .any(|entry| task::task_ids_equal(entry, task_id, prefix))
+}
+
+/// Synchronizes one previewed proposal under a mode policy
+/// (HDB-77 / DIST-SYN5): manual runs need an explicit order,
+/// assisted runs publish exclusively the allowed list, automatic
+/// runs follow the source policy and the specific decision
+/// grants, and offline runs only preview provisionally over the
+/// already-staged replica. A dry run writes nothing at all: no
+/// staged rows, no cursor, no sidecar records, no task files.
+///
+/// Planning assesses every item read-only first (including the
+/// merged dependency-cycle demotion), then classifies sensitive
+/// decisions and decides each disposition with the pure core
+/// policy. Only a publishing run reaches the gated SYN3 pull:
+/// conflicts keep their preserved candidates there, deletions
+/// apply only to tasks whose plan is `Publish`, and publication
+/// goes through a subset preview minted from exactly the
+/// `Publish` items whose merged document still matches the
+/// assessment (a race holds the item instead of publishing a
+/// different document than the one that was planned).
+#[allow(clippy::too_many_arguments)]
+pub fn sync_changes(
+    project: &ProjectContext,
+    token: &str,
+    presented: &ProposalBinding,
+    staged: &[RemoteEvent],
+    claims: &dyn ClaimSource,
+    now_unix: i64,
+    policy: &SyncPolicy,
+    visible_ids: Option<&BTreeSet<String>>,
+) -> Result<Value, ChangeError> {
+    policy
+        .validate()
+        .map_err(|error| ChangeError::Invalid(error.to_string()))?;
+    let store = FileProposalStore::for_project(project);
+    let preview = revalidate_preview(&store, token, presented)?;
+    let prefix = task_prefix(project);
+    let frozen_updated_date = format_utc_seconds(now_unix.max(0) as u64);
+    let mut assessments: Vec<ItemAssessment> = Vec::with_capacity(preview.items.len());
+    for item in &preview.items {
+        assessments.push(assess_pull_item(
+            project,
+            item,
+            staged,
+            &prefix,
+            visible_ids,
+        )?);
+    }
+    // Dependency-cycle demotion, mirroring `finish_merge_batch`
+    // but read-only: cyclic converged items become conflicts.
+    let overrides: BTreeMap<String, Vec<String>> = assessments
+        .iter()
+        .filter(|item| item.outcome == "converged")
+        .filter_map(|item| {
+            item.merged
+                .as_ref()
+                .map(|merged| (item.source.task_id.clone(), merged.dependencies.clone()))
+        })
+        .collect();
+    if !overrides.is_empty() {
+        let cyclic = cyclic_tasks(project, &overrides)?;
+        for item in &mut assessments {
+            if item.outcome == "converged" && cyclic.contains(&item.source.task_id) {
+                let (base, local, remote) = item
+                    .diffs
+                    .iter()
+                    .find(|diff| diff.field == "dependencies")
+                    .map(|diff| (diff.base.clone(), diff.local.clone(), diff.remote.clone()))
+                    .unwrap_or_default();
+                item.conflicts = vec![FieldConflict {
+                    field: "dependencies".to_string(),
+                    kind: MergeConflictKind::DependencyCycle,
+                    base,
+                    local,
+                    remote,
+                }];
+                item.outcome = "conflicted".to_string();
+                item.merged = None;
+            }
+        }
+    }
+    // Per-item plans aligned with `assessments`, plus the merged
+    // document revision each converged item was assessed against.
+    struct Planned {
+        plan: hodei_boards_core::SyncItemPlan,
+        sensitive: Vec<SensitiveDecision>,
+        listed: bool,
+        proposed_revision: Option<String>,
+    }
+    let mut planned: Vec<Planned> = Vec::with_capacity(assessments.len());
+    for assessment in &assessments {
+        let current_merge = assessment
+            .current
+            .as_ref()
+            .map(|(task, _, _)| merge_from_task(task));
+        let sensitive = classify_sensitive(
+            current_merge.as_ref(),
+            assessment.merged.as_ref(),
+            &assessment.conflicts,
+            assessment.outcome == "deleted",
+        );
+        let listed = sync_allow_listed(policy, &assessment.source.task_id, &prefix);
+        let plan = plan_sync_item(policy, sync_outcome_of(assessment), &sensitive, listed);
+        let proposed_revision = match (
+            &assessment.merged,
+            &assessment.current,
+            plan.disposition,
+        ) {
+            (Some(merged), Some((task, content, revision)), _)
+                if matches!(plan.disposition, SyncItemDisposition::Publish) =>
+            {
+                let claim_record = claims
+                    .current_claim(&assessment.source.task_id)
+                    .map_err(ChangeError::Store)?;
+                let claim = ClaimSnapshot::from_record(claim_record.as_ref(), now_unix);
+                let item = merged_preview_item(
+                    &assessment.source.task_id,
+                    task,
+                    content,
+                    revision,
+                    merged,
+                    claim,
+                    &frozen_updated_date,
+                )?;
+                item.proposed_revision
+            }
+            _ => None,
+        };
+        planned.push(Planned {
+            plan,
+            sensitive,
+            listed,
+            proposed_revision,
+        });
+    }
+    // Publishing run: gated pull, then a subset preview with
+    // exactly the planned items, then conditional publication.
+    let mut pulled_token: Option<String> = None;
+    let mut published_token: Option<String> = None;
+    let mut published_receipt = Value::Null;
+    let mut deletions_applied: Vec<String> = Vec::new();
+    let mut preserved: BTreeMap<String, bool> = BTreeMap::new();
+    if policy.allows_publish() {
+        let deletable: BTreeSet<String> = assessments
+            .iter()
+            .zip(&planned)
+            .filter(|(_, planned)| {
+                matches!(planned.plan.disposition, SyncItemDisposition::Publish)
+            })
+            .filter(|(assessment, _)| assessment.outcome == "deleted")
+            .map(|(assessment, _)| assessment.source.task_id.clone())
+            .collect();
+        let pulled = pull_changes_gated(
+            project,
+            token,
+            presented,
+            staged,
+            claims,
+            now_unix,
+            visible_ids,
+            Some(&deletable),
+        )?;
+        pulled_token = pulled["previewToken"].as_str().map(str::to_string);
+        if let Some(items) = pulled["items"].as_array() {
+            for entry in items {
+                let task_id = entry["taskId"].as_str().unwrap_or_default();
+                preserved.insert(
+                    task_id.to_string(),
+                    entry["preservedCandidate"].as_bool().unwrap_or(false),
+                );
+                if entry["outcome"] == "deleted"
+                    && deletable
+                        .iter()
+                        .any(|id| task::task_ids_equal(id, task_id, &prefix))
+                {
+                    deletions_applied.push(task_id.to_string());
+                }
+            }
+        }
+        if let Some(merged_token) = pulled_token.clone() {
+            if let Some(merged_preview) = store.load_preview(&merged_token).map_err(store_error)?
+            {
+                let mut subset: Vec<StoredPreviewItem> = Vec::new();
+                for item in merged_preview.items {
+                    let Some(index) = assessments.iter().position(|assessment| {
+                        task::task_ids_equal(&assessment.source.task_id, &item.task_id, &prefix)
+                    }) else {
+                        continue;
+                    };
+                    let planned = &planned[index];
+                    if !matches!(planned.plan.disposition, SyncItemDisposition::Publish) {
+                        continue;
+                    }
+                    if item.proposed_revision != planned.proposed_revision {
+                        continue;
+                    }
+                    subset.push(item);
+                }
+                if !subset.is_empty() {
+                    let subset_preview = mint_and_store_preview(
+                        project,
+                        presented,
+                        subset,
+                        now_unix,
+                        merged_preview.frozen_updated_date.clone(),
+                    )?;
+                    published_token = Some(subset_preview.token.clone());
+                    let published = publish_merged_change(
+                        project,
+                        &subset_preview.token,
+                        presented,
+                        None,
+                        claims,
+                        now_unix,
+                        visible_ids,
+                    )?;
+                    published_receipt = published["receipt"].clone();
+                }
+            }
+        }
+    }
+    let mut summary = BTreeMap::from([
+        ("publish", 0usize),
+        ("would-publish", 0usize),
+        ("preview-only", 0usize),
+        ("skipped-manual-order", 0usize),
+        ("hold-not-listed", 0usize),
+        ("hold-sensitive", 0usize),
+        ("conflict-retained", 0usize),
+    ]);
+    let mut item_jsons: Vec<Value> = Vec::with_capacity(assessments.len());
+    for (assessment, planned) in assessments.iter().zip(&planned) {
+        if let Some(count) = summary.get_mut(planned.plan.disposition.as_str()) {
+            *count += 1;
+        }
+        item_jsons.push(json!({
+            "taskId": assessment.source.task_id,
+            "outcome": assessment.outcome,
+            "disposition": planned.plan.disposition.as_str(),
+            "reason": planned.plan.reason,
+            "sensitiveDecisions": planned.sensitive.iter().map(|d| d.as_str()).collect::<Vec<_>>(),
+            "missingAuthority": planned.plan.missing_authority.iter().map(|d| d.as_str()).collect::<Vec<_>>(),
+            "allowListed": planned.listed,
+            "conflicts": serde_json::to_value(&assessment.conflicts).unwrap_or_else(|_| json!([])),
+            "fieldDiff": serde_json::to_value(&assessment.diffs).unwrap_or_else(|_| json!([])),
+            "preservedCandidate": preserved.get(&assessment.source.task_id).copied().unwrap_or(false),
+            "stagedSequence": assessment.staged_sequence,
+            "currentRevision": assessment.current.as_ref().map(|(_, _, revision)| revision.clone()),
+        }));
+    }
+    Ok(json!({
+        "capability": CHANGE_CAPABILITY,
+        "syncSchemaVersion": SYNC_POLICY_SCHEMA_VERSION,
+        "mode": policy.mode().as_str(),
+        "invocation": policy.invocation().as_str(),
+        "dryRun": policy.dry_run(),
+        "provisional": policy.is_provisional(),
+        "sourceAllowsPublish": policy.source().allows_publish(),
+        "allowList": policy.allow_list().iter().collect::<Vec<_>>(),
+        "decisions": {
+            "acceptCriteria": policy.decisions().can_accept_criteria(),
+            "delete": policy.decisions().can_delete(),
+            "changeCriteria": policy.decisions().can_change_criteria(),
+        },
+        "token": preview.token,
+        "previewToken": pulled_token,
+        "publishedPreviewToken": published_token,
+        "published": published_receipt,
+        "deletionsApplied": deletions_applied,
+        "items": item_jsons,
+        "summary": summary,
+    }))
+}
+
+/// One project job of a batch synchronization (HDB-77): the
+/// project, its preview token and presented binding, the staged
+/// replica loaded at the async edge, and the run policy. The
+/// job tenant is the verified account the caller intends; a
+/// binding minted for another tenant is refused for this job
+/// before the project is touched.
+pub struct SyncProjectJob {
+    /// Caller label for the project (workspace key or root).
+    pub label: String,
+    /// Tenant (verified account) this job belongs to.
+    pub tenant: String,
+    /// Project to synchronize.
+    pub project: ProjectContext,
+    /// Preview token minted for this project.
+    pub token: String,
+    /// Binding presented with the token.
+    pub presented: ProposalBinding,
+    /// Already-staged remote events for this project.
+    pub staged: Vec<RemoteEvent>,
+    /// Run policy for this project.
+    pub policy: SyncPolicy,
+    /// Observation instant (Unix seconds, frozen into merges).
+    pub now_unix: i64,
+}
+
+/// Per-project outcome of a batch synchronization: exactly one
+/// outcome per job, in job order. A failed job never stops the
+/// batch and never leaks into another tenant's project.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SyncProjectOutcome {
+    /// Caller label of the project.
+    pub label: String,
+    /// Tenant of the job.
+    pub tenant: String,
+    /// Whether the job ran to a report.
+    pub ok: bool,
+    /// Stable failure code when `ok` is false.
+    pub code: Option<String>,
+    /// Failure message when `ok` is false.
+    pub message: Option<String>,
+    /// Full `sync_changes` report when `ok` is true.
+    pub report: Option<Value>,
+}
+
+/// Synchronizes every job independently (HDB-77): each job is
+/// tenant-checked against its presented binding, then run
+/// through [`sync_changes`] with that project's own file claim
+/// source. A refusal or failure in one job becomes that job's
+/// outcome and the remaining jobs still run, so `--all` returns
+/// one result per selected project and isolates failures
+/// between tenants.
+pub fn sync_projects(jobs: Vec<SyncProjectJob>) -> Vec<SyncProjectOutcome> {
+    let mut outcomes = Vec::with_capacity(jobs.len());
+    for job in jobs {
+        let SyncProjectJob {
+            label,
+            tenant,
+            project,
+            token,
+            presented,
+            staged,
+            policy,
+            now_unix,
+        } = job;
+        if tenant != presented.tenant {
+            outcomes.push(SyncProjectOutcome {
+                label,
+                tenant,
+                ok: false,
+                code: Some("TENANT_MISMATCH".to_string()),
+                message: Some(
+                    "job tenant does not match the presented binding tenant".to_string(),
+                ),
+                report: None,
+            });
+            continue;
+        }
+        let claims = FileClaimSource::for_project(&project);
+        match sync_changes(
+            &project,
+            &token,
+            &presented,
+            &staged,
+            &claims,
+            now_unix,
+            &policy,
+            None,
+        ) {
+            Ok(report) => outcomes.push(SyncProjectOutcome {
+                label,
+                tenant,
+                ok: true,
+                code: None,
+                message: None,
+                report: Some(report),
+            }),
+            Err(error) => outcomes.push(SyncProjectOutcome {
+                label,
+                tenant,
+                ok: false,
+                code: Some(error.code()),
+                message: Some(error.to_string()),
+                report: None,
+            }),
+        }
+    }
+    outcomes
 }
 
 /// Publishes a merged preview (from [`pull_changes`] or
