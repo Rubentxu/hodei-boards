@@ -68,7 +68,9 @@ fn conflict_key(key: &SyncCursorKey, sequence: u64) -> String {
     )
 }
 
-fn encode_revision(revision: &SourceRevision) -> (&'static str, String, Option<String>, Option<String>) {
+fn encode_revision(
+    revision: &SourceRevision,
+) -> (&'static str, String, Option<String>, Option<String>) {
     (
         revision.kind().as_str(),
         revision.value().to_string(),
@@ -85,14 +87,11 @@ fn decode_revision(
 ) -> Result<Option<SourceRevision>, OpStoreError> {
     match (kind, value) {
         (Some(kind), Some(value)) => {
-            let parsed = RevisionKind::parse(&kind).ok_or_else(|| backend("bad sync revision kind"))?;
-            let revision = SourceRevision::from_parts(
-                parsed,
-                &value,
-                provider.as_deref(),
-                git_ref.as_deref(),
-            )
-            .map_err(|_| backend("bad sync revision"))?;
+            let parsed =
+                RevisionKind::parse(&kind).ok_or_else(|| backend("bad sync revision kind"))?;
+            let revision =
+                SourceRevision::from_parts(parsed, &value, provider.as_deref(), git_ref.as_deref())
+                    .map_err(|_| backend("bad sync revision"))?;
             Ok(Some(revision))
         }
         (None, None) => Ok(None),
@@ -259,26 +258,18 @@ fn insert_event_on(
 #[async_trait]
 pub trait SyncStore: Send + Sync {
     /// Loads the cursor for `key`, when a fetch was persisted before.
-    async fn load_cursor(
-        &self,
-        key: &SyncCursorKey,
-    ) -> Result<Option<SyncCursor>, OpStoreError>;
+    async fn load_cursor(&self, key: &SyncCursorKey) -> Result<Option<SyncCursor>, OpStoreError>;
 
     /// Lists staged events for `key` in sequence order (tombstones
     /// included as explicit rows).
-    async fn staged_events(
-        &self,
-        key: &SyncCursorKey,
-    ) -> Result<Vec<RemoteEvent>, OpStoreError>;
+    async fn staged_events(&self, key: &SyncCursorKey) -> Result<Vec<RemoteEvent>, OpStoreError>;
 
     /// Counts staged upserts and tombstones for `key`.
-    async fn staged_counts(
-        &self,
-        key: &SyncCursorKey,
-    ) -> Result<(usize, usize), OpStoreError>;
+    async fn staged_counts(&self, key: &SyncCursorKey) -> Result<(usize, usize), OpStoreError>;
 
     /// Records a remote observation without staged events (up-to-date
     /// or gap-empty pages). The sequence never moves here.
+    #[allow(clippy::too_many_arguments)]
     async fn record_observation(
         &self,
         key: &SyncCursorKey,
@@ -293,6 +284,7 @@ pub trait SyncStore: Send + Sync {
     /// event in the same transaction. Identical replays insert
     /// nothing; a conflicting payload under a known sequence fails
     /// whole and leaves the cursor unmoved.
+    #[allow(clippy::too_many_arguments)]
     async fn persist_fetch(
         &self,
         key: &SyncCursorKey,
@@ -319,27 +311,17 @@ pub trait SyncStore: Send + Sync {
 
     /// Drops every cursor and staged event of one account+source
     /// (permission loss): inaccessible views must not survive.
-    async fn purge_source(
-        &self,
-        account: &str,
-        source_key: &str,
-    ) -> Result<(), OpStoreError>;
+    async fn purge_source(&self, account: &str, source_key: &str) -> Result<(), OpStoreError>;
 }
 
 #[async_trait]
 impl SyncStore for SqliteOperationStore {
-    async fn load_cursor(
-        &self,
-        key: &SyncCursorKey,
-    ) -> Result<Option<SyncCursor>, OpStoreError> {
+    async fn load_cursor(&self, key: &SyncCursorKey) -> Result<Option<SyncCursor>, OpStoreError> {
         let conn = self.conn.lock().map_err(|_| poisoned())?;
         load_cursor_on(&conn, key)
     }
 
-    async fn staged_events(
-        &self,
-        key: &SyncCursorKey,
-    ) -> Result<Vec<RemoteEvent>, OpStoreError> {
+    async fn staged_events(&self, key: &SyncCursorKey) -> Result<Vec<RemoteEvent>, OpStoreError> {
         let conn = self.conn.lock().map_err(|_| poisoned())?;
         let mut stmt = conn
             .prepare(
@@ -367,9 +349,7 @@ impl SyncStore for SqliteOperationStore {
                 ("upsert", Some(content)) => {
                     RemoteEvent::upsert(sequence.max(0) as u64, item_id, content)
                 }
-                ("tombstone", None) => {
-                    RemoteEvent::tombstone(sequence.max(0) as u64, item_id)
-                }
+                ("tombstone", None) => RemoteEvent::tombstone(sequence.max(0) as u64, item_id),
                 _ => return Err(backend("bad staged event row")),
             }
             .map_err(|_| backend("bad staged event row"))?;
@@ -378,10 +358,7 @@ impl SyncStore for SqliteOperationStore {
         Ok(out)
     }
 
-    async fn staged_counts(
-        &self,
-        key: &SyncCursorKey,
-    ) -> Result<(usize, usize), OpStoreError> {
+    async fn staged_counts(&self, key: &SyncCursorKey) -> Result<(usize, usize), OpStoreError> {
         let conn = self.conn.lock().map_err(|_| poisoned())?;
         let mut stmt = conn
             .prepare(
@@ -458,8 +435,7 @@ impl SyncStore for SqliteOperationStore {
         let tx: Transaction<'_> = conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(backend)?;
-        let existing_sequence =
-            load_cursor_on(&tx, key)?.map_or(0, |cursor| cursor.sequence());
+        let existing_sequence = load_cursor_on(&tx, key)?.map_or(0, |cursor| cursor.sequence());
         let (mut inserted, mut duplicates) = (0usize, 0usize);
         for event in events {
             if insert_event_on(&tx, key, event)? {
@@ -468,7 +444,9 @@ impl SyncStore for SqliteOperationStore {
                 duplicates += 1;
             }
         }
-        let sequence = events.last().map_or(existing_sequence, |event| event.sequence());
+        let sequence = events
+            .last()
+            .map_or(existing_sequence, |event| event.sequence());
         // The cursor advances only here, after every insert above
         // succeeded inside this transaction; any error drops the
         // transaction without moving the stored cursor.
@@ -545,11 +523,7 @@ impl SyncStore for SqliteOperationStore {
         ))
     }
 
-    async fn purge_source(
-        &self,
-        account: &str,
-        source_key: &str,
-    ) -> Result<(), OpStoreError> {
+    async fn purge_source(&self, account: &str, source_key: &str) -> Result<(), OpStoreError> {
         check_account(account)?;
         let source_key = canonical_source_key(source_key)?;
         let mut conn = self.conn.lock().map_err(|_| poisoned())?;

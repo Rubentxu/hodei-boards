@@ -31,7 +31,7 @@ pub use local_project::{
     ChecklistEntry, ExportReport, ImportReport, LocalProject, LocalProjectError,
     LocalProjectParams, NewTask, ProjectAuthority, TaskEdit, TaskSnapshot, TaskSummary,
 };
-pub use sync::{PersistFetchOutcome, SyncStore};
 #[cfg(feature = "hosted-postgres")]
 pub use postgres::PgOperationStore;
 pub use sqlite::SqliteOperationStore;
+pub use sync::{PersistFetchOutcome, SyncStore};

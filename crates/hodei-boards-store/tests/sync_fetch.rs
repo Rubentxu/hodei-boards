@@ -10,8 +10,15 @@ use hodei_boards_store::SyncStore;
 use hodei_hrn::Hrn;
 
 fn key(account: &str, source: &str, ref_name: &str) -> SyncCursorKey {
-    let hrn = Hrn::new("hodei", "boards", "global", account, "BacklogSource", source)
-        .expect("source hrn");
+    let hrn = Hrn::new(
+        "hodei",
+        "boards",
+        "global",
+        account,
+        "BacklogSource",
+        source,
+    )
+    .expect("source hrn");
     SyncCursorKey::new(account, hrn, ref_name).expect("sync key")
 }
 
@@ -88,7 +95,11 @@ async fn conflicting_payload_fails_whole_without_moving_cursor() {
         matches!(conflict, Err(OpStoreError::PayloadMismatch { .. })),
         "expected payload mismatch, got {conflict:?}"
     );
-    let cursor = store.load_cursor(&key).await.expect("cursor").expect("cursor");
+    let cursor = store
+        .load_cursor(&key)
+        .await
+        .expect("cursor")
+        .expect("cursor");
     assert_eq!(cursor.sequence(), 2);
     assert_eq!(cursor.revision(), Some(&rev(2)));
     let staged = store.staged_events(&key).await.expect("staged");
@@ -120,7 +131,11 @@ async fn purge_removes_only_the_named_account_and_source() {
         .purge_source("acme", &acme.source_key())
         .await
         .expect("purge acme");
-    assert!(store.load_cursor(&acme).await.expect("acme cursor").is_none());
+    assert!(store
+        .load_cursor(&acme)
+        .await
+        .expect("acme cursor")
+        .is_none());
     assert!(store
         .staged_events(&acme)
         .await
@@ -132,7 +147,14 @@ async fn purge_removes_only_the_named_account_and_source() {
         .expect("other cursor")
         .expect("other cursor survives");
     assert_eq!(survivor.sequence(), 1);
-    assert_eq!(store.staged_events(&other).await.expect("other staged").len(), 1);
+    assert_eq!(
+        store
+            .staged_events(&other)
+            .await
+            .expect("other staged")
+            .len(),
+        1
+    );
 }
 
 #[tokio::test]

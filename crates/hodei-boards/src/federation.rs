@@ -21,10 +21,12 @@ use hodei_boards_backlog::mutate::{edit_task, EditTaskInput, MutationError};
 use hodei_boards_backlog::project::ProjectContext;
 use hodei_boards_backlog::task::{self, Task};
 use hodei_boards_core::{
-    check_owner_revision, index_decision, project_navigation, AuthorityMode, BacklogSource,
-    CoverageStatus, ExternalReference, FederationModelError, GlobalWorkItemId, IndexDecision,
-    NavigationEntry, ProviderFailure, ProviderStatus, RefCheck, SourceFreshness, SourceRevision,
+    build_status_view, check_owner_revision, decide_fetch, index_decision, project_navigation,
+    AuthorityMode, BacklogSource, CoverageStatus, ExternalReference, FederationModelError,
+    FetchDecision, FetchPage, GlobalWorkItemId, IndexDecision, NavigationEntry, ProviderFailure,
+    ProviderStatus, RefCheck, SourceFreshness, SourceRevision, SyncCursorKey, SyncStatusView,
 };
+use hodei_boards_store::{OpStoreError, SyncStore};
 use hodei_hrn::Hrn;
 
 use crate::hosted::{HostedAuthorizer, HostedError, TrustedScope};
@@ -898,6 +900,539 @@ impl FederationService {
     ) -> Result<serde_json::Value, FederationError> {
         Ok(mutation_json(&self.edit_item(context, request)?))
     }
+}
+
+/// Adapter port for incremental fetch (HDB-73 / DIST-SYN1).
+///
+/// Implementations download one sequenced page after
+/// `after_sequence` without integrating anything: no source file, ref
+/// or projection is modified by a fetch. Deterministic fakes at this
+/// edge are the SYN1 test seam; production transports implement the
+/// same page contract afterwards.
+pub trait FetchSourceAdapter: Send + Sync {
+    /// Downloads the page after `after_sequence`, or reports a typed
+    /// provider failure (the local cursor then stays unmoved).
+    fn fetch_events(
+        &self,
+        source: &BacklogSource,
+        ref_name: &str,
+        after_sequence: u64,
+    ) -> Result<FetchPage, ProviderFailure>;
+}
+
+/// Outcome of one fetch or authorized rebuild.
+#[derive(Debug, Clone)]
+pub struct FetchReport {
+    /// Owning source HRN.
+    pub source_hrn: Hrn,
+    /// Ref that was fetched.
+    pub ref_name: String,
+    /// Whether the remote had nothing fresh at the cursor.
+    pub already_up_to_date: bool,
+    /// Events newly persisted into the staged replica.
+    pub applied: usize,
+    /// Persisted events that remove their item (tombstones).
+    pub tombstones_applied: usize,
+    /// Page events skipped because the cursor already covered them.
+    pub duplicates_skipped: usize,
+    /// Cursor sequence before the call.
+    pub cursor_before: u64,
+    /// Cursor sequence after persisting (unchanged on failure/gap).
+    pub cursor_after: u64,
+    /// Remote revision observed with the page, when known.
+    pub revision: Option<SourceRevision>,
+    /// Coverage of the observation behind this report.
+    pub coverage: CoverageStatus,
+    /// Whether an authorized rebuild is required before resuming.
+    pub needs_rebuild: bool,
+}
+
+fn sync_store_error(error: OpStoreError) -> FederationError {
+    match error {
+        OpStoreError::PayloadMismatch { key } => {
+            FederationError::InvalidInput(format!("sync conflict: {key}"))
+        }
+        OpStoreError::InvalidInput(field) => {
+            FederationError::InvalidInput(format!("sync store rejected {field}"))
+        }
+        _ => FederationError::Storage,
+    }
+}
+
+/// Fetch/status service over the registry, authorizer and sync store.
+///
+/// Fetch only stages downloaded events and advances the cursor after
+/// persisting them; it never integrates, never touches the federated
+/// query index and never moves any source HEAD, so a background fetch
+/// cannot invalidate the revision an earlier edit observed. Status is
+/// computed from persisted facts only and works with no network.
+pub struct SyncService {
+    authorizer: Arc<HostedAuthorizer>,
+    registry: Arc<RegistryService>,
+    adapter: Arc<dyn FetchSourceAdapter>,
+    store: Arc<dyn SyncStore>,
+}
+
+impl SyncService {
+    /// Builds the service over the shared evaluator, registry, fetch
+    /// adapter and durable sync store.
+    #[must_use]
+    pub fn new(
+        authorizer: Arc<HostedAuthorizer>,
+        registry: Arc<RegistryService>,
+        adapter: Arc<dyn FetchSourceAdapter>,
+        store: Arc<dyn SyncStore>,
+    ) -> Self {
+        Self {
+            authorizer,
+            registry,
+            adapter,
+            store,
+        }
+    }
+
+    fn scope_for_source(
+        &self,
+        context: &VerifiedContext,
+        source: &BacklogSource,
+    ) -> Result<TrustedScope, FederationError> {
+        let project_hrn = self
+            .registry
+            .find_project_hrn_for_source(context, source.source_id())
+            .map_err(FederationError::from)?;
+        TrustedScope::new(
+            context.account().as_str(),
+            project_hrn,
+            source.hrn().clone(),
+        )
+        .map_err(FederationError::from)
+    }
+
+    /// Resolves source, scope and cursor key; on permission loss the
+    /// staged views are purged before the redacted `NotFound` returns.
+    async fn authorized(
+        &self,
+        context: &VerifiedContext,
+        source_hrn: &Hrn,
+        ref_name: &str,
+    ) -> Result<(BacklogSource, SyncCursorKey), FederationError> {
+        let source = self.registry.select_source_hrn(context, source_hrn)?;
+        let scope = self.scope_for_source(context, &source)?;
+        let key = SyncCursorKey::new(context.account().as_str(), source.hrn().clone(), ref_name)?;
+        if !self.authorizer.can_read_source(context, &scope) {
+            self.store
+                .purge_source(key.account(), key.source_key().as_str())
+                .await
+                .map_err(sync_store_error)?;
+            return Err(FederationError::NotFound);
+        }
+        Ok((source, key))
+    }
+
+    /// Downloads novelties after the persisted cursor into the staged
+    /// replica without integrating them or moving any HEAD.
+    pub async fn fetch(
+        &self,
+        context: &VerifiedContext,
+        source_hrn: &Hrn,
+        ref_name: &str,
+        now_unix: i64,
+    ) -> Result<FetchReport, FederationError> {
+        let (source, key) = self.authorized(context, source_hrn, ref_name).await?;
+        let cursor = self
+            .store
+            .load_cursor(&key)
+            .await
+            .map_err(sync_store_error)?;
+        let cursor_before = cursor.as_ref().map_or(0, |cursor| cursor.sequence());
+        let page = self
+            .adapter
+            .fetch_events(&source, ref_name, cursor_before)
+            .map_err(FederationError::Provider)?;
+        match decide_fetch(cursor.as_ref(), &page)? {
+            FetchDecision::UpToDate {
+                duplicates_skipped, ..
+            } => {
+                let recorded = self
+                    .store
+                    .record_observation(
+                        &key,
+                        page.revision(),
+                        page.content_digest(),
+                        now_unix,
+                        page.complete(),
+                        false,
+                    )
+                    .await
+                    .map_err(sync_store_error)?;
+                Ok(self.report(
+                    &key,
+                    true,
+                    0,
+                    0,
+                    duplicates_skipped,
+                    cursor_before,
+                    recorded.sequence(),
+                    Some(page.revision().clone()),
+                    if page.complete() {
+                        CoverageStatus::Complete
+                    } else {
+                        CoverageStatus::Partial
+                    },
+                    false,
+                ))
+            }
+            FetchDecision::Apply {
+                events,
+                duplicates_skipped,
+            } => {
+                let tombstones_applied = events
+                    .iter()
+                    .filter(|event| event.kind().is_tombstone())
+                    .count();
+                let applied = events.len();
+                let outcome = self
+                    .store
+                    .persist_fetch(
+                        &key,
+                        &events,
+                        page.revision(),
+                        page.content_digest(),
+                        now_unix,
+                        page.complete(),
+                        false,
+                    )
+                    .await
+                    .map_err(sync_store_error)?;
+                Ok(self.report(
+                    &key,
+                    false,
+                    applied,
+                    tombstones_applied,
+                    duplicates_skipped + outcome.duplicates,
+                    cursor_before,
+                    outcome.cursor.sequence(),
+                    Some(page.revision().clone()),
+                    if page.complete() {
+                        CoverageStatus::Complete
+                    } else {
+                        CoverageStatus::Partial
+                    },
+                    false,
+                ))
+            }
+            FetchDecision::Gap {
+                prefix,
+                duplicates_skipped,
+                ..
+            } => {
+                let tombstones_applied = prefix
+                    .iter()
+                    .filter(|event| event.kind().is_tombstone())
+                    .count();
+                let applied = prefix.len();
+                let cursor_after = if prefix.is_empty() {
+                    self.store
+                        .record_observation(
+                            &key,
+                            page.revision(),
+                            page.content_digest(),
+                            now_unix,
+                            page.complete(),
+                            true,
+                        )
+                        .await
+                        .map_err(sync_store_error)?
+                        .sequence()
+                } else {
+                    self.store
+                        .persist_fetch(
+                            &key,
+                            &prefix,
+                            page.revision(),
+                            page.content_digest(),
+                            now_unix,
+                            page.complete(),
+                            true,
+                        )
+                        .await
+                        .map_err(sync_store_error)?
+                        .cursor
+                        .sequence()
+                };
+                Ok(self.report(
+                    &key,
+                    false,
+                    applied,
+                    tombstones_applied,
+                    duplicates_skipped,
+                    cursor_before,
+                    cursor_after,
+                    Some(page.revision().clone()),
+                    CoverageStatus::Partial,
+                    true,
+                ))
+            }
+        }
+    }
+
+    /// Authorized rebuild of the staged replica from a full remote
+    /// snapshot (after a cursor gap or a stale observation). Replaces
+    /// only staged rows; local work and every HEAD stay untouched.
+    /// Refused (with purge) when the principal can no longer read.
+    pub async fn rebuild(
+        &self,
+        context: &VerifiedContext,
+        source_hrn: &Hrn,
+        ref_name: &str,
+        now_unix: i64,
+    ) -> Result<FetchReport, FederationError> {
+        let (source, key) = self.authorized(context, source_hrn, ref_name).await?;
+        let cursor_before = self
+            .store
+            .load_cursor(&key)
+            .await
+            .map_err(sync_store_error)?
+            .map_or(0, |cursor| cursor.sequence());
+        let page = self
+            .adapter
+            .fetch_events(&source, ref_name, 0)
+            .map_err(FederationError::Provider)?;
+        page.validate()?;
+        let tombstones_applied = page
+            .events()
+            .iter()
+            .filter(|event| event.kind().is_tombstone())
+            .count();
+        let applied = page.events().len();
+        let cursor = self
+            .store
+            .rebuild_staged(
+                &key,
+                page.events(),
+                page.revision(),
+                page.content_digest(),
+                now_unix,
+                page.complete(),
+            )
+            .await
+            .map_err(sync_store_error)?;
+        Ok(self.report(
+            &key,
+            false,
+            applied,
+            tombstones_applied,
+            0,
+            cursor_before,
+            cursor.sequence(),
+            Some(page.revision().clone()),
+            if page.complete() {
+                CoverageStatus::Complete
+            } else {
+                CoverageStatus::Partial
+            },
+            !page.complete(),
+        ))
+    }
+
+    /// Offline status from persisted facts only: local base label and
+    /// pending-local count are caller-supplied local facts (for
+    /// example the journal head and unresolved count); no adapter is
+    /// called, so this works with no network. Permission loss purges
+    /// staged views and reports `PermissionDenied` with no remote data.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn status(
+        &self,
+        context: &VerifiedContext,
+        source_hrn: &Hrn,
+        ref_name: &str,
+        base_label: Option<String>,
+        pending_local: usize,
+        now_unix: i64,
+        max_age_seconds: u64,
+    ) -> Result<SyncStatusView, FederationError> {
+        let key = SyncCursorKey::new(context.account().as_str(), source_hrn.clone(), ref_name)?;
+        let source = match self.registry.select_source_hrn(context, source_hrn) {
+            Ok(source) => source,
+            Err(_) => {
+                let _ = self
+                    .store
+                    .purge_source(key.account(), key.source_key().as_str())
+                    .await;
+                return Ok(build_status_view(
+                    key,
+                    None,
+                    0,
+                    0,
+                    base_label,
+                    pending_local,
+                    false,
+                    now_unix,
+                    max_age_seconds,
+                ));
+            }
+        };
+        let scope = self.scope_for_source(context, &source)?;
+        if !self.authorizer.can_read_source(context, &scope) {
+            self.store
+                .purge_source(key.account(), key.source_key().as_str())
+                .await
+                .map_err(sync_store_error)?;
+            return Ok(build_status_view(
+                key,
+                None,
+                0,
+                0,
+                base_label,
+                pending_local,
+                false,
+                now_unix,
+                max_age_seconds,
+            ));
+        }
+        let cursor = self
+            .store
+            .load_cursor(&key)
+            .await
+            .map_err(sync_store_error)?;
+        let (staged_upserts, staged_tombstones) = match &cursor {
+            Some(_) => self
+                .store
+                .staged_counts(&key)
+                .await
+                .map_err(sync_store_error)?,
+            None => (0, 0),
+        };
+        Ok(build_status_view(
+            key,
+            cursor.as_ref(),
+            staged_upserts,
+            staged_tombstones,
+            base_label,
+            pending_local,
+            true,
+            now_unix,
+            max_age_seconds,
+        ))
+    }
+
+    fn report(
+        &self,
+        key: &SyncCursorKey,
+        already_up_to_date: bool,
+        applied: usize,
+        tombstones_applied: usize,
+        duplicates_skipped: usize,
+        cursor_before: u64,
+        cursor_after: u64,
+        revision: Option<SourceRevision>,
+        coverage: CoverageStatus,
+        needs_rebuild: bool,
+    ) -> FetchReport {
+        FetchReport {
+            source_hrn: key.source_hrn().clone(),
+            ref_name: key.ref_name().to_string(),
+            already_up_to_date,
+            applied,
+            tombstones_applied,
+            duplicates_skipped,
+            cursor_before,
+            cursor_after,
+            revision,
+            coverage,
+            needs_rebuild,
+        }
+    }
+
+    /// Fetches and serializes the report to the wire JSON shape.
+    pub async fn fetch_json(
+        &self,
+        context: &VerifiedContext,
+        source_hrn: &Hrn,
+        ref_name: &str,
+        now_unix: i64,
+    ) -> Result<serde_json::Value, FederationError> {
+        Ok(fetch_report_json(
+            &self.fetch(context, source_hrn, ref_name, now_unix).await?,
+        ))
+    }
+
+    /// Rebuilds and serializes the report.
+    pub async fn rebuild_json(
+        &self,
+        context: &VerifiedContext,
+        source_hrn: &Hrn,
+        ref_name: &str,
+        now_unix: i64,
+    ) -> Result<serde_json::Value, FederationError> {
+        Ok(fetch_report_json(
+            &self
+                .rebuild(context, source_hrn, ref_name, now_unix)
+                .await?,
+        ))
+    }
+
+    /// Serializes an offline status view.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn status_json(
+        &self,
+        context: &VerifiedContext,
+        source_hrn: &Hrn,
+        ref_name: &str,
+        base_label: Option<String>,
+        pending_local: usize,
+        now_unix: i64,
+        max_age_seconds: u64,
+    ) -> Result<serde_json::Value, FederationError> {
+        Ok(sync_status_json(
+            &self
+                .status(
+                    context,
+                    source_hrn,
+                    ref_name,
+                    base_label,
+                    pending_local,
+                    now_unix,
+                    max_age_seconds,
+                )
+                .await?,
+        ))
+    }
+}
+
+fn fetch_report_json(report: &FetchReport) -> serde_json::Value {
+    serde_json::json!({
+        "sourceHrn": report.source_hrn.canonical(),
+        "refName": report.ref_name,
+        "alreadyUpToDate": report.already_up_to_date,
+        "applied": report.applied,
+        "tombstonesApplied": report.tombstones_applied,
+        "duplicatesSkipped": report.duplicates_skipped,
+        "cursorBefore": report.cursor_before,
+        "cursorAfter": report.cursor_after,
+        "revision": report.revision.as_ref().map(revision_json),
+        "coverage": report.coverage.as_str(),
+        "needsRebuild": report.needs_rebuild,
+    })
+}
+
+fn sync_status_json(view: &SyncStatusView) -> serde_json::Value {
+    serde_json::json!({
+        "account": view.key().account(),
+        "sourceHrn": view.key().source_key(),
+        "refName": view.key().ref_name(),
+        "baseLabel": view.base_label(),
+        "remoteObserved": view.remote_observed().map(revision_json),
+        "cursorSequence": view.cursor_sequence(),
+        "observedAt": view.observed_at_unix(),
+        "ageSeconds": view.age_seconds(),
+        "stale": view.stale(),
+        "pendingLocal": view.pending_local(),
+        "stagedUpserts": view.staged_upserts(),
+        "stagedTombstones": view.staged_tombstones(),
+        "coverage": view.coverage().as_str(),
+        "state": view.state().as_str(),
+    })
 }
 
 fn revision_json(revision: &SourceRevision) -> serde_json::Value {

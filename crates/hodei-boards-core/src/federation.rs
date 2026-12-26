@@ -560,9 +560,7 @@ impl SyncCursorKey {
         let account = account.into();
         if account.is_empty()
             || account.len() > 256
-            || account
-                .chars()
-                .any(|c| c.is_control() || c.is_whitespace())
+            || account.chars().any(|c| c.is_control() || c.is_whitespace())
         {
             return Err(FederationModelError::InvalidSyncCursor("account"));
         }
@@ -782,9 +780,7 @@ impl FetchPage {
         }
         if let Some(first) = self.events.first() {
             if self.earliest_available > first.sequence {
-                return Err(FederationModelError::InvalidFetchPage(
-                    "earliestAvailable",
-                ));
+                return Err(FederationModelError::InvalidFetchPage("earliestAvailable"));
             }
         }
         Ok(())
@@ -1148,6 +1144,7 @@ impl SyncStatusView {
 /// label and pending-local count are caller-supplied local facts; this
 /// function performs no I/O and contacts no remote.
 #[must_use]
+#[allow(clippy::too_many_arguments)]
 pub fn build_status_view(
     key: SyncCursorKey,
     cursor: Option<&SyncCursor>,
@@ -1203,12 +1200,11 @@ pub fn build_status_view(
             } else {
                 SyncState::UpToDate
             };
-            let coverage =
-                if cursor.last_page_complete && !stale && !cursor.needs_rebuild {
-                    CoverageStatus::Complete
-                } else {
-                    CoverageStatus::Partial
-                };
+            let coverage = if cursor.last_page_complete && !stale && !cursor.needs_rebuild {
+                CoverageStatus::Complete
+            } else {
+                CoverageStatus::Partial
+            };
             SyncStatusView {
                 key,
                 base_label,
@@ -1564,11 +1560,7 @@ mod tests {
         SourceRevision::git_sha(format!("{n:064x}"), "HEAD").expect("revision")
     }
 
-    fn page(
-        revision: SourceRevision,
-        earliest: u64,
-        events: Vec<RemoteEvent>,
-    ) -> FetchPage {
+    fn page(revision: SourceRevision, earliest: u64, events: Vec<RemoteEvent>) -> FetchPage {
         FetchPage::new(revision, None, earliest, events, true, 1_000).expect("page")
     }
 
@@ -1703,15 +1695,7 @@ mod tests {
         assert_eq!(unknown.pending_local(), 2);
         assert_eq!(unknown.age_seconds(), None);
 
-        let cursor = SyncCursor::new(
-            key.clone(),
-            4,
-            Some(git_rev(7)),
-            None,
-            1_000,
-            true,
-            false,
-        );
+        let cursor = SyncCursor::new(key.clone(), 4, Some(git_rev(7)), None, 1_000, true, false);
         let behind = build_status_view(
             key.clone(),
             Some(&cursor),
