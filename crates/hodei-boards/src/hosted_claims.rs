@@ -725,7 +725,7 @@ impl HostedClaimService {
             operation_key: operation_key.to_string(),
             draft,
             observed_generation,
-            provisional_expires_at_unix: now_unix + provisional_ttl_secs,
+            provisional_expires_at_unix: now_unix.saturating_add(provisional_ttl_secs),
         };
         self.provisional.lock().await.insert(
             Self::provisional_key(source_key, task_id, operation_key),
@@ -968,9 +968,12 @@ impl HostedClaimService {
     /// acquires the global claim and journals `draft` as the
     /// operation payload under that same key, and adopts any
     /// existing result after a lost response instead of
-    /// re-emitting. Contention and quarantine surface as the
-    /// ordinary typed claim errors (holder, generation, expiry
-    /// for an authorized caller over this source). When the
+    /// re-emitting. Contention surfaces as the ordinary typed
+    /// claim error; when the winner's prepared operation makes
+    /// the decision quarantine first, an already-authorized
+    /// caller instead receives `Contended` enriched with the
+    /// current holder, generation and expiry (never shown to
+    /// unauthorized or foreign-account callers). When the
     /// selected provider does not respond (`Storage` on the
     /// consult or the claim), only a local
     /// [`ClaimOperationOutcome::Provisional`] intent is kept.
@@ -1058,6 +1061,30 @@ impl HostedClaimService {
                     .await?;
                 return Ok(ClaimOperationOutcome::Provisional(intent));
             }
+            Err(error @ HostedClaimError::Claim(ClaimError::Quarantined { .. })) => {
+                // Authorized-loser visibility (HDB-78 criterion 1,
+                // review fix): the winner's prepared operation makes
+                // the pure decision quarantine before contention, so
+                // the raw error carries no holder facts. Authority
+                // was already verified above (`verify_claim_authority`
+                // passed before any store read on this path), so the
+                // current record facts may be shown exactly as in
+                // `ProvisionalOutcome::Preserved`. Unauthorized
+                // callers never reach this arm: `NotAuthorized` and
+                // foreign-account `NotFound` return earlier and
+                // reveal no holder data. The direct `claim` path
+                // keeps the pure `Quarantined` contract unchanged.
+                match self.current_record(scope, task_id, now_unix).await {
+                    Ok(Some(current)) => {
+                        return Err(HostedClaimError::Claim(ClaimError::Contended {
+                            holder_subject: current.holder_subject.clone(),
+                            generation: current.generation,
+                            lease_expires_at_unix: current.lease_expires_at_unix,
+                        }));
+                    }
+                    _ => return Err(error),
+                }
+            }
             Err(error) => return Err(error),
         };
         let prepare = PrepareOperation {
@@ -1105,10 +1132,13 @@ impl HostedClaimService {
     }
 
     /// Confirms a journaled claim operation at the journal point,
-    /// after rechecking the claim generation (HDB-78). A fenced
-    /// or released generation fails closed and leaves the
-    /// operation untouched for consultation; silence never
-    /// confirms on the caller's behalf.
+    /// after rechecking write authority and the claim generation
+    /// (HDB-78). A revocation published between prepare and
+    /// confirm fails closed with `NotAuthorized`, and a fenced or
+    /// released generation fails closed as well; both leave the
+    /// operation untouched for consultation, and silence never
+    /// confirms on the caller's behalf. Direct write authority is
+    /// required, exactly as for a direct claim.
     pub async fn confirm_claim_operation(
         &self,
         context: &VerifiedContext,
@@ -1123,6 +1153,11 @@ impl HostedClaimService {
         let principal = claim_principal(context)?;
         if principal.account.as_deref() != Some(scope.account()) {
             return Err(HostedClaimError::NotFound);
+        }
+        // Authority is revalidated at confirmation time: write
+        // authority revoked after prepare must not confirm.
+        if !self.authorizer.can_write_task(context, scope, task_id) {
+            return Err(HostedClaimError::NotAuthorized);
         }
         let source_key = scope.source_hrn().canonical();
         let operation = self

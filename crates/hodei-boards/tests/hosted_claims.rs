@@ -1591,7 +1591,10 @@ async fn lost_response_recovers_by_key_and_release_allows_succession() {
     );
 
     // Silence reassignment check: long after Alice's lease expiry
-    // (4_600) the unresolved operation still quarantines Bob.
+    // (4_600) the unresolved operation still blocks Bob. Via
+    // `claim_operation` the authorized loser now sees Alice's
+    // holder facts (review fix B1) instead of a bare quarantine.
+    let alice_subject = claim_principal(&alice).expect("alice principal").subject;
     let quarantined = service
         .claim_operation(
             &bob,
@@ -1610,10 +1613,14 @@ async fn lost_response_recovers_by_key_and_release_allows_succession() {
         .expect_err("unresolved operation blocks silent succession");
     assert!(
         matches!(
-            quarantined,
-            HostedClaimError::Claim(ClaimError::Quarantined { .. })
+            &quarantined,
+            HostedClaimError::Claim(ClaimError::Contended {
+                holder_subject,
+                generation: 1,
+                lease_expires_at_unix: 4_600,
+            }) if holder_subject.as_deref() == Some(alice_subject.as_str())
         ),
-        "{quarantined:?}"
+        "authorized loser sees holder facts despite quarantine: {quarantined:?}"
     );
 
     // Alice confirms her operation (generation rechecked), then
@@ -1819,4 +1826,250 @@ async fn indeterminate_operation_blocks_succession_until_reconciled() {
         }
         other => panic!("expected Claimed, got {other:?}"),
     }
+}
+
+/// Review fix B1 (criterion 1, via `claim_operation`): the winner
+/// already prepared its operation, so the pure decision answers
+/// `Quarantined` before `Contended`. The authorized loser through
+/// `claim_operation` must still see holder, generation and expiry;
+/// a read-only principal and a foreign-account principal must see
+/// none of those facts (`NotAuthorized` / `NotFound` unchanged).
+#[tokio::test]
+async fn claim_operation_race_loser_sees_holder_facts_unauthorized_sees_none() {
+    let inner: Arc<dyn OperationStore> =
+        Arc::new(SqliteOperationStore::in_memory().expect("store"));
+    let service_a = HostedClaimService::new(inner.clone(), authorizer());
+    let service_b = HostedClaimService::new(inner.clone(), authorizer());
+    let alice = context_for("alice").await;
+    let bob = context_for("bob").await;
+    let alice_subject = claim_principal(&alice).expect("alice principal").subject;
+
+    // Winner on machine A: claim confirmed and operation prepared
+    // (unresolved), which is exactly the reviewer's probe shape.
+    let claimed = service_a
+        .claim_operation(
+            &alice,
+            &scope(),
+            "HDB-1",
+            "op-race-a",
+            b"alice-body",
+            0,
+            60,
+            60,
+            1_000,
+            None,
+            None,
+        )
+        .await
+        .expect("alice claims via operation");
+    match claimed {
+        ClaimOperationOutcome::Claimed { record, operation } => {
+            assert_eq!(record.generation, 1);
+            assert_eq!(record.lease_expires_at_unix, 1_060);
+            assert_eq!(operation.state, OperationState::Prepared);
+        }
+        other => panic!("expected Claimed, got {other:?}"),
+    }
+
+    // Authorized loser on machine B: holder facts visible.
+    let loser = service_b
+        .claim_operation(
+            &bob,
+            &scope(),
+            "HDB-1",
+            "op-race-b",
+            b"bob-body",
+            0,
+            60,
+            60,
+            1_010,
+            None,
+            None,
+        )
+        .await
+        .expect_err("bob must lose the race");
+    assert!(
+        matches!(
+            &loser,
+            HostedClaimError::Claim(ClaimError::Contended {
+                holder_subject,
+                generation: 1,
+                lease_expires_at_unix: 1_060,
+            }) if holder_subject.as_deref() == Some(alice_subject.as_str())
+        ),
+        "authorized loser sees holder/generation/expiry: {loser:?}"
+    );
+    assert!(
+        format!("{loser}").contains("generation 1"),
+        "rendered error shows generation: {loser}"
+    );
+
+    // Read-only principal: no authority, no holder facts at all.
+    let ingest = context_for("ingest").await;
+    let denied = service_b
+        .claim_operation(
+            &ingest,
+            &scope(),
+            "HDB-1",
+            "op-race-ingest",
+            b"ingest-body",
+            0,
+            60,
+            60,
+            1_010,
+            None,
+            None,
+        )
+        .await
+        .expect_err("read-only principal must not claim");
+    assert!(
+        matches!(denied, HostedClaimError::NotAuthorized),
+        "{denied:?}"
+    );
+    assert!(
+        !format!("{denied:?}").contains(alice_subject.as_str()),
+        "unauthorized caller must not learn the holder: {denied:?}"
+    );
+
+    // Foreign account: invisible scope, no holder facts.
+    let carol = context_for("carol").await;
+    let foreign = service_b
+        .claim_operation(
+            &carol,
+            &scope(),
+            "HDB-1",
+            "op-race-carol",
+            b"carol-body",
+            0,
+            60,
+            60,
+            1_010,
+            None,
+            None,
+        )
+        .await
+        .expect_err("foreign principal must not claim");
+    assert!(matches!(foreign, HostedClaimError::NotFound), "{foreign:?}");
+    assert!(
+        !format!("{foreign:?}").contains(alice_subject.as_str()),
+        "foreign caller must not learn the holder: {foreign:?}"
+    );
+}
+
+/// Review minor (a): authority revocation between prepare and
+/// confirm is detected at confirmation. Publishing a bundle
+/// without Alice's write permit on the same authorizer instance
+/// makes `confirm_claim_operation` fail `NotAuthorized` and leave
+/// the operation prepared; restoring the bundle lets it confirm.
+#[tokio::test]
+async fn confirm_claim_operation_detects_authority_revocation() {
+    let inner: Arc<dyn OperationStore> =
+        Arc::new(SqliteOperationStore::in_memory().expect("store"));
+    let shared_authorizer = authorizer();
+    let service = HostedClaimService::new(inner.clone(), shared_authorizer.clone());
+    let alice = context_for("alice").await;
+
+    let claimed = service
+        .claim_operation(
+            &alice,
+            &scope(),
+            "HDB-1",
+            "op-revoke-1",
+            b"revoke-body",
+            0,
+            3_600,
+            60,
+            1_000,
+            None,
+            None,
+        )
+        .await
+        .expect("alice claims before revocation");
+    match claimed {
+        ClaimOperationOutcome::Claimed { operation, .. } => {
+            assert_eq!(operation.state, OperationState::Prepared);
+        }
+        other => panic!("expected Claimed, got {other:?}"),
+    }
+
+    // Revocation: same authorizer instance, new bundle where only
+    // Bob may write HDB-1 (Alice keeps read permits only).
+    let revoked_policy = r#"
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/bob", action == Boards::Action::"ReadSource", resource == Boards::BacklogSource::"hrn:hodei:boards:global:acme:BacklogSource/src-main");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/bob", action == Boards::Action::"WriteSource", resource == Boards::BacklogSource::"hrn:hodei:boards:global:acme:BacklogSource/src-main");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/bob", action == Boards::Action::"ReadWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/HDB-1");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/bob", action == Boards::Action::"WriteWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/HDB-1");
+"#;
+    shared_authorizer.publish(
+        PolicyBundleDraft::new("rev2-revoked", None, revoked_policy)
+            .publish()
+            .expect("revoked bundle"),
+    );
+    let refused = service
+        .confirm_claim_operation(
+            &alice,
+            &scope(),
+            "HDB-1",
+            "op-revoke-1",
+            "commit-1",
+            "ref-1",
+            1_010,
+        )
+        .await
+        .expect_err("revoked authority must not confirm");
+    assert!(
+        matches!(refused, HostedClaimError::NotAuthorized),
+        "{refused:?}"
+    );
+    let still = inner
+        .get("op-revoke-1")
+        .await
+        .expect("read operation")
+        .expect("operation exists");
+    assert_eq!(
+        still.state,
+        OperationState::Prepared,
+        "refused confirmation leaves the operation untouched"
+    );
+
+    // Restoring Alice's authority lets the same confirmation land.
+    shared_authorizer.publish(effective());
+    let confirmed = service
+        .confirm_claim_operation(
+            &alice,
+            &scope(),
+            "HDB-1",
+            "op-revoke-1",
+            "commit-1",
+            "ref-1",
+            1_020,
+        )
+        .await
+        .expect("restored authority confirms");
+    assert_eq!(confirmed.state, OperationState::Confirmed);
+}
+
+/// Review minor (b): provisional expiry saturates at `i64::MAX`
+/// instead of overflowing near the bound.
+#[tokio::test]
+async fn provisional_expiry_saturates_near_i64_max() {
+    let service = HostedClaimService::new(
+        Arc::new(SqliteOperationStore::in_memory().expect("store")),
+        authorizer(),
+    );
+    let alice = context_for("alice").await;
+    let intent = service
+        .provisional_intent(
+            &alice,
+            &scope(),
+            "HDB-1",
+            "op-sat-1",
+            b"sat-body".to_vec(),
+            0,
+            60,
+            i64::MAX - 10,
+        )
+        .await
+        .expect("provisional intent near i64::MAX");
+    assert_eq!(intent.provisional_expires_at_unix, i64::MAX);
 }
