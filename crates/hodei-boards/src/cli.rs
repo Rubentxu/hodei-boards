@@ -115,7 +115,7 @@ fn perf_phase(label: &str, start: Instant, load_before: (f64, f64, f64)) {
 
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task next|why            Choose or explain the next eligible work (reserve with next --claim)\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n    task fabric <op> <id>     Associate Fabric runs/publications as Boards evidence (HDB-38)\ndraft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  hooks status|doctor|install|uninstall Manage local Git hook chains without breaking yours (HDB-79)\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id>|explain [options] Build a deterministic context capsule (HDB-30), or explain project resolution (HDB-67)\n  work my-work|saved-queries|open|panels|sources|shell Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  dossier <id> [options]        Work dossier: native, observed and evidence planes without duplicating state (HDB-42)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n  XDG_CONFIG_HOME/DATA_HOME/STATE_HOME/CACHE_HOME/RUNTIME_DIR  Per-user base dirs for personal descriptors, preferences and cache (native fallbacks; see context explain)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task next|why            Choose or explain the next eligible work (reserve with next --claim)\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n    task fabric <op> <id>     Associate Fabric runs/publications as Boards evidence (HDB-38)\ndraft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  hooks status|doctor|install|uninstall Manage local Git hook chains without breaking yours (HDB-79)\n  worktree start|inspect|cleanup Prepare, verify and preview-clean task worktrees across repos (HDB-86)\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id>|explain [options] Build a deterministic context capsule (HDB-30), or explain project resolution (HDB-67)\n  work my-work|saved-queries|open|panels|sources|shell Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  dossier <id> [options]        Work dossier: native, observed and evidence planes without duplicating state (HDB-42)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n  XDG_CONFIG_HOME/DATA_HOME/STATE_HOME/CACHE_HOME/RUNTIME_DIR  Per-user base dirs for personal descriptors, preferences and cache (native fallbacks; see context explain)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -1566,6 +1566,8 @@ pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
         "search" => return run_search(&args[1..]),
         "doctor" => return run_doctor(&args[1..]),
         "hooks" => return run_hooks(&args[1..]),
+        "worktree" => return run_worktree(&args[1..]),
+        "start" => return run_worktree_start_alias(&args[1..]),
         "cleanup" => return run_cleanup(&args[1..]),
         "milestone" | "milestones" => return run_milestone(first, &args[1..]),
         "extension" => return run_extension(&args[1..]),
@@ -11272,6 +11274,406 @@ fn run_hooks(args: &[String]) -> ExitCode {
             Err(error) => fail(&error.to_string()),
         },
         _ => fail("error: unknown hooks command"),
+    }
+}
+const WORKTREE_HELP: &str = "Usage: hodei-boards worktree <command> [options]\n       hodei-boards start --worktree <taskId> [options]\n\nPrepare, verify and clean up the linked worktrees of one task across\nseveral repositories (HDB-86 / DIST-WT1). The start binds the task, one\ndeclared session and every affected repository through the existing\nnative claim (source + task scope): the manifest is durable before the\nfirst tree is created, so a failure on a later repository leaves the\nearlier trees and the reservation standing and the same start resumes\nwithout duplicating them. Inspect verifies the pinned checkout identity\n(HDB-69) from any prepared folder and changes nothing. Cleanup previews\nevery decision first and, only with --yes, removes registered, clean,\nidentity-matching trees through `git worktree remove` without --force:\ndirty, moved, foreign, locked or other-session trees are preserved,\nforeign files are never deleted, and a lease timeout never releases a\nsession. The own reservation is released only when every tree is gone.\n\nCommands:\n  start <taskId> --session <id> --actor <name> --repo <path> ...\n  inspect <taskId> [--session <id>]\n  cleanup <taskId> --session <id> --actor <name> [--yes]\n\nOptions:\n  --json          Versioned JSON output\n  --plain         Plain text output (default)\n  --cwd <path>    Directory to resolve the binding from (inspect/cleanup)\n  -h, --help      Display this help\n";
+
+const WORKTREE_START_HELP: &str = "Usage: hodei-boards worktree start <taskId> --session <id> --actor <name> --repo <path> [--repo <path> ...] [options]\n       hodei-boards start --worktree <taskId> --session <id> --actor <name> --repo <path> [...] [options]\n\nPrepare one linked worktree per affected repository for a task held by\nthe declared actor in the declared session. The task must exist in the\nprimary project opened from the working directory. Re-running the same\nstart resumes a partial preparation: registered trees of this session\nare reused, never duplicated, and a contended reservation or another\nsession's binding creates and changes nothing.\n\nOptions:\n  --session <id>        Declared session identifier (required)\n  --actor <name>        Declared local actor (required)\n  --repo <path>         Affected Git repository (repeatable, required)\n  --worktrees-dir <p>   Parent directory for the new trees\n  --branch <name>       Branch for every tree (default hodei/<task>)\n  --ttl <seconds>       Reservation lease time-to-live (default 3600)\n  --json                Versioned JSON output\n  --plain               Plain text output (default)\n  -h, --help            Display this help\n\nExit 1 when the reservation is contended, a destination is foreign, or\npreparation stops partway (the report then names the trees that are\nready and the failure that stopped the start).\n";
+
+const WORKTREE_INSPECT_HELP: &str = "Usage: hodei-boards worktree inspect <taskId> [--session <id>] [options]\n\nVerify the binding of a task from any prepared folder without changing\nanything: per repository it reports the pinned checkout identity\n(common Git directory, worktree root, branch), registration, dirtiness\nand classification, plus the live reservation. A lease past its expiry\nis reported as expired-unconfirmed: expiry never proves a stop.\n\nOptions:\n  --session <id>    Session to inspect (required when several bind the task)\n  --cwd <path>      Directory to resolve the binding from\n  --json            Versioned JSON output\n  --plain           Plain text output (default)\n  -h, --help        Display this help\n";
+
+const WORKTREE_CLEANUP_HELP: &str = "Usage: hodei-boards worktree cleanup <taskId> --session <id> --actor <name> [--yes] [options]\n\nPreview or remove the worktrees bound to one task session. Without\n--yes this only previews: nothing is removed and the reservation is\nnever released. With --yes, only registered, identity-matching, clean\ntrees are removed through `git worktree remove` without --force;\ndirty, moved, foreign, locked or other-session trees are preserved\nuntouched and foreign files are never deleted. The reservation is\nreleased only when every tree is gone; a preserved tree keeps the\nbinding so the session can resume.\n\nOptions:\n  --session <id>    Owning session identifier (required)\n  --actor <name>    Owning declared actor (required)\n  --yes             Confirm the previewed removals\n  --cwd <path>      Directory to resolve the binding from\n  --json            Versioned JSON output\n  --plain           Plain text output (default)\n  -h, --help        Display this help\n\nExit 1 on a confirmed cleanup that preserves any tree.\n";
+
+fn worktree_absolute(path: &Path) -> PathBuf {
+    let joined = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .unwrap_or_else(|_| PathBuf::from("."))
+            .join(path)
+    };
+    let mut result = PathBuf::new();
+    for component in joined.components() {
+        match component {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                result.pop();
+            }
+            other => result.push(other.as_os_str()),
+        }
+    }
+    result
+}
+
+fn resolve_task_worktree_binding(
+    start_dir: &Path,
+    task_id: &str,
+    session_id: Option<&str>,
+) -> Result<(ProjectContext, hodei_boards_backlog::TaskWorktreeManifest), String> {
+    use hodei_boards_backlog::workspace as wt;
+    // Discovery needs only the checkout identity of the folder:
+    // opening a project here could rewrite its configuration and
+    // dirty the very tree being inspected.
+    let mut commons: Vec<PathBuf> = Vec::new();
+    if let Some(identity) = hodei_boards_backlog::project::checkout_identity_at(start_dir) {
+        if let Some(common) = identity.common_dir {
+            if !commons.contains(&common) {
+                commons.push(common);
+            }
+        }
+    }
+    let mut found: Vec<hodei_boards_backlog::TaskWorktreeManifest> = Vec::new();
+    for common in &commons {
+        for manifest in
+            wt::list_task_worktree_manifests(common, task_id).map_err(|error| error.to_string())?
+        {
+            if session_id.is_some_and(|session| session != manifest.session_id) {
+                continue;
+            }
+            if !found
+                .iter()
+                .any(|seen: &hodei_boards_backlog::TaskWorktreeManifest| {
+                    seen.task_id == manifest.task_id && seen.session_id == manifest.session_id
+                })
+            {
+                found.push(manifest);
+            }
+        }
+    }
+    let manifest = match found.len() {
+        0 => {
+            return Err(hodei_boards_backlog::TaskWorktreeError::ManifestNotFound {
+                task_id: task_id.to_string(),
+                session_id: session_id.map(str::to_string),
+            }
+            .to_string());
+        }
+        1 => match found.pop() {
+            Some(manifest) => manifest,
+            None => {
+                return Err(hodei_boards_backlog::TaskWorktreeError::ManifestNotFound {
+                    task_id: task_id.to_string(),
+                    session_id: session_id.map(str::to_string),
+                }
+                .to_string());
+            }
+        },
+        _ => {
+            let mut sessions: Vec<String> = found.iter().map(|m| m.session_id.clone()).collect();
+            sessions.sort();
+            return Err(hodei_boards_backlog::TaskWorktreeError::AmbiguousSessions {
+                task_id: task_id.to_string(),
+                sessions,
+            }
+            .to_string());
+        }
+    };
+    let project =
+        ProjectContext::open(&manifest.primary_root).map_err(|error| error.to_string())?;
+    Ok((project, manifest))
+}
+
+fn run_worktree_start(args: &[String]) -> ExitCode {
+    use hodei_boards_backlog::workspace as wt;
+    let mut task_id: Option<String> = None;
+    let mut session_id: Option<String> = None;
+    let mut actor: Option<String> = None;
+    let mut repos: Vec<PathBuf> = Vec::new();
+    let mut worktrees_dir: Option<PathBuf> = None;
+    let mut branch: Option<String> = None;
+    let mut ttl_secs: i64 = 3_600;
+    let mut json = false;
+    let mut index = 0;
+    while index < args.len() {
+        let arg = &args[index];
+        match arg.as_str() {
+            "-h" | "--help" => return print_help(WORKTREE_START_HELP),
+            "--json" => json = true,
+            "--plain" => json = false,
+            "--session" => match next_value(args, &mut index, "--session") {
+                Ok(value) => session_id = Some(value),
+                Err(code) => return code,
+            },
+            "--actor" => match next_value(args, &mut index, "--actor") {
+                Ok(value) => actor = Some(value),
+                Err(code) => return code,
+            },
+            "--repo" => match next_value(args, &mut index, "--repo") {
+                Ok(value) => repos.push(PathBuf::from(value)),
+                Err(code) => return code,
+            },
+            "--worktrees-dir" => match next_value(args, &mut index, "--worktrees-dir") {
+                Ok(value) => worktrees_dir = Some(PathBuf::from(value)),
+                Err(code) => return code,
+            },
+            "--branch" => match next_value(args, &mut index, "--branch") {
+                Ok(value) => branch = Some(value),
+                Err(code) => return code,
+            },
+            "--ttl" => match next_value(args, &mut index, "--ttl") {
+                Ok(value) => match value.trim().parse::<i64>() {
+                    Ok(parsed) => ttl_secs = parsed,
+                    Err(_) => {
+                        return fail(&format!(
+                            "error: invalid --ttl value '{value}' for 'worktree start'"
+                        ));
+                    }
+                },
+                Err(code) => return code,
+            },
+            other if other.starts_with('-') => {
+                return fail(&format!(
+                    "error: unexpected argument '{other}' for 'worktree start'"
+                ));
+            }
+            other => {
+                if task_id.is_some() {
+                    return fail(&format!(
+                        "error: unexpected argument '{other}' for 'worktree start'"
+                    ));
+                }
+                task_id = Some(other.to_string());
+            }
+        }
+        index += 1;
+    }
+    let (Some(task_id), Some(session_id), Some(actor)) = (task_id, session_id, actor) else {
+        return fail(&format!(
+            "error: 'worktree start' requires <taskId>, --session <id> and --actor <name>\n\n{WORKTREE_START_HELP}"
+        ));
+    };
+    if repos.is_empty() {
+        return fail("error: 'worktree start' requires at least one --repo <path>");
+    }
+    let project = match ProjectContext::open_runtime(None) {
+        Ok(project) => project,
+        Err(error) => return fail(&error.to_string()),
+    };
+    let request = wt::TaskWorktreeStartRequest {
+        task_id,
+        session_id,
+        actor,
+        repos: repos
+            .iter()
+            .map(|source| wt::TaskWorktreeRepoRequest {
+                source: worktree_absolute(source),
+                branch: None,
+            })
+            .collect(),
+        worktrees_dir: worktrees_dir.map(|dir| worktree_absolute(&dir)),
+        branch,
+        ttl_secs,
+        now_unix: hodei_boards_backlog::claims::now_unix(),
+    };
+    match wt::start_task_worktrees(&project, &request) {
+        Ok(report) => {
+            if json {
+                println!("{}", wt::task_worktree_start_json(&report));
+            } else {
+                print!("{}", wt::render_task_worktree_start_plain(&report));
+            }
+            ExitCode::SUCCESS
+        }
+        Err(hodei_boards_backlog::TaskWorktreeError::PartialFailure(report)) => {
+            if json {
+                println!("{}", wt::task_worktree_start_json(&report));
+            } else {
+                print!("{}", wt::render_task_worktree_start_plain(&report));
+            }
+            eprintln!(
+                "error: {}",
+                hodei_boards_backlog::TaskWorktreeError::PartialFailure(report)
+            );
+            ExitCode::from(1)
+        }
+        Err(error) => fail(&error.to_string()),
+    }
+}
+
+fn run_worktree_start_alias(args: &[String]) -> ExitCode {
+    if args
+        .iter()
+        .any(|arg| matches!(arg.as_str(), "-h" | "--help"))
+        && !args.iter().any(|arg| arg == "--worktree")
+    {
+        return print_help(WORKTREE_START_HELP);
+    }
+    if !args.iter().any(|arg| arg == "--worktree") {
+        return fail(
+            "error: 'start' requires --worktree to prepare task worktrees; use 'hodei-boards worktree --help'",
+        );
+    }
+    let rest: Vec<String> = args
+        .iter()
+        .filter(|arg| arg.as_str() != "--worktree")
+        .cloned()
+        .collect();
+    run_worktree_start(&rest)
+}
+
+fn run_worktree(args: &[String]) -> ExitCode {
+    use hodei_boards_backlog::workspace as wt;
+    let Some(command) = args.first() else {
+        return print_help(WORKTREE_HELP);
+    };
+    if matches!(command.as_str(), "-h" | "--help" | "help") {
+        return print_help(WORKTREE_HELP);
+    }
+    match command.as_str() {
+        "start" => run_worktree_start(&args[1..]),
+        "inspect" => {
+            let mut task_id: Option<String> = None;
+            let mut session_id: Option<String> = None;
+            let mut cwd: Option<PathBuf> = None;
+            let mut json = false;
+            let mut index = 1;
+            while index < args.len() {
+                let arg = &args[index];
+                match arg.as_str() {
+                    "-h" | "--help" => return print_help(WORKTREE_INSPECT_HELP),
+                    "--json" => json = true,
+                    "--plain" => json = false,
+                    "--session" => match next_value(args, &mut index, "--session") {
+                        Ok(value) => session_id = Some(value),
+                        Err(code) => return code,
+                    },
+                    "--cwd" => match next_value(args, &mut index, "--cwd") {
+                        Ok(value) => cwd = Some(PathBuf::from(value)),
+                        Err(code) => return code,
+                    },
+                    other if other.starts_with('-') => {
+                        return fail(&format!(
+                            "error: unexpected argument '{other}' for 'worktree inspect'"
+                        ));
+                    }
+                    other => {
+                        if task_id.is_some() {
+                            return fail(&format!(
+                                "error: unexpected argument '{other}' for 'worktree inspect'"
+                            ));
+                        }
+                        task_id = Some(other.to_string());
+                    }
+                }
+                index += 1;
+            }
+            let Some(task_id) = task_id else {
+                return fail("error: 'worktree inspect' requires <taskId>");
+            };
+            let start_dir = cwd.unwrap_or_else(|| {
+                std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+            });
+            let (project, manifest) = match resolve_task_worktree_binding(
+                &start_dir,
+                &task_id,
+                session_id.as_deref(),
+            ) {
+                Ok(pair) => pair,
+                Err(message) => return fail(&message),
+            };
+            match wt::inspect_task_worktree_manifest(
+                &project,
+                &manifest,
+                hodei_boards_backlog::claims::now_unix(),
+            ) {
+                Ok(report) => {
+                    if json {
+                        println!("{}", wt::task_worktree_inspect_json(&report));
+                    } else {
+                        print!("{}", wt::render_task_worktree_inspect_plain(&report));
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(error) => fail(&error.to_string()),
+            }
+        }
+        "cleanup" => {
+            let mut task_id: Option<String> = None;
+            let mut session_id: Option<String> = None;
+            let mut actor: Option<String> = None;
+            let mut cwd: Option<PathBuf> = None;
+            let mut confirm = false;
+            let mut json = false;
+            let mut index = 1;
+            while index < args.len() {
+                let arg = &args[index];
+                match arg.as_str() {
+                    "-h" | "--help" => return print_help(WORKTREE_CLEANUP_HELP),
+                    "--json" => json = true,
+                    "--plain" => json = false,
+                    "--yes" => confirm = true,
+                    "--session" => match next_value(args, &mut index, "--session") {
+                        Ok(value) => session_id = Some(value),
+                        Err(code) => return code,
+                    },
+                    "--actor" => match next_value(args, &mut index, "--actor") {
+                        Ok(value) => actor = Some(value),
+                        Err(code) => return code,
+                    },
+                    "--cwd" => match next_value(args, &mut index, "--cwd") {
+                        Ok(value) => cwd = Some(PathBuf::from(value)),
+                        Err(code) => return code,
+                    },
+                    other if other.starts_with('-') => {
+                        return fail(&format!(
+                            "error: unexpected argument '{other}' for 'worktree cleanup'"
+                        ));
+                    }
+                    other => {
+                        if task_id.is_some() {
+                            return fail(&format!(
+                                "error: unexpected argument '{other}' for 'worktree cleanup'"
+                            ));
+                        }
+                        task_id = Some(other.to_string());
+                    }
+                }
+                index += 1;
+            }
+            let (Some(task_id), Some(session_id), Some(actor)) =
+                (task_id, session_id, actor)
+            else {
+                return fail(
+                    "error: 'worktree cleanup' requires <taskId>, --session <id> and --actor <name>",
+                );
+            };
+            let start_dir = cwd.unwrap_or_else(|| {
+                std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+            });
+            let (project, manifest) = match resolve_task_worktree_binding(
+                &start_dir,
+                &task_id,
+                Some(&session_id),
+            ) {
+                Ok(pair) => pair,
+                Err(message) => return fail(&message),
+            };
+            let request = wt::TaskWorktreeCleanupRequest {
+                task_id: manifest.task_id.clone(),
+                session_id,
+                actor,
+                confirm,
+                now_unix: hodei_boards_backlog::claims::now_unix(),
+            };
+            match wt::cleanup_task_worktree_manifest(&project, &manifest, &request) {
+                Ok(report) => {
+                    if json {
+                        println!("{}", wt::task_worktree_cleanup_json(&report));
+                    } else {
+                        print!("{}", wt::render_task_worktree_cleanup_plain(&report));
+                    }
+                    if !report.confirmed || report.is_complete() {
+                        ExitCode::SUCCESS
+                    } else {
+                        ExitCode::from(1)
+                    }
+                }
+                Err(error) => fail(&error.to_string()),
+            }
+        }
+        other => fail(&format!(
+            "error: unknown worktree command '{other}'\nRun 'hodei-boards worktree --help' for usage."
+        )),
     }
 }
 const DOCTOR_HELP: &str = "Usage: hodei-boards doctor [--fix] [--yes]\n\nDiagnose duplicate task, document and decision identities, self-referential and cyclic\ndependencies, archived task files stored outside the archive folder, and task files that\ncannot be read.\n\nOptions:\n  --fix   Apply the displayed duplicate task ID repair and archived task move\n  --yes   Confirm --fix without an interactive prompt\n  -h, --help  Display this help\n\nEffects:\n  Without --fix the command only reads the corpus. With --fix and --yes it renames the\n  duplicate task files that the preview named, rewrites their identity and moves the\n  archived task files into the archive folder, creating that folder when the corpus\n  does not have it. Records that are not named by the preview are never rewritten,\n  and a corpus that changed after the preview is left untouched and reported.\n  Exit 1 when the corpus holds findings that make lookups unreliable.\n";

@@ -51,6 +51,7 @@ const TOP_COMMANDS: &[&str] = &[
     "search",
     "task",
     "tasks",
+    "worktree",
     "workspace",
 ];
 
@@ -71,6 +72,7 @@ fn subcommands(path: &[&str]) -> &'static [&'static str] {
         ["draft"] => &["archive", "create", "edit", "list", "promote", "view"],
         ["extension"] => &["export", "import"],
         ["hooks"] => &["doctor", "install", "status", "uninstall"],
+        ["worktree"] => &["cleanup", "inspect", "start"],
         ["mcp"] => &["start"],
         ["milestone"] => &["add", "archive", "list", "remove", "rename"],
         ["task"] => &[
@@ -136,6 +138,30 @@ fn flags(path: &[&str]) -> Vec<&'static str> {
         ["cleanup"] => out.extend(["--age", "--dry-run", "--yes"]),
         ["completion", "install"] => out.push("--shell"),
         ["doctor"] => out.extend(["--fix", "--yes"]),
+        ["worktree"] => out.extend(["--help", "--json", "--plain"]),
+        ["worktree", "start"] => out.extend([
+            "--actor",
+            "--branch",
+            "--help",
+            "--json",
+            "--plain",
+            "--repo",
+            "--session",
+            "--ttl",
+            "--worktrees-dir",
+        ]),
+        ["worktree", "inspect"] => {
+            out.extend(["--cwd", "--help", "--json", "--plain", "--session"])
+        }
+        ["worktree", "cleanup"] => out.extend([
+            "--actor",
+            "--cwd",
+            "--help",
+            "--json",
+            "--plain",
+            "--session",
+            "--yes",
+        ]),
         ["hooks"] => out.extend(["--help", "--json", "--plain"]),
         ["hooks", "install"] => out.extend(["--help", "--integrate", "--json", "--plain"]),
         ["task"] | ["draft"] | ["doc"] | ["decision"] | ["search"] => {
