@@ -14,6 +14,11 @@
 #![forbid(unsafe_code)]
 
 pub mod alias;
+/// Optional background sync daemon core (HDB-84 / DIST-DAE1): socket
+/// location, burst coalescing, cursor recovery planning and metrics.
+/// The daemon is an accelerator over the journal and sync staging,
+/// never an authority.
+pub mod daemon;
 pub mod journal;
 pub mod local_project;
 #[cfg(feature = "hosted-postgres")]
@@ -35,6 +40,11 @@ pub use local_project::{
 };
 #[cfg(feature = "hosted-postgres")]
 pub use postgres::PgOperationStore;
+pub use daemon::{
+    daemon_socket_path, ensure_private_runtime_dir, missed_after, plan_recovery,
+    resolve_runtime_dir, run_project_batches, BurstCoalescer, CoalescedBatch, DaemonError,
+    DaemonMetrics, ProjectBatch, ProjectRunOutcome, RecoveryAction,
+};
 pub use sqlite::SqliteOperationStore;
 pub use sync::{PersistFetchOutcome, SyncStore};
 
