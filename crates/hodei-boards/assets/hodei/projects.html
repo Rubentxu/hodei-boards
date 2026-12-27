@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hodei Boards · Mi trabajo en paralelo</title>
+<style>
+body{font-family:system-ui,-apple-system,sans-serif;margin:1.5rem;color:#1b1b1b;background:#fafafa}
+header{margin-bottom:1rem}
+.lane{border:1px solid #ccc;border-radius:6px;padding:1rem;margin-bottom:1rem;background:#fff}
+.lane:focus-within{outline:2px solid #005fcc}
+button{margin-right:.5rem;padding:.35rem .8rem}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #005fcc;outline-offset:2px}
+textarea{width:min(42rem,100%);min-height:4rem;font-family:ui-monospace,monospace;display:block;margin:.35rem 0 1rem}
+.meta{font-size:.85rem;color:#555}
+.git-confirmed,.git-integrated{color:#046a38;font-weight:600}
+.git-rejected{color:#b00020;font-weight:600}
+.boards-pending{color:#8a5a00;font-weight:600}
+.homonym{font-size:.8rem;background:#fff3cd;border:1px solid #d9a400;border-radius:4px;padding:.1rem .4rem}
+.task-open[aria-current="true"]{background:#dceaff;font-weight:600}
+.detail{border:2px solid #005fcc;border-radius:6px;padding:1rem;margin-bottom:1rem;background:#f2f7ff}
+</style>
+</head>
+<body>
+<main id="hodei-projects-app" data-testid="hodei-projects-app" data-capability="hodei-boards/parallel-work@1">
+<header>
+<h1>Mi trabajo en paralelo</h1>
+<p class="meta">Un carril por proyecto: repositorio, tarea, sesión y worktree, con el estado de Git y el de Boards siempre por separado. Cada destino se anuncia con su ámbito completo (cuenta, fuente, proyecto y carril), también entre proyectos homónimos. Abrir una tarea fija ese ámbito: el detalle nunca salta al homónimo.</p>
+<label>Actor: <input id="actor" data-testid="actor-input" autocomplete="off"></label>
+<label for="project-roots">Proyectos (una ruta por línea):</label>
+<textarea id="project-roots" data-testid="project-roots-input" aria-describedby="project-roots-help"></textarea>
+<p id="project-roots-help" class="meta">Sin rutas se usa el proyecto abierto por el servidor local.</p>
+<button id="load" data-testid="load-projects" type="button">Cargar proyectos</button>
+</header>
+<p id="summary" data-testid="projects-summary" role="status" aria-live="polite">Sin cargar.</p>
+<section id="detail" data-testid="task-detail" role="region" aria-label="Detalle de la tarea" aria-live="polite">
+<h2>Detalle de la tarea</h2>
+<p class="meta">Ninguna tarea abierta. Pulsa una tarea para abrir su detalle en su ámbito autorizado.</p>
+</section>
+<section id="lanes" data-testid="project-lanes" aria-label="Proyectos en paralelo"></section>
+</main>
+<script src="/hodei/projects.js"></script>
+</body>
+</html>

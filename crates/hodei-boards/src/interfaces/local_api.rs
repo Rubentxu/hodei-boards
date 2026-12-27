@@ -1597,6 +1597,12 @@ pub fn router(state: LocalApiState) -> Router {
             "/api/work/saved-queries/{id}",
             axum::routing::delete(delete_work_saved_query),
         )
+        .route("/api/work/projects", get(get_work_projects))
+        .route("/api/work/projects/detail", get(get_work_project_detail))
+        .route(
+            "/api/work/projects/refresh",
+            post(post_work_project_refresh),
+        )
         .route("/api/work/portfolio", get(get_work_portfolio))
         .route("/api/work/portfolio/edit", post(post_work_portfolio_edit))
         .route("/api/work/open", get(get_work_open))
@@ -1605,6 +1611,8 @@ pub fn router(state: LocalApiState) -> Router {
         .route("/api/work/hierarchy/{id}", get(get_work_hierarchy))
         .route("/api/work/tasks/{id}/panels", get(get_work_panels))
         .route("/api/work/tasks/{id}/dossier", get(get_work_dossier))
+        .route("/hodei/projects", get(hodei_projects_page))
+        .route("/hodei/projects.js", get(hodei_projects_script))
         .route("/hodei/changes.js", get(hodei_changes_script))
         .route("/hodei/changes/{token}", get(hodei_change_page))
         .route("/api/tasks/{id}/archive", post(archive_task))
@@ -5095,6 +5103,378 @@ fn portfolio_error_response(error: crate::portfolio::PortfolioError) -> Response
     }
 }
 
+/// Parallel-projects routes (HDB-95 / DIST-UX1): My Work across
+/// several projects at once, one lane per explicit root, with
+/// homonym-safe destinations and independent Git/Boards states.
+/// The local profile opens each requested root exactly; the
+/// hosted gate serves its single trusted lane. Neither profile
+/// lets a lane widen the caller's authorized slice: detail opens
+/// through the core pin over the rebuilt authorized view.
+
+#[derive(Default)]
+struct WorkProjectsQuery {
+    actor: Option<String>,
+    project: Vec<String>,
+    source: Vec<String>,
+    status: Option<String>,
+    assignee: Option<String>,
+    label: Option<String>,
+    milestone: Option<String>,
+    text: Option<String>,
+    team: Option<String>,
+    work_type: Option<String>,
+    iteration: Option<String>,
+    unassigned: Option<String>,
+    key: Option<String>,
+}
+
+fn pct_decode(value: &str) -> String {
+    let bytes = value.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut index = 0usize;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'+' => {
+                out.push(b' ');
+                index += 1;
+            }
+            b'%' if index + 2 < bytes.len() => {
+                let hex = std::str::from_utf8(&bytes[index + 1..index + 3]).unwrap_or("");
+                match u8::from_str_radix(hex, 16) {
+                    Ok(byte) => {
+                        out.push(byte);
+                        index += 3;
+                    }
+                    Err(_) => {
+                        out.push(bytes[index]);
+                        index += 1;
+                    }
+                }
+            }
+            byte => {
+                out.push(byte);
+                index += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Parses the raw query string by hand: repeated `project`/`source`
+/// keys are the lane roots, and `serde_urlencoded` cannot collect
+/// them into a `Vec` (it rejects the repeated key as a scalar).
+fn parse_work_projects_query(raw: &str) -> WorkProjectsQuery {
+    let mut query = WorkProjectsQuery::default();
+    for pair in raw.split('&').filter(|pair| !pair.is_empty()) {
+        let (name, value) = match pair.split_once('=') {
+            Some((name, value)) => (pct_decode(name), pct_decode(value)),
+            None => (pct_decode(pair), String::new()),
+        };
+        match name.as_str() {
+            "actor" => query.actor = Some(value),
+            "project" => query.project.push(value),
+            "source" => query.source.push(value),
+            "status" => query.status = Some(value),
+            "assignee" => query.assignee = Some(value),
+            "label" => query.label = Some(value),
+            "milestone" => query.milestone = Some(value),
+            "text" => query.text = Some(value),
+            "team" => query.team = Some(value),
+            "workType" => query.work_type = Some(value),
+            "iteration" => query.iteration = Some(value),
+            "unassigned" => query.unassigned = Some(value),
+            "key" => query.key = Some(value),
+            _ => {}
+        }
+    }
+    query
+}
+
+impl WorkProjectsQuery {
+    fn actor(&self) -> Option<&str> {
+        self.actor
+            .as_deref()
+            .filter(|value| !value.trim().is_empty())
+    }
+
+    fn roots(&self, fallback: &Path) -> Vec<PathBuf> {
+        let mut roots: Vec<PathBuf> = self
+            .project
+            .iter()
+            .chain(self.source.iter())
+            .map(PathBuf::from)
+            .collect();
+        if roots.is_empty() {
+            roots.push(fallback.to_path_buf());
+        }
+        roots
+    }
+
+    fn filter(&self) -> hodei_boards_core::WorkFilter {
+        hodei_boards_core::WorkFilter {
+            statuses: self.status.as_deref().map_or_else(Vec::new, |value| {
+                value
+                    .split(',')
+                    .map(|part| part.trim().to_string())
+                    .filter(|part| !part.is_empty())
+                    .collect()
+            }),
+            assignee: self.assignee.clone(),
+            label: self.label.clone(),
+            milestone: self.milestone.clone(),
+            text: self.text.clone(),
+            team: self.team.clone(),
+            work_type: self.work_type.clone(),
+            iteration: self.iteration.clone(),
+            unassigned_iteration_only: self
+                .unassigned
+                .as_deref()
+                .is_some_and(|value| value == "true" || value == "1"),
+        }
+    }
+}
+
+fn parallel_actor_required() -> Response {
+    error_response(
+        StatusCode::BAD_REQUEST,
+        "actor is required; assignee, session and claim references do not substitute the acting principal",
+    )
+}
+
+/// The hosted gate's single trusted lane for the parallel view.
+async fn hosted_parallel_lane(
+    state: &LocalApiState,
+    context: &Option<Extension<VerifiedContext>>,
+    project: &hodei_boards_backlog::project::ProjectContext,
+    principal: &str,
+) -> Result<hodei_boards_core::ProjectLaneInput, Response> {
+    let gate = state.hosted.as_ref().expect("hosted lane");
+    let visible = work_visible_active(state, context, project)?;
+    let (claims, known) = work_claims_map(state, context, project, &visible, principal).await;
+    let scope = work_gate_scope(gate);
+    let lane_id: String = gate
+        .scope()
+        .source_hrn()
+        .resource_path()
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.') {
+                ch
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    Ok(hodei_boards_core::ProjectLaneInput {
+        lane_id: if lane_id.trim_matches('-').is_empty() {
+            "hosted".to_string()
+        } else {
+            lane_id.trim_matches('-').to_string()
+        },
+        display_name: project.config.project_name.clone(),
+        scope: scope.clone(),
+        repository: Some(gate.scope().source_hrn().canonical()),
+        git: hodei_boards_core::GitDeliveryView::not_recorded(
+            "Git push registry is not composed on the hosted local API surface",
+        ),
+        boards: hodei_boards_core::BoardsDeliveryView::not_recorded(
+            "Boards pending work is not composed on the hosted local API surface",
+        ),
+        tasks: crate::work_experience::work_inputs(&visible, &scope),
+        claims,
+        claims_known: known,
+        task_contexts: std::collections::BTreeMap::new(),
+    })
+}
+
+async fn get_work_projects(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    RawQuery(raw): RawQuery,
+) -> Response {
+    let params = parse_work_projects_query(raw.as_deref().unwrap_or(""));
+    let params = &params;
+    let project = state.project.read().expect("project lock").clone();
+    if state.hosted.is_some() {
+        let Some(ctx) = LocalApiState::hosted_context(&context) else {
+            return error_response(StatusCode::NOT_FOUND, "task not found");
+        };
+        let principal = ctx.principal().subject().as_str().to_string();
+        return match hosted_parallel_lane(&state, &context, &project, &principal).await {
+            Ok(lane) => {
+                let view = crate::work_experience::parallel_work_authorized(
+                    std::slice::from_ref(&lane),
+                    &principal,
+                    &params.filter(),
+                    crate::task_claims::claim_now(),
+                );
+                json_response(
+                    StatusCode::OK,
+                    serde_json::to_value(&view).unwrap_or(Value::Null),
+                )
+            }
+            Err(response) => response,
+        };
+    }
+    let Some(actor) = params.actor().map(str::to_string) else {
+        return parallel_actor_required();
+    };
+    work_sync_principal(&state, &actor);
+    let scope = crate::work_experience::local_scope(&project);
+    if work_shell_scope_mismatch(&state, &scope).is_some() {
+        let view = hodei_boards_core::ParallelWorkView {
+            schema_version: hodei_boards_core::EXPERIENCE_SCHEMA_VERSION,
+            principal: actor,
+            lanes: Vec::new(),
+        };
+        return json_response(
+            StatusCode::OK,
+            serde_json::to_value(&view).unwrap_or(Value::Null),
+        );
+    }
+    let roots = params.roots(&project.root);
+    match crate::work_experience::parallel_work_local(&roots, &actor, &params.filter()) {
+        Ok(view) => json_response(
+            StatusCode::OK,
+            serde_json::to_value(&view).unwrap_or(Value::Null),
+        ),
+        Err(error) => work_error_response(error),
+    }
+}
+
+async fn get_work_project_detail(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    RawQuery(raw): RawQuery,
+) -> Response {
+    let owned_params = parse_work_projects_query(raw.as_deref().unwrap_or(""));
+    let params = &owned_params;
+    let project = state.project.read().expect("project lock").clone();
+    let Some(key) = params
+        .key
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+        .map(str::to_string)
+    else {
+        return error_response(StatusCode::BAD_REQUEST, "stable key is required");
+    };
+    if state.hosted.is_some() {
+        let Some(ctx) = LocalApiState::hosted_context(&context) else {
+            return error_response(StatusCode::NOT_FOUND, "task not found");
+        };
+        let principal = ctx.principal().subject().as_str().to_string();
+        let lane = match hosted_parallel_lane(&state, &context, &project, &principal).await {
+            Ok(lane) => lane,
+            Err(response) => return response,
+        };
+        let pinned = match hodei_boards_core::parse_parallel_stable_key(&key) {
+            Some((scope, _, _)) => scope,
+            None => {
+                return error_response(StatusCode::BAD_REQUEST, "stable key is malformed");
+            }
+        };
+        let view = crate::work_experience::parallel_work_authorized(
+            std::slice::from_ref(&lane),
+            &principal,
+            &params.filter(),
+            crate::task_claims::claim_now(),
+        );
+        return match hodei_boards_core::open_parallel_detail(&view, &key, &pinned) {
+            Ok(task) => json_response(
+                StatusCode::OK,
+                serde_json::to_value(task).unwrap_or(Value::Null),
+            ),
+            Err(hodei_boards_core::DeepLinkError::Invalid) => {
+                error_response(StatusCode::BAD_REQUEST, "stable key is malformed")
+            }
+            Err(hodei_boards_core::DeepLinkError::NotFound) => {
+                error_response(StatusCode::NOT_FOUND, "task not found")
+            }
+        };
+    }
+    let Some(actor) = params.actor().map(str::to_string) else {
+        return parallel_actor_required();
+    };
+    work_sync_principal(&state, &actor);
+    let roots = params.roots(&project.root);
+    match crate::work_experience::open_parallel_detail_local(&roots, &actor, &params.filter(), &key)
+    {
+        Ok(task) => json_response(
+            StatusCode::OK,
+            serde_json::to_value(&task).unwrap_or(Value::Null),
+        ),
+        Err(error) => work_error_response(error),
+    }
+}
+
+async fn post_work_project_refresh(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
+    body: Bytes,
+) -> Response {
+    let project = state.project.read().expect("project lock").clone();
+    let value = match claim_body_fields(&body) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let text = |key: &str| {
+        value
+            .get(key)
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .or_else(|| params.get(key).cloned())
+    };
+    if state.hosted.is_some() {
+        let Some(ctx) = LocalApiState::hosted_context(&context) else {
+            return error_response(StatusCode::NOT_FOUND, "task not found");
+        };
+        let principal = ctx.principal().subject().as_str().to_string();
+        return match hosted_parallel_lane(&state, &context, &project, &principal).await {
+            Ok(lane) => {
+                let view = crate::work_experience::parallel_work_authorized(
+                    std::slice::from_ref(&lane),
+                    &principal,
+                    &hodei_boards_core::WorkFilter::default(),
+                    crate::task_claims::claim_now(),
+                );
+                match view.lanes.into_iter().next() {
+                    Some(lane) => json_response(
+                        StatusCode::OK,
+                        serde_json::to_value(&lane).unwrap_or(Value::Null),
+                    ),
+                    None => error_response(StatusCode::NOT_FOUND, "task not found"),
+                }
+            }
+            Err(response) => response,
+        };
+    }
+    let Some(actor) = text("actor").filter(|value| !value.trim().is_empty()) else {
+        return parallel_actor_required();
+    };
+    work_sync_principal(&state, &actor);
+    let Some(lane_id) = text("laneId").filter(|value| !value.trim().is_empty()) else {
+        return error_response(StatusCode::BAD_REQUEST, "laneId is required");
+    };
+    let root = text("project")
+        .or_else(|| text("root"))
+        .or_else(|| text("source"))
+        .map(PathBuf::from)
+        .unwrap_or_else(|| project.root.clone());
+    match crate::work_experience::refresh_parallel_lane_local(
+        &root,
+        &lane_id,
+        &actor,
+        &hodei_boards_core::WorkFilter::default(),
+    ) {
+        Ok(lane) => json_response(
+            StatusCode::OK,
+            serde_json::to_value(&lane).unwrap_or(Value::Null),
+        ),
+        Err(error) => work_error_response(error),
+    }
+}
+
 async fn get_work_portfolio(
     State(state): State<LocalApiState>,
     context: Option<Extension<VerifiedContext>>,
@@ -6507,6 +6887,16 @@ async fn post_task_changes_redo(
         Ok(value) => json_response(StatusCode::OK, value),
         Err(error) => change_error_response(&error, gated),
     }
+}
+
+/// Serves the Hodei-authored parallel-projects page (HDB-95).
+async fn hodei_projects_page() -> Response {
+    crate::interfaces::projects_ui::page_response()
+}
+
+/// Serves the external self-hosted parallel-projects script.
+async fn hodei_projects_script() -> Response {
+    crate::interfaces::projects_ui::script_response()
 }
 
 /// Serves the Hodei-authored conflict review page.

@@ -11,8 +11,8 @@
 //! projects them into the experience DTOs. There is no second
 //! rules engine per surface.
 
-use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use hodei_authz::VerifiedContext;
@@ -20,16 +20,23 @@ use hodei_boards_backlog::claims::FileClaimStore;
 use hodei_boards_backlog::extension::{
     apply_planning_patch, parse_extension, read_planning_fields, PlanningPatch, PlanningRead,
 };
+use hodei_boards_backlog::git_events::load_git_push_registry;
 use hodei_boards_backlog::planning::{assign_planning, PlanningAssignError};
 use hodei_boards_backlog::project::ProjectContext;
+use hodei_boards_backlog::proposals::FileProposalStore;
 use hodei_boards_backlog::task::{self, Task};
+use hodei_boards_backlog::workspace::list_task_worktree_manifests;
 use hodei_boards_core::{
-    build_hierarchy_view, build_my_work, build_planning_view, execute_saved_query,
-    preview_bulk_iteration_change, project_work_item, BacklogSource, ClaimRecord, ContextCapsule,
-    DeepLink, DeepLinkError, ExperienceScope, HierarchyView, PanelMeta, PlanningError,
-    PlanningFields, PlanningView, SavedQuery, WorkFilter, WorkItemView, WorkTaskInput,
-    EXPERIENCE_SCHEMA_VERSION, PLANNING_SCHEMA_VERSION, PLANNING_STATE_ABSENT,
-    PLANNING_STATE_KNOWN, PLANNING_STATE_UNKNOWN_VERSION, PLANNING_STATE_UNPARSEABLE,
+    build_hierarchy_view, build_my_work, build_parallel_work, build_planning_view,
+    execute_saved_query, open_parallel_detail, parse_parallel_stable_key,
+    preview_bulk_iteration_change, project_work_item, BacklogSource, BoardsDeliveryView,
+    ClaimRecord, ContextCapsule, DeepLink, DeepLinkError, ExperienceScope, GitDeliveryView,
+    GitRefView, HierarchyView, PanelMeta, ParallelTaskView, ParallelWorkView, PlanningError,
+    PlanningFields, PlanningView, ProjectLaneInput, ProjectLaneView, SavedQuery,
+    TaskWorkContextView, WorkFilter, WorkItemView, WorkTaskInput, BOARDS_PENDING, BOARDS_UNKNOWN,
+    EXPERIENCE_SCHEMA_VERSION, GIT_CONFIRMED, GIT_INTEGRATED, GIT_REJECTED, GIT_REQUESTED,
+    GIT_UNKNOWN, PLANNING_SCHEMA_VERSION, PLANNING_STATE_ABSENT, PLANNING_STATE_KNOWN,
+    PLANNING_STATE_UNKNOWN_VERSION, PLANNING_STATE_UNPARSEABLE,
 };
 use serde::Serialize;
 
@@ -1117,4 +1124,478 @@ pub fn bulk_iteration_local(
         preview_only: !apply,
         entries,
     })
+}
+
+// ---------------------------------------------------------------------------
+// Parallel projects over My Work (HDB-95 / DIST-UX1): one lane per
+// project root. Every lane is composed through the same local
+// services as the single-project view (task corpus, file claims),
+// plus the DIST-GIT3 push registry, the DIST-SYN5 proposal sidecar
+// pending work and the DIST-WT1 task-worktree manifests. Git and
+// Boards states are read independently and never derived from
+// each other: published in Git says nothing about Boards pending.
+// ---------------------------------------------------------------------------
+
+/// Stable lane discriminator token derived from a project root.
+///
+/// In the local profile two homonym projects (same `project_name`)
+/// share one scope, so the canonical root path is the only stable
+/// discriminator; the token is its slug. Display names may collide,
+/// lane tokens never do within one view (see
+/// [`unique_lane_tokens`]).
+#[must_use]
+pub fn lane_token_for_root(root: &Path) -> String {
+    let canonical = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    let raw = canonical.to_string_lossy();
+    let mut token = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        if ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.') {
+            token.push(ch);
+        } else {
+            token.push('-');
+        }
+    }
+    let token = token.trim_matches('-').to_string();
+    if token.is_empty() {
+        "lane".to_string()
+    } else {
+        token
+    }
+}
+
+fn unique_lane_tokens(roots: &[PathBuf]) -> Vec<String> {
+    let mut used: BTreeSet<String> = BTreeSet::new();
+    roots
+        .iter()
+        .map(|root| {
+            let base = lane_token_for_root(root);
+            let mut candidate = base.clone();
+            let mut suffix = 2u32;
+            while !used.insert(candidate.clone()) {
+                candidate = format!("{base}-{suffix}");
+                suffix += 1;
+            }
+            candidate
+        })
+        .collect()
+}
+
+/// Clone-common Git directory of a checkout, when Git can resolve
+/// it. `None` declares the Git surface unobserved, never a state.
+fn git_common_dir(root: &Path) -> Option<PathBuf> {
+    let output = std::process::Command::new("git")
+        .args(["rev-parse", "--path-format=absolute", "--git-common-dir"])
+        .current_dir(root)
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if text.is_empty() {
+        None
+    } else {
+        Some(PathBuf::from(text))
+    }
+}
+
+/// Git delivery of one local project from its DIST-GIT3 push
+/// registry. The headline is the least-resolved ref state
+/// (rejected, then unknown, requested, confirmed, integrated):
+/// a lane never reads as published while any recorded ref is
+/// unresolved, and every ref keeps its own state alongside.
+#[must_use]
+pub fn git_delivery_local(project: &ProjectContext) -> GitDeliveryView {
+    let Some(common) = git_common_dir(&project.root) else {
+        return GitDeliveryView::not_recorded(
+            "no Git repository observed for this project; nothing recorded as published",
+        );
+    };
+    match load_git_push_registry(&common) {
+        Ok(pushes) if pushes.is_empty() => GitDeliveryView::not_recorded(
+            "no Git push recorded for this project; publication is not claimed",
+        ),
+        Ok(pushes) => {
+            let mut refs: Vec<GitRefView> = Vec::new();
+            for push in &pushes {
+                for record in &push.refs {
+                    refs.push(GitRefView {
+                        remote_ref: record.remote_ref.clone(),
+                        state: record.state.as_str().to_string(),
+                        expected_commit: Some(record.expected_commit.clone()),
+                    });
+                }
+            }
+            refs.sort_by(|left, right| {
+                left.remote_ref
+                    .cmp(&right.remote_ref)
+                    .then_with(|| left.state.cmp(&right.state))
+            });
+            refs.dedup();
+            let headline = [
+                GIT_REJECTED,
+                GIT_UNKNOWN,
+                GIT_REQUESTED,
+                GIT_CONFIRMED,
+                GIT_INTEGRATED,
+            ]
+            .into_iter()
+            .find(|candidate| refs.iter().any(|record| record.state == *candidate))
+            .unwrap_or(GIT_UNKNOWN)
+            .to_string();
+            GitDeliveryView {
+                state: headline,
+                detail: Some(format!(
+                    "{} push attempt(s) and {} ref(s) recorded in the Git push registry",
+                    pushes.len(),
+                    refs.len()
+                )),
+                refs,
+            }
+        }
+        Err(_) => GitDeliveryView {
+            state: GIT_UNKNOWN.to_string(),
+            refs: Vec::new(),
+            detail: Some("Git push registry could not be read; publication is unknown".to_string()),
+        },
+    }
+}
+
+/// Boards delivery of one local project: preserved drafts and
+/// prepared (receipt-less) operations in the proposal sidecar
+/// that target this lane's visible tasks are pending in Boards.
+/// Anything unreadable declares `unknown` instead of inventing a
+/// synced state; a symlink in the sidecar fails closed the same
+/// way the store itself refuses it.
+#[must_use]
+pub fn boards_delivery_local(
+    project: &ProjectContext,
+    visible_task_ids: &BTreeSet<String>,
+) -> BoardsDeliveryView {
+    let store = FileProposalStore::for_project(project);
+    let root = store.proposals_dir_path();
+    let mut pending = 0usize;
+    let mut unreadable = false;
+    for sub in ["drafts", "operations"] {
+        let dir = root.join(sub);
+        match std::fs::read_dir(&dir) {
+            Ok(entries) => {
+                for entry in entries.flatten() {
+                    let path = entry.path();
+                    let Ok(metadata) = std::fs::symlink_metadata(&path) else {
+                        unreadable = true;
+                        continue;
+                    };
+                    if metadata.file_type().is_symlink() || !metadata.is_file() {
+                        unreadable = true;
+                        continue;
+                    }
+                    if path.extension().is_none_or(|ext| ext != "json") {
+                        continue;
+                    }
+                    let Ok(content) = std::fs::read_to_string(&path) else {
+                        unreadable = true;
+                        continue;
+                    };
+                    let Ok(value) = serde_json::from_str::<serde_json::Value>(&content) else {
+                        unreadable = true;
+                        continue;
+                    };
+                    let Some(task_id) = value.get("taskId").and_then(serde_json::Value::as_str)
+                    else {
+                        continue;
+                    };
+                    if !visible_task_ids.contains(task_id) {
+                        continue;
+                    }
+                    if sub == "operations"
+                        && value.get("state").and_then(serde_json::Value::as_str)
+                            != Some("prepared")
+                    {
+                        continue;
+                    }
+                    pending += 1;
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => unreadable = true,
+        }
+    }
+    if unreadable {
+        BoardsDeliveryView {
+            state: BOARDS_UNKNOWN.to_string(),
+            pending_items: pending,
+            detail: Some(
+                "Boards pending work could not be fully read; the count shown is partial"
+                    .to_string(),
+            ),
+        }
+    } else if pending > 0 {
+        BoardsDeliveryView {
+            state: BOARDS_PENDING.to_string(),
+            pending_items: pending,
+            detail: Some(format!(
+                "{pending} preserved draft(s) or prepared operation(s) wait in Boards"
+            )),
+        }
+    } else {
+        BoardsDeliveryView::synced(
+            "no preserved draft or prepared operation pending in Boards for this project",
+        )
+    }
+}
+
+/// Session and worktree context per task from the DIST-WT1
+/// manifests of the project's clone-common Git directory. The
+/// latest manifest per task wins; its entries are joined into one
+/// label (`branch @ worktree (status)` per repository).
+#[must_use]
+pub fn task_contexts_local(
+    project: &ProjectContext,
+    tasks: &[Task],
+) -> BTreeMap<String, TaskWorkContextView> {
+    let mut contexts = BTreeMap::new();
+    let Some(common) = git_common_dir(&project.root) else {
+        return contexts;
+    };
+    for task in tasks {
+        let Ok(manifests) = list_task_worktree_manifests(&common, &task.id) else {
+            continue;
+        };
+        let Some(manifest) = manifests.last() else {
+            continue;
+        };
+        let worktree = manifest
+            .entries
+            .iter()
+            .map(|entry| {
+                format!(
+                    "{} @ {} ({})",
+                    entry.branch,
+                    entry.worktree.display(),
+                    entry.status.as_str()
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("; ");
+        contexts.insert(
+            task.id.clone(),
+            TaskWorkContextView {
+                session: Some(manifest.session_id.clone()),
+                worktree: Some(worktree),
+            },
+        );
+    }
+    contexts
+}
+
+/// Composes one authorized lane input for an opened local project.
+pub fn parallel_lane_input_local(
+    project: &ProjectContext,
+    lane_id: String,
+) -> Result<ProjectLaneInput, WorkError> {
+    let tasks = task::load_tasks(project).map_err(|error| WorkError::Io(error.to_string()))?;
+    let (claims, known) = claims_map_local(project, &tasks);
+    let visible_ids: BTreeSet<String> = tasks.iter().map(|task| task.id.clone()).collect();
+    Ok(ProjectLaneInput {
+        lane_id,
+        display_name: project.config.project_name.clone(),
+        scope: local_scope(project),
+        repository: Some(project.root.display().to_string()),
+        git: git_delivery_local(project),
+        boards: boards_delivery_local(project, &visible_ids),
+        tasks: work_inputs(&tasks, &local_scope(project)),
+        claims,
+        claims_known: known,
+        task_contexts: task_contexts_local(project, &tasks),
+    })
+}
+
+/// Opens the project living exactly at `root`.
+///
+/// `ProjectContext::open` resolves the enclosing project, which
+/// would silently turn a mistyped or missing lane root into its
+/// ancestor project (a duplicated destination under a homonym
+/// view). An exact lane root refuses anything else instead.
+fn open_exact_local_project(root: &Path) -> Result<ProjectContext, WorkError> {
+    let unavailable = || WorkError::Io(format!("project at {} unavailable", root.display()));
+    let project = ProjectContext::open(root).map_err(|_| unavailable())?;
+    let same = match (
+        std::fs::canonicalize(&project.root),
+        std::fs::canonicalize(root),
+    ) {
+        (Ok(left), Ok(right)) => left == right,
+        _ => project.root == root,
+    };
+    if same {
+        Ok(project)
+    } else {
+        Err(unavailable())
+    }
+}
+
+/// Builds the parallel My Work view over explicit local project
+/// roots for `actor`. Each root is opened exactly; an unreadable
+/// root fails the whole request with a typed error (no partial
+/// view silently drops a destination the caller asked for).
+pub fn parallel_work_local(
+    roots: &[PathBuf],
+    actor: &str,
+    filter: &WorkFilter,
+) -> Result<ParallelWorkView, WorkError> {
+    let tokens = unique_lane_tokens(roots);
+    let mut inputs = Vec::with_capacity(roots.len());
+    for (root, token) in roots.iter().zip(tokens) {
+        let project = open_exact_local_project(root)?;
+        inputs.push(parallel_lane_input_local(&project, token)?);
+    }
+    Ok(build_parallel_work(
+        &inputs,
+        actor,
+        filter,
+        crate::task_claims::claim_now(),
+    ))
+}
+
+/// Builds the parallel view over already-authorized lane inputs
+/// (the hosted gate passes its visibility-filtered composition).
+#[must_use]
+pub fn parallel_work_authorized(
+    inputs: &[ProjectLaneInput],
+    principal: &str,
+    filter: &WorkFilter,
+    now_unix: i64,
+) -> ParallelWorkView {
+    build_parallel_work(inputs, principal, filter, now_unix)
+}
+
+/// Opens one task detail by parallel stable key, pinned to the
+/// scope the key itself names: the local corpus is rebuilt per
+/// root and the core pin decides, so a homonym destination never
+/// substitutes the requested one.
+pub fn open_parallel_detail_local(
+    roots: &[PathBuf],
+    actor: &str,
+    filter: &WorkFilter,
+    stable_key: &str,
+) -> Result<ParallelTaskView, WorkError> {
+    let (pinned_scope, _lane_id, _task_id) = parse_parallel_stable_key(stable_key)
+        .ok_or_else(|| WorkError::Invalid("stable key is malformed".to_string()))?;
+    let view = parallel_work_local(roots, actor, filter)?;
+    open_parallel_detail(&view, stable_key, &pinned_scope)
+        .cloned()
+        .map_err(|error| match error {
+            DeepLinkError::Invalid => WorkError::Invalid("stable key is malformed".to_string()),
+            DeepLinkError::NotFound => WorkError::NotFound,
+        })
+}
+
+/// Rebuilds exactly one lane (one project root) for a selective
+/// refresh: the caller replaces only that lane in its view and
+/// every other project keeps its already-rendered state.
+pub fn refresh_parallel_lane_local(
+    root: &Path,
+    lane_id: &str,
+    actor: &str,
+    filter: &WorkFilter,
+) -> Result<ProjectLaneView, WorkError> {
+    let project = open_exact_local_project(root)?;
+    let input = parallel_lane_input_local(&project, lane_id.to_string())?;
+    let view = build_parallel_work(&[input], actor, filter, crate::task_claims::claim_now());
+    view.lanes.into_iter().next().ok_or(WorkError::NotFound)
+}
+
+/// Plain-text form of the parallel view: one block per project
+/// with its repository, Git and Boards states side by side, then
+/// the principal's tasks with session and worktree labels. This
+/// renderer is the CLI twin of the browser lanes.
+#[must_use]
+pub fn render_parallel_plain(view: &ParallelWorkView) -> String {
+    let mut out = format!(
+        "My Work in parallel for {} ({} project(s))\n",
+        view.principal,
+        view.lanes.len()
+    );
+    for lane in &view.lanes {
+        out.push_str(&format!(
+            "\nProject: {} [{}{}]\n",
+            lane.display_name,
+            lane.accessible_label,
+            if lane.is_homonym {
+                "; homonym name"
+            } else {
+                ""
+            }
+        ));
+        if let Some(repository) = &lane.repository {
+            out.push_str(&format!("  repository: {repository}\n"));
+        }
+        out.push_str(&format!(
+            "  git: {}{}\n",
+            lane.git.state,
+            lane.git
+                .detail
+                .as_ref()
+                .map(|detail| format!(" ({detail})"))
+                .unwrap_or_default()
+        ));
+        for git_ref in &lane.git.refs {
+            out.push_str(&format!(
+                "    ref {}: {}{}\n",
+                git_ref.remote_ref,
+                git_ref.state,
+                git_ref
+                    .expected_commit
+                    .as_ref()
+                    .map(|commit| format!(" @{commit}"))
+                    .unwrap_or_default()
+            ));
+        }
+        out.push_str(&format!(
+            "  boards: {}{}\n",
+            lane.boards.state,
+            lane.boards
+                .detail
+                .as_ref()
+                .map(|detail| format!(" ({detail})"))
+                .unwrap_or_default()
+        ));
+        if lane.tasks.is_empty() {
+            out.push_str("  No work matches for this principal in this project.\n");
+            continue;
+        }
+        for entry in &lane.tasks {
+            let item = &entry.item;
+            let mut roles = String::new();
+            if item.is_assignee {
+                roles.push_str("assignee ");
+            }
+            if item.claim_role.held_by_principal() {
+                roles.push_str("claim-holder ");
+            }
+            out.push_str(&format!(
+                "  - {} [{}] {} claim:{}",
+                item.task_id,
+                roles.trim(),
+                item.title,
+                item.claim_role.state
+            ));
+            if let Some(holder) = &item.claim_role.holder_subject {
+                out.push_str(&format!(" ({holder})"));
+            }
+            if let Some(agent) = &item.agent_execution {
+                out.push_str(&format!(" agent-execution:{}", agent.reference));
+            }
+            out.push_str(&format!("\n    key: {}\n", entry.stable_key));
+            out.push_str(&format!("    label: {}\n", entry.accessible_label));
+            if let Some(session) = &entry.session {
+                out.push_str(&format!("    session: {session}\n"));
+            }
+            if let Some(worktree) = &entry.worktree {
+                out.push_str(&format!("    worktree: {worktree}\n"));
+            }
+            out.push_str(&format!("    link: {}\n", entry.deep_link));
+        }
+    }
+    out
 }

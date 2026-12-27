@@ -115,7 +115,7 @@ fn perf_phase(label: &str, start: Instant, load_before: (f64, f64, f64)) {
 
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task next|why            Choose or explain the next eligible work (reserve with next --claim)\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n    task fabric <op> <id>     Associate Fabric runs/publications as Boards evidence (HDB-38)\ndraft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  sync [options]            Synchronize a previewed change by mode with preview and no involuntary decisions (HDB-77)\n  daemon start|stop|status|ping|notify|recover|resume|install-service|run  Optional background sync daemon over a private user socket (HDB-84)\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  hooks status|doctor|install|uninstall|reconcile Manage local Git hook chains (HDB-79) and the Git event registry (HDB-80)\n  worktree start|inspect|cleanup Prepare, verify and preview-clean task worktrees across repos (HDB-86)\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id>|explain|bootstrap [options] Build a context capsule (HDB-30), explain resolution (HDB-67), or compose an agent bootstrap (HDB-87)\n  capabilities discover|describe Discover available capabilities for an actor and version (HDB-89)\n  work my-work|saved-queries|open|panels|sources|shell Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  dossier <id> [options]        Work dossier: native, observed and evidence planes without duplicating state (HDB-42)\n  handoff <id> [options]        Transfer briefing for a second agent: objective, decisions, pending, failed tests, checkpoint (HDB-88)\n  resume <id> [options]         Recover a task since a confirmed point (--since checkpoint): delta or full capsule, adoption assessed (HDB-88)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n  XDG_CONFIG_HOME/DATA_HOME/STATE_HOME/CACHE_HOME/RUNTIME_DIR  Per-user base dirs for personal descriptors, preferences and cache (native fallbacks; see context explain)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task next|why            Choose or explain the next eligible work (reserve with next --claim)\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n    task fabric <op> <id>     Associate Fabric runs/publications as Boards evidence (HDB-38)\ndraft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  sync [options]            Synchronize a previewed change by mode with preview and no involuntary decisions (HDB-77)\n  daemon start|stop|status|ping|notify|recover|resume|install-service|run  Optional background sync daemon over a private user socket (HDB-84)\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  hooks status|doctor|install|uninstall|reconcile Manage local Git hook chains (HDB-79) and the Git event registry (HDB-80)\n  worktree start|inspect|cleanup Prepare, verify and preview-clean task worktrees across repos (HDB-86)\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id>|explain|bootstrap [options] Build a context capsule (HDB-30), explain resolution (HDB-67), or compose an agent bootstrap (HDB-87)\n  capabilities discover|describe Discover available capabilities for an actor and version (HDB-89)\n  work my-work|saved-queries|open|panels|sources|shell|projects Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  dossier <id> [options]        Work dossier: native, observed and evidence planes without duplicating state (HDB-42)\n  handoff <id> [options]        Transfer briefing for a second agent: objective, decisions, pending, failed tests, checkpoint (HDB-88)\n  resume <id> [options]         Recover a task since a confirmed point (--since checkpoint): delta or full capsule, adoption assessed (HDB-88)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start [--cwd path]         Serve the MCP stdio contract\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n  XDG_CONFIG_HOME/DATA_HOME/STATE_HOME/CACHE_HOME/RUNTIME_DIR  Per-user base dirs for personal descriptors, preferences and cache (native fallbacks; see context explain)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -9422,7 +9422,7 @@ fn run_context(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-const WORK_HELP: &str = "Usage: hodei-boards work <command> [options]\\n\\nWork experience (HDB-39): your own work with tenant/project/source\\nclear, saved queries, authorized deep links and the context,\\nevidence and eligibility panels — the same services agents use.\\n\\nCommands:\\n  my-work --actor <name> [filters]  Tasks assigned to the actor or claimed by them (--tui terminal view)\\n  saved-queries save <id> --actor <name> --title <text> [filters]\\n                                    Save a query with its filters and current scope\\n  saved-queries list              List saved query definitions\\n  saved-queries execute <id> --actor <name>\\n                                    Run a saved query over authorized data only\\n  saved-queries delete <id>       Delete a saved query definition\\n  open <deep-link> --actor <name> Authorize and open a boards:// link at open time\\n  panels <id> [--actor <name>]    Context, eligibility and evidence panels\\n  sources                         Visible sources and their sync state\\n  shell --actor <name>            Scope, counts, saved queries and sources\\n\\nFilters: --status <s> (repeatable), --assignee <n>, --label <l>,\\n--milestone <m>, --text <t>. Use --plain or --json for output.\\n";
+const WORK_HELP: &str = "Usage: hodei-boards work <command> [options]\\n\\nWork experience (HDB-39): your own work with tenant/project/source\\nclear, saved queries, authorized deep links and the context,\\nevidence and eligibility panels — the same services agents use.\\n\\nCommands:\\n  my-work --actor <name> [filters]  Tasks assigned to the actor or claimed by them (--tui terminal view)\\n  saved-queries save <id> --actor <name> --title <text> [filters]\\n                                    Save a query with its filters and current scope\\n  saved-queries list              List saved query definitions\\n  saved-queries execute <id> --actor <name>\\n                                    Run a saved query over authorized data only\\n  saved-queries delete <id>       Delete a saved query definition\\n  open <deep-link> --actor <name> Authorize and open a boards:// link at open time\\n  panels <id> [--actor <name>]    Context, eligibility and evidence panels\\n  sources                         Visible sources and their sync state\\n  shell --actor <name>            Scope, counts, saved queries and sources\\n  projects --actor <name> [--source <root>] (repeatable)\\n                                    My Work in parallel: one lane per project with\\n                                    repository and independent Git/Boards states\\n  projects open <stable-key> --actor <name> [--source <root>]\\n                                    Open one task pinned to its authorized\\n                                    destination (homonym-safe key)\\n\\nFilters: --status <s> (repeatable), --assignee <n>, --label <l>,\\n--milestone <m>, --text <t>. Use --plain or --json for output.\\n";
 
 #[derive(Debug, Default)]
 struct WorkOptions {
@@ -9433,6 +9433,7 @@ struct WorkOptions {
     label: Option<String>,
     milestone: Option<String>,
     text: Option<String>,
+    source: Vec<String>,
     json: bool,
     tui: bool,
     positionals: Vec<String>,
@@ -9467,6 +9468,7 @@ fn parse_work_options(args: &[String]) -> Result<WorkOptions, String> {
             "--label" => options.label = Some(take("--label", &mut index)?),
             "--milestone" => options.milestone = Some(take("--milestone", &mut index)?),
             "--text" => options.text = Some(take("--text", &mut index)?),
+            "--source" => options.source.push(take("--source", &mut index)?),
             other if other.starts_with('-') => {
                 return Err(format!("error: unknown option '{other}'"));
             }
@@ -9475,6 +9477,23 @@ fn parse_work_options(args: &[String]) -> Result<WorkOptions, String> {
         index += 1;
     }
     Ok(options)
+}
+
+/// Explicit `--source` roots (repeatable) for the parallel view;
+/// without them the current project is the only lane.
+fn work_project_roots(
+    project: &hodei_boards_backlog::project::ProjectContext,
+    options: &WorkOptions,
+) -> Vec<std::path::PathBuf> {
+    if options.source.is_empty() {
+        vec![project.root.clone()]
+    } else {
+        options
+            .source
+            .iter()
+            .map(std::path::PathBuf::from)
+            .collect()
+    }
 }
 
 fn work_filter(options: &WorkOptions) -> hodei_boards_core::WorkFilter {
@@ -9576,6 +9595,69 @@ fn run_work(args: &[String]) -> ExitCode {
                         print_work_json(&report)
                     } else {
                         print!("{}", crate::work_experience::render_my_work_plain(&report));
+                        ExitCode::SUCCESS
+                    }
+                }
+                Err(error) => work_error_exit(error),
+            }
+        }
+        "projects" => {
+            // Parallel projects (HDB-95): `projects open <key>` pins
+            // the detail to its authorized destination; bare
+            // `projects` lists one lane per --source root (default:
+            // the current project).
+            let actor = match require_actor(&options) {
+                Ok(actor) => actor,
+                Err(code) => return code,
+            };
+            let roots = work_project_roots(&project, &options);
+            let filter = work_filter(&options);
+            if options.positionals.first().map(String::as_str) == Some("open") {
+                let Some(key) = options.positionals.get(1) else {
+                    return fail("error: missing required argument 'stableKey'");
+                };
+                return match crate::work_experience::open_parallel_detail_local(
+                    &roots, &actor, &filter, key,
+                ) {
+                    Ok(task) => {
+                        if options.json {
+                            print_work_json(&task)
+                        } else {
+                            let mut out = format!("key: {}\n", task.stable_key);
+                            out.push_str(&format!("label: {}\n", task.accessible_label));
+                            out.push_str(&format!(
+                                "scope {}/{}/{}\n",
+                                task.item.scope.account,
+                                task.item.scope.project_id.as_deref().unwrap_or("-"),
+                                task.item.scope.source_id
+                            ));
+                            out.push_str(&format!(
+                                "- {} [{}] {} claim:{}\n",
+                                task.item.task_id,
+                                task.item.roles.join(", "),
+                                task.item.title,
+                                task.item.claim_role.state
+                            ));
+                            if let Some(session) = &task.session {
+                                out.push_str(&format!("session: {session}\n"));
+                            }
+                            if let Some(worktree) = &task.worktree {
+                                out.push_str(&format!("worktree: {worktree}\n"));
+                            }
+                            out.push_str(&format!("link: {}\n", task.deep_link));
+                            print!("{out}");
+                            ExitCode::SUCCESS
+                        }
+                    }
+                    Err(error) => work_error_exit(error),
+                };
+            }
+            match crate::work_experience::parallel_work_local(&roots, &actor, &filter) {
+                Ok(view) => {
+                    if options.json {
+                        print_work_json(&view)
+                    } else {
+                        print!("{}", crate::work_experience::render_parallel_plain(&view));
                         ExitCode::SUCCESS
                     }
                 }

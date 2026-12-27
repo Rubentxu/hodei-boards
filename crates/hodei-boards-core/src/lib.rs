@@ -103,10 +103,16 @@ pub use execution::{
     MAX_RECEIPT_SEQUENCE, REFERENCE_RUNTIME, WORK_ORDER_AUTHORITY, WORK_ORDER_SPEC_EXCHANGE_NAME,
 };
 pub use experience::{
-    build_my_work, claim_role_view, execute_saved_query, normalize_principal, project_work_item,
-    AgentExecutionRef, ClaimRoleView, DeepLink, DeepLinkError, ExperienceScope, FocusList,
-    NavState, PanelMeta, SavedQuery, ShellState, WorkFilter, WorkItemView, WorkTaskInput,
-    DEEP_LINK_SCHEME, EXPERIENCE_SCHEMA_VERSION, PLANNING_STATE_ABSENT, PLANNING_STATE_KNOWN,
+    build_my_work, build_parallel_work, claim_role_view, execute_saved_query,
+    lane_accessible_label, normalize_principal, open_parallel_detail, parallel_lane_by_id,
+    parallel_stable_key, parse_parallel_stable_key, project_work_item, refresh_parallel_lane,
+    AgentExecutionRef, BoardsDeliveryView, ClaimRoleView, DeepLink, DeepLinkError, ExperienceScope,
+    FocusList, GitDeliveryView, GitRefView, NavState, PanelMeta, ParallelTaskView,
+    ParallelWorkView, ProjectLaneInput, ProjectLaneView, SavedQuery, ShellState,
+    TaskWorkContextView, WorkFilter, WorkItemView, WorkTaskInput, BOARDS_CONFLICT,
+    BOARDS_NOT_RECORDED, BOARDS_PENDING, BOARDS_SYNCED, BOARDS_UNKNOWN, DEEP_LINK_SCHEME,
+    EXPERIENCE_SCHEMA_VERSION, GIT_CONFIRMED, GIT_INTEGRATED, GIT_NOT_RECORDED, GIT_REJECTED,
+    GIT_REQUESTED, GIT_UNKNOWN, PLANNING_STATE_ABSENT, PLANNING_STATE_KNOWN,
     PLANNING_STATE_UNKNOWN_VERSION, PLANNING_STATE_UNPARSEABLE,
 };
 pub use extension::{
