@@ -161,6 +161,7 @@ fn stored_deep_link(task: &Task, scope: &ExperienceScope) -> DeepLink {
         None => DeepLink {
             account: scope.account.clone(),
             source_id: scope.source_id.clone(),
+            lane: None,
             task_id: task.id.clone(),
             incarnation: None,
         },
@@ -1493,16 +1494,31 @@ pub fn open_parallel_detail_local(
 /// Rebuilds exactly one lane (one project root) for a selective
 /// refresh: the caller replaces only that lane in its view and
 /// every other project keeps its already-rendered state.
+///
+/// `sibling_roots` carries the other lane roots of the caller's
+/// view when known: homonym status is a whole-view property, so a
+/// lane rebuilt alone would wrongly report `is_homonym: false`.
+/// With siblings present the full view is composed and only the
+/// requested lane is returned; without them the lane is rebuilt
+/// alone and its flag is recomputed against `root` only.
 pub fn refresh_parallel_lane_local(
     root: &Path,
     lane_id: &str,
     actor: &str,
     filter: &WorkFilter,
+    sibling_roots: &[PathBuf],
 ) -> Result<ProjectLaneView, WorkError> {
-    let project = open_exact_local_project(root)?;
-    let input = parallel_lane_input_local(&project, lane_id.to_string())?;
-    let view = build_parallel_work(&[input], actor, filter, crate::task_claims::claim_now());
-    view.lanes.into_iter().next().ok_or(WorkError::NotFound)
+    if sibling_roots.is_empty() {
+        let project = open_exact_local_project(root)?;
+        let input = parallel_lane_input_local(&project, lane_id.to_string())?;
+        let view = build_parallel_work(&[input], actor, filter, crate::task_claims::claim_now());
+        return view.lanes.into_iter().next().ok_or(WorkError::NotFound);
+    }
+    let view = parallel_work_local(sibling_roots, actor, filter)?;
+    view.lanes
+        .into_iter()
+        .find(|lane| lane.lane_id == lane_id)
+        .ok_or(WorkError::NotFound)
 }
 
 /// Plain-text form of the parallel view: one block per project

@@ -177,6 +177,10 @@ try {
   const laneBAfter = await evaluate(`document.querySelectorAll('[data-testid="project-lane"]')[1].textContent`);
   assert(laneBAfter === laneBBefore, 'lane B changed during lane A refresh');
   ok('refresh updated only lane A; lane B untouched');
+  // The homonym badge must survive the refresh of its own lane.
+  const badgeAfter = await evaluate(`document.querySelector('[data-lane-id="${laneAId}"] .homonym') !== null`);
+  assert(badgeAfter, 'homonym badge disappeared after refreshing lane A');
+  ok('homonym badge preserved after lane refresh');
 
   // Reload: selection and server state survive; detail restored.
   await send('Page.reload', {});

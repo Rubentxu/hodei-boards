@@ -175,7 +175,8 @@
       api('/api/work/projects/refresh', 'POST', {
         actor: actor(),
         project: lane.repository || '',
-        laneId: lane.laneId
+        laneId: lane.laneId,
+        projects: roots()
       }).then(function (refreshed) {
         var fresh = renderLane(refreshed);
         section.replaceWith(fresh);

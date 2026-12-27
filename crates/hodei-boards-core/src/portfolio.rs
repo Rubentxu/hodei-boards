@@ -178,6 +178,7 @@ impl PortfolioKey {
         DeepLink {
             account: self.account.clone(),
             source_id: self.source_id.clone(),
+            lane: None,
             task_id: self.task_id.clone(),
             incarnation: self.incarnation.clone(),
         }

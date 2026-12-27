@@ -510,6 +510,12 @@ impl std::error::Error for DeepLinkError {}
 /// Stable deep link by task identity: account, source, visible
 /// task id and optional incarnation — the fields of the shared
 /// `TaskIdentity`, so a saved link keeps meaning across surfaces.
+///
+/// `lane` is an optional parallel-view discriminator (HDB-95): two
+/// homonym destinations can share account, source and visible task
+/// id, so the lane token distinguishes their generated links. It
+/// is absent from links generated outside homonym groups, and
+/// older three-segment links parse with `lane: None` unchanged.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeepLink {
@@ -517,6 +523,10 @@ pub struct DeepLink {
     pub account: String,
     /// Stable source identifier inside the account.
     pub source_id: String,
+    /// Parallel lane discriminator, when the destination needs it
+    /// to stay distinct from a homonym.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lane: Option<String>,
     /// Visible task identifier.
     pub task_id: String,
     /// Persistent incarnation token, when known.
@@ -532,6 +542,7 @@ impl DeepLink {
         Some(Self {
             account: identity.account.clone(),
             source_id: identity.source_id.clone(),
+            lane: None,
             task_id: identity.task_id.clone(),
             incarnation: identity.incarnation.clone(),
         })
@@ -548,32 +559,52 @@ impl DeepLink {
         }
     }
 
-    /// Canonical wire form `boards://account/source/TASK-1[@incarnation]`.
+    /// Canonical wire form `boards://account/source/TASK-1[@incarnation]`,
+    /// or `boards://account/source/LANE/TASK-1[@incarnation]` when a
+    /// lane discriminator is present (homonym destinations).
     #[must_use]
     pub fn format(&self) -> String {
-        match &self.incarnation {
-            Some(incarnation) => format!(
-                "{DEEP_LINK_SCHEME}{}/{}/{}@{incarnation}",
-                self.account, self.source_id, self.task_id
+        let task = match &self.incarnation {
+            Some(incarnation) => format!("{}@{incarnation}", self.task_id),
+            None => self.task_id.clone(),
+        };
+        match &self.lane {
+            Some(lane) => format!(
+                "{DEEP_LINK_SCHEME}{}/{}/{lane}/{task}",
+                self.account, self.source_id
             ),
             None => format!(
-                "{DEEP_LINK_SCHEME}{}/{}/{}",
-                self.account, self.source_id, self.task_id
+                "{DEEP_LINK_SCHEME}{}/{}/{task}",
+                self.account, self.source_id
             ),
         }
     }
 
-    /// Parses the canonical wire form.
+    /// Parses the canonical wire form, with or without the lane
+    /// segment: links generated before lanes existed keep parsing
+    /// with `lane: None`.
     pub fn parse(value: &str) -> Result<Self, DeepLinkError> {
         let rest = value
             .trim()
             .strip_prefix(DEEP_LINK_SCHEME)
             .ok_or(DeepLinkError::Invalid)?;
-        let mut parts = rest.split('/');
-        let account = parts.next().ok_or(DeepLinkError::Invalid)?.to_string();
-        let source_id = parts.next().ok_or(DeepLinkError::Invalid)?.to_string();
-        let task_part = parts.next().ok_or(DeepLinkError::Invalid)?.to_string();
-        if parts.next().is_some() {
+        let segments: Vec<&str> = rest.split('/').collect();
+        let (account, source_id, lane, task_part) = match segments.as_slice() {
+            [account, source_id, task] => (
+                (*account).to_string(),
+                (*source_id).to_string(),
+                None,
+                (*task).to_string(),
+            ),
+            [account, source_id, lane, task] => (
+                (*account).to_string(),
+                (*source_id).to_string(),
+                Some((*lane).to_string()),
+                (*task).to_string(),
+            ),
+            _ => return Err(DeepLinkError::Invalid),
+        };
+        if lane.as_deref().is_some_and(|lane| !valid_token(lane)) {
             return Err(DeepLinkError::Invalid);
         }
         let (task_id, incarnation) = match task_part.split_once('@') {
@@ -583,6 +614,7 @@ impl DeepLink {
         let link = Self {
             account,
             source_id,
+            lane,
             task_id,
             incarnation,
         };
@@ -595,7 +627,11 @@ impl DeepLink {
     /// Authorizes the link at open time against the current scope
     /// and the caller's authorized task ids. Scope mismatch and
     /// invisibility answer the same `NotFound`: the link never
-    /// becomes an existence oracle across scopes.
+    /// becomes an existence oracle across scopes. The optional
+    /// lane discriminator names the parallel destination the link
+    /// was generated for; single-scope authorization remains
+    /// account/source/task, and parallel detail opens pin the
+    /// full stable key instead (see [`open_parallel_detail`]).
     pub fn authorize(
         &self,
         current_scope: &ExperienceScope,
@@ -1350,13 +1386,20 @@ pub fn build_parallel_work(
             );
             let accessible_label =
                 lane_accessible_label(&lane.display_name, &lane.scope, &lane.lane_id);
+            let is_homonym = name_counts
+                .get(lane.display_name.trim().to_lowercase().as_str())
+                .is_some_and(|count| *count > 1);
             let tasks = items
                 .into_iter()
                 .map(|item| {
                     let stable_key = parallel_stable_key(&lane.scope, &lane.lane_id, &item.task_id);
+                    // Homonym destinations share account/source/task,
+                    // so their generated links carry the lane token;
+                    // lone lanes keep the classic three-segment form.
                     let deep_link = DeepLink {
                         account: lane.scope.account.clone(),
                         source_id: lane.scope.source_id.clone(),
+                        lane: is_homonym.then(|| lane.lane_id.clone()),
                         task_id: item.task_id.clone(),
                         incarnation: None,
                     }
@@ -1384,9 +1427,7 @@ pub fn build_parallel_work(
                 git: lane.git.clone(),
                 boards: lane.boards.clone(),
                 accessible_label,
-                is_homonym: name_counts
-                    .get(lane.display_name.trim().to_lowercase().as_str())
-                    .is_some_and(|count| *count > 1),
+                is_homonym,
                 tasks,
             }
         })
@@ -1433,7 +1474,28 @@ pub fn refresh_parallel_lane(view: &mut ParallelWorkView, refreshed: ProjectLane
         return 0;
     };
     *slot = refreshed;
+    // A lane rebuilt on its own cannot see its homonym siblings, so
+    // its flag arrives as a lone lane's `false`. Homonym status is a
+    // property of the whole view: recompute it after replacement
+    // instead of trusting the refreshed lane's stale flag.
+    recompute_homonym_flags(&mut view.lanes);
     1
+}
+
+/// Recomputes every lane's `is_homonym` from the display names
+/// present in `lanes` (case-insensitive, trimmed).
+fn recompute_homonym_flags(lanes: &mut [ProjectLaneView]) {
+    let mut name_counts: BTreeMap<String, usize> = BTreeMap::new();
+    for lane in lanes.iter() {
+        *name_counts
+            .entry(lane.display_name.trim().to_lowercase())
+            .or_default() += 1;
+    }
+    for lane in lanes.iter_mut() {
+        lane.is_homonym = name_counts
+            .get(lane.display_name.trim().to_lowercase().as_str())
+            .is_some_and(|count| *count > 1);
+    }
 }
 
 /// Finds one lane by its stable discriminator token.
@@ -1830,7 +1892,15 @@ mod tests {
         .into_iter()
         .next()
         .expect("refreshed lane");
+        // The refreshed lane was built alone, so its own flag says
+        // `false`; the view-level recompute must restore it.
+        assert!(!refreshed.is_homonym, "lone-built lane starts flagless");
         assert_eq!(refresh_parallel_lane(&mut view, refreshed), 1);
+        assert!(
+            view.lanes[0].is_homonym,
+            "refreshed lane keeps homonym flag"
+        );
+        assert!(view.lanes[1].is_homonym, "sibling lane keeps homonym flag");
         assert_eq!(view.lanes[0].tasks[0].item.title, "Work of A revised");
         assert_eq!(view.lanes[0].scope, scope_a);
         assert_eq!(
@@ -1843,6 +1913,53 @@ mod tests {
         unknown.lane_id = "lane-z".to_string();
         assert_eq!(refresh_parallel_lane(&mut view, unknown), 0);
         assert_eq!(view, before);
+    }
+
+    #[test]
+    fn parallel_homonym_deep_links_carry_lane_and_old_links_still_parse() {
+        let (view, _, _) = homonym_view();
+        let task_a = &view.lanes[0].tasks[0];
+        let task_b = &view.lanes[1].tasks[0];
+        // Homonym links differ by their lane segment.
+        assert_eq!(task_a.deep_link, "boards://tenant-a/src-acme/lane-a/TASK-1");
+        assert_eq!(task_b.deep_link, "boards://tenant-b/src-acme/lane-b/TASK-1");
+        assert_ne!(task_a.deep_link, task_b.deep_link);
+        let parsed_a = DeepLink::parse(&task_a.deep_link).expect("parse lane link");
+        assert_eq!(parsed_a.lane.as_deref(), Some("lane-a"));
+        assert_eq!(parsed_a.task_id, "TASK-1");
+        assert_eq!(parsed_a.format(), task_a.deep_link);
+
+        // Links generated before lanes existed parse unchanged.
+        let legacy = DeepLink::parse("boards://local/src-a/TASK-1@inc-1").expect("parse legacy");
+        assert_eq!(legacy.lane, None);
+        assert_eq!(legacy.format(), "boards://local/src-a/TASK-1@inc-1");
+        let legacy_lane =
+            DeepLink::parse("boards://local/src-a/lane-x/TASK-2@inc-9").expect("parse lane+inc");
+        assert_eq!(legacy_lane.lane.as_deref(), Some("lane-x"));
+        assert_eq!(legacy_lane.incarnation.as_deref(), Some("inc-9"));
+        assert_eq!(
+            DeepLink::parse("boards://local/src-a/bad lane/TASK-1"),
+            Err(DeepLinkError::Invalid)
+        );
+
+        // A lone (non-homonym) lane keeps the classic form.
+        let solo = build_parallel_work(
+            &[lane_input(
+                "lane-a",
+                "tenant-a",
+                "Solo work",
+                GIT_CONFIRMED,
+                BoardsDeliveryView::synced("ok"),
+            )],
+            "alice",
+            &WorkFilter::default(),
+            100,
+        );
+        assert!(!solo.lanes[0].is_homonym);
+        assert_eq!(
+            solo.lanes[0].tasks[0].deep_link,
+            "boards://tenant-a/src-acme/TASK-1"
+        );
     }
 
     #[test]

@@ -5461,11 +5461,37 @@ async fn post_work_project_refresh(
         .or_else(|| text("source"))
         .map(PathBuf::from)
         .unwrap_or_else(|| project.root.clone());
+    // Sibling roots of the caller's view (`projects` array in the
+    // body, or repeated `project` query keys): homonym status is a
+    // whole-view property, so the refreshed lane must be recomposed
+    // in view context or its `isHomonym` flag would read false.
+    let mut sibling_roots: Vec<PathBuf> = value
+        .get("projects")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .filter(|value| !value.trim().is_empty())
+                .map(PathBuf::from)
+                .collect()
+        })
+        .unwrap_or_default();
+    if sibling_roots.is_empty() {
+        sibling_roots = params
+            .get("project")
+            .map(|value| vec![PathBuf::from(value)])
+            .unwrap_or_default();
+    }
+    if !sibling_roots.is_empty() && !sibling_roots.iter().any(|candidate| candidate == &root) {
+        sibling_roots.push(root.clone());
+    }
     match crate::work_experience::refresh_parallel_lane_local(
         &root,
         &lane_id,
         &actor,
         &hodei_boards_core::WorkFilter::default(),
+        &sibling_roots,
     ) {
         Ok(lane) => json_response(
             StatusCode::OK,

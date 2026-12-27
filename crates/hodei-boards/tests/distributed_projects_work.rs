@@ -265,6 +265,26 @@ async fn parallel_homonyms_expose_distinct_destinations_and_independent_states()
     assert_eq!(task_b["title"], json!("Beta work"));
     assert_ne!(task_a["stableKey"], task_b["stableKey"]);
     assert_ne!(task_a["accessibleLabel"], task_b["accessibleLabel"]);
+    // Homonym deep links carry the lane discriminator: the naive
+    // boards://local/Acme/TASK-1 would collide between both lanes.
+    assert_ne!(task_a["deepLink"], task_b["deepLink"]);
+    let link_a = task_a["deepLink"].as_str().expect("deep link a");
+    let link_b = task_b["deepLink"].as_str().expect("deep link b");
+    let lane_a_token = lanes[0]["laneId"].as_str().expect("lane a token");
+    let lane_b_token = lanes[1]["laneId"].as_str().expect("lane b token");
+    assert!(
+        link_a.contains(&format!("/{lane_a_token}/TASK-1")),
+        "link A lacks its lane segment: {link_a}"
+    );
+    assert!(
+        link_b.contains(&format!("/{lane_b_token}/TASK-1")),
+        "link B lacks its lane segment: {link_b}"
+    );
+    // And the generated links still parse as deep links.
+    for link in [link_a, link_b] {
+        let parsed = hodei_boards_core::DeepLink::parse(link).expect("generated link parses");
+        assert_eq!(parsed.format(), *link);
+    }
 
     // Git published and Boards pending at the same time (lane A);
     // neither recorded nor pending in lane B.
@@ -417,12 +437,15 @@ async fn parallel_refresh_rebuilds_only_the_affected_project() {
             "actor": "alice",
             "project": root_a.display().to_string(),
             "laneId": lane_a_id,
+            "projects": [root_a.display().to_string(), root_b.display().to_string()],
         })),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{lane}");
     assert_eq!(lane["laneId"], json!(lane_a_id));
     assert_eq!(lane["tasks"][0]["title"], json!("Alpha work revised"));
+    // The refreshed lane keeps its homonym flag (whole-view property).
+    assert_eq!(lane["isHomonym"], json!(true), "{lane}");
 
     // Core-level selective replacement keeps the other lane intact.
     let roots = vec![root_a.clone(), root_b.clone()];
@@ -438,9 +461,12 @@ async fn parallel_refresh_rebuilds_only_the_affected_project() {
         &lane_a_id,
         "alice",
         &WorkFilter::default(),
+        &roots,
     )
     .expect("refreshed lane");
+    assert!(refreshed.is_homonym, "sibling-aware refresh keeps the flag");
     assert_eq!(refresh_parallel_lane(&mut current, refreshed), 1);
+    assert!(current.lanes[0].is_homonym);
     assert_eq!(
         current.lanes[1], untouched_b,
         "lane B must survive lane A refresh"
