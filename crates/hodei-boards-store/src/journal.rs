@@ -27,6 +27,17 @@
 //! revision and generation, never re-emits an indeterminate operation
 //! blindly, and persists the receipt through the ordinary confirm or
 //! reconcile transitions.
+//!
+//! The rehearsal parcours (HDB-97 / DIST-MIG2, in
+//! [`crate::rehearsal`]) builds on the same primitives to apply a
+//! pinned import plan to a trial destination: one deterministic key
+//! per element, prepare before the copy, confirm chaining the
+//! rehearsal ref from element fingerprint to element fingerprint,
+//! and reconciliation of a prepared element against the bytes
+//! actually present when an interrupted run resumes. Reverting
+//! journals its own keys and deletes only files that still hash to
+//! the plan, so later writes survive and exactly one authority
+//! (the untouched source) remains active.
 
 use std::fmt;
 use std::path::PathBuf;

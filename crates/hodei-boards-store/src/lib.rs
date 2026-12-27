@@ -24,6 +24,12 @@ pub mod local_project;
 #[cfg(feature = "hosted-postgres")]
 pub mod postgres;
 pub mod registry;
+/// Reversible rehearsal of a pinned import plan over a trial
+/// destination (HDB-97 / DIST-MIG2): journaled, interruptible and
+/// resumable apply, comparison against the plan, and a revert that
+/// preserves later writes. A trial parcours over the journal, never
+/// a production authority change.
+pub mod rehearsal;
 pub mod sqlite;
 pub mod sync;
 
@@ -45,6 +51,13 @@ pub use local_project::{
 };
 #[cfg(feature = "hosted-postgres")]
 pub use postgres::PgOperationStore;
+pub use rehearsal::{
+    apply_rehearsal, compare_rehearsal, rehearsal_apply_key, rehearsal_apply_ref,
+    rehearsal_authority, rehearsal_revert_key, rehearsal_revert_ref, revert_rehearsal, ApplyEntry,
+    ApplyEntryStatus, ApplyOptions, ApplyReport, ComparisonEntry, ComparisonStatus,
+    RehearsalComparison, RehearsalElement, RehearsalError, RehearsalMarker, RehearsalPlan,
+    RevertEntry, RevertOutcome, RevertReport, REHEARSAL_MARKER_FILE, REHEARSAL_SCHEMA_VERSION,
+};
 pub use sqlite::SqliteOperationStore;
 pub use sync::{PersistFetchOutcome, SyncStore};
 
