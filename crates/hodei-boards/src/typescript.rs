@@ -250,7 +250,7 @@ const PROPOSAL_TYPES: &str = r#"export interface ChangeEditInput {
   checkAcceptanceCriteria?: Array<number>;
   uncheckAcceptanceCriteria?: Array<number>;
   addDefinitionOfDone?: Array<string>;
-  removeDefinitionOfDone?: Array<string>;
+  removeDefinitionOfDone?: Array<number>;
   checkDefinitionOfDone?: Array<number>;
   uncheckDefinitionOfDone?: Array<number>;
   implementationPlan?: string;
@@ -456,6 +456,17 @@ mod tests {
         assert!(generated.contains("\"AMBIGUOUS_DESTINATION\""));
         assert!(generated.contains("\"INCOMPATIBLE_VERSION\""));
         assert!(generated.contains("\"TASK_CHANGED\""));
+        // Type-aware pin: Rust `remove_definition_of_done` is
+        // `Vec<i64>`, so the generated field must be numeric
+        // (`["1"]` is rejected by the server, `[1]` is accepted).
+        assert!(
+            generated.contains("removeDefinitionOfDone?: Array<number>;"),
+            "removeDefinitionOfDone must be Array<number>"
+        );
+        assert!(
+            !generated.contains("removeDefinitionOfDone?: Array<string>;"),
+            "removeDefinitionOfDone must not be Array<string>"
+        );
     }
 
     #[test]

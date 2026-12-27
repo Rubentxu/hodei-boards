@@ -142,6 +142,46 @@ fn generated_typescript_client_matches_the_generator() {
             "generated ChangeEditInput is missing field {key}"
         );
     }
+    // Type-aware pins beyond the field names: the numeric edit
+    // lists must stay numeric in TS (`["1"]` is rejected by the
+    // server, `[1]` is accepted).
+    for pin in [
+        "removeDefinitionOfDone?: Array<number>;",
+        "removeAcceptanceCriteria?: Array<number>;",
+        "checkAcceptanceCriteria?: Array<number>;",
+        "uncheckAcceptanceCriteria?: Array<number>;",
+        "checkDefinitionOfDone?: Array<number>;",
+        "uncheckDefinitionOfDone?: Array<number>;",
+    ] {
+        assert!(
+            generated.contains(pin),
+            "generated client is missing pin {pin}"
+        );
+    }
+    assert!(
+        !generated.contains("removeDefinitionOfDone?: Array<string>;"),
+        "removeDefinitionOfDone regressed to Array<string>"
+    );
+}
+
+/// Every writing client method must apply the destination gate
+/// before delegating, so an ambiguous start surfaces
+/// `AMBIGUOUS_DESTINATION` instead of an untyped CLI failure.
+/// Source guard: the executed TS behaviour is probed by compiling
+/// the SDK example (see sdk/README.md).
+#[test]
+fn client_writing_methods_apply_the_destination_gate() {
+    let client = fs::read_to_string(sdk_file("client.ts")).expect("committed client.ts");
+    for method in ["nextClaim(", "changePreview(", "changeApply(", "syncRun("] {
+        let start = client
+            .find(method)
+            .unwrap_or_else(|| panic!("client.ts is missing {method}"));
+        let window: String = client[start..].chars().take(600).collect();
+        assert!(
+            window.contains("requireUniqueDestination"),
+            "{method} does not apply the destination gate before writing"
+        );
+    }
 }
 
 #[test]

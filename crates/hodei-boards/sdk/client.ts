@@ -269,6 +269,7 @@ export class BoardsClient {
     actor: string,
     items: PreviewItemRequestInput[],
   ): ChangePreviewDocument {
+    this.requireUniqueDestination();
     const dir = mkdtempSync(join(tmpdir(), "hodei-boards-sdk-"));
     try {
       const inputPath = join(dir, "preview-input.json");

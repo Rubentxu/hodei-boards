@@ -112,7 +112,7 @@ export interface ChangeEditInput {
   checkAcceptanceCriteria?: Array<number>;
   uncheckAcceptanceCriteria?: Array<number>;
   addDefinitionOfDone?: Array<string>;
-  removeDefinitionOfDone?: Array<string>;
+  removeDefinitionOfDone?: Array<number>;
   checkDefinitionOfDone?: Array<number>;
   uncheckDefinitionOfDone?: Array<number>;
   implementationPlan?: string;
