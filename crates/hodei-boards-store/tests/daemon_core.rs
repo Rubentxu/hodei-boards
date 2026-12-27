@@ -20,10 +20,7 @@ fn temp_dir(tag: &str) -> PathBuf {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
-    let dir = std::env::temp_dir().join(format!(
-        "hdb84-core-{tag}-{}-{nanos}",
-        std::process::id()
-    ));
+    let dir = std::env::temp_dir().join(format!("hdb84-core-{tag}-{}-{nanos}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("temp dir");
     dir
@@ -54,10 +51,7 @@ fn private_runtime_dir_is_owner_only_and_socket_path_is_private() {
     #[cfg(unix)]
     assert_eq!(mode_of(&dir), 0o700, "daemon dir must be owner-only");
     let socket = daemon_socket_path(&runtime);
-    assert_eq!(
-        socket,
-        runtime.join("hodei-boards").join("daemon.sock")
-    );
+    assert_eq!(socket, runtime.join("hodei-boards").join("daemon.sock"));
     assert!(socket.starts_with(&runtime));
     let _ = std::fs::remove_dir_all(&base);
 }
@@ -102,8 +96,15 @@ fn burst_of_notices_flushes_as_one_batch_after_quiet_window() {
 }
 
 fn cursor_key() -> SyncCursorKey {
-    let hrn = Hrn::new("hodei", "boards", "global", "acme", "BacklogSource", "src-a")
-        .expect("source hrn");
+    let hrn = Hrn::new(
+        "hodei",
+        "boards",
+        "global",
+        "acme",
+        "BacklogSource",
+        "src-a",
+    )
+    .expect("source hrn");
     SyncCursorKey::new("acme", hrn, "refs/heads/main").expect("cursor key")
 }
 
