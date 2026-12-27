@@ -11,7 +11,13 @@
 //! (HDB-103). Reading a cursor alone never counts as a recovery.
 //! Watch cycles announce a bounded per-path sample or, when a
 //! burst exceeds it or a watched directory cannot be read, a
-//! single whole-project invalidation (HDB-104).
+//! single whole-project invalidation (HDB-104). Tree snapshots
+//! run on the blocking pool, never on a Tokio worker, and idle
+//! directories back off from the base poll interval up to a cap
+//! while unchanged; any announced change (or a frozen snapshot
+//! awaiting retry) resets the cadence to the base interval, so
+//! periodic reconciliation always remains the detection floor
+//! (HDB-105).
 //! The daemon is an
 //! accelerator only: the direct CLI keeps working identically with
 //! the process stopped, no mandatory path goes through the socket,
@@ -982,7 +988,10 @@ fn entry_metadata(path: &Path) -> Result<std::fs::Metadata, std::io::Error> {
 /// announce false deletions for every path the failure merely
 /// hid, so callers must fail closed instead (HDB-104). Entries
 /// are described by [`entry_metadata`], so a dangling symlink
-/// stays an ordinary entry rather than a read failure.
+/// stays an ordinary entry rather than a read failure. The
+/// snapshot is sorted by display path (paths are unique: the
+/// filesystem walk emits each entry once), which is the index
+/// contract [`plan_watch_diff`] merges against (HDB-105).
 fn tree_signature(root: &Path) -> Result<Vec<TreeEntry>, std::io::Error> {
     fn walk(dir: &Path, depth: usize, out: &mut Vec<TreeEntry>) -> Result<(), std::io::Error> {
         let entries = std::fs::read_dir(dir)?;
@@ -990,7 +999,6 @@ fn tree_signature(root: &Path) -> Result<Vec<TreeEntry>, std::io::Error> {
         for entry in entries {
             paths.push(entry?.path());
         }
-        paths.sort();
         for path in paths {
             let metadata = entry_metadata(&path)?;
             out.push((
@@ -1006,7 +1014,22 @@ fn tree_signature(root: &Path) -> Result<Vec<TreeEntry>, std::io::Error> {
     }
     let mut out = Vec::new();
     walk(root, 0, &mut out)?;
+    out.sort_by(|left, right| left.0.cmp(&right.0));
     Ok(out)
+}
+
+/// Runs [`tree_signature`] on Tokio's blocking pool (HDB-105):
+/// directory reads, metadata calls and the snapshot sort are
+/// blocking filesystem work and must never occupy an async
+/// worker. A join failure (pool shutting down) surfaces as a
+/// read error so the caller fails closed exactly like an
+/// unreadable directory (HDB-104).
+async fn tree_signature_blocking(root: &Path) -> Result<Vec<TreeEntry>, std::io::Error> {
+    let owned = root.to_path_buf();
+    match tokio::task::spawn_blocking(move || tree_signature(&owned)).await {
+        Ok(result) => result,
+        Err(join_error) => Err(std::io::Error::other(join_error.to_string())),
+    }
 }
 
 /// Maximum per-path notices one watch cycle may announce
@@ -1070,37 +1093,67 @@ enum WatchPlan {
 /// of content edits within `MAX_WATCH_CONTENT_SAMPLE`; beyond
 /// either cap the plan is a whole-project invalidation, so no
 /// change is ever dropped in silence.
+///
+/// Both snapshots must satisfy the index contract of
+/// [`tree_signature`]: unique paths, sorted by path. The diff is
+/// then a single merge pass over the two indexes (HDB-105): each
+/// entry is visited once, no per-entry search and no hash index
+/// is built per cycle, and notices come out already sorted. An
+/// edit at the very end of the order costs the same merge step
+/// as any other position.
 fn plan_watch_diff(before: &[TreeEntry], current: &[TreeEntry]) -> WatchPlan {
-    let before_by_path: HashMap<&str, (u64, i128)> = before
-        .iter()
-        .map(|(path, len, mtime)| (path.as_str(), (*len, *mtime)))
-        .collect();
-    let current_paths: HashSet<&str> = current.iter().map(|(path, _, _)| path.as_str()).collect();
+    fn over_cap(notices: usize, modified: usize) -> bool {
+        notices > MAX_WATCH_NOTICES || modified > MAX_WATCH_CONTENT_SAMPLE
+    }
     let mut notices: Vec<String> = Vec::new();
     let mut modified = 0_usize;
-    for (path, len, mtime) in current {
-        match before_by_path.get(path.as_str()) {
-            None => notices.push(path.clone()),
-            Some((before_len, before_mtime)) if before_len != len || before_mtime != mtime => {
-                modified += 1;
-                notices.push(path.clone());
+    let (mut before_index, mut current_index) = (0_usize, 0_usize);
+    while before_index < before.len() && current_index < current.len() {
+        let (before_path, before_len, before_mtime) = &before[before_index];
+        let (current_path, current_len, current_mtime) = &current[current_index];
+        match before_path.cmp(current_path) {
+            std::cmp::Ordering::Less => {
+                // Only in the previous snapshot: a deletion.
+                notices.push(before_path.clone());
+                before_index += 1;
             }
-            Some(_) => {}
+            std::cmp::Ordering::Greater => {
+                // Only in the current snapshot: a creation.
+                notices.push(current_path.clone());
+                current_index += 1;
+            }
+            std::cmp::Ordering::Equal => {
+                if before_len != current_len || before_mtime != current_mtime {
+                    modified += 1;
+                    notices.push(current_path.clone());
+                }
+                before_index += 1;
+                current_index += 1;
+            }
+        }
+        if over_cap(notices.len(), modified) {
+            return WatchPlan::Invalidate(WatchInvalidationReason::ChangeOverflow);
         }
     }
-    for (path, _, _) in before {
-        if !current_paths.contains(path.as_str()) {
-            notices.push(path.clone());
+    while before_index < before.len() {
+        notices.push(before[before_index].0.clone());
+        before_index += 1;
+        if over_cap(notices.len(), modified) {
+            return WatchPlan::Invalidate(WatchInvalidationReason::ChangeOverflow);
+        }
+    }
+    while current_index < current.len() {
+        notices.push(current[current_index].0.clone());
+        current_index += 1;
+        if over_cap(notices.len(), modified) {
+            return WatchPlan::Invalidate(WatchInvalidationReason::ChangeOverflow);
         }
     }
     if notices.is_empty() {
-        return WatchPlan::Unchanged;
+        WatchPlan::Unchanged
+    } else {
+        WatchPlan::Notices(notices)
     }
-    if notices.len() > MAX_WATCH_NOTICES || modified > MAX_WATCH_CONTENT_SAMPLE {
-        return WatchPlan::Invalidate(WatchInvalidationReason::ChangeOverflow);
-    }
-    notices.sort();
-    WatchPlan::Notices(notices)
 }
 
 /// Notice detail for one changed path, within the daemon detail
@@ -1188,12 +1241,62 @@ async fn enqueue_watch_invalidation(
     true
 }
 
+/// Base watch poll interval: the cadence right after activity
+/// (HDB-105). An unchanged directory doubles its interval per
+/// idle cycle up to `WATCH_MAX_INTERVAL`; the first edit after a
+/// long idle spell is therefore detected within one max interval
+/// plus the walk itself, and sustained editing runs at this base
+/// cadence.
+const WATCH_BASE_INTERVAL: Duration = Duration::from_millis(250);
+/// Cap of the adaptive idle interval (HDB-105): eight times the
+/// base interval. Periodic reconciliation never stops — it only
+/// slows — so detection survives any lost event by construction:
+/// there is no event channel to lose.
+const WATCH_MAX_INTERVAL: Duration = Duration::from_millis(2000);
+
+/// Next idle interval after one poll (HDB-105). Any cycle that
+/// was not cleanly idle — changes announced, an invalidation
+/// sent, a frozen snapshot awaiting retry, or the first poll of
+/// a read-error episode — resets to the base interval. Only
+/// cleanly unchanged cycles (including silent repeats inside a
+/// read-error episode) back off, doubling up to the cap.
+fn next_idle_interval(current: Duration, changed: bool) -> Duration {
+    if changed {
+        WATCH_BASE_INTERVAL
+    } else {
+        current.saturating_mul(2).min(WATCH_MAX_INTERVAL)
+    }
+}
+
 /// Per-directory watch state: the last snapshot whose changes
-/// were fully announced (or compensated by an invalidation), and
-/// whether an unreadable-directory episode was already announced.
+/// were fully announced (or compensated by an invalidation),
+/// whether an unreadable-directory episode was already
+/// announced, and the adaptive idle cadence (`idle_interval`
+/// plus the instant the directory is next due, HDB-105).
 struct WatchDirState {
     signature: Vec<TreeEntry>,
     read_failed: bool,
+    idle_interval: Duration,
+    next_due: Instant,
+}
+
+impl WatchDirState {
+    fn new(signature: Vec<TreeEntry>) -> Self {
+        Self {
+            signature,
+            read_failed: false,
+            idle_interval: WATCH_BASE_INTERVAL,
+            next_due: Instant::now(),
+        }
+    }
+
+    /// Records the outcome of one poll in the adaptive cadence:
+    /// cleanly idle cycles back off, everything else resets to
+    /// the base interval and reschedules from now (HDB-105).
+    fn record_outcome(&mut self, changed: bool) {
+        self.idle_interval = next_idle_interval(self.idle_interval, changed);
+        self.next_due = Instant::now() + self.idle_interval;
+    }
 }
 
 /// Runs one watch poll for one directory (HDB-104). The snapshot
@@ -1204,16 +1307,24 @@ struct WatchDirState {
 /// same changes without waiting for another edit. An unreadable
 /// directory also freezes the snapshot, announces one read-error
 /// invalidation per episode, and never announces deletions for
-/// paths the failure merely hid.
+/// paths the failure merely hid. The snapshot itself is taken
+/// off the async workers (`tree_signature_blocking`, HDB-105),
+/// and every outcome is recorded in the adaptive idle cadence:
+/// cleanly unchanged cycles back off, anything else (including
+/// a frozen retry) resets to the base interval.
 async fn poll_watch_dir(
     shared: &Shared,
     state: &mut WatchDirState,
     directory: &Path,
     sender: &tokio::sync::mpsc::Sender<WorkerRequest>,
 ) {
-    let current = match tree_signature(directory) {
+    let current = match tree_signature_blocking(directory).await {
         Ok(current) => current,
         Err(_) => {
+            // The first poll of a read-error episode announces (or
+            // tries to announce) and keeps the base cadence; silent
+            // repeats inside the episode back off like idle cycles.
+            let changed = !state.read_failed;
             if !state.read_failed
                 && enqueue_watch_invalidation(
                     shared,
@@ -1225,13 +1336,16 @@ async fn poll_watch_dir(
             {
                 state.read_failed = true;
             }
+            state.record_outcome(changed);
             return;
         }
     };
     state.read_failed = false;
+    let mut changed = false;
     match plan_watch_diff(&state.signature, &current) {
         WatchPlan::Unchanged => {}
         WatchPlan::Notices(paths) => {
+            changed = true;
             let details: Vec<String> = paths.iter().map(|path| watch_detail(path)).collect();
             if enqueue_watch_details(shared, sender, &details).await {
                 state.signature = current;
@@ -1252,12 +1366,14 @@ async fn poll_watch_dir(
             // next poll retries the same diff on its own.
         }
         WatchPlan::Invalidate(reason) => {
+            changed = true;
             if enqueue_watch_invalidation(shared, sender, reason, directory).await {
                 state.signature = current;
             }
             // Lost invalidation: freeze and retry next poll.
         }
     }
+    state.record_outcome(changed);
 }
 
 /// Polls the configured Markdown directories and enqueues one
@@ -1265,32 +1381,35 @@ async fn poll_watch_dir(
 /// worker, where bursts coalesce like client notices. A cycle
 /// whose burst exceeds the bounded sample instead enqueues a
 /// single whole-project invalidation; see `poll_watch_dir`.
+///
+/// The loop wakes on the base tick but only polls directories
+/// whose adaptive cadence is due (HDB-105): an idle directory
+/// is walked at its backed-off interval, never skipped for
+/// good. Snapshots themselves run on the blocking pool via
+/// `poll_watch_dir`, so no walk occupies a Tokio worker.
 async fn run_watch(shared: Arc<Shared>) {
     if shared.config.watch_dirs.is_empty() {
         return;
     }
-    let mut states: HashMap<PathBuf, WatchDirState> = shared
-        .config
-        .watch_dirs
-        .iter()
-        .map(|dir| {
-            (
-                dir.clone(),
-                WatchDirState {
-                    signature: tree_signature(dir).unwrap_or_default(),
-                    read_failed: false,
-                },
-            )
-        })
-        .collect();
+    let watch_dirs = shared.config.watch_dirs.clone();
+    let mut states: HashMap<PathBuf, WatchDirState> = HashMap::new();
+    for dir in &watch_dirs {
+        let signature = tree_signature_blocking(dir).await.unwrap_or_default();
+        states.insert(dir.clone(), WatchDirState::new(signature));
+    }
     loop {
-        tokio::time::sleep(Duration::from_millis(250)).await;
-        for dir in shared.config.watch_dirs.clone() {
+        tokio::time::sleep(WATCH_BASE_INTERVAL).await;
+        let now = Instant::now();
+        for dir in &watch_dirs {
+            let Some(state) = states.get_mut(dir) else {
+                continue;
+            };
+            if now < state.next_due {
+                continue;
+            }
             let project = dir.display().to_string();
             let sender = shared.worker_for(&project).await;
-            if let Some(state) = states.get_mut(&dir) {
-                poll_watch_dir(&shared, state, &dir, &sender).await;
-            }
+            poll_watch_dir(&shared, state, dir, &sender).await;
         }
     }
 }
@@ -2696,14 +2815,15 @@ mod tests {
 
     #[test]
     fn planner_reports_creates_edits_and_deletes_together() {
+        // Snapshots follow the sorted-by-path index contract.
         let before = vec![
-            tree_entry("/w/keep.md", 1, 1),
             tree_entry("/w/edit.md", 2, 2),
             tree_entry("/w/gone.md", 3, 3),
+            tree_entry("/w/keep.md", 1, 1),
         ];
         let current = vec![
-            tree_entry("/w/keep.md", 1, 1),
             tree_entry("/w/edit.md", 9, 9),
+            tree_entry("/w/keep.md", 1, 1),
             tree_entry("/w/new.md", 4, 4),
         ];
         assert_eq!(
@@ -2742,9 +2862,10 @@ mod tests {
             WatchPlan::Invalidate(WatchInvalidationReason::ChangeOverflow)
         );
         // Exactly at the total cap with creates: complete sample.
-        let created: Vec<TreeEntry> = (0..MAX_WATCH_NOTICES)
-            .map(|index| tree_entry(&format!("/w/c{index}.md"), 1, 1))
+        let mut created: Vec<TreeEntry> = (0..MAX_WATCH_NOTICES)
+            .map(|index| tree_entry(&format!("/w/c{index:02}.md"), 1, 1))
             .collect();
+        created.sort_by(|left, right| left.0.cmp(&right.0));
         assert!(matches!(
             plan_watch_diff(&[], &created),
             WatchPlan::Notices(ref paths) if paths.len() == MAX_WATCH_NOTICES
@@ -2752,6 +2873,7 @@ mod tests {
         // One past the total cap: invalidation, never a 64-of-65 list.
         let mut created_over = created.clone();
         created_over.push(tree_entry("/w/c-overflow.md", 1, 1));
+        created_over.sort_by(|left, right| left.0.cmp(&right.0));
         assert_eq!(
             plan_watch_diff(&[], &created_over),
             WatchPlan::Invalidate(WatchInvalidationReason::ChangeOverflow)
@@ -2763,6 +2885,290 @@ mod tests {
             plan_watch_diff(&before, &current),
             WatchPlan::Notices(ref paths) if paths.len() == MAX_WATCH_CONTENT_SAMPLE + 1
         ));
+    }
+
+    // --- HDB-105 index comparison and idle cadence -------------------
+    //
+    // The merge planner is pinned against a linear-search
+    // reference oracle that reproduces the pre-index semantics
+    // result for result, and the adaptive idle interval is pinned
+    // as a state machine over poll outcomes.
+
+    /// Linear-search reference planner: the pre-index semantics
+    /// (HDB-105 AC2 oracle). Deliberately quadratic — every lookup
+    /// scans the whole snapshot vec — so equality with the merge
+    /// planner is evidence the index comparison changed no result.
+    fn plan_watch_diff_linear_reference(before: &[TreeEntry], current: &[TreeEntry]) -> WatchPlan {
+        let mut notices: Vec<String> = Vec::new();
+        let mut modified = 0_usize;
+        for (path, len, mtime) in current {
+            match before.iter().find(|(other, _, _)| other == path) {
+                None => notices.push(path.clone()),
+                Some((_, before_len, before_mtime))
+                    if before_len != len || before_mtime != mtime =>
+                {
+                    modified += 1;
+                    notices.push(path.clone());
+                }
+                Some(_) => {}
+            }
+        }
+        for (path, _, _) in before {
+            if !current.iter().any(|(other, _, _)| other == path) {
+                notices.push(path.clone());
+            }
+        }
+        if notices.is_empty() {
+            return WatchPlan::Unchanged;
+        }
+        if notices.len() > MAX_WATCH_NOTICES || modified > MAX_WATCH_CONTENT_SAMPLE {
+            return WatchPlan::Invalidate(WatchInvalidationReason::ChangeOverflow);
+        }
+        notices.sort();
+        WatchPlan::Notices(notices)
+    }
+
+    fn sorted_entries(mut entries: Vec<TreeEntry>) -> Vec<TreeEntry> {
+        entries.sort_by(|left, right| left.0.cmp(&right.0));
+        entries
+    }
+
+    fn assert_plans_match(before: Vec<TreeEntry>, current: Vec<TreeEntry>) {
+        let before = sorted_entries(before);
+        let current = sorted_entries(current);
+        assert_eq!(
+            plan_watch_diff(&before, &current),
+            plan_watch_diff_linear_reference(&before, &current),
+        );
+    }
+
+    /// Deterministic pseudo-random source for the planner fuzz
+    /// legs (no external crates, same sequence on every run).
+    struct Lcg(u64);
+
+    impl Lcg {
+        fn next(&mut self) -> u64 {
+            self.0 = self
+                .0
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            self.0 >> 33
+        }
+    }
+
+    /// AC2 (HDB-105): the index (merge) planner returns exactly
+    /// the linear planner's result in every scenario — including
+    /// an edit to the very last entry of a 10,000-entry snapshot,
+    /// which the old search found only after scanning the whole
+    /// order per entry.
+    #[test]
+    fn index_planner_matches_linear_reference_across_scenarios() {
+        // Unchanged, empty and non-empty.
+        assert_plans_match(vec![], vec![]);
+        let same: Vec<TreeEntry> = (0..50)
+            .map(|index| tree_entry(&format!("/w/f{index:03}.md"), 10, 1))
+            .collect();
+        assert_plans_match(same.clone(), same.clone());
+
+        // Edit at the end of a 10,000-entry order: one notice.
+        let base: Vec<TreeEntry> = (0..10_000)
+            .map(|index| tree_entry(&format!("/w/f{index:05}.md"), 10, 1))
+            .collect();
+        let mut edited_end = base.clone();
+        let last = edited_end.len() - 1;
+        edited_end[last] = tree_entry(&edited_end[last].0.clone(), 99, 9);
+        let last_path = edited_end[last].0.clone();
+        assert_eq!(
+            plan_watch_diff(&base, &edited_end),
+            WatchPlan::Notices(vec![last_path.clone()]),
+            "editing the final entry announces exactly that path"
+        );
+        assert_plans_match(base.clone(), edited_end);
+
+        // Edit at the start of the same order.
+        let mut edited_start = base.clone();
+        edited_start[0] = tree_entry(&edited_start[0].0.clone(), 99, 9);
+        assert_plans_match(base.clone(), edited_start);
+
+        // Creates only, deletes only, and a mixed burst.
+        assert_plans_match(vec![], same.clone());
+        assert_plans_match(same.clone(), vec![]);
+        let mut mixed = same.clone();
+        mixed[3] = tree_entry(&mixed[3].0.clone(), 11, 2);
+        mixed.retain(|(path, _, _)| path != "/w/f010.md");
+        mixed.push(tree_entry("/w/zz-new.md", 5, 5));
+        assert_plans_match(same.clone(), mixed);
+
+        // Cap boundaries: both sides of each cap must agree.
+        let edited = |count: usize| {
+            let before: Vec<TreeEntry> = (0..count)
+                .map(|index| tree_entry(&format!("/w/e{index:03}.md"), 10, 1))
+                .collect();
+            let current: Vec<TreeEntry> = (0..count)
+                .map(|index| tree_entry(&format!("/w/e{index:03}.md"), 11, 2))
+                .collect();
+            (before, current)
+        };
+        for count in [
+            MAX_WATCH_CONTENT_SAMPLE - 1,
+            MAX_WATCH_CONTENT_SAMPLE,
+            MAX_WATCH_CONTENT_SAMPLE + 1,
+        ] {
+            let (before, current) = edited(count);
+            assert_plans_match(before, current);
+        }
+        for count in [
+            MAX_WATCH_NOTICES - 1,
+            MAX_WATCH_NOTICES,
+            MAX_WATCH_NOTICES + 1,
+        ] {
+            let created: Vec<TreeEntry> = (0..count)
+                .map(|index| tree_entry(&format!("/w/c{index:03}.md"), 1, 1))
+                .collect();
+            assert_plans_match(vec![], created);
+        }
+        // Mixed burst exactly at the total cap, and one past it.
+        let (before, mut current) = edited(MAX_WATCH_CONTENT_SAMPLE);
+        current.extend(
+            (0..MAX_WATCH_NOTICES - MAX_WATCH_CONTENT_SAMPLE)
+                .map(|index| tree_entry(&format!("/w/m{index:03}.md"), 1, 1)),
+        );
+        assert_plans_match(before.clone(), current.clone());
+        current.push(tree_entry("/w/m-overflow.md", 1, 1));
+        assert_plans_match(before, current);
+
+        // Deterministic pseudo-random mutations across sizes.
+        for seed in [1_u64, 7, 42, 2026] {
+            for size in [0_usize, 1, 17, 250] {
+                let mut rng = Lcg(seed.wrapping_mul(1_000_003).wrapping_add(size as u64));
+                let before: Vec<TreeEntry> = (0..size)
+                    .map(|index| tree_entry(&format!("/w/u{index:04}.md"), 10, 1))
+                    .collect();
+                let mut current: Vec<TreeEntry> = Vec::new();
+                for entry in &before {
+                    match rng.next() % 10 {
+                        0 => {}                                         // deleted
+                        1 => current.push(tree_entry(&entry.0, 77, 7)), // edited
+                        _ => current.push(entry.clone()),
+                    }
+                }
+                for extra in 0..(rng.next() % 20) {
+                    current.push(tree_entry(&format!("/w/x{seed}-{extra}.md"), 3, 3));
+                }
+                assert_plans_match(before, current);
+            }
+        }
+    }
+
+    /// HDB-105: the idle interval doubles per cleanly unchanged
+    /// cycle up to the cap and resets to the base on any change.
+    #[test]
+    fn idle_interval_doubles_to_cap_and_resets_on_change() {
+        assert_eq!(
+            next_idle_interval(WATCH_BASE_INTERVAL, false),
+            Duration::from_millis(500)
+        );
+        assert_eq!(
+            next_idle_interval(Duration::from_millis(1000), false),
+            WATCH_MAX_INTERVAL
+        );
+        assert_eq!(
+            next_idle_interval(WATCH_MAX_INTERVAL, false),
+            WATCH_MAX_INTERVAL,
+            "the cap holds"
+        );
+        assert_eq!(
+            next_idle_interval(WATCH_MAX_INTERVAL, true),
+            WATCH_BASE_INTERVAL,
+            "any change resets to the base cadence"
+        );
+        assert_eq!(
+            next_idle_interval(WATCH_BASE_INTERVAL, true),
+            WATCH_BASE_INTERVAL
+        );
+    }
+
+    /// AC3 (HDB-105): unchanged polls back off to the cap, and the
+    /// first edit after a long idle gap — changes that happened
+    /// while no poll ran, the polling analogue of lost events —
+    /// is still detected by the next reconciliation poll, which
+    /// also resets the cadence. A frozen retry (lost send) keeps
+    /// the base cadence so recovery is not delayed by backoff.
+    #[tokio::test]
+    async fn idle_backoff_caps_then_first_edit_after_gap_is_detected() {
+        let dir = temp_watch_dir("idle");
+        for name in ["a.md", "b.md", "c.md"] {
+            write_file(&dir.join(name), &format!("# {name}\n"));
+        }
+        let db = temp_state("idle");
+        let store = Arc::new(SqliteOperationStore::open_local(&db).expect("open store"));
+        let shared = shared_with(store, HashSet::new());
+        let mut state = WatchDirState::new(tree_signature(&dir).expect("baseline signature"));
+        let (sender, mut receiver) = tokio::sync::mpsc::channel(4096);
+
+        // Cleanly unchanged polls: 500 -> 1000 -> 2000 -> 2000 (cap).
+        for expected_ms in [500_u64, 1000, 2000, 2000] {
+            poll_watch_dir(&shared, &mut state, &dir, &sender).await;
+            assert_eq!(
+                state.idle_interval,
+                Duration::from_millis(expected_ms),
+                "idle interval after unchanged poll"
+            );
+            assert!(
+                state.next_due > Instant::now(),
+                "next poll is scheduled in the future"
+            );
+            assert!(drain_notify_details(&mut receiver).is_empty());
+        }
+
+        // Edits while no poll runs: nothing is announced yet, and
+        // nothing needs to be — the next poll reconciles from
+        // disk, so there is no event to lose.
+        write_file(&dir.join("new.md"), "# New\nbrand new\n");
+        write_file(&dir.join("a.md"), "# a.md\nversion two, longer\n");
+        poll_watch_dir(&shared, &mut state, &dir, &sender).await;
+        let details = drain_notify_details(&mut receiver);
+        assert_eq!(details.len(), 2, "both changes detected: {details:?}");
+        assert!(
+            details.iter().any(|detail| detail.ends_with("a.md")),
+            "{details:?}"
+        );
+        assert!(
+            details.iter().any(|detail| detail.ends_with("new.md")),
+            "{details:?}"
+        );
+        assert_eq!(
+            state.idle_interval, WATCH_BASE_INTERVAL,
+            "cadence reset on change"
+        );
+
+        // Quiet again: backoff resumes from the base.
+        poll_watch_dir(&shared, &mut state, &dir, &sender).await;
+        assert_eq!(state.idle_interval, Duration::from_millis(500));
+
+        // Frozen retry leg: a lost send freezes the snapshot and
+        // keeps the base cadence (no backoff while recovery is owed).
+        let frozen = state.signature.clone();
+        write_file(&dir.join("b.md"), "# b.md\nversion two, longer\n");
+        let (dead_sender, dead_receiver) = tokio::sync::mpsc::channel(1);
+        drop(dead_receiver);
+        poll_watch_dir(&shared, &mut state, &dir, &dead_sender).await;
+        assert_eq!(state.signature, frozen, "lost send freezes the snapshot");
+        assert_eq!(
+            state.idle_interval, WATCH_BASE_INTERVAL,
+            "frozen retry must not back off"
+        );
+        poll_watch_dir(&shared, &mut state, &dir, &sender).await;
+        let details = drain_notify_details(&mut receiver);
+        assert_eq!(
+            details.len(),
+            1,
+            "retry announces without a new edit: {details:?}"
+        );
+        assert!(details[0].ends_with("b.md"), "{}", details[0]);
+
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_file(&db);
     }
 
     /// AC1 (HDB-104): creating one file and editing twenty others
@@ -2781,10 +3187,7 @@ mod tests {
         let db = temp_state("ac1");
         let store = Arc::new(SqliteOperationStore::open_local(&db).expect("open store"));
         let shared = shared_with(store, HashSet::new());
-        let mut state = WatchDirState {
-            signature: tree_signature(&dir).expect("baseline signature"),
-            read_failed: false,
-        };
+        let mut state = WatchDirState::new(tree_signature(&dir).expect("baseline signature"));
         let mut view = reconstruct_view(&dir);
 
         // One cycle: one creation plus twenty content edits.
@@ -2844,10 +3247,7 @@ mod tests {
         let db = temp_state("ac2");
         let store = Arc::new(SqliteOperationStore::open_local(&db).expect("open store"));
         let shared = shared_with(store, HashSet::new());
-        let mut state = WatchDirState {
-            signature: tree_signature(&dir).expect("baseline signature"),
-            read_failed: false,
-        };
+        let mut state = WatchDirState::new(tree_signature(&dir).expect("baseline signature"));
         let baseline = state.signature.clone();
         let mut view = reconstruct_view(&dir);
 
@@ -2930,10 +3330,7 @@ mod tests {
         let db = temp_state("ac3");
         let store = Arc::new(SqliteOperationStore::open_local(&db).expect("open store"));
         let shared = shared_with(store, HashSet::new());
-        let mut state = WatchDirState {
-            signature: tree_signature(&dir).expect("baseline signature"),
-            read_failed: false,
-        };
+        let mut state = WatchDirState::new(tree_signature(&dir).expect("baseline signature"));
         let baseline = state.signature.clone();
         let mut view = reconstruct_view(&dir);
         let (sender, mut receiver) = tokio::sync::mpsc::channel(4096);
@@ -3013,10 +3410,9 @@ mod tests {
         let db = temp_state("dangling");
         let store = Arc::new(SqliteOperationStore::open_local(&db).expect("open store"));
         let shared = shared_with(store, HashSet::new());
-        let mut state = WatchDirState {
-            signature: tree_signature(&dir).expect("baseline signature with dangling symlink"),
-            read_failed: false,
-        };
+        let mut state = WatchDirState::new(
+            tree_signature(&dir).expect("baseline signature with dangling symlink"),
+        );
         let (sender, mut receiver) = tokio::sync::mpsc::channel(4096);
 
         // Editing another file is announced while the dangling
