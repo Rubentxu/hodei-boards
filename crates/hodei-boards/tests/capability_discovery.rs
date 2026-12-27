@@ -504,6 +504,7 @@ const GOLDEN: &[&str] = &[
     "milestone.list|read|read-only|true|true|cli,mcp|",
     "milestone.remove|write|destructive|true|false|cli,mcp|name",
     "milestone.rename|write|write|true|false|cli,mcp|from,to",
+    "sync.run|write|write|true|false|cli|actor,token",
     "task.answer|write|write|true|false|cli,mcp|body,id,number",
     "task.archive|write|destructive|true|false|cli,mcp|id",
     "task.ask|write|write|true|false|cli,mcp|body,id",

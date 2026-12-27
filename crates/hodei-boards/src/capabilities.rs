@@ -2,8 +2,8 @@
 //! DIST-API1).
 //!
 //! The catalog is the single declaration of what each surface can do:
-//! every MCP tool of the pinned catalog, the CLI-only context and
-//! next-work commands, and the discovery commands themselves. Each
+//! every MCP tool of the pinned catalog, the CLI-only context,
+//! next-work and sync commands, and the discovery commands themselves. Each
 //! entry carries its input requirements, output nature, permission,
 //! effects, offline availability and idempotency, plus the handler
 //! handle on every surface that implements it (CLI command, MCP tool
@@ -847,6 +847,39 @@ fn cli_only_capabilities() -> Vec<Capability> {
             properties: vec!["actor".to_string()],
             output: output_summary("read-only"),
         },
+        Capability {
+            id: "sync.run",
+            title: "Synchronize Previewed Change".to_string(),
+            description: "Synchronize a previewed task change under a mode policy (manual, assisted, automatic or offline): preview first, publish only what the mode, source policy and specific decision grants allow, and never publish a decision involuntarily. Conflicts keep their preserved candidates; resolving them stays the explicit change path.".to_string(),
+            permission: Permission::Write,
+            effects: "write",
+            offline: true,
+            idempotent: false,
+            cli: Some(CliHandle {
+                command: "sync [options]",
+                help: &["sync"],
+            }),
+            mcp_tool: None,
+            webmcp_tool: None,
+            required: vec!["actor".to_string(), "token".to_string()],
+            properties: vec![
+                "actor".to_string(),
+                "all".to_string(),
+                "allow".to_string(),
+                "authorizeAcceptCriteria".to_string(),
+                "authorizeChangeCriteria".to_string(),
+                "authorizeDelete".to_string(),
+                "dryRun".to_string(),
+                "mode".to_string(),
+                "now".to_string(),
+                "source".to_string(),
+                "token".to_string(),
+                "tokenFor".to_string(),
+                "workspaceFile".to_string(),
+                "yes".to_string(),
+            ],
+            output: "Per-item sync dispositions (publish, would-publish, preview-only, holds and retained conflicts) with the summary counts; a dry run writes nothing.".to_string(),
+        },
     ]
 }
 
@@ -1210,6 +1243,7 @@ mod tests {
         assert!(ids.contains(&"task.view".to_string()), "{ids:?}");
         assert!(ids.contains(&"context.explain".to_string()), "{ids:?}");
         assert!(ids.contains(&"context.capsule".to_string()), "{ids:?}");
+        assert!(ids.contains(&"sync.run".to_string()), "{ids:?}");
         assert_eq!(document["schemaVersion"], json!(1));
         assert_eq!(document["count"].as_u64().expect("count"), ids.len() as u64);
     }

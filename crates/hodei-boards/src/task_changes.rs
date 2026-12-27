@@ -358,6 +358,145 @@ impl ClaimSource for PreloadedClaims {
     }
 }
 
+/// Machine code of an ambiguous destination refusal.
+pub const CODE_AMBIGUOUS_DESTINATION: &str = "AMBIGUOUS_DESTINATION";
+/// Machine code of a missing project destination.
+pub const CODE_PROJECT_NOT_FOUND: &str = "PROJECT_NOT_FOUND";
+/// Machine code of a failed project open after destination resolution.
+pub const CODE_PROJECT_OPEN_FAILED: &str = "PROJECT_OPEN_FAILED";
+/// Machine code of an incompatible catalog version negotiation.
+pub const CODE_INCOMPATIBLE_VERSION: &str = "INCOMPATIBLE_VERSION";
+
+/// Typed failures of the SDK destination and version gates
+/// (HDB-90 / DIST-API2). These gates run before any write: an
+/// ambiguous destination is refused here, never guessed, and an
+/// unsupported catalog version is refused explicitly instead of
+/// silently downgrading. Domain failures keep their
+/// [`ChangeError`] code through the [`SdkError::Change`] variant.
+#[derive(Debug)]
+pub enum SdkError {
+    /// Several incompatible projects contain the start directory
+    /// and none was explicitly selected; carries every candidate
+    /// root, nearest first. Nothing was opened or written.
+    AmbiguousDestination {
+        /// Candidate project roots that were refused.
+        candidates: Vec<String>,
+    },
+    /// No project encloses the start directory.
+    ProjectNotFound {
+        /// Directory resolution started from.
+        start: String,
+    },
+    /// The resolved project could not be opened.
+    Open(String),
+    /// The requested catalog version is not the supported one.
+    IncompatibleVersion {
+        /// Catalog version the caller requested.
+        requested: u32,
+        /// Catalog version this build serves.
+        supported: u32,
+    },
+    /// Shared change-proposal failure, code preserved.
+    Change(ChangeError),
+}
+
+impl SdkError {
+    /// Stable machine code for surfaces.
+    #[must_use]
+    pub fn code(&self) -> String {
+        match self {
+            Self::AmbiguousDestination { .. } => CODE_AMBIGUOUS_DESTINATION.to_string(),
+            Self::ProjectNotFound { .. } => CODE_PROJECT_NOT_FOUND.to_string(),
+            Self::Open(_) => CODE_PROJECT_OPEN_FAILED.to_string(),
+            Self::IncompatibleVersion { .. } => CODE_INCOMPATIBLE_VERSION.to_string(),
+            Self::Change(error) => error.code(),
+        }
+    }
+}
+
+impl fmt::Display for SdkError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::AmbiguousDestination { candidates } => write!(
+                f,
+                "ambiguous destination; {} project candidates match: {}",
+                candidates.len(),
+                candidates.join(", ")
+            ),
+            Self::ProjectNotFound { start } => {
+                write!(f, "no project found from {start}")
+            }
+            Self::Open(message) => write!(f, "project open failed: {message}"),
+            Self::IncompatibleVersion {
+                requested,
+                supported,
+            } => write!(
+                f,
+                "incompatible catalog version {requested}; supported version is {supported}"
+            ),
+            Self::Change(error) => error.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for SdkError {}
+
+impl From<ChangeError> for SdkError {
+    fn from(error: ChangeError) -> Self {
+        Self::Change(error)
+    }
+}
+
+/// Resolves the unique project destination for `start` without
+/// opening anything for writing. An ambiguous start (several
+/// enclosing projects, none explicitly selected) fails with
+/// [`SdkError::AmbiguousDestination`] before any project is
+/// opened, so no SDK write can land in a guessed destination.
+pub fn resolve_destination(start: &std::path::Path) -> Result<PathBuf, SdkError> {
+    let explanation = hodei_boards_backlog::project::explain_project_resolution(start)
+        .map_err(|error| SdkError::Open(error.to_string()))?;
+    if explanation.ambiguous {
+        return Err(SdkError::AmbiguousDestination {
+            candidates: explanation
+                .candidates
+                .iter()
+                .map(|candidate| candidate.root.clone())
+                .collect(),
+        });
+    }
+    match explanation.selected_root {
+        Some(root) if !root.is_empty() => Ok(PathBuf::from(root)),
+        _ => Err(SdkError::ProjectNotFound {
+            start: start.display().to_string(),
+        }),
+    }
+}
+
+/// Opens the unique project at `start` for writing, after the
+/// destination gate of [`resolve_destination`]. The gate is
+/// read-only: when it refuses, no project was opened and no
+/// configuration migration or other write happened.
+pub fn open_destination(start: &std::path::Path) -> Result<ProjectContext, SdkError> {
+    let root = resolve_destination(start)?;
+    ProjectContext::open(&root).map_err(|error| SdkError::Open(error.to_string()))
+}
+
+/// Negotiates the capability catalog version explicitly: only the
+/// served version is agreed; any other requested version fails
+/// with [`SdkError::IncompatibleVersion`] instead of silently
+/// downgrading to a contract the caller did not ask for.
+pub fn negotiate_catalog_version(requested: u32) -> Result<u32, SdkError> {
+    let supported = crate::capabilities::CATALOG_SCHEMA_VERSION;
+    if requested == supported {
+        Ok(requested)
+    } else {
+        Err(SdkError::IncompatibleVersion {
+            requested,
+            supported,
+        })
+    }
+}
+
 /// Builds the local-profile binding of `actor` for this project.
 #[must_use]
 pub fn local_binding(project: &ProjectContext, actor: &str) -> ProposalBinding {
