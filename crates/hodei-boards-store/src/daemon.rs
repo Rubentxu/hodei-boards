@@ -427,10 +427,11 @@ pub trait PageProvider: Send + Sync {
 ///
 /// Cursor reads and effective recoveries are counted separately
 /// (HDB-103): loading a persisted cursor never counts as a recovery.
-/// Only a provider page fetched after the cursor and persisted
-/// through the recovery plan increments `recoveries_total`; a failed
-/// page increments `recovery_failures_total` and leaves the cursor
-/// unmoved.
+/// Only a provider page fetched after the cursor and applied with
+/// at least one newly inserted event increments `recoveries_total`;
+/// confirming an up-to-date page (no insertions) is not a recovery,
+/// however many idle cycles repeat it. A failed page increments
+/// `recovery_failures_total` and leaves the cursor unmoved.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DaemonMetrics {
     requests_total: u64,
@@ -509,17 +510,18 @@ impl DaemonMetrics {
     }
 
     /// Effective periodic recoveries since start: a provider page
-    /// fetched after the cursor and persisted (or confirmed
-    /// up-to-date) through the recovery plan. Failed pages and
-    /// cursor reads never increment this counter.
+    /// fetched after the cursor and applied with at least one newly
+    /// inserted event. Idle cycles that only confirm the remote is
+    /// already staged insert nothing and never increment this
+    /// counter, nor do failed pages or cursor reads.
     #[must_use]
     pub fn recoveries_total(&self) -> u64 {
         self.recoveries_total
     }
 
     /// Periodic recovery attempts that failed since start (provider
-    /// error, invalid page or persist failure). The cursor is left
-    /// unmoved, so a later cycle retries the same position.
+    /// error or timeout, invalid page or persist failure). The cursor
+    /// is left unmoved, so a later cycle retries the same position.
     #[must_use]
     pub fn recovery_failures_total(&self) -> u64 {
         self.recovery_failures_total
@@ -586,7 +588,9 @@ impl DaemonMetrics {
     }
 
     /// Records one effective periodic recovery: a provider page was
-    /// fetched after the cursor and persisted through the plan.
+    /// fetched after the cursor and applied with at least one newly
+    /// inserted event. Callers must not record this for an
+    /// up-to-date confirmation that inserted nothing.
     pub fn record_recovery_success(&mut self) {
         self.recoveries_total += 1;
     }

@@ -1053,9 +1053,13 @@ async fn run_watch(shared: Arc<Shared>) {
 /// Recovers one known cursor through its registered page provider
 /// (HDB-103): offline sources are refused before any provider call,
 /// the persisted cursor is loaded (a read, never a recovery by
-/// itself), the provider is asked for the changes after it, and the
-/// returned page is applied through the ordinary sync staging.
-/// A provider or persist failure counts as a failed recovery and
+/// itself), the provider is asked for the changes after it under a
+/// fetch timeout, and the returned page is applied through the
+/// ordinary sync staging. Only an applied page that inserted at
+/// least one new event counts as an effective recovery: an
+/// up-to-date confirmation or an empty gap prefix inserts nothing,
+/// so idle cycles never grow `recoveries_total`. A provider,
+/// timeout or persist failure counts as a failed recovery and
 /// leaves the cursor unmoved, so the next cycle retries the same
 /// position and staged events are never duplicated. Sources
 /// without a provider only record the cursor read.
@@ -1070,6 +1074,7 @@ async fn recover_key(shared: &Arc<Shared>, key: &SyncCursorKey) {
         }
         return;
     }
+    let provider = shared.provider_for(key);
     let cursor = match shared.store.load_cursor(key).await {
         Ok(cursor) => {
             if let Ok(mut metrics) = shared.metrics.lock() {
@@ -1078,19 +1083,28 @@ async fn recover_key(shared: &Arc<Shared>, key: &SyncCursorKey) {
             cursor
         }
         Err(_) => {
-            if let Ok(mut metrics) = shared.metrics.lock() {
-                metrics.record_recovery_failure();
+            // A failed read is a failed recovery attempt only when a
+            // provider recovery was actually going to run; without
+            // one, nothing was attempted and nothing is counted.
+            if provider.is_some() {
+                if let Ok(mut metrics) = shared.metrics.lock() {
+                    metrics.record_recovery_failure();
+                }
             }
             return;
         }
     };
-    let Some(provider) = shared.provider_for(key) else {
+    let Some(provider) = provider else {
         return;
     };
     let after = cursor.as_ref().map_or(0, SyncCursor::sequence);
-    let page = match provider.fetch_after(key, after).await {
-        Ok(page) => page,
-        Err(_) => {
+    // A hung provider must not stall this and later cycles: the
+    // fetch is bounded by the cycle period (at least one second),
+    // and a timeout counts as a failed recovery like any error.
+    let fetch_timeout = shared.config.recovery_interval.max(Duration::from_secs(1));
+    let page = match tokio::time::timeout(fetch_timeout, provider.fetch_after(key, after)).await {
+        Ok(Ok(page)) => page,
+        Ok(Err(_)) | Err(_) => {
             if let Ok(mut metrics) = shared.metrics.lock() {
                 metrics.record_recovery_failure();
             }
@@ -1104,7 +1118,9 @@ async fn recover_key(shared: &Arc<Shared>, key: &SyncCursorKey) {
                     metrics.record_gap();
                 }
                 metrics.record_fetch();
-                metrics.record_recovery_success();
+                if applied.inserted > 0 {
+                    metrics.record_recovery_success();
+                }
             }
         }
         Err(_) => {
@@ -2054,10 +2070,145 @@ mod tests {
         assert_eq!(metrics.cursor_reads_total(), 1);
         assert_eq!(metrics.fetches_total(), 1);
 
-        // A second cycle finds nothing fresh and duplicates nothing.
+        // A second cycle finds nothing fresh and duplicates nothing;
+        // confirming up-to-date inserts nothing, so the recovery
+        // count stays at one while reads and fetches still advance.
         run_recovery_cycle(Arc::clone(&shared)).await;
         assert_eq!(staged_seqs(&store, &key).await, vec![1, 2, 3, 4]);
-        assert_eq!(metrics_of(&shared).recoveries_total(), 2);
+        let idle_metrics = metrics_of(&shared);
+        assert_eq!(idle_metrics.recoveries_total(), 1);
+        assert_eq!(idle_metrics.cursor_reads_total(), 2);
+        assert_eq!(idle_metrics.fetches_total(), 2);
+        let _ = std::fs::remove_file(&db);
+    }
+
+    /// HDB-103 metric fix: idle cycles against a healthy, already
+    /// staged provider still ask and confirm each cycle, but insert
+    /// nothing — so `recoveries_total` must not grow while cycles,
+    /// cursor reads and fetches do.
+    #[tokio::test]
+    async fn idle_cycles_with_healthy_provider_never_grow_recoveries() {
+        let db = temp_state("idle");
+        let store = Arc::new(SqliteOperationStore::open_local(&db).expect("open store"));
+        let key = cursor_key("acme", "src-idle");
+        store
+            .persist_fetch(
+                &key,
+                &[up(1, "HDB-1", "doc-1"), up(2, "HDB-2", "doc-2")],
+                &revision(2),
+                None,
+                now_unix(),
+                true,
+                false,
+            )
+            .await
+            .expect("seed fetch");
+        let remote = Arc::new(FakeRemote::new(
+            vec![up(1, "HDB-1", "doc-1"), up(2, "HDB-2", "doc-2")],
+            2,
+        ));
+        let shared = shared_with(store.clone(), HashSet::new());
+        shared.register_provider(key.clone(), remote.clone());
+
+        for _ in 0..4 {
+            run_recovery_cycle(Arc::clone(&shared)).await;
+        }
+
+        assert_eq!(remote.calls(), 4, "the provider is still asked each cycle");
+        assert_eq!(staged_seqs(&store, &key).await, vec![1, 2]);
+        let metrics = metrics_of(&shared);
+        assert_eq!(metrics.recovery_cycles(), 4);
+        assert_eq!(metrics.cursor_reads_total(), 4);
+        assert_eq!(metrics.fetches_total(), 4);
+        assert_eq!(
+            metrics.recoveries_total(),
+            0,
+            "confirming up-to-date is not a recovery"
+        );
+        assert_eq!(metrics.recovery_failures_total(), 0);
+        let _ = std::fs::remove_file(&db);
+    }
+
+    /// HDB-103 metric fix: a gap whose contiguous prefix is empty
+    /// persists nothing new, so it counts as a gap (and a fetch)
+    /// but never as a recovery, and the cursor stays put.
+    #[tokio::test]
+    async fn gap_without_prefix_never_counts_as_recovery() {
+        let db = temp_state("gapempty");
+        let store = Arc::new(SqliteOperationStore::open_local(&db).expect("open store"));
+        let key = cursor_key("acme", "src-gap");
+        store
+            .persist_fetch(
+                &key,
+                &[up(1, "HDB-1", "doc-1"), up(2, "HDB-2", "doc-2")],
+                &revision(2),
+                None,
+                now_unix(),
+                true,
+                false,
+            )
+            .await
+            .expect("seed fetch");
+        // The retained remote window jumped to 5, past cursor+1=3.
+        let remote = Arc::new(FakeRemote::new(vec![up(5, "HDB-5", "doc-5")], 5));
+        let shared = shared_with(store.clone(), HashSet::new());
+        shared.register_provider(key.clone(), remote.clone());
+
+        run_recovery_cycle(Arc::clone(&shared)).await;
+
+        let cursor = store
+            .load_cursor(&key)
+            .await
+            .expect("load cursor")
+            .expect("cursor persisted");
+        assert_eq!(cursor.sequence(), 2, "empty gap prefix moves no cursor");
+        assert!(cursor.needs_rebuild());
+        assert_eq!(staged_seqs(&store, &key).await, vec![1, 2]);
+        let metrics = metrics_of(&shared);
+        assert_eq!(metrics.gap_refusals(), 1);
+        assert_eq!(metrics.recoveries_total(), 0);
+        assert_eq!(metrics.recovery_failures_total(), 0);
+        let _ = std::fs::remove_file(&db);
+    }
+
+    /// HDB-103 minor: a provider slower than the fetch bound fails
+    /// the attempt without stalling the cycle or moving the cursor,
+    /// so later cycles still run.
+    #[tokio::test]
+    async fn provider_slower_than_fetch_timeout_fails_without_moving_cursor() {
+        let db = temp_state("timeout");
+        let store = Arc::new(SqliteOperationStore::open_local(&db).expect("open store"));
+        let key = cursor_key("acme", "src-timeout");
+        let remote = Arc::new(
+            FakeRemote::new(vec![up(1, "HDB-1", "doc-1")], 1).with_delay(Duration::from_secs(3)),
+        );
+        let shared = shared_with(store.clone(), HashSet::new());
+        shared.register_provider(key.clone(), remote.clone());
+
+        // The test config interval is 200 ms, so the fetch bound is
+        // the one-second floor: far below the provider delay.
+        let started = Instant::now();
+        run_recovery_cycle(Arc::clone(&shared)).await;
+        let elapsed = started.elapsed();
+
+        assert_eq!(remote.calls(), 1);
+        assert!(
+            elapsed >= Duration::from_millis(800),
+            "the cycle waited for the fetch bound: {elapsed:?}"
+        );
+        assert!(
+            elapsed < Duration::from_millis(2500),
+            "the cycle must not wait for the full provider delay: {elapsed:?}"
+        );
+        assert!(store
+            .load_cursor(&key)
+            .await
+            .expect("load cursor")
+            .is_none());
+        let metrics = metrics_of(&shared);
+        assert_eq!(metrics.recovery_failures_total(), 1);
+        assert_eq!(metrics.recoveries_total(), 0);
+        assert_eq!(metrics.fetches_total(), 0);
         let _ = std::fs::remove_file(&db);
     }
 
@@ -2129,12 +2280,13 @@ mod tests {
         assert_eq!(cursor.sequence(), 2);
         assert_eq!(staged_seqs(&store, &key).await, vec![1, 2]);
 
-        // Repeating after the restart still duplicates nothing.
+        // Repeating after the restart still duplicates nothing; the
+        // repeat only confirms up-to-date, so no new recovery counts.
         run_recovery_cycle(Arc::clone(&shared)).await;
         assert_eq!(staged_seqs(&store, &key).await, vec![1, 2]);
         let metrics = metrics_of(&shared);
         assert_eq!(metrics.recovery_failures_total(), 0);
-        assert_eq!(metrics.recoveries_total(), 2);
+        assert_eq!(metrics.recoveries_total(), 1);
         let _ = std::fs::remove_file(&db);
     }
 
