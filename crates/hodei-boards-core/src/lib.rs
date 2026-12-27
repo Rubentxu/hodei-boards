@@ -120,11 +120,14 @@ pub use fabric::{
     FABRIC_MAPPING_SCHEMA_VERSION, FABRIC_PROTO_PATH, FABRIC_PROTO_REVISION, FABRIC_RUNTIME,
 };
 pub use federation::{
-    build_status_view, check_owner_revision, decide_fetch, index_decision, project_navigation,
-    CoverageStatus, ExternalReference, FederationModelError, FetchDecision, FetchPage,
-    GlobalWorkItemId, IndexDecision, NavigationEntry, NavigationKind, ProviderFailure,
-    ProviderStatus, RefCheck, RemoteEvent, RemoteEventKind, RevisionKind, SourceFreshness,
-    SourceRevision, SyncCursor, SyncCursorKey, SyncState, SyncStatusView, MAX_FETCH_CONTENT_LEN,
+    build_status_view, check_blob_on_open, check_owner_revision, decide_fetch, index_decision,
+    plan_index_refresh, plan_selective_clone, project_navigation, BlobOpenDecision, CoverageStatus,
+    DeferredBlobRef, ExternalReference, FederationModelError, FetchDecision, FetchPage,
+    GlobalWorkItemId, IndexDecision, IndexRefreshPlan, LocalIndexEntry, LocalTaskIndex,
+    NavigationEntry, NavigationKind, ObservedBlob, ObservedIndexTask, ProviderFailure,
+    ProviderStatus, RefCheck, RemoteEvent, RemoteEventKind, RevisionKind, SelectiveClonePlan,
+    SelectiveTaskNode, SourceFreshness, SourceRevision, SyncCursor, SyncCursorKey, SyncState,
+    SyncStatusView, LARGE_BLOB_THRESHOLD_BYTES, MAX_FETCH_CONTENT_LEN, MAX_SELECTIVE_DEPTH,
     MAX_SYNC_REF_LEN, REVISION_KIND_GIT_SHA, REVISION_KIND_PROVIDER_GENERATION,
 };
 pub use merge::{
