@@ -30,6 +30,17 @@
 //! is the short independent protection QA1's matrix does not
 //! replace. All temporaries live under one guarded directory
 //! removed on drop, including on panic.
+//!
+//! Tiering (HDB-109): this file is the fast tier — identity,
+//! reservation and provider-visibility journeys that run in
+//! the default `cargo test` suite. The full 20-worktree /
+//! 50-client scenario with repeated fault passes is the
+//! scheduled tier in `convergence_dist_qa1.rs` (`#[ignore]`d;
+//! run with `-- --ignored`), and two real agent sessions
+//! reserving, recording evidence and recovering work are the
+//! opt-in tier in `convergence_real_agents.rs` (`#[ignore]`d;
+//! `NOT_RUN` legible without a harness, contrasted receipts
+//! with one). Nothing here claims either opt-in tier.
 
 use std::fs;
 use std::path::{Path, PathBuf};
