@@ -299,3 +299,27 @@ fn metrics_count_coalescing_fetches_offline_and_latency() {
     assert_eq!(metrics.last_batch_latency_ms(), 3);
     assert_eq!(metrics.max_batch_latency_ms(), 12);
 }
+
+#[test]
+fn metrics_separate_cursor_reads_from_effective_recoveries() {
+    // HDB-103: loading a cursor is a read, never a recovery. A
+    // scheduler cycle with only reads moves no recovery counter;
+    // a failed page moves only the failure counter.
+    let mut metrics = DaemonMetrics::default();
+    metrics.record_cursor_read();
+    metrics.record_cursor_read();
+    metrics.record_recovery_cycle();
+    assert_eq!(metrics.cursor_reads_total(), 2);
+    assert_eq!(metrics.recovery_cycles(), 1);
+    assert_eq!(metrics.recoveries_total(), 0);
+    assert_eq!(metrics.recovery_failures_total(), 0);
+
+    metrics.record_recovery_failure();
+    assert_eq!(metrics.recoveries_total(), 0);
+    assert_eq!(metrics.recovery_failures_total(), 1);
+
+    metrics.record_recovery_success();
+    assert_eq!(metrics.recoveries_total(), 1);
+    assert_eq!(metrics.recovery_failures_total(), 1);
+    assert_eq!(metrics.cursor_reads_total(), 2);
+}

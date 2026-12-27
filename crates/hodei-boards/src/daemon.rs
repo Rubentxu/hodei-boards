@@ -4,8 +4,12 @@
 //! user runtime directory. It groups bursts of notices per project,
 //! observes Markdown directories, receives remote pages, persists
 //! them through the ordinary sync staging (so the durable cursor in
-//! the store stays the resume authority) and recovers missed events
-//! by cursor when a client reconnects. The daemon is an
+//! the store stays the resume authority), recovers missed events
+//! by cursor when a client reconnects, and — when a per-source
+//! [`PageProvider`] is registered — periodically fetches the pages
+//! missed after the persisted cursor without any socket push
+//! (HDB-103). Reading a cursor alone never counts as a recovery.
+//! The daemon is an
 //! accelerator only: the direct CLI keeps working identically with
 //! the process stopped, no mandatory path goes through the socket,
 //! and installing a user service is a separate explicit action
@@ -19,12 +23,14 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use hodei_boards_core::{FetchPage, RemoteEvent, SourceRevision, SyncCursorKey};
+use hodei_boards_core::{FetchPage, RemoteEvent, SourceRevision, SyncCursor, SyncCursorKey};
 use hodei_boards_store::daemon::{
     daemon_socket_path, ensure_private_runtime_dir, missed_after, plan_recovery,
     resolve_runtime_dir, BurstCoalescer, DaemonMetrics, RecoveryAction, DEFAULT_DEBOUNCE,
     MAX_DETAIL_LEN, MAX_PROJECT_KEY_LEN,
 };
+
+pub use hodei_boards_store::daemon::{PageProvider, PageProviderError};
 use hodei_boards_store::{SqliteOperationStore, SyncStore};
 use serde_json::{json, Value};
 
@@ -342,6 +348,7 @@ struct Shared {
     metrics: Arc<Mutex<DaemonMetrics>>,
     workers: Arc<Mutex<HashMap<String, tokio::sync::mpsc::Sender<WorkerRequest>>>>,
     known_keys: Arc<Mutex<HashSet<SyncCursorKey>>>,
+    providers: Arc<Mutex<HashMap<SyncCursorKey, Arc<dyn PageProvider>>>>,
     batch_counter: Arc<AtomicU64>,
     pending_notifies: Arc<AtomicUsize>,
     started: Instant,
@@ -379,6 +386,25 @@ impl Shared {
         }
     }
 
+    /// Registers the page provider of one source and marks its
+    /// cursor known, so the periodic recovery scans it even before
+    /// any socket page arrives for it.
+    fn register_provider(&self, key: SyncCursorKey, provider: Arc<dyn PageProvider>) {
+        if let Ok(mut providers) = self.providers.lock() {
+            providers.insert(key.clone(), provider);
+        }
+        if let Ok(mut keys) = self.known_keys.lock() {
+            keys.insert(key);
+        }
+    }
+
+    fn provider_for(&self, key: &SyncCursorKey) -> Option<Arc<dyn PageProvider>> {
+        self.providers
+            .lock()
+            .ok()
+            .and_then(|providers| providers.get(key).map(Arc::clone))
+    }
+
     fn status_json(&self, op: &str) -> Value {
         let metrics = self
             .metrics
@@ -406,6 +432,9 @@ impl Shared {
                 "offline_refusals": metrics.offline_refusals(),
                 "gap_refusals": metrics.gap_refusals(),
                 "recovery_cycles": metrics.recovery_cycles(),
+                "cursor_reads_total": metrics.cursor_reads_total(),
+                "recoveries_total": metrics.recoveries_total(),
+                "recovery_failures_total": metrics.recovery_failures_total(),
                 "last_batch_latency_ms": metrics.last_batch_latency_ms(),
                 "max_batch_latency_ms": metrics.max_batch_latency_ms(),
             },
@@ -415,6 +444,120 @@ impl Shared {
 
 fn latency_ms(started: Instant) -> u64 {
     u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX)
+}
+
+/// Outcome of applying one fetched page through the recovery plan.
+struct AppliedPage {
+    decision: &'static str,
+    inserted: usize,
+    duplicates: usize,
+    cursor_sequence: u64,
+    needs_rebuild: bool,
+    expected_next: Option<u64>,
+    earliest_available: Option<u64>,
+    prefix_persisted: usize,
+}
+
+/// Why applying a fetched page failed. An invalid page and a store
+/// failure stay distinguishable for socket clients; both leave the
+/// cursor unmoved, so no caller may count a recovery for either.
+enum AppliedPageError {
+    /// The page does not satisfy the recovery plan contract.
+    InvalidPage(String),
+    /// The sync store failed; its transaction rolled back.
+    Backend(String),
+}
+
+/// Plans one fetched `page` against the persisted `cursor` and
+/// persists the result through the ordinary sync staging (HDB-73):
+/// fresh events and their cursor advance commit together, a gap
+/// persists only its contiguous prefix with the rebuild flag, and
+/// an up-to-date page records only the observation. Shared by the
+/// socket push path and the periodic provider recovery (HDB-103).
+async fn apply_fetched_page(
+    store: &SqliteOperationStore,
+    key: &SyncCursorKey,
+    cursor: Option<&SyncCursor>,
+    page: &FetchPage,
+) -> Result<AppliedPage, AppliedPageError> {
+    let plan = plan_recovery(cursor, page)
+        .map_err(|error| AppliedPageError::InvalidPage(error.to_string()))?;
+    let now = now_unix();
+    let revision = page.revision();
+    let digest = page.content_digest();
+    let complete = page.complete();
+    match plan {
+        RecoveryAction::Apply {
+            events,
+            duplicates_skipped,
+        } => {
+            let outcome = store
+                .persist_fetch(key, &events, revision, digest, now, complete, false)
+                .await
+                .map_err(|error| AppliedPageError::Backend(error.to_string()))?;
+            Ok(AppliedPage {
+                decision: "apply",
+                inserted: outcome.inserted,
+                duplicates: duplicates_skipped + outcome.duplicates,
+                cursor_sequence: outcome.cursor.sequence(),
+                needs_rebuild: outcome.cursor.needs_rebuild(),
+                expected_next: None,
+                earliest_available: None,
+                prefix_persisted: outcome.inserted,
+            })
+        }
+        RecoveryAction::UpToDate {
+            cursor_sequence,
+            duplicates_skipped,
+        } => {
+            let persisted = store
+                .record_observation(key, revision, digest, now, complete, false)
+                .await
+                .map_err(|error| AppliedPageError::Backend(error.to_string()))?;
+            Ok(AppliedPage {
+                decision: "up-to-date",
+                inserted: 0,
+                duplicates: duplicates_skipped,
+                cursor_sequence,
+                needs_rebuild: persisted.needs_rebuild(),
+                expected_next: None,
+                earliest_available: None,
+                prefix_persisted: 0,
+            })
+        }
+        RecoveryAction::Gap {
+            expected_next,
+            earliest_available,
+            prefix,
+            duplicates_skipped,
+        } => {
+            let prefix_count = prefix.len();
+            let cursor_sequence = if prefix.is_empty() {
+                store
+                    .record_observation(key, revision, digest, now, complete, true)
+                    .await
+                    .map_err(|error| AppliedPageError::Backend(error.to_string()))?
+                    .sequence()
+            } else {
+                store
+                    .persist_fetch(key, &prefix, revision, digest, now, complete, true)
+                    .await
+                    .map_err(|error| AppliedPageError::Backend(error.to_string()))?
+                    .cursor
+                    .sequence()
+            };
+            Ok(AppliedPage {
+                decision: "gap",
+                inserted: prefix_count,
+                duplicates: duplicates_skipped,
+                cursor_sequence,
+                needs_rebuild: true,
+                expected_next: Some(expected_next),
+                earliest_available: Some(earliest_available),
+                prefix_persisted: prefix_count,
+            })
+        }
+    }
 }
 
 /// Processes one received remote page through the ordinary sync
@@ -461,108 +604,37 @@ async fn process_recover(shared: &Shared, job: &RecoverJob) -> Value {
         Ok(page) => page,
         Err(error) => return err_json("INVALID_INPUT", error),
     };
-    let plan = match plan_recovery(cursor.as_ref(), &page) {
-        Ok(plan) => plan,
-        Err(error) => return err_json("INVALID_INPUT", error),
-    };
-    let now = now_unix();
-    match plan {
-        RecoveryAction::Apply {
-            events,
-            duplicates_skipped,
-        } => {
-            match shared
-                .store
-                .persist_fetch(&key, &events, &job.revision, None, now, job.complete, false)
-                .await
-            {
-                Ok(outcome) => {
-                    if let Ok(mut metrics) = shared.metrics.lock() {
-                        metrics.record_fetch();
-                    }
-                    json!({
-                        "ok": true, "op": "recover", "decision": "apply",
-                        "inserted": outcome.inserted,
-                        "duplicates": duplicates_skipped + outcome.duplicates,
-                        "cursor_sequence": outcome.cursor.sequence(),
-                        "needs_rebuild": outcome.cursor.needs_rebuild(),
-                        "latency_ms": latency_ms(started),
-                    })
-                }
-                Err(error) => err_json("BACKEND", error),
-            }
-        }
-        RecoveryAction::UpToDate {
-            cursor_sequence,
-            duplicates_skipped,
-        } => {
-            match shared
-                .store
-                .record_observation(&key, &job.revision, None, now, job.complete, false)
-                .await
-            {
-                Ok(cursor) => {
-                    if let Ok(mut metrics) = shared.metrics.lock() {
-                        metrics.record_fetch();
-                    }
-                    json!({
-                        "ok": true, "op": "recover", "decision": "up-to-date",
-                        "inserted": 0,
-                        "duplicates": duplicates_skipped,
-                        "cursor_sequence": cursor_sequence,
-                        "needs_rebuild": cursor.needs_rebuild(),
-                        "latency_ms": latency_ms(started),
-                    })
-                }
-                Err(error) => err_json("BACKEND", error),
-            }
-        }
-        RecoveryAction::Gap {
-            expected_next,
-            earliest_available,
-            prefix,
-            duplicates_skipped,
-        } => {
+    // The fetch is counted only after its page persisted: a failed
+    // page (invalid or backend) moves no counter and no cursor.
+    match apply_fetched_page(&shared.store, &key, cursor.as_ref(), &page).await {
+        Ok(applied) => {
             if let Ok(mut metrics) = shared.metrics.lock() {
-                metrics.record_gap();
+                if applied.decision == "gap" {
+                    metrics.record_gap();
+                }
                 metrics.record_fetch();
             }
-            let prefix_count = prefix.len();
-            let persisted = if prefix.is_empty() {
-                match shared
-                    .store
-                    .record_observation(&key, &job.revision, None, now, job.complete, true)
-                    .await
-                {
-                    Ok(cursor) => Some(cursor.sequence()),
-                    Err(error) => {
-                        return err_json("BACKEND", error);
-                    }
-                }
-            } else {
-                match shared
-                    .store
-                    .persist_fetch(&key, &prefix, &job.revision, None, now, job.complete, true)
-                    .await
-                {
-                    Ok(outcome) => Some(outcome.cursor.sequence()),
-                    Err(error) => {
-                        return err_json("BACKEND", error);
-                    }
-                }
-            };
-            json!({
-                "ok": true, "op": "recover", "decision": "gap",
-                "expected_next": expected_next,
-                "earliest_available": earliest_available,
-                "prefix_persisted": prefix_count,
-                "inserted": prefix_count,
-                "duplicates": duplicates_skipped,
-                "cursor_sequence": persisted,
-                "needs_rebuild": true,
+            let mut response = json!({
+                "ok": true, "op": "recover", "decision": applied.decision,
+                "inserted": applied.inserted,
+                "duplicates": applied.duplicates,
+                "cursor_sequence": applied.cursor_sequence,
+                "needs_rebuild": applied.needs_rebuild,
                 "latency_ms": latency_ms(started),
-            })
+            });
+            if let Some(expected_next) = applied.expected_next {
+                response["expected_next"] = json!(expected_next);
+            }
+            if let Some(earliest_available) = applied.earliest_available {
+                response["earliest_available"] = json!(earliest_available);
+            }
+            if applied.decision == "gap" {
+                response["prefix_persisted"] = json!(applied.prefix_persisted);
+            }
+            response
         }
+        Err(AppliedPageError::InvalidPage(message)) => err_json("INVALID_INPUT", message),
+        Err(AppliedPageError::Backend(message)) => err_json("BACKEND", message),
     }
 }
 
@@ -978,9 +1050,99 @@ async fn run_watch(shared: Arc<Shared>) {
     }
 }
 
-/// Periodic recovery: reloads every known cursor from the durable
-/// store so a restart or a long idle period re-anchors on the
-/// persisted resume positions instead of process memory.
+/// Recovers one known cursor through its registered page provider
+/// (HDB-103): offline sources are refused before any provider call,
+/// the persisted cursor is loaded (a read, never a recovery by
+/// itself), the provider is asked for the changes after it, and the
+/// returned page is applied through the ordinary sync staging.
+/// A provider or persist failure counts as a failed recovery and
+/// leaves the cursor unmoved, so the next cycle retries the same
+/// position and staged events are never duplicated. Sources
+/// without a provider only record the cursor read.
+async fn recover_key(shared: &Arc<Shared>, key: &SyncCursorKey) {
+    let source_key = key.source_key();
+    if shared
+        .config
+        .is_offline(key.account(), &source_key, key.ref_name())
+    {
+        if let Ok(mut metrics) = shared.metrics.lock() {
+            metrics.record_offline_refusal();
+        }
+        return;
+    }
+    let cursor = match shared.store.load_cursor(key).await {
+        Ok(cursor) => {
+            if let Ok(mut metrics) = shared.metrics.lock() {
+                metrics.record_cursor_read();
+            }
+            cursor
+        }
+        Err(_) => {
+            if let Ok(mut metrics) = shared.metrics.lock() {
+                metrics.record_recovery_failure();
+            }
+            return;
+        }
+    };
+    let Some(provider) = shared.provider_for(key) else {
+        return;
+    };
+    let after = cursor.as_ref().map_or(0, SyncCursor::sequence);
+    let page = match provider.fetch_after(key, after).await {
+        Ok(page) => page,
+        Err(_) => {
+            if let Ok(mut metrics) = shared.metrics.lock() {
+                metrics.record_recovery_failure();
+            }
+            return;
+        }
+    };
+    match apply_fetched_page(&shared.store, key, cursor.as_ref(), &page).await {
+        Ok(applied) => {
+            if let Ok(mut metrics) = shared.metrics.lock() {
+                if applied.decision == "gap" {
+                    metrics.record_gap();
+                }
+                metrics.record_fetch();
+                metrics.record_recovery_success();
+            }
+        }
+        Err(_) => {
+            if let Ok(mut metrics) = shared.metrics.lock() {
+                metrics.record_recovery_failure();
+            }
+        }
+    }
+}
+
+/// Runs one periodic recovery cycle: every known cursor is
+/// recovered on its own task, so a slow provider for one source
+/// never holds up another source's recovery. The cycle counter
+/// records the scheduler tick only; effective recoveries and
+/// cursor reads carry their own counters.
+async fn run_recovery_cycle(shared: Arc<Shared>) {
+    let keys: Vec<SyncCursorKey> = shared
+        .known_keys
+        .lock()
+        .map_or_else(|_| Vec::new(), |keys| keys.iter().cloned().collect());
+    let mut handles = Vec::with_capacity(keys.len());
+    for key in keys {
+        let task_shared = Arc::clone(&shared);
+        handles.push(tokio::spawn(async move {
+            recover_key(&task_shared, &key).await;
+        }));
+    }
+    for handle in handles {
+        let _ = handle.await;
+    }
+    if let Ok(mut metrics) = shared.metrics.lock() {
+        metrics.record_recovery_cycle();
+    }
+}
+
+/// Periodic recovery loop: each tick runs one recovery cycle over
+/// the durable cursors so a restart or a long idle period resumes
+/// from the persisted positions instead of process memory.
 async fn run_recovery(shared: Arc<Shared>) {
     loop {
         tokio::time::sleep(
@@ -990,16 +1152,7 @@ async fn run_recovery(shared: Arc<Shared>) {
                 .max(Duration::from_millis(10)),
         )
         .await;
-        let keys: Vec<SyncCursorKey> = shared
-            .known_keys
-            .lock()
-            .map_or_else(|_| Vec::new(), |keys| keys.iter().cloned().collect());
-        for key in &keys {
-            let _ = shared.store.load_cursor(key).await;
-        }
-        if let Ok(mut metrics) = shared.metrics.lock() {
-            metrics.record_recovery_cycle();
-        }
+        run_recovery_cycle(Arc::clone(&shared)).await;
     }
 }
 
@@ -1007,19 +1160,35 @@ async fn run_recovery(shared: Arc<Shared>) {
 /// termination. Removes the socket file on exit so a later start
 /// never trips over a stale path from a crashed process.
 pub async fn run_server(config: DaemonConfig) -> Result<(), DaemonError> {
+    run_server_with_providers(config, HashMap::new()).await
+}
+
+/// Runs the foreground daemon server with per-source page
+/// providers registered for periodic recovery (HDB-103). Each
+/// provider is keyed by its exact sync cursor; registering one
+/// also marks that cursor known, so recovery scans it from the
+/// first tick. Without providers the periodic cycle only reads
+/// cursors and counts those reads honestly.
+pub async fn run_server_with_providers(
+    config: DaemonConfig,
+    providers: HashMap<SyncCursorKey, Arc<dyn PageProvider>>,
+) -> Result<(), DaemonError> {
     #[cfg(unix)]
     {
-        run_server_unix(config).await
+        run_server_unix(config, providers).await
     }
     #[cfg(not(unix))]
     {
-        let _ = config;
+        let _ = (config, providers);
         Err(backend("daemon socket requires unix"))
     }
 }
 
 #[cfg(unix)]
-async fn run_server_unix(config: DaemonConfig) -> Result<(), DaemonError> {
+async fn run_server_unix(
+    config: DaemonConfig,
+    providers: HashMap<SyncCursorKey, Arc<dyn PageProvider>>,
+) -> Result<(), DaemonError> {
     use std::os::unix::fs::PermissionsExt;
     if let Some(parent) = config.socket_path.parent() {
         if parent
@@ -1059,11 +1228,15 @@ async fn run_server_unix(config: DaemonConfig) -> Result<(), DaemonError> {
         metrics: Arc::new(Mutex::new(DaemonMetrics::default())),
         workers: Arc::new(Mutex::new(HashMap::new())),
         known_keys: Arc::new(Mutex::new(HashSet::new())),
+        providers: Arc::new(Mutex::new(HashMap::new())),
         batch_counter: Arc::new(AtomicU64::new(0)),
         pending_notifies: Arc::new(AtomicUsize::new(0)),
         started: Instant::now(),
         shutdown: shutdown_tx,
     });
+    for (key, provider) in providers {
+        shared.register_provider(key, provider);
+    }
     let listener = tokio::net::UnixListener::bind(&shared.config.socket_path).map_err(backend)?;
     // The socket itself is owner-only, whatever the umask allowed.
     let _ = std::fs::set_permissions(
@@ -1210,7 +1383,7 @@ fn print_value_plain(value: &Value) {
                 value.get("known_cursors").and_then(Value::as_u64).unwrap_or(0),
             ));
             out_line(&format!(
-                "requests={} notifies={} batches={} coalesced={} fetches={} offline_refusals={} gaps={} recovery_cycles={} last_batch_latency_ms={} max_batch_latency_ms={}",
+                "requests={} notifies={} batches={} coalesced={} fetches={} offline_refusals={} gaps={} recovery_cycles={} cursor_reads={} recoveries={} recovery_failures={} last_batch_latency_ms={} max_batch_latency_ms={}",
                 metric("requests_total"),
                 metric("notifies_total"),
                 metric("batches_total"),
@@ -1219,6 +1392,9 @@ fn print_value_plain(value: &Value) {
                 metric("offline_refusals"),
                 metric("gap_refusals"),
                 metric("recovery_cycles"),
+                metric("cursor_reads_total"),
+                metric("recoveries_total"),
+                metric("recovery_failures_total"),
                 metric("last_batch_latency_ms"),
                 metric("max_batch_latency_ms"),
             ));
@@ -1682,5 +1858,350 @@ pub fn run_cli(args: &[String]) -> ExitCode {
             eprintln!("error: unknown daemon command '{other}'\nRun 'hodei-boards daemon --help' for usage.");
             ExitCode::from(2)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use async_trait::async_trait;
+    use std::sync::atomic::AtomicBool;
+
+    /// In-memory remote held by a test provider: every event the
+    /// "remote" owns, plus failure and delay switches. This is the
+    /// real per-source provider wired into recovery, not a socket
+    /// injection: recovery must discover the missed page by asking
+    /// after the persisted cursor.
+    struct FakeRemote {
+        events: Vec<RemoteEvent>,
+        revision_seq: u64,
+        calls: AtomicUsize,
+        last_after: Mutex<u64>,
+        fail: AtomicBool,
+        delay: Duration,
+    }
+
+    impl FakeRemote {
+        fn new(events: Vec<RemoteEvent>, revision_seq: u64) -> Self {
+            Self {
+                events,
+                revision_seq,
+                calls: AtomicUsize::new(0),
+                last_after: Mutex::new(0),
+                fail: AtomicBool::new(false),
+                delay: Duration::ZERO,
+            }
+        }
+
+        fn with_delay(mut self, delay: Duration) -> Self {
+            self.delay = delay;
+            self
+        }
+
+        fn calls(&self) -> usize {
+            self.calls.load(Ordering::SeqCst)
+        }
+    }
+
+    #[async_trait]
+    impl PageProvider for FakeRemote {
+        async fn fetch_after(
+            &self,
+            _key: &SyncCursorKey,
+            after_sequence: u64,
+        ) -> Result<FetchPage, PageProviderError> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            if let Ok(mut seen) = self.last_after.lock() {
+                *seen = after_sequence;
+            }
+            if !self.delay.is_zero() {
+                tokio::time::sleep(self.delay).await;
+            }
+            if self.fail.load(Ordering::SeqCst) {
+                return Err(PageProviderError::Unavailable(
+                    "remote refused the page".to_string(),
+                ));
+            }
+            let events: Vec<RemoteEvent> = self
+                .events
+                .iter()
+                .filter(|event| event.sequence() > after_sequence)
+                .cloned()
+                .collect();
+            let earliest = events.first().map_or(0, RemoteEvent::sequence);
+            let revision = SourceRevision::git_sha(format!("{:064x}", self.revision_seq), "HEAD")
+                .map_err(|error| PageProviderError::Unavailable(error.to_string()))?;
+            FetchPage::new(revision, None, earliest, events, true, now_unix())
+                .map_err(|error| PageProviderError::Unavailable(error.to_string()))
+        }
+    }
+
+    fn temp_state(tag: &str) -> PathBuf {
+        static COUNTER: AtomicUsize = AtomicUsize::new(0);
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |delta| delta.as_nanos());
+        let counter = COUNTER.fetch_add(1, Ordering::SeqCst);
+        std::env::temp_dir().join(format!(
+            "hdb103-{tag}-{}-{nanos}-{counter}.db",
+            std::process::id()
+        ))
+    }
+
+    fn cursor_key(account: &str, name: &str) -> SyncCursorKey {
+        let hrn = hodei_hrn::Hrn::new("hodei", "boards", "global", account, "BacklogSource", name)
+            .expect("source hrn");
+        SyncCursorKey::new(account, hrn, "refs/heads/main").expect("cursor key")
+    }
+
+    fn revision(seq: u64) -> SourceRevision {
+        SourceRevision::git_sha(format!("{seq:064x}"), "HEAD").expect("revision")
+    }
+
+    fn up(seq: u64, item: &str, content: &str) -> RemoteEvent {
+        RemoteEvent::upsert(seq, item, content).expect("event")
+    }
+
+    fn shared_with(store: Arc<SqliteOperationStore>, offline: HashSet<String>) -> Arc<Shared> {
+        let (shutdown, _) = tokio::sync::watch::channel(false);
+        Arc::new(Shared {
+            config: DaemonConfig {
+                socket_path: PathBuf::from("/nonexistent/daemon.sock"),
+                state_db_path: PathBuf::from("/nonexistent/state.db"),
+                debounce: Duration::from_millis(50),
+                recovery_interval: Duration::from_millis(200),
+                watch_dirs: Vec::new(),
+                offline_projects: offline,
+                project_delays: HashMap::new(),
+            },
+            store,
+            metrics: Arc::new(Mutex::new(DaemonMetrics::default())),
+            workers: Arc::new(Mutex::new(HashMap::new())),
+            known_keys: Arc::new(Mutex::new(HashSet::new())),
+            providers: Arc::new(Mutex::new(HashMap::new())),
+            batch_counter: Arc::new(AtomicU64::new(0)),
+            pending_notifies: Arc::new(AtomicUsize::new(0)),
+            started: Instant::now(),
+            shutdown,
+        })
+    }
+
+    fn metrics_of(shared: &Shared) -> DaemonMetrics {
+        shared.metrics.lock().expect("metrics").clone()
+    }
+
+    async fn staged_seqs(store: &SqliteOperationStore, key: &SyncCursorKey) -> Vec<u64> {
+        store
+            .staged_events(key)
+            .await
+            .expect("staged events")
+            .iter()
+            .map(RemoteEvent::sequence)
+            .collect()
+    }
+
+    /// AC1 (HDB-103): a remote notice that never arrived over the
+    /// socket is recovered on the next reconnect cycle through the
+    /// registered per-source provider — no manual socket injection.
+    #[tokio::test]
+    async fn omitted_remote_notice_is_recovered_on_reconnect_without_socket_push() {
+        let db = temp_state("omitted");
+        let store = Arc::new(SqliteOperationStore::open_local(&db).expect("open store"));
+        let key = cursor_key("acme", "src-omitted");
+        // Earlier sync already staged sequences 1..=2.
+        store
+            .persist_fetch(
+                &key,
+                &[up(1, "HDB-1", "doc-1"), up(2, "HDB-2", "doc-2")],
+                &revision(2),
+                None,
+                now_unix(),
+                true,
+                false,
+            )
+            .await
+            .expect("seed fetch");
+        // The remote then published 3 (its notice over the socket was
+        // omitted) and 4. Recovery must ask after cursor 2.
+        let remote = Arc::new(FakeRemote::new(
+            vec![
+                up(1, "HDB-1", "doc-1"),
+                up(2, "HDB-2", "doc-2"),
+                up(3, "HDB-3", "doc-3-omitted"),
+                RemoteEvent::tombstone(4, "HDB-4").expect("tombstone"),
+            ],
+            4,
+        ));
+        let shared = shared_with(store.clone(), HashSet::new());
+        shared.register_provider(key.clone(), remote.clone());
+
+        run_recovery_cycle(Arc::clone(&shared)).await;
+
+        assert_eq!(remote.calls(), 1, "provider asked once");
+        assert_eq!(*remote.last_after.lock().expect("after"), 2);
+        let cursor = store
+            .load_cursor(&key)
+            .await
+            .expect("load cursor")
+            .expect("cursor persisted");
+        assert_eq!(cursor.sequence(), 4, "cursor advanced past the omission");
+        assert_eq!(staged_seqs(&store, &key).await, vec![1, 2, 3, 4]);
+        let staged = store.staged_events(&key).await.expect("staged");
+        assert_eq!(staged[2].kind().content(), Some("doc-3-omitted"));
+        let metrics = metrics_of(&shared);
+        assert_eq!(metrics.recoveries_total(), 1);
+        assert_eq!(metrics.recovery_failures_total(), 0);
+        assert_eq!(metrics.cursor_reads_total(), 1);
+        assert_eq!(metrics.fetches_total(), 1);
+
+        // A second cycle finds nothing fresh and duplicates nothing.
+        run_recovery_cycle(Arc::clone(&shared)).await;
+        assert_eq!(staged_seqs(&store, &key).await, vec![1, 2, 3, 4]);
+        assert_eq!(metrics_of(&shared).recoveries_total(), 2);
+        let _ = std::fs::remove_file(&db);
+    }
+
+    /// Reading a cursor without a provider is recorded as a read,
+    /// never as a recovery (HDB-103 metric separation).
+    #[tokio::test]
+    async fn cursor_read_without_provider_never_counts_as_recovery() {
+        let db = temp_state("readonly");
+        let store = Arc::new(SqliteOperationStore::open_local(&db).expect("open store"));
+        let key = cursor_key("acme", "src-readonly");
+        let shared = shared_with(store, HashSet::new());
+        if let Ok(mut keys) = shared.known_keys.lock() {
+            keys.insert(key);
+        }
+        run_recovery_cycle(Arc::clone(&shared)).await;
+        let metrics = metrics_of(&shared);
+        assert_eq!(metrics.cursor_reads_total(), 1);
+        assert_eq!(metrics.recoveries_total(), 0);
+        assert_eq!(metrics.recovery_failures_total(), 0);
+        assert_eq!(metrics.recovery_cycles(), 1);
+        let _ = std::fs::remove_file(&db);
+    }
+
+    /// AC2 (HDB-103): a failed page advances no cursor and counts no
+    /// successful recovery; after a restart the retry recovers the
+    /// events exactly once, and repeating the cycle duplicates none.
+    #[tokio::test]
+    async fn failed_page_leaves_cursor_unmoved_and_retry_never_duplicates() {
+        let db = temp_state("failed");
+        let key = cursor_key("acme", "src-failed");
+        let remote = Arc::new(FakeRemote::new(
+            vec![up(1, "HDB-1", "doc-1"), up(2, "HDB-2", "doc-2")],
+            2,
+        ));
+        remote.fail.store(true, Ordering::SeqCst);
+
+        // First daemon life: the provider page fails.
+        let store = Arc::new(SqliteOperationStore::open_local(&db).expect("open store"));
+        let shared = shared_with(store.clone(), HashSet::new());
+        shared.register_provider(key.clone(), remote.clone());
+        run_recovery_cycle(Arc::clone(&shared)).await;
+        assert!(
+            store
+                .load_cursor(&key)
+                .await
+                .expect("load cursor")
+                .is_none(),
+            "failed page must not create or advance a cursor"
+        );
+        assert!(staged_seqs(&store, &key).await.is_empty());
+        let metrics = metrics_of(&shared);
+        assert_eq!(metrics.recoveries_total(), 0, "failure is no recovery");
+        assert_eq!(metrics.recovery_failures_total(), 1);
+        assert_eq!(metrics.fetches_total(), 0);
+        drop(shared);
+        drop(store);
+
+        // Restart over the same durable store; the remote now answers.
+        remote.fail.store(false, Ordering::SeqCst);
+        let store = Arc::new(SqliteOperationStore::open_local(&db).expect("reopen store"));
+        let shared = shared_with(store.clone(), HashSet::new());
+        shared.register_provider(key.clone(), remote.clone());
+        run_recovery_cycle(Arc::clone(&shared)).await;
+        let cursor = store
+            .load_cursor(&key)
+            .await
+            .expect("load cursor")
+            .expect("cursor after retry");
+        assert_eq!(cursor.sequence(), 2);
+        assert_eq!(staged_seqs(&store, &key).await, vec![1, 2]);
+
+        // Repeating after the restart still duplicates nothing.
+        run_recovery_cycle(Arc::clone(&shared)).await;
+        assert_eq!(staged_seqs(&store, &key).await, vec![1, 2]);
+        let metrics = metrics_of(&shared);
+        assert_eq!(metrics.recovery_failures_total(), 0);
+        assert_eq!(metrics.recoveries_total(), 2);
+        let _ = std::fs::remove_file(&db);
+    }
+
+    /// AC3 offline (HDB-103): an offline source makes zero provider
+    /// calls across cycles and keeps no cursor.
+    #[tokio::test]
+    async fn offline_source_makes_zero_provider_calls() {
+        let db = temp_state("offline");
+        let store = Arc::new(SqliteOperationStore::open_local(&db).expect("open store"));
+        let key = cursor_key("acme", "src-offline");
+        let remote = Arc::new(FakeRemote::new(vec![up(1, "HDB-1", "doc-1")], 1));
+        let shared = shared_with(store.clone(), HashSet::from([key.source_key()]));
+        shared.register_provider(key.clone(), remote.clone());
+        run_recovery_cycle(Arc::clone(&shared)).await;
+        run_recovery_cycle(Arc::clone(&shared)).await;
+        assert_eq!(remote.calls(), 0, "offline must never call the provider");
+        assert!(store
+            .load_cursor(&key)
+            .await
+            .expect("load cursor")
+            .is_none());
+        let metrics = metrics_of(&shared);
+        assert_eq!(metrics.recoveries_total(), 0);
+        assert_eq!(metrics.offline_refusals(), 2);
+        let _ = std::fs::remove_file(&db);
+    }
+
+    /// AC3 isolation (HDB-103): a slow tenant's provider does not
+    /// stop the other tenant's recovery in the same cycle.
+    #[tokio::test]
+    async fn slow_tenant_provider_does_not_block_other_tenant_recovery() {
+        let db = temp_state("slow");
+        let store = Arc::new(SqliteOperationStore::open_local(&db).expect("open store"));
+        let slow_key = cursor_key("acme", "src-slow");
+        let fast_key = cursor_key("acme", "src-fast");
+        let slow = Arc::new(
+            FakeRemote::new(vec![up(1, "SLOW-1", "slow-doc")], 1)
+                .with_delay(Duration::from_millis(600)),
+        );
+        let fast = Arc::new(FakeRemote::new(vec![up(1, "FAST-1", "fast-doc")], 1));
+        let shared = shared_with(store.clone(), HashSet::new());
+        shared.register_provider(slow_key.clone(), slow);
+        shared.register_provider(fast_key.clone(), fast);
+
+        let cycle = tokio::spawn(run_recovery_cycle(Arc::clone(&shared)));
+        // While the slow provider still sleeps, the fast tenant must
+        // already be recovered.
+        let deadline = Instant::now() + Duration::from_millis(400);
+        let mut fast_recovered = false;
+        while Instant::now() < deadline {
+            if staged_seqs(&store, &fast_key).await == vec![1] {
+                fast_recovered = true;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(
+            fast_recovered,
+            "fast tenant must recover while the slow one is pending"
+        );
+        assert!(
+            staged_seqs(&store, &slow_key).await.is_empty(),
+            "slow tenant is still fetching"
+        );
+        cycle.await.expect("cycle task");
+        assert_eq!(staged_seqs(&store, &slow_key).await, vec![1]);
+        assert_eq!(metrics_of(&shared).recoveries_total(), 2);
+        let _ = std::fs::remove_file(&db);
     }
 }

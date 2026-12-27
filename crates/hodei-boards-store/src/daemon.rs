@@ -22,7 +22,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use hodei_boards_core::{decide_fetch, FetchDecision, FetchPage, RemoteEvent, SyncCursor};
+use async_trait::async_trait;
+use hodei_boards_core::{
+    decide_fetch, FetchDecision, FetchPage, RemoteEvent, SyncCursor, SyncCursorKey,
+};
 
 /// Name of the private per-user daemon directory inside the runtime dir.
 pub const DAEMON_DIR_NAME: &str = "hodei-boards";
@@ -375,9 +378,59 @@ pub fn missed_after(events: &[RemoteEvent], after_sequence: u64) -> Vec<RemoteEv
         .collect()
 }
 
+/// Failure of one remote page fetch through a [`PageProvider`].
+/// A failed fetch persists nothing: the caller leaves the cursor
+/// unmoved and counts no recovery, so a later cycle can retry the
+/// same position without duplicating staged events.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PageProviderError {
+    /// The remote could not be read (unavailable, refused or timed
+    /// out); the message describes the failure without secrets.
+    Unavailable(String),
+}
+
+impl fmt::Display for PageProviderError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unavailable(message) => write!(f, "remote page unavailable: {message}"),
+        }
+    }
+}
+
+impl std::error::Error for PageProviderError {}
+
+/// Per-source remote page provider used by periodic recovery
+/// (HDB-103): given a sync cursor key and the persisted cursor
+/// sequence, it returns the remote page of changes after that
+/// position. The provider only reads the remote; persisting goes
+/// through [`plan_recovery`] and the sync store, so the durable
+/// cursor stays the resume authority and a provider failure can
+/// never advance it.
+#[async_trait]
+pub trait PageProvider: Send + Sync {
+    /// Fetches the remote page strictly after `after_sequence` for
+    /// `key` (0 before the first fetch). Implementations may repeat
+    /// events at or below the cursor; the recovery planner skips
+    /// them as duplicates. The page must state a truthful
+    /// `earliest_available` so a retained-window jump is planned
+    /// as a gap instead of silently applying past the cursor.
+    async fn fetch_after(
+        &self,
+        key: &SyncCursorKey,
+        after_sequence: u64,
+    ) -> Result<FetchPage, PageProviderError>;
+}
+
 /// Counters and last-batch latency of one daemon process. Memory is
 /// deliberately not kept here: the process owner reads its own RSS
 /// (see the application layer status) so this core stays portable.
+///
+/// Cursor reads and effective recoveries are counted separately
+/// (HDB-103): loading a persisted cursor never counts as a recovery.
+/// Only a provider page fetched after the cursor and persisted
+/// through the recovery plan increments `recoveries_total`; a failed
+/// page increments `recovery_failures_total` and leaves the cursor
+/// unmoved.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DaemonMetrics {
     requests_total: u64,
@@ -388,6 +441,9 @@ pub struct DaemonMetrics {
     offline_refusals: u64,
     gap_refusals: u64,
     recovery_cycles: u64,
+    cursor_reads_total: u64,
+    recoveries_total: u64,
+    recovery_failures_total: u64,
     last_batch_latency_ms: u64,
     max_batch_latency_ms: u64,
 }
@@ -436,10 +492,37 @@ impl DaemonMetrics {
         self.gap_refusals
     }
 
-    /// Periodic cursor recovery cycles completed since start.
+    /// Periodic recovery scheduler cycles completed since start.
+    /// One cycle scans every known cursor; it is not by itself an
+    /// effective recovery (see `recoveries_total`).
     #[must_use]
     pub fn recovery_cycles(&self) -> u64 {
         self.recovery_cycles
+    }
+
+    /// Persisted cursors loaded by periodic recovery since start.
+    /// A cursor read only re-anchors on the durable resume position;
+    /// it never fetches, persists or recovers by itself.
+    #[must_use]
+    pub fn cursor_reads_total(&self) -> u64 {
+        self.cursor_reads_total
+    }
+
+    /// Effective periodic recoveries since start: a provider page
+    /// fetched after the cursor and persisted (or confirmed
+    /// up-to-date) through the recovery plan. Failed pages and
+    /// cursor reads never increment this counter.
+    #[must_use]
+    pub fn recoveries_total(&self) -> u64 {
+        self.recoveries_total
+    }
+
+    /// Periodic recovery attempts that failed since start (provider
+    /// error, invalid page or persist failure). The cursor is left
+    /// unmoved, so a later cycle retries the same position.
+    #[must_use]
+    pub fn recovery_failures_total(&self) -> u64 {
+        self.recovery_failures_total
     }
 
     /// Latency of the most recent batch, in milliseconds.
@@ -489,9 +572,29 @@ impl DaemonMetrics {
         self.gap_refusals += 1;
     }
 
-    /// Records one completed periodic recovery cycle.
+    /// Records one completed periodic recovery scheduler cycle.
+    /// Callers must not present this as an effective recovery: use
+    /// [`Self::record_recovery_success`] for that.
     pub fn record_recovery_cycle(&mut self) {
         self.recovery_cycles += 1;
+    }
+
+    /// Records one persisted cursor loaded by periodic recovery.
+    /// Reading a cursor is never a recovery by itself.
+    pub fn record_cursor_read(&mut self) {
+        self.cursor_reads_total += 1;
+    }
+
+    /// Records one effective periodic recovery: a provider page was
+    /// fetched after the cursor and persisted through the plan.
+    pub fn record_recovery_success(&mut self) {
+        self.recoveries_total += 1;
+    }
+
+    /// Records one failed periodic recovery attempt. The caller
+    /// must leave the cursor unmoved so the next cycle retries.
+    pub fn record_recovery_failure(&mut self) {
+        self.recovery_failures_total += 1;
     }
 }
 

@@ -5,6 +5,8 @@
 //! offline projects that never fetch, slow-project isolation,
 //! latency and memory at rest and under load, Markdown observation,
 //! and a user-service install that only an explicit action performs.
+//! HDB-103 adds the metric separation check: periodic cycles with
+//! no provider read cursors without counting recoveries.
 
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
@@ -384,6 +386,31 @@ fn cursor_recovery_survives_restart_and_reconnect() {
         std::thread::sleep(Duration::from_millis(100));
     }
     assert!(cycles >= 1, "periodic cursor recovery must cycle");
+
+    // HDB-103 metric separation over the real socket: this daemon
+    // has no page provider registered, so its periodic cycles only
+    // read the persisted cursor. Reads and scheduler cycles advance
+    // while effective recoveries stay at zero — reading a cursor is
+    // never presented as a recovery.
+    let status = fx.status().expect("status");
+    let metrics = &status["metrics"];
+    eprintln!(
+        "periodic: cycles={} cursor_reads={} recoveries={} failures={}",
+        metrics["recovery_cycles"],
+        metrics["cursor_reads_total"],
+        metrics["recoveries_total"],
+        metrics["recovery_failures_total"]
+    );
+    assert!(
+        metrics["cursor_reads_total"].as_u64().unwrap_or(0) >= 1,
+        "periodic cycles must read the durable cursor: {metrics}"
+    );
+    assert_eq!(
+        metrics["recoveries_total"],
+        json!(0),
+        "no provider pages were fetched, so no recovery may be counted"
+    );
+    assert_eq!(metrics["recovery_failures_total"], json!(0));
 }
 
 #[test]
