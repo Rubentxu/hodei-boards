@@ -27,6 +27,11 @@ pub mod registry;
 pub mod sqlite;
 pub mod sync;
 
+pub use daemon::{
+    daemon_socket_path, ensure_private_runtime_dir, missed_after, plan_recovery,
+    resolve_runtime_dir, run_project_batches, BurstCoalescer, CoalescedBatch, DaemonError,
+    DaemonMetrics, ProjectBatch, ProjectRunOutcome, RecoveryAction,
+};
 pub use journal::{
     canonical_source_key, payload_hash, push_queued, ActorProvenance, AuditOutboxEvent,
     AuditOutboxRecord, ConfirmOperation, ObservedOutcome, OpStoreError, OperationRecord,
@@ -40,11 +45,6 @@ pub use local_project::{
 };
 #[cfg(feature = "hosted-postgres")]
 pub use postgres::PgOperationStore;
-pub use daemon::{
-    daemon_socket_path, ensure_private_runtime_dir, missed_after, plan_recovery,
-    resolve_runtime_dir, run_project_batches, BurstCoalescer, CoalescedBatch, DaemonError,
-    DaemonMetrics, ProjectBatch, ProjectRunOutcome, RecoveryAction,
-};
 pub use sqlite::SqliteOperationStore;
 pub use sync::{PersistFetchOutcome, SyncStore};
 

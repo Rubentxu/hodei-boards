@@ -209,12 +209,7 @@ impl BurstCoalescer {
     }
 
     /// Records one notice for `project` at instant `now`.
-    pub fn push(
-        &mut self,
-        project: &str,
-        detail: &str,
-        now: Instant,
-    ) -> Result<(), DaemonError> {
+    pub fn push(&mut self, project: &str, detail: &str, now: Instant) -> Result<(), DaemonError> {
         if project.is_empty()
             || project.len() > MAX_PROJECT_KEY_LEN
             || project.chars().any(char::is_control)
@@ -224,11 +219,14 @@ impl BurstCoalescer {
         if detail.len() > MAX_DETAIL_LEN || detail.chars().any(char::is_control) {
             return Err(DaemonError::InvalidInput("detail"));
         }
-        let batch = self.pending.entry(project.to_string()).or_insert(PendingBatch {
-            details: Vec::new(),
-            first_at: now,
-            last_at: now,
-        });
+        let batch = self
+            .pending
+            .entry(project.to_string())
+            .or_insert(PendingBatch {
+                details: Vec::new(),
+                first_at: now,
+                last_at: now,
+            });
         batch.details.push(detail.to_string());
         batch.last_at = now;
         Ok(())
@@ -237,7 +235,9 @@ impl BurstCoalescer {
     /// Notices currently pending for `project` (0 when none).
     #[must_use]
     pub fn pending_count(&self, project: &str) -> usize {
-        self.pending.get(project).map_or(0, |batch| batch.details.len())
+        self.pending
+            .get(project)
+            .map_or(0, |batch| batch.details.len())
     }
 
     /// Total notices pending across all projects.
@@ -539,9 +539,8 @@ pub fn run_project_batches(
                 let handler = Arc::clone(handler);
                 scope.spawn(move || {
                     let started = Instant::now();
-                    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        handler(batch)
-                    }));
+                    let result =
+                        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| handler(batch)));
                     let duration = started.elapsed();
                     match result {
                         Ok(Ok(())) => ProjectRunOutcome {

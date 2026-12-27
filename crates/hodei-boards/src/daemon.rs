@@ -19,9 +19,7 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use hodei_boards_core::{
-    FetchPage, RemoteEvent, SourceRevision, SyncCursorKey,
-};
+use hodei_boards_core::{FetchPage, RemoteEvent, SourceRevision, SyncCursorKey};
 use hodei_boards_store::daemon::{
     daemon_socket_path, ensure_private_runtime_dir, missed_after, plan_recovery,
     resolve_runtime_dir, BurstCoalescer, DaemonMetrics, RecoveryAction, DEFAULT_DEBOUNCE,
@@ -95,8 +93,7 @@ impl DaemonConfig {
 
     fn is_offline(&self, account: &str, source_key: &str, ref_name: &str) -> bool {
         let composite = format!("{account}|{source_key}|{ref_name}");
-        self.offline_projects.contains(source_key)
-            || self.offline_projects.contains(&composite)
+        self.offline_projects.contains(source_key) || self.offline_projects.contains(&composite)
     }
 }
 
@@ -143,7 +140,9 @@ fn invalid(field: &'static str) -> DaemonError {
 fn now_unix() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0, |delta| i64::try_from(delta.as_secs()).unwrap_or(i64::MAX))
+        .map_or(0, |delta| {
+            i64::try_from(delta.as_secs()).unwrap_or(i64::MAX)
+        })
 }
 
 /// Resident set size of this process in KiB, when the OS reports it.
@@ -169,8 +168,7 @@ pub fn default_state_db_path(runtime_dir: &Path) -> PathBuf {
     }
     if let Ok(home) = std::env::var("HOME") {
         if !home.trim().is_empty() {
-            return PathBuf::from(home)
-                .join(".local/state/hodei-boards/daemon.db");
+            return PathBuf::from(home).join(".local/state/hodei-boards/daemon.db");
         }
     }
     runtime_dir.join("hodei-boards").join("state.db")
@@ -272,8 +270,7 @@ fn parse_recover(request: &Value) -> Result<RecoverJob, DaemonError> {
     let source_key = hrn.canonical();
     let ref_name = req_str(request, "ref")?.to_string();
     // Validate the cursor triple before queueing any work.
-    SyncCursorKey::new(account.clone(), hrn, ref_name.clone())
-        .map_err(|_| invalid("cursorKey"))?;
+    SyncCursorKey::new(account.clone(), hrn, ref_name.clone()).map_err(|_| invalid("cursorKey"))?;
     let revision = if let Some(hex) = request.get("revision_hex").and_then(Value::as_str) {
         SourceRevision::git_sha(hex.to_string(), "HEAD").map_err(|_| invalid("revision"))?
     } else if let Some(seq) = request.get("revision_seq").and_then(Value::as_u64) {
@@ -352,7 +349,10 @@ struct Shared {
 }
 
 impl Shared {
-    async fn worker_for(self: &Arc<Self>, project: &str) -> tokio::sync::mpsc::Sender<WorkerRequest> {
+    async fn worker_for(
+        self: &Arc<Self>,
+        project: &str,
+    ) -> tokio::sync::mpsc::Sender<WorkerRequest> {
         {
             let workers = self
                 .workers
@@ -380,10 +380,10 @@ impl Shared {
     }
 
     fn status_json(&self, op: &str) -> Value {
-        let metrics = self.metrics.lock().map_or_else(
-            |_| DaemonMetrics::default(),
-            |locked| locked.clone(),
-        );
+        let metrics = self
+            .metrics
+            .lock()
+            .map_or_else(|_| DaemonMetrics::default(), |locked| locked.clone());
         let known_cursors = self.known_keys.lock().map_or(0, |keys| keys.len());
         json!({
             "ok": true,
@@ -473,15 +473,7 @@ async fn process_recover(shared: &Shared, job: &RecoverJob) -> Value {
         } => {
             match shared
                 .store
-                .persist_fetch(
-                    &key,
-                    &events,
-                    &job.revision,
-                    None,
-                    now,
-                    job.complete,
-                    false,
-                )
+                .persist_fetch(&key, &events, &job.revision, None, now, job.complete, false)
                 .await
             {
                 Ok(outcome) => {
@@ -506,14 +498,7 @@ async fn process_recover(shared: &Shared, job: &RecoverJob) -> Value {
         } => {
             match shared
                 .store
-                .record_observation(
-                    &key,
-                    &job.revision,
-                    None,
-                    now,
-                    job.complete,
-                    false,
-                )
+                .record_observation(&key, &job.revision, None, now, job.complete, false)
                 .await
             {
                 Ok(cursor) => {
@@ -686,11 +671,7 @@ fn daemon_err_json(error: &DaemonError) -> Value {
     }
 }
 
-async fn handle_request(shared: &Arc<Shared>, line: &str) -> (Value, bool) {
-    let request: Value = match serde_json::from_str(line) {
-        Ok(value @ Value::Object(_)) => value,
-        _ => return (err_json("INVALID_INPUT", "request must be a JSON object"), false),
-    };
+async fn handle_request(shared: &Arc<Shared>, request: &Value) -> (Value, bool) {
     let op = request.get("op").and_then(Value::as_str).unwrap_or("");
     match op {
         "ping" => (shared.status_json("ping"), false),
@@ -707,9 +688,7 @@ async fn handle_request(shared: &Arc<Shared>, line: &str) -> (Value, bool) {
                 Ok(value) => value.to_string(),
                 Err(error) => return (daemon_err_json(&error), false),
             };
-            if project.len() > MAX_PROJECT_KEY_LEN
-                || project.chars().any(char::is_control)
-            {
+            if project.len() > MAX_PROJECT_KEY_LEN || project.chars().any(char::is_control) {
                 return (err_json("INVALID_INPUT", "invalid project"), false);
             }
             let detail = request
@@ -726,7 +705,14 @@ async fn handle_request(shared: &Arc<Shared>, line: &str) -> (Value, bool) {
             shared.pending_notifies.fetch_add(1, Ordering::SeqCst);
             let sender = shared.worker_for(&project).await;
             let (reply_tx, reply_rx) = tokio::sync::oneshot::channel();
-            if sender.send(WorkerRequest::Notify { detail, reply: reply_tx }).await.is_err() {
+            if sender
+                .send(WorkerRequest::Notify {
+                    detail,
+                    reply: reply_tx,
+                })
+                .await
+                .is_err()
+            {
                 shared.pending_notifies.fetch_sub(1, Ordering::SeqCst);
                 return (err_json("BACKEND", "project worker stopped"), false);
             }
@@ -746,7 +732,14 @@ async fn handle_request(shared: &Arc<Shared>, line: &str) -> (Value, bool) {
             let project = job.source_key.clone();
             let sender = shared.worker_for(&project).await;
             let (reply_tx, reply_rx) = tokio::sync::oneshot::channel();
-            if sender.send(WorkerRequest::Recover { job, reply: reply_tx }).await.is_err() {
+            if sender
+                .send(WorkerRequest::Recover {
+                    job,
+                    reply: reply_tx,
+                })
+                .await
+                .is_err()
+            {
                 return (err_json("BACKEND", "project worker stopped"), false);
             }
             match tokio::time::timeout(Duration::from_secs(15), reply_rx).await {
@@ -767,10 +760,7 @@ async fn handle_request(shared: &Arc<Shared>, line: &str) -> (Value, bool) {
                 Ok(value) => value.to_string(),
                 Err(error) => return (daemon_err_json(&error), false),
             };
-            let after = request
-                .get("after")
-                .and_then(Value::as_u64)
-                .unwrap_or(0);
+            let after = request.get("after").and_then(Value::as_u64).unwrap_or(0);
             let hrn = match hodei_hrn::Hrn::parse(&source) {
                 Ok(hrn) => hrn,
                 Err(_) => return (err_json("INVALID_INPUT", "invalid source"), false),
@@ -808,29 +798,81 @@ async fn handle_request(shared: &Arc<Shared>, line: &str) -> (Value, bool) {
 }
 
 #[cfg(unix)]
-async fn handle_connection(
-    stream: tokio::net::UnixStream,
-    shared: Arc<Shared>,
-) {
+async fn handle_connection(stream: tokio::net::UnixStream, shared: Arc<Shared>) {
+    use std::collections::BTreeMap;
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
     let (reader, mut writer) = stream.into_split();
     let mut lines = tokio::io::BufReader::new(reader).lines();
+    // Responses are written through one ordering task. Notify
+    // requests are dispatched concurrently so a pipelined burst on
+    // this connection reaches the project worker together and is
+    // coalesced into one batch; every other op keeps sequential
+    // per-connection order. The writer emits strictly by sequence.
+    let (resp_tx, mut resp_rx) = tokio::sync::mpsc::channel::<(u64, Value)>(64);
+    let writer_task = tokio::spawn(async move {
+        let mut next: u64 = 0;
+        let mut buffer: BTreeMap<u64, Value> = BTreeMap::new();
+        while let Some((seq, value)) = resp_rx.recv().await {
+            buffer.insert(seq, value);
+            while let Some(ready) = buffer.remove(&next) {
+                let mut payload = ready.to_string();
+                payload.push('\n');
+                if writer.write_all(payload.as_bytes()).await.is_err() {
+                    return;
+                }
+                let _ = writer.flush().await;
+                next += 1;
+            }
+        }
+    });
+    let mut seq: u64 = 0;
+    let mut stop = false;
     while let Ok(Some(line)) = lines.next_line().await {
         if line.trim().is_empty() {
             continue;
         }
         shared.record_request();
-        let (response, stop) = handle_request(&shared, &line).await;
-        let mut payload = response.to_string();
-        payload.push('\n');
-        if writer.write_all(payload.as_bytes()).await.is_err() {
-            break;
-        }
-        let _ = writer.flush().await;
-        if stop {
-            break;
+        let request: Value = match serde_json::from_str(line.trim()) {
+            Ok(value @ Value::Object(_)) => value,
+            _ => {
+                let _ = resp_tx
+                    .send((
+                        seq,
+                        err_json("INVALID_INPUT", "request must be a JSON object"),
+                    ))
+                    .await;
+                seq += 1;
+                continue;
+            }
+        };
+        let current = seq;
+        seq += 1;
+        let op = request
+            .get("op")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        if op == "notify" {
+            let task_shared = Arc::clone(&shared);
+            let task_tx = resp_tx.clone();
+            tokio::spawn(async move {
+                let (response, _) = handle_request(&task_shared, &request).await;
+                let _ = task_tx.send((current, response)).await;
+            });
+        } else {
+            let (response, request_stop) = handle_request(&shared, &request).await;
+            if resp_tx.send((current, response)).await.is_err() {
+                break;
+            }
+            if request_stop || op == "shutdown" {
+                stop = true;
+                break;
+            }
         }
     }
+    let _ = stop;
+    drop(resp_tx);
+    let _ = writer_task.await;
 }
 
 fn mtime_nanos(path: &Path) -> i128 {
@@ -922,7 +964,10 @@ async fn run_watch(shared: Arc<Shared>) {
                 let detail: String = path.chars().take(MAX_DETAIL_LEN).collect();
                 let (reply_tx, _reply_rx) = tokio::sync::oneshot::channel();
                 if sender
-                    .send(WorkerRequest::Notify { detail, reply: reply_tx })
+                    .send(WorkerRequest::Notify {
+                        detail,
+                        reply: reply_tx,
+                    })
                     .await
                     .is_err()
                 {
@@ -938,7 +983,13 @@ async fn run_watch(shared: Arc<Shared>) {
 /// persisted resume positions instead of process memory.
 async fn run_recovery(shared: Arc<Shared>) {
     loop {
-        tokio::time::sleep(shared.config.recovery_interval.max(Duration::from_millis(10))).await;
+        tokio::time::sleep(
+            shared
+                .config
+                .recovery_interval
+                .max(Duration::from_millis(10)),
+        )
+        .await;
         let keys: Vec<SyncCursorKey> = shared
             .known_keys
             .lock()
@@ -971,7 +1022,10 @@ pub async fn run_server(config: DaemonConfig) -> Result<(), DaemonError> {
 async fn run_server_unix(config: DaemonConfig) -> Result<(), DaemonError> {
     use std::os::unix::fs::PermissionsExt;
     if let Some(parent) = config.socket_path.parent() {
-        if parent.file_name().is_some_and(|name| name == "hodei-boards") {
+        if parent
+            .file_name()
+            .is_some_and(|name| name == "hodei-boards")
+        {
             if let Some(runtime) = parent.parent() {
                 ensure_private_runtime_dir(runtime).map_err(backend)?;
             }
@@ -997,9 +1051,7 @@ async fn run_server_unix(config: DaemonConfig) -> Result<(), DaemonError> {
             }
         }
     }
-    let store = Arc::new(
-        SqliteOperationStore::open_local(&config.state_db_path).map_err(backend)?,
-    );
+    let store = Arc::new(SqliteOperationStore::open_local(&config.state_db_path).map_err(backend)?);
     let (shutdown_tx, mut shutdown_rx) = tokio::sync::watch::channel(false);
     let shared = Arc::new(Shared {
         config,
@@ -1012,8 +1064,7 @@ async fn run_server_unix(config: DaemonConfig) -> Result<(), DaemonError> {
         started: Instant::now(),
         shutdown: shutdown_tx,
     });
-    let listener =
-        tokio::net::UnixListener::bind(&shared.config.socket_path).map_err(backend)?;
+    let listener = tokio::net::UnixListener::bind(&shared.config.socket_path).map_err(backend)?;
     // The socket itself is owner-only, whatever the umask allowed.
     let _ = std::fs::set_permissions(
         &shared.config.socket_path,
@@ -1022,10 +1073,8 @@ async fn run_server_unix(config: DaemonConfig) -> Result<(), DaemonError> {
     let watch_task = (!shared.config.watch_dirs.is_empty())
         .then(|| tokio::spawn(run_watch(Arc::clone(&shared))));
     let recovery_task = tokio::spawn(run_recovery(Arc::clone(&shared)));
-    let mut terminate = tokio::signal::unix::signal(
-        tokio::signal::unix::SignalKind::terminate(),
-    )
-    .map_err(backend)?;
+    let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        .map_err(backend)?;
     loop {
         tokio::select! {
             accepted = listener.accept() => {
@@ -1251,7 +1300,11 @@ fn parse_daemon_cli(args: &[String]) -> Result<DaemonCli, String> {
     let Some(first) = args.first() else {
         return Ok(cli);
     };
-    cli.subcommand = first.clone();
+    cli.subcommand = if matches!(first.as_str(), "-h" | "--help") {
+        "help".to_string()
+    } else {
+        first.clone()
+    };
     let mut index = 1;
     while index < args.len() {
         let arg = args[index].as_str();
@@ -1271,22 +1324,34 @@ fn parse_daemon_cli(args: &[String]) -> Result<DaemonCli, String> {
             }
             "--debounce-ms" => {
                 let value = cli_next_value(args, &mut index, arg)?;
-                cli.debounce_ms = Some(value.parse().map_err(|_| "invalid --debounce-ms".to_string())?);
+                cli.debounce_ms = Some(
+                    value
+                        .parse()
+                        .map_err(|_| "invalid --debounce-ms".to_string())?,
+                );
             }
             "--recovery-interval-ms" => {
                 let value = cli_next_value(args, &mut index, arg)?;
                 cli.recovery_ms = Some(
-                    value.parse().map_err(|_| "invalid --recovery-interval-ms".to_string())?,
+                    value
+                        .parse()
+                        .map_err(|_| "invalid --recovery-interval-ms".to_string())?,
                 );
             }
-            "--watch" => cli.watch_dirs.push(PathBuf::from(cli_next_value(args, &mut index, arg)?)),
-            "--offline-project" => cli.offline_projects.push(cli_next_value(args, &mut index, arg)?),
+            "--watch" => cli
+                .watch_dirs
+                .push(PathBuf::from(cli_next_value(args, &mut index, arg)?)),
+            "--offline-project" => cli
+                .offline_projects
+                .push(cli_next_value(args, &mut index, arg)?),
             "--project-delay" => {
                 let value = cli_next_value(args, &mut index, arg)?;
                 let (key, ms) = value
                     .split_once('=')
                     .ok_or_else(|| "invalid --project-delay, expected <key>=<ms>".to_string())?;
-                let parsed: u64 = ms.parse().map_err(|_| "invalid --project-delay ms".to_string())?;
+                let parsed: u64 = ms
+                    .parse()
+                    .map_err(|_| "invalid --project-delay ms".to_string())?;
                 cli.project_delays.push((key.to_string(), parsed));
             }
             "--project" => cli.project = Some(cli_next_value(args, &mut index, arg)?),
@@ -1297,7 +1362,11 @@ fn parse_daemon_cli(args: &[String]) -> Result<DaemonCli, String> {
             "--revision-hex" => cli.revision_hex = Some(cli_next_value(args, &mut index, arg)?),
             "--revision-seq" => {
                 let value = cli_next_value(args, &mut index, arg)?;
-                cli.revision_seq = Some(value.parse().map_err(|_| "invalid --revision-seq".to_string())?);
+                cli.revision_seq = Some(
+                    value
+                        .parse()
+                        .map_err(|_| "invalid --revision-seq".to_string())?,
+                );
             }
             "--after" => {
                 let value = cli_next_value(args, &mut index, arg)?;
@@ -1306,13 +1375,23 @@ fn parse_daemon_cli(args: &[String]) -> Result<DaemonCli, String> {
             "--event" => {
                 let value = cli_next_value(args, &mut index, arg)?;
                 let mut parts = value.splitn(3, ':');
-                let sequence: u64 = parts
+                let sequence: u64 =
+                    parts
+                        .next()
+                        .and_then(|part| part.parse().ok())
+                        .ok_or_else(|| {
+                            "invalid --event, expected <seq>:<item>:<content>".to_string()
+                        })?;
+                let item = parts
                     .next()
-                    .and_then(|part| part.parse().ok())
-                    .ok_or_else(|| "invalid --event, expected <seq>:<item>:<content>".to_string())?;
-                let item = parts.next().filter(|part| !part.is_empty()).ok_or_else(|| "invalid --event item".to_string())?;
-                let content = parts.next().filter(|part| !part.is_empty()).ok_or_else(|| "invalid --event content".to_string())?;
-                cli.events.push(json!({ "sequence": sequence, "item": item, "content": content }));
+                    .filter(|part| !part.is_empty())
+                    .ok_or_else(|| "invalid --event item".to_string())?;
+                let content = parts
+                    .next()
+                    .filter(|part| !part.is_empty())
+                    .ok_or_else(|| "invalid --event content".to_string())?;
+                cli.events
+                    .push(json!({ "sequence": sequence, "item": item, "content": content }));
             }
             "--tombstone" => {
                 let value = cli_next_value(args, &mut index, arg)?;
@@ -1321,8 +1400,12 @@ fn parse_daemon_cli(args: &[String]) -> Result<DaemonCli, String> {
                     .next()
                     .and_then(|part| part.parse().ok())
                     .ok_or_else(|| "invalid --tombstone, expected <seq>:<item>".to_string())?;
-                let item = parts.next().filter(|part| !part.is_empty()).ok_or_else(|| "invalid --tombstone item".to_string())?;
-                cli.events.push(json!({ "sequence": sequence, "item": item, "tombstone": true }));
+                let item = parts
+                    .next()
+                    .filter(|part| !part.is_empty())
+                    .ok_or_else(|| "invalid --tombstone item".to_string())?;
+                cli.events
+                    .push(json!({ "sequence": sequence, "item": item, "tombstone": true }));
             }
             other => return Err(format!("unexpected argument '{other}' for daemon")),
         }
@@ -1343,7 +1426,9 @@ impl DaemonCli {
                 .state
                 .clone()
                 .unwrap_or_else(|| default_state_db_path(&runtime)),
-            debounce: self.debounce_ms.map_or(DEFAULT_DEBOUNCE, Duration::from_millis),
+            debounce: self
+                .debounce_ms
+                .map_or(DEFAULT_DEBOUNCE, Duration::from_millis),
             recovery_interval: self
                 .recovery_ms
                 .map_or(Duration::from_secs(5), Duration::from_millis),
@@ -1360,9 +1445,7 @@ impl DaemonCli {
 
 fn print_response(value: &Value, json: bool) {
     if json {
-        out_line(
-            &serde_json::to_string_pretty(value).unwrap_or_else(|_| value.to_string()),
-        );
+        out_line(&serde_json::to_string_pretty(value).unwrap_or_else(|_| value.to_string()));
     } else {
         print_value_plain(value);
     }
@@ -1531,7 +1614,9 @@ pub fn run_cli(args: &[String]) -> ExitCode {
             } else if let Some(seq) = cli.revision_seq {
                 request["revision_seq"] = json!(seq);
             } else {
-                return fail1("--revision-seq <n> or --revision-hex <hex> is required for daemon recover");
+                return fail1(
+                    "--revision-seq <n> or --revision-hex <hex> is required for daemon recover",
+                );
             }
             match request_sync(&config.socket_path, &request) {
                 Ok(response) => {
@@ -1581,10 +1666,7 @@ pub fn run_cli(args: &[String]) -> ExitCode {
                 let _ = write!(handle, "{unit}");
                 return ExitCode::SUCCESS;
             }
-            let config_home = cli
-                .config_home
-                .clone()
-                .unwrap_or_else(default_config_home);
+            let config_home = cli.config_home.clone().unwrap_or_else(default_config_home);
             match install_service_unit(&exe, &config, &config_home) {
                 Ok(path) => {
                     out_line(&format!("installed: {}", path.display()));
