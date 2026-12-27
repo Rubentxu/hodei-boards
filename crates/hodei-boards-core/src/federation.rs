@@ -1778,11 +1778,13 @@ pub fn plan_selective_clone(
     }
     // Boundary: dependencies of the deepest included level sit
     // outside the cut and stay unresolved, whether or not the
-    // catalog could answer them at a greater depth.
+    // catalog could answer them at a greater depth. A dependency
+    // already classified as missing inside the depth is never
+    // reclassified as outside the cut.
     for node in &frontier {
         for dependency in &node.dependencies {
             let key = dependency.canonical();
-            if !included_set.contains(&key) {
+            if !included_set.contains(&key) && !missing.contains_key(&key) {
                 outside.entry(key).or_insert_with(|| dependency.clone());
             }
         }
@@ -1948,7 +1950,9 @@ impl IndexRefreshPlan {
         &self.fresh
     }
 
-    /// Indexed records whose origin moved; only these rebuild.
+    /// Indexed records whose origin moved, plus every indexed
+    /// record that transitively depends on a moved or vanished
+    /// record; only these rebuild.
     #[must_use]
     pub fn invalidated(&self) -> &[GlobalWorkItemId] {
         &self.invalidated
@@ -1968,11 +1972,17 @@ impl IndexRefreshPlan {
 }
 
 /// Plans an incremental index refresh record by record, reusing
-/// [`index_decision`] per entry. All output lists are sorted by
-/// canonical identity.
+/// [`index_decision`] per entry, then propagates invalidation over
+/// `graph`: a record that transitively depends on an edited or
+/// vanished record rebuilds too, even when its own indexed revision
+/// still matches the origin, while unrelated records stay fresh.
+/// Propagation walks the full graph (cycles terminate on the visited
+/// set) but only reports indexed records. All output lists are
+/// sorted by canonical identity.
 pub fn plan_index_refresh(
     indexed: &[LocalIndexEntry],
     observed: &[ObservedIndexTask],
+    graph: &[SelectiveTaskNode],
 ) -> Result<IndexRefreshPlan, FederationModelError> {
     let mut observed_by_id: BTreeMap<String, &ObservedIndexTask> = BTreeMap::new();
     for task in observed {
@@ -1980,9 +1990,22 @@ pub fn plan_index_refresh(
             return Err(FederationModelError::InvalidIndex("duplicateObserved"));
         }
     }
+    // Reverse adjacency: dependency key -> dependent keys.
+    let mut dependents: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut graph_seen: BTreeSet<String> = BTreeSet::new();
+    for node in graph {
+        if !graph_seen.insert(node.id.canonical()) {
+            return Err(FederationModelError::InvalidIndex("duplicateGraphTask"));
+        }
+        for dependency in &node.dependencies {
+            dependents
+                .entry(dependency.canonical())
+                .or_default()
+                .insert(node.id.canonical());
+        }
+    }
     let mut seen: BTreeSet<String> = BTreeSet::new();
-    let mut fresh: Vec<GlobalWorkItemId> = Vec::new();
-    let mut invalidated: Vec<GlobalWorkItemId> = Vec::new();
+    let mut directly_invalidated: BTreeSet<String> = BTreeSet::new();
     let mut missing: Vec<GlobalWorkItemId> = Vec::new();
     for entry in indexed {
         let key = entry.id.canonical();
@@ -1996,12 +2019,40 @@ pub fn plan_index_refresh(
                     &task.revision,
                     task.content_digest.as_deref(),
                 );
-                match decision {
-                    IndexDecision::Fresh => fresh.push(entry.id.clone()),
-                    IndexDecision::Invalidated => invalidated.push(entry.id.clone()),
+                if matches!(decision, IndexDecision::Invalidated) {
+                    directly_invalidated.insert(key);
                 }
             }
             None => missing.push(entry.id.clone()),
+        }
+    }
+    // Affected set: direct seeds (edited or vanished records) plus
+    // every transitive dependent reachable over the reverse graph.
+    let mut affected: BTreeSet<String> = directly_invalidated.clone();
+    for id in &missing {
+        affected.insert(id.canonical());
+    }
+    let mut queue: Vec<String> = affected.iter().cloned().collect();
+    while let Some(current) = queue.pop() {
+        if let Some(dependents_of) = dependents.get(&current) {
+            for dependent in dependents_of {
+                if affected.insert(dependent.clone()) {
+                    queue.push(dependent.clone());
+                }
+            }
+        }
+    }
+    let mut fresh: Vec<GlobalWorkItemId> = Vec::new();
+    let mut invalidated: Vec<GlobalWorkItemId> = Vec::new();
+    for entry in indexed {
+        let key = entry.id.canonical();
+        if !observed_by_id.contains_key(&key) {
+            continue; // Already reported under missing.
+        }
+        if affected.contains(&key) {
+            invalidated.push(entry.id.clone());
+        } else {
+            fresh.push(entry.id.clone());
         }
     }
     let mut added: Vec<GlobalWorkItemId> = observed
@@ -2600,7 +2651,9 @@ mod tests {
             ObservedIndexTask::new(gid("acme", "D"), git_rev(14), Some("digest-d".into())),
             ObservedIndexTask::new(gid("acme", "E"), git_rev(15), None),
         ];
-        let plan = plan_index_refresh(&indexed, &observed).expect("refresh");
+        // G depends on A only, so the B edit and C vanishing reach nobody.
+        let graph = vec![node("G", &["A"])];
+        let plan = plan_index_refresh(&indexed, &observed, &graph).expect("refresh");
         fn visible(ids: &[GlobalWorkItemId]) -> Vec<&str> {
             ids.iter().map(|id| id.visible_id()).collect()
         }
@@ -2700,10 +2753,104 @@ mod tests {
                 )
             })
             .collect();
-        let refresh = plan_index_refresh(&tasks, &observed).expect("hot refresh");
+        // No dependency edges declared: nothing propagates.
+        let refresh = plan_index_refresh(&tasks, &observed, &[]).expect("hot refresh");
         assert_eq!(refresh.fresh().len(), COUNT);
         assert!(refresh.invalidated().is_empty());
         assert!(refresh.added().is_empty());
         assert!(refresh.missing().is_empty());
+    }
+
+    #[test]
+    fn external_edit_propagates_to_transitive_dependents_only() {
+        // Chain A -> B -> C plus an unrelated D <- E branch.
+        let graph = vec![
+            node("A", &["B"]),
+            node("B", &["C"]),
+            node("C", &[]),
+            node("D", &[]),
+            node("E", &["D"]),
+        ];
+        let indexed: Vec<LocalIndexEntry> = ["A", "B", "C", "D", "E"]
+            .iter()
+            .enumerate()
+            .map(|(n, visible)| {
+                LocalIndexEntry::new(
+                    gid("acme", visible),
+                    git_rev(21 + n as u64),
+                    Some(format!("digest-{visible}")),
+                    0,
+                    true,
+                )
+            })
+            .collect();
+        fn visible(ids: &[GlobalWorkItemId]) -> Vec<&str> {
+            ids.iter().map(|id| id.visible_id()).collect()
+        }
+        fn observed_like(
+            indexed: &[LocalIndexEntry],
+            edited: Option<&str>,
+            omit: Option<&str>,
+        ) -> Vec<ObservedIndexTask> {
+            indexed
+                .iter()
+                .filter(|entry| Some(entry.id().visible_id()) != omit)
+                .map(|entry| {
+                    let digest = if Some(entry.id().visible_id()) == edited {
+                        Some("digest-edited".to_string())
+                    } else {
+                        entry.content_digest().map(ToString::to_string)
+                    };
+                    ObservedIndexTask::new(entry.id().clone(), entry.revision().clone(), digest)
+                })
+                .collect()
+        }
+
+        // Editing C invalidates C and its transitive dependents B and
+        // A, while the D/E branch stays fresh.
+        let edited = observed_like(&indexed, Some("C"), None);
+        let plan = plan_index_refresh(&indexed, &edited, &graph).expect("edited refresh");
+        assert_eq!(visible(plan.invalidated()), vec!["A", "B", "C"]);
+        assert_eq!(visible(plan.fresh()), vec!["D", "E"]);
+        assert!(plan.missing().is_empty());
+        assert!(plan.added().is_empty());
+
+        // Vanishing C reports missing for C and invalidates A and B.
+        let vanished = observed_like(&indexed, None, Some("C"));
+        let plan = plan_index_refresh(&indexed, &vanished, &graph).expect("vanished refresh");
+        assert_eq!(visible(plan.missing()), vec!["C"]);
+        assert_eq!(visible(plan.invalidated()), vec!["A", "B"]);
+        assert_eq!(visible(plan.fresh()), vec!["D", "E"]);
+
+        // Editing the leaf D reaches only its dependent E.
+        let leaf = observed_like(&indexed, Some("D"), None);
+        let plan = plan_index_refresh(&indexed, &leaf, &graph).expect("leaf refresh");
+        assert_eq!(visible(plan.invalidated()), vec!["D", "E"]);
+        assert_eq!(visible(plan.fresh()), vec!["A", "B", "C"]);
+
+        let duplicated_graph = vec![node("A", &[]), node("A", &[])];
+        assert_eq!(
+            plan_index_refresh(&indexed, &edited, &duplicated_graph),
+            Err(FederationModelError::InvalidIndex("duplicateGraphTask"))
+        );
+    }
+
+    #[test]
+    fn missing_within_depth_is_not_also_outside_the_cut() {
+        // GHOST is absent from the catalog and referenced from the
+        // deepest included level well inside the requested depth:
+        // it is missing, and must not be reclassified as outside.
+        let catalog = vec![node("A", &["GHOST", "B"]), node("B", &["GHOST"])];
+        let cut = plan_selective_clone(&gid("acme", "A"), 2, &catalog, &[]).expect("cut");
+        assert_eq!(cut.coverage(), CoverageStatus::Partial);
+        assert_eq!(cut.missing().len(), 1);
+        assert_eq!(cut.missing()[0].visible_id(), "GHOST");
+        assert!(
+            cut.outside_depth().is_empty(),
+            "GHOST must not appear outside: {:?}",
+            cut.outside_depth()
+        );
+        assert!(!cut.is_resolved(&gid("acme", "GHOST")));
+        assert!(cut.is_resolved(&gid("acme", "B")));
     }
 }
