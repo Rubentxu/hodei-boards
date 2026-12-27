@@ -16,6 +16,10 @@ pub mod build_info;
 pub mod capabilities;
 /// Local CLI commands for initialization, configuration and task reading.
 pub mod cli;
+/// Isolated Code Mode recipe execution over authorized hosted
+/// queries, with hard limits and explicit unavailability (HDB-91 /
+/// DIST-API3).
+pub mod code_mode;
 /// Shell completion scripts and the internal completion protocol.
 pub mod completion;
 /// Optional per-user background sync daemon (HDB-84 / DIST-DAE1):

@@ -1905,6 +1905,9 @@ pub struct HostedQueryService {
     events: Arc<EventLog>,
     cursor_secret: String,
     claims: Option<Arc<crate::hosted_claims::HostedClaimService>>,
+    /// Optional isolated Code Mode executor (HDB-91). `None` makes
+    /// recipe runs report explicit unavailability.
+    code_mode_executor: Option<Arc<dyn crate::code_mode::SandboxExecutor>>,
 }
 
 impl HostedQueryService {
@@ -1924,6 +1927,7 @@ impl HostedQueryService {
             events: Arc::new(EventLog::new()),
             cursor_secret: generate_cursor_secret(),
             claims: None,
+            code_mode_executor: None,
         }
     }
 
@@ -1940,6 +1944,50 @@ impl HostedQueryService {
     #[must_use]
     pub fn claims(&self) -> Option<Arc<crate::hosted_claims::HostedClaimService>> {
         self.claims.clone()
+    }
+
+    /// Attaches an isolated Code Mode executor (HDB-91). Without
+    /// one, recipe runs fail with explicit unavailability; recipe
+    /// code is never executed in this process.
+    #[must_use]
+    pub fn with_code_mode_executor(
+        mut self,
+        executor: Arc<dyn crate::code_mode::SandboxExecutor>,
+    ) -> Self {
+        self.code_mode_executor = Some(executor);
+        self
+    }
+
+    /// Runs one Code Mode recipe over the authorized snapshot of
+    /// the trusted scope (HDB-91). Authorization, readiness and
+    /// projection reuse the hosted query path above; only the
+    /// already-authorized records cross into the sandbox. Writes
+    /// stay on the separate proposal path.
+    pub fn run_code_mode_recipe(
+        &self,
+        context: &VerifiedContext,
+        scope: &TrustedScope,
+        recipe: &str,
+        limits: &crate::code_mode::SandboxLimits,
+        cancel: &crate::hosted_isolation::CancellationFlag,
+    ) -> Result<crate::code_mode::CodeModeRun, crate::code_mode::CodeModeError> {
+        let Some(executor) = self.code_mode_executor.as_deref() else {
+            return Err(crate::code_mode::CodeModeError::ExecutorUnavailable);
+        };
+        if !executor.available() {
+            return Err(crate::code_mode::CodeModeError::ExecutorUnavailable);
+        }
+        let corpus = self.load(scope)?;
+        crate::code_mode::run_recipe(
+            &self.authorizer,
+            context,
+            scope,
+            &corpus,
+            Some(executor),
+            recipe,
+            limits,
+            cancel,
+        )
     }
 
     /// Configured project root for a trusted scope, when the
