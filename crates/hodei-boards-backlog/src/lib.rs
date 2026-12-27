@@ -25,6 +25,8 @@ pub mod evidence;
 pub mod extension;
 /// Fuse-compatible fuzzy search core.
 pub mod fuse;
+/// Optional local commit-message conventions and Task-Id trailer (HDB-83).
+pub mod git_commit_msg;
 /// Git branch, commit and merge registry reconciled from hook events (HDB-80).
 pub mod git_events;
 /// Local Git hook lifecycle: delegating install, status, doctor and uninstall (HDB-79).
@@ -78,6 +80,13 @@ pub use extension::{
     BaselinePayload, ExistingExtensionFields, ExportDocument, ExtensionPayload, ExtensionStatus,
     IdentityResolution, ImportOutcome, NamespaceInfo, ParsedExtension, PlanningPatch,
     PlanningPatchError, PlanningRead, RawField, RawSection, EXPORT_SCHEMA,
+};
+pub use git_commit_msg::{
+    apply_commit_conventions, commit_convention_warning, ensure_task_trailer,
+    is_safe_public_task_id, resolve_commit_trailer_mode, resolve_task_candidates,
+    run_commit_msg_hook, task_id_from_path, trailer_task_ids, validate_commit_message,
+    CommitMsgHookAction, CommitMsgHookOutcome, CommitTrailerMode, TaskTrailerCandidates,
+    COMMIT_TRAILER_MODE_CONFIG, COMMIT_TRAILER_MODE_ENV, TASK_TRAILER_KEY,
 };
 pub use git_events::{
     git_push_registry_path, git_registry_path, load_git_push_registry, load_git_registry,

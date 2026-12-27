@@ -2,9 +2,12 @@
 //! diagnose and uninstall delegating hook chains without breaking the
 //! user's existing chain.
 //!
-//! The managed hooks are `post-checkout`, `post-commit`, `post-merge`,
+//! The managed hooks are `pre-commit`, `prepare-commit-msg`,
+//! `commit-msg`, `post-checkout`, `post-commit`, `post-merge`,
 //! `post-rewrite` and `pre-push` (the events HDB-80/HDB-81 consume
-//! later). Installation is an explicit, personal, local opt-in: it is
+//! later; the commit-message hooks carry the HDB-83 trailer
+//! convention described below). Installation is an explicit,
+//! personal, local opt-in: it is
 //! triggered only by running `hooks install` in the checkout, its
 //! state lives in the Git directory (`<git-common-dir>/hodei-boards/`),
 //! and nothing is ever read from or written to the versioned `.board`
@@ -32,6 +35,22 @@
 //! (install refuses while it is enabled) and per invocation through
 //! `HODEI_BOARDS_BYPASS_GIT_HOOKS=1` (delegate only, no event).
 //!
+//! For `prepare-commit-msg` and `commit-msg` the chain composes
+//! the same way (HDB-83): the previous hook runs first and its veto
+//! or message edits are preserved, then the managed script calls
+//! `hodei-boards hooks commit-msg prepare|validate <message-file>`
+//! to suggest or validate the optional `Task-Id:` trailer under the
+//! locally configured `hodei-boards.commit-trailer-mode`
+//! (`off`/`informative`/`strict`). Without opt-in the trailer step
+//! is a no-op. The managed `pre-commit` hook adds no Boards-imposed
+//! check of its own: it only delegates to the user's locally
+//! configured previous hook. If the binary is missing from `PATH`,
+//! informative/off modes degrade to delegation only, while strict
+//! mode fails closed with a diagnostic instead of silently
+//! skipping the mandatory rule. The same rule is revalidated by
+//! the authority commit path in [`crate::git_write`] even when the
+//! client hooks are bypassed, so the hook is never the only gate.
+//!
 //! Hook managers are detected before anything is written: Husky,
 //! Lefthook, the pre-commit framework and a custom
 //! `core.hooksPath`. When a manager is present, plain `install`
@@ -54,7 +73,10 @@ use serde::{Deserialize, Serialize};
 use crate::locks::sha256_hex;
 
 /// Hooks managed by this lifecycle, in installation order.
-pub const MANAGED_HOOKS: [&str; 5] = [
+pub const MANAGED_HOOKS: [&str; 8] = [
+    "pre-commit",
+    "prepare-commit-msg",
+    "commit-msg",
     "post-checkout",
     "post-commit",
     "post-merge",
@@ -647,10 +669,55 @@ fn previous_sidecar_name(hook: &str) -> String {
 /// process, delegates without recording under the bypass
 /// environment variable, and otherwise appends one idempotent local
 /// event line (deduplicated by a digest of hook, HEAD, arguments
-/// and stdin).
+/// and stdin). The `prepare-commit-msg` and `commit-msg` scripts
+/// additionally run the HDB-83 trailer step after delegation (the
+/// previous hook's edits and veto are preserved) and before event
+/// recording; every other hook keeps the generic script byte for
+/// byte, and `pre-commit` adds no Boards-imposed check.
 #[must_use]
 pub fn managed_hook_script(hook: &str) -> String {
     let previous = previous_sidecar_name(hook);
+    let trailer_step = match hook {
+        "prepare-commit-msg" => {
+            r#"if [ -n "${1:-}" ]; then
+  trailer_status=0
+  if command -v hodei-boards >/dev/null 2>&1; then
+    hodei-boards hooks commit-msg prepare "$1" || trailer_status=$?
+  else
+    trailer_mode="$(git config --get hodei-boards.commit-trailer-mode 2>/dev/null || printf '')"
+    if [ "$trailer_mode" = "strict" ]; then
+      printf 'hodei-boards hook: strict commit-trailer mode requires the hodei-boards binary on PATH to prepare the commit message (HDB-83); refusing to commit without the authority check\n' >&2
+      trailer_status=1
+    fi
+  fi
+  if [ "$trailer_status" -ne 0 ]; then
+    if [ -n "$tmp" ]; then rm -f "$tmp"; fi
+    exit "$trailer_status"
+  fi
+fi
+"#
+        }
+        "commit-msg" => {
+            r#"if [ -n "${1:-}" ]; then
+  trailer_status=0
+  if command -v hodei-boards >/dev/null 2>&1; then
+    hodei-boards hooks commit-msg validate "$1" || trailer_status=$?
+  else
+    trailer_mode="$(git config --get hodei-boards.commit-trailer-mode 2>/dev/null || printf '')"
+    if [ "$trailer_mode" = "strict" ]; then
+      printf 'hodei-boards hook: strict commit-trailer mode requires the hodei-boards binary on PATH to validate the commit message (HDB-83); refusing to commit without the authority check\n' >&2
+      trailer_status=1
+    fi
+  fi
+  if [ "$trailer_status" -ne 0 ]; then
+    if [ -n "$tmp" ]; then rm -f "$tmp"; fi
+    exit "$trailer_status"
+  fi
+fi
+"#
+        }
+        _ => "",
+    };
     format!(
         r#"#!/bin/sh
 # {marker}
@@ -681,7 +748,7 @@ if [ "${{{bypass_env}:-}}" = "1" ]; then
   if [ -n "$tmp" ]; then rm -f "$tmp"; fi
   exit 0
 fi
-git_common="$(git rev-parse --git-common-dir 2>/dev/null)" || git_common=""
+{trailer_step}git_common="$(git rev-parse --git-common-dir 2>/dev/null)" || git_common=""
 head="$(git rev-parse HEAD 2>/dev/null || printf 'none')"
 branch="$(git symbolic-ref --short -q HEAD 2>/dev/null || printf '')"
 detached=0
@@ -756,6 +823,7 @@ exit 0
         marker = MANAGED_HOOK_MARKER,
         hosted_env = HOSTED_MODE_ENV,
         bypass_env = BYPASS_HOOKS_ENV,
+        trailer_step = trailer_step,
     )
 }
 

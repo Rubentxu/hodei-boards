@@ -11572,7 +11572,7 @@ fn empty_edit_input() -> EditTaskInput {
 fn _keep_task_error() -> Option<TaskError> {
     None
 }
-const HOOKS_HELP: &str = "Usage: hodei-boards hooks <status|doctor|install|uninstall|reconcile|verify-pushes> [options]\n\nManage local Git hook chains (post-checkout, post-commit, post-merge,\npost-rewrite, pre-push) without breaking the user's existing chain.\nInstallation is an explicit personal opt-in stored only in the Git\ndirectory; it is never read from the versioned .board file.\n\nCommands:\n  status                Report manager, core.hooksPath and per-hook state\n  doctor                Report incompatible managers, bypass mismatches and\n                        hooks that changed since installation\n  install [--integrate] Install a delegating chain preserving any previous hook\n  uninstall             Remove the managed chain, restoring previous hooks\n                        and preserving foreign or changed files\n  reconcile             Consume captured post-checkout/post-commit/post-merge\n                        events into the local branch/commit/merge registry\n                        (HDB-80): revalidate each captured checkout, bind a\n                        task only on an exact task-worktree match (a branch\n                        name alone only suggests), link each commit once,\n                        and keep unresolved merges unintegrated pending\n  verify-pushes         Run the explicit bounded remote-reference query (HDB-81): confirm refs observed at the expected commit, prove rejection when the remote still shows the previous commit, leave timeouts unknown, and join integrated merges\n\nOptions:\n  --integrate           Explicitly integrate with a detected manager\n                        (husky, lefthook, pre-commit, custom core.hooksPath)\n                        without changing its configuration\n  --plain | --json      Plain text (default) or versioned JSON\n  -h, --help            Display this help\n\nEffects:\n  A previous hook is preserved as a `.hodei-boards-prev` sidecar and runs\n  first with the same arguments and stdin; its veto is preserved. The\n  managed script then records one brief local idempotent event carrying\n  the checkout destination captured at occurrence time and exits without\n  network access; a recording failure leaves a recoverable diagnostic in\n  hook-failures.log and never blocks Git. Install refuses in the hosted profile\n  and while bypass_git_hooks is enabled; the script also skips hosted\n  and HODEI_BOARDS_BYPASS_GIT_HOOKS=1 invocations. Uninstall leaves\n  foreign files untouched and reports hooks changed after installation\n  instead of deleting them (exit 1 when any hook changed). Reconcile is\n  read-only toward Git and the hook chain: it runs no hook, uses no\n  network, and a corrupt registry is reported instead of overwritten. Pre-push events reconcile as requested intentions only (HDB-81), never as publications; a confirmed push implies neither a merge nor task closure.\n";
+const HOOKS_HELP: &str = "Usage: hodei-boards hooks <status|doctor|install|uninstall|reconcile|verify-pushes|commit-msg> [options]\n\nManage local Git hook chains (pre-commit, prepare-commit-msg, commit-msg,\npost-checkout, post-commit, post-merge, post-rewrite, pre-push) without\nbreaking the user's existing chain.\nInstallation is an explicit personal opt-in stored only in the Git\ndirectory; it is never read from the versioned .board file.\n\nCommands:\n  status                Report manager, core.hooksPath and per-hook state\n  doctor                Report incompatible managers, bypass mismatches and\n                        hooks that changed since installation\n  install [--integrate] Install a delegating chain preserving any previous hook\n  uninstall             Remove the managed chain, restoring previous hooks\n                        and preserving foreign or changed files\n  reconcile             Consume captured post-checkout/post-commit/post-merge\n                        events into the local branch/commit/merge registry\n                        (HDB-80): revalidate each captured checkout, bind a\n                        task only on an exact task-worktree match (a branch\n                        name alone only suggests), link each commit once,\n                        and keep unresolved merges unintegrated pending\n  verify-pushes         Run the explicit bounded remote-reference query (HDB-81): confirm refs observed at the expected commit, prove rejection when the remote still shows the previous commit, leave timeouts unknown, and join integrated merges\n  commit-msg prepare|validate <message-file>\n                        Internal plumbing (HDB-83) called by the managed prepare-commit-msg/commit-msg scripts after delegating to any previous hook: suggest (prepare) or validate (validate) the optional Task-Id trailer under the locally configured hodei-boards.commit-trailer-mode (off by default, informative, strict)\n\nOptions:\n  --integrate           Explicitly integrate with a detected manager\n                        (husky, lefthook, pre-commit, custom core.hooksPath)\n                        without changing its configuration\n  --plain | --json      Plain text (default) or versioned JSON\n  -h, --help            Display this help\n\nEffects:\n  A previous hook is preserved as a `.hodei-boards-prev` sidecar and runs\n  first with the same arguments and stdin; its veto is preserved. The\n  managed script then records one brief local idempotent event carrying\n  the checkout destination captured at occurrence time and exits without\n  network access; a recording failure leaves a recoverable diagnostic in\n  hook-failures.log and never blocks Git. Install refuses in the hosted profile\n  and while bypass_git_hooks is enabled; the script also skips hosted\n  and HODEI_BOARDS_BYPASS_GIT_HOOKS=1 invocations. Uninstall leaves\n  foreign files untouched and reports hooks changed after installation\n  instead of deleting them (exit 1 when any hook changed). Reconcile is\n  read-only toward Git and the hook chain: it runs no hook, uses no\n  network, and a corrupt registry is reported instead of overwritten. Pre-push events reconcile as requested intentions only (HDB-81), never as publications; a confirmed push implies neither a merge nor task closure. The managed prepare-commit-msg/commit-msg scripts compose the optional Task-Id trailer convention (HDB-83) after the previous hook: informative mode suggests the trailer for exactly one candidate task and never blocks, strict mode requires it and blocks ambiguous or missing identities (no assignment), and an ambiguous identity is never assigned in any mode. The trailer is written once and idempotently (repeated hooks, amends and already prepared messages keep the message and a single trailer) and only ever carries a safe public task identifier. The managed pre-commit hook adds no Boards check of its own, only delegation to the locally configured previous hook. Boards commits revalidate the same rule at the authority even when bypass_git_hooks skips the client hooks; the hosted profile neither runs hooks nor applies the trailer. Without opt-in (mode off) commit behaviour is unchanged, and if the hodei-boards binary is missing from PATH strict mode fails closed instead of silently skipping the rule.\n";
 
 /// Resolves hook options from the project policy when a project is
 /// openable from the working directory; a bare Git checkout without a
@@ -12064,6 +12064,42 @@ fn print_push_publications(pushes: &[hodei_boards_core::PushPublication]) {
     }
 }
 
+/// Runs the internal `hooks commit-msg prepare|validate` plumbing
+/// (HDB-83) invoked by the managed prepare-commit-msg/commit-msg
+/// scripts. Informative suggestions go to stderr with exit 0; strict
+/// violations and configuration errors exit 1 with the typed reason.
+fn run_commit_msg_hook_command(args: &[String]) -> ExitCode {
+    use hodei_boards_backlog::git_commit_msg::{run_commit_msg_hook, CommitMsgHookAction};
+    if args
+        .iter()
+        .any(|arg| matches!(arg.as_str(), "-h" | "--help"))
+    {
+        return print_help(HOOKS_HELP);
+    }
+    let [action, message_file] = args else {
+        return fail("error: usage: hodei-boards hooks commit-msg prepare|validate <message-file>");
+    };
+    let action = match action.as_str() {
+        "prepare" => CommitMsgHookAction::Prepare,
+        "validate" => CommitMsgHookAction::Validate,
+        other => {
+            return fail(&format!(
+                "error: unknown commit-msg action '{other}'\nRun 'hodei-boards hooks --help' for usage."
+            ));
+        }
+    };
+    let start = hooks_start_dir();
+    match run_commit_msg_hook(&start, std::path::Path::new(message_file), action) {
+        Ok(outcome) => {
+            if let Some(warning) = outcome.warning {
+                eprintln!("hodei-boards: {warning}");
+            }
+            ExitCode::SUCCESS
+        }
+        Err(error) => fail(&format!("hodei-boards commit-msg hook: {error}")),
+    }
+}
+
 fn run_hooks(args: &[String]) -> ExitCode {
     use hodei_boards_backlog::git_hooks as hooks_api;
     let Some(command) = args.first() else {
@@ -12071,6 +12107,14 @@ fn run_hooks(args: &[String]) -> ExitCode {
     };
     if matches!(command.as_str(), "-h" | "--help" | "help") {
         return print_help(HOOKS_HELP);
+    }
+    // HDB-83 plumbing for the managed prepare-commit-msg/commit-msg
+    // scripts: `hooks commit-msg prepare|validate <message-file>`.
+    // It takes positional arguments, so it is handled before the
+    // option loop below and never opens a project (which could
+    // write); it only reads Git configuration and staged paths.
+    if command == "commit-msg" {
+        return run_commit_msg_hook_command(&args[1..]);
     }
     if !matches!(
         command.as_str(),

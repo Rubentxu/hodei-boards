@@ -35,6 +35,9 @@ pub enum GitWriteError {
     },
     /// The operation could not proceed for another reason.
     Message(String),
+    /// An optional local commit-message convention (HDB-83) was
+    /// violated or could not be configured safely.
+    CommitConvention(String),
 }
 
 impl fmt::Display for GitWriteError {
@@ -51,6 +54,7 @@ impl fmt::Display for GitWriteError {
                 stderr
             ),
             Self::Message(message) => f.write_str(message),
+            Self::CommitConvention(reason) => write!(f, "commit convention violated: {reason}"),
         }
     }
 }
@@ -612,7 +616,8 @@ pub fn commit_files(
         return Ok(());
     };
     let bypass_hooks = project.config.bypass_git_hooks == Some(true);
-    commit_files_in_repo(&repo_root, message, paths, bypass_hooks, true)
+    let prefix = crate::mutate::task_prefix(&project.config);
+    commit_files_in_repo(&repo_root, message, paths, bypass_hooks, true, &prefix)
 }
 
 /// Hosted-profile commit (HDB-33 / HST-05): identical path-scoped
@@ -620,7 +625,9 @@ pub fn commit_files(
 /// `prepare-commit-msg`, `commit-msg` or `post-commit` — because
 /// hook files inside a tenant checkout are untrusted content.
 /// The local profile keeps the observed hook behaviour through
-/// [`commit_files`].
+/// [`commit_files`]. The optional trailer convention (HDB-83) is a
+/// local-profile rule: hosted commits neither run hooks nor apply
+/// it, because its configuration lives in the tenant checkout.
 pub fn commit_files_hosted(
     project: &ProjectContext,
     message: &str,
@@ -629,7 +636,8 @@ pub fn commit_files_hosted(
     let Some(repo_root) = repository_root(&project.root) else {
         return Ok(());
     };
-    commit_files_in_repo(&repo_root, message, paths, true, false)
+    let prefix = crate::mutate::task_prefix(&project.config);
+    commit_files_in_repo(&repo_root, message, paths, true, false, &prefix)
 }
 
 fn commit_files_in_repo(
@@ -638,6 +646,7 @@ fn commit_files_in_repo(
     paths: &[PathBuf],
     bypass_hooks: bool,
     run_hooks: bool,
+    task_prefix: &str,
 ) -> Result<(), GitWriteError> {
     let mut relative_paths: Vec<String> = Vec::new();
     for path in paths {
@@ -672,6 +681,12 @@ fn commit_files_in_repo(
         );
     }
     let mut commit_entries = owned_entries.clone();
+    // HDB-83: task candidates for the optional Task-Id trailer come
+    // from the committed task-file paths themselves.
+    let trailer_candidates: Vec<String> = relative_paths
+        .iter()
+        .filter_map(|relative| crate::git_commit_msg::task_id_from_path(task_prefix, relative))
+        .collect();
 
     let temporary = temp_index_dir();
     fs::create_dir_all(&temporary).map_err(|error| {
@@ -710,6 +725,38 @@ fn commit_files_in_repo(
                 &[&message_arg, "message"],
                 &index_env,
             )?;
+        }
+        // HDB-83: the authority revalidates the optional trailer
+        // convention after prepare-commit-msg (so a previous hook's
+        // edits and veto are preserved) and before commit-msg sees
+        // the finished message. This runs even when bypass_git_hooks
+        // skips the client hooks: a mandatory rule is never enforced
+        // by the client hook alone. The hosted profile passes
+        // run_hooks=false and never applies it. Without opt-in the
+        // message file is not even read back.
+        if run_hooks {
+            let mode = crate::git_commit_msg::resolve_commit_trailer_mode(repo_root)?;
+            if mode != crate::git_commit_msg::CommitTrailerMode::Off {
+                let current = fs::read_to_string(&message_path).map_err(|error| {
+                    GitWriteError::Message(format!(
+                        "Cannot read prepared commit message {}: {error}",
+                        message_path.display()
+                    ))
+                })?;
+                let updated = crate::git_commit_msg::apply_commit_conventions(
+                    &current,
+                    mode,
+                    &trailer_candidates,
+                )?;
+                if updated != current {
+                    fs::write(&message_path, &updated).map_err(|error| {
+                        GitWriteError::Message(format!(
+                            "Cannot write commit message {}: {error}",
+                            message_path.display()
+                        ))
+                    })?;
+                }
+            }
         }
         if run_hooks && !bypass_hooks {
             run_commit_hook(repo_root, "commit-msg", &[&message_arg], &index_env)?;
@@ -872,12 +919,14 @@ fn stage_once_and_commit(
     run_git(repo_root, &["add", relative], None, None, &[])?;
     *expected_index_entries = read_index_entries(repo_root, relative, None)?;
     on_staged(expected_index_entries);
+    let prefix = crate::mutate::task_prefix(&project.config);
     commit_files_in_repo(
         repo_root,
         message,
         &[path.to_path_buf()],
         project.config.bypass_git_hooks == Some(true),
         true,
+        &prefix,
     )
 }
 
