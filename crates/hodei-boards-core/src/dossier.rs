@@ -73,8 +73,27 @@
 //!   and no push state ever closes a task. A proven rejection
 //!   and an unknown outcome (disconnect, timeout) stay distinct
 //!   states, and a timeout is never a success.
+//! - Field history, batch selection and recoverable drafts
+//!   (HDB-100 / DIST-HIS1) are pure derivations over already
+//!   recorded operations, never a new store: each recorded
+//!   operation arrives with its operation identity, receipt
+//!   when confirmed, and the revisions before/after, and the
+//!   builder attributes every criterion (or field) change to
+//!   that operation and revision only inside the caller's
+//!   authorized scopes — an out-of-scope operation contributes
+//!   an anonymous withheld count and no identifier, text or
+//!   hash at all. Selecting a batch plans publication of
+//!   exactly the chosen operations, leaves every other pending
+//!   operation independent and intact, and warns before
+//!   publishing when a chosen operation depends on one outside
+//!   the lot (and not already published). A saved draft is a
+//!   digest-bound base/edit pair: restoring it after a remote
+//!   change recomputes the three-way diff against the new
+//!   revision through the shared merge rules, shows the
+//!   conflicts, and overwrites neither the remote nor the
+//!   draft in silence.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -90,6 +109,9 @@ use crate::execution::{
 };
 use crate::experience::{eq_ci, DeepLink};
 use crate::extension::TaskIdentity;
+use crate::merge::{
+    diff_fields, merge_tasks, FieldConflict, FieldDiff, MergeChecklistItem, MergeOutcome, MergeTask,
+};
 
 /// DTO schema version emitted by the dossier rules.
 pub const DOSSIER_SCHEMA_VERSION: u32 = 1;
@@ -4134,6 +4156,731 @@ pub fn transition_push_ref(record: &mut PushRefPublication, evidence: &PushEvide
     }
 }
 
+/// DTO schema version emitted by the field-history derivation (HDB-100).
+pub const HISTORY_SCHEMA_VERSION: &str = "hodei-boards/field-history@1";
+/// DTO schema version emitted by the operation-batch plan (HDB-100).
+pub const OPERATION_BATCH_SCHEMA_VERSION: &str = "hodei-boards/operation-batch@1";
+/// DTO schema version emitted by recoverable drafts (HDB-100).
+pub const RECOVERABLE_DRAFT_SCHEMA_VERSION: &str = "hodei-boards/recoverable-draft@1";
+
+/// History status: at least one change is visible to the caller.
+pub const HISTORY_PRESENT: &str = "present";
+/// History status: the slice holds no recorded change at all.
+pub const HISTORY_ABSENT: &str = "absent";
+/// History status: recorded changes exist but none falls inside
+/// the caller's authorized scopes; nothing from them is shown.
+pub const HISTORY_NOT_VISIBLE: &str = "not-visible";
+
+/// Batch plan status: the chosen lot may publish as planned.
+pub const BATCH_READY: &str = "ready";
+/// Batch plan status: a chosen operation depends on an operation
+/// outside the lot (and not already published); the caller is
+/// warned before anything publishes.
+pub const BATCH_BLOCKED_MISSING_DEPENDENCY: &str = "blocked-missing-dependency";
+/// Batch plan status: the chosen lot's dependencies cycle.
+pub const BATCH_BLOCKED_DEPENDENCY_CYCLE: &str = "blocked-dependency-cycle";
+
+/// Draft restore status: the remote revision is still the draft
+/// base and the draft applies cleanly.
+pub const DRAFT_RESTORE_CLEAN: &str = "clean";
+/// Draft restore status: the remote moved, the diff was
+/// recomputed against the new revision and everything converged.
+pub const DRAFT_RESTORE_REBASED: &str = "rebased";
+/// Draft restore status: at least one field conflicts against the
+/// new remote revision; nothing was picked for it.
+pub const DRAFT_RESTORE_CONFLICTS: &str = "conflicts";
+
+/// Typed failures of the field-history, batch and draft rules
+/// (HDB-100). Failures are returned to the caller, never panicked
+/// on user input; messages never echo out-of-scope content.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HistoryError {
+    /// A field does not satisfy its contract.
+    InvalidField(&'static str),
+    /// A selected operation is neither pending nor already published.
+    UnknownOperation(String),
+    /// The same operation identity appears twice in one pending set.
+    DuplicateOperation(String),
+    /// The batch plan is not publishable (missing dependency or
+    /// cycle); applying it must warn instead of publishing.
+    NotPublishable,
+}
+
+impl HistoryError {
+    /// Stable failure code for surfaces.
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::InvalidField(_) => "INVALID_INPUT",
+            Self::UnknownOperation(_) => "UNKNOWN_OPERATION",
+            Self::DuplicateOperation(_) => "DUPLICATE_OPERATION",
+            Self::NotPublishable => "BATCH_NOT_PUBLISHABLE",
+        }
+    }
+}
+
+impl std::fmt::Display for HistoryError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::InvalidField(field) => write!(f, "invalid history field: {field}"),
+            Self::UnknownOperation(id) => write!(f, "unknown operation: {id}"),
+            Self::DuplicateOperation(id) => {
+                write!(f, "duplicate pending operation: {id}")
+            }
+            Self::NotPublishable => {
+                f.write_str("batch plan is not publishable; a dependency is missing or cyclic")
+            }
+        }
+    }
+}
+
+impl std::error::Error for HistoryError {}
+
+fn clean_history_field(label: &'static str, value: &str) -> Result<(), HistoryError> {
+    let trimmed = value.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > 2048
+        || trimmed.chars().any(char::is_control)
+        || trimmed != value
+    {
+        return Err(HistoryError::InvalidField(label));
+    }
+    Ok(())
+}
+
+/// One already-recorded operation change, as translated by the
+/// adapter from the owning journal (HDB-22 registry plus the
+/// SYN2/SYN3 operation records and their receipts): the
+/// operation identity, its receipt when confirmation exists,
+/// the revisions before and after, and the field value before
+/// and after. For a criterion change the texts are the
+/// criterion texts and `field` names the criterion field; the
+/// criterion hash is derived here from the normalized text,
+/// never supplied by the caller.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryOperationInput {
+    /// Recorded operation identity (journal operation key).
+    pub operation_id: String,
+    /// Receipt identity, when the operation was confirmed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub receipt_id: Option<String>,
+    /// Journal sequence of the operation (attribution order).
+    pub sequence: u64,
+    /// Authorization scope the adapter resolved for this change
+    /// (tenant/source/project composite as admitted by CLA).
+    pub scope: String,
+    /// Field changed (for example `acceptance_criteria`).
+    pub field: String,
+    /// Revision before the operation.
+    pub revision_before: String,
+    /// Revision after the operation (resulting revision).
+    pub revision_after: String,
+    /// Field text before the operation; `None` when added.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_text: Option<String>,
+    /// Field text after the operation; `None` when removed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_text: Option<String>,
+    /// Checked state before, for checklist fields.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_checked: Option<bool>,
+    /// Checked state after, for checklist fields.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_checked: Option<bool>,
+}
+
+/// One criterion/field change attributed to its operation and
+/// revisions, inside the caller's authorized scope (HDB-100).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FieldProvenanceEntry {
+    /// Recorded operation identity that made the change.
+    pub operation_id: String,
+    /// Receipt identity, when the operation was confirmed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub receipt_id: Option<String>,
+    /// Journal sequence of the operation.
+    pub sequence: u64,
+    /// Authorized scope of the change.
+    pub scope: String,
+    /// Field changed.
+    pub field: String,
+    /// Revision before the operation.
+    pub revision_before: String,
+    /// Revision after the operation.
+    pub revision_after: String,
+    /// Criterion identity before (normalized-text hash), when any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_criterion_hash: Option<String>,
+    /// Criterion identity after (normalized-text hash), when any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_criterion_hash: Option<String>,
+    /// Field text before the operation; absent when added.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_text: Option<String>,
+    /// Field text after the operation; absent when removed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_text: Option<String>,
+    /// Checked state before, for checklist fields.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_checked: Option<bool>,
+    /// Checked state after, for checklist fields.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_checked: Option<bool>,
+}
+
+/// Field history visible to one session (HDB-100): the
+/// attributed changes inside the caller's authorized scopes,
+/// plus an anonymous count of withheld operations. A withheld
+/// operation contributes no identifier, text, hash or revision
+/// here — only the count — so a session never learns what
+/// changed outside its scope.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FieldHistory {
+    /// DTO schema version.
+    pub schema_version: String,
+    /// `present`, `absent` or `not-visible`.
+    pub status: String,
+    /// Attributed changes, journal-sequence order.
+    pub entries: Vec<FieldProvenanceEntry>,
+    /// Anonymous count of operations withheld by scope.
+    pub withheld_operations: usize,
+    /// The caller's own authorized scopes (sorted, deduplicated).
+    pub authorized_scopes: Vec<String>,
+}
+
+impl FieldHistory {
+    /// Changes that produced or replaced the criterion with this
+    /// normalized-text hash, in journal order. Answers "which
+    /// operation and revision changed this criterion" inside the
+    /// scope this history was built for.
+    #[must_use]
+    pub fn entries_for_criterion_hash(&self, hash: &str) -> Vec<&FieldProvenanceEntry> {
+        self.entries
+            .iter()
+            .filter(|entry| {
+                entry.current_criterion_hash.as_deref() == Some(hash)
+                    || entry.previous_criterion_hash.as_deref() == Some(hash)
+            })
+            .collect()
+    }
+
+    /// Changes made by one recorded operation, in journal order.
+    #[must_use]
+    pub fn entries_for_operation(&self, operation_id: &str) -> Vec<&FieldProvenanceEntry> {
+        self.entries
+            .iter()
+            .filter(|entry| entry.operation_id == operation_id)
+            .collect()
+    }
+}
+
+/// Builds the field history one session may see (HDB-100, AC1).
+///
+/// `operations` is the already-recorded slice the adapter
+/// assembled; `authorized_scopes` is the calling session's
+/// authorized scope set. Only operations whose scope is in that
+/// set are attributed, each to its operation, receipt when
+/// present, and before/after revisions. Out-of-scope operations
+/// are counted anonymously and contribute nothing else. Exact
+/// replays of one change collapse to a single entry; entries
+/// are ordered by journal sequence, then operation identity.
+pub fn build_field_history(
+    operations: &[HistoryOperationInput],
+    authorized_scopes: &[String],
+) -> Result<FieldHistory, HistoryError> {
+    let mut scopes: Vec<String> = Vec::new();
+    for scope in authorized_scopes {
+        clean_history_field("authorizedScopes", scope)?;
+        if !scopes.contains(scope) {
+            scopes.push(scope.clone());
+        }
+    }
+    scopes.sort();
+    let authorized: BTreeSet<&str> = scopes.iter().map(String::as_str).collect();
+    for operation in operations {
+        clean_history_field("operationId", &operation.operation_id)?;
+        if let Some(receipt_id) = &operation.receipt_id {
+            clean_history_field("receiptId", receipt_id)?;
+        }
+        clean_history_field("scope", &operation.scope)?;
+        clean_history_field("field", &operation.field)?;
+        clean_history_field("revisionBefore", &operation.revision_before)?;
+        clean_history_field("revisionAfter", &operation.revision_after)?;
+        if operation.previous_text.is_none() && operation.current_text.is_none() {
+            return Err(HistoryError::InvalidField("text"));
+        }
+        for text in [&operation.previous_text, &operation.current_text]
+            .into_iter()
+            .flatten()
+        {
+            if text.trim().is_empty() {
+                return Err(HistoryError::InvalidField("text"));
+            }
+        }
+    }
+    let mut entries: Vec<FieldProvenanceEntry> = Vec::new();
+    let mut withheld_operations = 0usize;
+    for operation in operations {
+        if !authorized.contains(operation.scope.as_str()) {
+            withheld_operations += 1;
+            continue;
+        }
+        entries.push(FieldProvenanceEntry {
+            operation_id: operation.operation_id.clone(),
+            receipt_id: operation.receipt_id.clone(),
+            sequence: operation.sequence,
+            scope: operation.scope.clone(),
+            field: operation.field.clone(),
+            revision_before: operation.revision_before.clone(),
+            revision_after: operation.revision_after.clone(),
+            previous_criterion_hash: operation.previous_text.as_deref().map(criterion_identity),
+            current_criterion_hash: operation.current_text.as_deref().map(criterion_identity),
+            previous_text: operation.previous_text.clone(),
+            current_text: operation.current_text.clone(),
+            previous_checked: operation.previous_checked,
+            current_checked: operation.current_checked,
+        });
+    }
+    entries.sort_by(|left, right| {
+        left.sequence
+            .cmp(&right.sequence)
+            .then_with(|| left.operation_id.cmp(&right.operation_id))
+            .then_with(|| left.field.cmp(&right.field))
+            .then_with(|| left.revision_after.cmp(&right.revision_after))
+    });
+    entries.dedup();
+    let status = if !entries.is_empty() {
+        HISTORY_PRESENT
+    } else if operations.is_empty() {
+        HISTORY_ABSENT
+    } else {
+        HISTORY_NOT_VISIBLE
+    };
+    Ok(FieldHistory {
+        schema_version: HISTORY_SCHEMA_VERSION.to_string(),
+        status: status.to_string(),
+        entries,
+        withheld_operations,
+        authorized_scopes: scopes,
+    })
+}
+
+/// One pending (not yet published) operation a batch may select
+/// (HDB-100, AC2). Dependencies name other operation identities
+/// that must already be published before this one may publish.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingOperationInput {
+    /// Pending operation identity.
+    pub operation_id: String,
+    /// Operation identities this one depends on.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub depends_on: Vec<String>,
+}
+
+/// One dependency a selected operation needs but the chosen lot
+/// does not contain (and which is not already published).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MissingDependency {
+    /// Selected operation that needs the dependency.
+    pub operation_id: String,
+    /// Missing dependency identity.
+    pub depends_on: String,
+}
+
+/// Plan for publishing exactly one chosen lot (HDB-100, AC2).
+///
+/// `publish` lists only the selected pending operations — in
+/// dependency order when `publishable`, otherwise in pending
+/// order as the intended lot the caller must fix first.
+/// `remaining` lists every other pending operation, untouched:
+/// planning or applying this lot never carries, mutates or
+/// partially publishes them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OperationBatchPlan {
+    /// DTO schema version.
+    pub schema_version: String,
+    /// `ready`, `blocked-missing-dependency` or
+    /// `blocked-dependency-cycle`.
+    pub status: String,
+    /// Whether the lot may publish now. False warns before
+    /// publishing: a dependency is missing or cyclic.
+    pub publishable: bool,
+    /// Selected operations only, never any other pending one.
+    pub publish: Vec<PendingOperationInput>,
+    /// Direct dependencies absent from the lot.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missing_dependencies: Vec<MissingDependency>,
+    /// Selected operations inside a dependency cycle, when any.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cycle_operation_ids: Vec<String>,
+    /// Every non-selected pending operation, intact and in order.
+    pub remaining: Vec<PendingOperationInput>,
+    /// Selected identities already published (idempotent no-ops).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub already_selected_published: Vec<String>,
+    /// Already-published identities the caller declared.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub already_published: Vec<String>,
+}
+
+/// Plans publication of exactly the selected lot (HDB-100, AC2).
+///
+/// An unknown selected identity fails closed as a typed error.
+/// A selected operation whose dependency is neither in the lot
+/// nor already published yields a `blocked-missing-dependency`
+/// plan naming it — the warning happens here, before any
+/// publish effect. Dependencies inside the lot publish first
+/// (stable order by pending sequence); a cycle blocks the plan.
+pub fn plan_operation_batch(
+    pending: &[PendingOperationInput],
+    selected_ids: &[String],
+    already_published_ids: &[String],
+) -> Result<OperationBatchPlan, HistoryError> {
+    let mut pending_ids: BTreeSet<&str> = BTreeSet::new();
+    for operation in pending {
+        clean_history_field("operationId", &operation.operation_id)?;
+        for dependency in &operation.depends_on {
+            clean_history_field("dependsOn", dependency)?;
+        }
+        if !pending_ids.insert(operation.operation_id.as_str()) {
+            return Err(HistoryError::DuplicateOperation(
+                operation.operation_id.clone(),
+            ));
+        }
+    }
+    let mut already_published: Vec<String> = Vec::new();
+    for id in already_published_ids {
+        clean_history_field("alreadyPublished", id)?;
+        if !already_published.contains(id) {
+            already_published.push(id.clone());
+        }
+    }
+    already_published.sort();
+    let published_set: BTreeSet<&str> = already_published.iter().map(String::as_str).collect();
+    let mut selected: BTreeSet<&str> = BTreeSet::new();
+    let mut already_selected_published: Vec<String> = Vec::new();
+    for id in selected_ids {
+        clean_history_field("selected", id)?;
+        if published_set.contains(id.as_str()) && !pending_ids.contains(id.as_str()) {
+            if !already_selected_published.contains(id) {
+                already_selected_published.push(id.clone());
+            }
+            continue;
+        }
+        if !pending_ids.contains(id.as_str()) {
+            return Err(HistoryError::UnknownOperation(id.clone()));
+        }
+        selected.insert(id.as_str());
+    }
+    already_selected_published.sort();
+    let publish_intended: Vec<PendingOperationInput> = pending
+        .iter()
+        .filter(|operation| selected.contains(operation.operation_id.as_str()))
+        .cloned()
+        .collect();
+    let remaining: Vec<PendingOperationInput> = pending
+        .iter()
+        .filter(|operation| !selected.contains(operation.operation_id.as_str()))
+        .cloned()
+        .collect();
+    let mut missing_dependencies: Vec<MissingDependency> = Vec::new();
+    for operation in &publish_intended {
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        for dependency in &operation.depends_on {
+            if !seen.insert(dependency.as_str()) {
+                continue;
+            }
+            if !selected.contains(dependency.as_str())
+                && !published_set.contains(dependency.as_str())
+            {
+                missing_dependencies.push(MissingDependency {
+                    operation_id: operation.operation_id.clone(),
+                    depends_on: dependency.clone(),
+                });
+            }
+        }
+    }
+    let (status, publishable, publish, cycle_operation_ids) = if !missing_dependencies.is_empty() {
+        (
+            BATCH_BLOCKED_MISSING_DEPENDENCY,
+            false,
+            publish_intended.clone(),
+            Vec::new(),
+        )
+    } else {
+        // Stable topological order: repeatedly take, in
+        // pending order, operations whose in-lot deps are
+        // already placed (out-of-lot deps are published).
+        let mut placed: BTreeSet<String> =
+            published_set.iter().map(|id| (*id).to_string()).collect();
+        let mut ordered: Vec<PendingOperationInput> = Vec::new();
+        let mut leftover: Vec<PendingOperationInput> = publish_intended.clone();
+        while !leftover.is_empty() {
+            let Some(position) = leftover.iter().position(|operation| {
+                operation.depends_on.iter().all(|dependency| {
+                    !selected.contains(dependency.as_str()) || placed.contains(dependency.as_str())
+                })
+            }) else {
+                break;
+            };
+            let operation = leftover.remove(position);
+            placed.insert(operation.operation_id.clone());
+            ordered.push(operation);
+        }
+        let cycle_ids: Vec<String> = publish_intended
+            .iter()
+            .filter(|operation| {
+                ordered
+                    .iter()
+                    .all(|placed_op| placed_op.operation_id != operation.operation_id)
+            })
+            .map(|operation| operation.operation_id.clone())
+            .collect();
+        if cycle_ids.is_empty() {
+            (BATCH_READY, true, ordered, Vec::new())
+        } else {
+            (
+                BATCH_BLOCKED_DEPENDENCY_CYCLE,
+                false,
+                publish_intended.clone(),
+                cycle_ids,
+            )
+        }
+    };
+    Ok(OperationBatchPlan {
+        schema_version: OPERATION_BATCH_SCHEMA_VERSION.to_string(),
+        status: status.to_string(),
+        publishable,
+        publish,
+        missing_dependencies,
+        cycle_operation_ids,
+        remaining,
+        already_selected_published,
+        already_published,
+    })
+}
+
+/// Applies a publishable batch plan to the pending set
+/// (HDB-100, AC2): returns `(published, remaining)` where
+/// `remaining` is exactly the pending operations outside the
+/// lot, cloned intact and in pending order. A non-publishable
+/// plan or a plan that does not partition `pending` fails as a
+/// typed error; nothing publishes partially.
+pub fn apply_operation_batch_plan(
+    pending: &[PendingOperationInput],
+    plan: &OperationBatchPlan,
+) -> Result<(Vec<PendingOperationInput>, Vec<PendingOperationInput>), HistoryError> {
+    if !plan.publishable {
+        return Err(HistoryError::NotPublishable);
+    }
+    let pending_by_id: BTreeMap<&str, &PendingOperationInput> = pending
+        .iter()
+        .map(|operation| (operation.operation_id.as_str(), operation))
+        .collect();
+    if pending_by_id.len() != pending.len() {
+        return Err(HistoryError::InvalidField("pending"));
+    }
+    let mut covered: BTreeSet<&str> = BTreeSet::new();
+    let mut published: Vec<PendingOperationInput> = Vec::new();
+    for operation in &plan.publish {
+        let Some(original) = pending_by_id.get(operation.operation_id.as_str()) else {
+            return Err(HistoryError::InvalidField("plan"));
+        };
+        if *original != operation || !covered.insert(operation.operation_id.as_str()) {
+            return Err(HistoryError::InvalidField("plan"));
+        }
+        published.push((*original).clone());
+    }
+    let mut remaining: Vec<PendingOperationInput> = Vec::new();
+    for operation in pending {
+        if covered.contains(operation.operation_id.as_str()) {
+            continue;
+        }
+        if !plan.remaining.iter().any(|entry| entry == operation) {
+            return Err(HistoryError::InvalidField("plan"));
+        }
+        remaining.push(operation.clone());
+    }
+    if plan.remaining.len() != remaining.len() {
+        return Err(HistoryError::InvalidField("plan"));
+    }
+    Ok((published, remaining))
+}
+
+/// Digest binding a draft to its identity, scope, base revision,
+/// save instant and both snapshots (base and edited).
+#[must_use]
+pub fn recoverable_draft_digest(
+    draft_id: &str,
+    scope: &str,
+    base_revision: &str,
+    saved_at_unix: i64,
+    base: &MergeTask,
+    edited: &MergeTask,
+) -> String {
+    let material = format!(
+        "{RECOVERABLE_DRAFT_SCHEMA_VERSION}\u{0}{draft_id}\u{0}{scope}\u{0}{base_revision}\u{0}{saved_at_unix}\u{0}{}\u{0}{}",
+        serde_json::to_string(base).unwrap_or_default(),
+        serde_json::to_string(edited).unwrap_or_default()
+    );
+    sha256_hex(material.as_bytes())
+}
+
+/// A saved, recoverable draft (HDB-100, AC3): the base snapshot
+/// and revision it started from, the edited snapshot, and a
+/// digest binding all of it. The adapter persists this value;
+/// this module owns no draft store.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecoverableDraft {
+    /// DTO schema version.
+    pub schema_version: String,
+    /// Draft identity.
+    pub draft_id: String,
+    /// Scope the draft belongs to.
+    pub scope: String,
+    /// Revision the base snapshot was taken at.
+    pub base_revision: String,
+    /// Base snapshot as saved.
+    pub base: MergeTask,
+    /// Edited snapshot as saved.
+    pub edited: MergeTask,
+    /// Save instant, Unix seconds.
+    pub saved_at_unix: i64,
+    /// Digest over identity, scope, revisions and snapshots.
+    pub digest: String,
+}
+
+/// Saves a draft value with its binding digest (HDB-100, AC3).
+pub fn save_recoverable_draft(
+    draft_id: &str,
+    scope: &str,
+    base_revision: &str,
+    base: MergeTask,
+    edited: MergeTask,
+    saved_at_unix: i64,
+) -> Result<RecoverableDraft, HistoryError> {
+    clean_history_field("draftId", draft_id)?;
+    clean_history_field("scope", scope)?;
+    clean_history_field("baseRevision", base_revision)?;
+    let digest = recoverable_draft_digest(
+        draft_id,
+        scope,
+        base_revision,
+        saved_at_unix,
+        &base,
+        &edited,
+    );
+    Ok(RecoverableDraft {
+        schema_version: RECOVERABLE_DRAFT_SCHEMA_VERSION.to_string(),
+        draft_id: draft_id.to_string(),
+        scope: scope.to_string(),
+        base_revision: base_revision.to_string(),
+        base,
+        edited,
+        saved_at_unix,
+        digest,
+    })
+}
+
+/// Outcome of restoring a draft against a (possibly moved)
+/// remote revision (HDB-100, AC3). The diff is always recomputed
+/// against the new remote; conflicts are shown verbatim and
+/// nothing is picked for them. `overwrites_remote` and
+/// `overwrites_draft` are always false: restoring writes
+/// neither side, and `retained_edited` echoes the draft's edit
+/// unchanged for the caller to keep or resolve explicitly.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DraftRestore {
+    /// DTO schema version.
+    pub schema_version: String,
+    /// Draft identity restored.
+    pub draft_id: String,
+    /// Revision the draft was based on.
+    pub base_revision: String,
+    /// Remote revision the diff was recomputed against.
+    pub remote_revision: String,
+    /// `clean`, `rebased` or `conflicts`.
+    pub status: String,
+    /// Converged candidate, absent while any field conflicts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restored: Option<MergeTask>,
+    /// Conflicts against the new remote, with all three values.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub conflicts: Vec<FieldConflict>,
+    /// Field-by-field diff recomputed against the new remote.
+    pub diffs: Vec<FieldDiff>,
+    /// The draft's edited snapshot, retained unchanged.
+    pub retained_edited: MergeTask,
+    /// Digest of the saved draft that was restored.
+    pub draft_digest: String,
+    /// Always false: restoring never overwrites the remote.
+    pub overwrites_remote: bool,
+    /// Always false: restoring never overwrites the draft.
+    pub overwrites_draft: bool,
+}
+
+/// Restores a saved draft after a remote change (HDB-100, AC3).
+///
+/// The draft digest is revalidated first (a tampered draft is a
+/// typed error, never a silent restore). The three-way diff and
+/// merge then run over base / draft edit / current remote
+/// through the shared merge rules, so a criterion the remote
+/// edited while the draft checked or edited it surfaces as a
+/// `CriterionModified` conflict instead of an overwrite.
+pub fn restore_recoverable_draft(
+    draft: &RecoverableDraft,
+    remote: &MergeTask,
+    remote_revision: &str,
+) -> Result<DraftRestore, HistoryError> {
+    clean_history_field("remoteRevision", remote_revision)?;
+    let expected = recoverable_draft_digest(
+        &draft.draft_id,
+        &draft.scope,
+        &draft.base_revision,
+        draft.saved_at_unix,
+        &draft.base,
+        &draft.edited,
+    );
+    if expected != draft.digest {
+        return Err(HistoryError::InvalidField("digest"));
+    }
+    let diffs = diff_fields(Some(&draft.base), &draft.edited, Some(remote));
+    let (status, restored, conflicts) =
+        match merge_tasks(Some(&draft.base), &draft.edited, Some(remote)) {
+            MergeOutcome::Converged(task) => {
+                let status = if remote_revision == draft.base_revision {
+                    DRAFT_RESTORE_CLEAN
+                } else {
+                    DRAFT_RESTORE_REBASED
+                };
+                (status, task.map(|boxed| *boxed), Vec::new())
+            }
+            MergeOutcome::Conflicted(conflicts) => (DRAFT_RESTORE_CONFLICTS, None, conflicts),
+        };
+    Ok(DraftRestore {
+        schema_version: RECOVERABLE_DRAFT_SCHEMA_VERSION.to_string(),
+        draft_id: draft.draft_id.clone(),
+        base_revision: draft.base_revision.clone(),
+        remote_revision: remote_revision.to_string(),
+        status: status.to_string(),
+        restored,
+        conflicts,
+        diffs,
+        retained_edited: draft.edited.clone(),
+        draft_digest: draft.digest.clone(),
+        overwrites_remote: false,
+        overwrites_draft: false,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
@@ -5348,5 +6095,264 @@ mod tests {
             }
         ));
         assert_eq!(record.state, PushRefState::Confirmed);
+    }
+
+    fn history_operation(
+        id: &str,
+        sequence: u64,
+        scope: &str,
+        previous: Option<&str>,
+        current: Option<&str>,
+    ) -> HistoryOperationInput {
+        HistoryOperationInput {
+            operation_id: id.to_string(),
+            receipt_id: Some(format!("rcpt-{id}")),
+            sequence,
+            scope: scope.to_string(),
+            field: "acceptance_criteria".to_string(),
+            revision_before: "rev-1".to_string(),
+            revision_after: "rev-2".to_string(),
+            previous_text: previous.map(str::to_string),
+            current_text: current.map(str::to_string),
+            previous_checked: previous.map(|_| false),
+            current_checked: current.map(|_| true),
+        }
+    }
+
+    #[test]
+    fn field_history_attributes_only_inside_authorized_scope() {
+        let operations = vec![
+            history_operation("op-in", 2, "acme/proj", Some("old text"), Some("new text")),
+            history_operation(
+                "op-out",
+                1,
+                "other/proj",
+                Some("secret old"),
+                Some("secret new"),
+            ),
+        ];
+        let inside = build_field_history(&operations, &["acme/proj".to_string()])
+            .expect("authorized session builds history");
+        assert_eq!(inside.status, HISTORY_PRESENT);
+        assert_eq!(inside.withheld_operations, 1);
+        let hits = inside.entries_for_criterion_hash(&criterion_identity("new text"));
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].operation_id, "op-in");
+        assert_eq!(hits[0].receipt_id.as_deref(), Some("rcpt-op-in"));
+        assert_eq!(hits[0].revision_after, "rev-2");
+        assert_eq!(
+            hits[0].previous_criterion_hash.as_deref(),
+            Some(criterion_identity("old text").as_str())
+        );
+
+        let outside = build_field_history(&operations, &["elsewhere".to_string()])
+            .expect("foreign session builds an empty history");
+        assert_eq!(outside.status, HISTORY_NOT_VISIBLE);
+        assert!(outside.entries.is_empty());
+        assert_eq!(outside.withheld_operations, 2);
+        let encoded = serde_json::to_string(&outside).expect("encode history");
+        for leaked in [
+            "op-in",
+            "op-out",
+            "secret new",
+            "new text",
+            "rev-2",
+            "rcpt-op-in",
+        ] {
+            assert!(!encoded.contains(leaked), "history leaked {leaked}");
+        }
+    }
+
+    #[test]
+    fn field_history_empty_slice_is_absent_not_not_visible() {
+        let history = build_field_history(&[], &["acme/proj".to_string()])
+            .expect("empty slice builds history");
+        assert_eq!(history.status, HISTORY_ABSENT);
+        assert_eq!(history.withheld_operations, 0);
+    }
+
+    #[test]
+    fn field_history_invalid_input_is_typed_not_panicked() {
+        let mut bad = history_operation("op-1", 1, "acme/proj", None, None);
+        let error = build_field_history(std::slice::from_ref(&bad), &["acme/proj".to_string()])
+            .expect_err("both texts absent is invalid");
+        assert_eq!(error.code(), "INVALID_INPUT");
+        bad.current_text = Some("text".to_string());
+        bad.operation_id = " op-1".to_string();
+        let error = build_field_history(std::slice::from_ref(&bad), &["acme/proj".to_string()])
+            .expect_err("unclean operation id is invalid");
+        assert_eq!(error, HistoryError::InvalidField("operationId"));
+    }
+
+    fn pending(id: &str, depends_on: &[&str]) -> PendingOperationInput {
+        PendingOperationInput {
+            operation_id: id.to_string(),
+            depends_on: depends_on.iter().map(|dep| dep.to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn batch_plan_publishes_only_selected_and_warns_on_missing_dependency() {
+        let pending_set = vec![
+            pending("op-a", &[]),
+            pending("op-b", &["op-a"]),
+            pending("op-c", &["op-b"]),
+        ];
+        let blocked =
+            plan_operation_batch(&pending_set, &["op-c".to_string()], &[]).expect("plan builds");
+        assert_eq!(blocked.status, BATCH_BLOCKED_MISSING_DEPENDENCY);
+        assert!(!blocked.publishable);
+        assert_eq!(
+            blocked.missing_dependencies,
+            vec![MissingDependency {
+                operation_id: "op-c".to_string(),
+                depends_on: "op-b".to_string(),
+            }]
+        );
+        assert_eq!(
+            apply_operation_batch_plan(&pending_set, &blocked),
+            Err(HistoryError::NotPublishable)
+        );
+
+        let ready =
+            plan_operation_batch(&pending_set, &["op-b".to_string(), "op-a".to_string()], &[])
+                .expect("ready plan builds");
+        assert!(ready.publishable);
+        assert_eq!(ready.status, BATCH_READY);
+        assert_eq!(
+            ready
+                .publish
+                .iter()
+                .map(|op| op.operation_id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["op-a", "op-b"]
+        );
+        let (published, remaining) =
+            apply_operation_batch_plan(&pending_set, &ready).expect("ready plan applies");
+        assert_eq!(published, ready.publish);
+        assert_eq!(remaining, vec![pending("op-c", &["op-b"])]);
+        // The untouched pending set is not mutated by planning.
+        assert_eq!(pending_set[2], pending("op-c", &["op-b"]));
+    }
+
+    #[test]
+    fn batch_plan_unknown_selection_and_cycle_fail_closed() {
+        let pending_set = vec![pending("op-a", &["op-b"]), pending("op-b", &["op-a"])];
+        let error = plan_operation_batch(&pending_set, &["op-x".to_string()], &[])
+            .expect_err("unknown selection fails closed");
+        assert_eq!(error, HistoryError::UnknownOperation("op-x".to_string()));
+
+        let cyclic =
+            plan_operation_batch(&pending_set, &["op-a".to_string(), "op-b".to_string()], &[])
+                .expect("cyclic plan builds as blocked");
+        assert_eq!(cyclic.status, BATCH_BLOCKED_DEPENDENCY_CYCLE);
+        assert!(!cyclic.publishable);
+        assert_eq!(cyclic.cycle_operation_ids, vec!["op-a", "op-b"]);
+
+        // A dependency already published satisfies the lot.
+        let satisfied = plan_operation_batch(
+            &[pending("op-a", &["op-base"])],
+            &["op-a".to_string()],
+            &["op-base".to_string()],
+        )
+        .expect("published dependency satisfies the lot");
+        assert!(satisfied.publishable);
+    }
+
+    fn merge_task(title: &str, criteria: &[(&str, bool)]) -> MergeTask {
+        MergeTask {
+            title: title.to_string(),
+            acceptance_criteria: criteria
+                .iter()
+                .map(|(text, checked)| MergeChecklistItem {
+                    text: text.to_string(),
+                    checked: *checked,
+                })
+                .collect(),
+            ..MergeTask::default()
+        }
+    }
+
+    #[test]
+    fn draft_restore_recomputes_diff_and_conflicts_without_overwriting() {
+        let base = merge_task("T", &[("A", false), ("B", false)]);
+        let mut edited = base.clone();
+        edited.acceptance_criteria[0].checked = true;
+        let draft = save_recoverable_draft(
+            "draft-1",
+            "acme/proj",
+            "rev-1",
+            base.clone(),
+            edited.clone(),
+            NOW,
+        )
+        .expect("draft saves");
+
+        // Clean restore at the same revision.
+        let clean =
+            restore_recoverable_draft(&draft, &base, "rev-1").expect("clean restore builds");
+        assert_eq!(clean.status, DRAFT_RESTORE_CLEAN);
+        assert!(
+            clean
+                .restored
+                .expect("clean restore converges")
+                .acceptance_criteria[0]
+                .checked
+        );
+        assert!(!clean.overwrites_remote && !clean.overwrites_draft);
+
+        // Remote moved and edited the same criterion the draft
+        // checked: conflict, draft retained, remote untouched.
+        let mut remote = base.clone();
+        remote.acceptance_criteria[0].text = "A revised remotely".to_string();
+        let conflicted =
+            restore_recoverable_draft(&draft, &remote, "rev-2").expect("conflicted restore builds");
+        assert_eq!(conflicted.status, DRAFT_RESTORE_CONFLICTS);
+        assert!(conflicted.restored.is_none());
+        assert_eq!(conflicted.conflicts.len(), 1);
+        assert_eq!(conflicted.conflicts[0].field, "acceptance_criteria");
+        assert_eq!(
+            conflicted.conflicts[0].kind,
+            crate::merge::MergeConflictKind::CriterionModified
+        );
+        assert_eq!(conflicted.retained_edited, edited);
+        assert_eq!(draft.edited, edited);
+        assert!(!conflicted.overwrites_remote && !conflicted.overwrites_draft);
+        let criterion_diff = conflicted
+            .diffs
+            .iter()
+            .find(|diff| diff.field == "acceptance_criteria")
+            .expect("recalculated diff names the field");
+        assert_eq!(criterion_diff.status, crate::merge::DiffStatus::Conflict);
+        assert!(criterion_diff.merged.is_none());
+
+        // Remote moved elsewhere only: rebase converges.
+        let mut remote = base.clone();
+        remote.title = "T remotely retitled".to_string();
+        let rebased =
+            restore_recoverable_draft(&draft, &remote, "rev-2").expect("rebased restore builds");
+        assert_eq!(rebased.status, DRAFT_RESTORE_REBASED);
+        let restored = rebased.restored.expect("rebased restore converges");
+        assert_eq!(restored.title, "T remotely retitled");
+        assert!(restored.acceptance_criteria[0].checked);
+        assert!(rebased.conflicts.is_empty());
+    }
+
+    #[test]
+    fn draft_restore_rejects_tampered_digest() {
+        let base = merge_task("T", &[("A", false)]);
+        let mut draft = save_recoverable_draft(
+            "draft-1",
+            "acme/proj",
+            "rev-1",
+            base.clone(),
+            base.clone(),
+            NOW,
+        )
+        .expect("draft saves");
+        draft.digest = "0".repeat(64);
+        let error = restore_recoverable_draft(&draft, &base, "rev-2")
+            .expect_err("tampered draft is rejected");
+        assert_eq!(error, HistoryError::InvalidField("digest"));
     }
 }
