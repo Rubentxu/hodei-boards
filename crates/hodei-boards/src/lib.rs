@@ -62,6 +62,9 @@ pub mod task_evidence;
 pub mod task_execution;
 /// Interactive terminal UI for tasks and the kanban board.
 pub mod tui;
+/// TypeScript client generation from the capability catalog and
+/// pinned MCP schemas (HDB-90 / DIST-API2).
+pub mod typescript;
 /// Persistent driver for JSON watch streams.
 pub mod watch;
 /// Work-experience use cases shared by CLI, local API and TUI (HDB-39).
