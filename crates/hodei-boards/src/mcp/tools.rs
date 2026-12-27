@@ -862,8 +862,8 @@ fn task_change_preview(project: &ProjectContext, args: &Map<String, Value>) -> V
                 .unwrap_or_default()
                 .to_string();
             structured_result(
-                format!("Preview {token} ready; no claim reserved and no task written"),
-                value,
+                format!("Preview {token} ready; state=prepared, no claim reserved and no task written, remote confirmation pending"),
+                crate::sync_presentation::enrich_apply_value(&value),
             )
         }
         Err(error) => change_tool_error(&error),
@@ -897,7 +897,7 @@ fn task_change_apply(project: &ProjectContext, args: &Map<String, Value>) -> Val
                 .get("receipt")
                 .map(|receipt| {
                     format!(
-                        "Batch applied: confirmed {} rejected {} failed {} indeterminate {}",
+                        "Batch applied locally (local receipt only; state=applied_local, remote confirmation pending, not confirmed_by_receipt): confirmed {} rejected {} failed {} indeterminate {}",
                         receipt
                             .get("confirmed")
                             .and_then(Value::as_u64)
@@ -911,7 +911,7 @@ fn task_change_apply(project: &ProjectContext, args: &Map<String, Value>) -> Val
                     )
                 })
                 .unwrap_or_else(|| "Batch processed".to_string());
-            structured_result(summary, value)
+            structured_result(summary, crate::sync_presentation::enrich_apply_value(&value))
         }
         Err(error) => change_tool_error(&error),
     }

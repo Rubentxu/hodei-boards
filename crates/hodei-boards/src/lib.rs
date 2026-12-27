@@ -1,8 +1,17 @@
 //! Hodei Boards application composition library.
 //!
-//! Bootstrap stage: exposes the build identity and the authorization
-//! composition seam over the published Hodei contracts. No board behaviour is
-//! implemented yet.
+//! This crate composes the published Hodei contracts (`hodei-hrn`,
+//! `hodei-authz`) with the product crates (`hodei-boards-core`,
+//! `hodei-boards-backlog`, `hodei-boards-store`) into the running
+//! application: the local CLI (`cli`, `main`), the MCP stdio server
+//! (`mcp`, `interfaces`), the local and hosted APIs (`browser`,
+//! `hosted`, `interfaces`), the federation sync services
+//! (`federation`, `task_changes`), the background sync daemon
+//! (`daemon`), agents and Code Mode (`code_mode`, `capabilities`,
+//! `typescript`), the interactive board (`tui`) and the shared use
+//! cases behind them (claims, context capsules, dossier, evidence,
+//! execution outbox). Board behaviour is implemented here; the pure
+//! domain rules stay in `hodei-boards-core`.
 
 #![forbid(unsafe_code)]
 
@@ -64,6 +73,10 @@ pub mod task_dossier;
 pub mod task_evidence;
 /// Execution outbox and reference delivery use cases (HDB-35).
 pub mod task_execution;
+/// Honest presentation of sync outcomes (HDB-108 / REV1-CLI1):
+/// prepared, applied locally, pending remote, or confirmed by a
+/// remote receipt; shared by the CLI and MCP surfaces.
+pub mod sync_presentation;
 /// Interactive terminal UI for tasks and the kanban board.
 pub mod tui;
 /// TypeScript client generation from the capability catalog and

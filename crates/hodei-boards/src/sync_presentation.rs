@@ -1,0 +1,490 @@
+//! Honest presentation of sync and change-apply outcomes (HDB-108).
+//!
+//! This module is presentation only: it reads the real report produced
+//! by a use case ([`crate::task_changes::sync_changes`] or
+//! [`crate::task_changes::apply_change`]) and derives the state that
+//! may honestly be shown for each item. It never writes, never talks
+//! to a service, and never invents a receipt: a state is derived only
+//! from evidence already present in the report.
+//!
+//! The shared vocabulary, used identically by the CLI and by MCP, is:
+//!
+//! - `prepared`: the item was previewed or planned, but no local
+//!   write is confirmed for it in this report.
+//! - `applied_local`: a local receipt item confirms the local write
+//!   (with receipt identity and resulting revision), but no remote
+//!   receipt is presented for the item.
+//! - `pending_remote`: publication of the item was planned, but the
+//!   local receipt does not confirm it (rejected, failed,
+//!   indeterminate, or held by a subset race). Nothing about the item
+//!   is confirmed anywhere yet.
+//! - `confirmed_by_receipt`: a remote receipt presented in the report
+//!   (`remoteReceipt`) confirms the item with receipt identity and
+//!   resulting revision. The local surface never produces this field,
+//!   so local runs never reach this state.
+//!
+//! An item in any state other than `confirmed_by_receipt` is still
+//! awaiting remote confirmation (`remotePending`), including
+//! `applied_local` items: a satisfactory local write does not accredit
+//! a satisfactory remote synchronization. Offline and dry runs
+//! therefore keep every item prepared and awaiting remote
+//! confirmation. Observed, recorded, applied locally, published and
+//! confirmed by receipt are different claims and are never merged.
+//!
+//! # Example
+//!
+//! A local publishing report shows `applied_local`, never
+//! `confirmed_by_receipt`, because its `published` receipt proves the
+//! local file write only:
+//!
+//! ```
+//! use hodei_boards::sync_presentation::present_sync_report;
+//! use serde_json::json;
+//!
+//! let report = json!({
+//!     "mode": "automatic",
+//!     "published": {
+//!         "items": [{
+//!             "operationId": "op-0123456789abcdef0123456789abcdef",
+//!             "taskId": "TASK-1",
+//!             "state": "confirmed",
+//!             "receiptId": "rcpt-0123456789abcdef0123456789abcdef",
+//!             "resultingRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+//!         }]
+//!     },
+//!     "items": [{ "taskId": "TASK-1", "disposition": "publish" }]
+//! });
+//!
+//! let presentation = present_sync_report(&report);
+//! assert_eq!(presentation.items[0].state.as_str(), "applied_local");
+//! assert!(presentation.items[0].remote_pending());
+//! assert_eq!(presentation.confirmed_by_receipt, 0);
+//! ```
+//!
+//! A report carrying a remote receipt for the item is the only way to
+//! reach `confirmed_by_receipt`:
+//!
+//! ```
+//! use hodei_boards::sync_presentation::present_sync_report;
+//! use serde_json::json;
+//!
+//! let report = json!({
+//!     "remoteReceipt": {
+//!         "items": [{
+//!             "operationId": "op-0123456789abcdef0123456789abcdef",
+//!             "taskId": "TASK-1",
+//!             "state": "confirmed",
+//!             "receiptId": "rcpt-0123456789abcdef0123456789abcdef",
+//!             "resultingRevision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+//!         }]
+//!     },
+//!     "items": [{ "taskId": "TASK-1", "disposition": "publish" }]
+//! });
+//!
+//! let presentation = present_sync_report(&report);
+//! assert_eq!(presentation.items[0].state.as_str(), "confirmed_by_receipt");
+//! assert!(!presentation.items[0].remote_pending());
+//! ```
+
+use serde::Serialize;
+use serde_json::{json, Value};
+
+/// Presentation state of one sync or change-apply item (HDB-108).
+///
+/// The four states are mutually exclusive per item and are the exact
+/// vocabulary shown by the CLI and by MCP.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SyncItemState {
+    /// Previewed or planned; no local write is confirmed for the item.
+    Prepared,
+    /// A local receipt confirms the local write; no remote receipt is
+    /// presented, so the item is still pending remote confirmation.
+    AppliedLocal,
+    /// Publication was planned but the local receipt does not confirm
+    /// the item; nothing is confirmed yet, locally or remotely.
+    PendingRemote,
+    /// A remote receipt presented in the report confirms the item.
+    ConfirmedByReceipt,
+}
+
+impl SyncItemState {
+    /// Stable machine name of the state (the shared CLI/MCP vocabulary).
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Prepared => "prepared",
+            Self::AppliedLocal => "applied_local",
+            Self::PendingRemote => "pending_remote",
+            Self::ConfirmedByReceipt => "confirmed_by_receipt",
+        }
+    }
+
+    /// Every state in the shared vocabulary, in lifecycle order.
+    #[must_use]
+    pub const fn vocabulary() -> [SyncItemState; 4] {
+        [
+            SyncItemState::Prepared,
+            SyncItemState::AppliedLocal,
+            SyncItemState::PendingRemote,
+            SyncItemState::ConfirmedByReceipt,
+        ]
+    }
+}
+
+/// Presentation of one item of a sync or change-apply report.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncItemPresentation {
+    /// Task identifier as reported by the use case.
+    pub task_id: String,
+    /// Honest presentation state derived from the report evidence.
+    pub state: SyncItemState,
+    /// Disposition reported by the use case, when it reported one.
+    pub disposition: Option<String>,
+    /// Whether a local receipt item confirms this item's local write.
+    pub local_receipt_confirmed: bool,
+    /// Whether a remote receipt presented in the report confirms it.
+    pub remote_receipt_confirmed: bool,
+}
+
+impl SyncItemPresentation {
+    /// Whether the item still awaits confirmation by a remote receipt.
+    ///
+    /// Every state except `confirmed_by_receipt` is pending remote,
+    /// including `applied_local`: local success never accredits remote
+    /// synchronization.
+    #[must_use]
+    pub const fn remote_pending(&self) -> bool {
+        !matches!(self.state, SyncItemState::ConfirmedByReceipt)
+    }
+}
+
+/// Presentation of a whole sync or change-apply report: per-item
+/// states plus summary counts. `awaiting_remote_confirmation` counts
+/// every item not confirmed by a remote receipt, whatever its local
+/// state; disconnecting (offline mode) therefore never lowers it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncReportPresentation {
+    /// Per-item presentation, in report order.
+    pub items: Vec<SyncItemPresentation>,
+    /// Items in state `prepared`.
+    pub prepared: usize,
+    /// Items in state `applied_local`.
+    pub applied_local: usize,
+    /// Items in state `pending_remote`.
+    pub pending_remote: usize,
+    /// Items in state `confirmed_by_receipt`.
+    pub confirmed_by_receipt: usize,
+    /// Items still awaiting remote confirmation (all non-confirmed).
+    pub awaiting_remote_confirmation: usize,
+    /// Whether the report presented any remote receipt at all.
+    pub remote_receipt_present: bool,
+}
+
+impl SyncReportPresentation {
+    /// Dominant honest label for a whole run, for one-line summaries:
+    /// `confirmed_by_receipt` only when every item is confirmed by a
+    /// remote receipt, else the furthest local state present.
+    #[must_use]
+    pub fn headline_state(&self) -> SyncItemState {
+        if !self.items.is_empty() && self.awaiting_remote_confirmation == 0 {
+            SyncItemState::ConfirmedByReceipt
+        } else if self.applied_local > 0 {
+            SyncItemState::AppliedLocal
+        } else if self.pending_remote > 0 {
+            SyncItemState::PendingRemote
+        } else {
+            SyncItemState::Prepared
+        }
+    }
+
+    /// The presentation as the JSON object embedded in CLI `--json`
+    /// and MCP structured content under the `presentation` key.
+    #[must_use]
+    pub fn to_json(&self) -> Value {
+        json!({
+            "vocabulary": SyncItemState::vocabulary().iter().map(|state| state.as_str()).collect::<Vec<_>>(),
+            "items": self.items.iter().map(|item| json!({
+                "taskId": item.task_id,
+                "state": item.state.as_str(),
+                "disposition": item.disposition,
+                "localReceiptConfirmed": item.local_receipt_confirmed,
+                "remoteReceiptConfirmed": item.remote_receipt_confirmed,
+                "remotePending": item.remote_pending(),
+            })).collect::<Vec<_>>(),
+            "summary": {
+                "prepared": self.prepared,
+                "appliedLocal": self.applied_local,
+                "pendingRemote": self.pending_remote,
+                "confirmedByReceipt": self.confirmed_by_receipt,
+                "awaitingRemoteConfirmation": self.awaiting_remote_confirmation,
+            },
+            "remoteReceiptPresent": self.remote_receipt_present,
+        })
+    }
+}
+
+/// Receipt items of a batch receipt JSON value that truly confirm
+/// their item: deserialized through the core receipt type, so the
+/// same invariants (state, receipt identity, resulting revision)
+/// decide confirmation here as in the use case. Malformed or absent
+/// receipts confirm nothing.
+fn confirmed_receipt_task_ids(receipt: &Value) -> Vec<String> {
+    let items = receipt
+        .get("items")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut confirmed = Vec::new();
+    for item in items {
+        if let Ok(parsed) = serde_json::from_value::<hodei_boards_core::ItemReceipt>(item) {
+            if parsed.is_confirmed_with_receipt() {
+                confirmed.push(parsed.task_id);
+            }
+        }
+    }
+    confirmed
+}
+
+fn summarize(
+    items: Vec<SyncItemPresentation>,
+    remote_receipt_present: bool,
+) -> SyncReportPresentation {
+    let mut presentation = SyncReportPresentation {
+        items,
+        prepared: 0,
+        applied_local: 0,
+        pending_remote: 0,
+        confirmed_by_receipt: 0,
+        awaiting_remote_confirmation: 0,
+        remote_receipt_present,
+    };
+    for item in &presentation.items {
+        match item.state {
+            SyncItemState::Prepared => presentation.prepared += 1,
+            SyncItemState::AppliedLocal => presentation.applied_local += 1,
+            SyncItemState::PendingRemote => presentation.pending_remote += 1,
+            SyncItemState::ConfirmedByReceipt => presentation.confirmed_by_receipt += 1,
+        }
+        if item.remote_pending() {
+            presentation.awaiting_remote_confirmation += 1;
+        }
+    }
+    presentation
+}
+
+/// Derives the presentation of a `sync_changes` report (HDB-108).
+///
+/// Reads only the report: `published` is the local batch receipt and
+/// can at most produce `applied_local`; only a `remoteReceipt` field
+/// presented by the producing surface can produce
+/// `confirmed_by_receipt`. Missing or malformed fields confirm
+/// nothing and never panic.
+#[must_use]
+pub fn present_sync_report(report: &Value) -> SyncReportPresentation {
+    let local_confirmed =
+        confirmed_receipt_task_ids(report.get("published").unwrap_or(&Value::Null));
+    let remote = report.get("remoteReceipt").cloned().unwrap_or(Value::Null);
+    let remote_receipt_present = !remote.is_null();
+    let remote_confirmed = if remote_receipt_present {
+        confirmed_receipt_task_ids(&remote)
+    } else {
+        Vec::new()
+    };
+    let deletions_applied: Vec<String> = report
+        .get("deletionsApplied")
+        .and_then(Value::as_array)
+        .map(|values| {
+            values
+                .iter()
+                .filter_map(Value::as_str)
+                .map(ToString::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    let mut items = Vec::new();
+    if let Some(entries) = report.get("items").and_then(Value::as_array) {
+        for entry in entries {
+            let task_id = entry
+                .get("taskId")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            let disposition = entry
+                .get("disposition")
+                .and_then(Value::as_str)
+                .map(ToString::to_string);
+            let remote_receipt_confirmed = remote_confirmed.iter().any(|id| id == &task_id);
+            let local_receipt_confirmed = local_confirmed.iter().any(|id| id == &task_id)
+                || deletions_applied.iter().any(|id| id == &task_id);
+            let state = if remote_receipt_confirmed {
+                SyncItemState::ConfirmedByReceipt
+            } else if local_receipt_confirmed {
+                SyncItemState::AppliedLocal
+            } else if disposition.as_deref() == Some("publish") {
+                SyncItemState::PendingRemote
+            } else {
+                SyncItemState::Prepared
+            };
+            items.push(SyncItemPresentation {
+                task_id,
+                state,
+                disposition,
+                local_receipt_confirmed,
+                remote_receipt_confirmed,
+            });
+        }
+    }
+    summarize(items, remote_receipt_present)
+}
+
+/// Derives the presentation of an `apply_change` result (HDB-108),
+/// the value behind both the CLI `task change apply` and the MCP
+/// `task_change_apply` surfaces.
+///
+/// The apply receipt proves the local write only: confirmed items
+/// are `applied_local` and still pending remote confirmation; items
+/// the receipt does not confirm stay `prepared` with their receipt
+/// state visible in the counts. An apply result never carries a
+/// remote receipt, so `confirmed_by_receipt` is unreachable here by
+/// construction.
+#[must_use]
+pub fn present_apply_value(value: &Value) -> SyncReportPresentation {
+    let local_confirmed = confirmed_receipt_task_ids(value.get("receipt").unwrap_or(&Value::Null));
+    let mut seen: Vec<String> = Vec::new();
+    let mut items = Vec::new();
+    let receipt_items = value
+        .get("receipt")
+        .and_then(|receipt| receipt.get("items"))
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    for entry in &receipt_items {
+        let task_id = entry
+            .get("taskId")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let confirmed = local_confirmed.iter().any(|id| id == &task_id);
+        seen.push(task_id.clone());
+        items.push(SyncItemPresentation {
+            task_id,
+            state: if confirmed {
+                SyncItemState::AppliedLocal
+            } else {
+                SyncItemState::Prepared
+            },
+            disposition: None,
+            local_receipt_confirmed: confirmed,
+            remote_receipt_confirmed: false,
+        });
+    }
+    // A bare preview value (no receipt yet) still presents honestly:
+    // every previewed item is `prepared`.
+    if receipt_items.is_empty() {
+        if let Some(entries) = value.get("items").and_then(Value::as_array) {
+            for entry in entries {
+                let task_id = entry
+                    .get("taskId")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string();
+                if seen.contains(&task_id) {
+                    continue;
+                }
+                seen.push(task_id.clone());
+                items.push(SyncItemPresentation {
+                    task_id,
+                    state: SyncItemState::Prepared,
+                    disposition: None,
+                    local_receipt_confirmed: false,
+                    remote_receipt_confirmed: false,
+                });
+            }
+        }
+    }
+    summarize(items, false)
+}
+
+/// Returns a copy of a `sync_changes` report with the `presentation`
+/// object embedded, for `--json` and MCP structured content. The
+/// original fields are preserved untouched.
+#[must_use]
+pub fn enrich_sync_report(report: &Value) -> Value {
+    let mut enriched = report.clone();
+    if let Some(object) = enriched.as_object_mut() {
+        object.insert(
+            "presentation".to_string(),
+            present_sync_report(report).to_json(),
+        );
+    }
+    enriched
+}
+
+/// Returns a copy of an `apply_change` (or preview) value with the
+/// `presentation` object embedded.
+#[must_use]
+pub fn enrich_apply_value(value: &Value) -> Value {
+    let mut enriched = value.clone();
+    if let Some(object) = enriched.as_object_mut() {
+        object.insert(
+            "presentation".to_string(),
+            present_apply_value(value).to_json(),
+        );
+    }
+    enriched
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn local_receipt_never_becomes_remote_confirmation() {
+        let report = json!({
+            "published": {"items": [{
+                "operationId": "op-0123456789abcdef0123456789abcdef",
+                "taskId": "TASK-1", "state": "confirmed",
+                "receiptId": "rcpt-0123456789abcdef0123456789abcdef",
+                "resultingRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }]},
+            "items": [{"taskId": "TASK-1", "disposition": "publish"}]
+        });
+        let presentation = present_sync_report(&report);
+        assert_eq!(presentation.items[0].state, SyncItemState::AppliedLocal);
+        assert_eq!(presentation.confirmed_by_receipt, 0);
+        assert_eq!(presentation.awaiting_remote_confirmation, 1);
+        assert!(!presentation.remote_receipt_present);
+    }
+
+    #[test]
+    fn unconfirmed_receipt_shape_confirms_nothing() {
+        // State alone never confirms: missing receipt identity or
+        // resulting revision keeps the item merely planned.
+        let report = json!({
+            "published": {"items": [{
+                "taskId": "TASK-1", "state": "confirmed"
+            }]},
+            "items": [{"taskId": "TASK-1", "disposition": "publish"}]
+        });
+        let presentation = present_sync_report(&report);
+        assert_eq!(presentation.items[0].state, SyncItemState::PendingRemote);
+        assert!(presentation.items[0].remote_pending());
+    }
+
+    #[test]
+    fn malformed_report_confirms_nothing_and_never_panics() {
+        for report in [
+            Value::Null,
+            json!([]),
+            json!({"items": "nope", "published": 42}),
+            json!({"remoteReceipt": {"items": [{"taskId": 7}]}}),
+        ] {
+            let presentation = present_sync_report(&report);
+            assert_eq!(presentation.confirmed_by_receipt, 0, "{report}");
+            assert_eq!(presentation.applied_local, 0, "{report}");
+        }
+    }
+}

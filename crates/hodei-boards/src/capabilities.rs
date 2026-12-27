@@ -878,7 +878,7 @@ fn cli_only_capabilities() -> Vec<Capability> {
                 "workspaceFile".to_string(),
                 "yes".to_string(),
             ],
-            output: "Per-item sync dispositions (publish, would-publish, preview-only, holds and retained conflicts) with the summary counts; a dry run writes nothing.".to_string(),
+            output: "Per-item sync dispositions (publish, would-publish, preview-only, holds and retained conflicts) with the summary counts and the HDB-108 presentation states (prepared, applied_local, pending_remote, confirmed_by_receipt) under presentation.items[].state; local receipts prove local writes only, so local runs stay pending remote confirmation; a dry run writes nothing.".to_string(),
         },
     ]
 }

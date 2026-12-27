@@ -1,10 +1,19 @@
-//! Command-line interface for local project initialization, configuration and
-//! read-only task inspection.
+//! Command-line interface of the local Hodei Boards application.
 //!
-//! This entry point implements the local, filesystem-only surface:
-//! init (with/without Git), config get/set/list, task list and task view in
-//! plain and versioned JSON modes. Task writing, HTTP/MCP servers, tenants and
-//! authorization decisions are deliberately out of this surface.
+//! This entry point parses arguments, selects the project and
+//! presents results in plain text or versioned JSON; the use cases
+//! themselves live in the shared modules (`task_changes`,
+//! `task_claims`, `task_context` and peers) behind the CLI, MCP and
+//! API surfaces. It covers initialization, configuration, tasks,
+//! documents and decisions, change preview/apply and sync, claims,
+//! evidence, execution and Fabric receipts, hooks, doctor, work
+//! experience, portfolios, the daemon and the MCP stdio server
+//! (`mcp start`). Newer surfaces (the browser API, the hosted
+//! profiles and the TUI) live in their own modules; this one only
+//! forwards to the shared use cases and never invents outcomes:
+//! sync results are presented through
+//! [`crate::sync_presentation`], which keeps a local success from
+//! being shown as a remote confirmation.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -4809,7 +4818,7 @@ fn task_why_cmd(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-const TASK_CHANGE_HELP: &str = "Usage: hodei-boards task change <operation> [options]\n\nReview and apply proposed task changes with recoverable conflicts (Hodei change-proposal capability). Preview and apply share the same validation and scope; preview reserves nothing. Batch effects are reported per item as confirmed, rejected, failed or indeterminate receipts; there is no distributed transaction and a diff never grants permissions.\n\nOperations:\n  preview --actor <a> --input <file>\n  apply --actor <a> --token <t> [--batch <id>]\n  view --actor <a> --token <t>\n  redo --actor <a> --token <t>\n  draft --actor <a> --token <t> --task <id> [--content <file>] [--reason <text>]\n\nOptions:\n  --plain | --json    Output format\n  -h, --help          Display this help\n";
+const TASK_CHANGE_HELP: &str = "Usage: hodei-boards task change <operation> [options]\n\nReview and apply proposed task changes with recoverable conflicts (Hodei change-proposal capability). Preview and apply share the same validation and scope; preview reserves nothing. Batch effects are reported per item as confirmed, rejected, failed or indeterminate local receipts; a confirmed local receipt means applied_local and still pending remote confirmation, never confirmed_by_receipt (HDB-108); there is no distributed transaction and a diff never grants permissions.\n\nOperations:\n  preview --actor <a> --input <file>\n  apply --actor <a> --token <t> [--batch <id>]\n  view --actor <a> --token <t>\n  redo --actor <a> --token <t>\n  draft --actor <a> --token <t> --task <id> [--content <file>] [--reason <text>]\n\nOptions:\n  --plain | --json    Output format\n  -h, --help          Display this help\n";
 
 fn task_change_flag_value(
     args: &[String],
@@ -4934,7 +4943,10 @@ fn task_change_cmd(args: &[String]) -> ExitCode {
                             .and_then(serde_json::Value::as_str)
                             .unwrap_or_default()
                             .to_string();
-                        (format!("Preview {token} ready; no effects applied"), value)
+                        (
+                            format!("Preview {token} ready; state=prepared, no effects applied, remote confirmation pending"),
+                            crate::sync_presentation::enrich_apply_value(&value),
+                        )
                     })
             }
             "apply" => {
@@ -4956,7 +4968,7 @@ fn task_change_cmd(args: &[String]) -> ExitCode {
                         .cloned()
                         .unwrap_or(serde_json::Value::Null);
                     let summary = format!(
-                        "Batch applied: confirmed {} rejected {} failed {} indeterminate {}",
+                        "Batch applied locally (local receipt only; remote confirmation pending, not confirmed_by_receipt): confirmed {} rejected {} failed {} indeterminate {}",
                         receipt
                             .get("confirmed")
                             .and_then(serde_json::Value::as_u64)
@@ -4974,7 +4986,7 @@ fn task_change_cmd(args: &[String]) -> ExitCode {
                             .and_then(serde_json::Value::as_u64)
                             .unwrap_or(0)
                     );
-                    (summary, value)
+                    (summary, crate::sync_presentation::enrich_apply_value(&value))
                 })
             }
             "view" => {
@@ -11745,7 +11757,7 @@ fn hooks_status_json(status: &hodei_boards_backlog::git_hooks::HooksStatus) -> s
 }
 
 /// Runs the local Git hooks lifecycle command (HDB-79).
-const SYNC_HELP: &str = "Usage: hodei-boards sync [options]\n       hodei-boards sync --all [options]\n\nSynchronize a previewed task change under a mode policy (HDB-77 /\nDIST-SYN5): preview first, publish only what the mode, the\nsource policy and the specific decision grants allow, and never\npublish a decision involuntarily. The local surface merges the\npreviewed candidate against the current files (the already\nstaged state); downloading fresh remote pages is the hosted\nSyncService fetch advance, which applies the same mode gates\nbefore any adapter call. Conflicts are retained with their\ncandidate preserved; resolving them stays the explicit\n`task change` resolve path, never an automatic side effect.\n\nModes (--mode, default manual):\n  manual        Only this explicit invocation synchronizes.\n  assisted      Publishes exclusively tasks named by --allow\n                (repeatable or comma-separated; empty list\n                publishes nothing). Being listed never grants\n                a sensitive decision.\n  automatic     Follows the source policy and the specific\n                grants below without a per-item order; the\n                local project is an owned writable source.\n  offline       Opens no network, publishes nothing and\n                reports every outcome as provisional.\n\nOptions:\n  --actor <name>        Acting principal (required)\n  --token <t>           Proposal preview token (required; with\n                        --all it is the default for every project)\n  --token-for <key>=<t> Per-project token for --all, keyed by\n                        workspace project key or --source root\n                        (repeatable)\n  --allow <taskId>      Assisted allow-list entry (repeatable)\n  --authorize-accept-criteria  Specific grant: accept criteria\n  --authorize-delete    Specific grant: delete tasks\n  --authorize-change-criteria  Specific grant: change criteria\n  --dry-run             Preview only: write nothing at all\n  --all                 Synchronize every explicitly selected\n                        project, one result per project\n  --source <root>       Project root selection for --all\n                        (repeatable)\n  --workspace-file <p>  Workspace manifest selection for --all\n  --yes                 Confirm a writing --all run (required\n                        unless --dry-run or --mode offline)\n  --now <unix-seconds>  Observation instant (default: now)\n  --plain | --json      Plain text (default) or versioned JSON\n  -h, --help            Display this help\n\nEffects:\n  A publishing run merges through the gated SYN3 pull and\n  publishes only the planned subset with per-item receipts;\n  a converged deletion removes its file only when the delete\n  grant and the disposition both allow it. --dry-run, offline\n  and unordered manual runs write nothing (no staging, cursor,\n  sidecar or task files). --all requires an explicit selection\n  (--workspace-file or --source) and, for writing runs, --yes;\n  a project that fails to open or whose token does not\n  validate is reported as its own failed result while the\n  remaining projects still run. Exit 1 on usage errors, on a\n  failed single run, or when any --all project failed.\n";
+const SYNC_HELP: &str = "Usage: hodei-boards sync [options]\n       hodei-boards sync --all [options]\n\nSynchronize a previewed task change under a mode policy (HDB-77 /\nDIST-SYN5): preview first, publish only what the mode, the\nsource policy and the specific decision grants allow, and never\npublish a decision involuntarily. The local surface merges the\npreviewed candidate against the current files (the already\nstaged state); downloading fresh remote pages is the hosted\nSyncService fetch advance, which applies the same mode gates\nbefore any adapter call. Conflicts are retained with their\ncandidate preserved; resolving them stays the explicit\n`task change` resolve path, never an automatic side effect.\n\nModes (--mode, default manual):\n  manual        Only this explicit invocation synchronizes.\n  assisted      Publishes exclusively tasks named by --allow\n                (repeatable or comma-separated; empty list\n                publishes nothing). Being listed never grants\n                a sensitive decision.\n  automatic     Follows the source policy and the specific\n                grants below without a per-item order; the\n                local project is an owned writable source.\n  offline       Opens no network, publishes nothing and\n                reports every outcome as provisional.\n\nOptions:\n  --actor <name>        Acting principal (required)\n  --token <t>           Proposal preview token (required; with\n                        --all it is the default for every project)\n  --token-for <key>=<t> Per-project token for --all, keyed by\n                        workspace project key or --source root\n                        (repeatable)\n  --allow <taskId>      Assisted allow-list entry (repeatable)\n  --authorize-accept-criteria  Specific grant: accept criteria\n  --authorize-delete    Specific grant: delete tasks\n  --authorize-change-criteria  Specific grant: change criteria\n  --dry-run             Preview only: write nothing at all\n  --all                 Synchronize every explicitly selected\n                        project, one result per project\n  --source <root>       Project root selection for --all\n                        (repeatable)\n  --workspace-file <p>  Workspace manifest selection for --all\n  --yes                 Confirm a writing --all run (required\n                        unless --dry-run or --mode offline)\n  --now <unix-seconds>  Observation instant (default: now)\n  --plain | --json      Plain text (default) or versioned JSON\n  -h, --help            Display this help\n\nEffects:\n  A publishing run merges through the gated SYN3 pull and\n  publishes only the planned subset with per-item receipts;\n  a converged deletion removes its file only when the delete\n  grant and the disposition both allow it. --dry-run, offline\n  and unordered manual runs write nothing (no staging, cursor,\n  sidecar or task files). --all requires an explicit selection\n  (--workspace-file or --source) and, for writing runs, --yes;\n  a project that fails to open or whose token does not\n  validate is reported as its own failed result while the\n  remaining projects still run. Exit 1 on usage errors, on a\n  failed single run, or when any --all project failed.\n\nPresentation states (HDB-108; the same vocabulary as MCP):\n  prepared              Previewed or planned; no local write is\n                        confirmed for the item yet.\n  applied_local         A local receipt confirms the local file\n                        write. This is not a remote confirmation:\n                        the item stays pending remote.\n  pending_remote        Publication was planned but the local\n                        receipt does not confirm the item.\n  confirmed_by_receipt  A remote receipt confirms the item. The\n                        local surface presents no remote receipt,\n                        so its runs never claim this state; its\n                        per-item receipts prove local writes only.\n  Offline runs and disconnects keep every item prepared or applied\n  locally and still awaiting remote confirmation. The JSON report\n  carries the same states under presentation.items[].state with\n  presentation.summary counts.\n";
 
 struct SyncCliOptions {
     actor: Option<String>,
@@ -11865,20 +11877,48 @@ fn sync_policy_for(options: &SyncCliOptions) -> hodei_boards_core::SyncPolicy {
         .with_allow_list(options.allow.iter().cloned())
 }
 
+/// Plain-text sync presentation (HDB-108): reads the real report
+/// through [`crate::sync_presentation`] so a local receipt is shown
+/// as `applied_local` with remote confirmation still pending, never
+/// as a remote confirmation.
 fn print_sync_report_plain(report: &serde_json::Value) {
+    let presentation = crate::sync_presentation::present_sync_report(report);
     println!(
         "sync mode={} dryRun={} provisional={}",
         report["mode"].as_str().unwrap_or("?"),
         report["dryRun"].as_bool().unwrap_or(false),
         report["provisional"].as_bool().unwrap_or(false)
     );
+    println!(
+        "presentation prepared={} appliedLocal={} pendingRemote={} confirmedByReceipt={} awaitingRemoteConfirmation={} remoteReceipt={}",
+        presentation.prepared,
+        presentation.applied_local,
+        presentation.pending_remote,
+        presentation.confirmed_by_receipt,
+        presentation.awaiting_remote_confirmation,
+        if presentation.remote_receipt_present {
+            "presented"
+        } else {
+            "none"
+        }
+    );
+    let presented_by_id: std::collections::BTreeMap<&str, &crate::sync_presentation::SyncItemPresentation> =
+        presentation
+            .items
+            .iter()
+            .map(|item| (item.task_id.as_str(), item))
+            .collect();
     if let Some(items) = report["items"].as_array() {
         for item in items {
+            let task_id = item["taskId"].as_str().unwrap_or("?");
+            let shown = presented_by_id.get(task_id);
             println!(
-                "{} outcome={} disposition={} reason={}",
-                item["taskId"].as_str().unwrap_or("?"),
+                "{} outcome={} disposition={} state={} remotePending={} reason={}",
+                task_id,
                 item["outcome"].as_str().unwrap_or("?"),
                 item["disposition"].as_str().unwrap_or("?"),
+                shown.map_or("prepared", |shown| shown.state.as_str()),
+                shown.is_none_or(|shown| shown.remote_pending()),
                 item["reason"].as_str().unwrap_or("?")
             );
         }
@@ -11888,15 +11928,21 @@ fn print_sync_report_plain(report: &serde_json::Value) {
         .map(|values| values.iter().filter_map(|v| v.as_str()).collect::<Vec<_>>())
         .unwrap_or_default()
     {
-        println!("deleted {task_id}");
+        println!("deleted {task_id} (applied locally; remote confirmation pending unless a remote receipt confirms it)");
     }
     if let Some(receipt) = report["published"].as_object() {
         println!(
-            "published confirmed={} rejected={} failed={} indeterminate={}",
+            "localReceipt (local file writes only; not a remote receipt) confirmed={} rejected={} failed={} indeterminate={}",
             receipt["confirmed"].as_u64().unwrap_or(0),
             receipt["rejected"].as_u64().unwrap_or(0),
             receipt["failed"].as_u64().unwrap_or(0),
             receipt["indeterminate"].as_u64().unwrap_or(0)
+        );
+    }
+    if !presentation.remote_receipt_present {
+        println!(
+            "remoteConfirmation: none presented ({} item(s) pending remote)",
+            presentation.awaiting_remote_confirmation
         );
     }
 }
@@ -11908,7 +11954,7 @@ fn sync_outcome_json(outcome: &crate::task_changes::SyncProjectOutcome) -> serde
         "ok": outcome.ok,
         "code": outcome.code,
         "message": outcome.message,
-        "report": outcome.report,
+        "report": outcome.report.as_ref().map(crate::sync_presentation::enrich_sync_report),
     })
 }
 
@@ -11953,10 +11999,11 @@ fn run_sync(args: &[String]) -> ExitCode {
         ) {
             Ok(report) => {
                 if options.json {
+                    let presented = crate::sync_presentation::enrich_sync_report(&report);
                     println!(
                         "{}",
-                        serde_json::to_string_pretty(&report)
-                            .unwrap_or_else(|_| report.to_string())
+                        serde_json::to_string_pretty(&presented)
+                            .unwrap_or_else(|_| presented.to_string())
                     );
                 } else {
                     print_sync_report_plain(&report);
@@ -12097,7 +12144,21 @@ fn run_sync(args: &[String]) -> ExitCode {
         for result in &results {
             let label = result["label"].as_str().unwrap_or("?");
             if result["ok"].as_bool().unwrap_or(false) {
-                println!("{label}: ok");
+                // Never a bare `ok`: a project that ran without error
+                // may still be only applied locally and pending remote
+                // confirmation (HDB-108).
+                let headline = (!result["report"].is_null())
+                    .then(|| crate::sync_presentation::present_sync_report(&result["report"]))
+                    .map(|presentation| {
+                        format!(
+                            "state={} awaitingRemoteConfirmation={} confirmedByReceipt={}",
+                            presentation.headline_state().as_str(),
+                            presentation.awaiting_remote_confirmation,
+                            presentation.confirmed_by_receipt
+                        )
+                    })
+                    .unwrap_or_else(|| "state=prepared".to_string());
+                println!("{label}: {headline}");
                 if let Some(report) = result["report"].as_object() {
                     print_sync_report_plain(&serde_json::Value::Object(report.clone()));
                 }
