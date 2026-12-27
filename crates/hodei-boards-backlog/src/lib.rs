@@ -97,10 +97,11 @@ pub use git_events::{
 };
 pub use git_hooks::{
     diagnose_hooks, inspect_hooks, install_hooks, managed_hook_script, record_hook_event,
-    record_hook_event_with_checkout, uninstall_hooks, GitHooksError, HookCheckoutCapture,
-    HookDoctorReport, HookFinding, HookInstallOutcome, HookManagerDetection, HookManagerKind,
-    HookState, HookStatus, HookUninstallOutcome, HooksOptions, HooksStatus, HOOKS_MANIFEST_FILE,
-    HOOK_EVENTS_FILE, HOOK_FAILURES_FILE, MANAGED_HOOKS,
+    record_hook_event_occurrence, record_hook_event_with_checkout, uninstall_hooks, EventId,
+    GitHooksError, HookCheckoutCapture, HookDoctorReport, HookEventReceipt, HookFinding,
+    HookInstallOutcome, HookManagerDetection, HookManagerKind, HookState, HookStatus,
+    HookUninstallOutcome, HooksOptions, HooksStatus, IdempotencyKey, HOOKS_MANIFEST_FILE,
+    HOOK_EVENTS_FILE, HOOK_FAILURES_FILE, HOOK_RECEIPTS_DIR, MANAGED_HOOKS,
 };
 pub use git_port::{GitPort, LocalGitPort, NoGitPort};
 pub use git_write::{CommitFailure, GitWriteError};

@@ -919,6 +919,8 @@ fn confirmed_push(commit: &str, task_id: Option<&str>) -> PushPublication {
             diagnostics: Vec::new(),
         }],
         event_digest: None,
+        event_id: None,
+        idempotency_key: None,
         diagnostics: Vec::new(),
     }
 }

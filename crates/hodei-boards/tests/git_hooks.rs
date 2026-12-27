@@ -263,8 +263,9 @@ fn double_install_produces_one_invocation_and_preserves_pre_push() {
         events[0]
     );
 
-    // Re-invoking the same push event (same args/stdin/HEAD) still
-    // delegates to the previous hook but records no second event.
+    // Re-invoking the push hook with the same args/stdin/HEAD still
+    // delegates to the previous hook; each invocation is its own
+    // occurrence (HDB-106).
     let head = String::from_utf8_lossy(&git_in(&project, &["rev-parse", "HEAD"]).stdout)
         .trim()
         .to_string();
@@ -284,8 +285,12 @@ fn double_install_produces_one_invocation_and_preserves_pre_push() {
         2,
         "delegation repeats: {prev_log}"
     );
-    // The direct invocation used different args, so its digest differs;
-    // invoking it once more must not add a third event.
+    // The direct invocation used different args, so its semantic
+    // key differs from the real push. Invoking it once more with
+    // identical content is a NEW occurrence (HDB-106): it records
+    // its own line with a fresh EventId while sharing the
+    // semantic IdempotencyKey of its twin. Content alone no
+    // longer collapses distinct occurrences.
     let again2 = invoke_hook(
         &project,
         "pre-push",
@@ -294,10 +299,27 @@ fn double_install_produces_one_invocation_and_preserves_pre_push() {
         &[],
     );
     assert!(again2.status.success());
+    let events = event_lines(&project, "pre-push");
     assert_eq!(
-        event_lines(&project, "pre-push").len(),
-        2,
-        "identical events deduplicate"
+        events.len(),
+        3,
+        "each invocation is one occurrence: {events:?}"
+    );
+    let fields: Vec<Vec<&str>> = events
+        .iter()
+        .map(|line| line.split('\t').collect())
+        .collect();
+    assert!(
+        fields.iter().all(|line| line[0] == "v3"),
+        "managed script writes v3 occurrences: {events:?}"
+    );
+    assert_ne!(
+        fields[1][2], fields[2][2],
+        "identical invocations carry distinct EventIds: {events:?}"
+    );
+    assert_eq!(
+        fields[1][3], fields[2][3],
+        "identical content shares the semantic IdempotencyKey: {events:?}"
     );
 }
 

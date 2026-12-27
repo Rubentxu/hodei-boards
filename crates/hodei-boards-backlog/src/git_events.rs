@@ -2,8 +2,12 @@
 //! merge links built from the brief local hook events of HDB-79.
 //!
 //! The managed hook scripts stay brief and local: they only append
-//! one idempotent event carrying the checkout destination captured
-//! at occurrence time. This module is the consumer. Reconciliation
+//! one event per concrete occurrence (fresh `EventId` plus the
+//! semantic idempotency-key digest, HDB-106) carrying the checkout
+//! destination captured at occurrence time. This module is the
+//! consumer: reprocessing one occurrence collapses to one effect
+//! here, while two genuine occurrences of equal content stay
+//! distinguishable. Reconciliation
 //! reads the event log, the captured checkout identities (CTX3 /
 //! HDB-69), the task-worktree manifests and read-only Git state, and
 //! writes one local registry (`git-links.json` in the clone-common
@@ -231,6 +235,16 @@ pub struct GitLink {
     pub diagnostics: Vec<String>,
     /// Digest of the originating hook event, when hook-derived.
     pub event_digest: Option<String>,
+    /// Identity of the concrete originating occurrence, when the
+    /// event carried one (HDB-106; v3 events and v1 events with an
+    /// occurrence field). Legacy v1/v2 events carry none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event_id: Option<String>,
+    /// Semantic idempotency key of the originating event: the
+    /// content digest two genuine occurrences of equal content
+    /// share (HDB-106).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idempotency_key: Option<String>,
     /// Origin/destination pairs conserved from a `post-rewrite`
     /// event (HDB-82; rewrite links only, empty otherwise). A
     /// squash keeps several origins against one destination.
@@ -400,11 +414,17 @@ fn path_str_eq(left: &str, right: &Path) -> bool {
     !left.is_empty() && path_eq(Path::new(left), right)
 }
 
-/// One parsed hook event line (v1 legacy or v2 with capture).
+/// One parsed hook event line (v1 legacy, v2 with capture, or
+/// v3 with occurrence identity, HDB-106).
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct ParsedEvent {
     hook: String,
+    /// Semantic idempotency key: the content digest carried as
+    /// the digest field in v2 and the second identity field in
+    /// v3. Legacy lines have no occurrence identity.
     digest: String,
+    /// Concrete occurrence identity, when the line carries one.
+    event_id: Option<String>,
     args: Vec<String>,
     head: Option<String>,
     stdin: String,
@@ -414,13 +434,26 @@ struct ParsedEvent {
 fn parse_event_line(line: &str) -> Result<ParsedEvent, String> {
     let mut fields = line.split('\t');
     let version = fields.next().unwrap_or_default();
-    if version != "v1" && version != "v2" {
+    if version != "v1" && version != "v2" && version != "v3" {
         return Err(format!("unknown event version {version:?}"));
     }
     let hook = fields.next().unwrap_or_default().to_string();
-    let digest = fields.next().unwrap_or_default().to_string();
+    // v3 carries the occurrence identity first and the semantic
+    // idempotency key second; v1/v2 carry only the key (their
+    // digest), written when content deduplication still made the
+    // line itself occurrence-unique.
+    let (mut event_id, digest) = if version == "v3" {
+        let event_id = fields.next().unwrap_or_default().to_string();
+        let digest = fields.next().unwrap_or_default().to_string();
+        (Some(event_id), digest)
+    } else {
+        (None, fields.next().unwrap_or_default().to_string())
+    };
     if hook.is_empty() || digest.is_empty() {
         return Err("event line misses hook or digest".to_string());
+    }
+    if event_id.as_deref().is_some_and(str::is_empty) {
+        return Err("v3 event line misses its occurrence identity".to_string());
     }
     let mut args: Vec<String> = Vec::new();
     let mut head: Option<String> = None;
@@ -452,12 +485,16 @@ fn parse_event_line(line: &str) -> Result<ParsedEvent, String> {
                 has_capture = true;
             }
             "detached" => capture.detached = value == "1",
+            // v1 lines written by the Rust recorder carry their
+            // occurrence identity as a field (HDB-106).
+            "eventId" if !value.is_empty() => event_id = Some(value.to_string()),
             _ => {}
         }
     }
     Ok(ParsedEvent {
         hook,
         digest,
+        event_id,
         args,
         head,
         stdin,
@@ -758,18 +795,27 @@ fn link_id(
     commit: Option<&str>,
     capture: &HookCheckoutCapture,
     digest: &str,
+    occurrence: Option<&str>,
 ) -> String {
+    // Checkout and rewrite links are per occurrence: a v3 event
+    // keys them by its concrete occurrence identity (HDB-106),
+    // while a legacy event (no occurrence identity) keeps keying
+    // by its digest, which the old content deduplication made
+    // occurrence-unique. Commit and merge links stay keyed by
+    // commit identity so a Boards-emitted commit and its hook
+    // event converge on one link.
+    let occurrence_key = occurrence.unwrap_or(digest);
     match (kind, commit) {
         (GitLinkKind::Checkout, _) => sha256_hex(
             format!(
-                "checkout\u{0}{digest}\u{0}{}\u{0}{}",
+                "checkout\u{0}{occurrence_key}\u{0}{}\u{0}{}",
                 capture.worktree_root, capture.branch
             )
             .as_bytes(),
         ),
         (GitLinkKind::Rewrite, _) => sha256_hex(
             format!(
-                "rewrite\u{0}{digest}\u{0}{}\u{0}{}",
+                "rewrite\u{0}{occurrence_key}\u{0}{}\u{0}{}",
                 capture.worktree_root, capture.branch
             )
             .as_bytes(),
@@ -874,7 +920,13 @@ fn build_link_from_event(
         });
     (
         Some(GitLink {
-            id: link_id(kind, commit.as_deref(), &capture, &event.digest),
+            id: link_id(
+                kind,
+                commit.as_deref(),
+                &capture,
+                &event.digest,
+                event.event_id.as_deref(),
+            ),
             kind,
             hook: Some(event.hook.clone()),
             commit,
@@ -888,6 +940,8 @@ fn build_link_from_event(
             pending,
             diagnostics,
             event_digest: Some(event.digest.clone()),
+            event_id: event.event_id.clone(),
+            idempotency_key: Some(event.digest.clone()),
             rewrites,
             rewrite_command,
         }),
@@ -986,9 +1040,30 @@ fn build_requested_push_from_event(
     if parsed.refs.is_empty() {
         return (None, parsed.diagnostics);
     }
+    // A ref whose local commit already equals the previous remote
+    // commit moves nothing: it is not a publication (HDB-106,
+    // the consumer twin of the empty pre-push the shell script
+    // no longer records). Deletions and creations keep differing
+    // commits and survive the filter.
+    let mut diagnostics: Vec<String> = parsed.diagnostics;
+    let mut moving_refs: Vec<PushRefRequest> = Vec::new();
+    for request in parsed.refs {
+        if !request.local_commit.is_empty()
+            && request.local_commit == request.previous_remote_commit
+        {
+            diagnostics.push(format!(
+                "skipping pre-push ref {}: local commit equals the previous remote commit; nothing moves",
+                request.remote_ref
+            ));
+        } else {
+            moving_refs.push(request);
+        }
+    }
+    if moving_refs.is_empty() {
+        return (None, diagnostics);
+    }
     let capture = event.capture.clone().unwrap_or_default();
     let legacy = event.capture.is_none();
-    let mut diagnostics: Vec<String> = parsed.diagnostics;
     let resolution = if legacy {
         diagnostics.push(
             "legacy hook event without a captured checkout destination; no task is bound from it"
@@ -1010,8 +1085,22 @@ fn build_requested_push_from_event(
         (!capture.worktree_root.is_empty()).then(|| capture.worktree_root.clone()),
         (!capture.common_dir.is_empty()).then(|| capture.common_dir.clone()),
         Some(event.digest.clone()),
-        parsed.refs,
+        moving_refs,
     );
+    // Bind the attempt to its concrete occurrence (HDB-106): the
+    // identity derives from the semantic attempt identity plus
+    // the EventId, so publishing, deleting remotely and
+    // republishing the same commit yields a second attempt,
+    // while reprocessing this occurrence derives the same
+    // identity again and converges. Legacy events keep the
+    // semantic identity, as provider-created attempts do.
+    attempt.idempotency_key = Some(event.digest.clone());
+    if let Some(event_id) = &event.event_id {
+        attempt.event_id = Some(event_id.clone());
+        let semantic_id = attempt.id.clone();
+        attempt.id =
+            sha256_hex(format!("push-occurrence\u{0}{semantic_id}\u{0}{event_id}").as_bytes());
+    }
     attempt.task_id = resolution.task_id;
     attempt.suggested_task_ids = resolution.suggested_task_ids;
     attempt.diagnostics = diagnostics;
@@ -1030,11 +1119,16 @@ fn merge_requested_push(
         return false;
     }
     // Converge on a provider-created attempt whose refs are a
-    // subset of this intention (the webhook arrived first).
+    // subset of this intention (the webhook arrived first). The
+    // candidate must not already be bound to a concrete
+    // occurrence (HDB-106): an attempt created by an earlier
+    // genuine publication of the same refs is a distinct attempt,
+    // never a convergence target for a later occurrence.
     let reusable_id = by_id
         .values()
         .find(|candidate| {
-            candidate.remote_locator_digest == incoming.remote_locator_digest
+            candidate.event_id.is_none()
+                && candidate.remote_locator_digest == incoming.remote_locator_digest
                 && !candidate.refs.is_empty()
                 && candidate.refs.iter().all(|record| {
                     incoming.refs.iter().any(|inc| {
@@ -1076,6 +1170,12 @@ fn enrich_push(existing: &mut PushPublication, incoming: PushPublication) {
     }
     if existing.event_digest.is_none() {
         existing.event_digest = incoming.event_digest;
+    }
+    if existing.event_id.is_none() {
+        existing.event_id = incoming.event_id;
+    }
+    if existing.idempotency_key.is_none() {
+        existing.idempotency_key = incoming.idempotency_key;
     }
     for diagnostic in incoming.diagnostics {
         if !existing.diagnostics.contains(&diagnostic) {
@@ -1308,6 +1408,12 @@ pub fn reconcile_git_events(start: &Path) -> Result<GitReconcileReport, GitEvent
     let mut links_added = 0usize;
     let mut pushes_added = 0usize;
     let mut touched: BTreeSet<String> = BTreeSet::new();
+    // Occurrence identities already applied in this pass
+    // (HDB-106): a duplicated log line (a retried append) is
+    // reprocessing of the same occurrence and must produce no
+    // second effect. Legacy lines carry no occurrence identity
+    // and keep converging by their semantic identities below.
+    let mut seen_event_ids: BTreeSet<String> = BTreeSet::new();
     for line in events_content
         .lines()
         .filter(|line| !line.trim().is_empty())
@@ -1321,6 +1427,11 @@ pub fn reconcile_git_events(start: &Path) -> Result<GitReconcileReport, GitEvent
                 continue;
             }
         };
+        if let Some(event_id) = &event.event_id {
+            if !seen_event_ids.insert(event_id.clone()) {
+                continue;
+            }
+        }
         if event.hook == "pre-push" {
             // Intention only (HDB-81): never a publication. The
             // attempt converges by identity; proven states are
@@ -1374,6 +1485,12 @@ pub fn reconcile_git_events(start: &Path) -> Result<GitReconcileReport, GitEvent
             }
             if link.hook.is_none() {
                 link.hook = previous.hook.clone();
+            }
+            if link.event_id.is_none() {
+                link.event_id = previous.event_id.clone();
+            }
+            if link.idempotency_key.is_none() {
+                link.idempotency_key = previous.idempotency_key.clone();
             }
         } else {
             links_added += 1;
@@ -1472,7 +1589,7 @@ pub fn record_boards_commit(
         .task_id
         .clone()
         .or_else(|| board_message.and_then(task_hint_from_subject));
-    let id = link_id(kind, Some(commit), &capture, "");
+    let id = link_id(kind, Some(commit), &capture, "", None);
     let registry_path = git_registry_path(&common_dir);
     let mut by_id: BTreeMap<String, GitLink> = load_registry_file(&registry_path)?
         .into_iter()
@@ -1533,6 +1650,8 @@ pub fn record_boards_commit(
         pending: unresolved,
         diagnostics,
         event_digest: None,
+        event_id: None,
+        idempotency_key: None,
         rewrites: Vec::new(),
         rewrite_command: None,
     };
@@ -1791,12 +1910,45 @@ pub fn record_provider_push_event(
         commit: event.commit.clone(),
         authenticated: event.authenticated,
     };
-    let matching = pushes.iter_mut().find(|push| {
+    // With several distinguishable attempts for the same ref and
+    // commit (HDB-106), a repeated delivery revisits the attempt
+    // that already carries its event identity; a fresh delivery
+    // prefers the attempt still awaiting confirmation, and only
+    // then falls back to the first matching attempt.
+    let record_matches = |push: &PushPublication| {
         push.remote_locator_digest == digest
             && push.refs.iter().any(|record| {
                 record.remote_ref == event.remote_ref && record.expected_commit == event.commit
             })
-    });
+    };
+    let matching_index = pushes
+        .iter()
+        .position(|push| {
+            record_matches(push)
+                && push.refs.iter().any(|record| {
+                    record.remote_ref == event.remote_ref
+                        && record.expected_commit == event.commit
+                        && record
+                            .provider_event_ids
+                            .iter()
+                            .any(|id| id == &event.event_id)
+                })
+        })
+        .or_else(|| {
+            pushes.iter().position(|push| {
+                record_matches(push)
+                    && push.refs.iter().any(|record| {
+                        record.remote_ref == event.remote_ref
+                            && record.expected_commit == event.commit
+                            && !matches!(
+                                record.state,
+                                PushRefState::Confirmed | PushRefState::Integrated
+                            )
+                    })
+            })
+        })
+        .or_else(|| pushes.iter().position(|push| record_matches(push)));
+    let matching = matching_index.map(|index| &mut pushes[index]);
     if let Some(push) = matching {
         if let Some(record) = push.refs.iter_mut().find(|record| {
             record.remote_ref == event.remote_ref && record.expected_commit == event.commit
@@ -1884,6 +2036,17 @@ mod tests {
     }
 
     #[test]
+    fn parses_v3_event_with_occurrence_identity() {
+        let line = "v3\tpre-push\tevt-42\tkey-9\targs=origin url\thead=abc\tstdin=refs/heads/main abc refs/heads/main 000;\tbranch=main\troot=/wt\tgitdir=/clone/.git\tcommon=/clone/.git\tdetached=0";
+        let event = parse_event_line(line).expect("parse v3");
+        assert_eq!(event.hook, "pre-push");
+        assert_eq!(event.event_id.as_deref(), Some("evt-42"));
+        assert_eq!(event.digest, "key-9", "semantic key stays the digest");
+        assert_eq!(event.capture.expect("capture").branch, "main");
+        assert!(parse_event_line("v3\tpre-push\t\tkey\targs=").is_err());
+    }
+
+    #[test]
     fn malformed_event_lines_are_rejected() {
         assert!(parse_event_line("v9\tpost-commit\tx").is_err());
         assert!(parse_event_line("v1\t\t").is_err());
@@ -1941,10 +2104,28 @@ mod tests {
     #[test]
     fn commit_link_identity_is_stable_per_commit_and_root() {
         let captured = capture("feature/task-1", "/wt-task");
-        let a = link_id(GitLinkKind::Commit, Some("abc"), &captured, "digest-a");
-        let b = link_id(GitLinkKind::Commit, Some("abc"), &captured, "digest-b");
+        let a = link_id(
+            GitLinkKind::Commit,
+            Some("abc"),
+            &captured,
+            "digest-a",
+            None,
+        );
+        let b = link_id(
+            GitLinkKind::Commit,
+            Some("abc"),
+            &captured,
+            "digest-b",
+            None,
+        );
         let other_root = capture("feature/task-1", "/primary");
-        let c = link_id(GitLinkKind::Commit, Some("abc"), &other_root, "digest-a");
+        let c = link_id(
+            GitLinkKind::Commit,
+            Some("abc"),
+            &other_root,
+            "digest-a",
+            None,
+        );
         assert_eq!(a, b, "same commit and root converge regardless of digest");
         assert_ne!(a, c, "different checkouts keep distinct links");
     }
@@ -2063,6 +2244,8 @@ mod tests {
             pending: false,
             diagnostics: Vec::new(),
             event_digest: Some("digest".to_string()),
+            event_id: None,
+            idempotency_key: None,
             rewrites: pairs,
             rewrite_command: Some("rebase".to_string()),
         }
@@ -2102,10 +2285,54 @@ mod tests {
     #[test]
     fn rewrite_link_identity_is_per_occurrence() {
         let captured = capture("feature/task-1", "/wt-task");
-        let a = link_id(GitLinkKind::Rewrite, Some("new"), &captured, "digest-a");
-        let b = link_id(GitLinkKind::Rewrite, Some("new"), &captured, "digest-b");
-        let a_again = link_id(GitLinkKind::Rewrite, Some("new"), &captured, "digest-a");
+        let a = link_id(
+            GitLinkKind::Rewrite,
+            Some("new"),
+            &captured,
+            "digest-a",
+            None,
+        );
+        let b = link_id(
+            GitLinkKind::Rewrite,
+            Some("new"),
+            &captured,
+            "digest-b",
+            None,
+        );
+        let a_again = link_id(
+            GitLinkKind::Rewrite,
+            Some("new"),
+            &captured,
+            "digest-a",
+            None,
+        );
         assert_eq!(a, a_again, "the same occurrence converges");
         assert_ne!(a, b, "distinct occurrences keep distinct links");
+        // HDB-106: two v3 occurrences sharing one semantic digest
+        // still key distinct links by occurrence identity, and
+        // the same occurrence reprocessed keys the same link.
+        let occ_1 = link_id(
+            GitLinkKind::Rewrite,
+            Some("new"),
+            &captured,
+            "shared-key",
+            Some("evt-1"),
+        );
+        let occ_2 = link_id(
+            GitLinkKind::Rewrite,
+            Some("new"),
+            &captured,
+            "shared-key",
+            Some("evt-2"),
+        );
+        let occ_1_again = link_id(
+            GitLinkKind::Rewrite,
+            Some("new"),
+            &captured,
+            "shared-key",
+            Some("evt-1"),
+        );
+        assert_ne!(occ_1, occ_2, "distinct occurrences keep distinct links");
+        assert_eq!(occ_1, occ_1_again, "the same occurrence converges");
     }
 }

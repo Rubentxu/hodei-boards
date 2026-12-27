@@ -3778,7 +3778,11 @@ pub struct PushPublication {
     /// Stable attempt identity derived from the remote locator
     /// digest and each ref's expected commit, so the pre-push
     /// intention, a repeated webhook and a later query converge
-    /// on this one record.
+    /// on this one record. A hook-derived attempt bound to one
+    /// concrete occurrence (see `event_id`) derives its identity
+    /// from this semantic identity plus that occurrence, so two
+    /// genuine publications of the same commit stay distinguishable
+    /// while reprocessing the same occurrence converges (HDB-106).
     pub id: String,
     /// Remote name as passed to the push, when it was a name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3809,8 +3813,23 @@ pub struct PushPublication {
     /// Per-ref publication records, in remote-ref order.
     pub refs: Vec<PushRefPublication>,
     /// Digest of the originating pre-push hook event, when any.
+    /// For occurrence-carrying events this is the semantic
+    /// idempotency key of the event (see `idempotency_key`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub event_digest: Option<String>,
+    /// Identity of the concrete hook occurrence that requested
+    /// this attempt, when hook-derived with occurrence identity
+    /// (HDB-106). Two attempts may share every semantic field
+    /// yet carry different occurrence identities; reprocessing
+    /// one occurrence never creates a second attempt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event_id: Option<String>,
+    /// Semantic idempotency key of the originating hook event:
+    /// a digest of its content (hook, HEAD, arguments, stdin and
+    /// captured checkout), shared by two genuine occurrences of
+    /// equal content and distinct from the occurrence identity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idempotency_key: Option<String>,
     /// Recoverable diagnostics recorded on this attempt.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub diagnostics: Vec<String>,
@@ -3984,6 +4003,8 @@ pub fn requested_push_publication(
             })
             .collect(),
         event_digest,
+        event_id: None,
+        idempotency_key: None,
         diagnostics: Vec::new(),
     }
 }

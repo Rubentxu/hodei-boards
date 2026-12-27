@@ -445,26 +445,52 @@ fn external_and_boards_commits_are_linked_once() {
         assert_eq!(found[0]["taskId"], Value::Null);
     }
 
-    // The Rust twin records the identical v2 event the shell
-    // script already wrote: same digest, no second line.
+    // The Rust twin re-records the identical occurrence the shell
+    // script already wrote (HDB-106): presenting the shell line's
+    // own EventId collapses onto its receipt — same semantic key,
+    // no second line.
+    let log_path = repo.join(".git/hodei-boards/hook-events.log");
+    let shell_log = fs::read_to_string(&log_path).expect("event log");
+    let shell_line = shell_log
+        .lines()
+        .find(|line| {
+            line.contains("\tpost-commit\t") && line.contains(&format!("\thead={external_sha}\t"))
+        })
+        .expect("shell post-commit line for the external commit");
+    let mut shell_fields = shell_line.split('\t');
+    assert_eq!(
+        shell_fields.next(),
+        Some("v3"),
+        "shell writes v3: {shell_line}"
+    );
+    let _ = shell_fields.next();
+    let shell_event_id = shell_fields.next().expect("shell event id");
+    let shell_key = shell_fields.next().expect("shell semantic key");
     let capture = hodei_boards_backlog::git_hooks::HookCheckoutCapture::capture_at(&repo);
-    let recorded = hodei_boards_backlog::git_hooks::record_hook_event_with_checkout(
+    let receipt = hodei_boards_backlog::git_hooks::record_hook_event_occurrence(
         &repo.join(".git"),
         "post-commit",
         &external_sha,
         &[],
         b"",
-        &capture,
+        Some(&capture),
+        &hodei_boards_backlog::git_hooks::EventId::new(shell_event_id)
+            .expect("valid shell event id"),
     )
     .expect("rust twin record");
     assert!(
-        !recorded,
-        "shell and Rust digests must agree for the same occurrence"
+        !receipt.recorded && receipt.duplicate,
+        "same occurrence collapses onto its receipt: {receipt:?}"
+    );
+    assert_eq!(
+        receipt.idempotency_key.as_str(),
+        shell_key,
+        "shell and Rust semantic keys must agree for the same occurrence"
     );
 
-    // Replaying the very same post-commit hook invocation records
-    // no second event and adds no second link.
-    let log_path = repo.join(".git/hodei-boards/hook-events.log");
+    // Replaying the post-commit hook is a NEW occurrence (fresh
+    // EventId, same content) and appends its own line, yet the
+    // commit identity still converges on exactly one link.
     let before = fs::read_to_string(&log_path).expect("event log");
     let replay = {
         let mut command = Command::new(repo.join(".git/hooks/post-commit"));
@@ -473,7 +499,11 @@ fn external_and_boards_commits_are_linked_once() {
     };
     assert_success(&replay, "post-commit replay");
     let after = fs::read_to_string(&log_path).expect("event log");
-    assert_eq!(before, after, "identical event deduplicates in the log");
+    assert_eq!(
+        after.lines().count(),
+        before.lines().count() + 1,
+        "replay is a new occurrence line: {after}"
+    );
     let report = reconcile(&repo);
     let found: Vec<Value> = links_with(&report, |link| link["commit"] == external_sha);
     assert_eq!(found.len(), 1, "replay adds no link: {report}");
