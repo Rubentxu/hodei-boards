@@ -432,6 +432,13 @@ pub trait PageProvider: Send + Sync {
 /// confirming an up-to-date page (no insertions) is not a recovery,
 /// however many idle cycles repeat it. A failed page increments
 /// `recovery_failures_total` and leaves the cursor unmoved.
+///
+/// Watch invalidations are counted separately too (HDB-104): when
+/// the bounded watch sample cannot cover a change burst, or a
+/// watched directory cannot be read, the watcher emits one
+/// whole-project invalidation instead of a partial notice list.
+/// Each successfully enqueued invalidation increments
+/// `watch_invalidations_total`; ordinary per-path notices never do.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DaemonMetrics {
     requests_total: u64,
@@ -445,6 +452,7 @@ pub struct DaemonMetrics {
     cursor_reads_total: u64,
     recoveries_total: u64,
     recovery_failures_total: u64,
+    watch_invalidations_total: u64,
     last_batch_latency_ms: u64,
     max_batch_latency_ms: u64,
 }
@@ -599,6 +607,24 @@ impl DaemonMetrics {
     /// must leave the cursor unmoved so the next cycle retries.
     pub fn record_recovery_failure(&mut self) {
         self.recovery_failures_total += 1;
+    }
+
+    /// Whole-project watch invalidations enqueued since start
+    /// (HDB-104): the bounded watch sample could not cover a
+    /// change burst (`change_overflow`), or a watched directory
+    /// could not be read (`read_error`), so consumers must rebuild
+    /// the project instead of applying a partial notice list.
+    #[must_use]
+    pub fn watch_invalidations_total(&self) -> u64 {
+        self.watch_invalidations_total
+    }
+
+    /// Records one successfully enqueued whole-project watch
+    /// invalidation. Callers must record it only after the
+    /// invalidation notice was actually handed to the worker, so
+    /// the counter never claims a recovery signal that was lost.
+    pub fn record_watch_invalidation(&mut self) {
+        self.watch_invalidations_total += 1;
     }
 }
 

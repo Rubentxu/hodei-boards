@@ -9,6 +9,9 @@
 //! [`PageProvider`] is registered — periodically fetches the pages
 //! missed after the persisted cursor without any socket push
 //! (HDB-103). Reading a cursor alone never counts as a recovery.
+//! Watch cycles announce a bounded per-path sample or, when a
+//! burst exceeds it or a watched directory cannot be read, a
+//! single whole-project invalidation (HDB-104).
 //! The daemon is an
 //! accelerator only: the direct CLI keeps working identically with
 //! the process stopped, no mandatory path goes through the socket,
@@ -435,6 +438,7 @@ impl Shared {
                 "cursor_reads_total": metrics.cursor_reads_total(),
                 "recoveries_total": metrics.recoveries_total(),
                 "recovery_failures_total": metrics.recovery_failures_total(),
+                "watch_invalidations_total": metrics.watch_invalidations_total(),
                 "last_batch_latency_ms": metrics.last_batch_latency_ms(),
                 "max_batch_latency_ms": metrics.max_batch_latency_ms(),
             },
@@ -947,104 +951,333 @@ async fn handle_connection(stream: tokio::net::UnixStream, shared: Arc<Shared>) 
     let _ = writer_task.await;
 }
 
-fn mtime_nanos(path: &Path) -> i128 {
-    std::fs::metadata(path).map_or(0, |metadata| {
-        i128::try_from(
-            metadata
-                .modified()
-                .ok()
-                .and_then(|moment| moment.duration_since(UNIX_EPOCH).ok())
-                .map_or(0, |delta| delta.as_nanos()),
-        )
-        .unwrap_or(0)
-    })
+fn mtime_nanos_of(metadata: &std::fs::Metadata) -> i128 {
+    i128::try_from(
+        metadata
+            .modified()
+            .ok()
+            .and_then(|moment| moment.duration_since(UNIX_EPOCH).ok())
+            .map_or(0, |delta| delta.as_nanos()),
+    )
+    .unwrap_or(0)
 }
 
-fn tree_signature(root: &Path) -> Vec<(String, u64, i128)> {
-    fn walk(dir: &Path, depth: usize, out: &mut Vec<(String, u64, i128)>) {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return;
-        };
-        let mut paths: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).collect();
+/// One entry of a watched tree snapshot: display path, length and
+/// modification time in nanoseconds.
+type TreeEntry = (String, u64, i128);
+
+/// Snapshots the watched tree under `root` (bounded depth, as
+/// before). A read or metadata failure is an error, never a
+/// silently smaller snapshot: diffing against a partial walk
+/// would announce false deletions for every path the failure
+/// merely hid, so callers must fail closed instead (HDB-104).
+fn tree_signature(root: &Path) -> Result<Vec<TreeEntry>, std::io::Error> {
+    fn walk(dir: &Path, depth: usize, out: &mut Vec<TreeEntry>) -> Result<(), std::io::Error> {
+        let entries = std::fs::read_dir(dir)?;
+        let mut paths: Vec<PathBuf> = Vec::new();
+        for entry in entries {
+            paths.push(entry?.path());
+        }
         paths.sort();
         for path in paths {
-            let len = std::fs::metadata(&path).map_or(0, |metadata| metadata.len());
-            out.push((path.display().to_string(), len, mtime_nanos(&path)));
-            if path.is_dir() && depth < 4 {
-                walk(&path, depth + 1, out);
+            let metadata = std::fs::metadata(&path)?;
+            out.push((
+                path.display().to_string(),
+                metadata.len(),
+                mtime_nanos_of(&metadata),
+            ));
+            if metadata.is_dir() && depth < 4 {
+                walk(&path, depth + 1, out)?;
             }
         }
+        Ok(())
     }
     let mut out = Vec::new();
-    walk(root, 0, &mut out);
-    out
+    walk(root, 0, &mut out)?;
+    Ok(out)
 }
 
-/// Polls the configured Markdown directories and enqueues one
-/// noticed change per changed path into that directory's project
-/// worker, where bursts coalesce like client notices.
-async fn run_watch(shared: Arc<Shared>) {
-    if shared.config.watch_dirs.is_empty() {
-        return;
+/// Maximum per-path notices one watch cycle may announce
+/// (HDB-104). The sample stays bounded on purpose: a burst beyond
+/// it invalidates the whole project instead of announcing a
+/// partial list that silently drops the remainder.
+const MAX_WATCH_NOTICES: usize = 64;
+/// Maximum content edits one watch cycle may announce as part of
+/// a complete bounded sample (HDB-104). A burst with more content
+/// edits — even mixed with creations or deletions in the same
+/// cycle — invalidates the whole project.
+const MAX_WATCH_CONTENT_SAMPLE: usize = 8;
+/// Prefix of the notice detail carrying a whole-project watch
+/// invalidation: `watch-invalidate:<reason>:<directory>`. A
+/// consumer seeing this detail must rebuild the project from disk
+/// instead of applying per-path notices (HDB-104).
+const WATCH_INVALIDATE_PREFIX: &str = "watch-invalidate:";
+
+/// Why a watch cycle invalidated the whole project instead of
+/// announcing a bounded per-path sample.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum WatchInvalidationReason {
+    /// The change burst exceeded the bounded sample caps, so a
+    /// per-path list would have been partial.
+    ChangeOverflow,
+    /// A watched directory could not be read. An unreadable
+    /// directory is not an empty one: no deletions are announced
+    /// for paths the failure merely hid.
+    ReadError,
+}
+
+impl WatchInvalidationReason {
+    fn token(self) -> &'static str {
+        match self {
+            Self::ChangeOverflow => "change_overflow",
+            Self::ReadError => "read_error",
+        }
     }
-    let mut previous: HashMap<PathBuf, Vec<(String, u64, i128)>> = shared
-        .config
-        .watch_dirs
+}
+
+/// What one watch poll may announce for a directory (HDB-104).
+/// Every cycle is either a complete bounded sample or a single
+/// whole-project invalidation; a partial sample is never produced.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum WatchPlan {
+    /// Nothing changed.
+    Unchanged,
+    /// Complete bounded sample: every changed path, within caps.
+    Notices(Vec<String>),
+    /// The burst does not fit the bounded sample: invalidate the
+    /// whole project with this reason instead of listing paths.
+    Invalidate(WatchInvalidationReason),
+}
+
+/// Plans one watch cycle from the previous and current snapshots.
+/// Creations, deletions and content edits are considered together
+/// in every cycle, so a burst that creates one file and edits
+/// twenty more is never reduced to just the creation. The
+/// per-path sample is complete only while the total number of
+/// changed paths stays within `MAX_WATCH_NOTICES` and the number
+/// of content edits within `MAX_WATCH_CONTENT_SAMPLE`; beyond
+/// either cap the plan is a whole-project invalidation, so no
+/// change is ever dropped in silence.
+fn plan_watch_diff(before: &[TreeEntry], current: &[TreeEntry]) -> WatchPlan {
+    let before_by_path: HashMap<&str, (u64, i128)> = before
         .iter()
-        .map(|dir| (dir.clone(), tree_signature(dir)))
+        .map(|(path, len, mtime)| (path.as_str(), (*len, *mtime)))
         .collect();
-    loop {
-        tokio::time::sleep(Duration::from_millis(250)).await;
-        for dir in shared.config.watch_dirs.clone() {
-            let current = tree_signature(&dir);
-            let before = previous.get(&dir).cloned().unwrap_or_default();
-            if current == before {
-                continue;
+    let current_paths: HashSet<&str> = current.iter().map(|(path, _, _)| path.as_str()).collect();
+    let mut notices: Vec<String> = Vec::new();
+    let mut modified = 0_usize;
+    for (path, len, mtime) in current {
+        match before_by_path.get(path.as_str()) {
+            None => notices.push(path.clone()),
+            Some((before_len, before_mtime)) if before_len != len || before_mtime != mtime => {
+                modified += 1;
+                notices.push(path.clone());
             }
-            let before_paths: HashSet<&str> =
-                before.iter().map(|(path, _, _)| path.as_str()).collect();
-            let current_paths: HashSet<&str> =
-                current.iter().map(|(path, _, _)| path.as_str()).collect();
-            let mut changed: Vec<String> = current
-                .iter()
-                .filter(|(path, _, _)| !before_paths.contains(path.as_str()))
-                .map(|(path, _, _)| path.clone())
-                .collect();
-            changed.extend(
-                before
-                    .iter()
-                    .filter(|(path, _, _)| !current_paths.contains(path.as_str()))
-                    .map(|(path, _, _)| path.clone()),
-            );
-            // Content edits of known paths: surface a bounded sample.
-            if changed.is_empty() {
-                changed = current
-                    .iter()
-                    .filter(|entry| !before.contains(entry))
-                    .take(8)
-                    .map(|(path, _, _)| path.clone())
-                    .collect();
-            }
-            previous.insert(dir.clone(), current);
-            let project = dir.display().to_string();
-            let sender = shared.worker_for(&project).await;
-            for path in changed.into_iter().take(64) {
+            Some(_) => {}
+        }
+    }
+    for (path, _, _) in before {
+        if !current_paths.contains(path.as_str()) {
+            notices.push(path.clone());
+        }
+    }
+    if notices.is_empty() {
+        return WatchPlan::Unchanged;
+    }
+    if notices.len() > MAX_WATCH_NOTICES || modified > MAX_WATCH_CONTENT_SAMPLE {
+        return WatchPlan::Invalidate(WatchInvalidationReason::ChangeOverflow);
+    }
+    notices.sort();
+    WatchPlan::Notices(notices)
+}
+
+/// Notice detail for one changed path, within the daemon detail
+/// contract (bounded length, no control characters).
+fn watch_detail(path: &str) -> String {
+    path.chars()
+        .filter(|ch| !ch.is_control())
+        .take(MAX_DETAIL_LEN)
+        .collect()
+}
+
+/// Notice detail of a whole-project invalidation for `directory`:
+/// `watch-invalidate:<reason>:<directory>`, sanitized and bounded
+/// like every other detail. Consumers key the rebuild decision on
+/// the `WATCH_INVALIDATE_PREFIX` prefix and the reason token.
+fn watch_invalidation_detail(reason: WatchInvalidationReason, directory: &Path) -> String {
+    watch_detail(&format!(
+        "{}{}:{}",
+        WATCH_INVALIDATE_PREFIX,
+        reason.token(),
+        directory.display()
+    ))
+}
+
+/// Enqueues watch notice details for one directory's project
+/// worker, counting each successfully handed-off notice. Returns
+/// false when any send failed (the worker stopped): the caller
+/// must then compensate with an invalidation or keep the previous
+/// snapshot so the next poll retries — never advance silently
+/// past changes nobody received (HDB-104).
+async fn enqueue_watch_details(
+    shared: &Shared,
+    sender: &tokio::sync::mpsc::Sender<WorkerRequest>,
+    details: &[String],
+) -> bool {
+    let mut all_sent = true;
+    for detail in details {
+        let (reply_tx, _reply_rx) = tokio::sync::oneshot::channel();
+        match sender
+            .send(WorkerRequest::Notify {
+                detail: detail.clone(),
+                reply: reply_tx,
+            })
+            .await
+        {
+            Ok(()) => {
                 if let Ok(mut metrics) = shared.metrics.lock() {
                     metrics.record_notify();
                 }
                 shared.pending_notifies.fetch_add(1, Ordering::SeqCst);
-                let detail: String = path.chars().take(MAX_DETAIL_LEN).collect();
-                let (reply_tx, _reply_rx) = tokio::sync::oneshot::channel();
-                if sender
-                    .send(WorkerRequest::Notify {
-                        detail,
-                        reply: reply_tx,
-                    })
-                    .await
-                    .is_err()
-                {
-                    shared.pending_notifies.fetch_sub(1, Ordering::SeqCst);
-                }
+            }
+            Err(_) => all_sent = false,
+        }
+    }
+    all_sent
+}
+
+/// Enqueues the single whole-project invalidation notice for one
+/// directory, counting it (notice plus invalidation) only when
+/// the worker accepted it, so the metric never claims a lost
+/// recovery signal.
+async fn enqueue_watch_invalidation(
+    shared: &Shared,
+    sender: &tokio::sync::mpsc::Sender<WorkerRequest>,
+    reason: WatchInvalidationReason,
+    directory: &Path,
+) -> bool {
+    let detail = watch_invalidation_detail(reason, directory);
+    let (reply_tx, _reply_rx) = tokio::sync::oneshot::channel();
+    if sender
+        .send(WorkerRequest::Notify {
+            detail,
+            reply: reply_tx,
+        })
+        .await
+        .is_err()
+    {
+        return false;
+    }
+    if let Ok(mut metrics) = shared.metrics.lock() {
+        metrics.record_notify();
+        metrics.record_watch_invalidation();
+    }
+    shared.pending_notifies.fetch_add(1, Ordering::SeqCst);
+    true
+}
+
+/// Per-directory watch state: the last snapshot whose changes
+/// were fully announced (or compensated by an invalidation), and
+/// whether an unreadable-directory episode was already announced.
+struct WatchDirState {
+    signature: Vec<TreeEntry>,
+    read_failed: bool,
+}
+
+/// Runs one watch poll for one directory (HDB-104). The snapshot
+/// advances only when the cycle was fully announced: a complete
+/// bounded sample, or a single whole-project invalidation
+/// compensating an over-cap burst. A failed enqueue freezes the
+/// snapshot, so the next poll re-derives and re-announces the
+/// same changes without waiting for another edit. An unreadable
+/// directory also freezes the snapshot, announces one read-error
+/// invalidation per episode, and never announces deletions for
+/// paths the failure merely hid.
+async fn poll_watch_dir(
+    shared: &Shared,
+    state: &mut WatchDirState,
+    directory: &Path,
+    sender: &tokio::sync::mpsc::Sender<WorkerRequest>,
+) {
+    let current = match tree_signature(directory) {
+        Ok(current) => current,
+        Err(_) => {
+            if !state.read_failed
+                && enqueue_watch_invalidation(
+                    shared,
+                    sender,
+                    WatchInvalidationReason::ReadError,
+                    directory,
+                )
+                .await
+            {
+                state.read_failed = true;
+            }
+            return;
+        }
+    };
+    state.read_failed = false;
+    match plan_watch_diff(&state.signature, &current) {
+        WatchPlan::Unchanged => {}
+        WatchPlan::Notices(paths) => {
+            let details: Vec<String> = paths.iter().map(|path| watch_detail(path)).collect();
+            if enqueue_watch_details(shared, sender, &details).await {
+                state.signature = current;
+            } else if enqueue_watch_invalidation(
+                shared,
+                sender,
+                WatchInvalidationReason::ChangeOverflow,
+                directory,
+            )
+            .await
+            {
+                // A send lost mid-sample is compensated by a full
+                // invalidation: the consumer action is the same
+                // rebuild either way.
+                state.signature = current;
+            }
+            // Both sends lost: keep the previous snapshot; the
+            // next poll retries the same diff on its own.
+        }
+        WatchPlan::Invalidate(reason) => {
+            if enqueue_watch_invalidation(shared, sender, reason, directory).await {
+                state.signature = current;
+            }
+            // Lost invalidation: freeze and retry next poll.
+        }
+    }
+}
+
+/// Polls the configured Markdown directories and enqueues one
+/// noticed change per changed path into that directory's project
+/// worker, where bursts coalesce like client notices. A cycle
+/// whose burst exceeds the bounded sample instead enqueues a
+/// single whole-project invalidation; see `poll_watch_dir`.
+async fn run_watch(shared: Arc<Shared>) {
+    if shared.config.watch_dirs.is_empty() {
+        return;
+    }
+    let mut states: HashMap<PathBuf, WatchDirState> = shared
+        .config
+        .watch_dirs
+        .iter()
+        .map(|dir| {
+            (
+                dir.clone(),
+                WatchDirState {
+                    signature: tree_signature(dir).unwrap_or_default(),
+                    read_failed: false,
+                },
+            )
+        })
+        .collect();
+    loop {
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        for dir in shared.config.watch_dirs.clone() {
+            let project = dir.display().to_string();
+            let sender = shared.worker_for(&project).await;
+            if let Some(state) = states.get_mut(&dir) {
+                poll_watch_dir(&shared, state, &dir, &sender).await;
             }
         }
     }
@@ -1399,7 +1632,7 @@ fn print_value_plain(value: &Value) {
                 value.get("known_cursors").and_then(Value::as_u64).unwrap_or(0),
             ));
             out_line(&format!(
-                "requests={} notifies={} batches={} coalesced={} fetches={} offline_refusals={} gaps={} recovery_cycles={} cursor_reads={} recoveries={} recovery_failures={} last_batch_latency_ms={} max_batch_latency_ms={}",
+                "requests={} notifies={} batches={} coalesced={} fetches={} offline_refusals={} gaps={} recovery_cycles={} cursor_reads={} recoveries={} recovery_failures={} watch_invalidations={} last_batch_latency_ms={} max_batch_latency_ms={}",
                 metric("requests_total"),
                 metric("notifies_total"),
                 metric("batches_total"),
@@ -1411,6 +1644,7 @@ fn print_value_plain(value: &Value) {
                 metric("cursor_reads_total"),
                 metric("recoveries_total"),
                 metric("recovery_failures_total"),
+                metric("watch_invalidations_total"),
                 metric("last_batch_latency_ms"),
                 metric("max_batch_latency_ms"),
             ));
@@ -2354,6 +2588,400 @@ mod tests {
         cycle.await.expect("cycle task");
         assert_eq!(staged_seqs(&store, &slow_key).await, vec![1]);
         assert_eq!(metrics_of(&shared).recoveries_total(), 2);
+        let _ = std::fs::remove_file(&db);
+    }
+
+    // --- HDB-104 watch invalidation -----------------------------------
+    //
+    // A watch cycle either announces a complete bounded sample or
+    // one whole-project invalidation. The consumer model below is
+    // deliberately independent of the daemon walker: it rebuilds
+    // the expected view straight from disk and compares it field by
+    // field (path -> content) with the view obtained by applying
+    // the announced plan to the stale view.
+
+    fn tree_entry(path: &str, len: u64, mtime: i128) -> TreeEntry {
+        (path.to_string(), len, mtime)
+    }
+
+    fn temp_watch_dir(tag: &str) -> PathBuf {
+        static COUNTER: AtomicUsize = AtomicUsize::new(0);
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |delta| delta.as_nanos());
+        let counter = COUNTER.fetch_add(1, Ordering::SeqCst);
+        let dir = std::env::temp_dir().join(format!(
+            "hdb104-watch-{tag}-{}-{nanos}-{counter}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("watch dir");
+        dir
+    }
+
+    fn write_file(path: &Path, content: &str) {
+        std::fs::write(path, content).expect("write file");
+    }
+
+    /// Drains the notify details a poll enqueued, in order.
+    fn drain_notify_details(
+        receiver: &mut tokio::sync::mpsc::Receiver<WorkerRequest>,
+    ) -> Vec<String> {
+        let mut details = Vec::new();
+        while let Ok(WorkerRequest::Notify { detail, .. }) = receiver.try_recv() {
+            details.push(detail);
+        }
+        details
+    }
+
+    /// Independent reconstruction of the consumer view from disk.
+    fn reconstruct_view(root: &Path) -> std::collections::BTreeMap<String, String> {
+        fn walk(dir: &Path, out: &mut std::collections::BTreeMap<String, String>) {
+            for entry in std::fs::read_dir(dir).expect("read dir") {
+                let path = entry.expect("dir entry").path();
+                let key = path.display().to_string();
+                if path.is_dir() {
+                    out.insert(key, "<dir>".to_string());
+                    walk(&path, out);
+                } else {
+                    out.insert(key, std::fs::read_to_string(&path).expect("read file"));
+                }
+            }
+        }
+        let mut view = std::collections::BTreeMap::new();
+        walk(root, &mut view);
+        view
+    }
+
+    /// Applies one announced plan to a stale consumer view the way
+    /// a consumer must: listed paths are refreshed in place, an
+    /// invalidation rebuilds the whole project from disk.
+    fn apply_plan_to_view(
+        view: &mut std::collections::BTreeMap<String, String>,
+        plan: &WatchPlan,
+        root: &Path,
+    ) {
+        match plan {
+            WatchPlan::Unchanged => {}
+            WatchPlan::Notices(paths) => {
+                for path in paths {
+                    let on_disk = PathBuf::from(path);
+                    if on_disk.is_dir() {
+                        view.insert(path.clone(), "<dir>".to_string());
+                    } else if on_disk.exists() {
+                        view.insert(
+                            path.clone(),
+                            std::fs::read_to_string(&on_disk).expect("read file"),
+                        );
+                    } else {
+                        view.remove(path);
+                    }
+                }
+            }
+            WatchPlan::Invalidate(_) => *view = reconstruct_view(root),
+        }
+    }
+
+    #[test]
+    fn planner_reports_creates_edits_and_deletes_together() {
+        let before = vec![
+            tree_entry("/w/keep.md", 1, 1),
+            tree_entry("/w/edit.md", 2, 2),
+            tree_entry("/w/gone.md", 3, 3),
+        ];
+        let current = vec![
+            tree_entry("/w/keep.md", 1, 1),
+            tree_entry("/w/edit.md", 9, 9),
+            tree_entry("/w/new.md", 4, 4),
+        ];
+        assert_eq!(
+            plan_watch_diff(&before, &current),
+            WatchPlan::Notices(vec![
+                "/w/edit.md".to_string(),
+                "/w/gone.md".to_string(),
+                "/w/new.md".to_string(),
+            ]),
+            "a mixed burst announces every change kind, not only creates/deletes"
+        );
+        assert_eq!(plan_watch_diff(&before, &before), WatchPlan::Unchanged);
+    }
+
+    #[test]
+    fn planner_sample_boundaries_invalidate_beyond_the_caps() {
+        let edited = |count: usize| {
+            let before: Vec<TreeEntry> = (0..count)
+                .map(|index| tree_entry(&format!("/w/e{index}.md"), 10, 1))
+                .collect();
+            let current: Vec<TreeEntry> = (0..count)
+                .map(|index| tree_entry(&format!("/w/e{index}.md"), 11, 2))
+                .collect();
+            (before, current)
+        };
+        // Exactly at the content cap: complete sample.
+        let (before, current) = edited(MAX_WATCH_CONTENT_SAMPLE);
+        assert!(matches!(
+            plan_watch_diff(&before, &current),
+            WatchPlan::Notices(ref paths) if paths.len() == MAX_WATCH_CONTENT_SAMPLE
+        ));
+        // One past the content cap: whole-project invalidation.
+        let (before, current) = edited(MAX_WATCH_CONTENT_SAMPLE + 1);
+        assert_eq!(
+            plan_watch_diff(&before, &current),
+            WatchPlan::Invalidate(WatchInvalidationReason::ChangeOverflow)
+        );
+        // Exactly at the total cap with creates: complete sample.
+        let created: Vec<TreeEntry> = (0..MAX_WATCH_NOTICES)
+            .map(|index| tree_entry(&format!("/w/c{index}.md"), 1, 1))
+            .collect();
+        assert!(matches!(
+            plan_watch_diff(&[], &created),
+            WatchPlan::Notices(ref paths) if paths.len() == MAX_WATCH_NOTICES
+        ));
+        // One past the total cap: invalidation, never a 64-of-65 list.
+        let mut created_over = created.clone();
+        created_over.push(tree_entry("/w/c-overflow.md", 1, 1));
+        assert_eq!(
+            plan_watch_diff(&[], &created_over),
+            WatchPlan::Invalidate(WatchInvalidationReason::ChangeOverflow)
+        );
+        // Mixed burst within both caps reports every path.
+        let (before, mut current) = edited(MAX_WATCH_CONTENT_SAMPLE);
+        current.push(tree_entry("/w/new.md", 5, 5));
+        assert!(matches!(
+            plan_watch_diff(&before, &current),
+            WatchPlan::Notices(ref paths) if paths.len() == MAX_WATCH_CONTENT_SAMPLE + 1
+        ));
+    }
+
+    /// AC1 (HDB-104): creating one file and editing twenty others
+    /// in the same cycle yields a view identical, field by field,
+    /// to a full reconstruction — via the single invalidation the
+    /// cycle emits instead of a partial sample.
+    #[tokio::test]
+    async fn create_plus_twenty_edits_one_cycle_matches_reconstruction() {
+        let dir = temp_watch_dir("ac1");
+        for index in 0..20 {
+            write_file(
+                &dir.join(format!("f{index:02}.md")),
+                &format!("# F{index}\nversion one\n"),
+            );
+        }
+        let db = temp_state("ac1");
+        let store = Arc::new(SqliteOperationStore::open_local(&db).expect("open store"));
+        let shared = shared_with(store, HashSet::new());
+        let mut state = WatchDirState {
+            signature: tree_signature(&dir).expect("baseline signature"),
+            read_failed: false,
+        };
+        let mut view = reconstruct_view(&dir);
+
+        // One cycle: one creation plus twenty content edits.
+        write_file(&dir.join("new.md"), "# New\nbrand new\n");
+        for index in 0..20 {
+            write_file(
+                &dir.join(format!("f{index:02}.md")),
+                &format!("# F{index}\nversion two with a longer body {index}\n"),
+            );
+        }
+        let current = tree_signature(&dir).expect("current signature");
+        let plan = plan_watch_diff(&state.signature, &current);
+        assert_eq!(
+            plan,
+            WatchPlan::Invalidate(WatchInvalidationReason::ChangeOverflow)
+        );
+
+        let (sender, mut receiver) = tokio::sync::mpsc::channel(4096);
+        poll_watch_dir(&shared, &mut state, &dir, &sender).await;
+        let details = drain_notify_details(&mut receiver);
+        assert_eq!(details.len(), 1, "one invalidation, no partial list");
+        assert!(
+            details[0].starts_with(WATCH_INVALIDATE_PREFIX),
+            "{}",
+            details[0]
+        );
+        assert!(details[0].contains("change_overflow"), "{}", details[0]);
+        assert_eq!(metrics_of(&shared).watch_invalidations_total(), 1);
+
+        apply_plan_to_view(&mut view, &plan, &dir);
+        assert_eq!(
+            view,
+            reconstruct_view(&dir),
+            "consumer view after the cycle must equal a full reconstruction field by field"
+        );
+
+        // The invalidation compensated the burst: the snapshot
+        // advanced and the next poll stays silent.
+        assert_eq!(state.signature, current);
+        poll_watch_dir(&shared, &mut state, &dir, &sender).await;
+        assert!(
+            drain_notify_details(&mut receiver).is_empty(),
+            "no repeat announcement without new changes"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_file(&db);
+    }
+
+    /// AC2 (HDB-104): changing one hundred files and losing the
+    /// send leaves the snapshot frozen; the next poll — with no
+    /// further edit — re-announces the recovery signal on its own.
+    /// The same freeze-and-retry covers a lost bounded sample.
+    #[tokio::test]
+    async fn lost_send_freezes_snapshot_and_next_poll_recovers_without_new_edits() {
+        let dir = temp_watch_dir("ac2");
+        write_file(&dir.join("seed.md"), "# Seed\nversion one\n");
+        let db = temp_state("ac2");
+        let store = Arc::new(SqliteOperationStore::open_local(&db).expect("open store"));
+        let shared = shared_with(store, HashSet::new());
+        let mut state = WatchDirState {
+            signature: tree_signature(&dir).expect("baseline signature"),
+            read_failed: false,
+        };
+        let baseline = state.signature.clone();
+        let mut view = reconstruct_view(&dir);
+
+        for index in 0..100 {
+            write_file(
+                &dir.join(format!("bulk{index:03}.md")),
+                &format!("# Bulk {index}\n"),
+            );
+        }
+        let current = tree_signature(&dir).expect("current signature");
+        let plan = plan_watch_diff(&state.signature, &current);
+        assert_eq!(
+            plan,
+            WatchPlan::Invalidate(WatchInvalidationReason::ChangeOverflow)
+        );
+
+        // The send is lost (worker gone): nothing is announced,
+        // nothing is counted, and the snapshot must not advance
+        // past changes nobody received.
+        let (dead_sender, dead_receiver) = tokio::sync::mpsc::channel(1);
+        drop(dead_receiver);
+        poll_watch_dir(&shared, &mut state, &dir, &dead_sender).await;
+        assert_eq!(state.signature, baseline, "lost send freezes the snapshot");
+        assert_eq!(metrics_of(&shared).watch_invalidations_total(), 0);
+
+        // No further filesystem edit: the very next poll retries
+        // the same diff and emits the recovery signal by itself.
+        let (sender, mut receiver) = tokio::sync::mpsc::channel(4096);
+        poll_watch_dir(&shared, &mut state, &dir, &sender).await;
+        let details = drain_notify_details(&mut receiver);
+        assert_eq!(
+            details.len(),
+            1,
+            "recovery signal re-emitted without a new edit"
+        );
+        assert!(
+            details[0].starts_with(WATCH_INVALIDATE_PREFIX),
+            "{}",
+            details[0]
+        );
+        assert!(details[0].contains("change_overflow"), "{}", details[0]);
+        assert_eq!(
+            state.signature, current,
+            "snapshot advances only after the signal lands"
+        );
+        assert_eq!(metrics_of(&shared).watch_invalidations_total(), 1);
+
+        apply_plan_to_view(&mut view, &plan, &dir);
+        assert_eq!(view, reconstruct_view(&dir));
+
+        // Bounded-sample leg: a lost send also freezes, and the
+        // retry re-announces the exact path with no new edit.
+        let frozen = state.signature.clone();
+        write_file(&dir.join("seed.md"), "# Seed\nversion two, longer\n");
+        poll_watch_dir(&shared, &mut state, &dir, &dead_sender).await;
+        assert_eq!(state.signature, frozen, "lost bounded send freezes too");
+        poll_watch_dir(&shared, &mut state, &dir, &sender).await;
+        let details = drain_notify_details(&mut receiver);
+        assert_eq!(details.len(), 1);
+        assert!(
+            details[0].ends_with("seed.md"),
+            "bounded retry re-announces the edited path: {}",
+            details[0]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_file(&db);
+    }
+
+    /// AC3 (HDB-104): an unreadable watched directory is not an
+    /// empty one. While reading fails, no deletions are announced
+    /// for the paths the failure hides — exactly one read-error
+    /// invalidation per episode. Once the directory is readable
+    /// and truly empty, the real deletions are announced.
+    #[tokio::test]
+    async fn unreadable_dir_is_not_empty_and_announces_no_false_deletions() {
+        let dir = temp_watch_dir("ac3");
+        for name in ["a.md", "b.md", "c.md"] {
+            write_file(&dir.join(name), &format!("# {name}\n"));
+        }
+        let db = temp_state("ac3");
+        let store = Arc::new(SqliteOperationStore::open_local(&db).expect("open store"));
+        let shared = shared_with(store, HashSet::new());
+        let mut state = WatchDirState {
+            signature: tree_signature(&dir).expect("baseline signature"),
+            read_failed: false,
+        };
+        let baseline = state.signature.clone();
+        let mut view = reconstruct_view(&dir);
+        let (sender, mut receiver) = tokio::sync::mpsc::channel(4096);
+
+        // Replace the directory with a regular file: reading it as
+        // a directory fails for every user, root included.
+        std::fs::remove_dir_all(&dir).expect("remove watch dir");
+        write_file(&dir, "not a directory\n");
+
+        poll_watch_dir(&shared, &mut state, &dir, &sender).await;
+        let details = drain_notify_details(&mut receiver);
+        assert_eq!(details.len(), 1, "exactly one announcement for the episode");
+        assert!(
+            details[0].starts_with(WATCH_INVALIDATE_PREFIX),
+            "{}",
+            details[0]
+        );
+        assert!(details[0].contains("read_error"), "{}", details[0]);
+        assert!(
+            !details.iter().any(|detail| detail.ends_with("b.md")),
+            "no false deletion announced: {details:?}"
+        );
+        assert_eq!(
+            state.signature, baseline,
+            "snapshot frozen while unreadable"
+        );
+        assert!(state.read_failed);
+        assert_eq!(metrics_of(&shared).watch_invalidations_total(), 1);
+
+        // Same episode, next poll: still silent (one per episode).
+        poll_watch_dir(&shared, &mut state, &dir, &sender).await;
+        assert!(drain_notify_details(&mut receiver).is_empty());
+
+        // Readable and truly empty again: the three real deletions
+        // are now announced as an ordinary bounded sample, which
+        // a consumer applies to the exact empty reconstruction.
+        std::fs::remove_file(&dir).expect("remove placeholder");
+        std::fs::create_dir_all(&dir).expect("recreate empty dir");
+        let plan = plan_watch_diff(
+            &state.signature,
+            &tree_signature(&dir).expect("empty signature"),
+        );
+        poll_watch_dir(&shared, &mut state, &dir, &sender).await;
+        let details = drain_notify_details(&mut receiver);
+        assert_eq!(
+            details.len(),
+            3,
+            "true deletions announced once readable: {details:?}"
+        );
+        assert!(details.iter().any(|detail| detail.ends_with("a.md")));
+        assert!(details.iter().any(|detail| detail.ends_with("b.md")));
+        assert!(details.iter().any(|detail| detail.ends_with("c.md")));
+        assert_eq!(metrics_of(&shared).watch_invalidations_total(), 1);
+        apply_plan_to_view(&mut view, &plan, &dir);
+        assert_eq!(view, reconstruct_view(&dir));
+        assert!(
+            view.is_empty(),
+            "empty folder is empty, unlike the unreadable one"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_file(&db);
     }
 }
