@@ -23,6 +23,14 @@ mano: `generated/boards.ts` lo produce
 - `example.ts` — recorrido compilado: descubre el destino del
   proyecto, negocia la versión del catálogo, reserva el siguiente
   trabajo y obtiene su cápsula de contexto.
+- `recipe.ts` — receta versionada (HDB-102 / DIST-RCP1): agrupa
+  hallazgos ya autorizados en una propuesta revisable para un
+  proyecto explícito. Exige versión de catálogo, proyecto, actor
+  y hallazgos explícitos; detiene la receta con
+  `CAPABILITY_UNAVAILABLE` y su motivo si falta una capacidad
+  requerida, y nunca escribe fuera de la propuesta confirmada
+  del servidor. Confirmar dos veces la misma propuesta devuelve
+  el mismo lote y los mismos recibos.
 
 ## Destino y versión
 

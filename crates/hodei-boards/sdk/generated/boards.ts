@@ -7,12 +7,13 @@ export const CATALOG_SCHEMA_VERSION = 1;
 export const PROPOSALS_SCHEMA_VERSION = 1;
 export const SYNC_POLICY_SCHEMA_VERSION = 1;
 export const CHANGE_CAPABILITY = "hodei-boards/change-proposal@1";
+export const RECIPE_SCHEMA_VERSION = 1;
 
 export type SyncMode = "manual" | "assisted" | "automatic" | "offline";
 
-export type BoardsErrorCode = "AMBIGUOUS_DESTINATION" | "PROJECT_NOT_FOUND" | "PROJECT_OPEN_FAILED" | "INCOMPATIBLE_VERSION" | "TASK_CHANGED" | "CLAIM_CHANGED" | "PREVIEW_TOKEN_NOT_TRANSFERABLE" | "PREVIEW_TOKEN_INVALID" | "INVALID_INPUT" | "NOT_FOUND" | "AMBIGUOUS" | "VALIDATION" | "LOCKED" | "STORAGE" | "STORE_UNAVAILABLE" | "TENANT_MISMATCH" | "EFFECT_INDETERMINATE" | "TASK_NOT_FOUND";
+export type BoardsErrorCode = "AMBIGUOUS_DESTINATION" | "PROJECT_NOT_FOUND" | "PROJECT_OPEN_FAILED" | "INCOMPATIBLE_VERSION" | "TASK_CHANGED" | "CLAIM_CHANGED" | "PREVIEW_TOKEN_NOT_TRANSFERABLE" | "PREVIEW_TOKEN_INVALID" | "INVALID_INPUT" | "NOT_FOUND" | "AMBIGUOUS" | "VALIDATION" | "LOCKED" | "STORAGE" | "STORE_UNAVAILABLE" | "TENANT_MISMATCH" | "EFFECT_INDETERMINATE" | "TASK_NOT_FOUND" | "CAPABILITY_UNAVAILABLE" | "FOREIGN_PREVIEW" | "RECIPE_PROJECT_MISMATCH";
 
-export const BOARDS_ERROR_CODES: ReadonlyArray<BoardsErrorCode> = ["AMBIGUOUS_DESTINATION", "PROJECT_NOT_FOUND", "PROJECT_OPEN_FAILED", "INCOMPATIBLE_VERSION", "TASK_CHANGED", "CLAIM_CHANGED", "PREVIEW_TOKEN_NOT_TRANSFERABLE", "PREVIEW_TOKEN_INVALID", "INVALID_INPUT", "NOT_FOUND", "AMBIGUOUS", "VALIDATION", "LOCKED", "STORAGE", "STORE_UNAVAILABLE", "TENANT_MISMATCH", "EFFECT_INDETERMINATE", "TASK_NOT_FOUND"];
+export const BOARDS_ERROR_CODES: ReadonlyArray<BoardsErrorCode> = ["AMBIGUOUS_DESTINATION", "PROJECT_NOT_FOUND", "PROJECT_OPEN_FAILED", "INCOMPATIBLE_VERSION", "TASK_CHANGED", "CLAIM_CHANGED", "PREVIEW_TOKEN_NOT_TRANSFERABLE", "PREVIEW_TOKEN_INVALID", "INVALID_INPUT", "NOT_FOUND", "AMBIGUOUS", "VALIDATION", "LOCKED", "STORAGE", "STORE_UNAVAILABLE", "TENANT_MISMATCH", "EFFECT_INDETERMINATE", "TASK_NOT_FOUND", "CAPABILITY_UNAVAILABLE", "FOREIGN_PREVIEW", "RECIPE_PROJECT_MISMATCH"];
 
 export interface CapabilityManifestEntry {
   id: string;
@@ -200,6 +201,75 @@ export interface ChangeApplyDocument {
   baselineBatchContract: string;
   receipt: BatchReceiptView;
   conflicts: Array<ConflictView>;
+}
+
+export interface RecipeCapabilityVerdict {
+  id: string;
+  status: string;
+  reason: string;
+}
+
+export interface RecipeChangeView {
+  taskId: string;
+  expectedRevision: string;
+  proposedRevision?: string | null;
+  changedFields: Array<string>;
+  mutated: boolean;
+  [key: string]: unknown;
+}
+
+export interface RecipeProposedDependencies {
+  taskId: string;
+  set?: Array<string>;
+  add: Array<string>;
+  remove: Array<string>;
+}
+
+export interface RecipePreviewDocument {
+  recipeSchemaVersion: number;
+  catalogVersion: number;
+  projectRoot: string;
+  actor: string;
+  requiredCapabilities: Array<RecipeCapabilityVerdict>;
+  preview: ChangePreviewDocument;
+  changes: Array<RecipeChangeView>;
+  proposedDependencies: Array<RecipeProposedDependencies>;
+  [key: string]: unknown;
+}
+
+export interface RecipeConfirmDocument {
+  recipeSchemaVersion: number;
+  catalogVersion: number;
+  projectRoot: string;
+  actor: string;
+  requiredCapabilities: Array<RecipeCapabilityVerdict>;
+  token: string;
+  batchId: string;
+  apply: ChangeApplyDocument;
+  receipt: BatchReceiptView;
+  [key: string]: unknown;
+}
+
+export interface RecipeReceiptItemView {
+  taskId: string;
+  operationId: string;
+  found: boolean;
+  state?: string | null;
+  receipt?: ItemReceiptView | null;
+}
+
+export interface RecipeReceiptsDocument {
+  recipeSchemaVersion: number;
+  catalogVersion: number;
+  projectRoot: string;
+  actor: string;
+  token: string;
+  batchId: string;
+  binding: ProposalBindingView;
+  complete: boolean;
+  items: Array<RecipeReceiptItemView>;
+  batchReceipt: BatchReceiptView | null;
+  [key: string]: unknown;
 }
 
 export interface CapabilitiesDescribeInput {

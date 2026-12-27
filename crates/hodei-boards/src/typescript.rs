@@ -50,6 +50,9 @@ fn error_codes() -> Vec<String> {
         "TENANT_MISMATCH".to_string(),
         "EFFECT_INDETERMINATE".to_string(),
         "TASK_NOT_FOUND".to_string(),
+        crate::task_changes::CODE_CAPABILITY_UNAVAILABLE.to_string(),
+        crate::task_changes::CODE_FOREIGN_PREVIEW.to_string(),
+        "RECIPE_PROJECT_MISMATCH".to_string(),
     ]
 }
 
@@ -342,6 +345,82 @@ export interface ChangeApplyDocument {
 
 "#;
 
+/// Versioned recipe documents (HDB-102 / DIST-RCP1), mirroring the
+/// envelopes of `preview_recipe` / `confirm_recipe` /
+/// `recipe_receipts` in `task_changes.rs`. A recipe groups
+/// authorized findings into one reviewable proposal; it never
+/// writes directly.
+const RECIPE_TYPES: &str = r#"export interface RecipeCapabilityVerdict {
+  id: string;
+  status: string;
+  reason: string;
+}
+
+export interface RecipeChangeView {
+  taskId: string;
+  expectedRevision: string;
+  proposedRevision?: string | null;
+  changedFields: Array<string>;
+  mutated: boolean;
+  [key: string]: unknown;
+}
+
+export interface RecipeProposedDependencies {
+  taskId: string;
+  set?: Array<string>;
+  add: Array<string>;
+  remove: Array<string>;
+}
+
+export interface RecipePreviewDocument {
+  recipeSchemaVersion: number;
+  catalogVersion: number;
+  projectRoot: string;
+  actor: string;
+  requiredCapabilities: Array<RecipeCapabilityVerdict>;
+  preview: ChangePreviewDocument;
+  changes: Array<RecipeChangeView>;
+  proposedDependencies: Array<RecipeProposedDependencies>;
+  [key: string]: unknown;
+}
+
+export interface RecipeConfirmDocument {
+  recipeSchemaVersion: number;
+  catalogVersion: number;
+  projectRoot: string;
+  actor: string;
+  requiredCapabilities: Array<RecipeCapabilityVerdict>;
+  token: string;
+  batchId: string;
+  apply: ChangeApplyDocument;
+  receipt: BatchReceiptView;
+  [key: string]: unknown;
+}
+
+export interface RecipeReceiptItemView {
+  taskId: string;
+  operationId: string;
+  found: boolean;
+  state?: string | null;
+  receipt?: ItemReceiptView | null;
+}
+
+export interface RecipeReceiptsDocument {
+  recipeSchemaVersion: number;
+  catalogVersion: number;
+  projectRoot: string;
+  actor: string;
+  token: string;
+  batchId: string;
+  binding: ProposalBindingView;
+  complete: boolean;
+  items: Array<RecipeReceiptItemView>;
+  batchReceipt: BatchReceiptView | null;
+  [key: string]: unknown;
+}
+
+"#;
+
 /// Generates the complete TypeScript client declarations from the
 /// capability catalog and the pinned MCP schemas. Output is
 /// deterministic (catalog order, sorted property lists) so the
@@ -374,8 +453,12 @@ pub fn generate_typescript_client() -> String {
         hodei_boards_core::SYNC_POLICY_SCHEMA_VERSION
     ));
     out.push_str(&format!(
-        "export const CHANGE_CAPABILITY = \"{}\";\n\n",
+        "export const CHANGE_CAPABILITY = \"{}\";\n",
         hodei_boards_core::CHANGE_CAPABILITY
+    ));
+    out.push_str(&format!(
+        "export const RECIPE_SCHEMA_VERSION = {};\n\n",
+        crate::task_changes::RECIPE_SCHEMA_VERSION
     ));
     out.push_str(
         "export type SyncMode = \"manual\" | \"assisted\" | \"automatic\" | \"offline\";\n\n",
@@ -415,6 +498,7 @@ pub fn generate_typescript_client() -> String {
     }
     out.push_str("];\n\n");
     out.push_str(PROPOSAL_TYPES);
+    out.push_str(RECIPE_TYPES);
     for capability in catalog() {
         emit_input_interface(&mut out, capability, &tools);
     }
@@ -467,6 +551,23 @@ mod tests {
             !generated.contains("removeDefinitionOfDone?: Array<string>;"),
             "removeDefinitionOfDone must not be Array<string>"
         );
+        // Versioned recipe contract (HDB-102): schema version,
+        // document types and the two recipe refusal codes travel
+        // with the generated client.
+        assert!(generated.contains(&format!(
+            "export const RECIPE_SCHEMA_VERSION = {};",
+            crate::task_changes::RECIPE_SCHEMA_VERSION
+        )));
+        for pin in [
+            "interface RecipePreviewDocument",
+            "interface RecipeConfirmDocument",
+            "interface RecipeReceiptsDocument",
+            "\"CAPABILITY_UNAVAILABLE\"",
+            "\"FOREIGN_PREVIEW\"",
+            "\"RECIPE_PROJECT_MISMATCH\"",
+        ] {
+            assert!(generated.contains(pin), "generated client is missing {pin}");
+        }
     }
 
     #[test]

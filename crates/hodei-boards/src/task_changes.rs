@@ -31,6 +31,7 @@ use std::fmt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use crate::capabilities::{DescribeStatus, DiscoveryRequest, Permission, Surface};
 use hodei_boards_backlog::claims::FileClaimStore;
 use hodei_boards_backlog::locks::{format_utc_seconds, sha256_hex};
 use hodei_boards_backlog::mutate::{
@@ -495,6 +496,544 @@ pub fn negotiate_catalog_version(requested: u32) -> Result<u32, SdkError> {
             supported,
         })
     }
+}
+
+/// Schema version of the versioned recipe documents (HDB-102 /
+/// DIST-RCP1). The TypeScript client mirrors this constant from the
+/// generator, so a recipe document always declares the recipe
+/// contract version it was produced under.
+pub const RECIPE_SCHEMA_VERSION: u32 = 1;
+/// Machine code of a required capability that is not available to
+/// the recipe caller (absent or denied, with the describe reason).
+pub const CODE_CAPABILITY_UNAVAILABLE: &str = "CAPABILITY_UNAVAILABLE";
+/// Machine code of a preview token presented to a project or actor
+/// binding other than the one that issued it. A recipe confirmation
+/// never crosses projects: authority on project A writes nothing
+/// in project B.
+pub const CODE_FOREIGN_PREVIEW: &str = "FOREIGN_PREVIEW";
+/// Capability a recipe preview requires by default.
+pub const RECIPE_PREVIEW_CAPABILITY: &str = "change.preview";
+/// Capability a recipe confirmation requires by default.
+pub const RECIPE_APPLY_CAPABILITY: &str = "change.apply";
+
+/// Typed failures of the versioned recipe use cases (HDB-102 /
+/// DIST-RCP1). The recipe composes the destination and version
+/// gates of [`SdkError`], the capability verdicts of the API1
+/// catalog and the change-proposal path of [`preview_changes`] /
+/// [`apply_change`]; it re-decides no permission, destination or
+/// merge rule of its own. Domain failures keep their
+/// [`ChangeError`] code through the [`RecipeError::Change`] variant.
+#[derive(Debug)]
+pub enum RecipeError {
+    /// An explicit recipe input is missing or malformed (actor,
+    /// project root, token, items). Nothing was opened or written.
+    Invalid(String),
+    /// Shared SDK destination/version gate failure, code preserved
+    /// (`AMBIGUOUS_DESTINATION`, `INCOMPATIBLE_VERSION`, ...).
+    Sdk(SdkError),
+    /// A required capability is absent or denied for this caller.
+    /// Carries the capability identifier plus the describe status
+    /// and machine reason so the refusal explains itself; the
+    /// recipe stops before minting or applying anything.
+    CapabilityUnavailable {
+        /// Required capability that is not available.
+        capability: String,
+        /// Describe status: `absent` or `denied`.
+        status: String,
+        /// Describe reason, for example `unknown-capability`,
+        /// `not-on-surface`, `hosted-profile` or
+        /// `permission-denied`.
+        reason: String,
+    },
+    /// The preview token was not issued by the explicitly selected
+    /// project binding: it is absent from this project's proposal
+    /// store, or its stored binding names another scope, tenant or
+    /// actor. Confirmation refuses before any write, so a token
+    /// minted under project A never applies in project B.
+    ForeignPreview {
+        /// Coordination scope of the explicitly selected project.
+        project_scope: String,
+        /// Coordination scope stored in the preview binding, when
+        /// the token exists in this project's store at all.
+        preview_scope: Option<String>,
+        /// Human-readable refusal motive.
+        reason: String,
+    },
+    /// Shared change-proposal failure, code preserved.
+    Change(ChangeError),
+}
+
+impl RecipeError {
+    /// Stable machine code for surfaces.
+    #[must_use]
+    pub fn code(&self) -> String {
+        match self {
+            Self::Invalid(_) => "INVALID_INPUT".to_string(),
+            Self::Sdk(error) => error.code(),
+            Self::CapabilityUnavailable { .. } => CODE_CAPABILITY_UNAVAILABLE.to_string(),
+            Self::ForeignPreview { .. } => CODE_FOREIGN_PREVIEW.to_string(),
+            Self::Change(error) => error.code(),
+        }
+    }
+}
+
+impl fmt::Display for RecipeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Invalid(message) => f.write_str(message),
+            Self::Sdk(error) => error.fmt(f),
+            Self::CapabilityUnavailable {
+                capability,
+                status,
+                reason,
+            } => write!(
+                f,
+                "required capability {capability} is {status} ({reason}); recipe stopped before writing"
+            ),
+            Self::ForeignPreview {
+                project_scope,
+                preview_scope,
+                reason,
+            } => write!(
+                f,
+                "foreign preview refused for project scope {project_scope} (preview scope {}): {reason}",
+                preview_scope.as_deref().unwrap_or("<none>")
+            ),
+            Self::Change(error) => error.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for RecipeError {}
+
+impl From<SdkError> for RecipeError {
+    fn from(error: SdkError) -> Self {
+        Self::Sdk(error)
+    }
+}
+
+impl From<ChangeError> for RecipeError {
+    fn from(error: ChangeError) -> Self {
+        Self::Change(error)
+    }
+}
+
+/// Explicit inputs of one recipe preview (HDB-102). Version,
+/// project root, actor and findings are caller-supplied fields:
+/// nothing is inferred from the working directory, the
+/// environment or a configuration discovery. `visible_ids` is the
+/// already-authorized scope of the caller (the hosted CLA filter
+/// of API3 supplies it in that profile); the recipe passes it
+/// through unchanged and never widens it.
+#[derive(Debug, Clone)]
+pub struct RecipePreviewRequest {
+    /// Catalog version negotiated explicitly before anything else.
+    pub catalog_version: u32,
+    /// Explicit project root: the unique destination gate opens
+    /// exactly this project, and an ambiguous start refuses.
+    pub project_root: PathBuf,
+    /// Explicit actor identity bound into the preview token.
+    pub actor: String,
+    /// Authorized findings grouped as proposed edits, one per
+    /// targeted task. The recipe only groups them into the shared
+    /// preview; it writes nothing itself.
+    pub items: Vec<PreviewItemRequest>,
+    /// Capabilities the recipe requires. Empty selects the default
+    /// (`change.preview`); any other list replaces it entirely.
+    pub required_capabilities: Vec<String>,
+    /// Surface the capability verdicts are evaluated on.
+    pub surface: Option<Surface>,
+    /// Permission the actor presents; `None` presents the full
+    /// local set (read and write).
+    pub presented_permission: Option<Permission>,
+    /// Already-authorized visible scope, passed through to the
+    /// shared preview unchanged; `None` is the local profile.
+    pub visible_ids: Option<BTreeSet<String>>,
+    /// Frozen instant (Unix seconds) bound into the preview.
+    pub now_unix: i64,
+}
+
+/// Explicit inputs of one recipe confirmation (HDB-102). Confirming
+/// revalidates the preview token against the binding of the
+/// explicitly selected project before applying anything, so a
+/// token issued by another project refuses as foreign.
+#[derive(Debug, Clone)]
+pub struct RecipeConfirmRequest {
+    /// Catalog version negotiated explicitly before anything else.
+    pub catalog_version: u32,
+    /// Explicit project root whose preview store must hold the
+    /// token; another project's token refuses as foreign.
+    pub project_root: PathBuf,
+    /// Explicit actor identity; must match the preview binding.
+    pub actor: String,
+    /// Preview token minted by [`preview_recipe`] for this project.
+    pub token: String,
+    /// Batch identity of this confirmation. `None` derives the
+    /// deterministic identity from the token, so repeating the
+    /// same confirmation reuses the single stored batch.
+    pub batch_id: Option<String>,
+    /// Capabilities the recipe requires. Empty selects the
+    /// defaults (`change.preview` and `change.apply`).
+    pub required_capabilities: Vec<String>,
+    /// Surface the capability verdicts are evaluated on.
+    pub surface: Option<Surface>,
+    /// Permission the actor presents; `None` presents the full
+    /// local set (read and write).
+    pub presented_permission: Option<Permission>,
+    /// Already-authorized visible scope, passed through unchanged.
+    pub visible_ids: Option<BTreeSet<String>>,
+    /// Instant (Unix seconds) recorded on new operation receipts.
+    pub now_unix: i64,
+}
+
+/// Explicit inputs of one recipe receipts read (HDB-102): the
+/// stored expedition of one confirmed batch, consulted under the
+/// same explicit project and actor binding that issued it.
+#[derive(Debug, Clone)]
+pub struct RecipeReceiptsRequest {
+    /// Catalog version negotiated explicitly before anything else.
+    pub catalog_version: u32,
+    /// Explicit project root holding the proposal store.
+    pub project_root: PathBuf,
+    /// Explicit actor identity; must match the preview binding.
+    pub actor: String,
+    /// Preview token whose batch receipts are consulted.
+    pub token: String,
+    /// Batch identity to consult; `None` derives it from the token
+    /// exactly as confirmation does.
+    pub batch_id: Option<String>,
+    /// Unused for reads (kept explicit for envelope parity), the
+    /// observation instant is not persisted by a read.
+    pub now_unix: i64,
+}
+
+fn recipe_validate_explicit(actor: &str, project_root: &PathBuf) -> Result<(), RecipeError> {
+    if actor.trim().is_empty() {
+        return Err(RecipeError::Invalid(
+            "actor is required: recipes never infer the actor".to_string(),
+        ));
+    }
+    if project_root.as_os_str().is_empty() {
+        return Err(RecipeError::Invalid(
+            "projectRoot is required: recipes never infer the project from the environment"
+                .to_string(),
+        ));
+    }
+    Ok(())
+}
+
+fn recipe_required(requested: &[String], defaults: &[&str]) -> Vec<String> {
+    if requested.is_empty() {
+        defaults.iter().map(|value| (*value).to_string()).collect()
+    } else {
+        requested.to_vec()
+    }
+}
+
+/// Evaluates every required capability against the versioned
+/// catalog and fails on the first one that is not available,
+/// carrying its describe status and reason. Runs before any
+/// project is opened for the recipe step, so a missing capability
+/// stops the recipe with no minted preview and no applied effect.
+fn recipe_require_capabilities(
+    required: &[String],
+    actor: &str,
+    surface: Option<Surface>,
+    presented: Option<Permission>,
+    catalog_version: u32,
+) -> Result<Vec<Value>, RecipeError> {
+    let mut discovery = DiscoveryRequest::new(crate::capabilities::current_profile());
+    discovery.actor = Some(actor.to_string());
+    discovery.presented = presented;
+    discovery.surface = surface;
+    discovery.version = catalog_version;
+    let mut verdicts = Vec::with_capacity(required.len());
+    for capability in required {
+        let description = crate::capabilities::describe(capability, &discovery);
+        if description.status != DescribeStatus::Available {
+            return Err(RecipeError::CapabilityUnavailable {
+                capability: capability.clone(),
+                status: description.status.as_str().to_string(),
+                reason: description.reason.to_string(),
+            });
+        }
+        verdicts.push(json!({
+            "id": capability,
+            "status": description.status.as_str(),
+            "reason": description.reason,
+        }));
+    }
+    Ok(verdicts)
+}
+
+fn recipe_base_document(
+    catalog_version: u32,
+    project_root: &PathBuf,
+    actor: &str,
+    verdicts: Vec<Value>,
+) -> Value {
+    let resolved = std::fs::canonicalize(project_root).unwrap_or_else(|_| project_root.clone());
+    json!({
+        "recipeSchemaVersion": RECIPE_SCHEMA_VERSION,
+        "catalogVersion": catalog_version,
+        "projectRoot": resolved.display().to_string(),
+        "actor": actor,
+        "requiredCapabilities": verdicts,
+    })
+}
+
+/// Proposed dependency edits of the grouped findings, in input
+/// order. Only items whose edit touches dependencies appear, so
+/// the preview envelope shows the dependency proposal next to the
+/// changed fields without mutating anything.
+fn recipe_proposed_dependencies(items: &[PreviewItemRequest]) -> Vec<Value> {
+    items
+        .iter()
+        .filter_map(|item| {
+            let edit = &item.edit;
+            if edit.dependencies.is_none()
+                && edit.add_dependencies.is_empty()
+                && edit.remove_dependencies.is_empty()
+            {
+                return None;
+            }
+            let mut document = json!({
+                "taskId": item.task_id,
+                "add": edit.add_dependencies,
+                "remove": edit.remove_dependencies,
+            });
+            if let Some(set) = &edit.dependencies {
+                document["set"] = json!(set);
+            }
+            Some(document)
+        })
+        .collect()
+}
+
+/// Batch identity of a recipe confirmation: the explicit batch
+/// when presented, otherwise the deterministic derivation from
+/// the preview token. Repeating a confirmation with the same
+/// inputs therefore addresses the same single stored batch.
+#[must_use]
+pub fn recipe_batch_id(token: &str, presented: Option<&str>) -> String {
+    batch_id_for(token, presented)
+}
+
+/// Mints the reviewable proposal of one versioned recipe
+/// (HDB-102 / DIST-RCP1) without mutating any task: the explicit
+/// catalog version is negotiated, every required capability must
+/// be available, the explicit project root passes the typed
+/// destination gate, and only then does the shared preview run.
+/// The returned envelope carries the capability verdicts, the
+/// full preview document, a compact change summary and the
+/// proposed dependency edits. The recipe itself writes nothing
+/// beyond the proposal sidecar the shared preview always records.
+pub fn preview_recipe(request: &RecipePreviewRequest) -> Result<Value, RecipeError> {
+    recipe_validate_explicit(&request.actor, &request.project_root)?;
+    negotiate_catalog_version(request.catalog_version)?;
+    if request.items.is_empty() {
+        return Err(RecipeError::Invalid(
+            "at least one recipe finding is required".to_string(),
+        ));
+    }
+    let required = recipe_required(&request.required_capabilities, &[RECIPE_PREVIEW_CAPABILITY]);
+    let verdicts = recipe_require_capabilities(
+        &required,
+        &request.actor,
+        request.surface,
+        request.presented_permission,
+        request.catalog_version,
+    )?;
+    let project = open_destination(&request.project_root)?;
+    let binding = local_binding(&project, &request.actor);
+    let claims = FileClaimSource::for_project(&project);
+    let preview = preview_changes(
+        &project,
+        &binding,
+        &request.items,
+        &claims,
+        request.now_unix,
+        request.visible_ids.as_ref(),
+    )?;
+    let changes = preview
+        .get("items")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .map(|item| {
+                    json!({
+                        "taskId": item.get("taskId"),
+                        "expectedRevision": item.get("expectedRevision"),
+                        "proposedRevision": item.get("proposedRevision"),
+                        "changedFields": item.get("changedFields"),
+                        "mutated": item.get("mutated"),
+                    })
+                })
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    let mut document = recipe_base_document(
+        request.catalog_version,
+        &request.project_root,
+        &request.actor,
+        verdicts,
+    );
+    document["preview"] = preview;
+    document["changes"] = json!(changes);
+    document["proposedDependencies"] = json!(recipe_proposed_dependencies(&request.items));
+    Ok(document)
+}
+
+/// Confirms one recipe proposal through the shared apply path
+/// (HDB-102 / DIST-RCP1). The preview token must have been issued
+/// by the explicitly selected project binding: a token absent
+/// from this project's store, or bound to another scope, tenant
+/// or actor, refuses as foreign before any write. Confirming the
+/// same proposal twice addresses one batch (explicit or derived
+/// from the token) and returns the same stored receipts.
+pub fn confirm_recipe(request: &RecipeConfirmRequest) -> Result<Value, RecipeError> {
+    recipe_validate_explicit(&request.actor, &request.project_root)?;
+    if request.token.trim().is_empty() {
+        return Err(RecipeError::Invalid(
+            "preview token is required to confirm a recipe".to_string(),
+        ));
+    }
+    negotiate_catalog_version(request.catalog_version)?;
+    let required = recipe_required(
+        &request.required_capabilities,
+        &[RECIPE_PREVIEW_CAPABILITY, RECIPE_APPLY_CAPABILITY],
+    );
+    let verdicts = recipe_require_capabilities(
+        &required,
+        &request.actor,
+        request.surface,
+        request.presented_permission,
+        request.catalog_version,
+    )?;
+    let project = open_destination(&request.project_root)?;
+    let binding = local_binding(&project, &request.actor);
+    let store = FileProposalStore::for_project(&project);
+    let stored = store
+        .load_preview(&request.token)
+        .map_err(|error| RecipeError::Change(store_error(error)))?;
+    match stored {
+        None => {
+            return Err(RecipeError::ForeignPreview {
+                project_scope: binding.scope.clone(),
+                preview_scope: None,
+                reason: "preview token was not issued by this project; a recipe confirmation never crosses projects".to_string(),
+            });
+        }
+        Some(preview) => {
+            let foreign = preview.binding.tenant != binding.tenant
+                || preview.binding.actor != binding.actor
+                || preview.binding.scope != binding.scope;
+            if foreign {
+                let reason = if preview.binding.scope != binding.scope {
+                    "preview token belongs to another project scope"
+                } else {
+                    "preview token belongs to another tenant or actor binding"
+                };
+                return Err(RecipeError::ForeignPreview {
+                    project_scope: binding.scope.clone(),
+                    preview_scope: Some(preview.binding.scope.clone()),
+                    reason: reason.to_string(),
+                });
+            }
+        }
+    }
+    let claims = FileClaimSource::for_project(&project);
+    let applied = apply_change(
+        &project,
+        &request.token,
+        &binding,
+        request.batch_id.as_deref(),
+        &claims,
+        request.now_unix,
+        request.visible_ids.as_ref(),
+    )?;
+    let batch_id = recipe_batch_id(&request.token, request.batch_id.as_deref());
+    let receipt = applied.get("receipt").cloned().unwrap_or(Value::Null);
+    let mut document = recipe_base_document(
+        request.catalog_version,
+        &request.project_root,
+        &request.actor,
+        verdicts,
+    );
+    document["token"] = json!(request.token);
+    document["batchId"] = json!(batch_id);
+    document["apply"] = applied;
+    document["receipt"] = receipt;
+    Ok(document)
+}
+
+/// Consults the stored receipts of one confirmed recipe batch
+/// from the proposal expedition (HDB-102 / DIST-RCP1): the
+/// preview is revalidated against the explicit binding, then
+/// each item's operation record is read back by its stable
+/// operation identity. The document reports per-item receipts
+/// and, when every operation is stored, the recomputed batch
+/// receipt with its counters; `complete` says whether the whole
+/// batch expedition was found. A read writes nothing.
+pub fn recipe_receipts(request: &RecipeReceiptsRequest) -> Result<Value, RecipeError> {
+    recipe_validate_explicit(&request.actor, &request.project_root)?;
+    if request.token.trim().is_empty() {
+        return Err(RecipeError::Invalid(
+            "preview token is required to consult recipe receipts".to_string(),
+        ));
+    }
+    negotiate_catalog_version(request.catalog_version)?;
+    let project = open_destination(&request.project_root)?;
+    let binding = local_binding(&project, &request.actor);
+    let store = FileProposalStore::for_project(&project);
+    let preview = revalidate_preview(&store, &request.token, &binding)?;
+    let batch_id = recipe_batch_id(&request.token, request.batch_id.as_deref());
+    let mut items = Vec::with_capacity(preview.items.len());
+    let mut receipts: Vec<ItemReceipt> = Vec::new();
+    let mut complete = true;
+    for item in &preview.items {
+        let operation_id = item_operation_id(&batch_id, &item.task_id, &item.expected_revision);
+        let operation = store
+            .load_operation(&operation_id)
+            .map_err(|error| RecipeError::Change(store_error(error)))?;
+        let found = operation.is_some();
+        let state = operation.as_ref().map(|record| record.state.clone());
+        let receipt = operation.as_ref().and_then(|record| record.receipt.clone());
+        if !found || receipt.is_none() {
+            complete = false;
+        }
+        if let Some(receipt) = &receipt {
+            receipts.push(receipt.clone());
+        }
+        items.push(json!({
+            "taskId": item.task_id,
+            "operationId": operation_id,
+            "found": found,
+            "state": state,
+            "receipt": receipt,
+        }));
+    }
+    let batch_receipt = if complete {
+        serde_json::to_value(BatchReceipt::from_items(&batch_id, receipts)).unwrap_or(Value::Null)
+    } else {
+        Value::Null
+    };
+    Ok(json!({
+        "recipeSchemaVersion": RECIPE_SCHEMA_VERSION,
+        "catalogVersion": request.catalog_version,
+        "projectRoot": std::fs::canonicalize(&request.project_root)
+            .unwrap_or_else(|_| request.project_root.clone())
+            .display()
+            .to_string(),
+        "actor": request.actor,
+        "token": preview.token,
+        "batchId": batch_id,
+        "binding": preview.binding,
+        "complete": complete,
+        "items": items,
+        "batchReceipt": batch_receipt,
+    }))
 }
 
 /// Builds the local-profile binding of `actor` for this project.

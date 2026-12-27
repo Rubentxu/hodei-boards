@@ -14,6 +14,7 @@ import { join } from "node:path";
 
 import {
   BOARDS_ERROR_CODES,
+  CapabilitiesDescribeInput,
   CapabilitiesDiscoverInput,
   CapabilityManifestEntry,
   CATALOG_SCHEMA_VERSION,
@@ -78,6 +79,13 @@ export interface DiscoveryDocument {
   requestedVersion: number;
   count: number;
   capabilities: CapabilityManifestEntry[];
+  [key: string]: unknown;
+}
+
+export interface CapabilityDescriptionDocument {
+  id: string;
+  status: string;
+  reason: string;
   [key: string]: unknown;
 }
 
@@ -236,6 +244,33 @@ export class BoardsClient {
       );
     }
     return document;
+  }
+
+  /**
+   * Describes one capability for this actor, surface and version.
+   * The server answers absent and denied verdicts with exit 1 but
+   * still prints the JSON document; this method returns that
+   * document either way so callers can branch on `status` and
+   * `reason` instead of conflating the two failures.
+   */
+  describeCapability(
+    id: string,
+    input: CapabilitiesDescribeInput = { id },
+  ): CapabilityDescriptionDocument {
+    const args = ["capabilities", "describe", id, "--json"];
+    if (input.actor !== undefined) args.push("--actor", input.actor);
+    if (input.permission !== undefined) args.push("--permission", input.permission);
+    if (input.surface !== undefined) args.push("--surface", input.surface);
+    args.push("--version", String(input.version ?? CATALOG_SCHEMA_VERSION));
+    const result = this.transport.run(args, this.projectRoot);
+    const parsed = parseJson(result.stdout.trim());
+    if (parsed === null || typeof parsed !== "object") {
+      throw new BoardsError(
+        extractCode(`${result.stdout}\n${result.stderr}`),
+        result.stderr.trim() || result.stdout.trim() || "capability describe failed",
+      );
+    }
+    return parsed as CapabilityDescriptionDocument;
   }
 
   /** Read-only next-work selection; reserves nothing. */
