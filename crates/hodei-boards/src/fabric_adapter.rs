@@ -675,8 +675,9 @@ pub struct FabricRepeatEntry {
 }
 
 /// Selection over traces of (possibly several) criteria under
-/// one current context (HDB-94). Duplicated deliveries of the
-/// same execution collapse to one trace; per criterion the
+/// one current context (HDB-94). Only exact re-deliveries
+/// collapse to one trace; any differing snapshot of the same
+/// execution is preserved, never silently dropped. Per criterion the
 /// deterministic current trace is selected when one speaks for
 /// the current revision, every other trace is preserved in
 /// `history` by reference, and criteria with no current trace
@@ -1693,24 +1694,6 @@ fn trace_sort_key(trace: &FabricCriterionTrace) -> (String, String, String, Stri
     )
 }
 
-fn trace_duplicate_key(trace: &FabricCriterionTrace) -> String {
-    let publication_ids: Vec<&str> = trace
-        .publications
-        .iter()
-        .map(|publication| publication.publication_id.as_deref().unwrap_or(""))
-        .collect();
-    format!(
-        "{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}",
-        trace.task_id,
-        trace.criterion_hash,
-        trace.task_revision,
-        trace.confirmed_commit.as_deref().unwrap_or(""),
-        trace.request_id,
-        trace.fabric_run_id.as_deref().unwrap_or(""),
-        publication_ids.join(",")
-    )
-}
-
 /// Re-evaluates one trace under `context`, refreshing its
 /// blocking reasons, rewrite supersession and currency flag.
 /// Diagnostics and references are preserved verbatim.
@@ -1736,7 +1719,11 @@ fn refresh_trace(
 /// Selects, per criterion, the trace speaking for the current
 /// revision under `context` and names what must be repeated
 /// when none does (HDB-94). Pure over the supplied traces:
-/// re-deliveries of one execution collapse, a late trace for
+/// only exact re-deliveries collapse — a snapshot of the same
+/// run or publication that differs in execution state, outcome,
+/// reason, members or diagnostics is not a duplicate and is
+/// preserved in `history` (or drives `repeat_needed`) with its
+/// diagnostic intact — a late trace for
 /// an older revision stays in `history` in any arrival order,
 /// and repetition is expressed with run, publication and
 /// member references only — never artifact bytes. Criteria
@@ -1747,14 +1734,20 @@ pub fn build_fabric_repeat_view(
     traces: &[FabricCriterionTrace],
     context: &FabricTraceContext,
 ) -> FabricRepeatView {
-    let mut seen: BTreeSet<String> = BTreeSet::new();
+    // Duplicates are exact: equality over the refreshed trace
+    // (execution state, outcomes, reasons, members, diagnostics
+    // and evidence records included). Identity of run or
+    // publication alone never collapses two different snapshots,
+    // so a later failed snapshot of the same run keeps its
+    // diagnostic in `history` instead of vanishing as a duplicate.
     let mut deduped: Vec<FabricCriterionTrace> = Vec::new();
     let mut duplicates_collapsed = 0usize;
     for trace in traces {
-        if seen.insert(trace_duplicate_key(trace)) {
-            deduped.push(refresh_trace(trace, context));
-        } else {
+        let refreshed = refresh_trace(trace, context);
+        if deduped.contains(&refreshed) {
             duplicates_collapsed += 1;
+        } else {
+            deduped.push(refreshed);
         }
     }
     let mut groups: BTreeMap<(String, String), Vec<usize>> = BTreeMap::new();

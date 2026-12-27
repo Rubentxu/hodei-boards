@@ -1393,3 +1393,104 @@ async fn green_run_never_accepts_and_change_names_what_to_repeat() {
     assert!(!view.history[0].speaks_for_current_revision);
     assert!(!view.history[0].task_accepted);
 }
+
+/// Adversarial deduplication (HDB-94 review): sharing request,
+/// run and publication identities is not enough to collapse.
+/// Only an exact re-delivery collapses; a differing snapshot —
+/// outcome changed to failed, or only the execution state
+/// changed to failed — is preserved with its diagnostic
+/// consultable, and never replaces the current trace.
+#[tokio::test]
+async fn non_identical_snapshots_of_same_run_are_never_collapsed() {
+    let (executions, _store, fabric) = services();
+    let published_projection = base_projection(
+        &executions,
+        &fabric,
+        "exec-dupkey",
+        None,
+        "run-1",
+        "succeeded",
+        trace_publication(
+            FabricReportOutcome::Published,
+            FabricAvailability::CustodySealed,
+            None,
+            "pub-1",
+            "run-1",
+        ),
+    )
+    .await;
+    let context = trace_context(REVISION, COMMIT_A, COMMIT_A, Vec::new());
+    let published = build_fabric_trace(&published_projection, &context).expect("published");
+    assert!(published.speaks_for_current_revision);
+
+    // Exact re-delivery still collapses to one.
+    let exact = build_fabric_repeat_view(&[published.clone(), published.clone()], &context);
+    assert_eq!(exact.duplicates_collapsed, 1);
+    assert_eq!(exact.current.len(), 1);
+    assert!(exact.history.is_empty());
+    assert!(exact.repeat_needed.is_empty());
+
+    // Same request/run/publication, outcome changed to failed
+    // with its specific reason: not a duplicate. The published
+    // snapshot stays current; the failed one stays retrievable
+    // in history with its diagnostic intact.
+    let reason = "stage-2 publish failed: E503 custody writer unavailable";
+    let mut failed_outcome_projection = published_projection.clone();
+    let (reference, record) = trace_publication(
+        FabricReportOutcome::Failed,
+        FabricAvailability::PublicationFailed,
+        Some(reason),
+        "pub-1",
+        "run-1",
+    );
+    failed_outcome_projection.publications = vec![reference];
+    failed_outcome_projection.publication_evidence = vec![record];
+    let failed_outcome =
+        build_fabric_trace(&failed_outcome_projection, &context).expect("failed outcome");
+    let view = build_fabric_repeat_view(&[published.clone(), failed_outcome], &context);
+    assert_eq!(view.duplicates_collapsed, 0);
+    assert_eq!(view.current.len(), 1);
+    assert_eq!(view.current[0].publications[0].outcome, "published");
+    assert!(view.repeat_needed.is_empty());
+    assert_eq!(view.history.len(), 1);
+    let failed_history = &view.history[0];
+    assert_eq!(failed_history.publications[0].outcome, "failed");
+    assert_eq!(
+        failed_history.publications[0].reason.as_deref(),
+        Some(reason)
+    );
+    assert!(failed_history.diagnostics.iter().any(|note| note == reason));
+    assert!(!failed_history.speaks_for_current_revision);
+
+    // Same identities again, only the execution state changed
+    // to failed (publication still published): still not a
+    // duplicate, current stays the succeeded snapshot, and the
+    // failed state with its diagnostic remains in history.
+    let mut failed_state_projection = published_projection.clone();
+    failed_state_projection
+        .status
+        .as_mut()
+        .expect("status")
+        .state = "failed".to_string();
+    let failed_state =
+        build_fabric_trace(&failed_state_projection, &context).expect("failed state");
+    let view = build_fabric_repeat_view(&[published, failed_state], &context);
+    assert_eq!(view.duplicates_collapsed, 0);
+    assert_eq!(view.current.len(), 1);
+    assert_eq!(
+        view.current[0].execution_state.as_deref(),
+        Some("succeeded")
+    );
+    assert_eq!(view.history.len(), 1);
+    assert_eq!(view.history[0].execution_state.as_deref(), Some("failed"));
+    assert!(view.history[0]
+        .diagnostics
+        .iter()
+        .any(|note| note == "execution-state:failed"));
+    assert!(view.history[0]
+        .reasons
+        .iter()
+        .any(|reason| reason == "execution-failed:failed"));
+    assert!(!view.history[0].speaks_for_current_revision);
+    assert!(view.repeat_needed.is_empty());
+}
