@@ -499,6 +499,20 @@ impl FileProposalStore {
         Ok(Some(operation))
     }
 
+    /// Saves one versioned plan-proposal document (HDB-92 /
+    /// DIST-PLAN1) atomically under its plan identity. The
+    /// document is opaque JSON owned by the caller layer; this
+    /// store only confines it to the `plans` sidecar subdir.
+    pub fn save_plan(&self, plan_id: &str, document: &Value) -> Result<(), ProposalStoreError> {
+        self.write_json("plans", plan_id, document)
+    }
+
+    /// Loads one plan-proposal document by plan identity, or
+    /// `None` when unknown.
+    pub fn load_plan(&self, plan_id: &str) -> Result<Option<Value>, ProposalStoreError> {
+        self.read_json::<Value>("plans", plan_id)
+    }
+
     /// Deterministic draft identity for a token, task and candidate body.
     #[must_use]
     pub fn draft_id(token: &str, task_id: &str, proposed_content: &str) -> String {

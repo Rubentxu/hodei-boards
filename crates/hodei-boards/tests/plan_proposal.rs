@@ -1,0 +1,596 @@
+//! Versioned multi-task plan proposal journey (HDB-92 /
+//! DIST-PLAN1).
+//!
+//! Criterion 1: simulating creations, edits and dependencies is
+//! purely logical — it reports dependency cycles and duplicate
+//! candidates against the board while every task byte stays
+//! untouched and no physical branch appears. Criterion 2:
+//! applying a subset requires dependency closure within the
+//! subset (or against the current board) and a still-current
+//! base revision; a refusal keeps the stored plan draft intact
+//! and reusable. Criterion 3: repeating a confirmation reuses
+//! the stored batch (no duplicated creations), and receipts
+//! plus pending changes are exposed grouped by source with no
+//! global atomicity simulated.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use hodei_boards::task_changes::{
+    apply_plan, local_binding, plan_receipts, simulate_plan, ChangeEdit, FileClaimSource,
+    PlanCreateTask, PlanError, PlanItemRequest, CODE_PLAN_CLOSURE, CODE_PLAN_CYCLIC,
+    CODE_PLAN_DUPLICATE, CODE_PLAN_STALE_BASE,
+};
+use hodei_boards_backlog::mutate::{edit_task, EditTaskInput};
+use hodei_boards_backlog::project::ProjectContext;
+use hodei_boards_backlog::task;
+use serde_json::{json, Value};
+
+static COUNTER: AtomicU64 = AtomicU64::new(0);
+
+/// Frozen instant bound into every plan of this journey.
+const NOW: i64 = 1_767_225_600;
+
+fn rehearsal_project(tag: &str) -> PathBuf {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0);
+    let counter = COUNTER.fetch_add(1, Ordering::SeqCst);
+    let root = std::env::temp_dir().join(format!(
+        "hodei-boards-hdb92-{tag}-{}-{nanos}-{counter}",
+        std::process::id()
+    ));
+    for dir in [
+        "backlog/tasks",
+        "backlog/archive/tasks",
+        "backlog/milestones",
+        "backlog/archive/milestones",
+        "backlog/drafts",
+        "backlog/docs",
+        "backlog/decisions",
+    ] {
+        fs::create_dir_all(root.join(dir)).expect("create rehearsal dir");
+    }
+    fs::write(
+        root.join("backlog/config.yml"),
+        "\"project_name\": \"Plan Rehearsal\"\ndefault_status: \"To Do\"\nstatuses: [\"To Do\", \"In Progress\", \"Done\"]\nlabels: []\ndate_format: \"yyyy-mm-dd\"\ntask_prefix: \"task\"\nauto_commit: false\nfilesystem_only: true\n",
+    )
+    .expect("write rehearsal config");
+    root
+}
+
+fn write_task_with_dependencies(
+    root: &Path,
+    id: &str,
+    title: &str,
+    dependencies: &[&str],
+) -> PathBuf {
+    let slug = id.to_lowercase();
+    let rendered = dependencies
+        .iter()
+        .map(|dependency| format!("  - {dependency}\n"))
+        .collect::<String>();
+    let content = format!(
+        "---\nid: {id}\ntitle: {title}\nstatus: To Do\nassignee:\n  - alice\ncreated_date: '2026-01-01T00:00:00Z'\nlabels: []\ndependencies:\n{rendered}---\n\n## Description\n\nBody {id}.\n"
+    );
+    let path = root.join(format!("backlog/tasks/{slug} - {title}.md"));
+    fs::write(&path, content).expect("write rehearsal task");
+    path
+}
+
+/// Byte snapshot of every task file, by file name: the board
+/// oracle proving that simulation and refusals mutated nothing.
+fn board_snapshot(root: &Path) -> BTreeMap<String, Vec<u8>> {
+    let tasks_dir = root.join("backlog/tasks");
+    let mut snapshot = BTreeMap::new();
+    for entry in fs::read_dir(&tasks_dir).expect("tasks dir").flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|value| value.to_str()) == Some("md") {
+            let name = path
+                .file_name()
+                .expect("file name")
+                .to_string_lossy()
+                .into_owned();
+            snapshot.insert(name, fs::read(&path).expect("read task bytes"));
+        }
+    }
+    snapshot
+}
+
+fn loaded_tasks(root: &Path) -> Vec<task::Task> {
+    let project = ProjectContext::open(root).expect("open rehearsal project");
+    task::load_tasks(&project).expect("load rehearsal tasks")
+}
+
+fn task_by_title(root: &Path, title: &str) -> Option<task::Task> {
+    loaded_tasks(root)
+        .into_iter()
+        .find(|candidate| candidate.title == title)
+}
+
+fn edit_item(source: &str, task_id: &str, edit: ChangeEdit) -> PlanItemRequest {
+    PlanItemRequest {
+        source: source.to_string(),
+        task_id: Some(task_id.to_string()),
+        edit: Some(edit),
+        create: None,
+    }
+}
+
+fn create_item(
+    source: &str,
+    client_ref: &str,
+    title: &str,
+    dependencies: &[&str],
+) -> PlanItemRequest {
+    PlanItemRequest {
+        source: source.to_string(),
+        task_id: None,
+        edit: None,
+        create: Some(PlanCreateTask {
+            client_ref: client_ref.to_string(),
+            title: title.to_string(),
+            dependencies: dependencies.iter().map(|value| value.to_string()).collect(),
+            ..PlanCreateTask::default()
+        }),
+    }
+}
+
+fn string_array(value: &Value) -> Vec<String> {
+    value
+        .as_array()
+        .map(|entries| {
+            entries
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn plan_error_code(result: &Result<Value, PlanError>) -> String {
+    match result {
+        Ok(document) => panic!("expected typed refusal, got success: {document}"),
+        Err(error) => error.code(),
+    }
+}
+
+#[test]
+fn simulation_reports_cycle_and_duplicate_without_mutating_board() {
+    let root = rehearsal_project("cycle-dup");
+    write_task_with_dependencies(&root, "TASK-1", "Alpha", &[]);
+    write_task_with_dependencies(&root, "TASK-2", "Beta", &[]);
+    write_task_with_dependencies(&root, "TASK-3", "Payments review", &[]);
+    let before = board_snapshot(&root);
+    let project = ProjectContext::open(&root).expect("open project");
+    let binding = local_binding(&project, "alice");
+    let claims = FileClaimSource::for_project(&project);
+    let items = vec![
+        edit_item(
+            "source-a",
+            "TASK-1",
+            ChangeEdit {
+                dependencies: Some(vec!["TASK-2".to_string()]),
+                ..ChangeEdit::default()
+            },
+        ),
+        edit_item(
+            "source-a",
+            "TASK-2",
+            ChangeEdit {
+                dependencies: Some(vec!["TASK-1".to_string()]),
+                ..ChangeEdit::default()
+            },
+        ),
+        create_item(
+            "source-b",
+            "new-payments",
+            "  payments   REVIEW ",
+            &["TASK-1"],
+        ),
+    ];
+    let simulation = simulate_plan(&project, &binding, &items, &claims, NOW, None)
+        .expect("simulation succeeds and reports findings");
+    assert_eq!(simulation["mutated"], json!(false));
+    assert_eq!(simulation["globalAtomicity"], json!(false));
+    let cycles = string_array(&simulation["cycles"]);
+    assert!(
+        cycles.contains(&"TASK-1".to_string()) && cycles.contains(&"TASK-2".to_string()),
+        "joint edit cycle must be reported, got {cycles:?}"
+    );
+    let duplicates = simulation["duplicateCandidates"]
+        .as_array()
+        .expect("duplicate candidates array");
+    assert!(
+        duplicates.iter().any(|entry| {
+            entry.get("key").and_then(Value::as_str) == Some("new-payments")
+                && entry.get("matchesTaskId").and_then(Value::as_str) == Some("TASK-3")
+        }),
+        "normalized-title duplicate must be reported, got {duplicates:?}"
+    );
+    assert_eq!(simulation["impact"]["creates"], json!(1));
+    assert_eq!(simulation["impact"]["edits"], json!(2));
+    assert_eq!(simulation["impact"]["dependencyEdgesAdded"], json!(3));
+    assert_eq!(
+        board_snapshot(&root),
+        before,
+        "simulation mutated the board"
+    );
+    let plan_id = simulation["planId"].as_str().expect("plan id").to_string();
+
+    // Applying a cyclic member refuses before any effect.
+    let cyclic = apply_plan(
+        &project,
+        &plan_id,
+        &binding,
+        &["TASK-1".to_string()],
+        None,
+        &claims,
+        NOW,
+        None,
+    );
+    assert_eq!(plan_error_code(&cyclic), CODE_PLAN_CYCLIC);
+    assert_eq!(
+        board_snapshot(&root),
+        before,
+        "cyclic refusal mutated the board"
+    );
+
+    // Applying the duplicate create refuses before any effect.
+    let duplicate = apply_plan(
+        &project,
+        &plan_id,
+        &binding,
+        &["new-payments".to_string()],
+        None,
+        &claims,
+        NOW,
+        None,
+    );
+    assert_eq!(plan_error_code(&duplicate), CODE_PLAN_DUPLICATE);
+    assert_eq!(
+        board_snapshot(&root),
+        before,
+        "duplicate refusal mutated the board"
+    );
+
+    // The draft survived both refusals and stays consultable.
+    let receipts = plan_receipts(&project, &plan_id, &binding, None).expect("draft receipts");
+    assert_eq!(receipts["complete"], json!(false));
+    assert_eq!(
+        string_array(&receipts["pending"])
+            .into_iter()
+            .collect::<BTreeSet<_>>(),
+        BTreeSet::from([
+            "TASK-1".to_string(),
+            "TASK-2".to_string(),
+            "new-payments".to_string()
+        ])
+    );
+}
+
+#[test]
+fn subset_requires_closure_then_applies_idempotently_with_receipts_by_source() {
+    let root = rehearsal_project("closure-idem");
+    write_task_with_dependencies(&root, "TASK-1", "Alpha", &[]);
+    let project = ProjectContext::open(&root).expect("open project");
+    let binding = local_binding(&project, "alice");
+    let claims = FileClaimSource::for_project(&project);
+    let items = vec![
+        create_item("source-a", "new-a", "Alpha followup", &[]),
+        create_item("source-b", "new-b", "Beta followup", &["new-a"]),
+        edit_item(
+            "source-a",
+            "TASK-1",
+            ChangeEdit {
+                title: Some("Alpha v2".to_string()),
+                ..ChangeEdit::default()
+            },
+        ),
+    ];
+    let simulation = simulate_plan(&project, &binding, &items, &claims, NOW, None)
+        .expect("simulate closure plan");
+    assert_eq!(string_array(&simulation["cycles"]), Vec::<String>::new());
+    let plan_id = simulation["planId"].as_str().expect("plan id").to_string();
+
+    // new-b without its new-a dependency inside the subset refuses.
+    let refused = apply_plan(
+        &project,
+        &plan_id,
+        &binding,
+        &["new-b".to_string()],
+        None,
+        &claims,
+        NOW,
+        None,
+    );
+    match &refused {
+        Err(PlanError::DependencyClosure { missing }) => {
+            assert_eq!(missing, &vec!["new-a".to_string()]);
+        }
+        other => panic!("expected closure refusal, got {other:?}"),
+    }
+    assert_eq!(plan_error_code(&refused), CODE_PLAN_CLOSURE);
+    assert_eq!(
+        loaded_tasks(&root).len(),
+        1,
+        "closure refusal created a task"
+    );
+
+    // The closed subset applies; the draft survived the refusal.
+    let applied = apply_plan(
+        &project,
+        &plan_id,
+        &binding,
+        &["new-a".to_string(), "new-b".to_string()],
+        None,
+        &claims,
+        NOW,
+        None,
+    )
+    .expect("apply closed subset");
+    assert_eq!(applied["receipt"]["confirmed"], json!(2));
+    assert_eq!(applied["globalAtomicity"], json!(false));
+    let new_a = task_by_title(&root, "Alpha followup").expect("new-a created");
+    let new_b = task_by_title(&root, "Beta followup").expect("new-b created");
+    assert!(
+        new_b.dependencies.contains(&new_a.id),
+        "new-b must depend on the real id of new-a, got {:?}",
+        new_b.dependencies
+    );
+    let first_operations: Vec<String> = applied["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .filter_map(|entry| {
+            entry
+                .get("operationId")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        })
+        .collect();
+
+    // Repeating the same confirmation creates nothing twice.
+    let repeated = apply_plan(
+        &project,
+        &plan_id,
+        &binding,
+        &["new-a".to_string(), "new-b".to_string()],
+        None,
+        &claims,
+        NOW,
+        None,
+    )
+    .expect("repeat confirmation");
+    let repeated_operations: Vec<String> = repeated["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .filter_map(|entry| {
+            entry
+                .get("operationId")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        })
+        .collect();
+    assert_eq!(repeated_operations, first_operations);
+    assert_eq!(repeated["receipt"]["confirmed"], json!(2));
+    assert_eq!(loaded_tasks(&root).len(), 3, "repeat duplicated a creation");
+
+    // The remaining edit applies on the same stored draft.
+    let edited = apply_plan(
+        &project,
+        &plan_id,
+        &binding,
+        &["TASK-1".to_string()],
+        None,
+        &claims,
+        NOW,
+        None,
+    )
+    .expect("apply remaining edit");
+    assert_eq!(edited["receipt"]["confirmed"], json!(1));
+    assert_eq!(
+        task_by_title(&root, "Alpha v2").expect("edited task").id,
+        "TASK-1"
+    );
+
+    let receipts = plan_receipts(&project, &plan_id, &binding, None).expect("plan receipts");
+    assert_eq!(receipts["complete"], json!(true));
+    assert_eq!(string_array(&receipts["pending"]), Vec::<String>::new());
+    assert_eq!(receipts["receipts"].as_array().expect("receipts").len(), 3);
+    let sources: Vec<String> = receipts["bySource"]
+        .as_array()
+        .expect("by source")
+        .iter()
+        .filter_map(|entry| {
+            entry
+                .get("source")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        })
+        .collect();
+    assert_eq!(
+        sources,
+        vec!["source-a".to_string(), "source-b".to_string()]
+    );
+}
+
+#[test]
+fn stale_base_rejected_and_draft_reusable_after_restore() {
+    let root = rehearsal_project("stale-base");
+    let path = write_task_with_dependencies(&root, "TASK-1", "Alpha", &[]);
+    let original_bytes = fs::read(&path).expect("read original bytes");
+    let project = ProjectContext::open(&root).expect("open project");
+    let binding = local_binding(&project, "alice");
+    let claims = FileClaimSource::for_project(&project);
+    let items = vec![edit_item(
+        "source-a",
+        "TASK-1",
+        ChangeEdit {
+            title: Some("Alpha v2".to_string()),
+            ..ChangeEdit::default()
+        },
+    )];
+    let simulation = simulate_plan(&project, &binding, &items, &claims, NOW, None)
+        .expect("simulate stale-base plan");
+    let plan_id = simulation["planId"].as_str().expect("plan id").to_string();
+
+    // Another writer moves the targeted task after simulation.
+    edit_task(
+        &project,
+        "TASK-1",
+        EditTaskInput {
+            description: Some("Intervening body.".to_string()),
+            ..EditTaskInput::default()
+        },
+    )
+    .expect("intervening edit");
+    let refused = apply_plan(&project, &plan_id, &binding, &[], None, &claims, NOW, None);
+    match &refused {
+        Err(PlanError::StaleBase { keys }) => {
+            assert_eq!(keys, &vec!["TASK-1".to_string()]);
+        }
+        other => panic!("expected stale-base refusal, got {other:?}"),
+    }
+    assert_eq!(plan_error_code(&refused), CODE_PLAN_STALE_BASE);
+    assert_eq!(
+        task_by_title(&root, "Alpha")
+            .expect("task is still the intervening one")
+            .description,
+        "Intervening body."
+    );
+
+    // The refusal preserved the draft: still pending, still loadable.
+    let receipts = plan_receipts(&project, &plan_id, &binding, None).expect("draft preserved");
+    assert_eq!(
+        string_array(&receipts["pending"]),
+        vec!["TASK-1".to_string()]
+    );
+    assert_eq!(receipts["complete"], json!(false));
+
+    // Restoring the simulated bytes makes the same draft applicable.
+    fs::write(&path, &original_bytes).expect("restore simulated bytes");
+    let applied = apply_plan(
+        &project,
+        &plan_id,
+        &binding,
+        &["TASK-1".to_string()],
+        None,
+        &claims,
+        NOW,
+        None,
+    )
+    .expect("draft reusable after restore");
+    assert_eq!(applied["receipt"]["confirmed"], json!(1));
+    assert!(task_by_title(&root, "Alpha v2").is_some());
+}
+
+#[test]
+fn receipts_and_pending_by_source_after_partial_apply() {
+    let root = rehearsal_project("by-source");
+    write_task_with_dependencies(&root, "TASK-1", "Alpha", &[]);
+    let project = ProjectContext::open(&root).expect("open project");
+    let binding = local_binding(&project, "alice");
+    let claims = FileClaimSource::for_project(&project);
+    let items = vec![
+        create_item("source-a", "new-a", "Alpha followup", &[]),
+        create_item("source-b", "new-b", "Beta followup", &["new-a"]),
+        edit_item(
+            "source-a",
+            "TASK-1",
+            ChangeEdit {
+                title: Some("Alpha v2".to_string()),
+                ..ChangeEdit::default()
+            },
+        ),
+    ];
+    let simulation = simulate_plan(&project, &binding, &items, &claims, NOW, None)
+        .expect("simulate by-source plan");
+    let plan_id = simulation["planId"].as_str().expect("plan id").to_string();
+
+    // Apply only source-a's edit: source-b stays fully pending.
+    apply_plan(
+        &project,
+        &plan_id,
+        &binding,
+        &["TASK-1".to_string()],
+        None,
+        &claims,
+        NOW,
+        None,
+    )
+    .expect("apply source-a edit");
+
+    let receipts = plan_receipts(&project, &plan_id, &binding, None).expect("partial receipts");
+    assert_eq!(receipts["globalAtomicity"], json!(false));
+    assert_eq!(receipts["complete"], json!(false));
+    let by_source = receipts["bySource"].as_array().expect("by source");
+    let source_a = by_source
+        .iter()
+        .find(|entry| entry.get("source").and_then(Value::as_str) == Some("source-a"))
+        .expect("source-a group");
+    let source_b = by_source
+        .iter()
+        .find(|entry| entry.get("source").and_then(Value::as_str) == Some("source-b"))
+        .expect("source-b group");
+    assert_eq!(
+        string_array(&source_a["pending"]),
+        vec!["new-a".to_string()],
+        "source-a pending holds only its unapplied creation"
+    );
+    assert_eq!(
+        string_array(&source_b["pending"]),
+        vec!["new-b".to_string()],
+        "source-b pending holds its whole origin"
+    );
+    let edited_entry = source_a["items"]
+        .as_array()
+        .expect("source-a items")
+        .iter()
+        .find(|entry| entry.get("key").and_then(Value::as_str) == Some("TASK-1"))
+        .expect("edited entry");
+    assert_eq!(edited_entry["status"], json!("confirmed"));
+    assert!(
+        edited_entry["receipt"].is_object(),
+        "confirmed entry must carry its receipt"
+    );
+    assert_eq!(
+        string_array(&receipts["pending"])
+            .into_iter()
+            .collect::<BTreeSet<_>>(),
+        BTreeSet::from(["new-a".to_string(), "new-b".to_string()])
+    );
+
+    // Applying source-a's creation advances only that source.
+    apply_plan(
+        &project,
+        &plan_id,
+        &binding,
+        &["new-a".to_string()],
+        None,
+        &claims,
+        NOW,
+        None,
+    )
+    .expect("apply source-a creation");
+    let receipts = plan_receipts(&project, &plan_id, &binding, None).expect("receipts after");
+    let by_source = receipts["bySource"].as_array().expect("by source");
+    let source_b = by_source
+        .iter()
+        .find(|entry| entry.get("source").and_then(Value::as_str) == Some("source-b"))
+        .expect("source-b group");
+    assert_eq!(
+        string_array(&source_b["pending"]),
+        vec!["new-b".to_string()]
+    );
+    assert_eq!(
+        string_array(&receipts["pending"]),
+        vec!["new-b".to_string()]
+    );
+}

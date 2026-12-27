@@ -25,6 +25,21 @@
 //! conditionally: a second race preserves the candidate without
 //! overwriting the newer remote state. Rejected proposals stay in
 //! the sidecar store as evidence.
+//!
+//! Versioned multi-task planning proposals (HDB-92 / DIST-PLAN1)
+//! compose over the same preview binding: a plan proposal fixes
+//! the base revision of every targeted task (the zero revision
+//! for a proposed creation), shows the logical diff and impact of
+//! creations, edits and dependencies, and reports dependency
+//! cycles and duplicate candidates against the board without
+//! mutating any task file and without any physical branch. The
+//! simulation is purely logical; applying a subset requires
+//! dependency closure inside the subset (or against the current
+//! board) and a still-current base revision, and a refusal keeps
+//! the stored plan draft intact and reusable. Repeating a
+//! confirmation reuses the stored per-item receipts and never
+//! creates a task twice. Receipts and pending changes are exposed
+//! per source; no global atomicity across sources is simulated.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -35,7 +50,8 @@ use crate::capabilities::{DescribeStatus, DiscoveryRequest, Permission, Surface}
 use hodei_boards_backlog::claims::FileClaimStore;
 use hodei_boards_backlog::locks::{format_utc_seconds, sha256_hex};
 use hodei_boards_backlog::mutate::{
-    self, publish_task_document, render_task_document, EditTaskInput, MutationError,
+    self, create_task_with_visible_ids, publish_task_document, render_task_document,
+    CreateTaskInput, EditTaskInput, MutationError,
 };
 use hodei_boards_backlog::project::ProjectContext;
 use hodei_boards_backlog::proposals::{
@@ -3572,6 +3588,1752 @@ pub fn sync_projects(jobs: Vec<SyncProjectJob>) -> Vec<SyncProjectOutcome> {
         }
     }
     outcomes
+}
+
+/// Schema version of the versioned plan-proposal documents
+/// (HDB-92 / DIST-PLAN1).
+pub const PLAN_SCHEMA_VERSION: u32 = 1;
+/// Machine code of a plan whose proposed dependency graph cycles.
+pub const CODE_PLAN_CYCLIC: &str = "PLAN_CYCLIC_DEPENDENCIES";
+/// Machine code of a subset whose dependencies are not closed.
+pub const CODE_PLAN_CLOSURE: &str = "PLAN_DEPENDENCY_CLOSURE";
+/// Machine code of a subset whose base revision is no longer current.
+pub const CODE_PLAN_STALE_BASE: &str = "PLAN_STALE_BASE";
+/// Machine code of a creation that now duplicates a board task.
+pub const CODE_PLAN_DUPLICATE: &str = "PLAN_DUPLICATE_CANDIDATE";
+/// Synthetic expected revision of a proposed creation: the task
+/// does not exist yet, so its base is the all-zero SHA-256.
+pub const PLAN_ZERO_REVISION: &str =
+    "0000000000000000000000000000000000000000000000000000000000000000";
+
+/// Typed failures of the versioned plan-proposal use cases
+/// (HDB-92 / DIST-PLAN1). Domain failures keep their
+/// [`ChangeError`] code through the wrapped variants; every
+/// refusal happens before any task effect of the refused subset,
+/// and the stored plan draft stays intact and reusable.
+#[derive(Debug)]
+pub enum PlanError {
+    /// The request payload is invalid (kind mix, duplicate keys,
+    /// unknown selection key).
+    Invalid(String),
+    /// The plan identity does not exist in this project's store.
+    NotFound(String),
+    /// Shared proposal-contract failure (token, binding, claim).
+    Proposal(ProposalError),
+    /// Shared mutation failure from the edit/create pipeline.
+    Mutation(MutationError),
+    /// Sidecar storage failure (fail closed).
+    Store(String),
+    /// The proposed dependency graph cycles through the named
+    /// plan keys; nothing was applied.
+    CyclicDependencies {
+        /// Plan keys named by a cycle.
+        keys: Vec<String>,
+    },
+    /// A dependency of the subset is neither already applied, nor
+    /// selected, nor present on the current board.
+    DependencyClosure {
+        /// References that could not be closed.
+        missing: Vec<String>,
+    },
+    /// A targeted task moved since the simulation fixed its base.
+    StaleBase {
+        /// Plan keys whose base revision is stale.
+        keys: Vec<String>,
+    },
+    /// A proposed creation now duplicates a board task under the
+    /// normalized-title rule of the simulation.
+    DuplicateCandidate {
+        /// Plan keys that duplicate a current board task.
+        keys: Vec<String>,
+    },
+}
+
+impl PlanError {
+    /// Stable machine code for surfaces.
+    #[must_use]
+    pub fn code(&self) -> String {
+        match self {
+            Self::Invalid(_) => "INVALID_INPUT".to_string(),
+            Self::NotFound(_) => "NOT_FOUND".to_string(),
+            Self::Proposal(error) => error.code().to_string(),
+            Self::Mutation(error) => ChangeError::from(error.clone()).code(),
+            Self::Store(_) => "STORE_UNAVAILABLE".to_string(),
+            Self::CyclicDependencies { .. } => CODE_PLAN_CYCLIC.to_string(),
+            Self::DependencyClosure { .. } => CODE_PLAN_CLOSURE.to_string(),
+            Self::StaleBase { .. } => CODE_PLAN_STALE_BASE.to_string(),
+            Self::DuplicateCandidate { .. } => CODE_PLAN_DUPLICATE.to_string(),
+        }
+    }
+}
+
+impl fmt::Display for PlanError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Invalid(message) => f.write_str(message),
+            Self::NotFound(message) => write!(f, "{message} not found"),
+            Self::Proposal(error) => error.fmt(f),
+            Self::Mutation(error) => error.fmt(f),
+            Self::Store(message) => write!(f, "proposal store unavailable: {message}"),
+            Self::CyclicDependencies { keys } => {
+                write!(
+                    f,
+                    "proposed dependencies cycle through: {}",
+                    keys.join(", ")
+                )
+            }
+            Self::DependencyClosure { missing } => {
+                write!(f, "dependency closure missing: {}", missing.join(", "))
+            }
+            Self::StaleBase { keys } => {
+                write!(
+                    f,
+                    "base revision is no longer current for: {}",
+                    keys.join(", ")
+                )
+            }
+            Self::DuplicateCandidate { keys } => {
+                write!(f, "duplicate creation candidate: {}", keys.join(", "))
+            }
+        }
+    }
+}
+
+impl std::error::Error for PlanError {}
+
+impl From<ProposalError> for PlanError {
+    fn from(error: ProposalError) -> Self {
+        Self::Proposal(error)
+    }
+}
+
+impl From<MutationError> for PlanError {
+    fn from(error: MutationError) -> Self {
+        Self::Mutation(error)
+    }
+}
+
+impl From<ChangeError> for PlanError {
+    fn from(error: ChangeError) -> Self {
+        match error {
+            ChangeError::Invalid(message) => Self::Invalid(message),
+            ChangeError::NotFound(message) => Self::NotFound(message),
+            ChangeError::Proposal(inner) => Self::Proposal(inner),
+            ChangeError::Mutation(inner) => Self::Mutation(inner),
+            ChangeError::Store(message) => Self::Store(message),
+        }
+    }
+}
+
+/// Proposed creation of one plan item (HDB-92). `client_ref` is
+/// the stable key of the not-yet-created task inside this
+/// proposal: dependency references of other items may name it
+/// until the creation is applied and a real task id exists.
+/// `parent` and `dependencies` accept board task ids or client
+/// refs of creations in the same proposal.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct PlanCreateTask {
+    /// Stable proposal-local key of the proposed task.
+    pub client_ref: String,
+    /// Task title.
+    pub title: String,
+    /// Description body.
+    pub description: Option<String>,
+    /// Requested status.
+    pub status: Option<String>,
+    /// Explicit assignee list; `None` uses the configured default.
+    pub assignee: Option<Vec<String>>,
+    /// Labels.
+    pub labels: Vec<String>,
+    /// Priority.
+    pub priority: Option<String>,
+    /// Task type.
+    pub task_type: Option<String>,
+    /// Project.
+    pub project: Option<String>,
+    /// Due date in YYYY-MM-DD.
+    pub due_date: Option<String>,
+    /// Milestone identifier or title.
+    pub milestone: Option<String>,
+    /// Parent reference: a board task id or a client ref.
+    pub parent: Option<String>,
+    /// Dependency references: board task ids or client refs.
+    pub dependencies: Vec<String>,
+    /// Reference URLs or paths.
+    pub references: Vec<String>,
+    /// Documentation links.
+    pub documentation: Vec<String>,
+    /// Modified files.
+    pub modified_files: Vec<String>,
+    /// Single-line acceptance criteria to add.
+    pub acceptance_criteria: Vec<String>,
+    /// Acceptance criteria items with explicit checked state.
+    pub acceptance_criteria_items: Vec<(String, bool)>,
+    /// Implementation plan body.
+    pub implementation_plan: Option<String>,
+    /// Implementation notes body.
+    pub implementation_notes: Option<String>,
+    /// Final summary body.
+    pub final_summary: Option<String>,
+}
+
+impl PlanCreateTask {
+    /// Converts the wire creation into the shared create input
+    /// with already-resolved dependency and parent references.
+    #[must_use]
+    pub fn to_create_input(
+        &self,
+        resolved_dependencies: Vec<String>,
+        resolved_parent: Option<String>,
+    ) -> CreateTaskInput {
+        CreateTaskInput {
+            title: self.title.clone(),
+            description: self.description.clone(),
+            status: self.status.clone(),
+            assignee: self.assignee.clone(),
+            labels: self.labels.clone(),
+            priority: self.priority.clone(),
+            task_type: self.task_type.clone(),
+            project: self.project.clone(),
+            due_date: self.due_date.clone(),
+            milestone: self.milestone.clone(),
+            parent: resolved_parent,
+            dependencies: resolved_dependencies,
+            references: self.references.clone(),
+            documentation: self.documentation.clone(),
+            modified_files: self.modified_files.clone(),
+            ordinal: None,
+            acceptance_criteria: self.acceptance_criteria.clone(),
+            acceptance_criteria_items: self.acceptance_criteria_items.clone(),
+            definition_of_done_add: Vec::new(),
+            disable_definition_of_done_defaults: false,
+            implementation_plan: self.implementation_plan.clone(),
+            implementation_notes: self.implementation_notes.clone(),
+            final_summary: self.final_summary.clone(),
+        }
+    }
+}
+
+/// One item requested in a plan simulation (HDB-92): exactly one
+/// of an edit (`task_id` plus `edit`) or a creation (`create`).
+/// `source` names the origin of the item (for example the
+/// finding source that proposed it); receipts and pending
+/// changes are reported grouped by it, with no global atomicity
+/// simulated across sources. An empty source reads as `board`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct PlanItemRequest {
+    /// Origin of this item, used to group receipts and pending
+    /// changes. Empty reads as `board`.
+    pub source: String,
+    /// Existing task targeted by an edit item.
+    pub task_id: Option<String>,
+    /// Edit payload of an edit item.
+    pub edit: Option<ChangeEdit>,
+    /// Creation payload of a create item.
+    pub create: Option<PlanCreateTask>,
+}
+
+impl PlanItemRequest {
+    /// Whether this item is a creation.
+    #[must_use]
+    pub fn is_create(&self) -> bool {
+        self.create.is_some()
+    }
+
+    /// Origin label used in grouped receipts.
+    #[must_use]
+    pub fn source_label(&self) -> String {
+        let trimmed = self.source.trim();
+        if trimmed.is_empty() {
+            "board".to_string()
+        } else {
+            trimmed.to_string()
+        }
+    }
+}
+
+/// One stored plan item: the simulated creation or edit with its
+/// fixed base revision and logically computed dependencies.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredPlanItem {
+    /// Plan key: the canonical task id for edits, the client ref
+    /// for creations.
+    key: String,
+    /// `create` or `edit`.
+    kind: String,
+    /// Origin label grouping receipts and pending changes.
+    source: String,
+    /// Canonical board id of an edit target; `None` for creations.
+    task_id: Option<String>,
+    /// Creation payload of a create item.
+    create: Option<PlanCreateTask>,
+    /// Edit payload of an edit item.
+    edit: Option<ChangeEdit>,
+    /// Parent reference (canonical board id or client ref) of a
+    /// creation, when any.
+    parent_ref: Option<String>,
+    /// Revision fixed at simulation: the board revision for
+    /// edits, [`PLAN_ZERO_REVISION`] for creations.
+    expected_revision: String,
+    /// SHA-256 of the proposed item (previewed document for exact
+    /// edits, canonical item JSON otherwise).
+    proposed_revision: String,
+    /// Exact original document of an edit target, when read.
+    original_content: Option<String>,
+    /// Exact proposed document of an exact edit preview; `None`
+    /// when dependencies were computed logically instead.
+    proposed_content: Option<String>,
+    /// Whether the shared preview accepted the whole edit
+    /// (`false` for creations and for logically diffed edits).
+    exact_preview: bool,
+    /// Fields the item changes. For edits whose dependencies
+    /// name plan creations or close a cycle, the shared preview
+    /// rejects the dependency part, so it is computed logically
+    /// and reported here next to the previewed remainder.
+    changed_fields: Vec<String>,
+    /// Effective dependencies after the item: canonical board ids
+    /// or client refs of creations in this proposal.
+    effective_dependencies: Vec<String>,
+    /// Claim snapshot observed at simulation (edits only).
+    claim: ClaimSnapshot,
+}
+
+/// Applied record of one plan item, persisted in the plan draft
+/// so a repeated confirmation reuses the single stored effect.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredPlanApplied {
+    /// Real task id the item materialized as.
+    task_id: String,
+    /// Stable operation identity of the applied effect.
+    operation_id: String,
+    /// Confirmed receipt of the effect.
+    receipt: ItemReceipt,
+}
+
+/// Stored versioned plan proposal (HDB-92): token-bound items,
+/// simulation findings and the applied ledger, kept in the
+/// proposal sidecar so a refusal preserves the reusable draft.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredPlan {
+    /// Sidecar schema version of this document.
+    schema_version: u32,
+    /// Plan identity (`planId`).
+    plan_id: String,
+    /// Preview token binding binding, targets and nonce.
+    token: String,
+    /// Nonce mixed into the token fingerprint.
+    nonce: String,
+    /// Binder that simulated the plan.
+    binding: ProposalBinding,
+    /// Simulation instant (Unix seconds).
+    created_at_unix: i64,
+    /// Frozen `updated_date` reproduced by applies.
+    frozen_updated_date: String,
+    /// Board fingerprint observed at simulation.
+    board_fingerprint: String,
+    /// Simulated items in request order.
+    items: Vec<StoredPlanItem>,
+    /// Plan keys inside a dependency cycle of the proposed graph.
+    cycles: Vec<String>,
+    /// Duplicate creation candidates found at simulation.
+    duplicate_candidates: Vec<Value>,
+    /// Applied ledger by plan key.
+    applied: BTreeMap<String, StoredPlanApplied>,
+}
+
+/// Normalized title used by the duplicate-candidate rule:
+/// trimmed, inner whitespace collapsed, lowercased.
+fn plan_normalize_title(title: &str) -> String {
+    title
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+/// Splits comma-delimited references, trims and drops empties,
+/// preserving order without deduplication.
+fn plan_split_refs(values: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    for value in values {
+        for part in value.split(',') {
+            let trimmed = part.trim();
+            if !trimmed.is_empty() {
+                out.push(trimmed.to_string());
+            }
+        }
+    }
+    out
+}
+
+/// Canonical form of one dependency reference: the client ref
+/// itself when it names a creation of this proposal, the board
+/// task id when it matches a visible task, the raw trimmed
+/// reference otherwise (an unknown reference the caller reports).
+fn plan_canonical_ref(
+    raw: &str,
+    board: &[Task],
+    create_keys: &BTreeSet<String>,
+    prefix: &str,
+) -> String {
+    let trimmed = raw.trim();
+    if create_keys.contains(trimmed) {
+        return trimmed.to_string();
+    }
+    if let Some(task) = board
+        .iter()
+        .find(|candidate| task::task_ids_equal(trimmed, &candidate.id, prefix))
+    {
+        return task.id.clone();
+    }
+    trimmed.to_string()
+}
+
+/// Effective dependencies of an edit item: the replacement list
+/// when the edit sets one, otherwise the current dependencies
+/// with removals dropped and additions appended, all canonical.
+fn plan_effective_edit_deps(
+    edit: &ChangeEdit,
+    current: &[String],
+    board: &[Task],
+    create_keys: &BTreeSet<String>,
+    prefix: &str,
+) -> Vec<String> {
+    let canonical = |values: &[String]| -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for raw in plan_split_refs(values) {
+            let resolved = plan_canonical_ref(&raw, board, create_keys, prefix);
+            if !out.contains(&resolved) {
+                out.push(resolved);
+            }
+        }
+        out
+    };
+    let mut effective = match &edit.dependencies {
+        Some(set) => canonical(set),
+        None => canonical(current),
+    };
+    if edit.dependencies.is_none() {
+        let removals = canonical(&edit.remove_dependencies);
+        effective.retain(|candidate| !removals.contains(candidate));
+    }
+    for added in canonical(&edit.add_dependencies) {
+        if !effective.contains(&added) {
+            effective.push(added);
+        }
+    }
+    effective
+}
+
+/// SHA-256 of the current bytes of one task file, when it has one.
+fn plan_revision_of(task: &Task) -> Result<Option<String>, PlanError> {
+    let Some(path) = &task.file_path else {
+        return Ok(None);
+    };
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(Some(sha256_hex(&bytes))),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(PlanError::Store(error.to_string())),
+    }
+}
+
+/// Deterministic fingerprint of the visible board at one instant:
+/// SHA-256 over the sorted `id|revision` lines of every task.
+fn plan_board_fingerprint(tasks: &[Task]) -> Result<String, PlanError> {
+    let mut lines: Vec<String> = Vec::with_capacity(tasks.len());
+    for task in tasks {
+        let revision = plan_revision_of(task)?.unwrap_or_else(|| "<missing>".to_string());
+        lines.push(format!("{}|{revision}", task.id));
+    }
+    lines.sort();
+    Ok(sha256_hex(lines.join("\n").as_bytes()))
+}
+
+fn plan_targets(plan: &StoredPlan) -> Vec<PreviewTargetBinding> {
+    plan.items
+        .iter()
+        .map(|item| PreviewTargetBinding {
+            task_id: item.key.clone(),
+            expected_revision: item.expected_revision.clone(),
+            proposed_sha256: item.proposed_revision.clone(),
+            claim: item.claim.clone(),
+        })
+        .collect()
+}
+
+fn plan_save(project: &ProjectContext, plan: &StoredPlan) -> Result<(), PlanError> {
+    let document =
+        serde_json::to_value(plan).map_err(|error| PlanError::Store(error.to_string()))?;
+    FileProposalStore::for_project(project)
+        .save_plan(&plan.plan_id, &document)
+        .map_err(|error| PlanError::Store(error.to_string()))
+}
+
+/// Loads one stored plan and revalidates its token against the
+/// presented binding: another tenant, actor or scope fails with
+/// the typed not-transferable code before anything is read back.
+fn plan_load_validated(
+    project: &ProjectContext,
+    plan_id: &str,
+    presented: &ProposalBinding,
+) -> Result<StoredPlan, PlanError> {
+    presented.validate()?;
+    let store = FileProposalStore::for_project(project);
+    let document = store
+        .load_plan(plan_id)
+        .map_err(|error| PlanError::Store(error.to_string()))?
+        .ok_or_else(|| PlanError::NotFound(format!("plan {plan_id}")))?;
+    let plan: StoredPlan =
+        serde_json::from_value(document).map_err(|error| PlanError::Store(error.to_string()))?;
+    if plan.plan_id != plan_id {
+        return Err(PlanError::Store(format!(
+            "stored plan identity mismatch for {plan_id}"
+        )));
+    }
+    let targets = plan_targets(&plan);
+    validate_preview_token(&plan.token, &plan.binding, presented, &targets, &plan.nonce)?;
+    Ok(plan)
+}
+
+/// Visible board tasks for plan computations: the active tasks,
+/// restricted to the caller-visible set when one is presented.
+fn plan_visible_tasks(
+    project: &ProjectContext,
+    visible_ids: Option<&BTreeSet<String>>,
+) -> Result<Vec<Task>, PlanError> {
+    let tasks = task::load_tasks(project).map_err(|error| PlanError::Store(error.to_string()))?;
+    Ok(match visible_ids {
+        Some(set) => tasks
+            .into_iter()
+            .filter(|task| set.contains(&task.id))
+            .collect(),
+        None => tasks,
+    })
+}
+
+/// Batch identity of a plan confirmation: the explicit batch
+/// when presented, otherwise the deterministic derivation from
+/// the plan token, so repeating the same confirmation addresses
+/// the same single stored batch.
+#[must_use]
+pub fn plan_batch_id(token: &str, presented: Option<&str>) -> String {
+    batch_id_for(token, presented)
+}
+
+/// Pure logical simulation of one versioned multi-task plan
+/// proposal (HDB-92 / DIST-PLAN1). It computes the creations,
+/// edits and effective dependencies of every item, fixes each
+/// edit target's current revision (and the zero revision for
+/// creations) into a preview token bound like the shared
+/// preview/apply flow, and reports dependency cycles of the
+/// proposed graph plus duplicate creation candidates (a
+/// normalized title matching a visible board task or another
+/// proposed creation, or a client ref colliding with a board
+/// id). No task file is mutated and no physical branch is
+/// created: only the plan sidecar document is stored, so later
+/// subset applies can reuse it. The shared edit preview runs
+/// exactly as in [`preview_changes`] whenever it accepts the
+/// edit; when it rejects only the dependency part (a reference
+/// to a plan creation, a self-dependency or a joint cycle), the
+/// remaining fields are previewed with dependencies set aside and
+/// the dependency diff is computed logically, which the item
+/// output exposes through `exactPreview`.
+#[allow(clippy::too_many_arguments)]
+pub fn simulate_plan(
+    project: &ProjectContext,
+    binding: &ProposalBinding,
+    items: &[PlanItemRequest],
+    claims: &dyn ClaimSource,
+    now_unix: i64,
+    visible_ids: Option<&BTreeSet<String>>,
+) -> Result<Value, PlanError> {
+    binding.validate()?;
+    if items.is_empty() {
+        return Err(PlanError::Invalid(
+            "at least one plan item is required".to_string(),
+        ));
+    }
+    let prefix = task_prefix(project);
+    let board = plan_visible_tasks(project, visible_ids)?;
+    let frozen_updated_date = format_utc_seconds(now_unix.max(0) as u64);
+    // Collect the creation keys first so dependency references
+    // naming a proposed creation resolve logically.
+    let mut create_keys: BTreeSet<String> = BTreeSet::new();
+    for request in items {
+        match (&request.create, &request.task_id, &request.edit) {
+            (Some(create), None, None) => {
+                let key = create.client_ref.trim().to_string();
+                if key.is_empty() {
+                    return Err(PlanError::Invalid(
+                        "clientRef is required for every proposed creation".to_string(),
+                    ));
+                }
+                if create.title.trim().is_empty() {
+                    return Err(PlanError::Invalid(
+                        "title is required for every proposed creation".to_string(),
+                    ));
+                }
+                if !create_keys.insert(key.clone()) {
+                    return Err(PlanError::Invalid(format!(
+                        "duplicate clientRef {key} in plan"
+                    )));
+                }
+            }
+            (None, Some(task_id), Some(_)) => {
+                if task_id.trim().is_empty() {
+                    return Err(PlanError::Invalid("taskId is required".to_string()));
+                }
+            }
+            _ => {
+                return Err(PlanError::Invalid(
+                    "each plan item is exactly one creation or one edit".to_string(),
+                ));
+            }
+        }
+    }
+    let mut stored_items: Vec<StoredPlanItem> = Vec::with_capacity(items.len());
+    let mut seen_edit_targets: BTreeSet<String> = BTreeSet::new();
+    for request in items {
+        let source = request.source_label();
+        if let Some(create) = &request.create {
+            let key = create.client_ref.trim().to_string();
+            let mut effective: Vec<String> = Vec::new();
+            for raw in plan_split_refs(&create.dependencies) {
+                let resolved = plan_canonical_ref(&raw, &board, &create_keys, &prefix);
+                if !effective.contains(&resolved) {
+                    effective.push(resolved);
+                }
+            }
+            let parent_ref = create
+                .parent
+                .as_deref()
+                .map(|raw| plan_canonical_ref(raw, &board, &create_keys, &prefix));
+            let mut changed_fields = vec!["title".to_string()];
+            for (present, field) in [
+                (create.description.is_some(), "description"),
+                (create.status.is_some(), "status"),
+                (create.assignee.is_some(), "assignee"),
+                (!create.labels.is_empty(), "labels"),
+                (create.priority.is_some(), "priority"),
+                (!effective.is_empty(), "dependencies"),
+                (!create.references.is_empty(), "references"),
+                (
+                    !create.acceptance_criteria.is_empty()
+                        || !create.acceptance_criteria_items.is_empty(),
+                    "acceptanceCriteria",
+                ),
+            ] {
+                if present {
+                    changed_fields.push(field.to_string());
+                }
+            }
+            let seed = serde_json::json!({
+                "create": create,
+                "effectiveDependencies": effective,
+                "parent": parent_ref,
+            });
+            let proposed_revision = sha256_hex(seed.to_string().as_bytes());
+            stored_items.push(StoredPlanItem {
+                key,
+                kind: "create".to_string(),
+                source,
+                task_id: None,
+                create: Some(create.clone()),
+                edit: None,
+                parent_ref,
+                expected_revision: PLAN_ZERO_REVISION.to_string(),
+                proposed_revision,
+                original_content: None,
+                proposed_content: None,
+                exact_preview: false,
+                changed_fields,
+                effective_dependencies: effective,
+                claim: ClaimSnapshot::from_record(None, now_unix),
+            });
+            continue;
+        }
+        let task_id = request.task_id.clone().unwrap_or_default();
+        let edit = request.edit.clone().unwrap_or_default();
+        let Some(task) = board
+            .iter()
+            .find(|candidate| task::task_ids_equal(&task_id, &candidate.id, &prefix))
+            .cloned()
+        else {
+            return Err(PlanError::Mutation(MutationError::NotFound {
+                id: task_id.clone(),
+            }));
+        };
+        if !seen_edit_targets.insert(task.id.clone()) {
+            return Err(PlanError::Invalid(format!(
+                "duplicate edit target {} in plan",
+                task.id
+            )));
+        }
+        let claim_record = claims.current_claim(&task.id).map_err(PlanError::Store)?;
+        let claim = ClaimSnapshot::from_record(claim_record.as_ref(), now_unix);
+        let current_deps: Vec<String> = {
+            let mut out: Vec<String> = Vec::new();
+            for raw in plan_split_refs(&task.dependencies) {
+                let resolved = plan_canonical_ref(&raw, &board, &create_keys, &prefix);
+                if !out.contains(&resolved) {
+                    out.push(resolved);
+                }
+            }
+            out
+        };
+        let effective =
+            plan_effective_edit_deps(&edit, &task.dependencies, &board, &create_keys, &prefix);
+        let deps_differ = effective != current_deps;
+        let mut input = edit.to_edit_input();
+        input.frozen_updated_date = Some(frozen_updated_date.clone());
+        let (
+            mut changed_fields,
+            proposed_content,
+            proposed_revision,
+            expected_revision,
+            original_content,
+            exact,
+        ) = match mutate::preview_edit_task_with_visible_ids(
+            project,
+            &task.id,
+            input.clone(),
+            visible_ids,
+        ) {
+            Ok(previewed) => (
+                previewed.changed_fields.clone(),
+                previewed.proposed_content.clone(),
+                previewed
+                    .proposed_revision
+                    .clone()
+                    .unwrap_or_else(|| previewed.original_revision.clone()),
+                previewed.original_revision.clone(),
+                Some(previewed.original_content.clone()),
+                true,
+            ),
+            Err(MutationError::Validation(_)) => {
+                // The dependency part alone is not previewable
+                // (plan-internal reference, self-dependency or
+                // cycle): preview the remaining fields with
+                // dependencies untouched and diff them logically.
+                let mut aside = edit.clone();
+                aside.dependencies = None;
+                aside.add_dependencies = Vec::new();
+                aside.remove_dependencies = Vec::new();
+                let mut aside_input = aside.to_edit_input();
+                aside_input.frozen_updated_date = Some(frozen_updated_date.clone());
+                let previewed = mutate::preview_edit_task_with_visible_ids(
+                    project,
+                    &task.id,
+                    aside_input,
+                    visible_ids,
+                )?;
+                let seed = serde_json::json!({
+                    "edit": edit,
+                    "effectiveDependencies": effective,
+                    "expectedRevision": previewed.original_revision,
+                });
+                (
+                    previewed.changed_fields.clone(),
+                    previewed.proposed_content.clone(),
+                    sha256_hex(seed.to_string().as_bytes()),
+                    previewed.original_revision.clone(),
+                    Some(previewed.original_content.clone()),
+                    false,
+                )
+            }
+            Err(error) => return Err(PlanError::Mutation(error)),
+        };
+        if deps_differ && !changed_fields.iter().any(|field| field == "dependencies") {
+            changed_fields.push("dependencies".to_string());
+        }
+        stored_items.push(StoredPlanItem {
+            key: task.id.clone(),
+            kind: "edit".to_string(),
+            source,
+            task_id: Some(task.id.clone()),
+            create: None,
+            edit: Some(edit),
+            parent_ref: None,
+            expected_revision,
+            proposed_revision,
+            original_content,
+            proposed_content,
+            exact_preview: exact,
+            changed_fields,
+            effective_dependencies: effective,
+            claim,
+        });
+    }
+    // Proposed dependency graph: current board edges overridden
+    // by edit items, plus one node per proposed creation.
+    let mut graph: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for task in &board {
+        let mut edges: Vec<String> = Vec::new();
+        for raw in plan_split_refs(&task.dependencies) {
+            let resolved = plan_canonical_ref(&raw, &board, &create_keys, &prefix);
+            if !edges.contains(&resolved) {
+                edges.push(resolved);
+            }
+        }
+        graph.insert(task.id.clone(), edges);
+    }
+    for item in &stored_items {
+        match &item.task_id {
+            Some(task_id) => {
+                graph.insert(task_id.clone(), item.effective_dependencies.clone());
+            }
+            None => {
+                graph.insert(item.key.clone(), item.effective_dependencies.clone());
+            }
+        }
+    }
+    let cyclic_all = cyclic_dependencies(&graph);
+    let cycles: Vec<String> = stored_items
+        .iter()
+        .map(|item| item.key.clone())
+        .filter(|key| cyclic_all.contains(key))
+        .collect();
+    // Duplicate creation candidates: normalized title against
+    // visible board tasks and sibling creations, plus client
+    // refs colliding with a board id.
+    let mut duplicate_candidates: Vec<Value> = Vec::new();
+    for item in &stored_items {
+        let Some(create) = &item.create else {
+            continue;
+        };
+        let normalized = plan_normalize_title(&create.title);
+        for task in &board {
+            if !task.archived && plan_normalize_title(&task.title) == normalized {
+                duplicate_candidates.push(json!({
+                    "key": item.key,
+                    "title": create.title,
+                    "matchesTaskId": task.id,
+                }));
+            }
+            if task::task_ids_equal(&item.key, &task.id, &prefix) {
+                duplicate_candidates.push(json!({
+                    "key": item.key,
+                    "title": create.title,
+                    "matchesTaskId": task.id,
+                }));
+            }
+        }
+        for sibling in &stored_items {
+            if sibling.key == item.key {
+                continue;
+            }
+            if let Some(other) = &sibling.create {
+                if plan_normalize_title(&other.title) == normalized {
+                    duplicate_candidates.push(json!({
+                        "key": item.key,
+                        "title": create.title,
+                        "matchesKey": sibling.key,
+                    }));
+                }
+            }
+        }
+    }
+    duplicate_candidates.sort_by(|left, right| left.to_string().cmp(&right.to_string()));
+    duplicate_candidates.dedup();
+    // Unknown references and impact accounting.
+    let board_ids: BTreeSet<String> = board.iter().map(|task| task.id.clone()).collect();
+    let mut unknown_dependencies: Vec<Value> = Vec::new();
+    for item in &stored_items {
+        for reference in &item.effective_dependencies {
+            if !board_ids.contains(reference) && !create_keys.contains(reference) {
+                unknown_dependencies.push(json!({
+                    "key": item.key,
+                    "reference": reference,
+                }));
+            }
+        }
+        if let Some(parent_ref) = &item.parent_ref {
+            if !board_ids.contains(parent_ref) && !create_keys.contains(parent_ref) {
+                unknown_dependencies.push(json!({
+                    "key": item.key,
+                    "reference": parent_ref,
+                }));
+            }
+        }
+    }
+    let duplicate_keys: BTreeSet<String> = duplicate_candidates
+        .iter()
+        .filter_map(|entry| entry.get("key").and_then(Value::as_str).map(str::to_string))
+        .collect();
+    // Mint the plan token over the same target binding shape as
+    // the shared preview, then store the versioned draft.
+    let nonce_counter = PREVIEW_NONCE.fetch_add(1, Ordering::SeqCst);
+    let nonce = format!("{now_unix}-{}-{nonce_counter}", std::process::id());
+    let targets: Vec<PreviewTargetBinding> = stored_items
+        .iter()
+        .map(|item| PreviewTargetBinding {
+            task_id: item.key.clone(),
+            expected_revision: item.expected_revision.clone(),
+            proposed_sha256: item.proposed_revision.clone(),
+            claim: item.claim.clone(),
+        })
+        .collect();
+    let token = mint_preview_token(binding, &targets, &nonce)?;
+    let keys_seed = stored_items
+        .iter()
+        .map(|item| item.key.clone())
+        .collect::<Vec<_>>()
+        .join(",");
+    let plan_id = format!(
+        "plan-{}",
+        &sha256_hex(format!("{token}|{keys_seed}").as_bytes())[..32]
+    );
+    let board_fingerprint = plan_board_fingerprint(&board)?;
+    let plan = StoredPlan {
+        schema_version: PLAN_SCHEMA_VERSION,
+        plan_id: plan_id.clone(),
+        token: token.clone(),
+        nonce,
+        binding: binding.clone(),
+        created_at_unix: now_unix,
+        frozen_updated_date: frozen_updated_date.clone(),
+        board_fingerprint: board_fingerprint.clone(),
+        items: stored_items.clone(),
+        cycles: cycles.clone(),
+        duplicate_candidates: duplicate_candidates.clone(),
+        applied: BTreeMap::new(),
+    };
+    plan_save(project, &plan)?;
+    let mut creates = 0usize;
+    let mut edits = 0usize;
+    let mut edges_added = 0usize;
+    let mut edges_removed = 0usize;
+    let mut by_source: BTreeMap<String, BTreeMap<String, usize>> = BTreeMap::new();
+    let mut output_items: Vec<Value> = Vec::with_capacity(stored_items.len());
+    for item in &stored_items {
+        let is_create = item.kind == "create";
+        if is_create {
+            creates += 1;
+        } else {
+            edits += 1;
+        }
+        let bucket = by_source.entry(item.source.clone()).or_default();
+        *bucket.entry(item.kind.clone()).or_insert(0) += 1;
+        let (added, removed): (Vec<String>, Vec<String>) = match (&item.task_id, &board) {
+            (Some(task_id), board) => {
+                let current: Vec<String> = board
+                    .iter()
+                    .find(|candidate| &candidate.id == task_id)
+                    .map(|task| {
+                        let mut out: Vec<String> = Vec::new();
+                        for raw in plan_split_refs(&task.dependencies) {
+                            let resolved = plan_canonical_ref(&raw, board, &create_keys, &prefix);
+                            if !out.contains(&resolved) {
+                                out.push(resolved);
+                            }
+                        }
+                        out
+                    })
+                    .unwrap_or_default();
+                let added = item
+                    .effective_dependencies
+                    .iter()
+                    .filter(|candidate| !current.contains(candidate))
+                    .cloned()
+                    .collect::<Vec<_>>();
+                let removed = current
+                    .iter()
+                    .filter(|candidate| !item.effective_dependencies.contains(candidate))
+                    .cloned()
+                    .collect::<Vec<_>>();
+                (added, removed)
+            }
+            (None, _) => (item.effective_dependencies.clone(), Vec::new()),
+        };
+        edges_added += added.len();
+        edges_removed += removed.len();
+        output_items.push(json!({
+            "key": item.key,
+            "kind": item.kind,
+            "source": item.source,
+            "taskId": item.task_id,
+            "expectedRevision": item.expected_revision,
+            "proposedRevision": item.proposed_revision,
+            "changedFields": item.changed_fields,
+            "mutated": !item.changed_fields.is_empty() || is_create,
+            "exactPreview": item.exact_preview,
+            "proposedContent": item.proposed_content,
+            "duplicateCandidate": duplicate_keys.contains(&item.key),
+            "dependencies": {
+                "added": added,
+                "removed": removed,
+                "effective": item.effective_dependencies,
+            },
+        }));
+    }
+    let by_source_json: Vec<Value> = by_source
+        .iter()
+        .map(|(source, counts)| {
+            json!({
+                "source": source,
+                "creates": counts.get("create").copied().unwrap_or(0),
+                "edits": counts.get("edit").copied().unwrap_or(0),
+            })
+        })
+        .collect();
+    Ok(json!({
+        "planSchemaVersion": PLAN_SCHEMA_VERSION,
+        "capability": CHANGE_CAPABILITY,
+        "planId": plan_id,
+        "token": token,
+        "binding": binding,
+        "createdAtUnix": now_unix,
+        "boardFingerprint": board_fingerprint,
+        "mutated": false,
+        "globalAtomicity": false,
+        "items": output_items,
+        "impact": {
+            "creates": creates,
+            "edits": edits,
+            "dependencyEdgesAdded": edges_added,
+            "dependencyEdgesRemoved": edges_removed,
+            "affectedTaskIds": stored_items.iter().filter_map(|item| item.task_id.clone()).collect::<Vec<_>>(),
+            "newKeys": stored_items.iter().filter(|item| item.kind == "create").map(|item| item.key.clone()).collect::<Vec<_>>(),
+            "bySource": by_source_json,
+        },
+        "cycles": cycles,
+        "cyclicTaskIds": cyclic_all.into_iter().collect::<Vec<_>>(),
+        "duplicateCandidates": duplicate_candidates,
+        "unknownDependencies": unknown_dependencies,
+    }))
+}
+
+/// Persists one plan item operation record (prepared/done) so a
+/// lost response is reconciled by operation identity.
+#[allow(clippy::too_many_arguments)]
+fn plan_persist_operation(
+    store: &FileProposalStore,
+    plan: &StoredPlan,
+    item: &StoredPlanItem,
+    operation_id: &str,
+    batch_id: &str,
+    task_id: &str,
+    state: &str,
+    receipt: Option<&ItemReceipt>,
+    now_unix: i64,
+) -> Result<(), PlanError> {
+    let edit = match (&item.edit, &item.create) {
+        (Some(edit), _) => {
+            serde_json::to_value(edit).map_err(|error| PlanError::Store(error.to_string()))?
+        }
+        (_, Some(create)) => {
+            serde_json::to_value(create).map_err(|error| PlanError::Store(error.to_string()))?
+        }
+        _ => Value::Null,
+    };
+    let proposed_content = match (&item.proposed_content, &item.create) {
+        (Some(content), _) => Some(content.clone()),
+        (None, Some(create)) => Some(
+            serde_json::to_value(create)
+                .map_err(|error| PlanError::Store(error.to_string()))?
+                .to_string(),
+        ),
+        _ => None,
+    };
+    let operation = StoredOperation {
+        schema_version: PROPOSALS_SCHEMA_VERSION,
+        operation_id: operation_id.to_string(),
+        batch_id: batch_id.to_string(),
+        token: plan.token.clone(),
+        binding: plan.binding.clone(),
+        task_id: task_id.to_string(),
+        expected_revision: item.expected_revision.clone(),
+        proposed_revision: item.proposed_revision.clone(),
+        edit,
+        proposed_content,
+        state: state.to_string(),
+        receipt: receipt.cloned(),
+        updated_at_unix: now_unix,
+    };
+    store
+        .save_operation(&operation)
+        .map_err(|error| PlanError::Store(error.to_string()))
+}
+
+/// Preserves one refused item candidate as a sidecar draft. The
+/// plan document itself also stays intact and reusable.
+fn plan_preserve_item_draft(
+    store: &FileProposalStore,
+    plan: &StoredPlan,
+    item: &StoredPlanItem,
+    current_revision: Option<String>,
+    reason: &str,
+    now_unix: i64,
+) -> Result<(), PlanError> {
+    let content = match (&item.proposed_content, &item.create) {
+        (Some(content), _) => content.clone(),
+        (None, Some(create)) => serde_json::to_value(create)
+            .map_err(|error| PlanError::Store(error.to_string()))?
+            .to_string(),
+        _ => item
+            .original_content
+            .clone()
+            .unwrap_or_else(|| item.key.clone()),
+    };
+    let draft = StoredDraft {
+        schema_version: PROPOSALS_SCHEMA_VERSION,
+        draft_id: FileProposalStore::draft_id(&plan.token, &item.key, &content),
+        token: plan.token.clone(),
+        binding: plan.binding.clone(),
+        task_id: item.key.clone(),
+        proposed_content: content,
+        expected_revision: item.expected_revision.clone(),
+        current_revision,
+        reason: reason.to_string(),
+        preserved_at_unix: now_unix,
+    };
+    store
+        .save_draft(&draft)
+        .map_err(|error| PlanError::Store(error.to_string()))
+}
+
+/// Applies a subset of one stored plan proposal (HDB-92). An
+/// empty selection applies every not-yet-applied item. Before
+/// any effect, the subset must close its dependencies (against
+/// already-applied creations or the current board), must not
+/// cycle through its own keys, must still hold the base revision
+/// fixed at simulation for every edit, and must not duplicate a
+/// current board title with a creation; any refusal is typed
+/// and leaves the stored plan draft intact and reusable.
+/// Effects then run per item in dependency order with a receipt
+/// per item and no global atomicity across sources. Repeating
+/// the confirmation (same deterministic batch unless an explicit
+/// `batch_id` is presented) reuses the applied ledger and the
+/// stored operation receipts, so no creation is duplicated.
+#[allow(clippy::too_many_arguments)]
+pub fn apply_plan(
+    project: &ProjectContext,
+    plan_id: &str,
+    presented: &ProposalBinding,
+    selected_keys: &[String],
+    batch_id: Option<&str>,
+    claims: &dyn ClaimSource,
+    now_unix: i64,
+    visible_ids: Option<&BTreeSet<String>>,
+) -> Result<Value, PlanError> {
+    let mut plan = plan_load_validated(project, plan_id, presented)?;
+    let store = FileProposalStore::for_project(project);
+    let prefix = task_prefix(project);
+    let batch = batch_id_for(&plan.token, batch_id);
+    let by_key: BTreeMap<String, StoredPlanItem> = plan
+        .items
+        .iter()
+        .map(|item| (item.key.clone(), item.clone()))
+        .collect();
+    let selected: Vec<String> = if selected_keys.is_empty() {
+        plan.items.iter().map(|item| item.key.clone()).collect()
+    } else {
+        let mut out: Vec<String> = Vec::new();
+        for key in selected_keys {
+            let trimmed = key.trim().to_string();
+            if !by_key.contains_key(&trimmed) {
+                return Err(PlanError::Invalid(format!(
+                    "unknown plan key {trimmed} in selection"
+                )));
+            }
+            if !out.contains(&trimmed) {
+                out.push(trimmed);
+            }
+        }
+        out
+    };
+    let create_keys: BTreeSet<String> = plan
+        .items
+        .iter()
+        .filter(|item| item.kind == "create")
+        .map(|item| item.key.clone())
+        .collect();
+    let mut remaining: Vec<String> = Vec::new();
+    let mut results: BTreeMap<String, ItemReceipt> = BTreeMap::new();
+    for key in &selected {
+        match plan.applied.get(key) {
+            Some(applied) => {
+                results.insert(key.clone(), applied.receipt.clone());
+            }
+            None => remaining.push(key.clone()),
+        }
+    }
+    if !remaining.is_empty() {
+        let remaining_set: BTreeSet<String> = remaining.iter().cloned().collect();
+        let current_board = plan_visible_tasks(project, visible_ids)?;
+        let board_exists = |reference: &str| -> bool {
+            current_board
+                .iter()
+                .any(|task| task::task_ids_equal(reference, &task.id, &prefix))
+        };
+        // Dependency closure gate.
+        let mut missing: BTreeSet<String> = BTreeSet::new();
+        for key in &remaining {
+            let item = &by_key[key];
+            let mut refs: Vec<String> = item.effective_dependencies.clone();
+            if let Some(parent_ref) = &item.parent_ref {
+                refs.push(parent_ref.clone());
+            }
+            for reference in refs {
+                if create_keys.contains(&reference) {
+                    if !plan.applied.contains_key(&reference) && !remaining_set.contains(&reference)
+                    {
+                        missing.insert(reference);
+                    }
+                } else if !board_exists(&reference) {
+                    missing.insert(reference);
+                }
+            }
+        }
+        if !missing.is_empty() {
+            return Err(PlanError::DependencyClosure {
+                missing: missing.into_iter().collect(),
+            });
+        }
+        // Cycle gate over the simulated findings.
+        let cyclic_selected: Vec<String> = remaining
+            .iter()
+            .filter(|key| plan.cycles.contains(key))
+            .cloned()
+            .collect();
+        if !cyclic_selected.is_empty() {
+            return Err(PlanError::CyclicDependencies {
+                keys: cyclic_selected,
+            });
+        }
+        // Stale-base gate: every selected edit must still hash to
+        // the revision fixed at simulation.
+        let mut stale: Vec<String> = Vec::new();
+        for key in &remaining {
+            let item = &by_key[key];
+            if item.kind != "edit" {
+                continue;
+            }
+            let current = match current_board
+                .iter()
+                .find(|task| task.id == item.task_id.clone().unwrap_or_default())
+            {
+                Some(task) => plan_revision_of(task)?,
+                None => None,
+            };
+            if current.as_deref() != Some(item.expected_revision.as_str()) {
+                stale.push(key.clone());
+            }
+        }
+        if !stale.is_empty() {
+            return Err(PlanError::StaleBase { keys: stale });
+        }
+        // Duplicate-now gate for creations.
+        let mut duplicates: Vec<String> = Vec::new();
+        for key in &remaining {
+            let item = &by_key[key];
+            let Some(create) = &item.create else {
+                continue;
+            };
+            let normalized = plan_normalize_title(&create.title);
+            let hit = current_board
+                .iter()
+                .any(|task| !task.archived && plan_normalize_title(&task.title) == normalized);
+            if hit {
+                duplicates.push(key.clone());
+            }
+        }
+        if !duplicates.is_empty() {
+            return Err(PlanError::DuplicateCandidate { keys: duplicates });
+        }
+        // Dependency order over the remaining subset: a creation
+        // runs after every creation it references that is also
+        // selected. A leftover cycle here refuses before effects.
+        let mut ordered: Vec<String> = Vec::with_capacity(remaining.len());
+        let mut done: BTreeSet<String> = BTreeSet::new();
+        let mut pending: Vec<String> = remaining.clone();
+        while !pending.is_empty() {
+            let mut progressed = false;
+            let mut next_pending: Vec<String> = Vec::new();
+            for key in pending {
+                let item = &by_key[&key];
+                let blocked = item.effective_dependencies.iter().any(|reference| {
+                    remaining_set.contains(reference) && !done.contains(reference)
+                });
+                if blocked {
+                    next_pending.push(key);
+                } else {
+                    done.insert(key.clone());
+                    ordered.push(key);
+                    progressed = true;
+                }
+            }
+            if !progressed {
+                return Err(PlanError::CyclicDependencies { keys: next_pending });
+            }
+            pending = next_pending;
+        }
+        remaining = ordered;
+    }
+    // Effects, per item in dependency order. A failed item keeps
+    // its own receipt; already-applied items are never replayed.
+    let mut conflicts: Vec<Value> = Vec::new();
+    let mut ref_map: BTreeMap<String, String> = plan
+        .applied
+        .iter()
+        .map(|(key, applied)| (key.clone(), applied.task_id.clone()))
+        .collect();
+    let resolve_ref = |reference: &str, ref_map: &BTreeMap<String, String>| -> String {
+        ref_map
+            .get(reference)
+            .cloned()
+            .unwrap_or_else(|| reference.to_string())
+    };
+    for key in &remaining {
+        let item = by_key[key].clone();
+        let operation_id = item_operation_id(&batch, &item.key, &item.expected_revision);
+        let prior = store
+            .load_operation(&operation_id)
+            .map_err(|error| PlanError::Store(error.to_string()))?;
+        let prior_receipt = prior.as_ref().and_then(|record| record.receipt.clone());
+        if let Some(receipt) = prior_receipt
+            .as_ref()
+            .filter(|receipt| receipt.is_confirmed_with_receipt())
+        {
+            let real_id = receipt.task_id.clone();
+            ref_map.insert(item.key.clone(), real_id.clone());
+            plan.applied.insert(
+                item.key.clone(),
+                StoredPlanApplied {
+                    task_id: real_id,
+                    operation_id: operation_id.clone(),
+                    receipt: receipt.clone(),
+                },
+            );
+            results.insert(item.key.clone(), receipt.clone());
+            continue;
+        }
+        if item.kind == "create" {
+            let create = item.create.clone().unwrap_or_default();
+            let resolved_deps: Vec<String> = item
+                .effective_dependencies
+                .iter()
+                .map(|reference| resolve_ref(reference, &ref_map))
+                .collect();
+            let resolved_parent = item
+                .parent_ref
+                .as_deref()
+                .map(|reference| resolve_ref(reference, &ref_map));
+            plan_persist_operation(
+                &store,
+                &plan,
+                &item,
+                &operation_id,
+                &batch,
+                &item.key,
+                "prepared",
+                None,
+                now_unix,
+            )?;
+            let input = create.to_create_input(resolved_deps, resolved_parent);
+            match create_task_with_visible_ids(project, input, visible_ids) {
+                Ok(created) => {
+                    let resulting_revision = std::fs::read(&created.file_path)
+                        .map(|bytes| sha256_hex(&bytes))
+                        .map_err(|error| PlanError::Store(error.to_string()))?;
+                    let receipt = ItemReceipt::confirmed(
+                        &operation_id,
+                        &created.task.id,
+                        None,
+                        &resulting_revision,
+                        false,
+                    );
+                    plan_persist_operation(
+                        &store,
+                        &plan,
+                        &item,
+                        &operation_id,
+                        &batch,
+                        &created.task.id,
+                        "done",
+                        Some(&receipt),
+                        now_unix,
+                    )?;
+                    ref_map.insert(item.key.clone(), created.task.id.clone());
+                    plan.applied.insert(
+                        item.key.clone(),
+                        StoredPlanApplied {
+                            task_id: created.task.id.clone(),
+                            operation_id: operation_id.clone(),
+                            receipt: receipt.clone(),
+                        },
+                    );
+                    results.insert(item.key.clone(), receipt);
+                }
+                Err(error) => {
+                    let code = ChangeError::from(error.clone()).code();
+                    let receipt = ItemReceipt::not_confirmed(
+                        &operation_id,
+                        &item.key,
+                        EffectState::Failed,
+                        &code,
+                        error.to_string(),
+                        None,
+                        false,
+                    );
+                    plan_preserve_item_draft(&store, &plan, &item, None, "failed", now_unix)?;
+                    plan_persist_operation(
+                        &store,
+                        &plan,
+                        &item,
+                        &operation_id,
+                        &batch,
+                        &item.key,
+                        "done",
+                        Some(&receipt),
+                        now_unix,
+                    )?;
+                    results.insert(item.key.clone(), receipt);
+                }
+            }
+            continue;
+        }
+        // Edit item.
+        let task_id = item.task_id.clone().unwrap_or_default();
+        let claim_record = claims.current_claim(&task_id).map_err(PlanError::Store)?;
+        if item
+            .claim
+            .still_valid(claim_record.as_ref(), now_unix)
+            .is_err()
+        {
+            let receipt = ItemReceipt::not_confirmed(
+                &operation_id,
+                &task_id,
+                EffectState::Rejected,
+                CODE_CLAIM_CHANGED,
+                "claim state changed since simulation",
+                Some(item.expected_revision.clone()),
+                false,
+            );
+            let current_revision = task_snapshot(project, &task_id, visible_ids)
+                .map_err(PlanError::from)?
+                .map(|(_, snapshot)| snapshot.revision);
+            plan_preserve_item_draft(
+                &store,
+                &plan,
+                &item,
+                current_revision,
+                "claim-changed",
+                now_unix,
+            )?;
+            plan_persist_operation(
+                &store,
+                &plan,
+                &item,
+                &operation_id,
+                &batch,
+                &task_id,
+                "done",
+                Some(&receipt),
+                now_unix,
+            )?;
+            results.insert(item.key.clone(), receipt);
+            continue;
+        }
+        plan_persist_operation(
+            &store,
+            &plan,
+            &item,
+            &operation_id,
+            &batch,
+            &task_id,
+            "prepared",
+            None,
+            now_unix,
+        )?;
+        let mut edit = item.edit.clone().unwrap_or_default();
+        let translate = |values: &[String]| -> Vec<String> {
+            let mut out: Vec<String> = Vec::new();
+            for raw in plan_split_refs(values) {
+                let resolved = resolve_ref(&raw, &ref_map);
+                if !out.contains(&resolved) {
+                    out.push(resolved);
+                }
+            }
+            out
+        };
+        if edit.dependencies.is_some() {
+            edit.dependencies = Some(translate(edit.dependencies.as_deref().unwrap_or(&[])));
+        }
+        edit.add_dependencies = translate(&edit.add_dependencies.clone());
+        edit.remove_dependencies = translate(&edit.remove_dependencies.clone());
+        let mut input = edit.to_edit_input();
+        input.expected_revision = Some(item.expected_revision.clone());
+        input.frozen_updated_date = Some(plan.frozen_updated_date.clone());
+        match mutate::edit_task_with_visible_ids(project, &task_id, input, visible_ids) {
+            Ok(mutated) => {
+                let resulting_revision = std::fs::read(&mutated.file_path)
+                    .map(|bytes| sha256_hex(&bytes))
+                    .map_err(|error| PlanError::Store(error.to_string()))?;
+                let receipt = ItemReceipt::confirmed(
+                    &operation_id,
+                    &task_id,
+                    Some(item.expected_revision.clone()),
+                    &resulting_revision,
+                    false,
+                );
+                plan_persist_operation(
+                    &store,
+                    &plan,
+                    &item,
+                    &operation_id,
+                    &batch,
+                    &task_id,
+                    "done",
+                    Some(&receipt),
+                    now_unix,
+                )?;
+                ref_map.insert(item.key.clone(), task_id.clone());
+                plan.applied.insert(
+                    item.key.clone(),
+                    StoredPlanApplied {
+                        task_id: task_id.clone(),
+                        operation_id: operation_id.clone(),
+                        receipt: receipt.clone(),
+                    },
+                );
+                results.insert(item.key.clone(), receipt);
+            }
+            Err(MutationError::TaskChanged { .. }) => {
+                let receipt = ItemReceipt::not_confirmed(
+                    &operation_id,
+                    &task_id,
+                    EffectState::Rejected,
+                    CODE_TASK_CHANGED,
+                    "task changed between simulation and apply",
+                    Some(item.expected_revision.clone()),
+                    false,
+                );
+                let snapshot =
+                    task_snapshot(project, &task_id, visible_ids).map_err(PlanError::from)?;
+                let (current_content, current_revision) = match &snapshot {
+                    Some((_, snapshot)) => {
+                        (snapshot.content.clone(), Some(snapshot.revision.clone()))
+                    }
+                    None => (String::new(), None),
+                };
+                plan_preserve_item_draft(
+                    &store,
+                    &plan,
+                    &item,
+                    current_revision.clone(),
+                    "conflict",
+                    now_unix,
+                )?;
+                plan_persist_operation(
+                    &store,
+                    &plan,
+                    &item,
+                    &operation_id,
+                    &batch,
+                    &task_id,
+                    "done",
+                    Some(&receipt),
+                    now_unix,
+                )?;
+                conflicts.push(json!({
+                    "code": CODE_TASK_CHANGED,
+                    "taskId": task_id,
+                    "key": item.key,
+                    "original": item.original_content.clone().unwrap_or_default(),
+                    "proposed": item.proposed_content.clone().unwrap_or_else(|| item.original_content.clone().unwrap_or_default()),
+                    "current": current_content,
+                    "expectedRevision": item.expected_revision,
+                    "currentRevision": current_revision,
+                    "preservedCandidate": true,
+                    "canRedo": true,
+                }));
+                results.insert(item.key.clone(), receipt);
+            }
+            Err(error) => {
+                let code = ChangeError::from(error.clone()).code();
+                let state = if matches!(error, MutationError::Io { .. } | MutationError::Parse(_)) {
+                    EffectState::Indeterminate
+                } else {
+                    EffectState::Failed
+                };
+                let receipt = ItemReceipt::not_confirmed(
+                    &operation_id,
+                    &task_id,
+                    state,
+                    &code,
+                    error.to_string(),
+                    Some(item.expected_revision.clone()),
+                    false,
+                );
+                let snapshot =
+                    task_snapshot(project, &task_id, visible_ids).map_err(PlanError::from)?;
+                let current_revision = snapshot.map(|(_, snapshot)| snapshot.revision);
+                plan_preserve_item_draft(
+                    &store,
+                    &plan,
+                    &item,
+                    current_revision,
+                    "failed",
+                    now_unix,
+                )?;
+                plan_persist_operation(
+                    &store,
+                    &plan,
+                    &item,
+                    &operation_id,
+                    &batch,
+                    &task_id,
+                    if state == EffectState::Indeterminate {
+                        "indeterminate"
+                    } else {
+                        "done"
+                    },
+                    Some(&receipt),
+                    now_unix,
+                )?;
+                results.insert(item.key.clone(), receipt);
+            }
+        }
+    }
+    plan_save(project, &plan)?;
+    let mut receipts: Vec<ItemReceipt> = Vec::with_capacity(selected.len());
+    let mut output_items: Vec<Value> = Vec::with_capacity(selected.len());
+    for key in &selected {
+        let item = &by_key[key];
+        let receipt = results.get(key).cloned().unwrap_or_else(|| {
+            ItemReceipt::not_confirmed(
+                &item_operation_id(&batch, key, &item.expected_revision),
+                key,
+                EffectState::Indeterminate,
+                "NOT_APPLIED",
+                "item was not applied by this confirmation",
+                Some(item.expected_revision.clone()),
+                false,
+            )
+        });
+        output_items.push(json!({
+            "key": item.key,
+            "kind": item.kind,
+            "source": item.source,
+            "taskId": plan.applied.get(key).map(|applied| applied.task_id.clone()).or_else(|| item.task_id.clone()),
+            "operationId": receipt.operation_id,
+            "receipt": receipt,
+        }));
+        receipts.push(receipt);
+    }
+    let batch_receipt = BatchReceipt::from_items(&batch, receipts);
+    let pending: Vec<String> = plan
+        .items
+        .iter()
+        .map(|item| item.key.clone())
+        .filter(|key| !plan.applied.contains_key(key))
+        .collect();
+    Ok(json!({
+        "planSchemaVersion": PLAN_SCHEMA_VERSION,
+        "capability": CHANGE_CAPABILITY,
+        "planId": plan.plan_id,
+        "token": plan.token,
+        "batchId": batch,
+        "binding": plan.binding,
+        "receipt": batch_receipt,
+        "items": output_items,
+        "conflicts": conflicts,
+        "appliedNow": remaining,
+        "pending": pending,
+        "globalAtomicity": false,
+    }))
+}
+
+/// Consults the receipts and pending changes of one stored plan
+/// grouped by source (HDB-92). The token is revalidated against
+/// the presented binding; a read writes nothing. An item is
+/// `confirmed` when the applied ledger holds its receipt,
+/// `pending` when no effect was recorded for it yet, and
+/// otherwise reports the stored operation state. The document
+/// states `globalAtomicity: false` honestly: sources advance
+/// per item, never under a simulated global transaction.
+pub fn plan_receipts(
+    project: &ProjectContext,
+    plan_id: &str,
+    presented: &ProposalBinding,
+    batch_id: Option<&str>,
+) -> Result<Value, PlanError> {
+    let plan = plan_load_validated(project, plan_id, presented)?;
+    let store = FileProposalStore::for_project(project);
+    let batch = batch_id_for(&plan.token, batch_id);
+    let mut by_source: BTreeMap<String, Vec<Value>> = BTreeMap::new();
+    let mut all_receipts: Vec<Value> = Vec::new();
+    let mut pending_all: Vec<String> = Vec::new();
+    let mut complete = true;
+    for item in &plan.items {
+        let operation_id = item_operation_id(&batch, &item.key, &item.expected_revision);
+        let applied = plan.applied.get(&item.key);
+        let receipt = match applied {
+            Some(record) => Some(record.receipt.clone()),
+            None => store
+                .load_operation(&operation_id)
+                .map_err(|error| PlanError::Store(error.to_string()))?
+                .and_then(|record| record.receipt.clone()),
+        };
+        let status = if applied.is_some() {
+            "confirmed"
+        } else if receipt.is_some() {
+            "recorded"
+        } else {
+            "pending"
+        };
+        if status != "confirmed" {
+            complete = false;
+        }
+        if status == "pending" {
+            pending_all.push(item.key.clone());
+        }
+        if let Some(receipt) = &receipt {
+            all_receipts.push(serde_json::to_value(receipt).unwrap_or(Value::Null));
+        }
+        by_source.entry(item.source.clone()).or_default().push(json!({
+            "key": item.key,
+            "kind": item.kind,
+            "taskId": applied.map(|record| record.task_id.clone()).or_else(|| item.task_id.clone()),
+            "status": status,
+            "operationId": operation_id,
+            "receipt": receipt,
+        }));
+    }
+    let by_source_json: Vec<Value> = by_source
+        .iter()
+        .map(|(source, items)| {
+            let pending: Vec<String> = items
+                .iter()
+                .filter(|entry| entry.get("status").and_then(Value::as_str) == Some("pending"))
+                .filter_map(|entry| entry.get("key").and_then(Value::as_str).map(str::to_string))
+                .collect();
+            json!({
+                "source": source,
+                "pending": pending,
+                "items": items,
+            })
+        })
+        .collect();
+    Ok(json!({
+        "planSchemaVersion": PLAN_SCHEMA_VERSION,
+        "capability": CHANGE_CAPABILITY,
+        "planId": plan.plan_id,
+        "token": plan.token,
+        "batchId": batch,
+        "binding": plan.binding,
+        "complete": complete,
+        "globalAtomicity": false,
+        "pending": pending_all,
+        "receipts": all_receipts,
+        "bySource": by_source_json,
+    }))
 }
 
 /// Publishes a merged preview (from [`pull_changes`] or
