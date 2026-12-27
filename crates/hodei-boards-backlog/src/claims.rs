@@ -241,6 +241,35 @@ fn shared_claim_locks_dir(project: &ProjectContext) -> Option<PathBuf> {
     )
 }
 
+/// Claim scope visibility: the reservation governs only this
+/// checkout (filesystem-only projects and checkouts without a
+/// shared common Git directory). It is never presented as a
+/// shared authority (HDB-110).
+pub const CLAIM_SCOPE_LOCAL: &str = "local";
+/// Claim scope visibility: sibling worktrees of one clone contend
+/// for one reservation through the clone's common Git directory.
+pub const CLAIM_SCOPE_SHARED_CLONE: &str = "shared-clone";
+/// Claim scope visibility: the hosted journal is the single
+/// authority shared by every connected clone.
+pub const CLAIM_SCOPE_SHARED_SERVICE: &str = "shared-service";
+/// Claim scope visibility: no effective provider was composed for
+/// the scope, so no authority is claimed at all.
+pub const CLAIM_SCOPE_UNKNOWN: &str = "unknown";
+
+/// Declared visibility of the effective local claim provider for a
+/// project: `shared-clone` only when the project carries a Git
+/// checkout identity with a common directory to share through,
+/// `local` otherwise (filesystem-only projects, non-Git checkouts
+/// and synthesized contexts).
+#[must_use]
+pub fn claim_scope_visibility_for_project(project: &ProjectContext) -> &'static str {
+    if shared_claim_locks_dir(project).is_some() {
+        CLAIM_SCOPE_SHARED_CLONE
+    } else {
+        CLAIM_SCOPE_LOCAL
+    }
+}
+
 /// Durable compatible-profile claim store under one backlog directory.
 ///
 /// Records live under the legacy `<backlog>/.locks` directory, or —
@@ -288,6 +317,18 @@ impl FileClaimStore {
     /// than only under this checkout's legacy `.locks`.
     fn has_shared_dir(&self) -> bool {
         self.shared_locks_dir.is_some()
+    }
+
+    /// Declared visibility of this store's effective provider:
+    /// `shared-clone` when records live in the clone's common Git
+    /// directory, `local` when they stay under this checkout only.
+    #[must_use]
+    pub fn scope_visibility(&self) -> &'static str {
+        if self.has_shared_dir() {
+            CLAIM_SCOPE_SHARED_CLONE
+        } else {
+            CLAIM_SCOPE_LOCAL
+        }
     }
 
     fn legacy_locks_dir(&self) -> PathBuf {
@@ -542,6 +583,9 @@ pub struct EligibilityInput<'a> {
     pub claim: ClaimLookup,
     /// Declared effective provider for the scope.
     pub provider: String,
+    /// Declared visibility of the effective provider's scope:
+    /// `local`, `shared-clone`, `shared-service` or `unknown`.
+    pub claim_scope_visibility: String,
     /// Authorization verdict for the requesting principal.
     pub authorization: AuthorizationVerdict,
     /// Principal asking, when the profile has one (holder matching).
@@ -587,6 +631,11 @@ pub struct EligibilityReport {
     pub lease_expires_at_unix: Option<i64>,
     /// Effective claim provider for the scope.
     pub provider: String,
+    /// Declared visibility of the effective provider's scope. A
+    /// `local` value states plainly that no shared authority
+    /// exists for this reservation; it is never upgraded to a
+    /// shared claim the project cannot back (HDB-110).
+    pub claim_scope_visibility: String,
     /// Whether the provider supports verified delegation.
     pub delegation_supported: bool,
     /// Freshness dimension: `fresh`, `stale`, `expired` or `unknown`.
@@ -827,6 +876,7 @@ pub fn explain_eligibility(input: EligibilityInput<'_>) -> EligibilityReport {
         claim_generation,
         lease_expires_at_unix,
         provider: input.provider.clone(),
+        claim_scope_visibility: input.claim_scope_visibility.clone(),
         delegation_supported: hodei_boards_core::provider_supports_verified_delegation(
             &input.provider,
         ),
@@ -841,11 +891,16 @@ pub fn explain_eligibility(input: EligibilityInput<'_>) -> EligibilityReport {
 }
 
 /// JSON form of one claim record (shared by CLI/MCP/API surfaces).
+/// The record alone cannot know whether its provider is shared, so
+/// the caller declares the effective provider's scope visibility
+/// (`local`, `shared-clone`, `shared-service` or `unknown`); a
+/// local reservation is never presented as shared authority.
 #[must_use]
-pub fn claim_record_json(record: &ClaimRecord) -> Value {
+pub fn claim_record_json(record: &ClaimRecord, claim_scope_visibility: &str) -> Value {
     json!({
         "scope": record.scope,
         "provider": record.provider,
+        "claimScopeVisibility": claim_scope_visibility,
         "status": record.status,
         "holderSubject": record.holder_subject,
         "holderKind": record.holder_kind,
@@ -875,6 +930,7 @@ pub fn eligibility_json(report: &EligibilityReport) -> Value {
         "claimGeneration": report.claim_generation,
         "leaseExpiresAtUnix": report.lease_expires_at_unix,
         "provider": report.provider,
+        "claimScopeVisibility": report.claim_scope_visibility,
         "delegationSupported": report.delegation_supported,
         "freshness": report.freshness,
         "eligible": report.eligible,
@@ -905,6 +961,10 @@ pub fn render_eligibility_plain(report: &EligibilityReport) -> String {
             .claim_generation
             .map(|generation| generation.to_string())
             .unwrap_or_else(|| "-".to_string())
+    ));
+    out.push_str(&format!(
+        "Claim scope visibility: {}\n",
+        report.claim_scope_visibility
     ));
     if let Some(holder) = &report.claim_holder_subject {
         out.push_str(&format!("Holder: {holder}\n"));
@@ -1281,6 +1341,7 @@ mod tests {
             config: &config,
             claim: ClaimLookup::Known(None),
             provider: PROVIDER_COMPATIBLE_FILE.to_string(),
+            claim_scope_visibility: CLAIM_SCOPE_LOCAL.to_string(),
             authorization: AuthorizationVerdict::LocalUnverified,
             requesting_principal: None,
             now_unix: 100,
@@ -1315,6 +1376,7 @@ mod tests {
             config: &config,
             claim: ClaimLookup::Known(Some(held)),
             provider: PROVIDER_COMPATIBLE_FILE.to_string(),
+            claim_scope_visibility: CLAIM_SCOPE_LOCAL.to_string(),
             authorization: AuthorizationVerdict::Allowed,
             requesting_principal: Some(local("bob")),
             now_unix: 100,
@@ -1338,6 +1400,7 @@ mod tests {
             config: &config,
             claim: ClaimLookup::Known(None),
             provider: PROVIDER_COMPATIBLE_FILE.to_string(),
+            claim_scope_visibility: CLAIM_SCOPE_LOCAL.to_string(),
             authorization: AuthorizationVerdict::Allowed,
             requesting_principal: None,
             now_unix: 100,

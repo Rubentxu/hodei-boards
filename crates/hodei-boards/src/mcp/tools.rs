@@ -1039,7 +1039,10 @@ fn task_claim(project: &ProjectContext, args: &Map<String, Value>) -> Value {
         crate::task_claims::claim_now(),
     ) {
         Ok(record) => {
-            let value = hodei_boards_backlog::claims::claim_record_json(&record);
+            let value = hodei_boards_backlog::claims::claim_record_json(
+                &record,
+                hodei_boards_backlog::claims::claim_scope_visibility_for_project(project),
+            );
             structured_result(
                 format!(
                     "Claimed {} generation {} expires at {}",
@@ -1086,7 +1089,10 @@ fn task_renew_release(project: &ProjectContext, args: &Map<String, Value>, renew
     };
     match result {
         Ok(record) => {
-            let value = hodei_boards_backlog::claims::claim_record_json(&record);
+            let value = hodei_boards_backlog::claims::claim_record_json(
+                &record,
+                hodei_boards_backlog::claims::claim_scope_visibility_for_project(project),
+            );
             structured_result(
                 format!(
                     "{} {} generation {}",

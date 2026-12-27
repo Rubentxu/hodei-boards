@@ -493,7 +493,10 @@ pub async fn call_hosted_tool(
                 }
             }
             .map_err(hosted_claim_tool_error)?;
-            Ok(hodei_boards_backlog::claims::claim_record_json(&record))
+            Ok(hodei_boards_backlog::claims::claim_record_json(
+                &record,
+                hodei_boards_backlog::claims::CLAIM_SCOPE_SHARED_SERVICE,
+            ))
         }
         "create_task" | "update_task" | "archive_task" | "delete_task" => {
             if !service.authorizer().can_write_source(&context, &scope) {

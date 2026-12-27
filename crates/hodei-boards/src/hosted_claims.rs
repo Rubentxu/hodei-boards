@@ -68,7 +68,7 @@ use std::sync::Arc;
 use hodei_authz::VerifiedContext;
 use hodei_boards_backlog::claims::{
     explain_eligibility, AuthorizationVerdict, ClaimLookup, EligibilityInput, EligibilityReport,
-    FileClaimStore,
+    FileClaimStore, CLAIM_SCOPE_SHARED_SERVICE, CLAIM_SCOPE_UNKNOWN,
 };
 use hodei_boards_backlog::config::BacklogConfig;
 use hodei_boards_backlog::locks::sha256_hex;
@@ -1607,6 +1607,7 @@ impl HostedClaimService {
             config,
             claim: ClaimLookup::Known(record),
             provider: PROVIDER_HOSTED_SQL.to_string(),
+            claim_scope_visibility: CLAIM_SCOPE_SHARED_SERVICE.to_string(),
             authorization,
             requesting_principal: Some(principal),
             now_unix,
@@ -1635,6 +1636,7 @@ impl HostedClaimService {
             config,
             claim: ClaimLookup::Unknown,
             provider: PROVIDER_HOSTED_SQL.to_string(),
+            claim_scope_visibility: CLAIM_SCOPE_UNKNOWN.to_string(),
             authorization,
             requesting_principal: Some(principal),
             now_unix,

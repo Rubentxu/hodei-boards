@@ -4243,7 +4243,10 @@ async fn post_task_claim(
         {
             Ok(record) => json_response(
                 StatusCode::OK,
-                hodei_boards_backlog::claims::claim_record_json(&record),
+                hodei_boards_backlog::claims::claim_record_json(
+                    &record,
+                    hodei_boards_backlog::claims::CLAIM_SCOPE_SHARED_SERVICE,
+                ),
             ),
             Err(error) => hosted_claim_error_response(error),
         };
@@ -4261,7 +4264,10 @@ async fn post_task_claim(
     match crate::task_claims::claim_task(&project, &task, actor, ttl, now) {
         Ok(record) => json_response(
             StatusCode::OK,
-            hodei_boards_backlog::claims::claim_record_json(&record),
+            hodei_boards_backlog::claims::claim_record_json(
+                &record,
+                hodei_boards_backlog::claims::claim_scope_visibility_for_project(&project),
+            ),
         ),
         Err(error) => local_claim_error_response(&error),
     }
@@ -4366,7 +4372,10 @@ async fn claim_renew_release(
         return match result {
             Ok(record) => json_response(
                 StatusCode::OK,
-                hodei_boards_backlog::claims::claim_record_json(&record),
+                hodei_boards_backlog::claims::claim_record_json(
+                    &record,
+                    hodei_boards_backlog::claims::CLAIM_SCOPE_SHARED_SERVICE,
+                ),
             ),
             Err(error) => hosted_claim_error_response(error),
         };
@@ -4389,7 +4398,10 @@ async fn claim_renew_release(
     match result {
         Ok(record) => json_response(
             StatusCode::OK,
-            hodei_boards_backlog::claims::claim_record_json(&record),
+            hodei_boards_backlog::claims::claim_record_json(
+                &record,
+                hodei_boards_backlog::claims::claim_scope_visibility_for_project(&project),
+            ),
         ),
         Err(error) => local_claim_error_response(&error),
     }

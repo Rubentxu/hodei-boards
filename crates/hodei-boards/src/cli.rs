@@ -4596,8 +4596,11 @@ fn task_claim_cmd(args: &[String], operation: &str) -> ExitCode {
         Ok(record) => record,
         Err(error) => return fail(&error.to_string()),
     };
+    let claim_scope_visibility =
+        hodei_boards_backlog::claims::claim_scope_visibility_for_project(&project);
     if parsed.json {
-        let value = hodei_boards_backlog::claims::claim_record_json(&record);
+        let value =
+            hodei_boards_backlog::claims::claim_record_json(&record, claim_scope_visibility);
         println!(
             "{}",
             serde_json::to_string_pretty(&value).unwrap_or_else(|_| value.to_string())
@@ -4609,11 +4612,12 @@ fn task_claim_cmd(args: &[String], operation: &str) -> ExitCode {
             _ => "Released",
         };
         println!(
-            "{verb} {} generation {} holder {} provider {} lease expires at {}",
+            "{verb} {} generation {} holder {} provider {} claim-scope {} lease expires at {}",
             record.scope,
             record.generation,
             record.holder_subject.as_deref().unwrap_or("-"),
             record.provider,
+            claim_scope_visibility,
             record.lease_expires_at_unix
         );
     }
