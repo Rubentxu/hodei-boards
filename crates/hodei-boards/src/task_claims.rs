@@ -9,6 +9,7 @@
 //! a claim reference, and it carries no hosted write authority.
 
 use std::cmp::Ordering;
+use std::time::{Duration, Instant};
 
 use hodei_boards_backlog::claims::{
     eligibility_json, explain_eligibility, now_unix, task_revision, AuthorizationVerdict,
@@ -25,6 +26,124 @@ use serde_json::{json, Value};
 
 /// Default claim lease when a surface does not state one (one hour).
 pub const DEFAULT_CLAIM_TTL_SECS: i64 = 3_600;
+
+/// Opt-in cost counters and phase timings for next-work selection
+/// (HDB-111). Instrumentation is off by default: the plain entry
+/// points (`explain_task`, `build_next_candidates`,
+/// `rank_next_candidates`, `build_why_reports`,
+/// `collect_local_candidates`, `preview_next`, `claim_next`) take no
+/// instrumentation and never collect, store or emit telemetry. Only
+/// the explicit `*_with_instrumentation` variants accumulate into a
+/// caller-owned value, so a measurement harness can compare the same
+/// selection with and without instrumentation on identical inputs.
+///
+/// Counting rules, so a later optimisation can be judged against the
+/// baseline this type records:
+///
+/// - Counters increment when the counted operation is attempted, so
+///   a failed claim-store read still counts as a read attempt.
+/// - Durations accumulate when the timed phase completes; a phase
+///   that fails before completing adds no duration.
+/// - Phase durations nest where the calls nest (`collect_duration`
+///   contains the explain and build phases, `why_duration` contains
+///   its internal ranking, `explain_duration` contains the claim
+///   read, the revision read and the pure eligibility computation).
+///   They are reported side by side, never summed naively.
+/// - `eligibility_duration` times the pure computation inside the
+///   backlog crate (dependency resolution and dependents impact).
+///   Comparisons performed inside that crate are not counted here;
+///   only comparisons made by this module are.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NextInstrumentation {
+    /// Eligibility explanations attempted through `explain_task`.
+    pub explain_calls: u64,
+    /// Claim-store reads (`current`) attempted on the explain path.
+    pub claim_reads: u64,
+    /// Claim-store reads attempted by the own-reservation scan that
+    /// opens `claim_next`.
+    pub own_claim_reads: u64,
+    /// Task-revision computations attempted on the explain path;
+    /// each reads and hashes the task file when the task carries a
+    /// file path.
+    pub task_revision_calls: u64,
+    /// Identifier comparisons attempted while crossing tasks with
+    /// eligibility reports in `build_next_candidates`.
+    pub report_cross_comparisons: u64,
+    /// Candidates assembled by `build_next_candidates`.
+    pub candidates_built: u64,
+    /// Candidate comparisons attempted while sorting in
+    /// `rank_next_candidates`, including rankings performed inside
+    /// `build_why_reports`.
+    pub rank_comparisons: u64,
+    /// Candidate comparisons attempted by the ordering sort of
+    /// `build_why_reports` itself.
+    pub why_sort_comparisons: u64,
+    /// Candidate visits while locating each eligible candidate's
+    /// rank inside `build_why_reports`.
+    pub why_rank_scan_visits: u64,
+    /// Identifier comparisons attempted while locating authority
+    /// tasks or the own-held candidate inside `claim_next`.
+    pub authority_lookup_comparisons: u64,
+    /// Claim attempts issued by `claim_next`, recovery included.
+    pub claim_attempts: u64,
+    /// Capsule delivery attempts issued by `claim_next`.
+    pub capsule_deliveries: u64,
+    /// Time spent in claim-store reads on the explain path.
+    pub claim_read_duration: Duration,
+    /// Time spent in the own-reservation scan loop of `claim_next`,
+    /// including its claim-store reads.
+    pub own_scan_duration: Duration,
+    /// Time spent computing task revisions on the explain path.
+    pub task_revision_duration: Duration,
+    /// Time spent in the pure eligibility computation.
+    pub eligibility_duration: Duration,
+    /// Total time spent in `explain_task`, sub-phases included.
+    pub explain_duration: Duration,
+    /// Time spent crossing tasks with reports in
+    /// `build_next_candidates`.
+    pub build_candidates_duration: Duration,
+    /// Time spent filtering and sorting in `rank_next_candidates`.
+    pub rank_duration: Duration,
+    /// Total time spent in `build_why_reports`, internal ranking
+    /// included.
+    pub why_duration: Duration,
+    /// Total time spent in `collect_local_candidates`.
+    pub collect_duration: Duration,
+    /// Time spent in claim attempts issued by `claim_next`.
+    pub claim_attempt_duration: Duration,
+    /// Time spent delivering context capsules after a claim.
+    pub capsule_duration: Duration,
+}
+
+impl NextInstrumentation {
+    /// Total identifier and ordering comparisons counted by this
+    /// module: report crossing, ranking, why ordering and authority
+    /// lookups.
+    #[must_use]
+    pub const fn total_comparisons(&self) -> u64 {
+        self.report_cross_comparisons
+            + self.rank_comparisons
+            + self.why_sort_comparisons
+            + self.authority_lookup_comparisons
+    }
+
+    /// Total reads counted by this module: explain-path claim
+    /// reads, own-scan claim reads and task-revision computations.
+    #[must_use]
+    pub const fn total_reads(&self) -> u64 {
+        self.claim_reads + self.own_claim_reads + self.task_revision_calls
+    }
+}
+
+fn measure_start(active: bool) -> Option<Instant> {
+    active.then(Instant::now)
+}
+
+fn add_elapsed(slot: &mut Duration, started: Option<Instant>) {
+    if let Some(started) = started {
+        *slot += started.elapsed();
+    }
+}
 
 /// Builds the declared local principal for `actor`.
 pub fn local_principal(actor: &str) -> Result<VerifiedPrincipal, ClaimError> {
@@ -119,13 +238,66 @@ pub fn explain_task(
     actor: Option<&str>,
     now_unix: i64,
 ) -> Result<EligibilityReport, ClaimStoreError> {
+    explain_task_core(project, task, visible_tasks, actor, now_unix, None)
+}
+
+/// [`explain_task`] accumulating cost counters and phase timings
+/// into `instrumentation`. Selection is identical to the plain
+/// variant on identical inputs (HDB-111).
+pub fn explain_task_with_instrumentation(
+    project: &ProjectContext,
+    task: &Task,
+    visible_tasks: &[Task],
+    actor: Option<&str>,
+    now_unix: i64,
+    instrumentation: &mut NextInstrumentation,
+) -> Result<EligibilityReport, ClaimStoreError> {
+    explain_task_core(
+        project,
+        task,
+        visible_tasks,
+        actor,
+        now_unix,
+        Some(instrumentation),
+    )
+}
+
+fn explain_task_core(
+    project: &ProjectContext,
+    task: &Task,
+    visible_tasks: &[Task],
+    actor: Option<&str>,
+    now_unix: i64,
+    mut instrumentation: Option<&mut NextInstrumentation>,
+) -> Result<EligibilityReport, ClaimStoreError> {
+    let total_started = measure_start(instrumentation.is_some());
+    if let Some(instr) = instrumentation.as_deref_mut() {
+        instr.explain_calls += 1;
+    }
     let store = FileClaimStore::for_project(project);
-    let claim = store.current(&task.id)?;
+    let read_started = measure_start(instrumentation.is_some());
+    if let Some(instr) = instrumentation.as_deref_mut() {
+        instr.claim_reads += 1;
+    }
+    let claim_result = store.current(&task.id);
+    if let Some(instr) = instrumentation.as_deref_mut() {
+        add_elapsed(&mut instr.claim_read_duration, read_started);
+    }
+    let claim = claim_result?;
     let principal = match actor {
         Some(actor) => Some(local_principal(actor)?),
         None => None,
     };
-    Ok(explain_eligibility(EligibilityInput {
+    let revision_started = measure_start(instrumentation.is_some());
+    if let Some(instr) = instrumentation.as_deref_mut() {
+        instr.task_revision_calls += 1;
+    }
+    let current_revision = task_revision(task);
+    if let Some(instr) = instrumentation.as_deref_mut() {
+        add_elapsed(&mut instr.task_revision_duration, revision_started);
+    }
+    let eligibility_started = measure_start(instrumentation.is_some());
+    let report = explain_eligibility(EligibilityInput {
         task,
         visible_tasks,
         config: &project.config,
@@ -135,9 +307,14 @@ pub fn explain_task(
         authorization: AuthorizationVerdict::LocalUnverified,
         requesting_principal: principal,
         now_unix,
-        current_revision: task_revision(task),
+        current_revision,
         expose_holder: true,
-    }))
+    });
+    if let Some(instr) = instrumentation.as_deref_mut() {
+        add_elapsed(&mut instr.eligibility_duration, eligibility_started);
+        add_elapsed(&mut instr.explain_duration, total_started);
+    }
+    Ok(report)
 }
 
 /// Current local time for claim surfaces that do not inject one.
@@ -231,16 +408,47 @@ pub fn build_next_candidates(
     reports: &[EligibilityReport],
     config: &hodei_boards_backlog::config::BacklogConfig,
 ) -> Vec<NextCandidate> {
+    build_next_candidates_core(tasks, reports, config, None)
+}
+
+/// [`build_next_candidates`] accumulating the report-crossing
+/// comparison count and phase timing into `instrumentation`.
+/// Selection is identical to the plain variant on identical inputs
+/// (HDB-111).
+#[must_use]
+pub fn build_next_candidates_with_instrumentation(
+    tasks: &[Task],
+    reports: &[EligibilityReport],
+    config: &hodei_boards_backlog::config::BacklogConfig,
+    instrumentation: &mut NextInstrumentation,
+) -> Vec<NextCandidate> {
+    build_next_candidates_core(tasks, reports, config, Some(instrumentation))
+}
+
+fn build_next_candidates_core(
+    tasks: &[Task],
+    reports: &[EligibilityReport],
+    config: &hodei_boards_backlog::config::BacklogConfig,
+    mut instrumentation: Option<&mut NextInstrumentation>,
+) -> Vec<NextCandidate> {
+    let started = measure_start(instrumentation.is_some());
     let prefix = config
         .task_prefix
         .clone()
         .unwrap_or_else(|| "task".to_string());
     let mut candidates = Vec::new();
     for task in tasks {
-        let Some(report) = reports
-            .iter()
-            .find(|report| task::task_ids_equal(&report.task_id, &task.id, &prefix))
-        else {
+        let mut matched: Option<&EligibilityReport> = None;
+        for report in reports {
+            if let Some(instr) = instrumentation.as_deref_mut() {
+                instr.report_cross_comparisons += 1;
+            }
+            if task::task_ids_equal(&report.task_id, &task.id, &prefix) {
+                matched = Some(report);
+                break;
+            }
+        }
+        let Some(report) = matched else {
             continue;
         };
         candidates.push(NextCandidate {
@@ -252,6 +460,12 @@ pub fn build_next_candidates(
             dependents_count: report.dependents_count,
             eligibility: report.clone(),
         });
+        if let Some(instr) = instrumentation.as_deref_mut() {
+            instr.candidates_built += 1;
+        }
+    }
+    if let Some(instr) = instrumentation.as_deref_mut() {
+        add_elapsed(&mut instr.build_candidates_duration, started);
     }
     candidates
 }
@@ -282,11 +496,37 @@ pub fn compare_next_candidates(left: &NextCandidate, right: &NextCandidate) -> O
 /// decided against the authoritative corpus and the live claim
 /// records; baseline readiness alone never qualifies a candidate.
 pub fn rank_next_candidates(candidates: Vec<NextCandidate>) -> Vec<NextCandidate> {
+    rank_next_candidates_core(candidates, None)
+}
+
+/// [`rank_next_candidates`] accumulating the sorting comparison
+/// count and phase timing into `instrumentation`. Selection is
+/// identical to the plain variant on identical inputs (HDB-111).
+pub fn rank_next_candidates_with_instrumentation(
+    candidates: Vec<NextCandidate>,
+    instrumentation: &mut NextInstrumentation,
+) -> Vec<NextCandidate> {
+    rank_next_candidates_core(candidates, Some(instrumentation))
+}
+
+fn rank_next_candidates_core(
+    candidates: Vec<NextCandidate>,
+    mut instrumentation: Option<&mut NextInstrumentation>,
+) -> Vec<NextCandidate> {
+    let started = measure_start(instrumentation.is_some());
     let mut ranked: Vec<NextCandidate> = candidates
         .into_iter()
         .filter(|candidate| candidate.eligibility.eligible)
         .collect();
-    ranked.sort_by(compare_next_candidates);
+    ranked.sort_by(|left, right| {
+        if let Some(instr) = instrumentation.as_deref_mut() {
+            instr.rank_comparisons += 1;
+        }
+        compare_next_candidates(left, right)
+    });
+    if let Some(instr) = instrumentation.as_deref_mut() {
+        add_elapsed(&mut instr.rank_duration, started);
+    }
     ranked
 }
 
@@ -325,27 +565,54 @@ pub struct WhyReport {
 /// key order, each carrying its rank and the selected next task.
 #[must_use]
 pub fn build_why_reports(candidates: Vec<NextCandidate>) -> Vec<WhyReport> {
-    let ranked = rank_next_candidates(candidates.clone());
+    build_why_reports_core(candidates, None)
+}
+
+/// [`build_why_reports`] accumulating its sorting comparisons,
+/// rank-scan visits and phase timing into `instrumentation`.
+/// Selection is identical to the plain variant on identical inputs
+/// (HDB-111).
+#[must_use]
+pub fn build_why_reports_with_instrumentation(
+    candidates: Vec<NextCandidate>,
+    instrumentation: &mut NextInstrumentation,
+) -> Vec<WhyReport> {
+    build_why_reports_core(candidates, Some(instrumentation))
+}
+
+fn build_why_reports_core(
+    candidates: Vec<NextCandidate>,
+    mut instrumentation: Option<&mut NextInstrumentation>,
+) -> Vec<WhyReport> {
+    let started = measure_start(instrumentation.is_some());
+    let ranked = rank_next_candidates_core(candidates.clone(), instrumentation.as_deref_mut());
     let selected_next_task_id = ranked.first().map(|candidate| candidate.task_id.clone());
     let mut ordered = candidates;
-    ordered.sort_by(
-        |left, right| match (left.eligibility.eligible, right.eligibility.eligible) {
+    ordered.sort_by(|left, right| {
+        if let Some(instr) = instrumentation.as_deref_mut() {
+            instr.why_sort_comparisons += 1;
+        }
+        match (left.eligibility.eligible, right.eligibility.eligible) {
             (true, false) => Ordering::Less,
             (false, true) => Ordering::Greater,
             _ => compare_next_candidates(left, right),
-        },
-    );
-    ordered
+        }
+    });
+    let reports = ordered
         .into_iter()
         .map(|candidate| {
-            let rank = if candidate.eligibility.eligible {
-                ranked
-                    .iter()
-                    .position(|entry| entry.task_id == candidate.task_id)
-                    .map(|index| index + 1)
-            } else {
-                None
-            };
+            let mut rank = None;
+            if candidate.eligibility.eligible {
+                for (index, entry) in ranked.iter().enumerate() {
+                    if let Some(instr) = instrumentation.as_deref_mut() {
+                        instr.why_rank_scan_visits += 1;
+                    }
+                    if entry.task_id == candidate.task_id {
+                        rank = Some(index + 1);
+                        break;
+                    }
+                }
+            }
             WhyReport {
                 task_id: candidate.task_id.clone(),
                 title: candidate.title.clone(),
@@ -360,7 +627,11 @@ pub fn build_why_reports(candidates: Vec<NextCandidate>) -> Vec<WhyReport> {
                 eligibility: candidate.eligibility,
             }
         })
-        .collect()
+        .collect();
+    if let Some(instr) = instrumentation.as_deref_mut() {
+        add_elapsed(&mut instr.why_duration, started);
+    }
+    reports
 }
 
 /// JSON form of one next-work candidate.
@@ -450,21 +721,58 @@ pub fn collect_local_candidates(
     actor: Option<&str>,
     now_unix: i64,
 ) -> Result<Vec<NextCandidate>, ClaimStoreError> {
+    collect_local_candidates_core(project, authority_tasks, actor, now_unix, None)
+}
+
+/// [`collect_local_candidates`] accumulating explain-path reads,
+/// pure eligibility time and report-crossing comparisons into
+/// `instrumentation`. Selection is identical to the plain variant
+/// on identical inputs (HDB-111).
+pub fn collect_local_candidates_with_instrumentation(
+    project: &ProjectContext,
+    authority_tasks: &[Task],
+    actor: Option<&str>,
+    now_unix: i64,
+    instrumentation: &mut NextInstrumentation,
+) -> Result<Vec<NextCandidate>, ClaimStoreError> {
+    collect_local_candidates_core(
+        project,
+        authority_tasks,
+        actor,
+        now_unix,
+        Some(instrumentation),
+    )
+}
+
+fn collect_local_candidates_core(
+    project: &ProjectContext,
+    authority_tasks: &[Task],
+    actor: Option<&str>,
+    now_unix: i64,
+    mut instrumentation: Option<&mut NextInstrumentation>,
+) -> Result<Vec<NextCandidate>, ClaimStoreError> {
+    let started = measure_start(instrumentation.is_some());
     let mut reports = Vec::with_capacity(authority_tasks.len());
     for task in authority_tasks {
-        reports.push(explain_task(
+        reports.push(explain_task_core(
             project,
             task,
             authority_tasks,
             actor,
             now_unix,
+            instrumentation.as_deref_mut(),
         )?);
     }
-    Ok(build_next_candidates(
+    let candidates = build_next_candidates_core(
         authority_tasks,
         &reports,
         &project.config,
-    ))
+        instrumentation.as_deref_mut(),
+    );
+    if let Some(instr) = instrumentation.as_deref_mut() {
+        add_elapsed(&mut instr.collect_duration, started);
+    }
+    Ok(candidates)
 }
 
 /// Explains why `task` is or is not next work, over the
@@ -511,13 +819,49 @@ pub fn preview_next(
     actor: Option<&str>,
     now_unix: i64,
 ) -> Result<NextSelection, ClaimStoreError> {
-    let candidates = collect_local_candidates(project, authority_tasks, actor, now_unix)?;
-    let ranked_eligible = rank_next_candidates(candidates.clone());
+    preview_next_core(project, authority_tasks, actor, now_unix, None)
+}
+
+/// [`preview_next`] accumulating every sub-phase count and timing
+/// into `instrumentation`. Selection is identical to the plain
+/// variant on identical inputs (HDB-111).
+pub fn preview_next_with_instrumentation(
+    project: &ProjectContext,
+    authority_tasks: &[Task],
+    actor: Option<&str>,
+    now_unix: i64,
+    instrumentation: &mut NextInstrumentation,
+) -> Result<NextSelection, ClaimStoreError> {
+    preview_next_core(
+        project,
+        authority_tasks,
+        actor,
+        now_unix,
+        Some(instrumentation),
+    )
+}
+
+fn preview_next_core(
+    project: &ProjectContext,
+    authority_tasks: &[Task],
+    actor: Option<&str>,
+    now_unix: i64,
+    mut instrumentation: Option<&mut NextInstrumentation>,
+) -> Result<NextSelection, ClaimStoreError> {
+    let candidates = collect_local_candidates_core(
+        project,
+        authority_tasks,
+        actor,
+        now_unix,
+        instrumentation.as_deref_mut(),
+    )?;
+    let ranked_eligible =
+        rank_next_candidates_core(candidates.clone(), instrumentation.as_deref_mut());
     let selected = ranked_eligible.first().cloned();
     Ok(NextSelection {
         selected,
         ranked_eligible,
-        explanations: build_why_reports(candidates),
+        explanations: build_why_reports_core(candidates, instrumentation.as_deref_mut()),
     })
 }
 
@@ -607,10 +951,58 @@ fn deliver_capsule(
     }
 }
 
-fn find_authority_task<'a>(tasks: &'a [Task], task_id: &str, prefix: &str) -> Option<&'a Task> {
-    tasks
-        .iter()
-        .find(|candidate| task::task_ids_equal(task_id, &candidate.id, prefix))
+fn find_authority_task<'a>(
+    tasks: &'a [Task],
+    task_id: &str,
+    prefix: &str,
+    mut instrumentation: Option<&mut NextInstrumentation>,
+) -> Option<&'a Task> {
+    for candidate in tasks {
+        if let Some(instr) = instrumentation.as_deref_mut() {
+            instr.authority_lookup_comparisons += 1;
+        }
+        if task::task_ids_equal(task_id, &candidate.id, prefix) {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+fn claim_task_counted(
+    project: &ProjectContext,
+    task: &Task,
+    actor: &str,
+    lease_ttl_secs: i64,
+    now_unix: i64,
+    mut instrumentation: Option<&mut NextInstrumentation>,
+) -> Result<ClaimRecord, ClaimStoreError> {
+    let started = measure_start(instrumentation.is_some());
+    if let Some(instr) = instrumentation.as_deref_mut() {
+        instr.claim_attempts += 1;
+    }
+    let result = claim_task(project, task, actor, lease_ttl_secs, now_unix);
+    if let Some(instr) = instrumentation.as_deref_mut() {
+        add_elapsed(&mut instr.claim_attempt_duration, started);
+    }
+    result
+}
+
+fn deliver_capsule_counted(
+    project: &ProjectContext,
+    record: &ClaimRecord,
+    capsule_budget: u32,
+    now_unix: i64,
+    mut instrumentation: Option<&mut NextInstrumentation>,
+) -> CapsuleDelivery {
+    let started = measure_start(instrumentation.is_some());
+    if let Some(instr) = instrumentation.as_deref_mut() {
+        instr.capsule_deliveries += 1;
+    }
+    let delivery = deliver_capsule(project, record, capsule_budget, now_unix);
+    if let Some(instr) = instrumentation.as_deref_mut() {
+        add_elapsed(&mut instr.capsule_duration, started);
+    }
+    delivery
 }
 
 /// Reserves exactly one task for `actor`: the first ranked eligible
@@ -632,6 +1024,50 @@ pub fn claim_next(
     now_unix: i64,
     capsule_budget: u32,
 ) -> Result<NextClaimOutcome, ClaimStoreError> {
+    claim_next_core(
+        project,
+        authority_tasks,
+        actor,
+        lease_ttl_secs,
+        now_unix,
+        capsule_budget,
+        None,
+    )
+}
+
+/// [`claim_next`] accumulating the own-scan reads, collection
+/// sub-phases, authority-lookup comparisons, claim attempts and
+/// capsule deliveries into `instrumentation`. Outcome is identical
+/// to the plain variant on identical inputs (HDB-111).
+pub fn claim_next_with_instrumentation(
+    project: &ProjectContext,
+    authority_tasks: &[Task],
+    actor: &str,
+    lease_ttl_secs: i64,
+    now_unix: i64,
+    capsule_budget: u32,
+    instrumentation: &mut NextInstrumentation,
+) -> Result<NextClaimOutcome, ClaimStoreError> {
+    claim_next_core(
+        project,
+        authority_tasks,
+        actor,
+        lease_ttl_secs,
+        now_unix,
+        capsule_budget,
+        Some(instrumentation),
+    )
+}
+
+fn claim_next_core(
+    project: &ProjectContext,
+    authority_tasks: &[Task],
+    actor: &str,
+    lease_ttl_secs: i64,
+    now_unix: i64,
+    capsule_budget: u32,
+    mut instrumentation: Option<&mut NextInstrumentation>,
+) -> Result<NextClaimOutcome, ClaimStoreError> {
     let principal = local_principal(actor)?;
     let prefix = project
         .config
@@ -639,8 +1075,12 @@ pub fn claim_next(
         .clone()
         .unwrap_or_else(|| "task".to_string());
     let store = FileClaimStore::for_project(project);
+    let own_scan_started = measure_start(instrumentation.is_some());
     let mut own_held: Option<ClaimRecord> = None;
     for task in authority_tasks {
+        if let Some(instr) = instrumentation.as_deref_mut() {
+            instr.own_claim_reads += 1;
+        }
         if let Some(record) = store.current(&task.id)? {
             if record.holder_matches(&principal)
                 && record.status == "active"
@@ -651,17 +1091,51 @@ pub fn claim_next(
             }
         }
     }
-    let candidates = collect_local_candidates(project, authority_tasks, Some(actor), now_unix)?;
+    if let Some(instr) = instrumentation.as_deref_mut() {
+        add_elapsed(&mut instr.own_scan_duration, own_scan_started);
+    }
+    let candidates = collect_local_candidates_core(
+        project,
+        authority_tasks,
+        Some(actor),
+        now_unix,
+        instrumentation.as_deref_mut(),
+    )?;
     if let Some(record) = own_held {
-        let candidate = candidates
-            .iter()
-            .find(|candidate| task::task_ids_equal(&candidate.task_id, &record.scope, &prefix));
-        match candidate {
+        let mut matched_candidate: Option<&NextCandidate> = None;
+        for candidate in &candidates {
+            if let Some(instr) = instrumentation.as_deref_mut() {
+                instr.authority_lookup_comparisons += 1;
+            }
+            if task::task_ids_equal(&candidate.task_id, &record.scope, &prefix) {
+                matched_candidate = Some(candidate);
+                break;
+            }
+        }
+        match matched_candidate {
             Some(candidate) if candidate.eligibility.eligible => {
-                let task = find_authority_task(authority_tasks, &record.scope, &prefix)
-                    .ok_or_else(|| ClaimStoreError::Claim(ClaimError::InvalidInput("task")))?;
-                let confirmed = claim_task(project, task, actor, lease_ttl_secs, now_unix)?;
-                let capsule = deliver_capsule(project, &confirmed, capsule_budget, now_unix);
+                let task = find_authority_task(
+                    authority_tasks,
+                    &record.scope,
+                    &prefix,
+                    instrumentation.as_deref_mut(),
+                )
+                .ok_or_else(|| ClaimStoreError::Claim(ClaimError::InvalidInput("task")))?;
+                let confirmed = claim_task_counted(
+                    project,
+                    task,
+                    actor,
+                    lease_ttl_secs,
+                    now_unix,
+                    instrumentation.as_deref_mut(),
+                )?;
+                let capsule = deliver_capsule_counted(
+                    project,
+                    &confirmed,
+                    capsule_budget,
+                    now_unix,
+                    instrumentation.as_deref_mut(),
+                );
                 return Ok(NextClaimOutcome::Claimed {
                     record: confirmed,
                     candidate: candidate.clone(),
@@ -672,7 +1146,10 @@ pub fn claim_next(
             }
             _ => {
                 return Ok(NextClaimOutcome::NoWork {
-                    explanations: build_why_reports(candidates),
+                    explanations: build_why_reports_core(
+                        candidates,
+                        instrumentation.as_deref_mut(),
+                    ),
                     skipped: vec![NextSkippedCandidate {
                         task_id: record.scope.clone(),
                         reason: "actor already holds this reservation, but it is no longer\
@@ -683,19 +1160,37 @@ pub fn claim_next(
             }
         }
     }
-    let ranked = rank_next_candidates(candidates);
+    let ranked = rank_next_candidates_core(candidates, instrumentation.as_deref_mut());
     let mut skipped: Vec<NextSkippedCandidate> = Vec::new();
     for candidate in &ranked {
-        let Some(task) = find_authority_task(authority_tasks, &candidate.task_id, &prefix) else {
+        let Some(task) = find_authority_task(
+            authority_tasks,
+            &candidate.task_id,
+            &prefix,
+            instrumentation.as_deref_mut(),
+        ) else {
             skipped.push(NextSkippedCandidate {
                 task_id: candidate.task_id.clone(),
                 reason: "task left the authoritative corpus before the claim".to_string(),
             });
             continue;
         };
-        match claim_task(project, task, actor, lease_ttl_secs, now_unix) {
+        match claim_task_counted(
+            project,
+            task,
+            actor,
+            lease_ttl_secs,
+            now_unix,
+            instrumentation.as_deref_mut(),
+        ) {
             Ok(record) => {
-                let capsule = deliver_capsule(project, &record, capsule_budget, now_unix);
+                let capsule = deliver_capsule_counted(
+                    project,
+                    &record,
+                    capsule_budget,
+                    now_unix,
+                    instrumentation.as_deref_mut(),
+                );
                 return Ok(NextClaimOutcome::Claimed {
                     record,
                     candidate: candidate.clone(),
@@ -715,9 +1210,15 @@ pub fn claim_next(
             Err(error) => return Err(error),
         }
     }
-    let refreshed = collect_local_candidates(project, authority_tasks, Some(actor), now_unix)?;
+    let refreshed = collect_local_candidates_core(
+        project,
+        authority_tasks,
+        Some(actor),
+        now_unix,
+        instrumentation.as_deref_mut(),
+    )?;
     Ok(NextClaimOutcome::NoWork {
-        explanations: build_why_reports(refreshed),
+        explanations: build_why_reports_core(refreshed, instrumentation.as_deref_mut()),
         skipped,
     })
 }
