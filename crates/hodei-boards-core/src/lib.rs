@@ -140,12 +140,17 @@ pub use planning::{
     PlanningItem, PlanningView, ABSENT_PLANNING_DATA, PLANNING_SCHEMA_VERSION,
 };
 pub use portfolio::{
-    build_portfolio_view, open_portable_link, GlobalReference, PortfolioDependencyRef,
-    PortfolioEntry, PortfolioError, PortfolioKey, PortfolioRevisionRef, PortfolioSourceCoverage,
-    PortfolioSourceInput, PortfolioSourceState, PortfolioTaskInput, PortfolioUnlock, PortfolioView,
-    DEFAULT_MAX_SOURCE_AGE_SECS, DEP_NOT_IN_SLICE, DEP_RESOLVED_COMPLETED,
-    DEP_RESOLVED_NOT_COMPLETED, DEP_UNKNOWN_SOURCE, ENTRY_BLOCKED, ENTRY_BLOCKED_UNKNOWN,
-    ENTRY_COMPLETED, ENTRY_OPEN, ENTRY_UNKNOWN, PORTFOLIO_SCHEMA_VERSION,
+    build_portfolio_view, open_portable_link, simulate_portfolio_assignment,
+    AssignmentSimulationError, CollisionTask, FileCollisionWarning, GlobalReference,
+    PortfolioAssignmentSimulation, PortfolioDependencyRef, PortfolioEntry, PortfolioError,
+    PortfolioKey, PortfolioRevisionRef, PortfolioSourceCoverage, PortfolioSourceInput,
+    PortfolioSourceState, PortfolioTaskInput, PortfolioUnlock, PortfolioView, SimulatedAssignment,
+    TaskFileHint, UnassignedTask, WorkerAssignment, ABSENT_DURATION_DATA,
+    ASSIGNMENT_SIMULATION_SCHEMA_VERSION, DEFAULT_MAX_SOURCE_AGE_SECS, DEP_NOT_IN_SLICE,
+    DEP_RESOLVED_COMPLETED, DEP_RESOLVED_NOT_COMPLETED, DEP_UNKNOWN_SOURCE, DURATION_STATUS_KNOWN,
+    DURATION_STATUS_UNKNOWN, ENTRY_BLOCKED, ENTRY_BLOCKED_UNKNOWN, ENTRY_COMPLETED, ENTRY_OPEN,
+    ENTRY_UNKNOWN, FILE_ORIGIN_OBSERVED, FILE_ORIGIN_PREDICTED, PORTFOLIO_SCHEMA_VERSION,
+    UNASSIGNED_BLOCKED, UNASSIGNED_COMPLETED, UNASSIGNED_UNKNOWN,
 };
 pub use proposal::{
     item_operation_id, mint_preview_token, observe_effect, preview_fingerprint, receipt_id,
