@@ -23,11 +23,12 @@
 //!   sessions (binary `worktree inspect` from prepared folders in
 //!   different projects) are also exercised and reported as
 //!   process sessions, never as agent sessions. Real *agent*
-//!   sessions run only when a deterministic harness is configured
-//!   through `HDB98_REAL_AGENT_CMD` (a shell command that must
-//!   create `./hdb98-agent-marker` in its working directory);
-//!   without it this part is reported as `NOT_RUN` with its
-//!   reason and is never faked.
+//!   sessions are a separate phase in
+//!   `convergence_real_agents.rs` (HDB-109): without a
+//!   configured harness that phase fails legibly as
+//!   `HDB109_REAL_AGENTS=NOT_RUN`, and with one it demands
+//!   contrasted receipts — marker files never accredit it.
+//!   This file never runs that probe.
 //! - AC3: the whole journey repeats with real transport faults:
 //!   Git hooks omitted (project config `bypass_git_hooks: true`
 //!   plus an empty `core.hooksPath` on every Git invocation) and
@@ -41,6 +42,20 @@
 //!   timestamps legitimately differ between repository sets), so
 //!   base and fault fingerprints must match exactly.
 //!
+//! Tiering (HDB-109): this file is the full scheduled /
+//! coordination-change tier — 20 worktrees / 50 clients, one
+//! base pass plus repeated fault passes (`HDB109_FULL_REPEATS`,
+//! default 3) with per-phase timing (`HDB109_PHASE`) and p95
+//! per phase and pooled latency under failure across repeats
+//! (`HDB109_PHASE_P95`, `HDB109_COMPARE_REPEATS`). The test is
+//! `#[ignore]`d so the default suite stays fast; the short
+//! suite is `convergence_dist_qa2.rs` and the real-agent
+//! phase is `convergence_real_agents.rs`. Scheduled runs:
+//!
+//! ```text
+//! cargo test --offline -p hodei-boards --test convergence_dist_qa1 -- --ignored --nocapture
+//! ```
+//!
 //! Measured results for the delivery run are recorded at the
 //! bottom of this header (machine-specific, re-measured on every
 //! `--nocapture` run through the `HDB98_METRIC` lines):
@@ -52,19 +67,27 @@
 //!   passes (`claims_sha256=3357a803...`,
 //!   `receipts_sha256=57554424...`,
 //!   `worktrees_sha256=ab12c090...` in both passes).
-//! - Measured costs (delivery run, this machine): base wall
-//!   8.458 s, p50 14.760 ms, p95 24.830 ms; fault wall 8.422 s,
-//!   p50 18.295 ms, p95 38.669 ms (the extra recovery round-trip
-//!   per winner). CPU (0.230 s base / 0.250 s fault) and RSS
-//!   (peak 18228 KiB base / 18360 KiB fault) cover the harness
-//!   process only; child Git/binary CPU is not attributed.
-//! - Real agent sessions: `NOT_RUN` (no deterministic agent
-//!   harness configured; see AC2 above).
+//! - Measured costs (HDB-109 delivery run, this machine,
+//!   1 base + 3 fault repeats): base wall 8.505 s, p50
+//!   13.959 ms, p95 23.385 ms; fault walls 8.487 s / 8.665 s /
+//!   8.511 s, pooled p50 15.434 ms, pooled p95 36.544 ms (the
+//!   extra recovery round-trip per winner). Per-phase p95
+//!   under failure: prepare 8046.288 ms (dominant), process
+//!   sessions 465.623 ms, claims 160.027 ms (winners
+//!   48.468 ms, confirms 17.156 ms, rivals 33.476 ms, restart
+//!   35.690 ms), wall 8665.386 ms. CPU (0.230 s base /
+//!   0.250-0.260 s fault) and RSS (peak 18004 KiB base /
+//!   18108-18156 KiB fault) cover the harness process only;
+//!   child Git/binary CPU is not attributed. The HDB-98
+//!   delivery figures (base wall 8.458 s, fault wall 8.422 s)
+//!   remain in git history.
+//! - Real agent sessions: separate tier
+//!   (`convergence_real_agents.rs`); `NOT_RUN` legible there
+//!   without a harness (see AC2 above).
 //!
 //! All temporaries live under one guarded directory removed on
-//! drop, and every child process is waited for (or killed and
-//! reaped by the agent probe), so no ephemeral process outlives
-//! the test.
+//! drop, and every child process is waited for, so no
+//! ephemeral process outlives the test.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -560,6 +583,13 @@ struct PassReport {
     contended: usize,
     recoveries: usize,
     wall: Duration,
+    prepare: Duration,
+    process_sessions: Duration,
+    claims: Duration,
+    claims_winners: Duration,
+    claims_confirms: Duration,
+    claims_rivals: Duration,
+    claims_restart: Duration,
     cpu_seconds: f64,
     rss_start_kb: u64,
     rss_end_kb: u64,
@@ -746,6 +776,10 @@ struct ClaimJourney {
     winners: usize,
     contended: usize,
     recoveries: usize,
+    winners_dur: Duration,
+    confirms_dur: Duration,
+    rivals_dur: Duration,
+    restart_dur: Duration,
 }
 
 /// Runs the fifty simulated clients against two independent
@@ -770,6 +804,7 @@ async fn run_claim_journey(
     let mut recoveries = 0usize;
 
     // Phase 1: twenty winning simulated clients, concurrent.
+    let phase_started = Instant::now();
     let mut handles = Vec::new();
     for spec in &PROJECTS {
         for task_id in TASKS {
@@ -799,8 +834,10 @@ async fn run_claim_journey(
         winners.push((project, task_id, subject));
     }
     assert_eq!(winners.len(), 20, "one winner per scope");
+    let winners_dur = phase_started.elapsed();
 
     // Confirmations: one journaled receipt per winner.
+    let phase_started = Instant::now();
     let mut receipt_lines = Vec::new();
     let mut handles = Vec::new();
     for (project, task_id, _subject) in &winners {
@@ -840,10 +877,12 @@ async fn run_claim_journey(
         receipt_lines.push(handle.await.expect("confirm task"));
     }
     receipt_lines.sort();
+    let confirms_dur = phase_started.elapsed();
 
     // Phase 2: thirty rival simulated clients (one per scope,
     // plus a second probe on the first ten scopes). Every probe
     // must lose with typed contention: zero double live claims.
+    let phase_started = Instant::now();
     let mut rival_jobs: Vec<(usize, &'static str)> = Vec::new();
     for spec in &PROJECTS {
         for task_id in TASKS {
@@ -900,9 +939,11 @@ async fn run_claim_journey(
         contended += 1;
     }
     assert_eq!(contended, 30, "every rival probe contends");
+    let rivals_dur = phase_started.elapsed();
 
     // Restart: drop both sessions and the store, reopen the same
     // durable file, reconnect with a fresh service instance.
+    let phase_started = Instant::now();
     drop(service_a);
     drop(service_b);
     drop(store);
@@ -1011,6 +1052,10 @@ async fn run_claim_journey(
         winners: 20,
         contended,
         recoveries,
+        winners_dur,
+        confirms_dur,
+        rivals_dur,
+        restart_dur: phase_started.elapsed(),
     }
 }
 
@@ -1023,6 +1068,7 @@ async fn run_pass(guard: &TempGuard, omit_hooks: bool, lose_responses: bool) -> 
     let cpu_at_start = cpu_seconds();
     let (rss_start_kb, _) = memory_kib();
 
+    let prepare_started = Instant::now();
     let mut repos = Vec::new();
     for spec in &PROJECTS {
         let repo = base.join(format!("repo-p{}", spec.index));
@@ -1030,11 +1076,17 @@ async fn run_pass(guard: &TempGuard, omit_hooks: bool, lose_responses: bool) -> 
         repos.push(repo);
     }
     let worktrees = prepare_worktrees(base, &repos);
-    let process_session_lines = run_inspect_process_sessions(&worktrees);
     let worktree_lines = worktree_fingerprint(&worktrees);
+    let prepare_dur = prepare_started.elapsed();
+
+    let process_started = Instant::now();
+    let process_session_lines = run_inspect_process_sessions(&worktrees);
+    let process_dur = process_started.elapsed();
 
     let store_path = base.join("journal/hdb98.db");
+    let claims_started = Instant::now();
     let journey = run_claim_journey(&store_path, lose_responses, authorizer()).await;
+    let claims_dur = claims_started.elapsed();
 
     let cpu_used = (cpu_seconds() - cpu_at_start).max(0.0);
     let (rss_end_kb, rss_peak_kb) = memory_kib();
@@ -1049,6 +1101,13 @@ async fn run_pass(guard: &TempGuard, omit_hooks: bool, lose_responses: bool) -> 
         contended: journey.contended,
         recoveries: journey.recoveries,
         wall: started.elapsed(),
+        prepare: prepare_dur,
+        process_sessions: process_dur,
+        claims: claims_dur,
+        claims_winners: journey.winners_dur,
+        claims_confirms: journey.confirms_dur,
+        claims_rivals: journey.rivals_dur,
+        claims_restart: journey.restart_dur,
         cpu_seconds: cpu_used,
         rss_start_kb,
         rss_end_kb,
@@ -1056,68 +1115,12 @@ async fn run_pass(guard: &TempGuard, omit_hooks: bool, lose_responses: bool) -> 
     }
 }
 
-/// AC2 real-agent probe. Runs only a harness the environment
-/// explicitly configured; otherwise reports `NOT_RUN` openly.
-enum RealAgentProbe {
-    NotRun(String),
-    Ran { sessions_ok: usize },
-}
-
-fn real_agent_probe(guard: &TempGuard) -> RealAgentProbe {
-    let Ok(command_line) = std::env::var("HDB98_REAL_AGENT_CMD") else {
-        return RealAgentProbe::NotRun(
-            "HDB98_REAL_AGENT_CMD unset: no deterministic real-agent harness configured"
-                .to_string(),
-        );
-    };
-    if command_line.trim().is_empty() {
-        return RealAgentProbe::NotRun("HDB98_REAL_AGENT_CMD is empty".to_string());
-    }
-    let mut sessions_ok = 0usize;
-    for index in 0..2 {
-        let dir = guard.path.join(format!("agent-session-{index}"));
-        fs::create_dir_all(&dir).expect("agent session dir");
-        let mut child = Command::new("sh")
-            .args(["-c", &command_line])
-            .current_dir(&dir)
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-            .expect("spawn agent harness");
-        let deadline = Instant::now() + Duration::from_secs(60);
-        loop {
-            match child.try_wait() {
-                Ok(Some(status)) => {
-                    if status.success() && dir.join("hdb98-agent-marker").is_file() {
-                        sessions_ok += 1;
-                    }
-                    break;
-                }
-                Ok(None) => {
-                    if Instant::now() >= deadline {
-                        let _ = child.kill();
-                        let _ = child.wait();
-                        break;
-                    }
-                    std::thread::sleep(Duration::from_millis(100));
-                }
-                Err(_) => {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    break;
-                }
-            }
-        }
-    }
-    if sessions_ok == 2 {
-        RealAgentProbe::Ran { sessions_ok }
-    } else {
-        RealAgentProbe::NotRun(format!(
-            "agent harness finished without the required marker in {} of 2 sessions",
-            2 - sessions_ok
-        ))
-    }
-}
+// The HDB-98 real-agent probe (process exit plus a marker
+// file) was removed in HDB-109: marker files never accredit
+// an agent journey. The separated real-agent phase lives in
+// `convergence_real_agents.rs`, where two harness sessions
+// must reserve, register verified evidence and recover each
+// other's work with contrasted receipts.
 
 fn print_pass_metrics(label: &str, report: &PassReport) {
     println!(
@@ -1140,78 +1143,153 @@ fn print_pass_metrics(label: &str, report: &PassReport) {
     for line in &report.process_session_lines {
         println!("HDB98_PROCESS_SESSION pass={label} {line}");
     }
+    println!(
+        "HDB109_PHASE pass={label} prepare_ms={:.3} process_sessions_ms={:.3} claims_ms={:.3} claims_winners_ms={:.3} claims_confirms_ms={:.3} claims_rivals_ms={:.3} claims_restart_ms={:.3} wall_ms={:.3}",
+        report.prepare.as_secs_f64() * 1000.0,
+        report.process_sessions.as_secs_f64() * 1000.0,
+        report.claims.as_secs_f64() * 1000.0,
+        report.claims_winners.as_secs_f64() * 1000.0,
+        report.claims_confirms.as_secs_f64() * 1000.0,
+        report.claims_rivals.as_secs_f64() * 1000.0,
+        report.claims_restart.as_secs_f64() * 1000.0,
+        report.wall.as_secs_f64() * 1000.0
+    );
+}
+
+/// Number of fault-pass repetitions in the full tier
+/// (`HDB109_FULL_REPEATS`, default 3, clamped to 1..=10;
+/// unparsable values fall back to the default).
+fn fault_repeats() -> usize {
+    std::env::var("HDB109_FULL_REPEATS")
+        .ok()
+        .and_then(|raw| raw.trim().parse::<usize>().ok())
+        .unwrap_or(3)
+        .clamp(1, 10)
+}
+
+fn duration_ms(duration: Duration) -> f64 {
+    duration.as_secs_f64() * 1000.0
+}
+
+/// Asserts the AC1 invariants that must hold in every pass.
+fn assert_pass_invariants(label: &str, report: &PassReport) {
+    assert_eq!(report.winners, 20, "{label}: one winner per scope");
+    assert_eq!(report.contended, 30, "{label}: typed contention only");
+    assert_eq!(report.simulated_clients, 50, "{label}: simulated clients");
+    assert_eq!(report.claim_lines.len(), 20, "{label}: claim lines");
+    assert_eq!(report.receipt_lines.len(), 20, "{label}: receipts");
+    assert_eq!(report.worktree_lines.len(), 20, "{label}: worktrees");
+    assert_eq!(
+        report.process_session_lines.len(),
+        2,
+        "{label}: two independent process sessions"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "HDB-109 full scheduled scenario (20 worktrees/50 clients, base + repeated fault passes): opt-in tier for scheduled runs and coordination changes; run with --ignored (see file header)"]
 async fn dist_qa1_convergence_base_and_fault_passes_match() {
+    let repeats = fault_repeats();
+
     let base_guard = TempGuard::new("base");
     let base = run_pass(&base_guard, false, false).await;
-
-    let fault_guard = TempGuard::new("fault");
-    let fault = run_pass(&fault_guard, true, true).await;
-
     print_pass_metrics("base", &base);
-    print_pass_metrics("fault", &fault);
+    assert_pass_invariants("base", &base);
+    assert_eq!(base.recoveries, 0, "base pass loses no response");
 
-    // AC1 invariants hold in both passes.
-    for (label, report) in [("base", &base), ("fault", &fault)] {
-        assert_eq!(report.winners, 20, "{label}: one winner per scope");
-        assert_eq!(report.contended, 30, "{label}: typed contention only");
-        assert_eq!(report.simulated_clients, 50, "{label}: simulated clients");
-        assert_eq!(report.claim_lines.len(), 20, "{label}: claim lines");
-        assert_eq!(report.receipt_lines.len(), 20, "{label}: receipts");
-        assert_eq!(report.worktree_lines.len(), 20, "{label}: worktrees");
+    // AC3 across repetitions: every fault pass (omitted hooks,
+    // lost claim responses recovered by key) must reproduce
+    // the base fingerprints exactly. Per-phase durations and
+    // latencies are collected across repeats for p95-under-
+    // failure comparison; repetition never weakens the
+    // fingerprint equality gate.
+    let mut fault_reports: Vec<PassReport> = Vec::new();
+    for repeat in 1..=repeats {
+        let label = format!("fault{repeat}");
+        let fault_guard = TempGuard::new(&label);
+        let fault = run_pass(&fault_guard, true, true).await;
+        print_pass_metrics(&label, &fault);
+        assert_pass_invariants(&label, &fault);
         assert_eq!(
-            report.process_session_lines.len(),
-            2,
-            "{label}: two independent process sessions"
+            fault.recoveries, 20,
+            "{label}: fault pass recovers every lost response by key"
+        );
+        assert_eq!(
+            base.claim_lines, fault.claim_lines,
+            "{label}: claim fingerprints diverge under faults"
+        );
+        assert_eq!(
+            base.receipt_lines, fault.receipt_lines,
+            "{label}: receipts diverge under faults"
+        );
+        assert_eq!(
+            base.worktree_lines, fault.worktree_lines,
+            "{label}: worktree fingerprints diverge under omitted hooks"
+        );
+        fault_reports.push(fault);
+    }
+
+    // Per-phase p95 across fault repetitions, plus pooled
+    // client-latency comparison against the single base pass.
+    let phase_ms = |select: &dyn Fn(&PassReport) -> Duration| -> Vec<f64> {
+        fault_reports
+            .iter()
+            .map(|report| duration_ms(select(report)))
+            .collect()
+    };
+    let phases: [(&str, Vec<f64>); 8] = [
+        ("prepare", phase_ms(&|report| report.prepare)),
+        (
+            "process_sessions",
+            phase_ms(&|report| report.process_sessions),
+        ),
+        ("claims", phase_ms(&|report| report.claims)),
+        ("claims_winners", phase_ms(&|report| report.claims_winners)),
+        (
+            "claims_confirms",
+            phase_ms(&|report| report.claims_confirms),
+        ),
+        ("claims_rivals", phase_ms(&|report| report.claims_rivals)),
+        ("claims_restart", phase_ms(&|report| report.claims_restart)),
+        ("wall", phase_ms(&|report| report.wall)),
+    ];
+    for (phase, samples) in &phases {
+        let p95 = percentile_ms(samples, 95.0);
+        println!(
+            "HDB109_PHASE_P95 phase={phase} repeats={repeats} p95_ms={p95:.3} max_ms={:.3}",
+            samples.iter().copied().fold(0.0_f64, f64::max)
+        );
+        // Anti-hang sanity only: percentiles are
+        // machine-dependent evidence, never a tight gate.
+        assert!(p95 < 120_000.0, "phase {phase} p95 sanity bound");
+        assert!(
+            samples.iter().all(|sample| sample.is_finite()),
+            "phase {phase} samples must be finite"
         );
     }
-    assert_eq!(base.recoveries, 0, "base pass loses no response");
-    assert_eq!(
-        fault.recoveries, 20,
-        "fault pass recovers every lost response by key"
+    let mut pooled_fault_latencies: Vec<f64> = Vec::new();
+    for report in &fault_reports {
+        pooled_fault_latencies.extend(report.latencies_ms.iter().copied());
+    }
+    println!(
+        "HDB109_COMPARE_REPEATS repeats={repeats} claims_equal=true receipts_equal=true worktrees_equal=true base_p50_ms={:.3} fault_pooled_p50_ms={:.3} base_p95_ms={:.3} fault_pooled_p95_ms={:.3} base_wall_s={:.3} fault_wall_p95_s={:.3}",
+        percentile_ms(&base.latencies_ms, 50.0),
+        percentile_ms(&pooled_fault_latencies, 50.0),
+        percentile_ms(&base.latencies_ms, 95.0),
+        percentile_ms(&pooled_fault_latencies, 95.0),
+        base.wall.as_secs_f64(),
+        percentile_ms(&phases[7].1, 95.0) / 1000.0
     );
+    assert!(percentile_ms(&pooled_fault_latencies, 95.0) < 120_000.0);
 
-    // AC3: faults change nothing durable. Fingerprints and
-    // receipts are identical; only measured costs may differ.
-    assert_eq!(
-        base.claim_lines, fault.claim_lines,
-        "claim fingerprints diverge under faults"
-    );
-    assert_eq!(
-        base.receipt_lines, fault.receipt_lines,
-        "receipts diverge under faults"
-    );
-    assert_eq!(
-        base.worktree_lines, fault.worktree_lines,
-        "worktree fingerprints diverge under omitted hooks"
+    // AC2 simulated clients, reported separately from any
+    // real-agent phase (which lives in
+    // `convergence_real_agents.rs` and is NOT_RUN there
+    // without a harness; this tier never claims it).
+    println!(
+        "HDB98_CR2_SIMULATED clients=50 winners=20 contended=30 (base and {repeats} fault passes)"
     );
     println!(
-        "HDB98_COMPARE claims_equal=true receipts_equal=true worktrees_equal=true base_p50_ms={:.3} fault_p50_ms={:.3} base_p95_ms={:.3} fault_p95_ms={:.3} base_cpu_s={:.3} fault_cpu_s={:.3} base_wall_s={:.3} fault_wall_s={:.3}",
-        percentile_ms(&base.latencies_ms, 50.0),
-        percentile_ms(&fault.latencies_ms, 50.0),
-        percentile_ms(&base.latencies_ms, 95.0),
-        percentile_ms(&fault.latencies_ms, 95.0),
-        base.cpu_seconds,
-        fault.cpu_seconds,
-        base.wall.as_secs_f64(),
-        fault.wall.as_secs_f64()
+        "HDB109_RESULT tier=full ac1=PASS ac2_simulated=PASS ac3=PASS repeats={repeats} real_agents=separate-tier-NOT_RUN-without-harness"
     );
-    // Anti-hang sanity only: percentiles are machine-dependent
-    // evidence, never a tight performance gate.
-    assert!(percentile_ms(&fault.latencies_ms, 95.0) < 120_000.0);
-
-    // AC2, reported separately from the simulated clients above.
-    println!("HDB98_CR2_SIMULATED clients=50 winners=20 contended=30 (base and fault passes)");
-    match real_agent_probe(&base_guard) {
-        RealAgentProbe::Ran { sessions_ok } => {
-            println!("HDB98_CR2_REAL_AGENTS sessions_ok={sessions_ok} of 2");
-            assert_eq!(sessions_ok, 2);
-        }
-        RealAgentProbe::NotRun(reason) => {
-            println!("HDB98_CR2_REAL_AGENTS=NOT_RUN reason={reason}");
-        }
-    }
-    println!("HDB98_RESULT ac1=PASS ac2_simulated=PASS ac3=PASS");
 }
