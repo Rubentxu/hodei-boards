@@ -509,3 +509,131 @@ async fn parallel_projects_requires_actor_and_rejects_malformed_key() {
     let (status, body) = api_call(app, "GET", &uri, None).await;
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{body}");
 }
+
+fn pct_encode(value: &str) -> String {
+    let mut out = String::new();
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                out.push(byte as char)
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
+/// The reviewer counterexample (HDB-95 re-review): opening Beta's
+/// lane-pinned link from inside Alpha must never silently open
+/// Alpha's homonym task. It opens Beta when both roots are in
+/// context, answers uniform NotFound otherwise, and legacy
+/// lane-less links keep opening as before in a single project.
+#[tokio::test]
+async fn lane_pinned_deep_link_never_opens_the_wrong_homonym() {
+    let (root_a, root_b) = homonym_pair();
+    let roots = vec![root_a.clone(), root_b.clone()];
+    let view = work_experience::parallel_work_local(&roots, "alice", &WorkFilter::default())
+        .expect("parallel view");
+    let link_a = &view.lanes[0].tasks[0].deep_link;
+    let link_b = &view.lanes[1].tasks[0].deep_link;
+    assert_ne!(
+        link_a, link_b,
+        "homonym links must differ: {link_a} vs {link_b}"
+    );
+    let (root_a_str, root_b_str) = (
+        root_a.to_str().expect("root a"),
+        root_b.to_str().expect("root b"),
+    );
+
+    // Counterexample: Beta's link opened from Alpha, single-root
+    // context => failure, and neither title leaks onto stdout.
+    let output = run_cli(&root_a, &["work", "open", link_b, "--actor", "alice"]);
+    assert!(
+        !output.status.success(),
+        "beta link from alpha must not open: {}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stderr.contains("task not found"), "{stderr}");
+    assert!(
+        !stdout.contains("Alpha work"),
+        "silent homonym jump: {stdout}"
+    );
+    assert!(!stdout.contains("Beta work"), "{stdout}");
+
+    // With both roots in context the same link opens Beta, pinned.
+    let output = run_cli(
+        &root_a,
+        &[
+            "work", "open", link_b, "--actor", "alice", "--source", root_a_str, "--source",
+            root_b_str, "--json",
+        ],
+    );
+    assert!(
+        output.status.success(),
+        "beta link with both roots: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let opened = parse_stdout(&output);
+    assert_eq!(opened["item"]["title"], json!("Beta work"));
+    assert_eq!(opened["item"]["deepLink"], json!(link_b));
+    assert_eq!(opened["link"]["lane"], json!(view.lanes[1].lane_id));
+
+    // Alpha's own lane link opens Alpha from Alpha.
+    let output = run_cli(
+        &root_a,
+        &["work", "open", link_a, "--actor", "alice", "--json"],
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(parse_stdout(&output)["item"]["title"], json!("Alpha work"));
+
+    // Legacy lane-less link keeps opening as before (single project).
+    let legacy = "boards://local/Acme/TASK-1";
+    let output = run_cli(
+        &root_a,
+        &["work", "open", legacy, "--actor", "alice", "--json"],
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(parse_stdout(&output)["item"]["title"], json!("Alpha work"));
+
+    // …but with both homonym roots in context it is ambiguous and
+    // refuses instead of guessing a destination.
+    let output = run_cli(
+        &root_a,
+        &[
+            "work", "open", legacy, "--actor", "alice", "--source", root_a_str, "--source",
+            root_b_str,
+        ],
+    );
+    assert!(
+        !output.status.success(),
+        "ambiguous legacy link must refuse"
+    );
+
+    // API: the same pin holds on /api/work/open.
+    let app = local_router(state_for(&root_a));
+    let uri = format!("/api/work/open?actor=alice&link={}", pct_encode(link_b));
+    let (status, body) = api_call(app.clone(), "GET", &uri, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert_eq!(body["error"], json!("task not found"));
+
+    let uri = format!(
+        "/api/work/open?actor=alice&link={}&project={}&project={}",
+        pct_encode(link_b),
+        root_a.display(),
+        root_b.display()
+    );
+    let (status, body) = api_call(app, "GET", &uri, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["item"]["title"], json!("Beta work"));
+    assert_eq!(body["item"]["deepLink"], json!(link_b));
+}

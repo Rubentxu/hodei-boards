@@ -5126,6 +5126,7 @@ struct WorkProjectsQuery {
     iteration: Option<String>,
     unassigned: Option<String>,
     key: Option<String>,
+    link: Option<String>,
 }
 
 fn pct_decode(value: &str) -> String {
@@ -5184,6 +5185,7 @@ fn parse_work_projects_query(raw: &str) -> WorkProjectsQuery {
             "iteration" => query.iteration = Some(value),
             "unassigned" => query.unassigned = Some(value),
             "key" => query.key = Some(value),
+            "link" => query.link = Some(value),
             _ => {}
         }
     }
@@ -5241,18 +5243,9 @@ fn parallel_actor_required() -> Response {
     )
 }
 
-/// The hosted gate's single trusted lane for the parallel view.
-async fn hosted_parallel_lane(
-    state: &LocalApiState,
-    context: &Option<Extension<VerifiedContext>>,
-    project: &hodei_boards_backlog::project::ProjectContext,
-    principal: &str,
-) -> Result<hodei_boards_core::ProjectLaneInput, Response> {
-    let gate = state.hosted.as_ref().expect("hosted lane");
-    let visible = work_visible_active(state, context, project)?;
-    let (claims, known) = work_claims_map(state, context, project, &visible, principal).await;
-    let scope = work_gate_scope(gate);
-    let lane_id: String = gate
+/// Lane token of the hosted gate's single trusted lane.
+fn hosted_lane_token(gate: &crate::hosted::HostedGate) -> String {
+    let cleaned: String = gate
         .scope()
         .source_hrn()
         .resource_path()
@@ -5265,12 +5258,27 @@ async fn hosted_parallel_lane(
             }
         })
         .collect();
+    let trimmed = cleaned.trim_matches('-');
+    if trimmed.is_empty() {
+        "hosted".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+/// The hosted gate's single trusted lane for the parallel view.
+async fn hosted_parallel_lane(
+    state: &LocalApiState,
+    context: &Option<Extension<VerifiedContext>>,
+    project: &hodei_boards_backlog::project::ProjectContext,
+    principal: &str,
+) -> Result<hodei_boards_core::ProjectLaneInput, Response> {
+    let gate = state.hosted.as_ref().expect("hosted lane");
+    let visible = work_visible_active(state, context, project)?;
+    let (claims, known) = work_claims_map(state, context, project, &visible, principal).await;
+    let scope = work_gate_scope(gate);
     Ok(hodei_boards_core::ProjectLaneInput {
-        lane_id: if lane_id.trim_matches('-').is_empty() {
-            "hosted".to_string()
-        } else {
-            lane_id.trim_matches('-').to_string()
-        },
+        lane_id: hosted_lane_token(gate),
         display_name: project.config.project_name.clone(),
         scope: scope.clone(),
         repository: Some(gate.scope().source_hrn().canonical()),
@@ -5947,23 +5955,38 @@ async fn delete_work_saved_query(
 async fn get_work_open(
     State(state): State<LocalApiState>,
     context: Option<Extension<VerifiedContext>>,
-    Query(params): Query<std::collections::HashMap<String, String>>,
+    RawQuery(raw): RawQuery,
 ) -> Response {
+    let params = parse_work_projects_query(raw.as_deref().unwrap_or(""));
     let project = state.project.read().expect("project lock").clone();
-    let Some(link_text) = params.get("link").filter(|value| !value.trim().is_empty()) else {
+    let Some(link_text) = params
+        .link
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+    else {
         return error_response(StatusCode::BAD_REQUEST, "link is required");
     };
+    let link_text = link_text.to_string();
     if let Some(gate) = &state.hosted {
         let Some(ctx) = LocalApiState::hosted_context(&context) else {
             return error_response(StatusCode::NOT_FOUND, "task not found");
         };
         let principal = ctx.principal().subject().as_str().to_string();
-        let link = match hodei_boards_core::DeepLink::parse(link_text) {
+        let link = match hodei_boards_core::DeepLink::parse(&link_text) {
             Ok(link) => link,
             Err(_) => {
                 return error_response(StatusCode::BAD_REQUEST, "deep link is malformed");
             }
         };
+        // A lane-carrying link pins its lane: this gate serves one
+        // trusted lane, and any other token is a foreign destination.
+        if link
+            .lane
+            .as_deref()
+            .is_some_and(|lane| lane != hosted_lane_token(gate))
+        {
+            return error_response(StatusCode::NOT_FOUND, "task not found");
+        }
         let visible = match work_visible_active(&state, &context, &project) {
             Ok(visible) => visible,
             Err(response) => return response,
@@ -6004,16 +6027,19 @@ async fn get_work_open(
             serde_json::to_value(&opened).unwrap_or(Value::Null),
         );
     }
-    let Some(actor) = params.get("actor").filter(|value| !value.trim().is_empty()) else {
+    let Some(actor) = params.actor().map(str::to_string) else {
         return error_response(StatusCode::BAD_REQUEST, "actor is required");
     };
-    let actor = actor.clone();
     work_sync_principal(&state, &actor);
     let scope = crate::work_experience::local_scope(&project);
     if work_shell_scope_mismatch(&state, &scope).is_some() {
         return error_response(StatusCode::NOT_FOUND, "task not found");
     }
-    match crate::work_experience::open_deep_link_local(&project, link_text, &actor) {
+    // Lane-carrying links pin their lane over the composed roots
+    // (repeated `project` keys, defaulting to the opened project);
+    // a lane outside that context answers uniform NotFound.
+    let roots = params.roots(&project.root);
+    match crate::work_experience::open_deep_link_parallel_local(&roots, &link_text, &actor) {
         Ok(opened) => json_response(
             StatusCode::OK,
             serde_json::to_value(&opened).unwrap_or(Value::Null),

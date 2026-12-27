@@ -9673,7 +9673,8 @@ fn run_work(args: &[String]) -> ExitCode {
                 Ok(actor) => actor,
                 Err(code) => return code,
             };
-            match crate::work_experience::open_deep_link_local(&project, link, &actor) {
+            let roots = work_project_roots(&project, &options);
+            match crate::work_experience::open_deep_link_parallel_local(&roots, link, &actor) {
                 Ok(opened) => {
                     if options.json {
                         print_work_json(&opened)

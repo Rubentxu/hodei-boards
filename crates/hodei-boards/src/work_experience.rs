@@ -517,6 +517,12 @@ pub struct OpenedLink {
 /// against the current scope and corpus at this moment. A link
 /// from another scope and a missing task answer the identical
 /// `NotFound`, and no content is exposed before authorization.
+///
+/// A link carrying a `lane` discriminator is pinned to that lane:
+/// it only opens here when this project's lane token matches.
+/// Otherwise the answer is the same uniform `NotFound` — opening
+/// the homonym project that happens to be at hand would be a
+/// silent jump between destinations (HDB-95 re-review).
 pub fn open_deep_link_local(
     project: &ProjectContext,
     link_text: &str,
@@ -524,6 +530,23 @@ pub fn open_deep_link_local(
 ) -> Result<OpenedLink, WorkError> {
     let link = DeepLink::parse(link_text)
         .map_err(|_| WorkError::Invalid("deep link is malformed".to_string()))?;
+    if let Some(lane) = &link.lane {
+        if *lane != lane_token_for_root(&project.root) {
+            return Err(WorkError::NotFound);
+        }
+    }
+    open_parsed_link_local(project, &link, actor)
+}
+
+/// Opens an already-parsed link inside one opened project: scope
+/// authorization plus visibility, roles projected for `actor`.
+/// Lane pinning is the caller's duty (checked before delegating
+/// here); this helper never widens visibility.
+fn open_parsed_link_local(
+    project: &ProjectContext,
+    link: &DeepLink,
+    actor: &str,
+) -> Result<OpenedLink, WorkError> {
     let tasks = task::load_all_tasks(project).map_err(|error| WorkError::Io(error.to_string()))?;
     let scope = local_scope(project);
     let visible_ids: Vec<String> = tasks.iter().map(|task| task.id.clone()).collect();
@@ -547,11 +570,65 @@ pub fn open_deep_link_local(
         actor,
         crate::task_claims::claim_now(),
     );
+    let mut out_item = work_item_out(item, found, &scope);
+    if link.lane.is_some() {
+        // The opened link is the lane-pinned one the caller handed
+        // us; the stored lane-less form would lose the destination.
+        out_item.deep_link = link.format();
+    }
     Ok(OpenedLink {
         link: link.clone(),
         scope: scope.clone(),
-        item: work_item_out(item, found, &scope),
+        item: out_item,
     })
+}
+
+/// Opens a deep link over an explicit set of local project roots.
+///
+/// A lane-carrying link is pinned to its lane: the lane tokens
+/// are composed over `roots` and the task opens only from the
+/// project whose lane the link names. A lane outside `roots`
+/// (or a task not visible
+/// there) answers the uniform `NotFound` — never a silent open of
+/// whichever homonym project is at hand. A legacy lane-less link
+/// keeps its single-project behaviour per root, except that with
+/// several roots an ambiguous homonym match refuses instead of
+/// guessing. Visibility only: no My Work filter narrows the open.
+pub fn open_deep_link_parallel_local(
+    roots: &[PathBuf],
+    link_text: &str,
+    actor: &str,
+) -> Result<OpenedLink, WorkError> {
+    let link = DeepLink::parse(link_text)
+        .map_err(|_| WorkError::Invalid("deep link is malformed".to_string()))?;
+    if let Some(lane) = &link.lane {
+        // Pin by lane token over the composed roots: only the
+        // project whose lane the link names may open, and opening
+        // keeps plain visibility semantics (no My Work narrowing).
+        let tokens = unique_lane_tokens(roots);
+        let Some((root, _)) = roots.iter().zip(&tokens).find(|(_, token)| *token == lane) else {
+            return Err(WorkError::NotFound);
+        };
+        let project = open_exact_local_project(root)?;
+        return open_parsed_link_local(&project, &link, actor);
+    }
+    let mut opened: Option<OpenedLink> = None;
+    for root in roots {
+        let project = open_exact_local_project(root)?;
+        match open_deep_link_local(&project, link_text, actor) {
+            Ok(one) => {
+                if opened.is_some() {
+                    // Several homonym roots match a lane-less link:
+                    // refuse rather than silently pick a destination.
+                    return Err(WorkError::NotFound);
+                }
+                opened = Some(one);
+            }
+            Err(WorkError::NotFound) => continue,
+            Err(error) => return Err(error),
+        }
+    }
+    opened.ok_or(WorkError::NotFound)
 }
 
 /// Context panel: the shared AG-02 capsule verbatim plus its

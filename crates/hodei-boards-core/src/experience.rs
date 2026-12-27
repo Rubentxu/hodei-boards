@@ -627,11 +627,12 @@ impl DeepLink {
     /// Authorizes the link at open time against the current scope
     /// and the caller's authorized task ids. Scope mismatch and
     /// invisibility answer the same `NotFound`: the link never
-    /// becomes an existence oracle across scopes. The optional
-    /// lane discriminator names the parallel destination the link
-    /// was generated for; single-scope authorization remains
-    /// account/source/task, and parallel detail opens pin the
-    /// full stable key instead (see [`open_parallel_detail`]).
+    /// becomes an existence oracle across scopes. This primitive
+    /// checks account/source/task only: it does not verify the
+    /// optional lane discriminator. Callers opening lane-carrying
+    /// links must pin the lane first (parallel composition, see
+    /// [`open_parallel_detail`] for the stable-key pin) — opening
+    /// on scope alone would silently jump between homonyms.
     pub fn authorize(
         &self,
         current_scope: &ExperienceScope,
