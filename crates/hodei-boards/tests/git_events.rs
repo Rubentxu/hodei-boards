@@ -460,8 +460,8 @@ fn external_and_boards_commits_are_linked_once() {
     let mut shell_fields = shell_line.split('\t');
     assert_eq!(
         shell_fields.next(),
-        Some("v3"),
-        "shell writes v3: {shell_line}"
+        Some("v4"),
+        "shell writes minimized v4: {shell_line}"
     );
     let _ = shell_fields.next();
     let shell_event_id = shell_fields.next().expect("shell event id");

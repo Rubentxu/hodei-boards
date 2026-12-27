@@ -4,7 +4,12 @@
 //! The managed hook scripts stay brief and local: they only append
 //! one event per concrete occurrence (fresh `EventId` plus the
 //! semantic idempotency-key digest, HDB-106) carrying the checkout
-//! destination captured at occurrence time. This module is the
+//! destination captured at occurrence time. Since HDB-107 new
+//! lines are minimized v4 records (alias, locator digest, refs
+//! and hashes; never full arguments or a credential-bearing
+//! address), while v1/v2/v3 lines stay readable and resolve the
+//! same destination; an unknown line version is a diagnostic,
+//! never a guess. This module is the
 //! consumer: reprocessing one occurrence collapses to one effect
 //! here, while two genuine occurrences of equal content stay
 //! distinguishable. Reconciliation
@@ -82,7 +87,8 @@ use hodei_boards_core::{
 };
 
 use crate::git_hooks::{
-    HookCheckoutCapture, HOOKS_STATE_DIR, HOOK_EVENTS_FILE, HOOK_FAILURES_FILE,
+    locator_argument_looks_like_value, remote_locator_digest_of, remote_locator_material,
+    remote_name_of, HookCheckoutCapture, HOOKS_STATE_DIR, HOOK_EVENTS_FILE, HOOK_FAILURES_FILE,
 };
 use crate::locks::sha256_hex;
 use crate::project::CheckoutIdentity;
@@ -236,8 +242,8 @@ pub struct GitLink {
     /// Digest of the originating hook event, when hook-derived.
     pub event_digest: Option<String>,
     /// Identity of the concrete originating occurrence, when the
-    /// event carried one (HDB-106; v3 events and v1 events with an
-    /// occurrence field). Legacy v1/v2 events carry none.
+    /// event carried one (HDB-106; v3/v4 events and v1 events with
+    /// an occurrence field). Legacy v1/v2 events carry none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub event_id: Option<String>,
     /// Semantic idempotency key of the originating event: the
@@ -414,14 +420,22 @@ fn path_str_eq(left: &str, right: &Path) -> bool {
     !left.is_empty() && path_eq(Path::new(left), right)
 }
 
-/// One parsed hook event line (v1 legacy, v2 with capture, or
-/// v3 with occurrence identity, HDB-106).
+/// One parsed hook event line (v1 legacy, v2 with capture, v3
+/// with occurrence identity, or v4 minimized, HDB-106/HDB-107).
+///
+/// A v4 line carries only the fields the builders below need:
+/// the parser exposes the requested refs and rewrite pairs
+/// through the same `stdin` view (reference and hash fields
+/// only) and the rewrite command through `args`, while the
+/// remote alias, locator digest and checkout flags travel in
+/// their dedicated fields. Legacy lines keep their full
+/// `args`/`stdin` views untouched.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct ParsedEvent {
     hook: String,
     /// Semantic idempotency key: the content digest carried as
     /// the digest field in v2 and the second identity field in
-    /// v3. Legacy lines have no occurrence identity.
+    /// v3/v4. Legacy lines have no occurrence identity.
     digest: String,
     /// Concrete occurrence identity, when the line carries one.
     event_id: Option<String>,
@@ -429,20 +443,29 @@ struct ParsedEvent {
     head: Option<String>,
     stdin: String,
     capture: Option<HookCheckoutCapture>,
+    /// Remote alias of a minimized v4 `pre-push` line.
+    remote_name: Option<String>,
+    /// Digest of the raw remote locator of a minimized v4
+    /// `pre-push` line; the raw locator itself never travels.
+    remote_locator_digest: Option<String>,
+    /// New HEAD argument of a minimized v4 `post-checkout` line.
+    checkout_new_head: Option<String>,
+    /// File-only flag of a minimized v4 `post-checkout` line.
+    checkout_file_only: Option<bool>,
 }
 
 fn parse_event_line(line: &str) -> Result<ParsedEvent, String> {
     let mut fields = line.split('\t');
     let version = fields.next().unwrap_or_default();
-    if version != "v1" && version != "v2" && version != "v3" {
+    if version != "v1" && version != "v2" && version != "v3" && version != "v4" {
         return Err(format!("unknown event version {version:?}"));
     }
     let hook = fields.next().unwrap_or_default().to_string();
-    // v3 carries the occurrence identity first and the semantic
+    // v3/v4 carry the occurrence identity first and the semantic
     // idempotency key second; v1/v2 carry only the key (their
     // digest), written when content deduplication still made the
     // line itself occurrence-unique.
-    let (mut event_id, digest) = if version == "v3" {
+    let (mut event_id, digest) = if version == "v3" || version == "v4" {
         let event_id = fields.next().unwrap_or_default().to_string();
         let digest = fields.next().unwrap_or_default().to_string();
         (Some(event_id), digest)
@@ -460,6 +483,10 @@ fn parse_event_line(line: &str) -> Result<ParsedEvent, String> {
     let mut stdin = String::new();
     let mut capture = HookCheckoutCapture::default();
     let mut has_capture = false;
+    let mut remote_name: Option<String> = None;
+    let mut remote_locator_digest: Option<String> = None;
+    let mut checkout_new_head: Option<String> = None;
+    let mut checkout_file_only: Option<bool> = None;
     for field in fields {
         let Some((key, value)) = field.split_once('=') else {
             return Err(format!("event field without '=': {field:?}"));
@@ -488,8 +515,26 @@ fn parse_event_line(line: &str) -> Result<ParsedEvent, String> {
             // v1 lines written by the Rust recorder carry their
             // occurrence identity as a field (HDB-106).
             "eventId" if !value.is_empty() => event_id = Some(value.to_string()),
+            // Minimized v4 fields (HDB-107): refs and rewrite
+            // pairs are reference/hash data the builders need, so
+            // they surface through the same stdin view; the
+            // rewrite command surfaces as the single argument.
+            "refs" | "rewrites" => stdin = value.to_string(),
+            "command" if !value.is_empty() => args = vec![value.to_string()],
+            "remoteName" => remote_name = Some(value.to_string()),
+            "locatorDigest" => remote_locator_digest = Some(value.to_string()),
+            "newHead" => checkout_new_head = Some(value.to_string()),
+            "fileOnly" => checkout_file_only = Some(value == "1"),
             _ => {}
         }
+    }
+    if version == "v4"
+        && hook == "pre-push"
+        && remote_locator_digest
+            .as_deref()
+            .is_none_or(|digest| digest.is_empty())
+    {
+        return Err("v4 pre-push event line misses its locator digest".to_string());
     }
     Ok(ParsedEvent {
         hook,
@@ -499,6 +544,10 @@ fn parse_event_line(line: &str) -> Result<ParsedEvent, String> {
         head,
         stdin,
         capture: has_capture.then_some(capture),
+        remote_name,
+        remote_locator_digest,
+        checkout_new_head,
+        checkout_file_only,
     })
 }
 
@@ -851,8 +900,15 @@ fn build_link_from_event(
     let (kind, commit, file_only, rewrites, rewrite_command) = match event.hook.as_str() {
         "post-checkout" => (
             GitLinkKind::Checkout,
-            event.args.get(1).cloned().or_else(|| event.head.clone()),
-            event.args.get(2).map(String::as_str) == Some("0"),
+            event
+                .checkout_new_head
+                .clone()
+                .filter(|value| !value.is_empty())
+                .or_else(|| event.args.get(1).cloned())
+                .or_else(|| event.head.clone()),
+            event
+                .checkout_file_only
+                .unwrap_or_else(|| event.args.get(2).map(String::as_str) == Some("0")),
             Vec::new(),
             None,
         ),
@@ -974,17 +1030,7 @@ fn refresh_link(link: &mut GitLink, fallback_root: &Path) {
 /// configured; provider events must present the same string to
 /// converge on the same attempt.
 fn remote_locator_digest(raw_locator: &str) -> String {
-    sha256_hex(raw_locator.as_bytes())
-}
-
-/// Whether a pre-push argument spells a locator (URL or path)
-/// rather than a configured remote name.
-fn locator_argument_looks_like_value(value: &str) -> bool {
-    value.contains("://")
-        || value.starts_with('/')
-        || value.starts_with('.')
-        || value.ends_with(".git")
-        || (value.contains('@') && value.contains(':'))
+    remote_locator_digest_of(raw_locator)
 }
 
 /// Whether a locator can be persisted for later explicit queries
@@ -1009,12 +1055,6 @@ struct RemoteParts {
 fn remote_parts(args: &[String]) -> RemoteParts {
     let raw_name = args.first().map(String::as_str);
     let raw_url = args.get(1).map(String::as_str);
-    let material = raw_url.or(raw_name).unwrap_or_default();
-    let name = match (raw_name, raw_url) {
-        (Some(value), Some(_)) => Some(value.to_string()),
-        (Some(value), None) if !locator_argument_looks_like_value(value) => Some(value.to_string()),
-        _ => None,
-    };
     let stored_locator = raw_url
         .filter(|value| locator_is_credential_free(value))
         .or_else(|| {
@@ -1024,9 +1064,9 @@ fn remote_parts(args: &[String]) -> RemoteParts {
         })
         .map(str::to_string);
     RemoteParts {
-        name,
+        name: remote_name_of(args),
         stored_locator,
-        digest: remote_locator_digest(material),
+        digest: remote_locator_digest_of(remote_locator_material(args)),
     }
 }
 
@@ -1076,7 +1116,18 @@ fn build_requested_push_from_event(
         diagnostics.extend(revalidate_captured(&capture));
         resolution
     };
-    let parts = remote_parts(&event.args);
+    // A minimized v4 line identifies the remote by alias and
+    // locator digest only (HDB-107); legacy lines keep deriving
+    // both from their full arguments, still withholding any
+    // credential-bearing locator from storage (HDB-81).
+    let parts = match &event.remote_locator_digest {
+        Some(digest) if !digest.is_empty() => RemoteParts {
+            name: event.remote_name.clone().filter(|value| !value.is_empty()),
+            stored_locator: None,
+            digest: digest.clone(),
+        },
+        _ => remote_parts(&event.args),
+    };
     let mut attempt = requested_push_publication(
         parts.name,
         parts.stored_locator,
@@ -2044,6 +2095,72 @@ mod tests {
         assert_eq!(event.digest, "key-9", "semantic key stays the digest");
         assert_eq!(event.capture.expect("capture").branch, "main");
         assert!(parse_event_line("v3\tpre-push\t\tkey\targs=").is_err());
+    }
+
+    /// Versioned fixtures for the same post-checkout occurrence
+    /// (HDB-107): the v2 line carries full arguments, the v4 line
+    /// carries only the fields the reader needs.
+    const V2_CHECKOUT_FIXTURE: &str = "v2\tpost-checkout\tabc123\targs=prev000 new111 1\thead=new111\tstdin=\tbranch=feature/task-1\troot=/wt-task\tgitdir=/clone/.git/worktrees/wt\tcommon=/clone/.git\tdetached=0";
+    const V4_CHECKOUT_FIXTURE: &str = "v4\tpost-checkout\tevt-42\tabc123\thead=new111\tnewHead=new111\tfileOnly=0\tbranch=feature/task-1\troot=/wt-task\tgitdir=/clone/.git/worktrees/wt\tcommon=/clone/.git\tdetached=0";
+
+    #[test]
+    fn v2_and_v4_fixtures_resolve_the_same_destination() {
+        let bindings = vec![binding("TASK-1", "/wt-task", "feature/task-1")];
+        let fallback = Path::new("/wt-task");
+        let v2 = parse_event_line(V2_CHECKOUT_FIXTURE).expect("parse v2 fixture");
+        let v4 = parse_event_line(V4_CHECKOUT_FIXTURE).expect("parse v4 fixture");
+        let (link_v2, _) = build_link_from_event(&v2, &bindings, fallback);
+        let (link_v4, _) = build_link_from_event(&v4, &bindings, fallback);
+        let link_v2 = link_v2.expect("v2 link");
+        let link_v4 = link_v4.expect("v4 link");
+        assert_eq!(link_v2.task_id.as_deref(), Some("TASK-1"));
+        assert_eq!(link_v4.task_id, link_v2.task_id, "same bound task");
+        assert_eq!(link_v4.commit, link_v2.commit, "same commit");
+        assert_eq!(link_v4.file_only, link_v2.file_only, "same file-only flag");
+        assert_eq!(
+            link_v4.checkout.worktree_root, link_v2.checkout.worktree_root,
+            "same captured worktree"
+        );
+        assert_eq!(
+            link_v4.checkout.common_dir, link_v2.checkout.common_dir,
+            "same captured clone"
+        );
+        assert_eq!(link_v4.checkout.branch, link_v2.checkout.branch);
+    }
+
+    #[test]
+    fn v4_pre_push_fixture_builds_attempt_without_persisted_locator() {
+        let url = "https://user:s3cr3tpass@host.invalid/private/repo.git";
+        let digest = remote_locator_digest(url);
+        let line = format!(
+            "v4\tpre-push\tevt-7\tkey-7\thead=abc\tremoteName=origin\tlocatorDigest={digest}\trefs=refs/heads/main abc refs/heads/main 000;\tbranch=main\troot=/wt\tgitdir=/clone/.git\tcommon=/clone/.git\tdetached=0"
+        );
+        let event = parse_event_line(&line).expect("parse v4 pre-push");
+        let (attempt, _) = build_requested_push_from_event(&event, &[]);
+        let attempt = attempt.expect("push attempt");
+        assert_eq!(attempt.remote_name.as_deref(), Some("origin"));
+        assert_eq!(attempt.remote_locator, None, "full address never persists");
+        assert_eq!(attempt.remote_locator_digest, digest);
+        assert_eq!(
+            attempt.refs[0].remote_ref, "refs/heads/main",
+            "refs survive minimization"
+        );
+        assert!(
+            parse_event_line(
+                "v4\tpre-push\tevt-7\tkey-7\thead=abc\tremoteName=origin\trefs=refs/heads/main abc refs/heads/main 000;\tbranch=main\troot=/wt\tgitdir=/clone/.git\tcommon=/clone/.git\tdetached=0"
+            )
+            .is_err(),
+            "a v4 pre-push without its locator digest is diagnosed, never guessed"
+        );
+    }
+
+    #[test]
+    fn unknown_event_version_is_diagnosed() {
+        let error = parse_event_line("v5\tpost-commit\tevt-1\tkey-1\thead=abc").expect_err("v5");
+        assert!(
+            error.contains("unknown event version"),
+            "diagnostic must name the unknown format: {error}"
+        );
     }
 
     #[test]

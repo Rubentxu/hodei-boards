@@ -377,8 +377,8 @@ fn publish_delete_recreate_same_head_keeps_two_distinguishable_attempts() {
     assert_eq!(lines.len(), 2, "two occurrences recorded: {lines:?}");
     let first = fields_of(&lines[0]);
     let second = fields_of(&lines[1]);
-    assert_eq!(first[0], "v3");
-    assert_eq!(second[0], "v3");
+    assert_eq!(first[0], "v4");
+    assert_eq!(second[0], "v4");
     assert_ne!(first[2], second[2], "distinct EventIds: {lines:?}");
     assert_eq!(
         first[3], second[3],
@@ -590,10 +590,10 @@ fn concurrent_worktrees_and_recorders_lose_nothing() {
     let mut event_ids: BTreeSet<&str> = BTreeSet::new();
     for line in &lines {
         let fields = fields_of(line);
-        assert_eq!(fields[0], "v3", "line: {line}");
-        assert_eq!(fields.len(), 12, "uncorrupted v3 fields: {line}");
+        assert_eq!(fields[0], "v4", "line: {line}");
+        assert_eq!(fields.len(), 13, "uncorrupted v4 fields: {line}");
         assert!(event_ids.insert(fields[2]), "distinct EventIds: {lines:?}");
-        assert_eq!(line.matches("v3\t").count(), 1, "no merged lines: {line}");
+        assert_eq!(line.matches("v4\t").count(), 1, "no merged lines: {line}");
     }
     let report = reconcile(&fixture.project);
     assert_eq!(
@@ -644,7 +644,7 @@ fn concurrent_worktrees_and_recorders_lose_nothing() {
     );
     for line in &all {
         assert!(fields_of(line).len() >= 4, "parseable line: {line}");
-        assert_eq!(line.matches("v3\t").count(), 1, "no merged lines: {line}");
+        assert_eq!(line.matches("v4\t").count(), 1, "no merged lines: {line}");
     }
 }
 
@@ -726,13 +726,13 @@ fn large_registry_records_by_receipt_without_scanning_the_log() {
     assert!(content.starts_with(&prefilled), "legacy bulk untouched");
     let lines: Vec<&str> = content.lines().collect();
     assert_eq!(lines.len(), 5002, "5000 legacy + 2 occurrences");
-    let v3: Vec<&str> = lines
+    let v4: Vec<&str> = lines
         .iter()
-        .filter(|line| line.starts_with("v3\t"))
+        .filter(|line| line.starts_with("v4\t"))
         .copied()
         .collect();
-    assert_eq!(v3.len(), 2, "exactly the two pushes: {v3:?}");
-    assert_ne!(fields_of(v3[0])[2], fields_of(v3[1])[2]);
+    assert_eq!(v4.len(), 2, "exactly the two pushes: {v4:?}");
+    assert_ne!(fields_of(v4[0])[2], fields_of(v4[1])[2]);
 
     // Bounded by construction, asserted structurally: the managed
     // script contains no log scan, and the Rust recorder decides
@@ -741,7 +741,7 @@ fn large_registry_records_by_receipt_without_scanning_the_log() {
     let script = managed_hook_script("pre-push");
     assert!(!script.contains("grep"), "script must not scan the log");
     assert!(script.contains(HOOK_RECEIPTS_DIR), "script uses receipts");
-    let recorded_id = fields_of(v3[1])[2].to_string();
+    let recorded_id = fields_of(v4[1])[2].to_string();
     let count_before = lines.len();
     let capture = HookCheckoutCapture::capture_at(&fixture.project);
     let receipt = record_hook_event_occurrence(
@@ -772,7 +772,7 @@ fn legacy_v2_events_still_reconcile_and_converge() {
         "legacy\n",
     );
     // The ref really is on the remote (pushed without hooks, so
-    // no v3 occurrence exists): only the legacy line below speaks.
+    // no v4 occurrence exists): only the legacy line below speaks.
     git_setup_ok(
         &fixture.project,
         &["push", "-q", "origin", "feature/legacy-v2"],

@@ -30,9 +30,15 @@
 //! it never waits on the network and a recording failure never blocks
 //! Git. The event captures the checkout destination at occurrence
 //! time (branch, worktree root, Git and common directories, detached
-//! HEAD, HEAD commit and hook arguments; HDB-80) so a later consumer
-//! can revalidate that captured context instead of guessing from
-//! whatever checkout happens to be current then. A recording failure
+//! HEAD and HEAD commit; HDB-80) so a later consumer can revalidate
+//! that captured context instead of guessing from whatever checkout
+//! happens to be current then. Since HDB-107 the written line is a
+//! minimized v4 record: it carries only the fields the consumer
+//! needs (for `pre-push`, the remote alias, a digest of the raw
+//! locator and the requested refs; full arguments and stdin still
+//! reach the previous hook byte for byte and still feed the
+//! semantic idempotency-key digest, but a credential-bearing URL
+//! or any other full argument never reaches the diary). A recording failure
 //! appends one diagnostic line to `hook-failures.log` (or stderr when
 //! even that is unwritable) and still exits 0. In a hosted-profile
 //! process (`HODEI_BOARDS_HOSTED_MODE`) the script exits 0
@@ -683,10 +689,12 @@ fn previous_sidecar_name(hook: &str) -> String {
 /// arguments and captured stdin, propagates a non-zero exit status
 /// as a veto, skips both delegation and recording in a hosted
 /// process, delegates without recording under the bypass
-/// environment variable, and otherwise appends one local v3 event
-/// line carrying a freshly minted occurrence identity beside the
-/// semantic idempotency-key digest of hook, HEAD, arguments, stdin
-/// and captured checkout (HDB-106). Re-recording is decided by one
+/// environment variable, and otherwise appends one local minimized
+/// v4 event line (HDB-107) carrying a freshly minted occurrence
+/// identity beside the semantic idempotency-key digest of hook,
+/// HEAD, arguments, stdin and captured checkout (HDB-106); the
+/// full arguments and stdin feed only that digest and the
+/// delegation above, never the diary line. Re-recording is decided by one
 /// receipt file per occurrence identity, never by scanning the
 /// event log, and an empty `pre-push` records nothing. The
 /// `prepare-commit-msg` and `commit-msg` scripts
@@ -850,7 +858,42 @@ fi
 case "$event_id" in
   *[!A-Za-z0-9._-]*) event_id="evt-$(date +%s 2>/dev/null)-$$-$rand_suffix" ;;
 esac
-event="$(printf 'v3\t%s\t%s\t%s\targs=%s\thead=%s\tstdin=%s\tbranch=%s\troot=%s\tgitdir=%s\tcommon=%s\tdetached=%s' "$hook_name" "$event_id" "$digest" "$*" "$head" "$stdin_flat" "$branch_flat" "$root_flat" "$gitdir_flat" "$common_flat" "$detached")"
+payload=""
+if [ "$hook_name" = "pre-push" ]; then
+  remote_name=""
+  locator_material=""
+  if [ "$#" -ge 2 ]; then
+    remote_name="$1"
+    locator_material="$2"
+  elif [ "$#" -eq 1 ]; then
+    locator_material="$1"
+    case "$1" in
+      *://*|/*|.*|*.git) ;;
+      *@*:*) ;;
+      *) remote_name="$1" ;;
+    esac
+  fi
+  remote_name_flat="$(printf '%s' "$remote_name" | tr '\t\n\r' '   ')"
+  if command -v sha256sum >/dev/null 2>&1; then
+    locator_digest="$(printf '%s' "$locator_material" | sha256sum | awk '{{print $1}}')"
+  elif command -v shasum >/dev/null 2>&1; then
+    locator_digest="$(printf '%s' "$locator_material" | shasum -a 256 | awk '{{print $1}}')"
+  elif command -v openssl >/dev/null 2>&1; then
+    locator_digest="$(printf '%s' "$locator_material" | openssl dgst -sha256 | awk '{{print $NF}}')"
+  else
+    locator_digest="$(printf '%s' "$locator_material" | cksum | awk '{{print $1"-"$2}}')"
+  fi
+  payload="$(printf '\tremoteName=%s\tlocatorDigest=%s\trefs=%s' "$remote_name_flat" "$locator_digest" "$stdin_flat")"
+elif [ "$hook_name" = "post-checkout" ]; then
+  new_head_flat="$(printf '%s' "${{2:-}}" | tr '\t\n\r' '   ')"
+  file_only=0
+  if [ "${{3:-}}" = "0" ]; then file_only=1; fi
+  payload="$(printf '\tnewHead=%s\tfileOnly=%s' "$new_head_flat" "$file_only")"
+elif [ "$hook_name" = "post-rewrite" ]; then
+  command_flat="$(printf '%s' "${{1:-}}" | tr '\t\n\r' '   ')"
+  payload="$(printf '\tcommand=%s\trewrites=%s' "$command_flat" "$stdin_flat")"
+fi
+event="$(printf 'v4\t%s\t%s\t%s\thead=%s%s\tbranch=%s\troot=%s\tgitdir=%s\tcommon=%s\tdetached=%s' "$hook_name" "$event_id" "$digest" "$head" "$payload" "$branch_flat" "$root_flat" "$gitdir_flat" "$common_flat" "$detached")"
 if ! mkdir -p "$git_common/hodei-boards/hook-event-receipts" 2>/dev/null; then
   printf 'hodei-boards hook: could not create local hook state for %s event %s; run `hodei-boards hooks reconcile` after fixing the local hook state\n' "$hook_name" "$event_id" >&2
   exit 0
@@ -889,7 +932,7 @@ pub struct EventId(String);
 
 impl EventId {
     /// Validates and wraps an occurrence identity supplied by a
-    /// caller (for example one read back from a v3 event line).
+    /// caller (for example one read back from a v4 event line).
     ///
     /// # Errors
     ///
@@ -942,7 +985,7 @@ impl EventId {
         Self(format!("evt-{secs}-{}-{random_hex}", std::process::id()))
     }
 
-    /// The identity as written in a v3 event line and receipt file.
+    /// The identity as written in a v4 event line and receipt file.
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
@@ -957,13 +1000,14 @@ impl fmt::Display for EventId {
 
 /// Semantic identity of a hook operation (HDB-106).
 ///
-/// The digest of hook, HEAD, arguments, stdin and, for v2/v3
+/// The digest of hook, HEAD, arguments, stdin and, for v2/v3/v4
 /// captures, the checkout destination. Two genuine occurrences
 /// with equal content share one `IdempotencyKey` while carrying
 /// different `EventId`s; the key correlates equal operations, it
 /// never collapses distinct occurrences into one effect. The
-/// digest material is unchanged from the v1/v2 formats, so a v3
-/// key equals the digest the same content carried as v2.
+/// digest material is unchanged from the v1/v2 formats, so a v4
+/// key equals the digest the same content carried as v2 (HDB-107
+/// minimizes only the stored fields, never this material).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct IdempotencyKey(String);
 
@@ -1112,8 +1156,96 @@ fn event_digest_v2(
     sha256_hex(&material)
 }
 
+/// Whether a `pre-push` argument spells a locator (URL or path)
+/// rather than a configured remote name. Shared by the v4 emitter
+/// here, the managed shell script's twin logic and the legacy
+/// reader in [`crate::git_events`] (HDB-107 minimized contract).
+pub(crate) fn locator_argument_looks_like_value(value: &str) -> bool {
+    value.contains("://")
+        || value.starts_with('/')
+        || value.starts_with('.')
+        || value.ends_with(".git")
+        || (value.contains('@') && value.contains(':'))
+}
+
+/// Raw locator material of a `pre-push` invocation: the URL
+/// argument when present, otherwise the single argument, exactly
+/// as the legacy reader derived it (HDB-81).
+pub(crate) fn remote_locator_material(args: &[String]) -> &str {
+    args.get(1).map_or_else(
+        || args.first().map(String::as_str).unwrap_or_default(),
+        String::as_str,
+    )
+}
+
+/// Configured remote name of a `pre-push` invocation, when the
+/// first argument is a name rather than a locator (HDB-81/107).
+pub(crate) fn remote_name_of(args: &[String]) -> Option<String> {
+    match (args.first().map(String::as_str), args.get(1)) {
+        (Some(value), Some(_)) => Some(value.to_string()),
+        (Some(value), None) if !locator_argument_looks_like_value(value) => Some(value.to_string()),
+        _ => None,
+    }
+}
+
+/// Digest identifying a remote locator without persisting it
+/// (HDB-81/107). The v4 diary stores only this digest, never the
+/// raw locator, so a credential-bearing URL cannot leak into it.
+pub(crate) fn remote_locator_digest_of(material: &str) -> String {
+    sha256_hex(material.as_bytes())
+}
+
+/// Minimized diary payload of one hook occurrence (HDB-107):
+/// only the fields the consumer in [`crate::git_events`] needs,
+/// never the full arguments or stdin. The managed shell script
+/// writes the same fields; both emitters share this contract
+/// under the v4 line version, while legacy v1/v2/v3 lines keep
+/// their full `args=`/`stdin=` fields readable by the consumer.
+fn minimized_payload_fields(
+    hook: &str,
+    args: &[String],
+    stdin_flat: &str,
+) -> Vec<(&'static str, String)> {
+    match hook {
+        "pre-push" => vec![
+            (
+                "remoteName",
+                HookCheckoutCapture::flat(&remote_name_of(args).unwrap_or_default()),
+            ),
+            (
+                "locatorDigest",
+                remote_locator_digest_of(remote_locator_material(args)),
+            ),
+            ("refs", stdin_flat.to_string()),
+        ],
+        "post-checkout" => vec![
+            (
+                "newHead",
+                HookCheckoutCapture::flat(args.get(1).map(String::as_str).unwrap_or_default()),
+            ),
+            (
+                "fileOnly",
+                if args.get(2).map(String::as_str) == Some("0") {
+                    "1".to_string()
+                } else {
+                    "0".to_string()
+                },
+            ),
+        ],
+        "post-rewrite" => vec![
+            (
+                "command",
+                HookCheckoutCapture::flat(args.first().map(String::as_str).unwrap_or_default()),
+            ),
+            ("rewrites", stdin_flat.to_string()),
+        ],
+        _ => Vec::new(),
+    }
+}
+
 /// Records one brief event for a new occurrence in the local
-/// hook event log (legacy v1 shape, without checkout capture).
+/// hook event log (a minimized v4 line without checkout capture,
+/// HDB-107).
 ///
 /// Each call is a new occurrence: it mints a fresh `EventId`, so
 /// calling again with identical content appends a second,
@@ -1140,9 +1272,9 @@ pub fn record_hook_event(
     .recorded)
 }
 
-/// Records one brief v3 event for a new occurrence carrying the
-/// checkout destination captured at occurrence time (HDB-80,
-/// HDB-106).
+/// Records one brief minimized v4 event for a new occurrence
+/// carrying the checkout destination captured at occurrence time
+/// (HDB-80, HDB-106, HDB-107).
 ///
 /// Each call mints a fresh `EventId`: the same commit or branch
 /// switch in two linked worktrees, and two genuine occurrences
@@ -1179,9 +1311,9 @@ pub fn record_hook_event_with_checkout(
 /// receipt reports `duplicate` and no second line is appended,
 /// whatever the content now presented. The check is one receipt
 /// lookup, never a scan of the event log, so recording stays
-/// bounded as the log grows. With a checkout capture the line is
-/// v3 (the managed-script shape); without one it keeps the
-/// legacy v1 shape plus the occurrence field. An empty
+/// bounded as the log grows. The line is always the minimized
+/// v4 shape (the managed-script shape, with or without a checkout
+/// capture; HDB-107). An empty
 /// `pre-push` stdin records nothing, mirroring the shell script:
 /// a push that moves no ref is not a publication.
 pub fn record_hook_event_occurrence(
@@ -1229,29 +1361,27 @@ fn record_hook_event_inner(
     let stdin_flat = String::from_utf8_lossy(stdin)
         .replace('\n', ";")
         .replace(['\t', '\r'], " ");
-    let line = match capture {
-        None => {
-            format!(
-                "v1\t{hook}\t{}\teventId={}\targs={}\thead={head}\tstdin={stdin_flat}",
-                idempotency_key.as_str(),
-                event_id.as_str(),
-                args.join(" ")
-            )
-        }
-        Some(capture) => {
-            format!(
-                "v3\t{hook}\t{}\t{}\targs={}\thead={head}\tstdin={stdin_flat}\tbranch={}\troot={}\tgitdir={}\tcommon={}\tdetached={}",
-                event_id.as_str(),
-                idempotency_key.as_str(),
-                args.join(" "),
-                HookCheckoutCapture::flat(&capture.branch),
-                HookCheckoutCapture::flat(&capture.worktree_root),
-                HookCheckoutCapture::flat(&capture.git_dir),
-                HookCheckoutCapture::flat(&capture.common_dir),
-                if capture.detached { "1" } else { "0" },
-            )
-        }
-    };
+    // Minimized v4 diary line (HDB-107): the full arguments and
+    // stdin fed only the idempotency-key digest above; the line
+    // itself carries just the fields the consumer needs.
+    let mut line = format!(
+        "v4\t{hook}\t{}\t{}\thead={head}",
+        event_id.as_str(),
+        idempotency_key.as_str()
+    );
+    for (key, value) in minimized_payload_fields(hook, args, &stdin_flat) {
+        line.push_str(&format!("\t{key}={value}"));
+    }
+    if let Some(capture) = capture {
+        line.push_str(&format!(
+            "\tbranch={}\troot={}\tgitdir={}\tcommon={}\tdetached={}",
+            HookCheckoutCapture::flat(&capture.branch),
+            HookCheckoutCapture::flat(&capture.worktree_root),
+            HookCheckoutCapture::flat(&capture.git_dir),
+            HookCheckoutCapture::flat(&capture.common_dir),
+            if capture.detached { "1" } else { "0" },
+        ));
+    }
     let log_path = dir.join(HOOK_EVENTS_FILE);
     let mut file = fs::OpenOptions::new()
         .create(true)
@@ -1790,11 +1920,20 @@ mod tests {
             HOOK_FAILURES_FILE,
             "event-log-append-failed",
             HOOK_RECEIPTS_DIR,
-            "v3\\t%s\\t%s\\t%s",
+            "v4\\t%s\\t%s\\t%s\\thead=%s%s\\tbranch=%s",
+            "remoteName=%s",
+            "locatorDigest=%s",
+            "refs=%s",
+            "newHead=%s",
+            "fileOnly=%s",
+            "command=%s",
+            "rewrites=%s",
         ] {
             assert!(script.contains(needle), "script misses {needle}");
         }
-        for forbidden in ["curl", "wget", "fetch", "pull", "git push", "clone", "nc "] {
+        for forbidden in [
+            "curl", "wget", "fetch", "pull", "git push", "clone", "nc ", "args=%s", "stdin=%s",
+        ] {
             assert!(
                 !script.contains(forbidden),
                 "hook script must never wait on the network ({forbidden})"
@@ -1856,7 +1995,7 @@ mod tests {
             .expect("event log");
         assert_eq!(log.lines().count(), 3, "log: {log}");
         assert!(
-            log.lines().all(|line| line.starts_with("v3\t")),
+            log.lines().all(|line| line.starts_with("v4\t")),
             "log: {log}"
         );
         assert!(
@@ -1917,13 +2056,111 @@ mod tests {
             .expect("event log");
         let lines: Vec<&str> = log.lines().collect();
         assert_eq!(lines.len(), 3, "log: {log}");
-        let event_of = |line: &str| {
-            line.split('\t')
-                .find_map(|field| field.strip_prefix("eventId="))
-                .expect("eventId field")
-                .to_string()
-        };
+        assert!(
+            lines.iter().all(|line| line.starts_with("v4\tpre-push\t")),
+            "log: {log}"
+        );
+        let event_of = |line: &str| line.split('\t').nth(2).expect("event id").to_string();
         assert_ne!(event_of(lines[0]), event_of(lines[1]), "log: {log}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn record_event_minimizes_pre_push_without_credential_url() {
+        let dir =
+            std::env::temp_dir().join(format!("hodei-boards-hooks-v4-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let capture = HookCheckoutCapture {
+            branch: "feature/task-1".to_string(),
+            worktree_root: "/wt-a".to_string(),
+            git_dir: "/clone/.git/worktrees/a".to_string(),
+            common_dir: "/clone/.git".to_string(),
+            detached: false,
+        };
+        let url = "https://user:s3cr3tpass@host.invalid/private/repo.git";
+        let args = vec!["origin".to_string(), url.to_string()];
+        let stdin = b"refs/heads/main abc123 refs/heads/main 000;\n";
+        assert!(
+            record_hook_event_with_checkout(&dir, "pre-push", "head1", &args, stdin, &capture)
+                .expect("record")
+        );
+        let log = fs::read_to_string(dir.join(HOOKS_STATE_DIR).join(HOOK_EVENTS_FILE))
+            .expect("event log");
+        let line = log.lines().next().expect("one line");
+        assert!(line.starts_with("v4\tpre-push\t"), "log: {log}");
+        assert!(line.contains("\tremoteName=origin\t"), "log: {log}");
+        assert!(line.contains("refs/heads/main"), "log: {log}");
+        for forbidden in [
+            "s3cr3tpass",
+            "host.invalid",
+            "private/repo",
+            "args=",
+            "stdin=",
+        ] {
+            assert!(!line.contains(forbidden), "diary leaks {forbidden}: {log}");
+        }
+        // The semantic key is unchanged: it still digests the full
+        // arguments and stdin, exactly as a v2 line for the same
+        // content would (HDB-107 keeps the HDB-106 key material).
+        let expected_key = event_digest_v2("pre-push", "head1", &args, stdin, &capture);
+        let fields: Vec<&str> = line.split('\t').collect();
+        assert_eq!(fields[3], expected_key, "log: {log}");
+        assert!(
+            line.contains(&format!("locatorDigest={}", sha256_hex(url.as_bytes()))),
+            "log: {log}"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn record_event_minimizes_checkout_and_rewrite_payloads() {
+        let dir = std::env::temp_dir().join(format!(
+            "hodei-boards-hooks-v4b-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let capture = HookCheckoutCapture {
+            branch: "feature/task-1".to_string(),
+            worktree_root: "/wt-a".to_string(),
+            git_dir: "/clone/.git/worktrees/a".to_string(),
+            common_dir: "/clone/.git".to_string(),
+            detached: false,
+        };
+        let checkout_args = vec!["prev000".to_string(), "new111".to_string(), "1".to_string()];
+        assert!(record_hook_event_with_checkout(
+            &dir,
+            "post-checkout",
+            "new111",
+            &checkout_args,
+            b"",
+            &capture
+        )
+        .expect("record checkout"));
+        let rewrite_args = vec!["rebase".to_string()];
+        assert!(record_hook_event_with_checkout(
+            &dir,
+            "post-rewrite",
+            "head9",
+            &rewrite_args,
+            b"old1 new1\n",
+            &capture
+        )
+        .expect("record rewrite"));
+        let log = fs::read_to_string(dir.join(HOOKS_STATE_DIR).join(HOOK_EVENTS_FILE))
+            .expect("event log");
+        let lines: Vec<&str> = log.lines().collect();
+        assert_eq!(lines.len(), 2, "log: {log}");
+        assert!(lines[0].starts_with("v4\tpost-checkout\t"), "log: {log}");
+        assert!(lines[0].contains("\tnewHead=new111\t"), "log: {log}");
+        assert!(lines[0].contains("\tfileOnly=0"), "log: {log}");
+        assert!(!lines[0].contains("prev000"), "log: {log}");
+        assert!(lines[1].starts_with("v4\tpost-rewrite\t"), "log: {log}");
+        assert!(lines[1].contains("\tcommand=rebase\t"), "log: {log}");
+        assert!(lines[1].contains("\trewrites=old1 new1"), "log: {log}");
+        for line in &lines {
+            assert!(!line.contains("args="), "log: {log}");
+            assert!(!line.contains("stdin="), "log: {log}");
+        }
         let _ = fs::remove_dir_all(&dir);
     }
 

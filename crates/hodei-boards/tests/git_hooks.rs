@@ -310,8 +310,8 @@ fn double_install_produces_one_invocation_and_preserves_pre_push() {
         .map(|line| line.split('\t').collect())
         .collect();
     assert!(
-        fields.iter().all(|line| line[0] == "v3"),
-        "managed script writes v3 occurrences: {events:?}"
+        fields.iter().all(|line| line[0] == "v4"),
+        "managed script writes minimized v4 occurrences: {events:?}"
     );
     assert_ne!(
         fields[1][2], fields[2][2],
@@ -667,6 +667,60 @@ fn hosted_invocation_never_delegates_or_records() {
     assert!(
         !fresh.join(".git/hooks/pre-push").exists(),
         "hosted CLI writes no hook"
+    );
+}
+
+#[test]
+fn minimized_diary_preserves_previous_hook_and_hides_credential_url() {
+    let project = make_project("minimized", false);
+    init_repository(&project);
+    write_executable(&project.join(".git/hooks/pre-push"), PREV_OK);
+    let install = run(&project, &["hooks", "install"]);
+    assert!(install.status.success(), "install: {}", stderr(&install));
+
+    // The previous hook receives arguments and stdin byte for byte,
+    // including the credential-bearing URL Git would pass it
+    // (HDB-107 criterion 1): minimization applies only to the diary.
+    let url = "https://user:s3cr3tpass@host.invalid/private/repo.git";
+    let stdin =
+        b"refs/heads/main abc123refs refs/heads/main 0000000000000000000000000000000000000000\n";
+    let invoked = invoke_hook(&project, "pre-push", &["origin", url], stdin, &[]);
+    assert!(invoked.status.success(), "invoke: {}", stderr(&invoked));
+    let prev_log = fs::read_to_string(project.join("prev.log")).expect("prev log");
+    assert!(
+        prev_log.contains(url),
+        "previous hook receives the full URL: {prev_log}"
+    );
+    assert!(
+        prev_log.contains("refs/heads/main abc123refs"),
+        "previous hook receives stdin intact: {prev_log}"
+    );
+
+    // The diary keeps the remote alias and refs, never the full
+    // private address or its credentials.
+    let events = event_lines(&project, "pre-push");
+    assert_eq!(events.len(), 1, "one pre-push event: {events:?}");
+    let line = &events[0];
+    assert!(line.starts_with("v4\tpre-push\t"), "v4 line: {line}");
+    assert!(line.contains("\tremoteName=origin\t"), "alias kept: {line}");
+    assert!(line.contains("refs/heads/main"), "refs kept: {line}");
+    for forbidden in ["s3cr3tpass", "host.invalid", "private/repo", "args="] {
+        assert!(!line.contains(forbidden), "diary leaks {forbidden}: {line}");
+    }
+
+    // Reconciliation resolves the same push destination from the
+    // minimized line: alias and locator digest, no persisted locator.
+    let report = run(&project, &["hooks", "reconcile", "--json"]);
+    assert!(report.status.success(), "reconcile: {}", stderr(&report));
+    let text = stdout(&report);
+    assert!(text.contains("\"remoteName\":\"origin\""), "report: {text}");
+    assert!(
+        !text.contains("\"remoteLocator\":"),
+        "no full locator persists in the registry: {text}"
+    );
+    assert!(
+        !text.contains("s3cr3tpass") && !text.contains("host.invalid"),
+        "no credential or private host in the report: {text}"
     );
 }
 
