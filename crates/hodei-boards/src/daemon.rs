@@ -966,11 +966,23 @@ fn mtime_nanos_of(metadata: &std::fs::Metadata) -> i128 {
 /// modification time in nanoseconds.
 type TreeEntry = (String, u64, i128);
 
+/// Metadata of one watched entry. Follows symlinks like before;
+/// when following fails because the link dangles (target absent
+/// or a loop), the link itself is represented from
+/// `symlink_metadata` instead of failing the whole snapshot
+/// (HDB-104 review): a missing target is not a folder read
+/// failure and must not freeze the tree.
+fn entry_metadata(path: &Path) -> Result<std::fs::Metadata, std::io::Error> {
+    std::fs::metadata(path).or_else(|_| std::fs::symlink_metadata(path))
+}
+
 /// Snapshots the watched tree under `root` (bounded depth, as
-/// before). A read or metadata failure is an error, never a
-/// silently smaller snapshot: diffing against a partial walk
-/// would announce false deletions for every path the failure
-/// merely hid, so callers must fail closed instead (HDB-104).
+/// before). A `read_dir` failure is an error, never a silently
+/// smaller snapshot: diffing against a partial walk would
+/// announce false deletions for every path the failure merely
+/// hid, so callers must fail closed instead (HDB-104). Entries
+/// are described by [`entry_metadata`], so a dangling symlink
+/// stays an ordinary entry rather than a read failure.
 fn tree_signature(root: &Path) -> Result<Vec<TreeEntry>, std::io::Error> {
     fn walk(dir: &Path, depth: usize, out: &mut Vec<TreeEntry>) -> Result<(), std::io::Error> {
         let entries = std::fs::read_dir(dir)?;
@@ -980,7 +992,7 @@ fn tree_signature(root: &Path) -> Result<Vec<TreeEntry>, std::io::Error> {
         }
         paths.sort();
         for path in paths {
-            let metadata = std::fs::metadata(&path)?;
+            let metadata = entry_metadata(&path)?;
             out.push((
                 path.display().to_string(),
                 metadata.len(),
@@ -2981,6 +2993,54 @@ mod tests {
             view.is_empty(),
             "empty folder is empty, unlike the unreadable one"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_file(&db);
+    }
+
+    /// HDB-104 review blocker: a dangling symlink (target does not
+    /// exist) is an entry, not an unreadable folder. Its presence
+    /// must not freeze the tree: edits elsewhere are still
+    /// announced, and removing the symlink is announced as a
+    /// deletion. Only `read_dir` failures reserve the read-error
+    /// invalidation.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn dangling_symlink_does_not_freeze_tree_and_its_removal_is_announced() {
+        let dir = temp_watch_dir("dangling");
+        write_file(&dir.join("seed.md"), "# Seed\nversion one\n");
+        std::os::unix::fs::symlink("nowhere.md", dir.join("dangling.md"))
+            .expect("create dangling symlink");
+        let db = temp_state("dangling");
+        let store = Arc::new(SqliteOperationStore::open_local(&db).expect("open store"));
+        let shared = shared_with(store, HashSet::new());
+        let mut state = WatchDirState {
+            signature: tree_signature(&dir).expect("baseline signature with dangling symlink"),
+            read_failed: false,
+        };
+        let (sender, mut receiver) = tokio::sync::mpsc::channel(4096);
+
+        // Editing another file is announced while the dangling
+        // symlink exists: the tree is not frozen and no read-error
+        // invalidation fires.
+        write_file(&dir.join("seed.md"), "# Seed\nversion two, longer\n");
+        poll_watch_dir(&shared, &mut state, &dir, &sender).await;
+        let details = drain_notify_details(&mut receiver);
+        assert_eq!(
+            details.len(),
+            1,
+            "edit announced despite dangling symlink: {details:?}"
+        );
+        assert!(details[0].ends_with("seed.md"), "{}", details[0]);
+        assert!(!state.read_failed, "dangling symlink is not a read failure");
+        assert_eq!(metrics_of(&shared).watch_invalidations_total(), 0);
+
+        // Removing the symlink is an ordinary announced deletion.
+        std::fs::remove_file(dir.join("dangling.md")).expect("remove dangling symlink");
+        poll_watch_dir(&shared, &mut state, &dir, &sender).await;
+        let details = drain_notify_details(&mut receiver);
+        assert_eq!(details.len(), 1, "symlink removal announced: {details:?}");
+        assert!(details[0].ends_with("dangling.md"), "{}", details[0]);
+        assert_eq!(metrics_of(&shared).watch_invalidations_total(), 0);
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_file(&db);
     }
