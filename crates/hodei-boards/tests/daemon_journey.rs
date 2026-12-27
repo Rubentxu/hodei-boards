@@ -702,6 +702,230 @@ fn markdown_watch_groups_file_changes() {
     );
 }
 
+fn metric(status: &Value, key: &str) -> u64 {
+    status["metrics"][key].as_u64().unwrap_or(0)
+}
+
+/// Polls daemon status until `pred` holds (10 s deadline).
+fn wait_until(fx: &Fixture, what: &str, mut pred: impl FnMut(&Value) -> bool) -> Value {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        if let Ok(status) = fx.status() {
+            if pred(&status) {
+                return status;
+            }
+        }
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for {what}; last status: {:?}",
+            fx.status()
+        );
+        std::thread::sleep(Duration::from_millis(150));
+    }
+}
+
+/// AC1 (HDB-104): one create plus twenty content edits landing in
+/// the same watch cycle must not be announced as a partial sample.
+/// When the daemon's bounded sample cannot cover the burst, it
+/// emits a single whole-project invalidation instead, and the
+/// snapshot advances past the compensated change (no repeat).
+#[test]
+fn watch_overflow_invalidates_project_instead_of_partial_notices() {
+    let fx = Fixture::new("watch1");
+    let watch_dir = fx.base.join("watched");
+    fs::create_dir_all(&watch_dir).expect("watch dir");
+    for index in 0..20 {
+        fs::write(
+            watch_dir.join(format!("f{index:02}.md")),
+            format!("# F{index}\nversion one\n"),
+        )
+        .expect("seed file");
+    }
+    fx.start(&[
+        "--watch",
+        watch_dir.display().to_string().as_str(),
+        "--debounce-ms",
+        "60",
+    ]);
+    // Let the watcher take its baseline snapshot.
+    std::thread::sleep(Duration::from_millis(600));
+
+    // One cycle: create one file and edit the other twenty.
+    fs::write(watch_dir.join("new.md"), "# New\nbrand new\n").expect("create new.md");
+    for index in 0..20 {
+        fs::write(
+            watch_dir.join(format!("f{index:02}.md")),
+            format!("# F{index}\nversion two with a longer body {index}\n"),
+        )
+        .expect("edit file");
+    }
+
+    let status = wait_until(&fx, "change_overflow invalidation", |status| {
+        metric(status, "watch_invalidations_total") >= 1
+    });
+    eprintln!(
+        "watch-overflow: invalidations={} notifies={} batches={}",
+        metric(&status, "watch_invalidations_total"),
+        metric(&status, "notifies_total"),
+        metric(&status, "batches_total")
+    );
+    let invalidations = metric(&status, "watch_invalidations_total");
+    assert!(
+        invalidations >= 1,
+        "partial sample must invalidate: {status}"
+    );
+
+    // The invalidation compensated the burst: with no further
+    // edits, later polls announce nothing more (no repeat spam,
+    // no silently stranded remainder surfacing piecemeal).
+    let notifies = metric(&status, "notifies_total");
+    std::thread::sleep(Duration::from_millis(800));
+    let settled = fx.status().expect("settled status");
+    assert_eq!(
+        metric(&settled, "watch_invalidations_total"),
+        invalidations,
+        "invalidation must not repeat without new changes: {settled}"
+    );
+    assert_eq!(
+        metric(&settled, "notifies_total"),
+        notifies,
+        "no further notices without new changes: {settled}"
+    );
+}
+
+/// AC2 (HDB-104) journey leg: a burst of one hundred changed files
+/// exceeds the bounded sample, so a single invalidation is emitted
+/// and the recovery signal stands on its own — no further edit is
+/// needed to trigger it. The lost-send leg (a failed enqueue must
+/// freeze the snapshot and retry on the next poll, again without
+/// waiting for another edit) is covered deterministically by the
+/// daemon unit tests with a dead channel.
+#[test]
+fn watch_hundred_file_burst_invalidates_without_another_edit() {
+    let fx = Fixture::new("watch2");
+    let watch_dir = fx.base.join("watched");
+    fs::create_dir_all(&watch_dir).expect("watch dir");
+    fs::write(watch_dir.join("seed.md"), "# Seed\n").expect("seed file");
+    fx.start(&[
+        "--watch",
+        watch_dir.display().to_string().as_str(),
+        "--debounce-ms",
+        "60",
+    ]);
+    std::thread::sleep(Duration::from_millis(600));
+
+    for index in 0..100 {
+        fs::write(
+            watch_dir.join(format!("bulk{index:03}.md")),
+            format!("# Bulk {index}\n"),
+        )
+        .expect("bulk file");
+    }
+    // No further filesystem change after the burst: recovery must
+    // be triggered by the invalidation signal itself.
+    let status = wait_until(&fx, "hundred-file invalidation", |status| {
+        metric(status, "watch_invalidations_total") >= 1
+    });
+    eprintln!(
+        "watch-hundred: invalidations={} notifies={}",
+        metric(&status, "watch_invalidations_total"),
+        metric(&status, "notifies_total")
+    );
+    assert!(
+        metric(&status, "notifies_total") <= 64 + 1,
+        "announcements stay bounded even for a hundred-file burst: {status}"
+    );
+    let invalidations = metric(&status, "watch_invalidations_total");
+    std::thread::sleep(Duration::from_millis(800));
+    let settled = fx.status().expect("settled status");
+    assert_eq!(
+        metric(&settled, "watch_invalidations_total"),
+        invalidations,
+        "one burst, one invalidation: {settled}"
+    );
+}
+
+/// AC3 (HDB-104): a directory that cannot be read (here: replaced
+/// by a regular file, so reading it fails for any user) is not an
+/// empty directory. No per-file deletions may be announced for it;
+/// a single read-error invalidation is emitted for the episode.
+/// Once the directory is readable again and truly empty, the real
+/// deletions of its former files are announced.
+#[test]
+fn watch_unreadable_dir_is_not_empty_no_false_deletions() {
+    let fx = Fixture::new("watch3");
+    let watch_dir = fx.base.join("watched");
+    fs::create_dir_all(&watch_dir).expect("watch dir");
+    for name in ["a.md", "b.md", "c.md"] {
+        fs::write(watch_dir.join(name), format!("# {name}\n")).expect("seed file");
+    }
+    fx.start(&[
+        "--watch",
+        watch_dir.display().to_string().as_str(),
+        "--debounce-ms",
+        "60",
+    ]);
+    std::thread::sleep(Duration::from_millis(600));
+    let baseline = fx.status().expect("baseline status");
+    let base_notifies = metric(&baseline, "notifies_total");
+    let base_invalidations = metric(&baseline, "watch_invalidations_total");
+    eprintln!(
+        "watch-unreadable baseline: notifies={} invalidations={}",
+        base_notifies, base_invalidations
+    );
+
+    // Make the watched path unreadable as a directory.
+    fs::remove_dir_all(&watch_dir).expect("remove watch dir");
+    fs::write(&watch_dir, "not a directory\n").expect("replace with file");
+
+    let status = wait_until(&fx, "read-error invalidation", |status| {
+        metric(status, "watch_invalidations_total") > base_invalidations
+    });
+    eprintln!(
+        "watch-unreadable: invalidations={} notifies={} (baseline notifies={})",
+        metric(&status, "watch_invalidations_total"),
+        metric(&status, "notifies_total"),
+        base_notifies
+    );
+    assert_eq!(
+        metric(&status, "notifies_total"),
+        base_notifies + 1,
+        "only the single invalidation notice; zero false deletions: {status}"
+    );
+
+    // The episode is announced once, not on every poll.
+    std::thread::sleep(Duration::from_millis(800));
+    let during = fx.status().expect("status during unreadable episode");
+    assert_eq!(
+        metric(&during, "watch_invalidations_total"),
+        base_invalidations + 1,
+        "read-error invalidation emitted once per episode: {during}"
+    );
+    assert_eq!(
+        metric(&during, "notifies_total"),
+        base_notifies + 1,
+        "still no false deletions while unreadable: {during}"
+    );
+
+    // Readable and truly empty again: the three real deletions are
+    // now announced as ordinary bounded notices.
+    fs::remove_file(&watch_dir).expect("remove placeholder file");
+    fs::create_dir_all(&watch_dir).expect("recreate empty dir");
+    let restored = wait_until(&fx, "true deletions after restore", |status| {
+        metric(status, "notifies_total") >= base_notifies + 1 + 3
+    });
+    eprintln!(
+        "watch-unreadable restored: invalidations={} notifies={}",
+        metric(&restored, "watch_invalidations_total"),
+        metric(&restored, "notifies_total")
+    );
+    assert_eq!(
+        metric(&restored, "watch_invalidations_total"),
+        base_invalidations + 1,
+        "restoring an empty dir needs no new invalidation: {restored}"
+    );
+}
+
 #[test]
 fn daemon_help_prints_usage() {
     for args in [&["daemon", "--help"][..], &["daemon"][..]] {
