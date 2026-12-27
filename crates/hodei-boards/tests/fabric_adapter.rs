@@ -9,13 +9,19 @@ use std::process::Command;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use hodei_boards::fabric_adapter::{FabricService, FabricServiceError, JsonFixtureFabricDriver};
+use hodei_boards::fabric_adapter::{
+    build_fabric_repeat_view, build_fabric_trace, FabricService, FabricServiceError,
+    FabricTraceContext, JsonFixtureFabricDriver,
+};
 use hodei_boards::task_execution::ExecutionService;
 use hodei_boards_core::extension::TaskIdentity;
 use hodei_boards_core::{
-    context_hrn, criterion_identity, CriterionBinding, DelegationGrant, ExecutionLimits,
-    ExecutionRequest, ExecutionRoute, FabricError, FabricReexecution, FabricStartAuthorization,
-    FabricStartSpec, VerifiedPrincipal, WorkOrderRef, EXECUTION_ACTION, EXECUTION_SCHEMA_VERSION,
+    context_hrn, criterion_identity, evidence_rewrite_status, CriterionBinding, DelegationGrant,
+    ExecutionLimits, ExecutionRequest, ExecutionRoute, FabricAvailability, FabricError,
+    FabricFactIdentity, FabricIdentity, FabricIdentityKind, FabricMemberRef, FabricPublicationRef,
+    FabricReexecution, FabricReportOutcome, FabricRunStatusSnapshot, FabricStartAuthorization,
+    FabricStartSpec, FabricStatusCoverage, PushPublication, PushRefPublication, PushRefState,
+    RewritePair, VerifiedPrincipal, WorkOrderRef, EXECUTION_ACTION, EXECUTION_SCHEMA_VERSION,
     PRINCIPAL_SERVICE_ACCOUNT, PRINCIPAL_USER, PROVIDER_HOSTED_SQL,
 };
 use hodei_boards_store::{OperationStore, SqliteOperationStore};
@@ -871,4 +877,519 @@ fn cli_fabric_flow_never_touches_task_and_reports_not_run_without_endpoint() {
 
     assert_eq!(fs::read(&task_file).expect("after"), before);
     let _ = fs::remove_dir_all(&root);
+}
+
+// ---- HDB-94 (DIST-INT1) criterion traceability recorrido ----
+//
+// Controlled-environment Fabric results come from the JSON
+// fixture driver (honest simulated executor, declared as such
+// by `live_fabric_interop: "not-run"`); no real Fabric endpoint
+// is claimed. The trace composes only existing references:
+// the GIT3 confirmed push commit, the mapping's task revision
+// and criterion identity, the linked Fabric run and its held
+// status, and the declared publication member references.
+
+const COMMIT_A: &str = concat!("1111111111", "1111111111", "1111111111", "1111111111");
+const COMMIT_B: &str = concat!("2222222222", "2222222222", "2222222222", "2222222222");
+const COMMIT_OLD: &str = concat!("3333333333", "3333333333", "3333333333", "3333333333");
+
+fn old_task_revision() -> String {
+    "d".repeat(64)
+}
+
+fn confirmed_push(commit: &str, task_id: Option<&str>) -> PushPublication {
+    PushPublication {
+        id: "push-trace-1".to_string(),
+        remote_name: Some("origin".to_string()),
+        remote_locator: None,
+        remote_locator_digest: "digest-origin".to_string(),
+        checkout_branch: None,
+        worktree_root: None,
+        common_dir: None,
+        task_id: task_id.map(str::to_string),
+        suggested_task_ids: Vec::new(),
+        refs: vec![PushRefPublication {
+            local_ref: "HEAD".to_string(),
+            remote_ref: "refs/heads/main".to_string(),
+            expected_commit: commit.to_string(),
+            previous_remote_commit: COMMIT_OLD.to_string(),
+            state: PushRefState::Confirmed,
+            confirmed_by: Some("remote-reference".to_string()),
+            provider_event_ids: Vec::new(),
+            diagnostics: Vec::new(),
+        }],
+        event_digest: None,
+        diagnostics: Vec::new(),
+    }
+}
+
+fn trace_context(
+    current_task_revision: &str,
+    current_code_revision: &str,
+    push_commit: &str,
+    rewrites: Vec<RewritePair>,
+) -> FabricTraceContext {
+    FabricTraceContext {
+        current_task_revision: Some(current_task_revision.to_string()),
+        current_code_revision: Some(current_code_revision.to_string()),
+        confirmed_push: Some(confirmed_push(push_commit, Some("HDB-1"))),
+        rewrites,
+    }
+}
+
+fn trace_publication(
+    outcome: FabricReportOutcome,
+    availability: FabricAvailability,
+    reason: Option<&str>,
+    publication_id: &str,
+    run_id: &str,
+) -> (FabricPublicationRef, hodei_boards_core::EvidenceRecord) {
+    let reference = FabricPublicationRef {
+        fact_identity: FabricFactIdentity {
+            origin_key: "producer:prod-1".to_string(),
+            sequence: 5,
+        },
+        producer_run_id: Some("prod-1".to_string()),
+        name: "summary".to_string(),
+        outcome,
+        stage_id: Some("stage-1".to_string()),
+        reason: reason.map(str::to_string),
+        publication_id: Some(FabricIdentity {
+            kind: FabricIdentityKind::PublicationId,
+            value: publication_id.to_string(),
+        }),
+        bundle_format: Some("html".to_string()),
+        entry_points: vec!["index.html".to_string()],
+        members: vec![FabricMemberRef {
+            rel_path: "index.html".to_string(),
+            sha256: FabricIdentity {
+                kind: FabricIdentityKind::Sha256,
+                value: REVISION.to_string(),
+            },
+            size_bytes: 10,
+            capture_id: None,
+            custody_matched: Some(true),
+        }],
+        availability,
+        limitations: vec!["report-published-declares-not-proves".to_string()],
+        accredits_criterion: false,
+    };
+    let record = reference.to_evidence_record(
+        run_id,
+        "HDB-1",
+        Some("home-repo".to_string()),
+        Some(REVISION.to_string()),
+        &criterion_identity("Criterion holds"),
+        "Criterion holds",
+        NOW,
+    );
+    (reference, record)
+}
+
+/// Issued + registered + linked projection with a held status
+/// and one publication leg, mutated from the real stored
+/// projection so the pure trace builder consumes the same
+/// shapes the service produces.
+async fn base_projection(
+    executions: &ExecutionService,
+    fabric: &FabricService,
+    request_id: &str,
+    task_revision: Option<&str>,
+    run_id: &str,
+    execution_state: &str,
+    publication: (FabricPublicationRef, hodei_boards_core::EvidenceRecord),
+) -> hodei_boards::fabric_adapter::FabricProjection {
+    let mut request = sample_request(request_id, ExecutionRoute::ExternalRunner);
+    if let Some(revision) = task_revision {
+        request.task_revision = revision.to_string();
+    }
+    issued(executions, &request).await;
+    fabric.register(request_id).await.expect("register");
+    fabric
+        .link_run(request_id, run_id, "observed")
+        .await
+        .expect("link");
+    let mut projection = fabric.projection(request_id).await.expect("projection");
+    projection.status = Some(FabricRunStatusSnapshot {
+        run_id: run_id.to_string(),
+        revision: "f5.abc123".to_string(),
+        display_name: "Run".to_string(),
+        pipeline_key: "pipe-1".to_string(),
+        state: execution_state.to_string(),
+        coverage: FabricStatusCoverage {
+            observed_through: 5,
+            uncovered_through: None,
+            stream_ended: true,
+            complete: true,
+        },
+        phase: None,
+        worker: None,
+        producer: Some("prod-1".to_string()),
+    });
+    projection.publications = vec![publication.0];
+    projection.publication_evidence = vec![publication.1];
+    projection
+}
+
+#[tokio::test]
+async fn trace_follows_criterion_revision_execution_and_artifact_references() {
+    let (executions, _store, fabric) = services();
+    issued(
+        &executions,
+        &sample_request("exec-trace1", ExecutionRoute::ExternalRunner),
+    )
+    .await;
+    fabric.register("exec-trace1").await.expect("register");
+    fabric
+        .link_run("exec-trace1", "run-1", "observed")
+        .await
+        .expect("link");
+    // Controlled-environment result: hermetic fixture driver
+    // plus full custody, replayed through the real service.
+    let driver = JsonFixtureFabricDriver::from_json(&fixture_value(None)).expect("driver");
+    fabric
+        .observe_all("exec-trace1", &driver, 10, 10)
+        .await
+        .expect("observe all");
+    fabric
+        .refresh_status("exec-trace1", &driver)
+        .await
+        .expect("status");
+    let full_custody = serde_json::json!({
+        "sealed": [
+            {"name": "index.html", "digest": REVISION, "size_bytes": 10},
+            {"name": "data.json", "digest": format!("sha256:{SHA_B}"), "size_bytes": 20}
+        ],
+        "held": [],
+        "takes_more": false,
+        "expired": false
+    });
+    let full_driver =
+        JsonFixtureFabricDriver::from_json(&fixture_value(Some(full_custody))).expect("full");
+    fabric
+        .refresh_custody("exec-trace1", &full_driver)
+        .await
+        .expect("custody");
+
+    let context = trace_context(REVISION, COMMIT_A, COMMIT_A, Vec::new());
+    // `trace` takes no driver: composing the chain cannot
+    // consult Fabric again, let alone download artifacts.
+    let calls_before = full_driver.calls().await.len() + driver.calls().await.len();
+    let trace = fabric.trace("exec-trace1", &context).await.expect("trace");
+    let calls_after = full_driver.calls().await.len() + driver.calls().await.len();
+    assert_eq!(calls_before, calls_after);
+    for call in driver
+        .calls()
+        .await
+        .iter()
+        .chain(full_driver.calls().await.iter())
+    {
+        assert!(!call.contains("Artifact"), "{call}");
+        assert!(!call.contains("Download"), "{call}");
+    }
+
+    // Criterion leg.
+    assert_eq!(trace.task_id, "HDB-1");
+    assert_eq!(trace.criterion_hash, criterion_identity("Criterion holds"));
+    assert_eq!(trace.criterion_text, "Criterion holds");
+    // Revision legs: task revision from the mapping, code
+    // revision from the GIT3 confirmed push.
+    assert_eq!(trace.task_revision, REVISION);
+    assert_eq!(trace.confirmed_commit.as_deref(), Some(COMMIT_A));
+    assert_eq!(trace.confirmed_ref.as_deref(), Some("refs/heads/main"));
+    assert_eq!(trace.push_state.as_deref(), Some("confirmed"));
+    assert_eq!(trace.superseded_by, None);
+    // Execution leg.
+    assert_eq!(trace.request_id, "exec-trace1");
+    assert_eq!(trace.fabric_run_id.as_deref(), Some("run-1"));
+    assert_eq!(trace.execution_state.as_deref(), Some("running"));
+    assert_eq!(trace.status_revision.as_deref(), Some("f5.abc123"));
+    // Artifact leg: references only, custody-sealed, with its
+    // AG-03 evidence record enriched to the confirmed commit.
+    assert_eq!(trace.publications.len(), 1);
+    let publication = &trace.publications[0];
+    assert_eq!(publication.publication_id.as_deref(), Some("pub-1"));
+    assert_eq!(publication.outcome, "published");
+    assert_eq!(publication.availability, "custody-sealed");
+    assert!(!publication.accredits_criterion);
+    assert_eq!(publication.members.len(), 2);
+    assert_eq!(publication.members[0].rel_path, "index.html");
+    assert_eq!(publication.members[0].sha256, REVISION);
+    assert_eq!(publication.members[0].size_bytes, 10);
+    assert_eq!(publication.members[1].rel_path, "data.json");
+    assert_eq!(publication.members[1].sha256, SHA_B);
+    let record = &publication.evidence_record;
+    assert!(record.id.starts_with("fabric-pub-"), "{}", record.id);
+    assert_eq!(
+        record.artifacts,
+        vec!["fabric-run:run-1/publication:pub-1".to_string()]
+    );
+    assert_eq!(record.code_revision.as_deref(), Some(COMMIT_A));
+    assert_eq!(record.task_revision.as_deref(), Some(REVISION));
+    assert_eq!(record.result.map(|result| result.as_str()), Some("not-run"));
+    // GIT4 composition over the enriched record: a captured
+    // rewrite superseding COMMIT_A makes its rewrite status
+    // superseded, exactly as evidence freshness derives.
+    let rewrites = vec![RewritePair {
+        old_commit: COMMIT_A.to_string(),
+        new_commit: COMMIT_B.to_string(),
+    }];
+    assert!(evidence_rewrite_status(record, &rewrites).is_superseded());
+    // Currency and non-acceptance.
+    assert!(trace.speaks_for_current_revision);
+    assert!(trace.reasons.is_empty(), "{:?}", trace.reasons);
+    assert!(!trace.accredits_criterion);
+    assert!(!trace.task_accepted);
+    assert!(trace.acceptance_note.contains("never-accepts"));
+    let derived = hodei_boards_core::derive_support_state(record, true, |_| {
+        hodei_boards_core::ArtifactState::Available
+    });
+    assert_ne!(derived.as_str(), "verified");
+    assert!(!derived.fulfills());
+}
+
+#[tokio::test]
+async fn duplicate_and_late_results_never_replace_current_evidence() {
+    let (executions, _store, fabric) = services();
+    let current_projection = base_projection(
+        &executions,
+        &fabric,
+        "exec-cur",
+        None,
+        "run-1",
+        "succeeded",
+        trace_publication(
+            FabricReportOutcome::Published,
+            FabricAvailability::CustodySealed,
+            None,
+            "pub-1",
+            "run-1",
+        ),
+    )
+    .await;
+    let old_revision = old_task_revision();
+    let late_projection = base_projection(
+        &executions,
+        &fabric,
+        "exec-late",
+        Some(&old_revision),
+        "run-0",
+        "succeeded",
+        trace_publication(
+            FabricReportOutcome::Published,
+            FabricAvailability::CustodySealed,
+            None,
+            "pub-0",
+            "run-0",
+        ),
+    )
+    .await;
+
+    let current_context = trace_context(REVISION, COMMIT_A, COMMIT_A, Vec::new());
+    let late_context = trace_context(&old_revision, COMMIT_OLD, COMMIT_OLD, Vec::new());
+    let current = build_fabric_trace(&current_projection, &current_context).expect("current");
+    let late = build_fabric_trace(&late_projection, &late_context).expect("late");
+    // Rebuilding the same trace is exact: duplication at the
+    // source composes to the same references, never new ones.
+    assert_eq!(
+        build_fabric_trace(&current_projection, &current_context).expect("again"),
+        current
+    );
+    assert!(current.speaks_for_current_revision);
+    // Built under its own contemporaneous context the late
+    // trace spoke for its revision then; lateness is judged
+    // by the repeat view under the current context below.
+    assert!(late.speaks_for_current_revision);
+    assert_eq!(late.confirmed_commit.as_deref(), Some(COMMIT_OLD));
+    assert_eq!(late.task_revision, old_revision);
+
+    // Late first, then current twice: the duplicate collapses
+    // and the current trace is still the selected one.
+    let view = build_fabric_repeat_view(
+        &[late.clone(), current.clone(), current.clone()],
+        &current_context,
+    );
+    assert_eq!(view.duplicates_collapsed, 1);
+    assert_eq!(view.current.len(), 1);
+    assert_eq!(view.current[0].request_id, "exec-cur");
+    assert!(view.repeat_needed.is_empty());
+    assert_eq!(view.history.len(), 1);
+    assert_eq!(view.history[0].request_id, "exec-late");
+    assert!(!view.history[0].speaks_for_current_revision);
+    assert!(view.history[0]
+        .reasons
+        .iter()
+        .any(|reason| reason == "stale-task-revision"));
+    assert_eq!(
+        view.history[0].publications[0].publication_id.as_deref(),
+        Some("pub-0")
+    );
+
+    // Current first, late last: arrival order never lets the
+    // late result substitute the current evidence either.
+    let reversed = build_fabric_repeat_view(&[current, late], &current_context);
+    assert_eq!(reversed.current.len(), 1);
+    assert_eq!(reversed.current[0].request_id, "exec-cur");
+    assert_eq!(reversed.duplicates_collapsed, 0);
+    assert!(reversed.repeat_needed.is_empty());
+}
+
+#[tokio::test]
+async fn failed_execution_preserves_its_specific_diagnostic() {
+    let (executions, _store, fabric) = services();
+    let reason = "stage-1 compile failed: E0425 cannot find value `mode` in scope";
+    let projection = base_projection(
+        &executions,
+        &fabric,
+        "exec-fail",
+        None,
+        "run-1",
+        "failed",
+        trace_publication(
+            FabricReportOutcome::Failed,
+            FabricAvailability::PublicationFailed,
+            Some(reason),
+            "pub-failed",
+            "run-1",
+        ),
+    )
+    .await;
+    let context = trace_context(REVISION, COMMIT_A, COMMIT_A, Vec::new());
+    let trace = build_fabric_trace(&projection, &context).expect("trace");
+    assert_eq!(trace.execution_state.as_deref(), Some("failed"));
+    assert!(!trace.speaks_for_current_revision);
+    assert_eq!(trace.publications[0].outcome, "failed");
+    assert_eq!(trace.publications[0].reason.as_deref(), Some(reason));
+    // The specific diagnostic survives verbatim in both the
+    // preserved diagnostics and the blocking reason — never
+    // collapsed into a generic failure.
+    assert!(trace.diagnostics.iter().any(|note| note == reason));
+    assert!(
+        trace
+            .reasons
+            .iter()
+            .any(|blocking| blocking.contains("E0425")),
+        "{:?}",
+        trace.reasons
+    );
+    assert!(trace.publications[0]
+        .evidence_record
+        .note
+        .as_ref()
+        .expect("note")
+        .contains("outcome=failed"));
+
+    let view = build_fabric_repeat_view(&[trace], &context);
+    assert!(view.current.is_empty());
+    assert_eq!(view.repeat_needed.len(), 1);
+    let entry = &view.repeat_needed[0];
+    assert_eq!(entry.criterion_hash, criterion_identity("Criterion holds"));
+    assert!(
+        entry
+            .reasons
+            .iter()
+            .any(|blocking| blocking.contains("E0425")),
+        "{:?}",
+        entry.reasons
+    );
+    assert!(entry
+        .previous_references
+        .iter()
+        .any(|reference| reference == "fabric-run:run-1"));
+    assert!(entry
+        .previous_references
+        .iter()
+        .any(|reference| reference == "publication:pub-failed"));
+}
+
+#[tokio::test]
+async fn green_run_never_accepts_and_change_names_what_to_repeat() {
+    let (executions, _store, fabric) = services();
+    let projection = base_projection(
+        &executions,
+        &fabric,
+        "exec-green",
+        None,
+        "run-1",
+        "succeeded",
+        trace_publication(
+            FabricReportOutcome::Published,
+            FabricAvailability::CustodySealed,
+            None,
+            "pub-1",
+            "run-1",
+        ),
+    )
+    .await;
+    let before = trace_context(REVISION, COMMIT_A, COMMIT_A, Vec::new());
+    let green = build_fabric_trace(&projection, &before).expect("green trace");
+    assert!(green.speaks_for_current_revision);
+    // Green, sealed and current — and still not an acceptance:
+    // the task is accepted only by a Boards criterion decision.
+    assert!(!green.task_accepted);
+    assert!(!green.accredits_criterion);
+    assert!(!green.publications[0].accredits_criterion);
+    assert!(green.acceptance_note.contains("Boards criterion decision"));
+    let derived = hodei_boards_core::derive_support_state(
+        &green.publications[0].evidence_record,
+        true,
+        |_| hodei_boards_core::ArtifactState::Available,
+    );
+    assert_ne!(derived.as_str(), "verified");
+    assert!(!derived.fulfills());
+
+    // After the change: COMMIT_A was rewritten to COMMIT_B and
+    // B is the current confirmed commit. The same trace,
+    // re-evaluated under the new context, no longer speaks for
+    // current, and the repeat view names the criterion from
+    // references alone — run, publication and member digest,
+    // with no artifact bytes involved.
+    let after = trace_context(
+        REVISION,
+        COMMIT_B,
+        COMMIT_B,
+        vec![RewritePair {
+            old_commit: COMMIT_A.to_string(),
+            new_commit: COMMIT_B.to_string(),
+        }],
+    );
+    let view = build_fabric_repeat_view(&[green], &after);
+    assert!(view.current.is_empty());
+    assert_eq!(view.repeat_needed.len(), 1);
+    let entry = &view.repeat_needed[0];
+    assert_eq!(entry.task_id, "HDB-1");
+    assert_eq!(entry.criterion_hash, criterion_identity("Criterion holds"));
+    assert_eq!(entry.criterion_text, "Criterion holds");
+    assert!(
+        entry
+            .reasons
+            .iter()
+            .any(|reason| *reason == format!("superseded-by-rewrite:{COMMIT_B}")),
+        "{:?}",
+        entry.reasons
+    );
+    assert!(
+        entry
+            .reasons
+            .iter()
+            .any(|reason| reason == "stale-code-revision"),
+        "{:?}",
+        entry.reasons
+    );
+    assert!(entry
+        .previous_references
+        .iter()
+        .any(|reference| reference == "fabric-run:run-1"));
+    assert!(entry
+        .previous_references
+        .iter()
+        .any(|reference| reference == "publication:pub-1"));
+    assert!(entry
+        .previous_references
+        .iter()
+        .any(|reference| { *reference == format!("member:index.html@{REVISION}") }));
+    assert_eq!(view.history.len(), 1);
+    assert_eq!(view.history[0].superseded_by.as_deref(), Some(COMMIT_B));
+    assert!(!view.history[0].speaks_for_current_revision);
+    assert!(!view.history[0].task_accepted);
 }

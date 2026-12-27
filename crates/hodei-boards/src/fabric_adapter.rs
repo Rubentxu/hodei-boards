@@ -30,18 +30,32 @@
 //! honest `not-run`, never dressed as a live receipt (AC5).
 //! Listing publications consults custody metadata only: no
 //! method here downloads artifact bytes.
+//!
+//! Criterion traceability (HDB-94 / DIST-INT1) composes those
+//! stored references into one legible chain per criterion —
+//! criterion, revision (task revision plus the GIT3 confirmed
+//! push commit), Fabric execution, and artifact references —
+//! without becoming a CI: no pipeline is started or executed
+//! here, no artifact byte is downloaded, and no Fabric result
+//! ever accepts a task or a criterion. Acceptance stays a
+//! Boards criterion decision; a green run only speaks for the
+//! revision it actually ran against. Captured GIT4 rewrites
+//! supersede that revision leg exactly like evidence freshness
+//! does, and the repeat view names, by reference only, what
+//! must be re-run after a change.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use hodei_boards_backlog::project::ProjectContext;
 use hodei_boards_core::{
-    assess_publication, build_start_run_request, sha256_hex, EvidenceRecord, FabricCommandReply,
-    FabricCoverageReport, FabricCursorLedger, FabricCustodySnapshot, FabricError,
-    FabricFactIdentity, FabricFactPage, FabricIdentity, FabricMapping, FabricObserveReply,
-    FabricProjectionFact, FabricPublicationRef, FabricRunStatusReply, FabricRunStatusSnapshot,
-    FabricStartAuthorization, FabricStartRunRequest, FabricStartSpec, FABRIC_PROTO_REVISION,
+    assess_publication, build_start_run_request, rewrite_terminal, sha256_hex, EvidenceRecord,
+    FabricCommandReply, FabricCoverageReport, FabricCursorLedger, FabricCustodySnapshot,
+    FabricError, FabricFactIdentity, FabricFactPage, FabricIdentity, FabricMapping,
+    FabricObserveReply, FabricProjectionFact, FabricPublicationRef, FabricRunStatusReply,
+    FabricRunStatusSnapshot, FabricStartAuthorization, FabricStartRunRequest, FabricStartSpec,
+    PushPublication, PushRefState, RewritePair, FABRIC_PROTO_REVISION,
 };
 use hodei_boards_store::{payload_hash, OpStoreError, OperationStore, OperationalReceiptInput};
 use serde::{Deserialize, Serialize};
@@ -497,6 +511,194 @@ pub struct FabricProjection {
     pub proto_revision: String,
     /// Live interoperability state of this build: `not-run`.
     pub live_fabric_interop: &'static str,
+}
+
+/// Revision context a caller supplies to compose traces
+/// (HDB-94). Every field is an already-existing reference:
+/// the current task-file revision, the current code revision
+/// (HEAD or the newly confirmed commit), the GIT3 push
+/// publication registry record, and the GIT4 captured rewrite
+/// pairs. Absent fields demand nothing: with no current code
+/// revision supplied, currency is judged on the task revision
+/// and on rewrites alone, exactly like the pre-existing
+/// freshness derivations. Boards reads these references; it
+/// computes no revision and runs no pipeline to obtain them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FabricTraceContext {
+    /// Task-file revision observed now, when demanded.
+    pub current_task_revision: Option<String>,
+    /// Code revision observed now, when demanded. When set, a
+    /// trace speaks for current only with a confirmed commit
+    /// equal to it.
+    pub current_code_revision: Option<String>,
+    /// GIT3 push publication whose confirmed ref supplies the
+    /// code-revision leg, when the caller has one.
+    pub confirmed_push: Option<PushPublication>,
+    /// GIT4 captured rewrite pairs (`post-rewrite` origins and
+    /// destinations), conserved verbatim.
+    pub rewrites: Vec<RewritePair>,
+}
+
+/// One artifact member reference inside a traced publication:
+/// path, digest and size as declared. References only — this
+/// shape carries no bytes and downloading is never implied.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FabricTraceMember {
+    /// Bundle-relative member path as declared.
+    pub rel_path: String,
+    /// Bare lowercase-hex SHA-256 digest as declared.
+    pub sha256: String,
+    /// Declared member size in bytes.
+    pub size_bytes: i64,
+}
+
+/// One reported artifact leg of a criterion trace: the declared
+/// publication reference plus the AG-03 evidence record it
+/// supports, enriched with the confirmed commit as its code
+/// revision so GIT4 rewrite assessment applies to it verbatim.
+/// Custody availability travels with the reference; it never
+/// accredits the criterion.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FabricTracePublication {
+    /// Report name as declared.
+    pub name: String,
+    /// Declared outcome wire name (`published`, `failed`, …).
+    pub outcome: String,
+    /// Custody availability wire name.
+    pub availability: String,
+    /// Typed publication identity value, when a bundle was named.
+    pub publication_id: Option<String>,
+    /// Producer reason text verbatim, when stated. On a failed
+    /// publication this is the specific diagnostic, preserved
+    /// as-is rather than folded into a generic failure.
+    pub reason: Option<String>,
+    /// Member references as declared (never bytes).
+    pub members: Vec<FabricTraceMember>,
+    /// AG-03 evidence record for this publication, with its
+    /// code revision set to the confirmed commit when the push
+    /// leg is unambiguous.
+    pub evidence_record: EvidenceRecord,
+    /// Always false, copied from the publication reference: a
+    /// declared publication never accredits its criterion.
+    pub accredits_criterion: bool,
+}
+
+/// Criterion-to-artifact trace of one Fabric execution
+/// (HDB-94): criterion identity and text, task revision, the
+/// confirmed commit leg, the Fabric run and its held status,
+/// and every reported artifact reference. `reasons` names why
+/// this trace does not speak for the current revision (empty
+/// when it does); `diagnostics` preserves the specific texts
+/// behind those reasons. A trace never accepts anything:
+/// `task_accepted` and `accredits_criterion` are structurally
+/// false even for a green, custody-sealed run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FabricCriterionTrace {
+    /// Visible task identifier from the mapping identity.
+    pub task_id: String,
+    /// Stable criterion identity (SHA-256 of its observed text).
+    pub criterion_hash: String,
+    /// Criterion text snapshot bound at issuance.
+    pub criterion_text: String,
+    /// Task-file revision bound at issuance.
+    pub task_revision: String,
+    /// Confirmed commit of the selected GIT3 ref, when the
+    /// push leg is unambiguous for this task.
+    pub confirmed_commit: Option<String>,
+    /// Remote ref of the selected confirmed ref, when any.
+    pub confirmed_ref: Option<String>,
+    /// Publication state of the selected ref (`confirmed` or
+    /// `integrated`), when any.
+    pub push_state: Option<String>,
+    /// Terminal commit a captured rewrite superseded the
+    /// confirmed commit with, when known under this context.
+    pub superseded_by: Option<String>,
+    /// INT-01 request identity this trace binds.
+    pub request_id: String,
+    /// Fabric run identity, when linked or observed.
+    pub fabric_run_id: Option<String>,
+    /// Held status state verbatim as observed, when any.
+    pub execution_state: Option<String>,
+    /// Held status compound revision verbatim, when any.
+    pub status_revision: Option<String>,
+    /// Reported artifact references with their evidence records.
+    pub publications: Vec<FabricTracePublication>,
+    /// Specific preserved diagnostics: failed publication
+    /// reasons, custody limitations, coverage reasons, start
+    /// rejection kinds and push diagnostics, verbatim.
+    pub diagnostics: Vec<String>,
+    /// Blocking reasons this trace does not speak for the
+    /// current revision under its build context; empty when it
+    /// does. Tokens are stable (`stale-task-revision`,
+    /// `superseded-by-rewrite:<terminal>`,
+    /// `execution-failed:<name>:<reason>`, …).
+    pub reasons: Vec<String>,
+    /// Whether this trace speaks for the current revision
+    /// under its build context. Speaking for a revision is not
+    /// acceptance and accredits nothing by itself.
+    pub speaks_for_current_revision: bool,
+    /// Always false: a Fabric result never accredits a
+    /// criterion on its own.
+    pub accredits_criterion: bool,
+    /// Always false: a green pipeline never accepts the task.
+    /// Acceptance remains a Boards criterion decision recorded
+    /// through the evidence surfaces.
+    pub task_accepted: bool,
+    /// Why acceptance is not derived here, stated on every trace.
+    pub acceptance_note: String,
+}
+
+/// One criterion that must be repeated after a change
+/// (HDB-94), named by reference only: the reasons it has no
+/// current trace, and the previous run, publication and member
+/// references it replaces. No artifact bytes are needed — or
+/// fetched — to decide the repetition.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FabricRepeatEntry {
+    /// Visible task identifier.
+    pub task_id: String,
+    /// Stable criterion identity to repeat.
+    pub criterion_hash: String,
+    /// Criterion text snapshot.
+    pub criterion_text: String,
+    /// Sorted blocking reasons unioned from the group's traces
+    /// under the view context.
+    pub reasons: Vec<String>,
+    /// Sorted previous references superseded by the repetition:
+    /// `fabric-run:<id>`, `publication:<id>` and
+    /// `member:<rel-path>@<sha256>` strings. References only.
+    pub previous_references: Vec<String>,
+}
+
+/// Selection over traces of (possibly several) criteria under
+/// one current context (HDB-94). Duplicated deliveries of the
+/// same execution collapse to one trace; per criterion the
+/// deterministic current trace is selected when one speaks for
+/// the current revision, every other trace is preserved in
+/// `history` by reference, and criteria with no current trace
+/// appear in `repeat_needed`. A late result for an older
+/// revision therefore never replaces the current trace, in
+/// either arrival order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct FabricRepeatView {
+    /// Selected current trace per criterion with one, in
+    /// (task, criterion) order. Selection is not acceptance.
+    pub current: Vec<FabricCriterionTrace>,
+    /// Every non-selected trace preserved as history by
+    /// reference: late, stale, superseded, failed and extra
+    /// current references alike.
+    pub history: Vec<FabricCriterionTrace>,
+    /// Criteria with no current trace under the view context,
+    /// in (task, criterion) order.
+    pub repeat_needed: Vec<FabricRepeatEntry>,
+    /// Traces dropped as exact re-deliveries of an execution
+    /// already present in the input.
+    pub duplicates_collapsed: usize,
 }
 
 fn mapping_key(request_id: &str) -> String {
@@ -1181,6 +1383,445 @@ impl FabricService {
             proto_revision: FABRIC_PROTO_REVISION.to_string(),
             live_fabric_interop: "not-run",
         })
+    }
+
+    /// Builds the criterion trace of one mapped request from
+    /// stored state only (HDB-94). No driver is consulted and
+    /// no artifact byte is downloaded: the confirmed commit,
+    /// current revisions and rewrites arrive as references in
+    /// `context`. The trace never accepts the task.
+    pub async fn trace(
+        &self,
+        request_id: &str,
+        context: &FabricTraceContext,
+    ) -> Result<FabricCriterionTrace, FabricServiceError> {
+        build_fabric_trace(&self.projection(request_id).await?, context)
+    }
+}
+
+fn clean_commit(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 2048
+        && !value
+            .chars()
+            .any(|character| character.is_control() || character.is_whitespace())
+}
+
+fn push_unique(values: &mut Vec<String>, value: String) {
+    if !values.contains(&value) {
+        values.push(value);
+    }
+}
+
+/// Selected confirmed-push leg: commit, remote ref and state.
+struct ConfirmedLeg {
+    commit: Option<String>,
+    remote_ref: Option<String>,
+    state: Option<String>,
+}
+
+fn confirmed_leg(
+    push: Option<&PushPublication>,
+    task_id: &str,
+    diagnostics: &mut Vec<String>,
+) -> ConfirmedLeg {
+    let empty = ConfirmedLeg {
+        commit: None,
+        remote_ref: None,
+        state: None,
+    };
+    let Some(push) = push else {
+        return empty;
+    };
+    diagnostics.extend(push.diagnostics.iter().cloned());
+    if let Some(bound_task) = &push.task_id {
+        if bound_task != task_id {
+            diagnostics.push("confirmed-push-foreign-task".to_string());
+            return empty;
+        }
+    }
+    let confirmed: Vec<&hodei_boards_core::PushRefPublication> = push
+        .refs
+        .iter()
+        .filter(|record| {
+            matches!(
+                record.state,
+                PushRefState::Confirmed | PushRefState::Integrated
+            )
+        })
+        .collect();
+    if confirmed.is_empty() {
+        diagnostics.push("no-confirmed-push-ref".to_string());
+        return empty;
+    }
+    let commits: BTreeSet<&str> = confirmed
+        .iter()
+        .map(|record| record.expected_commit.as_str())
+        .collect();
+    if commits.len() != 1 {
+        diagnostics.push(format!("confirmed-push-ambiguous:{}", commits.len()));
+        return empty;
+    }
+    let commit = commits.into_iter().next().unwrap_or_default().to_string();
+    if !clean_commit(&commit) {
+        diagnostics.push("confirmed-commit-invalid".to_string());
+        return empty;
+    }
+    let mut selected: Vec<&hodei_boards_core::PushRefPublication> = confirmed
+        .into_iter()
+        .filter(|record| record.expected_commit == commit)
+        .collect();
+    selected.sort_by(|left, right| left.remote_ref.cmp(&right.remote_ref));
+    let Some(record) = selected.first() else {
+        return empty;
+    };
+    diagnostics.extend(record.diagnostics.iter().cloned());
+    ConfirmedLeg {
+        commit: Some(commit),
+        remote_ref: Some((*record).remote_ref.clone()),
+        state: Some(record.state.as_str().to_string()),
+    }
+}
+
+fn superseded_terminal(confirmed_commit: Option<&str>, rewrites: &[RewritePair]) -> Option<String> {
+    let commit = confirmed_commit?;
+    if rewrites.is_empty() {
+        return None;
+    }
+    match rewrite_terminal(commit, rewrites) {
+        Some(terminal) if terminal != commit => Some(terminal),
+        _ => None,
+    }
+}
+
+/// Blocking reasons a trace with these legs does not speak for
+/// the current revision under `context`. Shared by trace
+/// construction and by the repeat view, which re-evaluates
+/// traces built under an older context against the new one.
+#[allow(clippy::too_many_arguments)]
+fn trace_blocking_reasons(
+    task_revision: &str,
+    confirmed_commit: Option<&str>,
+    fabric_run_id: Option<&str>,
+    publications: &[FabricTracePublication],
+    execution_state: Option<&str>,
+    context: &FabricTraceContext,
+) -> Vec<String> {
+    let mut reasons = Vec::new();
+    if let Some(current) = &context.current_task_revision {
+        if current != task_revision {
+            reasons.push("stale-task-revision".to_string());
+        }
+    }
+    if let Some(current) = &context.current_code_revision {
+        match confirmed_commit {
+            None => reasons.push("missing-confirmed-commit".to_string()),
+            Some(commit) if commit != current.as_str() => {
+                reasons.push("stale-code-revision".to_string());
+            }
+            Some(_) => {}
+        }
+    }
+    if let Some(commit) = confirmed_commit {
+        if !context.rewrites.is_empty() {
+            match rewrite_terminal(commit, &context.rewrites) {
+                Some(terminal) if terminal != commit => {
+                    reasons.push(format!("superseded-by-rewrite:{terminal}"));
+                }
+                Some(_) => {}
+                None => reasons.push("rewrite-resolution-unknown".to_string()),
+            }
+        }
+    }
+    if fabric_run_id.is_none() {
+        reasons.push("no-run-linked".to_string());
+    }
+    if publications.is_empty() {
+        reasons.push("no-artifact-reference".to_string());
+    }
+    if let Some(state) = execution_state {
+        if state.eq_ignore_ascii_case("failed") {
+            push_unique(&mut reasons, format!("execution-failed:{state}"));
+        }
+    }
+    for publication in publications {
+        if publication.outcome == "failed" {
+            let reason = publication
+                .reason
+                .clone()
+                .unwrap_or_else(|| publication.name.clone());
+            push_unique(
+                &mut reasons,
+                format!("execution-failed:{}:{reason}", publication.name),
+            );
+        }
+    }
+    reasons
+}
+
+/// Composes one criterion trace from a stored Fabric
+/// projection and caller-supplied revision references
+/// (HDB-94). Pure: no driver, no download, no pipeline run.
+/// A projection whose publications and evidence records do
+/// not pair up, whose facts name a foreign run, or whose
+/// mapping fails validation is refused with a typed error,
+/// never a partial trace dressed as evidence.
+pub fn build_fabric_trace(
+    projection: &FabricProjection,
+    context: &FabricTraceContext,
+) -> Result<FabricCriterionTrace, FabricServiceError> {
+    projection.mapping.validate()?;
+    if projection.publications.len() != projection.publication_evidence.len() {
+        return Err(FabricServiceError::Storage(OpStoreError::Backend(
+            "fabric projection publications/evidence mismatch".to_string(),
+        )));
+    }
+    if let Some(run_id) = &projection.fabric_run_id {
+        if projection
+            .facts
+            .iter()
+            .any(|fact| &fact.envelope.run_id != run_id)
+        {
+            return Err(FabricServiceError::ForeignRun);
+        }
+    }
+    let mapping = &projection.mapping;
+    let mut diagnostics = Vec::new();
+    let leg = confirmed_leg(
+        context.confirmed_push.as_ref(),
+        &mapping.identity.task_id,
+        &mut diagnostics,
+    );
+    diagnostics.extend(projection.coverage.reasons.iter().cloned());
+    for attempt in &projection.start_attempts {
+        if let Some(kind) = &attempt.rejected_kind {
+            diagnostics.push(format!("start-rejected:{kind}"));
+        }
+    }
+    if let Some(state) = projection
+        .status
+        .as_ref()
+        .map(|status| status.state.as_str())
+    {
+        if state.eq_ignore_ascii_case("failed") {
+            diagnostics.push(format!("execution-state:{state}"));
+        }
+    }
+    let mut publications = Vec::new();
+    for (reference, record) in projection
+        .publications
+        .iter()
+        .zip(projection.publication_evidence.iter())
+    {
+        diagnostics.extend(reference.limitations.iter().cloned());
+        if let Some(reason) = &reference.reason {
+            diagnostics.push(reason.clone());
+        }
+        let mut evidence_record = record.clone();
+        if let Some(commit) = &leg.commit {
+            evidence_record.code_revision = Some(commit.clone());
+        }
+        publications.push(FabricTracePublication {
+            name: reference.name.clone(),
+            outcome: reference.outcome.as_str().to_string(),
+            availability: reference.availability.as_str().to_string(),
+            publication_id: reference
+                .publication_id
+                .as_ref()
+                .map(|identity| identity.value.clone()),
+            reason: reference.reason.clone(),
+            members: reference
+                .members
+                .iter()
+                .map(|member| FabricTraceMember {
+                    rel_path: member.rel_path.clone(),
+                    sha256: member.sha256.value.clone(),
+                    size_bytes: member.size_bytes,
+                })
+                .collect(),
+            evidence_record,
+            accredits_criterion: reference.accredits_criterion,
+        });
+    }
+    let reasons = trace_blocking_reasons(
+        &mapping.task_revision,
+        leg.commit.as_deref(),
+        projection.fabric_run_id.as_deref(),
+        &publications,
+        projection
+            .status
+            .as_ref()
+            .map(|status| status.state.as_str()),
+        context,
+    );
+    Ok(FabricCriterionTrace {
+        task_id: mapping.identity.task_id.clone(),
+        criterion_hash: mapping.criterion_hash.clone(),
+        criterion_text: mapping.criterion_text.clone(),
+        task_revision: mapping.task_revision.clone(),
+        superseded_by: superseded_terminal(leg.commit.as_deref(), &context.rewrites),
+        confirmed_commit: leg.commit,
+        confirmed_ref: leg.remote_ref,
+        push_state: leg.state,
+        request_id: mapping.request_id.clone(),
+        fabric_run_id: projection.fabric_run_id.clone(),
+        execution_state: projection
+            .status
+            .as_ref()
+            .map(|status| status.state.clone()),
+        status_revision: projection
+            .status
+            .as_ref()
+            .map(|status| status.revision.clone()),
+        speaks_for_current_revision: reasons.is_empty(),
+        reasons,
+        publications,
+        diagnostics,
+        accredits_criterion: false,
+        task_accepted: false,
+        acceptance_note: "fabric-result-never-accepts; acceptance is a Boards criterion decision"
+            .to_string(),
+    })
+}
+
+fn trace_sort_key(trace: &FabricCriterionTrace) -> (String, String, String, String) {
+    (
+        trace.request_id.clone(),
+        trace.fabric_run_id.clone().unwrap_or_default(),
+        trace.task_revision.clone(),
+        trace.confirmed_commit.clone().unwrap_or_default(),
+    )
+}
+
+fn trace_duplicate_key(trace: &FabricCriterionTrace) -> String {
+    let publication_ids: Vec<&str> = trace
+        .publications
+        .iter()
+        .map(|publication| publication.publication_id.as_deref().unwrap_or(""))
+        .collect();
+    format!(
+        "{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}",
+        trace.task_id,
+        trace.criterion_hash,
+        trace.task_revision,
+        trace.confirmed_commit.as_deref().unwrap_or(""),
+        trace.request_id,
+        trace.fabric_run_id.as_deref().unwrap_or(""),
+        publication_ids.join(",")
+    )
+}
+
+/// Re-evaluates one trace under `context`, refreshing its
+/// blocking reasons, rewrite supersession and currency flag.
+/// Diagnostics and references are preserved verbatim.
+fn refresh_trace(
+    trace: &FabricCriterionTrace,
+    context: &FabricTraceContext,
+) -> FabricCriterionTrace {
+    let mut refreshed = trace.clone();
+    refreshed.reasons = trace_blocking_reasons(
+        &refreshed.task_revision,
+        refreshed.confirmed_commit.as_deref(),
+        refreshed.fabric_run_id.as_deref(),
+        &refreshed.publications,
+        refreshed.execution_state.as_deref(),
+        context,
+    );
+    refreshed.superseded_by =
+        superseded_terminal(refreshed.confirmed_commit.as_deref(), &context.rewrites);
+    refreshed.speaks_for_current_revision = refreshed.reasons.is_empty();
+    refreshed
+}
+
+/// Selects, per criterion, the trace speaking for the current
+/// revision under `context` and names what must be repeated
+/// when none does (HDB-94). Pure over the supplied traces:
+/// re-deliveries of one execution collapse, a late trace for
+/// an older revision stays in `history` in any arrival order,
+/// and repetition is expressed with run, publication and
+/// member references only — never artifact bytes. Criteria
+/// with no trace at all cannot appear here; that absence is
+/// the dossier's gap to show, not a trace to invent.
+#[must_use]
+pub fn build_fabric_repeat_view(
+    traces: &[FabricCriterionTrace],
+    context: &FabricTraceContext,
+) -> FabricRepeatView {
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    let mut deduped: Vec<FabricCriterionTrace> = Vec::new();
+    let mut duplicates_collapsed = 0usize;
+    for trace in traces {
+        if seen.insert(trace_duplicate_key(trace)) {
+            deduped.push(refresh_trace(trace, context));
+        } else {
+            duplicates_collapsed += 1;
+        }
+    }
+    let mut groups: BTreeMap<(String, String), Vec<usize>> = BTreeMap::new();
+    for (index, trace) in deduped.iter().enumerate() {
+        groups
+            .entry((trace.task_id.clone(), trace.criterion_hash.clone()))
+            .or_default()
+            .push(index);
+    }
+    let mut current = Vec::new();
+    let mut history = Vec::new();
+    let mut repeat_needed = Vec::new();
+    let mut selected: BTreeSet<usize> = BTreeSet::new();
+    for ((task_id, criterion_hash), indices) in &groups {
+        let mut ordered: Vec<usize> = indices.clone();
+        ordered.sort_by(|left, right| {
+            trace_sort_key(&deduped[*left]).cmp(&trace_sort_key(&deduped[*right]))
+        });
+        let current_index = ordered
+            .iter()
+            .copied()
+            .find(|index| deduped[*index].speaks_for_current_revision);
+        if let Some(index) = current_index {
+            selected.insert(index);
+            current.push(deduped[index].clone());
+        } else {
+            let mut reasons: BTreeSet<String> = BTreeSet::new();
+            let mut references: BTreeSet<String> = BTreeSet::new();
+            for index in &ordered {
+                let trace = &deduped[*index];
+                reasons.extend(trace.reasons.iter().cloned());
+                if let Some(run_id) = &trace.fabric_run_id {
+                    references.insert(format!("fabric-run:{run_id}"));
+                }
+                for publication in &trace.publications {
+                    match &publication.publication_id {
+                        Some(publication_id) => {
+                            references.insert(format!("publication:{publication_id}"));
+                        }
+                        None => {
+                            references.insert(format!("publication:{}", publication.name));
+                        }
+                    }
+                    for member in &publication.members {
+                        references.insert(format!("member:{}@{}", member.rel_path, member.sha256));
+                    }
+                }
+            }
+            repeat_needed.push(FabricRepeatEntry {
+                task_id: task_id.clone(),
+                criterion_hash: criterion_hash.clone(),
+                criterion_text: deduped[ordered[0].clone()].criterion_text.clone(),
+                reasons: reasons.into_iter().collect(),
+                previous_references: references.into_iter().collect(),
+            });
+        }
+    }
+    for (index, trace) in deduped.iter().enumerate() {
+        if !selected.contains(&index) {
+            history.push(trace.clone());
+        }
+    }
+    FabricRepeatView {
+        current,
+        history,
+        repeat_needed,
+        duplicates_collapsed,
     }
 }
 
