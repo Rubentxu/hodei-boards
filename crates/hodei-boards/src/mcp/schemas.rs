@@ -621,6 +621,15 @@ pub(crate) fn task_edit_schema(config: &BacklogConfig) -> Value {
             "description": "Mark task-specific Definition of Done items as incomplete by 1-based index on this task."
         }),
     );
+    properties.insert(
+        "expectedRevision".to_string(),
+        json!({
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "SHA-256 of the task file bytes as last read; the edit is rejected with TASK_CHANGED when the reread bytes differ. Mirrors the CLI --expected-revision guard so a stale edit fails the same way on every surface (HDB-124)."
+        }),
+    );
     json!({
         "type": "object",
         "properties": properties,

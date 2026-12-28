@@ -109,7 +109,7 @@ fn schema_to_ts(schema: &Value) -> String {
 fn fallback_prop_type(name: &str) -> &'static str {
     match name {
         "id" | "title" | "query" | "status" | "type" | "priority" | "milestone" | "assignee"
-        | "search" | "label" | "actor" | "token" => "string",
+        | "search" | "label" | "actor" | "token" | "expectedRevision" => "string",
         "limit" | "ordinal" | "generation" => "number",
         _ => "unknown",
     }

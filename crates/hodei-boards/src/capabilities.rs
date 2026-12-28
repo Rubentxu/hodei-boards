@@ -34,6 +34,17 @@
 //! conditional property, never silently added or dropped).
 //! Declaration is description only: it carries no authorization,
 //! and execution always revalidates profile and schema per call.
+//!
+//! Announcement is not traversal (HDB-124 / R2-DT-10): a declared
+//! handle only counts as covered once a real call on that surface
+//! has reached its handler. [`pilot_announced_handlers`] lists
+//! every handler the pilot declarations announce, and
+//! [`missing_pilot_handlers`] names each announced handler that a
+//! traversal fixture did not observe, so a handler removed in a
+//! fixture fails by the capability it leaves uncovered instead of
+//! passing silently. Surfaces the declarations do not announce
+//! (for example `task.list` on WebMCP) are absent by declaration
+//! and never appear in that list.
 
 use std::sync::OnceLock;
 
@@ -330,6 +341,81 @@ pub fn pilot_by_mcp_tool(tool: &str) -> Option<&'static PilotCapability> {
     PILOT_CAPABILITIES
         .iter()
         .find(|pilot| pilot.mcp_tool == tool)
+}
+
+/// One handler a pilot declaration announces on one surface
+/// (HDB-124). Traversal fixtures observe these by actually
+/// calling the handler; [`missing_pilot_handlers`] compares the
+/// announcement against what was observed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AnnouncedHandler {
+    /// Stable capability identifier, for example `task.edit`.
+    pub capability: &'static str,
+    /// Surface announcing the handler.
+    pub surface: Surface,
+    /// Handle on that surface: the CLI invocation template, the
+    /// MCP tool name or the WebMCP tool name.
+    pub handle: &'static str,
+}
+
+impl AnnouncedHandler {
+    /// Stable label naming the capability, surface and handle,
+    /// for failure messages that must identify the announced
+    /// capability left without traversal.
+    #[must_use]
+    pub fn label(self) -> String {
+        format!(
+            "{} on {} ({})",
+            self.capability,
+            self.surface.as_str(),
+            self.handle
+        )
+    }
+}
+
+/// Every handler the pilot declarations announce, in declaration
+/// order: the CLI handle of each pilot, its MCP tool, and its
+/// WebMCP tool when the declaration carries one. A surface with
+/// no declared handle (`task.list` on WebMCP) announces nothing
+/// here and stays absent by declaration.
+#[must_use]
+pub fn pilot_announced_handlers() -> Vec<AnnouncedHandler> {
+    let mut announced = Vec::new();
+    for pilot in PILOT_CAPABILITIES {
+        announced.push(AnnouncedHandler {
+            capability: pilot.id,
+            surface: Surface::Cli,
+            handle: pilot.cli_command,
+        });
+        announced.push(AnnouncedHandler {
+            capability: pilot.id,
+            surface: Surface::Mcp,
+            handle: pilot.mcp_tool,
+        });
+        if !pilot.webmcp_tool.is_empty() {
+            announced.push(AnnouncedHandler {
+                capability: pilot.id,
+                surface: Surface::WebMcp,
+                handle: pilot.webmcp_tool,
+            });
+        }
+    }
+    announced
+}
+
+/// The announced pilot handlers absent from `observed`, in
+/// declaration order. An empty result means every announced
+/// handler was traversed; a non-empty result names each gap by
+/// its capability so the failure points at the declaration left
+/// without a functional path.
+#[must_use]
+pub fn missing_pilot_handlers(
+    observed: &std::collections::HashSet<AnnouncedHandler>,
+) -> Vec<AnnouncedHandler> {
+    pilot_announced_handlers()
+        .into_iter()
+        .filter(|handler| !observed.contains(handler))
+        .collect()
 }
 
 /// Every MCP tool of the pinned catalog, mapped to its capability.
@@ -1613,5 +1699,55 @@ mod tests {
         let denied = describe("task.edit", &read_request);
         assert_eq!(denied.status, DescribeStatus::Denied);
         assert_eq!(denied.reason, "permission-denied");
+    }
+
+    #[test]
+    fn announced_pilot_handlers_cover_every_declared_surface() {
+        let announced = pilot_announced_handlers();
+        let triples: Vec<(&str, Surface, &str)> = announced
+            .iter()
+            .map(|handler| (handler.capability, handler.surface, handler.handle))
+            .collect();
+        assert_eq!(
+            triples,
+            [
+                ("task.list", Surface::Cli, "task list [options]"),
+                ("task.list", Surface::Mcp, "task_list"),
+                ("task.edit", Surface::Cli, "task edit <id> [options]"),
+                ("task.edit", Surface::Mcp, "task_edit"),
+                ("task.edit", Surface::WebMcp, "update_task_status"),
+            ]
+        );
+        // task.list announces no WebMCP handler: absent there by
+        // declaration, so it can never be a traversal gap.
+        assert!(
+            !announced
+                .iter()
+                .any(|handler| handler.capability == "task.list"
+                    && handler.surface == Surface::WebMcp)
+        );
+    }
+
+    #[test]
+    fn removing_an_observed_handler_fails_naming_the_capability() {
+        let mut observed: std::collections::HashSet<AnnouncedHandler> =
+            pilot_announced_handlers().into_iter().collect();
+        assert!(
+            missing_pilot_handlers(&observed).is_empty(),
+            "every announced handler observed must leave no gap"
+        );
+        let removed = AnnouncedHandler {
+            capability: "task.edit",
+            surface: Surface::Mcp,
+            handle: "task_edit",
+        };
+        assert!(observed.remove(&removed));
+        let missing = missing_pilot_handlers(&observed);
+        assert_eq!(missing, [removed]);
+        let label = missing[0].label();
+        assert!(
+            label.contains("task.edit") && label.contains("mcp") && label.contains("task_edit"),
+            "gap must name the announced capability: {label}"
+        );
     }
 }

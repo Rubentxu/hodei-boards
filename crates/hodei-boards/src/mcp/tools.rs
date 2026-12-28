@@ -1500,8 +1500,31 @@ fn task_edit_input(args: &Map<String, Value>) -> EditTaskInput {
         answer_question: None,
         question_link: None,
         extension: None,
-        expected_revision: None,
+        expected_revision: str_arg(args, "expectedRevision"),
         frozen_updated_date: None,
+    }
+}
+
+/// Canonical code for one task-edit mutation failure (HDB-124):
+/// a stale `expectedRevision` is `TASK_CHANGED`, the same code
+/// the local API and the change preview/apply flow emit, with
+/// the shared domain message; every other failure keeps the
+/// historical `VALIDATION_ERROR` mapping.
+fn task_edit_error_code(error: &mutate::MutationError) -> &'static str {
+    if matches!(error, mutate::MutationError::TaskChanged { .. }) {
+        hodei_boards_core::CODE_TASK_CHANGED
+    } else {
+        "VALIDATION_ERROR"
+    }
+}
+
+/// Canonical code for one lifecycle failure on the edit path: a
+/// draft edit rejected for a moved revision is `TASK_CHANGED`
+/// exactly like a task edit.
+fn lifecycle_edit_error_code(error: &lifecycle::LifecycleError) -> &'static str {
+    match error {
+        lifecycle::LifecycleError::Mutation(inner) => task_edit_error_code(inner),
+        _ => "VALIDATION_ERROR",
     }
 }
 
@@ -1526,7 +1549,7 @@ fn task_edit(project: &ProjectContext, args: &Map<String, Value>) -> Value {
             let mut draft_input = input.clone();
             draft_input.status = None;
             if let Err(error) = lifecycle::edit_draft(project, &requested, draft_input) {
-                return error_result("VALIDATION_ERROR", &error.to_string(), None);
+                return error_result(lifecycle_edit_error_code(&error), &error.to_string(), None);
             }
             let promoted = match lifecycle::promote_draft(project, &requested) {
                 Ok(promoted) => promoted,
@@ -1541,7 +1564,9 @@ fn task_edit(project: &ProjectContext, args: &Map<String, Value>) -> Value {
                     let all = task::load_all_tasks(project).unwrap_or_default();
                     return text_result(render_task(project, &edited.task, &all));
                 }
-                Err(error) => return error_result("VALIDATION_ERROR", &error.to_string(), None),
+                Err(error) => {
+                    return error_result(task_edit_error_code(&error), &error.to_string(), None)
+                }
             }
         }
         return match lifecycle::edit_draft(project, &requested, input) {
@@ -1549,14 +1574,14 @@ fn task_edit(project: &ProjectContext, args: &Map<String, Value>) -> Value {
                 let all = task::load_all_tasks(project).unwrap_or_default();
                 text_result(render_task(project, &edited.task, &all))
             }
-            Err(error) => error_result("VALIDATION_ERROR", &error.to_string(), None),
+            Err(error) => error_result(lifecycle_edit_error_code(&error), &error.to_string(), None),
         };
     }
     if is_draft_status(input.status.as_deref()) {
         let mut task_input = input.clone();
         task_input.status = None;
         if let Err(error) = mutate::edit_task(project, &requested, task_input) {
-            return error_result("VALIDATION_ERROR", &error.to_string(), None);
+            return error_result(task_edit_error_code(&error), &error.to_string(), None);
         }
         return match lifecycle::demote_task_as_draft(project, &requested) {
             Ok(outcome) => {
@@ -1590,7 +1615,7 @@ fn task_edit(project: &ProjectContext, args: &Map<String, Value>) -> Value {
                     ),
                 }
             }
-            Err(error) => error_result("VALIDATION_ERROR", &error.to_string(), None),
+            Err(error) => error_result(lifecycle_edit_error_code(&error), &error.to_string(), None),
         };
     }
     match mutate::edit_task(project, &requested, input) {
@@ -1599,13 +1624,14 @@ fn task_edit(project: &ProjectContext, args: &Map<String, Value>) -> Value {
             text_result(render_task(project, &edited.task, &all))
         }
         Err(error) => {
+            let code = task_edit_error_code(&error);
             let message = error.to_string();
             let message = if matches!(error, mutate::MutationError::NotFound { .. }) {
                 format!("Task not found: {requested}")
             } else {
                 message
             };
-            error_result("VALIDATION_ERROR", &message, None)
+            error_result(code, &message, None)
         }
     }
 }

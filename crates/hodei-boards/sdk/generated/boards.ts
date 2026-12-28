@@ -559,6 +559,7 @@ export interface TaskEditInput {
   description?: unknown;
   documentation?: unknown;
   dueDate?: unknown;
+  expectedRevision?: string;
   finalSummary?: unknown;
   finalSummaryAppend?: unknown;
   finalSummaryClear?: unknown;
