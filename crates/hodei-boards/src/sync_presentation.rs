@@ -84,6 +84,25 @@
 //! success still derives `applied_local` — never
 //! `confirmed_by_receipt` without a presented remote receipt.
 //!
+//! # Reading a presentation back (HDB-140)
+//!
+//! `prepared`, `applied_local` and `confirmed_by_receipt` keep
+//! distinct representations in the types and in every serialization:
+//! a state token is read back through [`SyncItemState`]'s
+//! `Deserialize` impl (exactly the four machine names above;
+//! anything else -- `confirmed`, `published`, `synchronized`, ... --
+//! is rejected, never coerced), and a whole presentation is read
+//! back through [`SyncReportPresentation::from_json`], the inverse
+//! of [`SyncReportPresentation::to_json`]. `from_json` validates the
+//! derived invariants (receipt flags, `remotePending` and the
+//! summary counts must agree with the state of every item) and
+//! returns `None` for a malformed or inconsistent value, so a
+//! hand-written or previous-version JSON that claims a remote
+//! receipt for a merely local success is rejected instead of being
+//! upgraded. The presentation structs deliberately do not derive
+//! `Deserialize`: their counts and flags are derived, and reading
+//! them back unchecked could invent a receipt.
+//!
 //! # Permissions
 //!
 //! Derivation never authorizes, filters visibility or grants
@@ -155,14 +174,14 @@
 //! assert_eq!(presentation.headline_state().as_str(), "confirmed_by_receipt");
 //! ```
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 /// Presentation state of one sync or change-apply item (HDB-108).
 ///
 /// The four states are mutually exclusive per item and are the exact
 /// vocabulary shown by the CLI and by MCP.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SyncItemState {
     /// Previewed or planned; no local write is confirmed for the item.
@@ -292,6 +311,94 @@ impl SyncReportPresentation {
             },
             "remoteReceiptPresent": self.remote_receipt_present,
         })
+    }
+
+    /// Reads back a presentation previously emitted by
+    /// [`Self::to_json`] (HDB-140), including a previous-version
+    /// value whose wire shape is unchanged.
+    ///
+    /// The inverse of `to_json` is validated, not trusted: the
+    /// vocabulary must be the current one, each item's receipt
+    /// flags and `remotePending` must agree with its state (a
+    /// remote receipt is confirmed exactly for
+    /// `confirmed_by_receipt`, `applied_local` requires a local
+    /// receipt, and `prepared`/`pending_remote` have neither), the
+    /// summary counts must match the items, and no item may claim
+    /// remote confirmation when no remote receipt is present.
+    /// A malformed or inconsistent value yields `None` -- reading
+    /// never upgrades a local success into a remote receipt and
+    /// never panics.
+    #[must_use]
+    pub fn from_json(value: &Value) -> Option<Self> {
+        let object = value.as_object()?;
+        let vocabulary: Vec<String> = object
+            .get("vocabulary")?
+            .as_array()?
+            .iter()
+            .map(|entry| entry.as_str().map(ToString::to_string))
+            .collect::<Option<Vec<_>>>()?;
+        let current: Vec<String> = SyncItemState::vocabulary()
+            .iter()
+            .map(|state| state.as_str().to_string())
+            .collect();
+        if vocabulary != current {
+            return None;
+        }
+        let remote_receipt_present = object.get("remoteReceiptPresent")?.as_bool()?;
+        let mut items = Vec::new();
+        for entry in object.get("items")?.as_array()? {
+            let task_id = entry.get("taskId")?.as_str()?.to_string();
+            let state: SyncItemState = serde_json::from_value(entry.get("state")?.clone()).ok()?;
+            let disposition = match entry.get("disposition") {
+                None | Some(Value::Null) => None,
+                Some(other) => Some(other.as_str()?.to_string()),
+            };
+            let local_receipt_confirmed = entry.get("localReceiptConfirmed")?.as_bool()?;
+            let remote_receipt_confirmed = entry.get("remoteReceiptConfirmed")?.as_bool()?;
+            let remote_pending = entry.get("remotePending")?.as_bool()?;
+            if remote_pending != (state != SyncItemState::ConfirmedByReceipt) {
+                return None;
+            }
+            if remote_receipt_confirmed != matches!(state, SyncItemState::ConfirmedByReceipt) {
+                return None;
+            }
+            match state {
+                SyncItemState::AppliedLocal if !local_receipt_confirmed => return None,
+                SyncItemState::Prepared | SyncItemState::PendingRemote
+                    if local_receipt_confirmed =>
+                {
+                    return None;
+                }
+                _ => {}
+            }
+            items.push(SyncItemPresentation {
+                task_id,
+                state,
+                disposition,
+                local_receipt_confirmed,
+                remote_receipt_confirmed,
+            });
+        }
+        if !remote_receipt_present && items.iter().any(|item| item.remote_receipt_confirmed) {
+            return None;
+        }
+        let presentation = summarize(items, remote_receipt_present);
+        let summary = object.get("summary")?.as_object()?;
+        for (key, expected) in [
+            ("prepared", presentation.prepared),
+            ("appliedLocal", presentation.applied_local),
+            ("pendingRemote", presentation.pending_remote),
+            ("confirmedByReceipt", presentation.confirmed_by_receipt),
+            (
+                "awaitingRemoteConfirmation",
+                presentation.awaiting_remote_confirmation,
+            ),
+        ] {
+            if summary.get(key)?.as_u64()? != u64::try_from(expected).ok()? {
+                return None;
+            }
+        }
+        Some(presentation)
     }
 }
 
@@ -592,6 +699,115 @@ mod tests {
         });
         let presentation = present_sync_report(&report);
         assert_eq!(presentation.items[0].state, SyncItemState::PendingRemote);
+    }
+
+    #[test]
+    fn state_tokens_round_trip_and_stay_distinct() {
+        // HDB-140: each state serializes to its own machine name and
+        // reads back as itself; a local success never reads as a
+        // remote confirmation, and invented vocabulary is rejected.
+        let mut names = Vec::new();
+        for state in SyncItemState::vocabulary() {
+            let serialized = serde_json::to_string(&state).expect("serialize state");
+            assert_eq!(serialized, json!(state.as_str()).to_string());
+            let read_back: SyncItemState =
+                serde_json::from_str(&serialized).expect("read state back");
+            assert_eq!(read_back, state, "{serialized}");
+            names.push(state.as_str());
+        }
+        let mut sorted = names.clone();
+        sorted.sort_unstable();
+        sorted.dedup();
+        assert_eq!(sorted.len(), 4, "{names:?}");
+        for invented in [
+            "confirmed",
+            "published",
+            "synchronized",
+            "verified",
+            "accepted",
+            "ok",
+            "",
+            "applied-local",
+            "APPLIED_LOCAL",
+            "remote_confirmed",
+        ] {
+            let token = json!(invented).to_string();
+            assert!(
+                serde_json::from_str::<SyncItemState>(&token).is_err(),
+                "{invented}"
+            );
+        }
+        let local: SyncItemState = serde_json::from_str("\"applied_local\"").expect("local token");
+        assert_ne!(local, SyncItemState::ConfirmedByReceipt);
+        assert_eq!(local, SyncItemState::AppliedLocal);
+    }
+
+    #[test]
+    fn presentation_json_round_trips_each_state() {
+        // HDB-140: to_json -> from_json preserves prepared,
+        // applied_local, pending_remote and confirmed_by_receipt.
+        let reports = [
+            json!({"items": [{"taskId": "TASK-1"}]}),
+            json!({
+                "published": {"items": [{
+                    "operationId": "op-0123456789abcdef0123456789abcdef",
+                    "taskId": "TASK-1", "state": "confirmed",
+                    "receiptId": "rcpt-0123456789abcdef0123456789abcdef",
+                    "resultingRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                }]},
+                "items": [{"taskId": "TASK-1", "disposition": "publish"}]
+            }),
+            json!({"items": [{"taskId": "TASK-1", "disposition": "publish"}]}),
+            json!({
+                "remoteReceipt": {"items": [{
+                    "operationId": "op-0123456789abcdef0123456789abcdef",
+                    "taskId": "TASK-1", "state": "confirmed",
+                    "receiptId": "rcpt-0123456789abcdef0123456789abcdef",
+                    "resultingRevision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                }]},
+                "items": [{"taskId": "TASK-1", "disposition": "publish"}]
+            }),
+        ];
+        for report in reports {
+            let presentation = present_sync_report(&report);
+            let read_back = SyncReportPresentation::from_json(&presentation.to_json())
+                .expect("previous-shape presentation reads back");
+            assert_eq!(read_back, presentation, "{report}");
+        }
+    }
+
+    #[test]
+    fn presentation_json_reading_rejects_invented_remote_receipt() {
+        // HDB-140: a written value that tries to upgrade a local
+        // success into a remote confirmation is rejected whole.
+        let local = present_sync_report(&json!({
+            "published": {"items": [{
+                "operationId": "op-0123456789abcdef0123456789abcdef",
+                "taskId": "TASK-1", "state": "confirmed",
+                "receiptId": "rcpt-0123456789abcdef0123456789abcdef",
+                "resultingRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }]},
+            "items": [{"taskId": "TASK-1", "disposition": "publish"}]
+        }));
+        let mut upgraded = local.to_json();
+        upgraded["items"][0]["remoteReceiptConfirmed"] = json!(true);
+        upgraded["items"][0]["remotePending"] = json!(false);
+        assert_eq!(SyncReportPresentation::from_json(&upgraded), None);
+
+        let mut without_local_flag = local.to_json();
+        without_local_flag["items"][0]["localReceiptConfirmed"] = json!(false);
+        assert_eq!(SyncReportPresentation::from_json(&without_local_flag), None);
+
+        let mut wrong_summary = local.to_json();
+        wrong_summary["summary"]["confirmedByReceipt"] = json!(1);
+        assert_eq!(SyncReportPresentation::from_json(&wrong_summary), None);
+
+        let mut wrong_vocabulary = local.to_json();
+        wrong_vocabulary["vocabulary"] = json!(["prepared"]);
+        assert_eq!(SyncReportPresentation::from_json(&wrong_vocabulary), None);
+
+        assert_eq!(SyncReportPresentation::from_json(&Value::Null), None);
+        assert_eq!(SyncReportPresentation::from_json(&json!({})), None);
     }
 
     #[test]

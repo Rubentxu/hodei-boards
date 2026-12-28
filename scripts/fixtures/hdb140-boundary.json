@@ -1,0 +1,162 @@
+{
+  "boundary": "hdb140",
+  "note": "Shared boundary examples for HDB-140. Each runtime reads only its own section as data: Rust reads syncPresentation (the presentation JSON exactly as emitted before HDB-140, i.e. SyncReportPresentation::to_json shape); Python reads validation (observed result -> execution decision). Neither runtime imports or generates the other runtime's types from this file.",
+  "syncPresentation": {
+    "previousVersion": [
+      {
+        "name": "prepared",
+        "presentation": {
+          "vocabulary": ["prepared", "applied_local", "pending_remote", "confirmed_by_receipt"],
+          "items": [
+            {
+              "taskId": "TASK-1",
+              "state": "prepared",
+              "disposition": null,
+              "localReceiptConfirmed": false,
+              "remoteReceiptConfirmed": false,
+              "remotePending": true
+            }
+          ],
+          "summary": {
+            "prepared": 1,
+            "appliedLocal": 0,
+            "pendingRemote": 0,
+            "confirmedByReceipt": 0,
+            "awaitingRemoteConfirmation": 1
+          },
+          "remoteReceiptPresent": false
+        }
+      },
+      {
+        "name": "applied_local",
+        "presentation": {
+          "vocabulary": ["prepared", "applied_local", "pending_remote", "confirmed_by_receipt"],
+          "items": [
+            {
+              "taskId": "TASK-1",
+              "state": "applied_local",
+              "disposition": "publish",
+              "localReceiptConfirmed": true,
+              "remoteReceiptConfirmed": false,
+              "remotePending": true
+            }
+          ],
+          "summary": {
+            "prepared": 0,
+            "appliedLocal": 1,
+            "pendingRemote": 0,
+            "confirmedByReceipt": 0,
+            "awaitingRemoteConfirmation": 1
+          },
+          "remoteReceiptPresent": false
+        }
+      },
+      {
+        "name": "pending_remote",
+        "presentation": {
+          "vocabulary": ["prepared", "applied_local", "pending_remote", "confirmed_by_receipt"],
+          "items": [
+            {
+              "taskId": "TASK-1",
+              "state": "pending_remote",
+              "disposition": "publish",
+              "localReceiptConfirmed": false,
+              "remoteReceiptConfirmed": false,
+              "remotePending": true
+            }
+          ],
+          "summary": {
+            "prepared": 0,
+            "appliedLocal": 0,
+            "pendingRemote": 1,
+            "confirmedByReceipt": 0,
+            "awaitingRemoteConfirmation": 1
+          },
+          "remoteReceiptPresent": false
+        }
+      },
+      {
+        "name": "confirmed_by_receipt",
+        "presentation": {
+          "vocabulary": ["prepared", "applied_local", "pending_remote", "confirmed_by_receipt"],
+          "items": [
+            {
+              "taskId": "TASK-1",
+              "state": "confirmed_by_receipt",
+              "disposition": "publish",
+              "localReceiptConfirmed": false,
+              "remoteReceiptConfirmed": true,
+              "remotePending": false
+            }
+          ],
+          "summary": {
+            "prepared": 0,
+            "appliedLocal": 0,
+            "pendingRemote": 0,
+            "confirmedByReceipt": 1,
+            "awaitingRemoteConfirmation": 0
+          },
+          "remoteReceiptPresent": true
+        }
+      }
+    ],
+    "inconsistent": [
+      {
+        "name": "applied_local_claiming_remote_receipt",
+        "presentation": {
+          "vocabulary": ["prepared", "applied_local", "pending_remote", "confirmed_by_receipt"],
+          "items": [
+            {
+              "taskId": "TASK-1",
+              "state": "applied_local",
+              "disposition": "publish",
+              "localReceiptConfirmed": true,
+              "remoteReceiptConfirmed": true,
+              "remotePending": false
+            }
+          ],
+          "summary": {
+            "prepared": 0,
+            "appliedLocal": 1,
+            "pendingRemote": 0,
+            "confirmedByReceipt": 0,
+            "awaitingRemoteConfirmation": 1
+          },
+          "remoteReceiptPresent": false
+        }
+      },
+      {
+        "name": "confirmed_without_remote_receipt_flag",
+        "presentation": {
+          "vocabulary": ["prepared", "applied_local", "pending_remote", "confirmed_by_receipt"],
+          "items": [
+            {
+              "taskId": "TASK-1",
+              "state": "confirmed_by_receipt",
+              "disposition": "publish",
+              "localReceiptConfirmed": false,
+              "remoteReceiptConfirmed": false,
+              "remotePending": false
+            }
+          ],
+          "summary": {
+            "prepared": 0,
+            "appliedLocal": 0,
+            "pendingRemote": 0,
+            "confirmedByReceipt": 1,
+            "awaitingRemoteConfirmation": 0
+          },
+          "remoteReceiptPresent": true
+        }
+      }
+    ]
+  },
+  "validation": {
+    "cases": [
+      {"result": "PASS", "decision": "omit"},
+      {"result": "FAIL", "decision": "widen"},
+      {"result": "NOT_RUN", "decision": "execute"},
+      {"result": "INCONCLUSIVE", "decision": "widen"}
+    ]
+  }
+}

@@ -41,6 +41,19 @@ This tool adds the missing selection layer *around* that runner:
   results per suite under one shared effective environment and
   lists what was not executed separately. This separation prepares
   selective omission; it does not enable it (shadow stays default).
+- Validation result and execution decision are separate local types
+  (HDB-140). A ``ValidationResult`` (PASS, FAIL, NOT_RUN or
+  INCONCLUSIVE) records only what was observed when suites ran; an
+  ``ExecutionDecision`` (omit, execute or widen) records what the
+  selector does with that observation. ``decide_execution`` is
+  exhaustive over the four results and is consumed by acceptance
+  assessment and by the enforce gate; evidence files store results,
+  never decisions, so format-2 evidence produced before HDB-140 is
+  read and decided exactly as before. The Rust sync vocabulary
+  (prepared, applied local, confirmed by receipt) is a different
+  concern, shared only as boundary fixture data in
+  ``scripts/fixtures/hdb140-boundary.json`` -- never as a dependency
+  between the Python and Rust runtimes.
 
 The CLI edit journey (``task_edit_command.rs`` and its tests) is the
 pilot: it narrows to the compat oracle (whose create-view-edit
@@ -86,6 +99,7 @@ import os
 import re
 import subprocess
 import sys
+from enum import Enum
 from pathlib import Path
 from typing import Any
 
@@ -334,6 +348,89 @@ EFFECTIVE_ENV_VARS = (
 POSITIVE_RESULTS = {"pass", "passed", "ok", "success"}
 NOT_RUN_RESULTS = {"not_run", "not-run", "notrun", "skipped", "skip"}
 FAIL_RESULTS = {"fail", "failed", "error"}
+
+
+class ValidationResult(Enum):
+    """What was observed when a suite (or evidence verdict) ran (HDB-140).
+
+    Observation only: a result never carries an execution decision,
+    and an inconclusive observation (absent, unknown or unrecognized
+    input) is never read as PASS. Values are the stable serialized
+    form; inputs are matched case-insensitively through the same
+    alias sets :func:`classify_result` uses for its legacy row
+    classes ("pass"/"fail"/"not-run"/"unknown"/"absent").
+    """
+
+    PASS = "PASS"
+    FAIL = "FAIL"
+    NOT_RUN = "NOT_RUN"
+    INCONCLUSIVE = "INCONCLUSIVE"
+
+    @classmethod
+    def from_raw(cls, value: Any) -> "ValidationResult":
+        """Classify a raw result, verdict or legacy class string."""
+        if value is None:
+            return cls.INCONCLUSIVE
+        normalized = str(value).strip().lower()
+        if normalized in POSITIVE_RESULTS:
+            return cls.PASS
+        if normalized in NOT_RUN_RESULTS:
+            return cls.NOT_RUN
+        if normalized in FAIL_RESULTS:
+            return cls.FAIL
+        return cls.INCONCLUSIVE
+
+    @classmethod
+    def from_verdict(cls, value: Any) -> "ValidationResult":
+        """Read a stored evidence verdict (exact uppercase tokens).
+
+        Evidence verdicts are produced as exactly ``PASS``/``FAIL``
+        (see :func:`compare_candidate_base`); only those tokens --
+        plus an explicit ``NOT_RUN`` -- count as observed results.
+        Anything else, including alias spellings such as ``pass`` or
+        ``ok``, is inconclusive, preserving the pre-HDB-140 gate
+        behaviour of refusing every non-``PASS`` verdict.
+        """
+        return {
+            "PASS": cls.PASS,
+            "FAIL": cls.FAIL,
+            "NOT_RUN": cls.NOT_RUN,
+        }.get(value, cls.INCONCLUSIVE)
+
+
+class ExecutionDecision(Enum):
+    """What the selector does with a validation result (HDB-140)."""
+
+    OMIT = "omit"
+    EXECUTE = "execute"
+    WIDEN = "widen"
+
+
+def decide_execution(result: ValidationResult) -> ExecutionDecision:
+    """Map every validation result to its execution decision (HDB-140).
+
+    Exhaustive over :class:`ValidationResult`:
+
+    - ``PASS`` -> ``omit``: a positively observed suite may be
+      omitted (in the enforce gate this still requires the separate
+      compilation-key and binding matches; omission is never granted
+      by the result alone).
+    - ``FAIL`` -> ``widen``: a failure is never omitted; run broad.
+    - ``NOT_RUN`` -> ``execute``: run what did not run.
+    - ``INCONCLUSIVE`` -> ``widen``: fail safe to broad coverage;
+      an unobserved or unrecognized result cannot support narrowing.
+    """
+    if not isinstance(result, ValidationResult):
+        raise TypeError(
+            f"decide_execution expects a ValidationResult, got {type(result).__name__}"
+        )
+    if result is ValidationResult.PASS:
+        return ExecutionDecision.OMIT
+    if result is ValidationResult.FAIL:
+        return ExecutionDecision.WIDEN
+    if result is ValidationResult.NOT_RUN:
+        return ExecutionDecision.EXECUTE
+    return ExecutionDecision.WIDEN
 
 
 def lockfile_digest(lockfile: Path) -> str:
@@ -1247,6 +1344,15 @@ def assess_acceptance(
     the command that produced it. Absence, failure, NOT_RUN,
     unclassified results and missing commands all leave the suite
     uncovered with a traceable reason.
+
+    Each required suite also gets a ``decisions`` entry (HDB-140):
+    the observed :class:`ValidationResult` and the
+    :class:`ExecutionDecision` the assessment derives from it --
+    ``omit`` only for covered suites, ``execute`` for suites that
+    did not run (or ran without a recorded command), and ``widen``
+    for failures and inconclusive observations. Decisions are
+    derived while assessing, never stored in the evidence, so
+    pre-HDB-140 format-2 evidence is decided exactly as before.
     """
     if required_suites is None:
         selected = list(binding.get("selectedSuites", [])) if binding else []
@@ -1262,6 +1368,14 @@ def assess_acceptance(
         "formatOk": False,
         "bindingMatches": False,
         "compilationCompatible": False,
+        "decisions": [
+            {
+                "suite": suite,
+                "result": ValidationResult.INCONCLUSIVE.value,
+                "decision": ExecutionDecision.WIDEN.value,
+            }
+            for suite in required_suites
+        ],
     }
     if not isinstance(evidence, dict) or evidence.get("format") != EVIDENCE_FORMAT:
         return assessment
@@ -1297,10 +1411,18 @@ def assess_acceptance(
     suites_map = evidence.get("suites") or {}
     covered: list[str] = []
     uncovered: list[dict[str, str]] = []
+    decisions: list[dict[str, str]] = []
     for suite in required_suites:
         entry = suites_map.get(suite) if isinstance(suites_map, dict) else None
         if not isinstance(entry, dict):
             uncovered.append({"suite": suite, "reason": "absent"})
+            decisions.append(
+                {
+                    "suite": suite,
+                    "result": ValidationResult.INCONCLUSIVE.value,
+                    "decision": ExecutionDecision.WIDEN.value,
+                }
+            )
             continue
         base_class = classify_result(entry.get("result"))
         candidate_present = entry.get("candidateResult") is not None
@@ -1308,6 +1430,25 @@ def assess_acceptance(
         classes = [base_class]
         if candidate_present:
             classes.append(candidate_class)
+        # Observed result (HDB-140), in the same precedence the
+        # uncovered reasons below use: absent base first, then
+        # NOT_RUN, FAIL and unknown, then a missing candidate result
+        # for a selected suite. Missing command does not change the
+        # observation; it changes the decision (see below).
+        if base_class == "absent":
+            suite_result = ValidationResult.INCONCLUSIVE
+        elif "not-run" in classes:
+            suite_result = ValidationResult.NOT_RUN
+        elif "fail" in classes:
+            suite_result = ValidationResult.FAIL
+        elif "unknown" in classes:
+            suite_result = ValidationResult.INCONCLUSIVE
+        elif suite in selected_set and candidate_class != "pass":
+            suite_result = ValidationResult.INCONCLUSIVE
+        elif base_class != "pass":
+            suite_result = ValidationResult.INCONCLUSIVE
+        else:
+            suite_result = ValidationResult.PASS
         if not entry.get("command"):
             uncovered.append({"suite": suite, "reason": "missing-command"})
         elif base_class == "absent":
@@ -1324,9 +1465,28 @@ def assess_acceptance(
             uncovered.append({"suite": suite, "reason": "absent"})
         else:
             covered.append(suite)
+        # Execution decision (HDB-140): covered suites omit via
+        # decide_execution(PASS); suites that did not run -- or ran
+        # without a recorded command (a PASS observation that still
+        # cannot cover) -- execute; failures and inconclusive
+        # observations widen through decide_execution.
+        if suite in covered:
+            suite_decision = decide_execution(suite_result)
+        elif suite_result in (ValidationResult.NOT_RUN, ValidationResult.PASS):
+            suite_decision = ExecutionDecision.EXECUTE
+        else:
+            suite_decision = decide_execution(suite_result)
+        decisions.append(
+            {
+                "suite": suite,
+                "result": suite_result.value,
+                "decision": suite_decision.value,
+            }
+        )
     assessment["coveredSuites"] = covered
     assessment["uncovered"] = uncovered
     assessment["uncoveredSuites"] = [item["suite"] for item in uncovered]
+    assessment["decisions"] = decisions
     return assessment
 
 
@@ -1420,7 +1580,11 @@ def enforce_refusal(
         return "shadow-evidence-format-legacy"
     if evidence_format != EVIDENCE_FORMAT:
         return f"shadow-evidence-format-unsupported:{evidence_format}"
-    if evidence.get("verdict") != "PASS":
+    # HDB-140: the stored verdict is an observed validation result;
+    # omission is gated on the execution decision derived from it
+    # (only PASS decides omit), never on the raw string alone.
+    verdict_result = ValidationResult.from_verdict(evidence.get("verdict"))
+    if decide_execution(verdict_result) is not ExecutionDecision.OMIT:
         return "shadow-evidence-not-pass"
     if binding is None:
         return "shadow-evidence-binding-missing"

@@ -984,5 +984,169 @@ class EnforceCliTest(unittest.TestCase):
         )
 
 
+class ValidationResultDecisionTest(unittest.TestCase):
+    """HDB-140: observed result and execution decision are separate."""
+
+    def boundary_fixture(self):
+        path = (
+            Path(__file__).resolve().parent
+            / "fixtures"
+            / "hdb140-boundary.json"
+        )
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    def build_evidence(self, selected=None, full=None):
+        binding = acceptance_binding()
+        env = binding["effectiveEnvironment"]
+        return sel.build_acceptance_evidence(
+            binding,
+            compilation_key(),
+            selected if selected is not None else passing_selected_results(),
+            full if full is not None else passing_full_results(),
+            ["compat", sel.PILOT_SUITE],
+            candidate_environment=env,
+            base_environment=env,
+        )
+
+    def decisions_by_suite(self, assessment):
+        return {
+            item["suite"]: (item["result"], item["decision"])
+            for item in assessment["decisions"]
+        }
+
+    def test_decision_is_exhaustive_and_matches_shared_fixture(self):
+        fixture = self.boundary_fixture()
+        cases = fixture["validation"]["cases"]
+        self.assertEqual(
+            {case["result"] for case in cases},
+            {"PASS", "FAIL", "NOT_RUN", "INCONCLUSIVE"},
+        )
+        for case in cases:
+            result = sel.ValidationResult(case["result"])
+            self.assertEqual(
+                sel.decide_execution(result).value, case["decision"], case
+            )
+        self.assertEqual(
+            {member.name for member in sel.ValidationResult},
+            {"PASS", "FAIL", "NOT_RUN", "INCONCLUSIVE"},
+        )
+        for member in sel.ValidationResult:
+            self.assertIsInstance(
+                sel.decide_execution(member), sel.ExecutionDecision
+            )
+
+    def test_result_parsing_and_serialization_round_trip(self):
+        for member in sel.ValidationResult:
+            payload = json.dumps({"result": member.value})
+            restored = sel.ValidationResult.from_raw(
+                json.loads(payload)["result"]
+            )
+            self.assertEqual(restored, member, payload)
+        aliases = {
+            "pass": sel.ValidationResult.PASS,
+            "ok": sel.ValidationResult.PASS,
+            "FAIL": sel.ValidationResult.FAIL,
+            "failed": sel.ValidationResult.FAIL,
+            "NOT_RUN": sel.ValidationResult.NOT_RUN,
+            "not-run": sel.ValidationResult.NOT_RUN,
+            "skipped": sel.ValidationResult.NOT_RUN,
+        }
+        for raw, expected in aliases.items():
+            self.assertEqual(sel.ValidationResult.from_raw(raw), expected, raw)
+        for raw in (None, "", "unknown", "absent", "garbage"):
+            self.assertEqual(
+                sel.ValidationResult.from_raw(raw),
+                sel.ValidationResult.INCONCLUSIVE,
+                repr(raw),
+            )
+        with self.assertRaises(TypeError):
+            sel.decide_execution("PASS")
+
+    def test_stored_verdict_reading_is_strict(self):
+        self.assertEqual(
+            sel.ValidationResult.from_verdict("PASS"),
+            sel.ValidationResult.PASS,
+        )
+        self.assertEqual(
+            sel.ValidationResult.from_verdict("NOT_RUN"),
+            sel.ValidationResult.NOT_RUN,
+        )
+        for raw in ("pass", "ok", "PASS ", None, ""):
+            self.assertEqual(
+                sel.ValidationResult.from_verdict(raw),
+                sel.ValidationResult.INCONCLUSIVE,
+                repr(raw),
+            )
+
+    def test_assess_emits_result_and_decision_per_suite(self):
+        full = passing_full_results(
+            **{"workspace-tests": "fail", "ops-chart": "NOT_RUN"}
+        )
+        del full["ops-image"]
+        evidence = self.build_evidence(full=full)
+        assessment = sel.assess_acceptance(
+            evidence, acceptance_binding(), compilation_key()
+        )
+        decisions = self.decisions_by_suite(assessment)
+        self.assertEqual(decisions["compat"], ("PASS", "omit"))
+        self.assertEqual(decisions["workspace-tests"], ("FAIL", "widen"))
+        self.assertEqual(decisions["ops-chart"], ("NOT_RUN", "execute"))
+        self.assertEqual(decisions["ops-image"], ("INCONCLUSIVE", "widen"))
+        self.assertEqual(
+            set(decisions),
+            set(sel.PIPELINE_SUITES) | {sel.PILOT_SUITE},
+        )
+
+    def test_previous_format2_evidence_is_decided_without_decision_fields(self):
+        # Evidence produced before HDB-140 stores results and the
+        # verdict only; assessment derives the same decisions.
+        evidence = self.build_evidence()
+        self.assertNotIn("decisions", evidence)
+        self.assertEqual(evidence["format"], 2)
+        assessment = sel.assess_acceptance(
+            evidence, acceptance_binding(), compilation_key()
+        )
+        self.assertTrue(assessment["bindingMatches"])
+        self.assertEqual(assessment["uncovered"], [])
+        for _suite, (_result, decision) in self.decisions_by_suite(
+            assessment
+        ).items():
+            self.assertEqual(decision, "omit")
+
+    def test_legacy_evidence_decides_inconclusive_widen(self):
+        legacy = {"verdict": "PASS", "cacheKey": base_key()}
+        assessment = sel.assess_acceptance(
+            legacy, acceptance_binding(), compilation_key()
+        )
+        self.assertFalse(assessment["formatOk"])
+        for _suite, (result, decision) in self.decisions_by_suite(
+            assessment
+        ).items():
+            self.assertEqual(
+                (result, decision), ("INCONCLUSIVE", "widen")
+            )
+
+    def test_enforce_refuses_every_non_omit_verdict(self):
+        for verdict in ("FAIL", "NOT_RUN", "pass", "ok", None):
+            evidence = self.build_evidence()
+            if verdict is None:
+                del evidence["verdict"]
+            else:
+                evidence["verdict"] = verdict
+            tmp = tempfile.NamedTemporaryFile(
+                "w", suffix=".json", delete=False, encoding="utf-8"
+            )
+            json.dump(evidence, tmp)
+            tmp.close()
+            self.addCleanup(os.unlink, tmp.name)
+            self.assertEqual(
+                sel.enforce_refusal(
+                    Path(tmp.name), compilation_key(), acceptance_binding()
+                ),
+                "shadow-evidence-not-pass",
+                verdict,
+            )
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

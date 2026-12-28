@@ -27,7 +27,8 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use hodei_boards::sync_presentation::{
-    enrich_apply_value, enrich_sync_report, present_apply_value, present_sync_report, SyncItemState,
+    enrich_apply_value, enrich_sync_report, present_apply_value, present_sync_report,
+    SyncItemState, SyncReportPresentation,
 };
 use hodei_boards::task_changes::{
     apply_change, local_binding, preview_changes, sync_changes, ChangeEdit, PreloadedClaims,
@@ -1324,4 +1325,72 @@ fn hdb127_cli_conflict_report_exits_zero_and_presents_prepared() {
         "{report}"
     );
     let _ = fs::remove_dir_all(&root);
+}
+
+/// Loads the shared HDB-140 boundary fixture (data only; the Python
+/// selector reads its own validation section from the same file).
+fn hdb140_boundary() -> Value {
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/fixtures/hdb140-boundary.json");
+    let text = fs::read_to_string(&path)
+        .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+    serde_json::from_str(&text).expect("boundary fixture is valid JSON")
+}
+
+#[test]
+fn hdb140_previous_version_fixture_reads_with_distinct_states() {
+    // HDB-140 AC1: the presentation JSON emitted before this change
+    // still reads back, prepared / applied_local / pending_remote /
+    // confirmed_by_receipt stay distinct, and a local application
+    // never reads as a remote receipt.
+    let fixture = hdb140_boundary();
+    let cases = fixture["syncPresentation"]["previousVersion"]
+        .as_array()
+        .expect("previousVersion cases");
+    assert_eq!(cases.len(), 4);
+    let expected_states = [
+        SyncItemState::Prepared,
+        SyncItemState::AppliedLocal,
+        SyncItemState::PendingRemote,
+        SyncItemState::ConfirmedByReceipt,
+    ];
+    for (case, expected) in cases.iter().zip(expected_states) {
+        assert_eq!(case["name"], json!(expected.as_str()), "{case}");
+        let presentation = SyncReportPresentation::from_json(&case["presentation"])
+            .unwrap_or_else(|| panic!("previous version reads: {}", case["name"]));
+        assert_eq!(presentation.items[0].state, expected, "{case}");
+        assert_eq!(
+            presentation.items[0].remote_pending(),
+            expected != SyncItemState::ConfirmedByReceipt,
+            "{case}"
+        );
+        // The candidate still emits exactly the previous wire shape.
+        assert_eq!(presentation.to_json(), case["presentation"], "{case}");
+    }
+    let local_case = &cases[1];
+    let local = SyncReportPresentation::from_json(&local_case["presentation"])
+        .expect("applied_local fixture reads");
+    assert_eq!(local.confirmed_by_receipt, 0);
+    assert_eq!(local.awaiting_remote_confirmation, 1);
+    assert!(!local.remote_receipt_present);
+    assert!(!local.items[0].remote_receipt_confirmed);
+}
+
+#[test]
+fn hdb140_inconsistent_fixture_cases_are_rejected() {
+    // HDB-140 AC1: no reading path invents a remote receipt for a
+    // merely local change, serialized or deserialized.
+    let fixture = hdb140_boundary();
+    let cases = fixture["syncPresentation"]["inconsistent"]
+        .as_array()
+        .expect("inconsistent cases");
+    assert_eq!(cases.len(), 2);
+    for case in cases {
+        assert_eq!(
+            SyncReportPresentation::from_json(&case["presentation"]),
+            None,
+            "{}",
+            case["name"]
+        );
+    }
 }
