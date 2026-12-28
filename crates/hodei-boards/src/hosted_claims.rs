@@ -61,6 +61,25 @@
 //!   expiry, and confirming it rechecks the observed generation
 //!   against the authority before any global claim is attempted.
 
+//!
+//! # Layering (HDB-171)
+//!
+//! - `lease` — journal-lease snapshot reading and registry
+//!   reconciliation (`current_record` and its lease snapshot).
+//! - `acquire` — the conditional CAS acquisition transition
+//!   (`claim`) over the observed lease snapshot.
+//! - `renew` / `release` — holder lease extension and the
+//!   registry tombstone put down by a valid release.
+//! - `recover` — recoverable-journey helpers: provisional
+//!   intentions, identity-checked adoption of an existing
+//!   operation, and journal confirmation.
+//!
+//! Coordination stays on this facade: `claim_operation`,
+//! `claim_next_operation`, `recover_claim_operation` and
+//! `confirm_provisional` compose those transitions here, in the
+//! original order and with the original guards, so no rule is
+//! duplicated and the private modules form no cycle.
+
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
@@ -74,19 +93,23 @@ use hodei_boards_backlog::config::BacklogConfig;
 use hodei_boards_backlog::locks::sha256_hex;
 use hodei_boards_backlog::task::Task;
 use hodei_boards_core::{
-    check_confirmation, decide_claim, decide_release, decide_renew, verify_delegation,
-    with_unresolved, ClaimError, ClaimRecord, ClaimRequest, ClaimToken, DelegationGrant,
+    check_confirmation, verify_delegation, ClaimError, ClaimRecord, ClaimToken, DelegationGrant,
     VerifiedPrincipal as ClaimPrincipal, PRINCIPAL_SERVICE_ACCOUNT, PRINCIPAL_USER,
-    PROVIDER_COMPATIBLE_FILE, PROVIDER_HOSTED_SQL,
+    PROVIDER_HOSTED_SQL,
 };
 use hodei_boards_store::{
-    payload_hash, ConfirmOperation, OpStoreError, OperationRecord, OperationState, OperationStore,
-    PrepareOperation, SourceProfile, WriterLease,
+    OpStoreError, OperationRecord, OperationStore, PrepareOperation, SourceProfile,
 };
 use hodei_hrn::Hrn;
 use tokio::sync::Mutex;
 
 use crate::hosted::{HostedAuthorizer, HostedError, TrustedScope};
+
+mod acquire;
+mod lease;
+mod recover;
+mod release;
+mod renew;
 
 /// Failure of a hosted claim operation. Messages carry no policy
 /// content and no withheld-record identifiers.
@@ -348,17 +371,6 @@ pub enum ProvisionalOutcome {
     },
 }
 
-/// Serializes claim acquisition across every service instance in
-/// this process, so simultaneous incompatible claimants (even
-/// through different harnesses sharing one journal) cannot both be
-/// granted. Across processes this serial does not apply: the
-/// store-level CAS on the journal lease snapshot (see `claim`) is
-/// the cross-process acquisition authority, and the journal lease
-/// generation remains the fencing authority at mutation
-/// confirmation. The serial only keeps in-process claimants from
-/// racing their registry updates.
-static HOSTED_CLAIM_SERIAL: std::sync::OnceLock<Arc<Mutex<()>>> = std::sync::OnceLock::new();
-
 /// Hosted claim service over an operation store and the shared
 /// authorizer. One instance serializes claimants in-process;
 /// across processes acquisition is conditional on the observed
@@ -404,57 +416,6 @@ impl HostedClaimService {
         format!("claim:{}", sha256_hex(task_id.as_bytes()))
     }
 
-    fn record_from_lease(
-        task_id: &str,
-        lease: &WriterLease,
-    ) -> Result<ClaimRecord, HostedClaimError> {
-        let kind = kind_of_subject(&lease.writer_id).ok_or(HostedClaimError::Storage)?;
-        let account = lease
-            .writer_id
-            .parse::<Hrn>()
-            .ok()
-            .map(|hrn| hrn.account().to_string());
-        Ok(ClaimRecord {
-            scope: task_id.to_string(),
-            provider: PROVIDER_HOSTED_SQL.to_string(),
-            status: "active".to_string(),
-            holder_subject: Some(lease.writer_id.clone()),
-            holder_kind: Some(kind),
-            holder_account: account,
-            generation: lease.generation.max(0) as u64,
-            // Durable expiry persisted with the journal lease row
-            // (0 only for legacy rows written before the column).
-            lease_expires_at_unix: lease.lease_expires_at_unix,
-            observed_revision: None,
-            quarantined: false,
-            unresolved_operations: 0,
-        })
-    }
-
-    async fn journal_lease(
-        &self,
-        source_key: &str,
-        task_id: &str,
-    ) -> Result<Option<WriterLease>, HostedClaimError> {
-        Ok(self
-            .store
-            .current_writer(source_key, &Self::claim_ref(task_id))
-            .await?)
-    }
-
-    async fn refresh_quarantine(
-        &self,
-        source_key: &str,
-        task_id: &str,
-        record: ClaimRecord,
-    ) -> Result<ClaimRecord, HostedClaimError> {
-        let unresolved = self
-            .store
-            .unresolved(source_key, &Self::claim_ref(task_id))
-            .await?;
-        Ok(with_unresolved(record, unresolved.len() as u64))
-    }
-
     /// Current record of a scope under the hosted provider, with
     /// quarantine recomputed from the journal. A live compatible-file
     /// record (when a file store is attached) is reported as the
@@ -465,98 +426,7 @@ impl HostedClaimService {
         task_id: &str,
         now_unix: i64,
     ) -> Result<Option<ClaimRecord>, HostedClaimError> {
-        Ok(self
-            .current_record_and_lease(scope, task_id, now_unix)
-            .await?
-            .0)
-    }
-
-    /// Like [`Self::current_record`], plus the journal lease snapshot
-    /// the record was reconciled against. Callers that go on to
-    /// acquire must present exactly this snapshot as the CAS
-    /// expectation: it is the lease their decision was taken
-    /// against, so a concurrent winner invalidates the acquisition.
-    async fn current_record_and_lease(
-        &self,
-        scope: &TrustedScope,
-        task_id: &str,
-        now_unix: i64,
-    ) -> Result<(Option<ClaimRecord>, Option<WriterLease>), HostedClaimError> {
-        let source_key = scope.source_hrn().canonical();
-        let held = {
-            let registry = self.registry.lock().await;
-            registry
-                .get(&Self::registry_key(&source_key, task_id))
-                .cloned()
-        };
-        let journal_lease = self.journal_lease(&source_key, task_id).await?;
-        let journal = match &journal_lease {
-            Some(lease) => Some(Self::record_from_lease(task_id, lease)?),
-            None => None,
-        };
-        let record = match held {
-            Some(registry_record) => {
-                // The journal lease is the durable authority: a
-                // registry record it superseded (different holder or
-                // generation) must never authorize through this
-                // instance. A released tombstone whose lease still
-                // matches stays authoritative for succession order.
-                // When holder and generation coincide, the journal
-                // expiry (when durable) overrides the registry one:
-                // a renewal made through another instance must not
-                // leave this instance deciding on a stale expiry.
-                let superseded = journal.as_ref().is_some_and(|journal_record| {
-                    journal_record.generation != registry_record.generation
-                        || journal_record.holder_subject != registry_record.holder_subject
-                });
-                if superseded {
-                    journal
-                } else {
-                    let mut record = registry_record;
-                    if let Some(expiry) = journal_lease
-                        .as_ref()
-                        .map(|lease| lease.lease_expires_at_unix)
-                        .filter(|expiry| *expiry != 0)
-                    {
-                        record.lease_expires_at_unix = expiry;
-                    }
-                    Some(record)
-                }
-            }
-            None => journal,
-        };
-        let record = match record {
-            Some(record) => Some(
-                self.refresh_quarantine(&source_key, task_id, record)
-                    .await?,
-            ),
-            None => None,
-        };
-        if let Some(file_store) = &self.file_store {
-            let file_record = file_store
-                .current(task_id)
-                .map_err(|_| HostedClaimError::Storage)?;
-            if let Some(file_record) = file_record {
-                let now = now_unix;
-                if file_record.provider == PROVIDER_COMPATIBLE_FILE
-                    && (record.is_none()
-                        || file_record.generation
-                            >= record.as_ref().map(|r| r.generation).unwrap_or(0))
-                    && file_record.blocks_succession_at(now)
-                {
-                    // The effective record is the file one while it
-                    // blocks succession; claim() refuses with
-                    // ProviderMismatch derived from this ordering.
-                    if record
-                        .as_ref()
-                        .is_none_or(|sql| !sql.blocks_succession_at(now))
-                    {
-                        return Ok((Some(file_record), journal_lease));
-                    }
-                }
-            }
-        }
-        Ok((record, journal_lease))
+        lease::current_record(self, scope, task_id, now_unix).await
     }
 
     /// Verifies account residency and write authority (direct or
@@ -626,105 +496,17 @@ impl HostedClaimService {
         observed_revision: Option<String>,
         delegation: Option<(DelegationGrant, VerifiedContext)>,
     ) -> Result<ClaimRecord, HostedClaimError> {
-        let _process_serial = HOSTED_CLAIM_SERIAL
-            .get_or_init(|| Arc::new(Mutex::new(())))
-            .lock()
-            .await;
-        let _serial = self.claim_lock.lock().await;
-        let principal = claim_principal(context)?;
-        let (grant, delegator_may) =
-            self.verify_claim_authority(context, scope, task_id, now_unix, &delegation)?;
-        let request = ClaimRequest {
-            scope: task_id.to_string(),
-            provider: PROVIDER_HOSTED_SQL.to_string(),
-            principal: principal.clone(),
+        acquire::claim(
+            self,
+            context,
+            scope,
+            task_id,
             lease_ttl_secs,
             now_unix,
             observed_revision,
-            delegation: grant,
-            delegator_may,
-        };
-        let (existing, expected_lease) = self
-            .current_record_and_lease(scope, task_id, now_unix)
-            .await?;
-        // A journal lease with unknown expiry (0: legacy rows) never
-        // admits a different holder when the effective record comes
-        // from the journal. The in-process registry may only supply
-        // a known expiry or release when its record coincides with
-        // the journal lease in generation and holder; a stale key
-        // left over from an earlier generation of this same
-        // principal must never bypass the guard against the current
-        // holder. The holder itself may always reclaim (adoption
-        // resumes the journal generation), and an unresolved
-        // operation still quarantines via decide_claim.
-        let registry_matches_journal = {
-            let registry = self.registry.lock().await;
-            registry
-                .get(&Self::registry_key(
-                    &scope.source_hrn().canonical(),
-                    task_id,
-                ))
-                .is_some_and(|record| {
-                    expected_lease.as_ref().is_some_and(|lease| {
-                        record.generation == lease.generation.max(0) as u64
-                            && record.holder_subject.as_deref() == Some(lease.writer_id.as_str())
-                    })
-                })
-        };
-        let journal_unknown_expiry = expected_lease
-            .as_ref()
-            .is_some_and(|lease| lease.lease_expires_at_unix == 0);
-        if journal_unknown_expiry && !registry_matches_journal {
-            if let Some(existing) = &existing {
-                if existing.provider == PROVIDER_HOSTED_SQL
-                    && existing.status == "active"
-                    && existing.lease_expires_at_unix == 0
-                    && existing.unresolved_operations == 0
-                    && !existing.holder_matches(&principal)
-                {
-                    return Err(HostedClaimError::Claim(ClaimError::Contended {
-                        holder_subject: existing.holder_subject.clone(),
-                        generation: existing.generation,
-                        lease_expires_at_unix: existing.lease_expires_at_unix,
-                    }));
-                }
-            }
-        }
-        let decided = decide_claim(existing.as_ref(), &request)?;
-        // Conditional acquisition: the store commits only if the
-        // journal lease is still the snapshot this decision was
-        // taken against (holder, generation, durable expiry). A
-        // concurrent process that acquired first makes this call
-        // lose fail-closed with Contended instead of minting a
-        // second live generation. The decided expiry is persisted
-        // with the lease row.
-        let source_key = scope.source_hrn().canonical();
-        let lease = self
-            .store
-            .acquire_writer(
-                &source_key,
-                &Self::claim_ref(task_id),
-                &principal.subject,
-                expected_lease,
-                decided.lease_expires_at_unix,
-            )
-            .await?;
-        if lease.writer_id != principal.subject
-            || lease.lease_expires_at_unix != decided.lease_expires_at_unix
-        {
-            // The lease moved to another writer while acquiring
-            // (another process): never return a claim we do not hold.
-            return Err(HostedClaimError::Claim(ClaimError::StaleGeneration {
-                current: lease.generation.max(0) as u64,
-                presented: decided.generation,
-            }));
-        }
-        let mut record = decided;
-        record.generation = lease.generation.max(0) as u64;
-        record.provider = PROVIDER_HOSTED_SQL.to_string();
-        let key = Self::registry_key(&source_key, task_id);
-        self.registry.lock().await.insert(key, record.clone());
-        Ok(record)
+            delegation,
+        )
+        .await
     }
 
     fn provisional_key(source_key: &str, task_id: &str, operation_key: &str) -> String {
@@ -800,11 +582,10 @@ impl HostedClaimService {
         provisional_ttl_secs: i64,
         now_unix: i64,
     ) -> Result<ProvisionalClaimIntent, HostedClaimError> {
-        let principal = claim_principal(context)?;
-        self.verify_claim_authority(context, scope, task_id, now_unix, &None)?;
-        self.register_provisional(
-            principal,
-            &scope.source_hrn().canonical(),
+        recover::provisional_intent(
+            self,
+            context,
+            scope,
             task_id,
             operation_key,
             draft,
@@ -824,15 +605,7 @@ impl HostedClaimService {
         task_id: &str,
         operation_key: &str,
     ) -> Option<ProvisionalClaimIntent> {
-        self.provisional
-            .lock()
-            .await
-            .get(&Self::provisional_key(
-                &scope.source_hrn().canonical(),
-                task_id,
-                operation_key,
-            ))
-            .cloned()
+        recover::provisional(self, scope, task_id, operation_key).await
     }
 
     /// Discards the kept provisional intent (draft included) for
@@ -843,11 +616,7 @@ impl HostedClaimService {
         task_id: &str,
         operation_key: &str,
     ) {
-        self.provisional.lock().await.remove(&Self::provisional_key(
-            &scope.source_hrn().canonical(),
-            task_id,
-            operation_key,
-        ));
+        recover::discard_provisional(self, scope, task_id, operation_key).await
     }
 
     /// Confirms a provisional intention against the selected
@@ -938,77 +707,6 @@ impl HostedClaimService {
         }
     }
 
-    /// Validates an existing journal operation against this claim
-    /// journey (source, claim ref, writer, profile, draft hash).
-    /// A mismatch is an identity error: a semantic change under
-    /// the same key requires a new operation identity.
-    fn check_claim_operation_identity(
-        &self,
-        existing: &OperationRecord,
-        source_key: &str,
-        task_id: &str,
-        principal: &ClaimPrincipal,
-        draft: &[u8],
-    ) -> Result<(), HostedClaimError> {
-        let same = existing.source_key == source_key
-            && existing.ref_name == Self::claim_ref(task_id)
-            && existing.writer_id == principal.subject
-            && existing.profile == SourceProfile::ServiceManaged
-            && existing.payload_hash == payload_hash(draft);
-        if same {
-            Ok(())
-        } else {
-            Err(HostedClaimError::Claim(ClaimError::InvalidInput(
-                "operation identity",
-            )))
-        }
-    }
-
-    /// Adopts an operation found by key: conserved draft back,
-    /// current record only while the operation generation still
-    /// holds. Never prepares or claims again.
-    async fn adopt_existing_operation(
-        &self,
-        scope: &TrustedScope,
-        task_id: &str,
-        operation_key: &str,
-        existing: OperationRecord,
-        caller_draft: &[u8],
-        now_unix: i64,
-    ) -> Result<ClaimOperationOutcome, HostedClaimError> {
-        let generation = existing.generation.max(0) as u64;
-        let record = match existing.state {
-            OperationState::Failed => None,
-            _ => {
-                let current = self.current_record(scope, task_id, now_unix).await?;
-                current.filter(|record| record.generation == generation)
-            }
-        };
-        if existing.state == OperationState::Confirmed && record.is_none() {
-            // The operation landed, but its generation no longer
-            // holds: adopting it as a live claim would resurrect
-            // a fenced token. Fail closed instead.
-            let current_generation = self
-                .current_record(scope, task_id, now_unix)
-                .await?
-                .map_or(0, |record| record.generation);
-            return Err(HostedClaimError::Claim(ClaimError::StaleGeneration {
-                current: current_generation,
-                presented: generation,
-            }));
-        }
-        let draft = match self.store.queued(operation_key).await {
-            Ok(Some(queued)) => queued.payload,
-            Ok(None) | Err(OpStoreError::MissingPayload { .. }) => caller_draft.to_vec(),
-            Err(error) => return Err(error.into()),
-        };
-        Ok(ClaimOperationOutcome::AdoptedExisting {
-            operation: existing,
-            record,
-            draft,
-        })
-    }
-
     /// Recoverable claim journey from two machines (HDB-78):
     /// consults the journal by `operation_key` before emitting,
     /// acquires the global claim and journals `draft` as the
@@ -1068,16 +766,23 @@ impl HostedClaimService {
             Err(error) => return Err(error.into()),
         };
         if let Some(existing) = existing {
-            self.check_claim_operation_identity(
+            recover::check_claim_operation_identity(
                 &existing,
                 &source_key,
                 task_id,
                 &principal,
                 draft,
             )?;
-            return self
-                .adopt_existing_operation(scope, task_id, operation_key, existing, draft, now_unix)
-                .await;
+            return recover::adopt_existing_operation(
+                self,
+                scope,
+                task_id,
+                operation_key,
+                existing,
+                draft,
+                now_unix,
+            )
+            .await;
         }
         let record = match self
             .claim(
@@ -1153,14 +858,15 @@ impl HostedClaimService {
                 // when nothing can be consulted.
                 match self.store.get(operation_key).await {
                     Ok(Some(existing)) => {
-                        self.check_claim_operation_identity(
+                        recover::check_claim_operation_identity(
                             &existing,
                             &source_key,
                             task_id,
                             &principal,
                             draft,
                         )?;
-                        self.adopt_existing_operation(
+                        recover::adopt_existing_operation(
+                            self,
                             scope,
                             task_id,
                             operation_key,
@@ -1195,77 +901,17 @@ impl HostedClaimService {
         confirmed_ref_value: &str,
         now_unix: i64,
     ) -> Result<OperationRecord, HostedClaimError> {
-        Self::check_operation_key(operation_key)?;
-        let principal = claim_principal(context)?;
-        if principal.account.as_deref() != Some(scope.account()) {
-            return Err(HostedClaimError::NotFound);
-        }
-        // Authority is revalidated at confirmation time: write
-        // authority revoked after prepare must not confirm.
-        if !self.authorizer.can_write_task(context, scope, task_id) {
-            return Err(HostedClaimError::NotAuthorized);
-        }
-        let source_key = scope.source_hrn().canonical();
-        let operation = self
-            .store
-            .get(operation_key)
-            .await?
-            .ok_or(HostedClaimError::Claim(ClaimError::InvalidInput(
-                "operation key",
-            )))?;
-        if operation.source_key != source_key
-            || operation.ref_name != Self::claim_ref(task_id)
-            || operation.writer_id != principal.subject
-            || operation.profile != SourceProfile::ServiceManaged
-        {
-            return Err(HostedClaimError::Claim(ClaimError::InvalidInput(
-                "operation identity",
-            )));
-        }
-        let current = self
-            .current_record(scope, task_id, now_unix)
-            .await?
-            .ok_or(HostedClaimError::Claim(ClaimError::NotHeld))?;
-        // Generation, holder and lease rechecked against the
-        // refreshed record before confirming. The operation's own
-        // prepared state legitimately counts as unresolved in the
-        // record, so the generic confirmation quarantine check
-        // (meant for later mutations) must not reject the very
-        // operation being confirmed here; the store confirmation
-        // fences generation again at its own point.
-        let operation_generation = operation.generation.max(0) as u64;
-        if current.generation != operation_generation {
-            return Err(HostedClaimError::Claim(ClaimError::StaleGeneration {
-                current: current.generation,
-                presented: operation_generation,
-            }));
-        }
-        if current.status != "active" {
-            return Err(HostedClaimError::Claim(ClaimError::NotHeld));
-        }
-        if !current.holder_matches(&principal) {
-            return Err(HostedClaimError::Claim(ClaimError::WrongHolder));
-        }
-        if now_unix >= current.lease_expires_at_unix {
-            return Err(HostedClaimError::Claim(ClaimError::Expired {
-                generation: current.generation,
-            }));
-        }
-        let confirmed = self
-            .store
-            .confirm_and_enqueue_audit(
-                ConfirmOperation {
-                    idempotency_key: operation_key.to_string(),
-                    writer_id: principal.subject.clone(),
-                    generation: operation.generation,
-                    confirmed_commit: confirmed_commit.to_string(),
-                    confirmed_ref_value: confirmed_ref_value.to_string(),
-                    expected_old_ref_value: operation.expected_old_ref_value.clone(),
-                },
-                None,
-            )
-            .await?;
-        Ok(confirmed)
+        recover::confirm_claim_operation(
+            self,
+            context,
+            scope,
+            task_id,
+            operation_key,
+            confirmed_commit,
+            confirmed_ref_value,
+            now_unix,
+        )
+        .await
     }
 
     fn next_claim_operation_key(base: &str, task_id: &str) -> Result<String, HostedClaimError> {
@@ -1482,54 +1128,16 @@ impl HostedClaimService {
         lease_ttl_secs: i64,
         now_unix: i64,
     ) -> Result<ClaimRecord, HostedClaimError> {
-        let _serial = self.claim_lock.lock().await;
-        let principal = claim_principal(context)?;
-        if !token.matches_principal(&principal) {
-            return Err(HostedClaimError::Claim(ClaimError::WrongHolder));
-        }
-        if !self.authorizer.can_write_task(context, scope, task_id) {
-            return Err(HostedClaimError::NotAuthorized);
-        }
-        let (existing, expected_lease) = self
-            .current_record_and_lease(scope, task_id, now_unix)
-            .await?;
-        let record = decide_renew(existing.as_ref(), token, lease_ttl_secs, now_unix)?;
-        let source_key = scope.source_hrn().canonical();
-        // Persist the renewed expiry in the journal lease row,
-        // conditionally on the snapshot the renewal was decided
-        // against: a renewal visible only in this process would
-        // let another process succeed at the old durable expiry
-        // while the holder believes itself renewed.
-        let expected_lease = expected_lease.ok_or(HostedClaimError::Claim(ClaimError::NotHeld))?;
-        if expected_lease.generation.max(0) as u64 != token.generation
-            || expected_lease.writer_id != principal.subject
-        {
-            return Err(HostedClaimError::Claim(ClaimError::StaleGeneration {
-                current: expected_lease.generation.max(0) as u64,
-                presented: token.generation,
-            }));
-        }
-        let lease = self
-            .store
-            .acquire_writer(
-                &source_key,
-                &Self::claim_ref(task_id),
-                &principal.subject,
-                Some(expected_lease),
-                record.lease_expires_at_unix,
-            )
-            .await?;
-        if lease.generation.max(0) as u64 != token.generation
-            || lease.lease_expires_at_unix != record.lease_expires_at_unix
-        {
-            return Err(HostedClaimError::Claim(ClaimError::StaleGeneration {
-                current: lease.generation.max(0) as u64,
-                presented: token.generation,
-            }));
-        }
-        let key = Self::registry_key(&source_key, task_id);
-        self.registry.lock().await.insert(key, record.clone());
-        Ok(record)
+        renew::renew(
+            self,
+            context,
+            scope,
+            task_id,
+            token,
+            lease_ttl_secs,
+            now_unix,
+        )
+        .await
     }
 
     /// Releases the caller's claim, leaving the registry tombstone.
@@ -1542,17 +1150,7 @@ impl HostedClaimService {
         task_id: &str,
         token: &ClaimToken,
     ) -> Result<ClaimRecord, HostedClaimError> {
-        let _serial = self.claim_lock.lock().await;
-        let principal = claim_principal(context)?;
-        if !token.matches_principal(&principal) {
-            return Err(HostedClaimError::Claim(ClaimError::WrongHolder));
-        }
-        let source_key = scope.source_hrn().canonical();
-        let existing = self.current_record(scope, task_id, now_unix()).await?;
-        let record = decide_release(existing.as_ref(), token)?;
-        let key = Self::registry_key(&source_key, task_id);
-        self.registry.lock().await.insert(key, record.clone());
-        Ok(record)
+        release::release(self, context, scope, task_id, token).await
     }
 
     /// Confirmation check for a claim-gated mutation: the shared
