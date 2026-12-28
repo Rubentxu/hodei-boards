@@ -28,23 +28,34 @@ def base_key(**overrides):
 
 
 class PilotSelectionTest(unittest.TestCase):
-    def test_cli_edit_pilot_narrows_with_reasons(self):
-        plan = sel.build_plan(["crates/hodei-boards/src/cli.rs"])
+    def test_task_edit_command_module_is_pilot(self):
+        plan = sel.build_plan(["crates/hodei-boards/src/task_edit_command.rs"])
         self.assertEqual(plan["mode"], "targeted")
         self.assertIn("compat", plan["selectedSuites"])
         self.assertIn(sel.PILOT_SUITE, plan["selectedSuites"])
         self.assertNotIn("workspace-tests", plan["selectedSuites"])
         pilot = [d for d in plan["decisions"] if d["suite"] == sel.PILOT_SUITE][0]
         self.assertTrue(pilot["selected"])
-        self.assertIn("pilot-edit:crates/hodei-boards/src/cli.rs", pilot["reasons"])
+        self.assertEqual(pilot["command"], sel.PILOT_COMMAND)
+        self.assertIn(
+            "pilot-edit:crates/hodei-boards/src/task_edit_command.rs",
+            pilot["reasons"],
+        )
         full = [d for d in plan["decisions"] if d["suite"] == "workspace-tests"][0]
         self.assertFalse(full["selected"])
         self.assertTrue(any(r.startswith("narrowed-to-pilot:") for r in full["reasons"]))
 
-    def test_task_edit_command_module_is_pilot(self):
-        plan = sel.build_plan(["crates/hodei-boards/src/task_edit_command.rs"])
-        self.assertEqual(plan["mode"], "targeted")
-        self.assertIn(sel.PILOT_SUITE, plan["selectedSuites"])
+    def test_pilot_test_files_keep_the_pilot(self):
+        for path in (
+            "crates/hodei-boards/tests/task_edit_command.rs",
+            "crates/hodei-boards/tests/task_content_edit.rs",
+            "crates/hodei-boards/tests/cli.rs",
+        ):
+            plan = sel.build_plan([path])
+            self.assertEqual(plan["mode"], "targeted", path)
+            self.assertIn(sel.PILOT_SUITE, plan["selectedSuites"], path)
+            pilot = [d for d in plan["decisions"] if d["suite"] == sel.PILOT_SUITE][0]
+            self.assertEqual(pilot["command"], sel.PILOT_COMMAND, path)
 
     def test_single_test_file_selects_only_its_binary(self):
         plan = sel.build_plan(["crates/hodei-boards/tests/claims.rs"])
@@ -87,6 +98,27 @@ class BroadSelectionTest(unittest.TestCase):
 
     def test_config_crate_manifest_widens(self):
         self.assert_broad("crates/hodei-boards/Cargo.toml", "config:")
+
+    def test_cli_aggregator_change_widens(self):
+        # cli.rs aggregates sync, hooks, worktree, daemon, ...; while it
+        # stays an aggregator it is not pilot scope and widens to broad.
+        self.assert_broad("crates/hodei-boards/src/cli.rs", "unknown:")
+
+    def test_mixed_cli_and_edit_change_widens(self):
+        plan = sel.build_plan([
+            "crates/hodei-boards/src/cli.rs",
+            "crates/hodei-boards/src/task_edit_command.rs",
+        ])
+        self.assertEqual(plan["mode"], "broad")
+        self.assertEqual(plan["selectedSuites"], sel.PIPELINE_SUITES)
+        self.assertIn(
+            "unknown:crates/hodei-boards/src/cli.rs", plan["broadTriggers"]
+        )
+        self.assertEqual(
+            plan["categories"]["crates/hodei-boards/src/task_edit_command.rs"],
+            "pilot-edit",
+        )
+        self.assertNotIn(sel.PILOT_SUITE, plan["selectedSuites"])
 
     def test_no_files_detected_widens_fail_safe(self):
         plan = sel.build_plan([])

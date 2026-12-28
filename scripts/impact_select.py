@@ -26,10 +26,13 @@ This tool adds the missing selection layer *around* that runner:
   presented. The default pipeline mode is shadow (advisory): every
   stage still runs, so nothing is ever omitted without that proof.
 
-The CLI edit journey (``crates/hodei-boards/src/cli.rs`` together with
-``task_edit_command.rs`` and its tests) is the pilot: it narrows to the
-compat oracle (whose create-view-edit scenario exercises task edit)
-plus the pilot edit test binaries, each with a traceable reason.
+The CLI edit journey (``task_edit_command.rs`` and its tests) is the
+pilot: it narrows to the compat oracle (whose create-view-edit
+scenario exercises task edit) plus the pilot edit test binaries, each
+with a traceable reason. ``cli.rs`` is deliberately not pilot scope
+while it remains the CLI aggregator (sync, hooks, worktree, daemon,
+...): any change there widens to broad coverage instead of being
+misclassified as an edit.
 
 This module is pure standard library and never downloads anything.
 Changed files come from ``--files``, ``$HDB126_CHANGED_FILES``, or a
@@ -84,8 +87,11 @@ SUITE_COMMANDS = {
 # Categories whose presence always widens the selection to broad.
 BROAD_CATEGORIES = {"config", "shared-contract", "unknown"}
 
+# Narrow pilot scope: the edit command module and its test binaries.
+# cli.rs stays out while it is the CLI aggregator (sync, hooks,
+# worktree, daemon, ...); a change there falls through to unknown
+# and widens to broad coverage.
 PILOT_FILES = {
-    "crates/hodei-boards/src/cli.rs",
     "crates/hodei-boards/src/task_edit_command.rs",
     "crates/hodei-boards/tests/task_edit_command.rs",
     "crates/hodei-boards/tests/task_content_edit.rs",
