@@ -5013,6 +5013,47 @@ mod plan_validation_tests {
     }
 
     #[test]
+    fn pure_selection_trims_dedupes_and_keeps_first_seen_order() {
+        let items = vec![
+            create_stored("a", "A", &[]),
+            create_stored("b", "B", &["a"]),
+            create_stored("c", "C", &[]),
+        ];
+        let outcome = validate_plan_selection(
+            &items,
+            &[],
+            &BTreeSet::new(),
+            &keys(&[" b ", "a", "b", " c "]),
+            "task",
+        )
+        .expect("pure validation succeeds");
+        // Trimmed, deduplicated, first-seen order preserved.
+        assert_eq!(outcome.selected, keys(&["b", "a", "c"]));
+        assert_eq!(outcome.remaining, keys(&["b", "a", "c"]));
+        // Dependency order still heads the subset: a before b.
+        assert_eq!(outcome.ordered, keys(&["a", "c", "b"]));
+    }
+
+    #[test]
+    fn pure_unknown_selection_key_fails_in_validation_itself() {
+        let items = vec![create_stored("a", "A", &[])];
+        let refused =
+            validate_plan_selection(&items, &[], &BTreeSet::new(), &keys(&["ghost"]), "task");
+        match refused {
+            Err(PlanError::Invalid(message)) => {
+                assert!(message.contains("unknown plan key ghost"), "got {message}");
+            }
+            other => panic!("expected invalid selection, got {other:?}"),
+        }
+        // The same data with a known key validates: the refusal
+        // above belongs to the selection rule at the pure level,
+        // not to persistence, board state or receipts (HDB-125).
+        let outcome = validate_plan_selection(&items, &[], &BTreeSet::new(), &keys(&["a"]), "task")
+            .expect("known key validates");
+        assert_eq!(outcome.selected, keys(&["a"]));
+    }
+
+    #[test]
     fn pure_validation_separates_cycle_members_from_ordering_leftover() {
         let items = vec![
             create_stored("a", "A", &["b"]),
