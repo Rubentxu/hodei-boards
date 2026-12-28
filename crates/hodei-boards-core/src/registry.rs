@@ -1316,4 +1316,66 @@ mod tests {
             CloneAction::RefuseNonEmpty
         );
     }
+
+    #[test]
+    fn two_matching_remotes_never_pick_an_implicit_destination() {
+        let boards = binding("hodei-boards", "https://github.com/acme/boards.git");
+        let home = binding("hodei-boards-home", "https://github.com/acme/home.git");
+        let registered = vec![boards.clone(), home.clone()];
+
+        // Two remotes that coincide with each other (two spellings of
+        // the same repository) converge on the single binding.
+        let coinciding = preview_discoveries(
+            &registered,
+            &[ObservedCheckout::new(
+                "/work/mixed",
+                vec![
+                    "git@github.com:acme/boards.git".to_string(),
+                    "https://github.com/acme/boards".to_string(),
+                ],
+                None,
+            )],
+        );
+        assert_eq!(
+            coinciding.entries[0].classification,
+            PreviewClassification::AlreadyPresent {
+                binding_hrn: boards.hrn().clone(),
+            }
+        );
+
+        // Two remotes matching two different bindings: the preview
+        // names both competing bindings instead of silently keeping
+        // the first match, whatever the remote order is.
+        for remotes in [
+            vec![
+                "https://github.com/acme/boards.git".to_string(),
+                "https://github.com/acme/home.git".to_string(),
+            ],
+            vec![
+                "https://github.com/acme/home.git".to_string(),
+                "https://github.com/acme/boards.git".to_string(),
+            ],
+        ] {
+            let preview = preview_discoveries(
+                &registered,
+                &[ObservedCheckout::new("/work/mixed", remotes, None)],
+            );
+            assert_eq!(preview.already_present().count(), 0);
+            assert!(preview.has_ambiguity());
+            assert_eq!(
+                preview.entries[0].classification,
+                PreviewClassification::Ambiguous {
+                    binding_hrns: vec![boards.hrn().clone(), home.hrn().clone()],
+                    locals: vec!["/work/mixed".to_string()],
+                }
+            );
+        }
+
+        // The clone plan derived afterwards still refuses to
+        // overwrite a foreign tree at the target.
+        assert_eq!(
+            plan_clone(TargetState::ForeignNonEmpty),
+            CloneAction::RefuseNonEmpty
+        );
+    }
 }
