@@ -35,6 +35,18 @@
 //! Observed handlers feed `missing_pilot_handlers`: removing a
 //! handler in a fixture must fail naming the announced
 //! capability (third test), and the fast gate needs no browser.
+//!
+//! The coordination family (`task.next` / `task.claim` /
+//! `task.renew` / `task.release`, declared in HDB-145) is
+//! traversed the same way below: CLI announces all four, MCP
+//! announces claim/renew/release (`task.next` is absent there
+//! by declaration), WebMCP announces none, and the TypeScript
+//! SDK announces only the next-work pair
+//! (`nextPreview` / `nextClaim`, which shell out to the CLI
+//! `task next` argv driven here). A reservation made by one
+//! adapter is read back through others, contended by a second
+//! actor, renewed across adapters, released from a third, and
+//! fenced by generation, all against the same store.
 
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
@@ -45,9 +57,11 @@ use std::process::{Child, ChildStdin, Command, Output, Stdio};
 use std::sync::mpsc::{channel, Receiver};
 
 use hodei_boards::capabilities::{
-    missing_pilot_handlers, pilot_announced_handlers, AnnouncedHandler, Surface,
+    coordination_announced_handlers, missing_coordination_handlers, missing_pilot_handlers,
+    pilot_announced_handlers, AnnouncedHandler, Surface,
 };
 use hodei_boards::interfaces::local_api::{router, LocalApiState, DEFAULT_HOSTNAME};
+use hodei_boards_backlog::claims::FileClaimStore;
 use hodei_boards_backlog::locks::sha256_hex;
 use hodei_boards_backlog::mutate::{self, EditTaskInput, MutationError};
 use hodei_boards_backlog::project::ProjectContext;
@@ -790,4 +804,649 @@ fn removed_handler_in_fixture_fails_naming_the_announced_capability() {
             && label.contains("update_task_status"),
         "gap must name the announced capability: {label}"
     );
+}
+
+/// Stable claim facts shared by every adapter rendering of a
+/// `claim_record_json` document: scope, holder, generation and
+/// status. The lease expiry legitimately moves on renew, so it
+/// is asserted present but never part of the identity.
+type ClaimFacts = (String, String, u64, String);
+
+fn claim_facts(document: &Value) -> ClaimFacts {
+    (
+        document["scope"].as_str().expect("claim scope").to_string(),
+        document["holderSubject"]
+            .as_str()
+            .expect("claim holder")
+            .to_string(),
+        document["generation"].as_u64().expect("claim generation"),
+        document["status"]
+            .as_str()
+            .expect("claim status")
+            .to_string(),
+    )
+}
+
+/// Reads the live claim record through the shared library store
+/// in-process: the remaining adapter every surface delegates to.
+fn library_claim_facts(root: &Path, scope: &str) -> Option<ClaimFacts> {
+    let context = ProjectContext::open(root).expect("open project");
+    let store = FileClaimStore::for_project(&context);
+    let record = store.current(scope).expect("read claim record")?;
+    Some((
+        record.scope,
+        record.holder_subject.expect("held claim holder"),
+        record.generation,
+        record.status,
+    ))
+}
+
+/// AC1 (HDB-146): a reservation is made by one adapter, read by
+/// others, contended, renewed across adapters, released from a
+/// third one and fenced by generation, always against the same
+/// store facts. Each surface is driven only where the
+/// coordination declaration announces it: CLI all four, MCP
+/// claim/renew/release, the SDK-shaped `task next` argv, and
+/// WebMCP nowhere (asserted absent, no browser).
+#[test]
+fn coordination_reserve_read_release_persists_across_adapters() {
+    let root = temporary("coord-persist");
+    write_project(&root);
+    write_task(&root, "TASK-1", "Alpha");
+    let mut observed: HashSet<AnnouncedHandler> = HashSet::new();
+
+    // The announcement drives the fixture: seven handlers (four
+    // CLI, three MCP), and every one must appear in the live
+    // catalog with the declared handle.
+    let announced = coordination_announced_handlers();
+    assert_eq!(announced.len(), 7, "{announced:?}");
+    assert!(
+        !announced
+            .iter()
+            .any(|entry| entry.surface == Surface::WebMcp),
+        "coordination must announce no WebMCP handler: {announced:?}"
+    );
+    let discovered = run_cli(&root, &["capabilities", "discover", "--json"]);
+    assert!(discovered.status.success(), "{}", stdout(&discovered));
+    let document: Value = serde_json::from_str(&stdout(&discovered)).expect("catalog json");
+    for entry in &announced {
+        let catalog_entry = document["capabilities"]
+            .as_array()
+            .expect("capabilities")
+            .iter()
+            .find(|candidate| candidate["id"].as_str() == Some(entry.capability))
+            .unwrap_or_else(|| panic!("{} missing from discovery", entry.capability));
+        let document_handle = match entry.surface {
+            Surface::Cli => catalog_entry["handles"]["cli"].as_str(),
+            Surface::Mcp => catalog_entry["handles"]["mcp"].as_str(),
+            Surface::WebMcp => catalog_entry["handles"]["webmcp"].as_str(),
+        };
+        assert_eq!(
+            document_handle,
+            Some(entry.handle),
+            "announced {} drifted from discovery",
+            entry.label()
+        );
+    }
+
+    // Absent is absent, never simulated: `task.next` has no MCP
+    // surface, no coordination operation has a WebMCP surface,
+    // and an unknown capability is absent for a different
+    // reason than a known one off-surface.
+    for (capability, surface, reason) in [
+        ("task.next", "mcp", "not-on-surface"),
+        ("task.claim", "webmcp", "not-on-surface"),
+        ("task.renew", "webmcp", "not-on-surface"),
+        ("task.release", "webmcp", "not-on-surface"),
+        ("task.next", "webmcp", "not-on-surface"),
+        ("task.bogus", "cli", "unknown-capability"),
+    ] {
+        let described = run_cli(
+            &root,
+            &[
+                "capabilities",
+                "describe",
+                capability,
+                "--surface",
+                surface,
+                "--json",
+            ],
+        );
+        assert_eq!(
+            described.status.code(),
+            Some(1),
+            "{capability} on {surface}"
+        );
+        let verdict: Value = serde_json::from_str(&stdout(&described)).expect("describe json");
+        assert_eq!(
+            verdict["status"],
+            json!("absent"),
+            "{capability}: {verdict}"
+        );
+        assert_eq!(verdict["reason"], json!(reason), "{capability}: {verdict}");
+        assert!(verdict["capability"].is_null(), "{capability}: {verdict}");
+    }
+
+    // The SDK announces only the next-work pair, over the CLI
+    // argv driven below; it grows no claim lifecycle method.
+    let client_ts = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("sdk/client.ts"))
+        .expect("read TS client");
+    assert!(client_ts.contains("nextPreview(") && client_ts.contains("nextClaim("));
+    for unannounced in ["claimTask(", "renewTask(", "releaseTask(", "\"task_claim\""] {
+        assert!(
+            !client_ts.contains(unannounced),
+            "TS SDK must not grow an unannounced coordination method: {unannounced}"
+        );
+    }
+
+    // No-browser WebMCP arm: the bundle registers no
+    // coordination tool, and the pilot registration is intact.
+    let bundle = web_bundle();
+    for unannounced in [
+        "\"task_claim\"",
+        "\"task_renew\"",
+        "\"task_release\"",
+        "\"task_next\"",
+    ] {
+        assert!(
+            !bundle.contains(unannounced),
+            "bundle must not register WebMCP coordination tool {unannounced}"
+        );
+    }
+    assert!(bundle_registers_update_task_status(&bundle));
+
+    let mut session = Session::start(&root);
+    session.initialize();
+    let announced_tools = session.listed_tool_names();
+    assert!(announced_tools.contains("task_claim"));
+    assert!(announced_tools.contains("task_renew"));
+    assert!(announced_tools.contains("task_release"));
+    assert!(
+        !announced_tools.contains("task_next"),
+        "task.next is CLI-only by declaration"
+    );
+    let next_on_mcp = session.call_tool_raw("task_next", json!({}));
+    assert_eq!(next_on_mcp["error"]["code"], json!(-32602), "{next_on_mcp}");
+    assert!(
+        next_on_mcp["error"]["message"]
+            .as_str()
+            .expect("RPC message")
+            .contains("Tool not found: task_next"),
+        "{next_on_mcp}"
+    );
+
+    // SDK-shaped preview (`nextPreview` argv): suggests the
+    // free task and reserves nothing, proven by the claim below
+    // landing on generation 1.
+    let preview = run_cli(&root, &["task", "next", "--json"]);
+    assert!(preview.status.success(), "{}", stderr(&preview));
+    let preview_doc: Value = serde_json::from_str(&stdout(&preview)).expect("next json");
+    assert_eq!(preview_doc["outcome"], json!("suggested"));
+    assert_eq!(preview_doc["reserved"], json!(false));
+    assert_eq!(preview_doc["selected"]["taskId"], json!("TASK-1"));
+    assert_eq!(
+        preview_doc["selected"]["eligibility"]["claimState"],
+        json!("free")
+    );
+    observed.insert(handler("task.next", Surface::Cli, "task next [options]"));
+
+    // Reserve through the CLI; generation 1 proves the preview
+    // above held nothing back.
+    let claimed = run_cli(
+        &root,
+        &["task", "claim", "TASK-1", "--actor", "alice", "--json"],
+    );
+    assert!(claimed.status.success(), "{}", stderr(&claimed));
+    let claim_doc: Value = serde_json::from_str(&stdout(&claimed)).expect("claim json");
+    let (scope, holder, generation, status) = claim_facts(&claim_doc);
+    assert_eq!(
+        (holder.as_str(), generation, status.as_str()),
+        ("alice", 1, "active")
+    );
+    observed.insert(handler(
+        "task.claim",
+        Surface::Cli,
+        "task claim <id> --actor <name>",
+    ));
+
+    // Read the same reservation back through three other
+    // adapters: the library store, MCP explain, and CLI why.
+    assert_eq!(
+        library_claim_facts(&root, &scope),
+        Some((scope.clone(), "alice".to_string(), 1, "active".to_string()))
+    );
+    let explained = session.call_tool_raw(
+        "task_explain_eligibility",
+        json!({"id": "TASK-1", "actor": "alice"}),
+    );
+    assert_ne!(
+        explained["result"]["isError"],
+        json!(true),
+        "explain failed: {explained}"
+    );
+    assert_eq!(
+        explained["result"]["structuredContent"]["claimHolderSubject"],
+        json!("alice")
+    );
+    assert_eq!(
+        explained["result"]["structuredContent"]["claimGeneration"],
+        json!(1)
+    );
+    let why = run_cli(
+        &root,
+        &["task", "why", "TASK-1", "--actor", "alice", "--json"],
+    );
+    assert!(why.status.success(), "{}", stderr(&why));
+    let why_doc: Value = serde_json::from_str(&stdout(&why)).expect("why json");
+    assert_eq!(why_doc["eligibility"]["claimHolderSubject"], json!("alice"));
+    assert_eq!(why_doc["eligibility"]["claimGeneration"], json!(1));
+    assert_eq!(why_doc["eligibility"]["claimState"], json!("held-by-you"));
+
+    // Contention: a second actor cannot reserve the held task
+    // on either announcing surface, and the store is untouched.
+    let contended_mcp =
+        session.call_tool_raw("task_claim", json!({"id": "TASK-1", "actor": "bob"}));
+    assert_eq!(
+        contended_mcp["result"]["isError"],
+        json!(true),
+        "{contended_mcp}"
+    );
+    assert_eq!(
+        contended_mcp["result"]["structuredContent"]["code"],
+        json!("CLAIM_CONFLICT"),
+        "{contended_mcp}"
+    );
+    let contended_cli = run_cli(
+        &root,
+        &["task", "claim", "TASK-1", "--actor", "bob", "--json"],
+    );
+    assert_eq!(
+        contended_cli.status.code(),
+        Some(1),
+        "{}",
+        stdout(&contended_cli)
+    );
+    assert_eq!(
+        library_claim_facts(&root, &scope),
+        Some((scope.clone(), "alice".to_string(), 1, "active".to_string())),
+        "contention must not move the reservation"
+    );
+
+    // Renew across adapters: MCP first, then CLI, both seeing
+    // the generation-1 reservation the CLI claim made.
+    let renewed_mcp = session.call_tool_raw(
+        "task_renew",
+        json!({"id": "TASK-1", "actor": "alice", "generation": 1}),
+    );
+    assert_ne!(
+        renewed_mcp["result"]["isError"],
+        json!(true),
+        "MCP renew failed: {renewed_mcp}"
+    );
+    let renewed = claim_facts(&renewed_mcp["result"]["structuredContent"]);
+    assert_eq!(
+        renewed,
+        (scope.clone(), "alice".to_string(), 1, "active".to_string())
+    );
+    assert!(
+        renewed_mcp["result"]["structuredContent"]["leaseExpiresAtUnix"].is_number(),
+        "{renewed_mcp}"
+    );
+    observed.insert(handler("task.renew", Surface::Mcp, "task_renew"));
+    let renewed_cli = run_cli(
+        &root,
+        &[
+            "task",
+            "renew",
+            "TASK-1",
+            "--actor",
+            "alice",
+            "--generation",
+            "1",
+            "--json",
+        ],
+    );
+    assert!(renewed_cli.status.success(), "{}", stderr(&renewed_cli));
+    let renewed_cli_doc: Value =
+        serde_json::from_str(&stdout(&renewed_cli)).expect("CLI renew json");
+    assert_eq!(
+        claim_facts(&renewed_cli_doc),
+        (scope.clone(), "alice".to_string(), 1, "active".to_string())
+    );
+    observed.insert(handler(
+        "task.renew",
+        Surface::Cli,
+        "task renew <id> --actor <name> --generation <n>",
+    ));
+
+    // Release from a third adapter (MCP): the tombstone keeps
+    // holder and generation for the next reader.
+    let released_mcp = session.call_tool_raw(
+        "task_release",
+        json!({"id": "TASK-1", "actor": "alice", "generation": 1}),
+    );
+    assert_ne!(
+        released_mcp["result"]["isError"],
+        json!(true),
+        "MCP release failed: {released_mcp}"
+    );
+    assert_eq!(
+        claim_facts(&released_mcp["result"]["structuredContent"]),
+        (
+            scope.clone(),
+            "alice".to_string(),
+            1,
+            "released".to_string()
+        )
+    );
+    observed.insert(handler("task.release", Surface::Mcp, "task_release"));
+    assert_eq!(
+        library_claim_facts(&root, &scope),
+        Some((
+            scope.clone(),
+            "alice".to_string(),
+            1,
+            "released".to_string()
+        ))
+    );
+
+    // MCP reserves the successor at generation 2; alice's old
+    // token is fenced on both announcing surfaces afterwards.
+    let bob_claim = session.call_tool_raw("task_claim", json!({"id": "TASK-1", "actor": "bob"}));
+    assert_ne!(
+        bob_claim["result"]["isError"],
+        json!(true),
+        "MCP successor claim failed: {bob_claim}"
+    );
+    assert_eq!(
+        claim_facts(&bob_claim["result"]["structuredContent"]),
+        (scope.clone(), "bob".to_string(), 2, "active".to_string())
+    );
+    observed.insert(handler("task.claim", Surface::Mcp, "task_claim"));
+
+    let stale_renew_mcp = session.call_tool_raw(
+        "task_renew",
+        json!({"id": "TASK-1", "actor": "alice", "generation": 1}),
+    );
+    assert_eq!(
+        stale_renew_mcp["result"]["isError"],
+        json!(true),
+        "stale MCP renew must fail: {stale_renew_mcp}"
+    );
+    assert_eq!(
+        stale_renew_mcp["result"]["structuredContent"]["code"],
+        json!("CLAIM_CONFLICT"),
+        "{stale_renew_mcp}"
+    );
+    let stale_text = stale_renew_mcp["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap_or_default();
+    assert!(stale_text.contains("stale"), "{stale_text}");
+    let stale_release_mcp = session.call_tool_raw(
+        "task_release",
+        json!({"id": "TASK-1", "actor": "alice", "generation": 1}),
+    );
+    assert_eq!(
+        stale_release_mcp["result"]["structuredContent"]["code"],
+        json!("CLAIM_CONFLICT"),
+        "{stale_release_mcp}"
+    );
+    for stale_args in [
+        vec![
+            "task",
+            "renew",
+            "TASK-1",
+            "--actor",
+            "alice",
+            "--generation",
+            "1",
+            "--json",
+        ],
+        vec![
+            "task",
+            "release",
+            "TASK-1",
+            "--actor",
+            "alice",
+            "--generation",
+            "1",
+            "--json",
+        ],
+    ] {
+        let stale_cli = run_cli(&root, &stale_args);
+        assert_eq!(
+            stale_cli.status.code(),
+            Some(1),
+            "stale CLI {stale_args:?} must fail"
+        );
+    }
+    assert_eq!(
+        library_claim_facts(&root, &scope),
+        Some((scope.clone(), "bob".to_string(), 2, "active".to_string())),
+        "stale presentations must not move the successor reservation"
+    );
+
+    // CLI releases the successor; the SDK-shaped next-claim
+    // argv (`nextClaim` without ttl/budget) then reserves
+    // generation 3 in one coordinated operation.
+    let released_cli = run_cli(
+        &root,
+        &[
+            "task",
+            "release",
+            "TASK-1",
+            "--actor",
+            "bob",
+            "--generation",
+            "2",
+            "--json",
+        ],
+    );
+    assert!(released_cli.status.success(), "{}", stderr(&released_cli));
+    observed.insert(handler(
+        "task.release",
+        Surface::Cli,
+        "task release <id> --actor <name> --generation <n>",
+    ));
+    let next_claim = run_cli(
+        &root,
+        &["task", "next", "--claim", "--actor", "alice", "--json"],
+    );
+    assert!(next_claim.status.success(), "{}", stderr(&next_claim));
+    let next_claim_doc: Value =
+        serde_json::from_str(&stdout(&next_claim)).expect("next claim json");
+    assert_eq!(next_claim_doc["outcome"], json!("claimed"));
+    assert_eq!(next_claim_doc["reserved"], json!(true));
+    assert_eq!(
+        claim_facts(&next_claim_doc["record"]),
+        (scope.clone(), "alice".to_string(), 3, "active".to_string())
+    );
+    assert_eq!(
+        library_claim_facts(&root, &scope),
+        Some((scope.clone(), "alice".to_string(), 3, "active".to_string()))
+    );
+    let explained_again = session.call_tool_raw(
+        "task_explain_eligibility",
+        json!({"id": "TASK-1", "actor": "alice"}),
+    );
+    assert_eq!(
+        explained_again["result"]["structuredContent"]["claimGeneration"],
+        json!(3),
+        "{explained_again}"
+    );
+
+    // Final release through the CLI closes the cycle on the
+    // same tombstone facts every adapter already agreed on.
+    let final_release = run_cli(
+        &root,
+        &[
+            "task",
+            "release",
+            "TASK-1",
+            "--actor",
+            "alice",
+            "--generation",
+            "3",
+            "--json",
+        ],
+    );
+    assert!(final_release.status.success(), "{}", stderr(&final_release));
+    let final_doc: Value =
+        serde_json::from_str(&stdout(&final_release)).expect("final release json");
+    assert_eq!(
+        claim_facts(&final_doc),
+        (
+            scope.clone(),
+            "alice".to_string(),
+            3,
+            "released".to_string()
+        )
+    );
+    drop(session);
+
+    // AC2: every announced handler was really executed above.
+    // An announced capability left without traversal fails
+    // here naming the gap, never passing in silence.
+    let missing = missing_coordination_handlers(&observed);
+    assert!(
+        missing.is_empty(),
+        "announced coordination handlers without traversal: {}",
+        missing
+            .iter()
+            .map(|gap| gap.label())
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    fs::remove_dir_all(&root).ok();
+}
+
+/// AC2 (HDB-146): absent and announced-but-not-executed are
+/// different states. `task.next` on MCP and every coordination
+/// operation on WebMCP are absent by declaration, so they
+/// never appear in the announced list; an announced handler
+/// missing from the observed set is a named gap that fails.
+/// Pure detector test: no process, no browser.
+#[test]
+fn coordination_absent_is_not_announced_and_unexecuted_fails_by_name() {
+    let announced = coordination_announced_handlers();
+    assert_eq!(announced.len(), 7, "{announced:?}");
+    assert!(
+        !announced
+            .iter()
+            .any(|entry| entry.capability == "task.next" && entry.surface == Surface::Mcp),
+        "task.next on MCP is absent, not announced: {announced:?}"
+    );
+    assert!(
+        !announced
+            .iter()
+            .any(|entry| entry.surface == Surface::WebMcp),
+        "coordination on WebMCP is absent, not announced: {announced:?}"
+    );
+
+    let mut observed: HashSet<AnnouncedHandler> = announced.iter().copied().collect();
+    assert!(missing_coordination_handlers(&observed).is_empty());
+
+    // Fixture removal 1: the MCP claim handler stops being
+    // observed, so the detector names it as unexecuted.
+    let removed_mcp = handler("task.claim", Surface::Mcp, "task_claim");
+    assert!(observed.remove(&removed_mcp));
+    let missing = missing_coordination_handlers(&observed);
+    assert_eq!(missing, [removed_mcp]);
+    let label = missing[0].label();
+    assert!(
+        label.contains("task.claim") && label.contains("mcp") && label.contains("task_claim"),
+        "gap must name the announced capability: {label}"
+    );
+
+    // Fixture removal 2: the CLI-only `task.next` handler stops
+    // being observed; absence on MCP never masks this gap.
+    let mut observed_without_next: HashSet<AnnouncedHandler> = announced.iter().copied().collect();
+    let removed_next = handler("task.next", Surface::Cli, "task next [options]");
+    assert!(observed_without_next.remove(&removed_next));
+    let missing_next = missing_coordination_handlers(&observed_without_next);
+    assert_eq!(missing_next, [removed_next]);
+    let label = missing_next[0].label();
+    assert!(
+        label.contains("task.next")
+            && label.contains("cli")
+            && label.contains("task next [options]"),
+        "gap must name the announced capability: {label}"
+    );
+}
+
+/// AC3 (HDB-146): the consumer facade is preserved. Unknown
+/// tools still fail at RPC level, the absent `task_next` tool
+/// is not invented, and each session sees only its own
+/// workspace project: the neighbouring project's task is
+/// not-found here while its own CLI route still reserves it.
+#[test]
+fn coordination_unknown_tool_and_workspace_scope_stay_preserved() {
+    let root_a = temporary("coord-facade-a");
+    write_project(&root_a);
+    write_task(&root_a, "TASK-1", "Alpha");
+    let root_b = temporary("coord-facade-b");
+    write_project(&root_b);
+    write_task(&root_b, "TASK-9", "Neighbour");
+
+    let mut session = Session::start(&root_a);
+    session.initialize();
+    let announced_tools = session.listed_tool_names();
+    for tool in ["task_claim", "task_renew", "task_release"] {
+        assert!(announced_tools.contains(tool), "{tool} must stay announced");
+    }
+    assert!(!announced_tools.contains("task_next"));
+
+    for unknown in ["no_such_tool_xyz", "task_next"] {
+        let response = session.call_tool_raw(unknown, json!({}));
+        assert_eq!(
+            response["error"]["code"],
+            json!(-32602),
+            "{unknown}: {response}"
+        );
+        assert!(
+            response["error"]["message"]
+                .as_str()
+                .expect("RPC message")
+                .contains(&format!("Tool not found: {unknown}")),
+            "{unknown}: {response}"
+        );
+    }
+
+    // Workspace scope: this session's project holds TASK-1
+    // only; the neighbour's TASK-9 is not-found, never claimed
+    // through the wrong facade.
+    let list = session.call_tool_text("task_list", json!({}));
+    assert!(list.contains("TASK-1"), "{list}");
+    assert!(!list.contains("TASK-9"), "{list}");
+    let foreign_claim =
+        session.call_tool_raw("task_claim", json!({"id": "TASK-9", "actor": "alice"}));
+    assert_eq!(
+        foreign_claim["result"]["isError"],
+        json!(true),
+        "{foreign_claim}"
+    );
+    assert_eq!(
+        foreign_claim["result"]["structuredContent"]["code"],
+        json!("TASK_NOT_FOUND"),
+        "{foreign_claim}"
+    );
+    drop(session);
+
+    // The neighbouring workspace route is untouched: its own
+    // CLI still reserves its task at generation 1.
+    let neighbour_claim = run_cli(
+        &root_b,
+        &["task", "claim", "TASK-9", "--actor", "bob", "--json"],
+    );
+    assert!(
+        neighbour_claim.status.success(),
+        "{}",
+        stderr(&neighbour_claim)
+    );
+    let neighbour_doc: Value =
+        serde_json::from_str(&stdout(&neighbour_claim)).expect("neighbour claim json");
+    assert_eq!(neighbour_doc["generation"], json!(1), "{neighbour_doc}");
+
+    fs::remove_dir_all(&root_a).ok();
+    fs::remove_dir_all(&root_b).ok();
 }
