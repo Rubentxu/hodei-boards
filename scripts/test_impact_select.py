@@ -31,6 +31,43 @@ def base_key(**overrides):
     return key
 
 
+def compilation_key(**overrides):
+    """Fixed compilation key (HDB-129) with a deterministic toolchain."""
+    key = sel.current_compilation_key(
+        profile="debug", features="", lockfile=Path("/nonexistent"),
+        toolchain="rustc 1.99.0 (test)",
+    )
+    key.update(overrides)
+    return key
+
+
+def acceptance_binding(**overrides):
+    """Fixed acceptance binding matching compilation_key()'s environment."""
+    binding = sel.build_binding(
+        base="base-sha",
+        candidate="candidate-sha",
+        changed_files=["crates/hodei-boards/src/task_edit_command.rs"],
+        selected_suites=["compat", sel.PILOT_SUITE],
+        effective_env=compilation_key()["effectiveEnvironment"],
+        fingerprint="f" * 64,
+    )
+    binding.update(overrides)
+    return binding
+
+
+def passing_full_results(**overrides):
+    results = {suite: "pass" for suite in sel.PIPELINE_SUITES}
+    results[sel.PILOT_SUITE] = "pass"
+    results.update(overrides)
+    return results
+
+
+def passing_selected_results(**overrides):
+    results = {"compat": "pass", sel.PILOT_SUITE: "pass"}
+    results.update(overrides)
+    return results
+
+
 class PilotSelectionTest(unittest.TestCase):
     def test_task_edit_command_module_is_pilot(self):
         plan = sel.build_plan(["crates/hodei-boards/src/task_edit_command.rs"])
@@ -206,36 +243,359 @@ class ShadowCompareTest(unittest.TestCase):
         self.assertEqual(result["verdict"], "FAIL")
         self.assertEqual(result["selectedDisagreements"], ["compat"])
 
+    def test_selected_suite_absent_from_selected_results_fails(self):
+        # DT-16 minor (closed by HDB-129): a selected suite with no
+        # candidate result used to pass silently.
+        result = sel.compare_shadow(
+            {"compat": "pass"},
+            {"compat": "pass", "ops-chart": "pass"},
+            ["compat", "ops-chart"],
+        )
+        self.assertEqual(result["verdict"], "FAIL")
+        self.assertEqual(result["missingSelectedSuites"], ["ops-chart"])
+
+    def test_selected_suite_not_run_fails(self):
+        result = sel.compare_shadow(
+            {"compat": "pass", "ops-chart": "NOT_RUN"},
+            {"compat": "pass", "ops-chart": "pass"},
+            ["compat", "ops-chart"],
+        )
+        self.assertEqual(result["verdict"], "FAIL")
+        self.assertEqual(result["notRunSuites"], ["ops-chart"])
+        self.assertEqual(result["missingSelectedSuites"], [])
+
+    def test_selected_suite_missing_in_full_fails(self):
+        result = sel.compare_shadow(
+            {"compat": "pass", "ops-chart": "pass"},
+            {"compat": "pass"},
+            ["compat", "ops-chart"],
+        )
+        self.assertEqual(result["verdict"], "FAIL")
+        self.assertEqual(result["missingFullResults"], ["ops-chart"])
+
+
+class CompilationSeparationTest(unittest.TestCase):
+    """HDB-129: compilation key and acceptance binding are distinct."""
+
+    def test_compilation_key_carries_environment_fingerprint(self):
+        key = compilation_key()
+        self.assertEqual(
+            key["environmentFingerprint"],
+            sel.environment_fingerprint(key["effectiveEnvironment"]),
+        )
+        self.assertTrue(sel.assess_compilation(key, key)["compatible"])
+
+    def test_effective_environment_change_rejects_compilation_not_cache(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            plain = sel.current_compilation_key(
+                toolchain="rustc test", lockfile=Path("/nonexistent")
+            )
+        with mock.patch.dict(
+            os.environ, {"RUSTFLAGS": "-C target-cpu=native"}, clear=True
+        ):
+            flagged = sel.current_compilation_key(
+                toolchain="rustc test", lockfile=Path("/nonexistent")
+            )
+        # The four configuration axes still match (cache reuse)...
+        self.assertTrue(sel.assess_cache(plain, flagged)["compatible"])
+        # ...but compilation reuse must reject the changed environment.
+        result = sel.assess_compilation(plain, flagged)
+        self.assertFalse(result["compatible"])
+        self.assertEqual(
+            result["mismatchedAxes"], ["environmentFingerprint"]
+        )
+
+    def test_legacy_stored_key_without_environment_rejected(self):
+        result = sel.assess_compilation(base_key(), compilation_key())
+        self.assertFalse(result["compatible"])
+        self.assertIn("environmentFingerprint", result["mismatchedAxes"])
+
+
+class CandidateBaseCompareTest(unittest.TestCase):
+    """HDB-129 criterion 3: candidate/base rows under one environment."""
+
+    def test_rows_attach_commands_and_results_per_suite(self):
+        env = compilation_key()["effectiveEnvironment"]
+        result = sel.compare_candidate_base(
+            passing_selected_results(),
+            passing_full_results(),
+            ["compat", sel.PILOT_SUITE],
+            candidate_commands={"compat": "candidate compat cmd"},
+            base_commands={"compat": "base compat cmd"},
+            candidate_environment=env,
+            base_environment=env,
+        )
+        self.assertEqual(result["verdict"], "PASS")
+        self.assertTrue(result["sameEnvironment"])
+        self.assertEqual(result["notRun"], [])
+        rows = {row["suite"]: row for row in result["rows"]}
+        self.assertEqual(rows["compat"]["candidateCommand"], "candidate compat cmd")
+        self.assertEqual(rows["compat"]["baseCommand"], "base compat cmd")
+        self.assertEqual(rows["compat"]["candidateResult"], "pass")
+        self.assertEqual(rows["compat"]["baseResult"], "pass")
+        self.assertEqual(rows["compat"]["status"], "agree-pass")
+        self.assertEqual(rows["ops-chart"]["status"], "reference-pass")
+        self.assertEqual(
+            rows[sel.PILOT_SUITE]["candidateCommand"], sel.PILOT_COMMAND
+        )
+
+    def test_environment_mismatch_fails_comparison(self):
+        env = compilation_key()["effectiveEnvironment"]
+        other_env = sel.effective_environment(
+            toolchain="rustc other", lockfile_digest_value="missing"
+        )
+        result = sel.compare_candidate_base(
+            passing_selected_results(),
+            passing_full_results(),
+            ["compat", sel.PILOT_SUITE],
+            candidate_environment=env,
+            base_environment=other_env,
+        )
+        self.assertEqual(result["verdict"], "FAIL")
+        self.assertFalse(result["sameEnvironment"])
+        self.assertTrue(result["environmentMismatch"])
+
+    def test_not_run_is_separated_per_side(self):
+        result = sel.compare_candidate_base(
+            {"compat": "NOT_RUN", sel.PILOT_SUITE: "pass"},
+            passing_full_results(compat="NOT_RUN"),
+            ["compat", sel.PILOT_SUITE],
+        )
+        self.assertEqual(result["verdict"], "FAIL")
+        self.assertEqual(result["notRunSuites"], ["compat"])
+        sides = {(e["suite"], e["side"]) for e in result["notRun"]}
+        self.assertIn(("compat", "candidate"), sides)
+        self.assertIn(("compat", "base"), sides)
+        rows = {row["suite"]: row for row in result["rows"]}
+        self.assertEqual(rows["compat"]["status"], "not-run")
+
+
+class AcceptanceCoverageTest(unittest.TestCase):
+    """HDB-129 criterion 2: only positive results cover a suite."""
+
+    def build_evidence(self, selected=None, full=None, **binding_overrides):
+        binding = acceptance_binding(**binding_overrides)
+        env = binding["effectiveEnvironment"]
+        return sel.build_acceptance_evidence(
+            binding,
+            compilation_key(),
+            selected if selected is not None else passing_selected_results(),
+            full if full is not None else passing_full_results(),
+            ["compat", sel.PILOT_SUITE],
+            candidate_environment=env,
+            base_environment=env,
+        )
+
+    def uncovered_reasons(self, assessment):
+        return {item["suite"]: item["reason"] for item in assessment["uncovered"]}
+
+    def test_covers_only_positive_suites(self):
+        evidence = self.build_evidence(
+            full=passing_full_results(**{"workspace-tests": "fail"})
+        )
+        assessment = sel.assess_acceptance(
+            evidence, acceptance_binding(), compilation_key()
+        )
+        self.assertIn("compat", assessment["coveredSuites"])
+        self.assertIn(sel.PILOT_SUITE, assessment["coveredSuites"])
+        self.assertNotIn("workspace-tests", assessment["coveredSuites"])
+        self.assertEqual(
+            self.uncovered_reasons(assessment)["workspace-tests"], "fail"
+        )
+        self.assertNotIn("workspace-tests", evidence["coveredSuites"])
+
+    def test_absent_suite_is_not_covered(self):
+        full = passing_full_results()
+        del full["ops-chart"]
+        evidence = self.build_evidence(full=full)
+        assessment = sel.assess_acceptance(
+            evidence, acceptance_binding(), compilation_key()
+        )
+        self.assertNotIn("ops-chart", assessment["coveredSuites"])
+        self.assertEqual(
+            self.uncovered_reasons(assessment)["ops-chart"], "absent"
+        )
+
+    def test_not_run_suite_is_not_covered(self):
+        evidence = self.build_evidence(
+            full=passing_full_results(**{"ops-chart": "NOT_RUN"})
+        )
+        assessment = sel.assess_acceptance(
+            evidence, acceptance_binding(), compilation_key()
+        )
+        self.assertEqual(
+            self.uncovered_reasons(assessment)["ops-chart"], "not-run"
+        )
+        self.assertEqual(
+            [e["suite"] for e in evidence["notRun"] if e["side"] == "base"],
+            ["ops-chart"],
+        )
+
+    def test_agreed_failure_covers_nothing_despite_pass_verdict(self):
+        # Shadow verdict PASS means selected agrees with full; the
+        # failing suite is still not positively covered (HDB-129).
+        evidence = self.build_evidence(
+            selected=passing_selected_results(compat="fail"),
+            full=passing_full_results(compat="fail"),
+        )
+        self.assertEqual(evidence["verdict"], "PASS")
+        assessment = sel.assess_acceptance(
+            evidence, acceptance_binding(), compilation_key()
+        )
+        self.assertEqual(self.uncovered_reasons(assessment), {"compat": "fail"})
+
+    def test_legacy_format_covers_nothing(self):
+        legacy = {"verdict": "PASS", "cacheKey": base_key()}
+        assessment = sel.assess_acceptance(
+            legacy, acceptance_binding(), compilation_key()
+        )
+        self.assertFalse(assessment["formatOk"])
+        self.assertEqual(assessment["coveredSuites"], [])
+
 
 class EnforceGateTest(unittest.TestCase):
-    def write_evidence(self, verdict, **key_overrides):
+    """HDB-129 criteria 1-2 through enforce_refusal (identical toolchain)."""
+
+    def write_evidence(self, binding=None, compilation=None,
+                       selected=None, full=None):
+        binding = binding if binding is not None else acceptance_binding()
+        env = binding["effectiveEnvironment"]
+        evidence = sel.build_acceptance_evidence(
+            binding,
+            compilation if compilation is not None else compilation_key(),
+            selected if selected is not None else passing_selected_results(),
+            full if full is not None else passing_full_results(),
+            ["compat", sel.PILOT_SUITE],
+            candidate_environment=env,
+            base_environment=env,
+        )
+        return self.write_raw(evidence), evidence
+
+    def write_raw(self, payload):
         tmp = tempfile.NamedTemporaryFile(
             "w", suffix=".json", delete=False, encoding="utf-8"
         )
-        json.dump({"verdict": verdict, "cacheKey": base_key(**key_overrides)},
-                  tmp)
+        json.dump(payload, tmp)
         tmp.close()
         self.addCleanup(os.unlink, tmp.name)
         return Path(tmp.name)
 
     def test_enforce_without_evidence_refused(self):
-        reason = sel.enforce_refusal(None, base_key())
+        reason = sel.enforce_refusal(
+            None, compilation_key(), acceptance_binding()
+        )
         self.assertEqual(reason, "no-shadow-evidence-presented")
 
     def test_enforce_with_passing_evidence_allowed(self):
-        path = self.write_evidence("PASS")
-        self.assertIsNone(sel.enforce_refusal(path, base_key()))
-
-    def test_enforce_with_failing_evidence_refused(self):
-        path = self.write_evidence("FAIL")
-        self.assertEqual(
-            sel.enforce_refusal(path, base_key()), "shadow-evidence-not-pass"
+        path, _evidence = self.write_evidence()
+        self.assertIsNone(
+            sel.enforce_refusal(path, compilation_key(), acceptance_binding())
         )
 
-    def test_enforce_with_stale_cache_key_refused(self):
-        path = self.write_evidence("PASS", toolchain="rustc old")
-        reason = sel.enforce_refusal(path, base_key())
+    def test_enforce_with_failing_evidence_refused(self):
+        path, _evidence = self.write_evidence(
+            selected=passing_selected_results(compat="fail")
+        )
+        self.assertEqual(
+            sel.enforce_refusal(path, compilation_key(), acceptance_binding()),
+            "shadow-evidence-not-pass",
+        )
+
+    def test_enforce_with_stale_toolchain_refused(self):
+        path, _evidence = self.write_evidence(
+            compilation=compilation_key(toolchain="rustc old")
+        )
+        reason = sel.enforce_refusal(
+            path, compilation_key(), acceptance_binding()
+        )
         self.assertIn("shadow-evidence-key-mismatch:toolchain", reason)
+
+    def test_legacy_format_refused_despite_matching_toolchain(self):
+        path = self.write_raw({"verdict": "PASS", "cacheKey": base_key()})
+        reason = sel.enforce_refusal(
+            path, compilation_key(), acceptance_binding()
+        )
+        self.assertEqual(reason, "shadow-evidence-format-legacy")
+
+    def test_unsupported_format_refused(self):
+        path, evidence = self.write_evidence()
+        evidence["format"] = 99
+        path = self.write_raw(evidence)
+        reason = sel.enforce_refusal(
+            path, compilation_key(), acceptance_binding()
+        )
+        self.assertEqual(reason, "shadow-evidence-format-unsupported:99")
+
+    def test_missing_binding_refused(self):
+        path, _evidence = self.write_evidence()
+        reason = sel.enforce_refusal(path, compilation_key())
+        self.assertEqual(reason, "shadow-evidence-binding-missing")
+
+    def test_other_candidate_refused_with_identical_toolchain(self):
+        path, _evidence = self.write_evidence()
+        current = acceptance_binding(candidate="other-candidate-sha")
+        # Compilation contract identical: only the binding differs.
+        self.assertEqual(compilation_key(), compilation_key())
+        reason = sel.enforce_refusal(path, compilation_key(), current)
+        self.assertEqual(
+            reason, "shadow-evidence-binding-mismatch:candidate"
+        )
+
+    def test_other_base_refused(self):
+        path, _evidence = self.write_evidence()
+        current = acceptance_binding(base="other-base-sha")
+        reason = sel.enforce_refusal(path, compilation_key(), current)
+        self.assertEqual(reason, "shadow-evidence-binding-mismatch:base")
+
+    def test_other_selection_refused(self):
+        path, _evidence = self.write_evidence()
+        current = acceptance_binding(selectedSuites=["compat"])
+        reason = sel.enforce_refusal(path, compilation_key(), current)
+        self.assertEqual(
+            reason, "shadow-evidence-binding-mismatch:selectedSuites"
+        )
+
+    def test_local_change_after_evidence_refused(self):
+        # Same candidate revision, same toolchain: editing a changed
+        # file after the evidence was produced changes only the
+        # change fingerprint, and that alone must refuse omission.
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            rel = "crates/hodei-boards/src/task_edit_command.rs"
+            target = repo / rel
+            target.parent.mkdir(parents=True)
+            target.write_text("pub fn edit_v1() {}\n", encoding="utf-8")
+            env = compilation_key()["effectiveEnvironment"]
+            before = sel.build_binding(
+                base="base-sha", candidate="candidate-sha",
+                changed_files=[rel], selected_suites=["compat"],
+                effective_env=env, repo=repo,
+            )
+            path, _evidence = self.write_evidence(binding=before)
+            target.write_text("pub fn edit_v2() {}\n", encoding="utf-8")
+            after = sel.build_binding(
+                base="base-sha", candidate="candidate-sha",
+                changed_files=[rel], selected_suites=["compat"],
+                effective_env=env, repo=repo,
+            )
+            self.assertNotEqual(
+                before["changeFingerprint"], after["changeFingerprint"]
+            )
+            reason = sel.enforce_refusal(path, compilation_key(), after)
+        self.assertEqual(
+            reason, "shadow-evidence-binding-mismatch:changeFingerprint"
+        )
+
+    def test_not_covered_suite_refused_with_reason(self):
+        path, evidence = self.write_evidence()
+        evidence["suites"]["ops-chart"]["result"] = "NOT_RUN"
+        path = self.write_raw(evidence)
+        reason = sel.enforce_refusal(
+            path, compilation_key(), acceptance_binding()
+        )
+        self.assertEqual(
+            reason, "shadow-evidence-not-covered:ops-chart:not-run"
+        )
 
 
 def run_git(repo: Path, *args: str) -> subprocess.CompletedProcess:
@@ -528,6 +888,99 @@ class ChangeProvidersTest(unittest.TestCase):
         )
         self.assertIn(
             "BROAD-TRIGGER provider-base-missing:agent:no-such-ref", text
+        )
+
+
+class EnforceCliTest(unittest.TestCase):
+    """HDB-129 end to end: shadow-compare evidence binds plan --enforce."""
+
+    def setUp(self):
+        patcher = mock.patch.dict(
+            os.environ, {"HDB126_CHANGED_FILES": "", "HDB131_BASE": ""}
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.repo = self.root / "repo"
+        self.repo.mkdir()
+        run_git(self.repo, "init", "-b", "main", ".")
+        run_git(self.repo, "config", "user.email", "test@example.invalid")
+        run_git(self.repo, "config", "user.name", "Selector Test")
+        run_git(self.repo, "config", "commit.gpgsign", "false")
+        pilot = self.repo / "crates/hodei-boards/src/task_edit_command.rs"
+        pilot.parent.mkdir(parents=True)
+        pilot.write_text("pub fn edit_v1() {}\n", encoding="utf-8")
+        run_git(self.repo, "add", "-A")
+        run_git(self.repo, "commit", "-m", "test: base")
+        run_git(self.repo, "checkout", "-b", "feature-x")
+        pilot.write_text("pub fn edit_v2() {}\n", encoding="utf-8")
+        run_git(self.repo, "add", "-A")
+        run_git(self.repo, "commit", "-m", "test: pilot change")
+        self.selected = self.root / "selected.json"
+        self.full = self.root / "full.json"
+        self.selected.write_text(
+            json.dumps(passing_selected_results()), encoding="utf-8"
+        )
+        self.full.write_text(
+            json.dumps(passing_full_results()), encoding="utf-8"
+        )
+        self.evidence_path = self.root / "evidence.json"
+
+    def run_shadow_compare(self):
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            rc = sel.main([
+                "shadow-compare", "--repo", str(self.repo),
+                "--base", "main", "--provider", "agent",
+                "--selected-results", str(self.selected),
+                "--full-results", str(self.full),
+                "--out", str(self.evidence_path),
+            ])
+        return rc, buffer.getvalue()
+
+    def run_plan_enforce(self, *extra):
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            rc = sel.main([
+                "plan", "--repo", str(self.repo), "--provider", "agent",
+                "--base", "main", "--enforce",
+                "--shadow-evidence", str(self.evidence_path),
+                *extra,
+            ])
+        return rc, buffer.getvalue()
+
+    def test_shadow_compare_writes_format2_evidence(self):
+        rc, text = self.run_shadow_compare()
+        self.assertEqual(rc, 0, text)
+        self.assertIn("SHADOW verdict=PASS", text)
+        self.assertIn("SHADOW sameEnvironment=True", text)
+        evidence = json.loads(self.evidence_path.read_text(encoding="utf-8"))
+        self.assertEqual(evidence["format"], 2)
+        self.assertEqual(evidence["binding"]["selectedSuites"],
+                         sorted(["compat", sel.PILOT_SUITE]))
+        self.assertEqual(
+            evidence["suites"]["compat"]["command"], sel.SUITE_COMMANDS["compat"]
+        )
+        self.assertEqual(evidence["suites"][sel.PILOT_SUITE]["candidateResult"],
+                         "pass")
+        self.assertEqual(evidence["notRun"], [])
+        self.assertIn("ops-chart", evidence["coveredSuites"])
+
+    def test_enforce_ok_only_for_exact_candidate(self):
+        rc, text = self.run_shadow_compare()
+        self.assertEqual(rc, 0, text)
+        rc, text = self.run_plan_enforce()
+        self.assertEqual(rc, 0, text)
+        self.assertIn("ENFORCE-OK", text)
+        rc, text = self.run_plan_enforce(
+            "--candidate-revision", "0" * 40
+        )
+        self.assertEqual(rc, 3, text)
+        self.assertIn(
+            "ENFORCE-REFUSED shadow-evidence-binding-mismatch:candidate",
+            text,
         )
 
 
