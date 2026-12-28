@@ -1345,6 +1345,14 @@ class GateDecisionTest(unittest.TestCase):
         )
 
     def test_gate_cli_absent_evidence_prints_run_full_line(self):
+        # Isolate the default evidence path: an accredited demo may
+        # leave target/hdb141-evidence.json present, and this test
+        # must still observe the truly-absent default.
+        default_evidence = sel.DEFAULT_GATE_EVIDENCE
+        if default_evidence.is_file():
+            backup = default_evidence.with_suffix(".json.test-backup")
+            default_evidence.rename(backup)
+            self.addCleanup(backup.rename, default_evidence)
         completed = self.run_gate_cli(
             "--suite", "contracts", "--files", self.PILOT_FILE,
             "--base-revision", "base-sha",
