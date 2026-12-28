@@ -544,7 +544,15 @@ def aggregate(records: list[dict]) -> dict[str, dict]:
 
 
 def aggregate_by_profile(records: list[dict]) -> dict[str, dict]:
-    """Per-profile summaries for :func:`select_profile` (HDB-147)."""
+    """Per-profile summaries for :func:`select_profile` (HDB-147).
+
+    A profile whose records mix several compatibility
+    fingerprints (``--out`` accumulates invocations) aggregates
+    to ``compatibilityFingerprint=None``: :func:`select_profile`
+    then refuses any selection instead of trusting the last
+    record's fingerprint, keeping it consistent with
+    ``sameEnvironment`` in :func:`build_comparison`.
+    """
     by_profile: dict[str, list[dict]] = {}
     for record in records:
         by_profile.setdefault(
@@ -552,6 +560,12 @@ def aggregate_by_profile(records: list[dict]) -> dict[str, dict]:
         ).append(record)
     summary: dict[str, dict] = {}
     for profile, runs in sorted(by_profile.items()):
+        fingerprints = {
+            r.get("compatibilityFingerprint") for r in runs
+        }
+        fingerprint = (
+            next(iter(fingerprints)) if len(fingerprints) == 1 else None
+        )
         summary[profile] = {
             "runs": len(runs),
             "medianWallS": _median_or_none([r["wallS"] for r in runs]),
@@ -567,9 +581,7 @@ def aggregate_by_profile(records: list[dict]) -> dict[str, dict]:
                 3,
             ),
             "exitCodes": sorted({r["exitCode"] for r in runs}),
-            "compatibilityFingerprint": runs[-1].get(
-                "compatibilityFingerprint"
-            ),
+            "compatibilityFingerprint": fingerprint,
             "cacheAbsent": any(r.get("cacheAbsent") for r in runs),
             "commands": sorted({r["command"] for r in runs}),
         }

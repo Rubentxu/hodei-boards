@@ -302,6 +302,62 @@ class ComparisonTest(unittest.TestCase):
         self.assertEqual(len(comparison["compatibilityFingerprints"]), 2)
         self.assertIsNone(comparison["profileSelection"]["selected"])
 
+    def test_mixed_fingerprint_within_profile_blocks_selection(self):
+        # Reviewer counterexample (HDB-147 AC2): --out accumulates
+        # invocations, so a profile can mix fingerprints; when the
+        # last shared record carries the majority fingerprint the
+        # old aggregate trusted it and selected despite
+        # same_environment=False.
+        records = [
+            record(profile="isolated", wall=10.0),
+            record(profile="shared", wall=5.0, fingerprint="e" * 64),
+            record(profile="shared", wall=5.0),
+            record(profile="cache-compatible", wall=1.0),
+        ]
+        summaries = bench.aggregate_by_profile(records)
+        self.assertIsNone(
+            summaries["shared"]["compatibilityFingerprint"]
+        )
+        comparison = bench.build_comparison(records)
+        self.assertFalse(comparison["sameEnvironment"])
+        self.assertIsNone(comparison["profileSelection"]["selected"])
+        self.assertEqual(
+            comparison["profileSelection"]["reason"],
+            "environment-mismatch",
+        )
+
+    def test_mixed_fingerprint_incumbent_blocks_selection(self):
+        records = [
+            record(profile="isolated", wall=10.0, fingerprint="e" * 64),
+            record(profile="isolated", wall=10.0),
+            record(profile="shared", wall=1.0),
+        ]
+        summaries = bench.aggregate_by_profile(records)
+        self.assertIsNone(
+            summaries["isolated"]["compatibilityFingerprint"]
+        )
+        selection = bench.select_profile(summaries)
+        self.assertIsNone(selection["selected"])
+        self.assertEqual(selection["reason"], "environment-mismatch")
+
+    def test_homogeneous_profiles_still_select(self):
+        records = [
+            record(profile="isolated", wall=10.0),
+            record(profile="shared", wall=5.0),
+            record(profile="shared", wall=5.0),
+            record(profile="cache-compatible", wall=1.0),
+        ]
+        summaries = bench.aggregate_by_profile(records)
+        self.assertEqual(
+            summaries["shared"]["compatibilityFingerprint"], "f" * 64
+        )
+        comparison = bench.build_comparison(records)
+        self.assertTrue(comparison["sameEnvironment"])
+        self.assertEqual(
+            comparison["profileSelection"]["selected"],
+            "cache-compatible",
+        )
+
     def test_aggregate_keeps_hdb126_shape(self):
         records = [record(wall=1.0), record(wall=3.0)]
         summary = bench.aggregate(records)
