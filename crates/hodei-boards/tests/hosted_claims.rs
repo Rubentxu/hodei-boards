@@ -2437,3 +2437,251 @@ async fn hosted_why_names_authorized_blockers_and_hides_unauthorized_ones() {
         "hidden blocker must never be named: {rendered}"
     );
 }
+
+/// HDB-171 characterization (before/after the hosted claims split):
+/// the lost-response retry and post-release succession journeys
+/// through the public API, with the exact observable results the
+/// refactor must preserve. A prepare whose response is lost after
+/// the journal committed is adopted by key (never re-emitted, the
+/// lease is not renewed by adoption), a changed draft under the
+/// same key fails as an identity mismatch, silence past expiry
+/// never reassigns while the operation is unresolved, and only a
+/// valid confirmation plus release admits the successor at the
+/// next generation with the old token fenced.
+#[tokio::test]
+async fn hdb171_lost_response_retry_then_succession_after_release() {
+    let inner: Arc<dyn OperationStore> =
+        Arc::new(SqliteOperationStore::in_memory().expect("store"));
+    let flaky_store = flaky(inner.clone());
+    flaky_store
+        .lose_prepare_response
+        .store(true, Ordering::SeqCst);
+    let alice_store: Arc<dyn OperationStore> = flaky_store.clone();
+    let service = HostedClaimService::new(alice_store, authorizer());
+    let alice = context_for("alice").await;
+    let bob = context_for("bob").await;
+    let alice_subject = claim_principal(&alice).expect("alice principal").subject;
+    let bob_subject = claim_principal(&bob).expect("bob principal").subject;
+
+    // Lost prepare response: the operation landed, so the call
+    // adopts it by key instead of failing or re-emitting.
+    let first = service
+        .claim_operation(
+            &alice,
+            &scope(),
+            "HDB-1",
+            "op-hdb171-1",
+            b"hdb171-body",
+            0,
+            3_600,
+            60,
+            1_000,
+            None,
+            None,
+        )
+        .await
+        .expect("lost prepare response adopts the landed operation");
+    let (operation, record) = match first {
+        ClaimOperationOutcome::AdoptedExisting {
+            operation,
+            record,
+            draft,
+        } => {
+            assert_eq!(draft, b"hdb171-body".to_vec(), "conserved draft recovered");
+            (operation, record.expect("adopted claim record"))
+        }
+        other => panic!("expected AdoptedExisting, got {other:?}"),
+    };
+    assert_eq!(operation.state, OperationState::Prepared);
+    assert_eq!(operation.generation, 1);
+    assert_eq!(operation.idempotency_key, "op-hdb171-1");
+    assert_eq!(record.generation, 1);
+    assert_eq!(record.lease_expires_at_unix, 4_600);
+    assert_eq!(
+        record.holder_subject.as_deref(),
+        Some(alice_subject.as_str())
+    );
+    assert_eq!(flaky_store.prepare_count(), 1, "prepared exactly once");
+
+    // Retry after the lost response: same key and draft adopt the
+    // identical operation; no second prepare, no lease renewal.
+    let retry = service
+        .claim_operation(
+            &alice,
+            &scope(),
+            "HDB-1",
+            "op-hdb171-1",
+            b"hdb171-body",
+            0,
+            3_600,
+            60,
+            1_010,
+            None,
+            None,
+        )
+        .await
+        .expect("retry adopts by key");
+    match retry {
+        ClaimOperationOutcome::AdoptedExisting {
+            operation: adopted,
+            record: adopted_record,
+            draft,
+        } => {
+            assert_eq!(adopted, operation);
+            assert_eq!(draft, b"hdb171-body".to_vec());
+            let adopted_record = adopted_record.expect("adopted record on retry");
+            assert_eq!(adopted_record.generation, 1);
+            assert_eq!(
+                adopted_record.lease_expires_at_unix, 4_600,
+                "adoption must not renew or re-claim"
+            );
+        }
+        other => panic!("expected AdoptedExisting, got {other:?}"),
+    }
+    assert_eq!(flaky_store.prepare_count(), 1, "no duplicate emission");
+
+    // A semantic change under the same key needs a new identity.
+    let changed = service
+        .claim_operation(
+            &alice,
+            &scope(),
+            "HDB-1",
+            "op-hdb171-1",
+            b"other-body",
+            0,
+            3_600,
+            60,
+            1_010,
+            None,
+            None,
+        )
+        .await
+        .expect_err("different draft under the same key must fail");
+    assert!(
+        matches!(
+            changed,
+            HostedClaimError::Claim(ClaimError::InvalidInput("operation identity"))
+        ),
+        "{changed:?}"
+    );
+
+    // Silence never reassigns: long after Alice's lease expiry the
+    // unresolved operation still blocks Bob, and the authorized
+    // loser sees the holder facts.
+    let blocked = service
+        .claim_operation(
+            &bob,
+            &scope(),
+            "HDB-1",
+            "op-hdb171-bob",
+            b"bob-body",
+            0,
+            3_600,
+            60,
+            100_000,
+            None,
+            None,
+        )
+        .await
+        .expect_err("unresolved operation blocks silent succession");
+    assert!(
+        matches!(
+            &blocked,
+            HostedClaimError::Claim(ClaimError::Contended {
+                holder_subject,
+                generation: 1,
+                lease_expires_at_unix: 4_600,
+            }) if holder_subject.as_deref() == Some(alice_subject.as_str())
+        ),
+        "authorized loser sees holder facts despite quarantine: {blocked:?}"
+    );
+
+    // Only a valid confirmation plus release admits the successor.
+    let confirmed = service
+        .confirm_claim_operation(
+            &alice,
+            &scope(),
+            "HDB-1",
+            "op-hdb171-1",
+            "commit-1",
+            "ref-1",
+            1_020,
+        )
+        .await
+        .expect("confirm claim operation");
+    assert_eq!(confirmed.state, OperationState::Confirmed);
+    let old_token = record.token().expect("alice token");
+    let released = service
+        .release(&alice, &scope(), "HDB-1", &old_token)
+        .await
+        .expect("valid release");
+    assert_eq!(released.status, "released");
+    assert_eq!(released.generation, 1);
+
+    let succession = service
+        .claim_operation(
+            &bob,
+            &scope(),
+            "HDB-1",
+            "op-hdb171-bob",
+            b"bob-body",
+            1,
+            3_600,
+            60,
+            1_030,
+            None,
+            None,
+        )
+        .await
+        .expect("successor after valid release");
+    match succession {
+        ClaimOperationOutcome::Claimed { record, operation } => {
+            assert_eq!(record.generation, 2);
+            assert_eq!(record.holder_subject.as_deref(), Some(bob_subject.as_str()));
+            assert_eq!(operation.generation, 2);
+            assert_eq!(operation.state, OperationState::Prepared);
+            assert_eq!(operation.idempotency_key, "op-hdb171-bob");
+        }
+        other => panic!("expected Claimed, got {other:?}"),
+    }
+    assert_eq!(flaky_store.prepare_count(), 2, "successor prepares once");
+
+    // The old generation stays fenced at confirmation and renewal.
+    let fenced = service
+        .assert_confirmation(&scope(), "HDB-1", &old_token, 1_040, None)
+        .await
+        .expect_err("old generation stays fenced after succession");
+    assert!(
+        matches!(
+            fenced,
+            HostedClaimError::Claim(ClaimError::StaleGeneration {
+                current: 2,
+                presented: 1
+            })
+        ),
+        "{fenced:?}"
+    );
+    let stale_renew = service
+        .renew(&alice, &scope(), "HDB-1", &old_token, 60, 1_040)
+        .await
+        .expect_err("old token cannot renew after succession");
+    assert!(
+        matches!(
+            stale_renew,
+            HostedClaimError::Claim(ClaimError::StaleGeneration { .. })
+        ),
+        "{stale_renew:?}"
+    );
+
+    // The effective record is now Bob's generation 2.
+    let current = service
+        .current_record(&scope(), "HDB-1", 1_040)
+        .await
+        .expect("current record after succession")
+        .expect("a live record stands");
+    assert_eq!(current.generation, 2);
+    assert_eq!(
+        current.holder_subject.as_deref(),
+        Some(bob_subject.as_str())
+    );
+}
