@@ -2290,4 +2290,107 @@ mod tests {
             EvidenceRewriteStatus::Unknown
         );
     }
+
+    #[test]
+    fn amend_journey_revalidates_against_rewritten_revision() {
+        // Full amend journey (HDB-161): support executed against the
+        // original commit stops accrediting once the captured
+        // post-rewrite chain supersedes it, while the record stays
+        // preserved verbatim; a fresh execution against the rewritten
+        // revision accredits again.
+        let text = "Amend journey criterion holds";
+        let hash = criterion_identity(text);
+        let captured = parse_post_rewrite_pairs("code-old code-amended\ncode-amended code-final\n");
+        assert!(captured.diagnostics.is_empty(), "{captured:?}");
+        let rewrites = captured.pairs;
+
+        let mut original =
+            executed_with_provenance(&hash, text, None, Some("code-old".to_string()));
+        original.id = "ev-amend-original".to_string();
+        original.validate().expect("valid original support");
+        assert_eq!(
+            superseded_by(&original, &rewrites).as_deref(),
+            Some("code-final"),
+            "the terminal follows amend then rebase"
+        );
+        assert_eq!(
+            evidence_rewrite_status(&original, &rewrites),
+            EvidenceRewriteStatus::Superseded
+        );
+
+        let current = vec![CurrentCriterion {
+            index: 1,
+            text: text.to_string(),
+        }];
+        // Before the rewrites are supplied the same record accredits.
+        let before = build_report_with_freshness_and_rewrites(
+            "TASK-1",
+            None,
+            "To Do",
+            &current,
+            std::slice::from_ref(&original),
+            |_| ArtifactState::Unchecked,
+            Some("code-final".to_string()),
+            None,
+            &[],
+        );
+        assert!(before.criteria[0].fulfilled_by_verified_support);
+        assert_eq!(
+            before.criteria[0].supports[0].derived_state,
+            SupportDerivedState::Verified
+        );
+
+        // After capture: supersession wins even over a freshness
+        // demand the recorded provenance satisfies.
+        let satisfied = FreshnessRequirement {
+            task_revision: None,
+            code_revision: Some("code-old".to_string()),
+        };
+        let after = build_report_with_freshness_and_rewrites(
+            "TASK-1",
+            None,
+            "To Do",
+            &current,
+            std::slice::from_ref(&original),
+            |_| ArtifactState::Unchecked,
+            Some("code-final".to_string()),
+            Some(&satisfied),
+            &rewrites,
+        );
+        assert!(!after.criteria[0].fulfilled_by_verified_support);
+        let stale = &after.criteria[0].supports[0];
+        assert_eq!(stale.record, original, "the record is preserved verbatim");
+        assert_eq!(stale.derived_state, SupportDerivedState::NeedsRevalidation);
+        assert_eq!(stale.rewrite_status, EvidenceRewriteStatus::Superseded);
+        assert_eq!(stale.superseded_by.as_deref(), Some("code-final"));
+
+        // A fresh execution against the rewritten revision accredits.
+        let mut fresh = executed_with_provenance(&hash, text, None, Some("code-final".to_string()));
+        fresh.id = "ev-amend-fresh".to_string();
+        let recovered = build_report_with_freshness_and_rewrites(
+            "TASK-1",
+            None,
+            "To Do",
+            &current,
+            &[original, fresh],
+            |_| ArtifactState::Unchecked,
+            Some("code-final".to_string()),
+            None,
+            &rewrites,
+        );
+        assert!(recovered.criteria[0].fulfilled_by_verified_support);
+        let states: Vec<SupportDerivedState> = recovered.criteria[0]
+            .supports
+            .iter()
+            .map(|support| support.derived_state)
+            .collect();
+        assert!(
+            states.contains(&SupportDerivedState::NeedsRevalidation),
+            "{states:?}"
+        );
+        assert!(
+            states.contains(&SupportDerivedState::Verified),
+            "{states:?}"
+        );
+    }
 }
