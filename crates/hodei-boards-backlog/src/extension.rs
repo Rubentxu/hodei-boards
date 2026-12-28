@@ -3188,4 +3188,71 @@ mod tests {
             .dropped
             .is_empty());
     }
+
+    #[test]
+    fn repeated_import_is_idempotent_and_reports_reserved_existing_fields() {
+        let value: Value = serde_json::from_str(
+            r#"{"schema":"hodei-boards/extension-export@1","namespace":{"name":"hodei-boards/extension","version":1,"baselineFormat":"backlogmd","knownByBaseline":false,"baselinePreservesUnknownFrontmatter":true},"extension":{"status":"known","identity":{"account":"acme","sourceId":"home-repo","taskId":"TASK-1","incarnation":"inc-01"},"links":[{"relation":"evidence","target":"hrn:hodei:boards:global:acme:WorkItem/TASK-2","provenance":"https://example.invalid/run/1","revision":"sha256:abc123"}],"planning":{"team":"core","iteration":"2026-12"},"rawPreserved":"hodei:\n  schemaVersion: 2\n  token: '[REDACTED]'\n","token":"SECRETVALUE"},"report":{"preserved":[],"omittedByPolicy":[],"notRepresentable":[]}}"#,
+        )
+        .expect("json");
+
+        let first = prepare_import(&value).expect("first import");
+        let second = prepare_import(&value).expect("second import");
+        assert_eq!(first, second);
+        assert_eq!(
+            prepare_import_for_task(&value, "TASK-1").expect("bound import"),
+            first
+        );
+
+        assert!(first
+            .report
+            .omitted_by_policy
+            .contains(&"extension.token".to_string()));
+        assert!(first
+            .report
+            .not_representable
+            .contains(&"extension.rawPreserved".to_string()));
+        for path in [
+            "extension.identity",
+            "extension.links",
+            "extension.planning",
+        ] {
+            assert!(
+                first.report.preserved.contains(&path.to_string()),
+                "missing preserved path {path}: {:?}",
+                first.report.preserved
+            );
+        }
+        let document_text = serde_json::to_string(&first.document).expect("document json");
+        assert!(!document_text.contains("SECRETVALUE"));
+
+        let unsupported: Value = serde_json::from_str(
+            r#"{"schema":"hodei-boards/extension-export@1","namespace":{"version":2},"extension":{"status":"known","identity":{"account":"acme","sourceId":"home-repo","taskId":"TASK-1","incarnation":"inc-01"},"links":[],"planning":{}}}"#,
+        )
+        .expect("json");
+        assert_eq!(
+            prepare_import(&unsupported),
+            Err(ExtensionError::UnsupportedVersion(2))
+        );
+        assert_eq!(
+            prepare_import(&unsupported),
+            Err(ExtensionError::UnsupportedVersion(2))
+        );
+
+        let destination = "---\nid: TASK-1\nhodei:\n  schemaVersion: 1\n  identity:\n    account: 'acme'\n    sourceId: 'home-repo'\n    taskId: 'TASK-1'\n    incarnation: 'inc-01'\n  reviewed_by: KEEPME\n  delegate: factory\n  token: SECRETVALUE\n---\nBody\n";
+        let fields_first = existing_extension_fields(destination);
+        let fields_second = existing_extension_fields(destination);
+        assert_eq!(fields_first, fields_second);
+        assert_eq!(
+            fields_first.dropped,
+            vec![
+                "existing.extension.reviewed_by".to_string(),
+                "existing.extension.delegate".to_string()
+            ]
+        );
+        assert_eq!(
+            fields_first.omitted,
+            vec!["existing.extension.token".to_string()]
+        );
+    }
 }
