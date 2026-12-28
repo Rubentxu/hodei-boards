@@ -1,0 +1,385 @@
+use super::*;
+
+use hodei_hrn::Hrn;
+
+#[test]
+fn source_id_and_location_validation() {
+    assert!(SourceId::new("home-repo-hdb").is_ok());
+    assert!(SourceId::new("-bad").is_err());
+    assert!(SourceId::new("with space").is_err());
+    assert!(CanonicalLocation::new("git+https://host/home.git#backlog").is_ok());
+    assert!(CanonicalLocation::new("has space").is_err());
+    assert!(CanonicalLocation::new("").is_err());
+}
+
+#[test]
+fn project_allows_multiple_repositories_and_rejects_duplicates() {
+    let source = SourceId::new("home-repo-hdb").expect("source id");
+    let location = CanonicalLocation::new("git+https://host/home.git#backlog").expect("location");
+    let repo_a = RepositoryBinding::new(
+        "hodei",
+        "global",
+        "acme",
+        "hodei-boards",
+        CanonicalLocation::new("https://host/acme/boards.git").expect("url"),
+    )
+    .expect("repo");
+    let repo_b = RepositoryBinding::new(
+        "hodei",
+        "global",
+        "acme",
+        "hodei-home",
+        CanonicalLocation::new("https://host/acme/home.git").expect("url"),
+    )
+    .expect("repo");
+    let project = Project::new(
+        "hodei",
+        "global",
+        "acme",
+        "HDB",
+        "Hodei Boards",
+        source,
+        vec![repo_a.clone(), repo_b],
+    )
+    .expect("project");
+    assert_eq!(project.repositories().len(), 2);
+    assert_eq!(project.account(), "acme");
+
+    assert_eq!(
+        Project::new(
+            "hodei",
+            "global",
+            "acme",
+            "HDB",
+            "Hodei Boards",
+            SourceId::new("home-repo-hdb").expect("source id"),
+            vec![repo_a.clone(), repo_a],
+        ),
+        Err(RegistryError::DuplicateRepository)
+    );
+
+    let _ = location;
+}
+
+#[test]
+fn view_is_read_only_and_bound_to_same_account() {
+    let project =
+        Hrn::new("hodei", "boards", "global", "acme", "Project", "HDB").expect("project hrn");
+    let view = BoardView::new(
+        "hodei",
+        "global",
+        "acme",
+        "main-board",
+        "Main Board",
+        project,
+        SourceId::new("home-repo-hdb").expect("source id"),
+    )
+    .expect("view");
+    assert!(view.capabilities().can_read());
+    assert!(!view.capabilities().can_write());
+    assert!(!view.is_editable());
+
+    let foreign_project =
+        Hrn::new("hodei", "boards", "global", "other", "Project", "HDB").expect("project hrn");
+    assert_eq!(
+        BoardView::new(
+            "hodei",
+            "global",
+            "acme",
+            "main-board",
+            "Main Board",
+            foreign_project,
+            SourceId::new("home-repo-hdb").expect("source id"),
+        ),
+        Err(RegistryError::AccountMismatch)
+    );
+}
+
+fn binding(path: &str, url: &str) -> RepositoryBinding {
+    RepositoryBinding::new(
+        "hodei",
+        "global",
+        "acme",
+        path,
+        CanonicalLocation::new(url).expect("url"),
+    )
+    .expect("binding")
+}
+
+fn project_with(bindings: Vec<RepositoryBinding>) -> Project {
+    Project::new(
+        "hodei",
+        "global",
+        "acme",
+        "HDB",
+        "Hodei Boards",
+        SourceId::new("home-repo-hdb").expect("source id"),
+        bindings,
+    )
+    .expect("project")
+}
+
+#[test]
+fn canonical_identity_folds_spellings_of_the_same_remote() {
+    let expected = "github.com/org/repo";
+    for spelling in [
+        "https://github.com/org/repo.git",
+        "https://github.com/org/repo/",
+        "git@github.com:org/repo.git",
+        "ssh://git@github.com/org/repo",
+        "ssh://git@github.com:22/org/repo.git",
+        "HTTPS://GitHub.COM/org/repo",
+    ] {
+        assert_eq!(
+            canonical_repository_identity(spelling),
+            expected,
+            "{spelling}"
+        );
+    }
+    assert_ne!(
+        canonical_repository_identity("https://github.com/fork/repo.git"),
+        expected
+    );
+    assert_eq!(
+        canonical_repository_identity("/srv/repos/org/repo.git"),
+        "/srv/repos/org/repo",
+    );
+    // Path identities match on a segment boundary, never for forks.
+    assert!(repository_identity_matches(
+        "org/repo",
+        &["https://example.invalid/org/repo.git".to_string()]
+    ));
+    assert!(!repository_identity_matches(
+        "org/repo",
+        &["https://example.invalid/fork/repo.git".to_string()]
+    ));
+    assert!(!repository_identity_matches("org/repo", &[]));
+    assert_eq!(
+        clone_url("git+https://host/org/repo.git#backlog"),
+        "https://host/org/repo.git"
+    );
+    assert_eq!(
+        clone_url("https://host/org/repo.git"),
+        "https://host/org/repo.git"
+    );
+}
+
+#[test]
+fn preview_identifies_present_repos_and_names_ambiguities() {
+    let boards = binding("hodei-boards", "https://github.com/acme/boards.git");
+    let home = binding("hodei-boards-home", "https://github.com/acme/home.git");
+    let registered = vec![boards, home];
+    let observed = vec![
+        ObservedCheckout::new(
+            "/work/boards-copy",
+            vec!["git@github.com:acme/boards.git".to_string()],
+            None,
+        ),
+        ObservedCheckout::new(
+            "/work/home",
+            vec!["https://github.com/acme/home.git".to_string()],
+            None,
+        ),
+        ObservedCheckout::new(
+            "/work/boards-again",
+            vec!["https://github.com/acme/boards.git".to_string()],
+            None,
+        ),
+        ObservedCheckout::new(
+            "/work/other",
+            vec!["https://github.com/acme/other.git".to_string()],
+            None,
+        ),
+        ObservedCheckout::new("/work/plain", vec![], None),
+    ];
+    let preview = preview_discoveries(&registered, &observed);
+    // Two locals compete for the boards binding: ambiguous, both named.
+    assert!(matches!(
+        preview.entries[0].classification,
+        PreviewClassification::Ambiguous { .. }
+    ));
+    if let PreviewClassification::Ambiguous {
+        binding_hrns,
+        locals,
+    } = &preview.entries[0].classification
+    {
+        assert_eq!(binding_hrns.len(), 1);
+        assert_eq!(
+            locals,
+            &[
+                "/work/boards-copy".to_string(),
+                "/work/boards-again".to_string()
+            ]
+        );
+    }
+    assert!(matches!(
+        preview.entries[1].classification,
+        PreviewClassification::AlreadyPresent { .. }
+    ));
+    assert_eq!(
+        preview.entries[3].classification,
+        PreviewClassification::Unmatched
+    );
+    assert_eq!(
+        preview.entries[4].classification,
+        PreviewClassification::Unidentifiable
+    );
+    assert!(preview.has_ambiguity());
+    assert_eq!(preview.already_present().count(), 1);
+    assert_eq!(preview.ambiguous().count(), 2);
+
+    // One checkout matching two bindings is ambiguous as well.
+    let both = preview_discoveries(
+        &registered,
+        &[ObservedCheckout::new(
+            "/work/both",
+            vec![
+                "https://github.com/acme/boards.git".to_string(),
+                "https://github.com/acme/home.git".to_string(),
+            ],
+            None,
+        )],
+    );
+    if let PreviewClassification::Ambiguous { binding_hrns, .. } = &both.entries[0].classification {
+        assert_eq!(binding_hrns.len(), 2);
+    } else {
+        panic!("expected ambiguous preview");
+    }
+}
+
+#[test]
+fn attach_is_idempotent_and_conflicts_are_typed() {
+    let boards = binding("hodei-boards", "https://github.com/acme/boards.git");
+    let project = project_with(vec![]);
+    let (attached, outcome) = project.with_repository(boards.clone()).expect("attach");
+    assert_eq!(outcome, AttachOutcome::Attached);
+    assert_eq!(attached.repositories().len(), 1);
+
+    // Repeating the attach, even with another spelling of the same
+    // remote, keeps exactly one binding.
+    let (again, outcome) = attached
+        .with_repository(binding("hodei-boards", "https://github.com/acme/boards"))
+        .expect("attach again");
+    assert_eq!(outcome, AttachOutcome::AlreadyAttached);
+    assert_eq!(again, attached);
+
+    // Same identity, different repository: conflict, no rewrite.
+    assert_eq!(
+        attached.with_repository(binding("hodei-boards", "https://github.com/acme/other.git",)),
+        Err(RegistryError::RepositoryConflict)
+    );
+    // Same repository under a different identity: conflict.
+    assert_eq!(
+        attached.with_repository(binding("boards-copy", "https://github.com/acme/boards.git",)),
+        Err(RegistryError::RepositoryUrlConflict)
+    );
+}
+
+#[test]
+fn detach_removes_only_the_named_binding() {
+    let boards = binding("hodei-boards", "https://github.com/acme/boards.git");
+    let home = binding("hodei-boards-home", "https://github.com/acme/home.git");
+    let project = project_with(vec![boards.clone(), home.clone()]);
+    let detached = project.without_repository(home.hrn()).expect("detach");
+    assert_eq!(detached.repositories(), [boards.clone()].as_slice());
+    // Detaching again reports the absence instead of succeeding silently.
+    assert_eq!(
+        detached.without_repository(home.hrn()),
+        Err(RegistryError::RepositoryNotFound)
+    );
+    let foreign_binding = RepositoryBinding::new(
+        "hodei",
+        "global",
+        "other",
+        "x",
+        CanonicalLocation::new("https://github.com/acme/x.git").expect("url"),
+    )
+    .expect("foreign");
+    assert_eq!(
+        project.without_repository(foreign_binding.hrn()),
+        Err(RegistryError::AccountMismatch)
+    );
+}
+
+#[test]
+fn clone_plan_never_overwrites_foreign_trees() {
+    assert_eq!(plan_clone(TargetState::Absent), CloneAction::CloneFresh);
+    assert_eq!(
+        plan_clone(TargetState::EmptyDirectory),
+        CloneAction::CloneFresh
+    );
+    assert_eq!(
+        plan_clone(TargetState::MatchingClone),
+        CloneAction::AlreadyPresent
+    );
+    assert_eq!(
+        plan_clone(TargetState::PartialMatchingClone),
+        CloneAction::ResumeInPlace
+    );
+    assert_eq!(
+        plan_clone(TargetState::ForeignNonEmpty),
+        CloneAction::RefuseNonEmpty
+    );
+}
+
+#[test]
+fn two_matching_remotes_never_pick_an_implicit_destination() {
+    let boards = binding("hodei-boards", "https://github.com/acme/boards.git");
+    let home = binding("hodei-boards-home", "https://github.com/acme/home.git");
+    let registered = vec![boards.clone(), home.clone()];
+
+    // Two remotes that coincide with each other (two spellings of
+    // the same repository) converge on the single binding.
+    let coinciding = preview_discoveries(
+        &registered,
+        &[ObservedCheckout::new(
+            "/work/mixed",
+            vec![
+                "git@github.com:acme/boards.git".to_string(),
+                "https://github.com/acme/boards".to_string(),
+            ],
+            None,
+        )],
+    );
+    assert_eq!(
+        coinciding.entries[0].classification,
+        PreviewClassification::AlreadyPresent {
+            binding_hrn: boards.hrn().clone(),
+        }
+    );
+
+    // Two remotes matching two different bindings: the preview
+    // names both competing bindings instead of silently keeping
+    // the first match, whatever the remote order is.
+    for remotes in [
+        vec![
+            "https://github.com/acme/boards.git".to_string(),
+            "https://github.com/acme/home.git".to_string(),
+        ],
+        vec![
+            "https://github.com/acme/home.git".to_string(),
+            "https://github.com/acme/boards.git".to_string(),
+        ],
+    ] {
+        let preview = preview_discoveries(
+            &registered,
+            &[ObservedCheckout::new("/work/mixed", remotes, None)],
+        );
+        assert_eq!(preview.already_present().count(), 0);
+        assert!(preview.has_ambiguity());
+        assert_eq!(
+            preview.entries[0].classification,
+            PreviewClassification::Ambiguous {
+                binding_hrns: vec![boards.hrn().clone(), home.hrn().clone()],
+                locals: vec!["/work/mixed".to_string()],
+            }
+        );
+    }
+
+    // The clone plan derived afterwards still refuses to
+    // overwrite a foreign tree at the target.
+    assert_eq!(
+        plan_clone(TargetState::ForeignNonEmpty),
+        CloneAction::RefuseNonEmpty
+    );
+}
