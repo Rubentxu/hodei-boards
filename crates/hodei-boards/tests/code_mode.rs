@@ -6,13 +6,22 @@
 //! never falls back to in-process execution; cancellation leaves no
 //! container behind; writes never happen inside the sandbox.
 //!
+//! HDB-132 makes the cancellation cases deterministic: the start
+//! signal is observed (the session container visible through
+//! `podman ps` under its own label) under an explicit bound,
+//! cancellation is exercised before and after that signal
+//! (repeatedly, and with runs in parallel), removal of the test's
+//! own labeled containers is armed on every exit path, and a
+//! start-signal timeout fails with a diagnostic instead of
+//! passing on retry.
+//!
 //! Podman-backed cases print an explicit NOT_RUN line and return
 //! when no local executor exists, instead of pretending coverage.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{mpsc, Arc};
+use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use hodei_authz::{
@@ -505,51 +514,409 @@ fn labeled_containers(label: &str) -> String {
     String::from_utf8_lossy(&output.stdout).trim().to_string()
 }
 
+/// HDB-132 explicit bounds for the deterministic cancellation
+/// scenarios. When a bound elapses the wait returns its diagnostic
+/// and the scenario fails; no wait retries into a pass.
+const START_SIGNAL_TIMEOUT: Duration = Duration::from_secs(20);
+const SESSION_LABEL_TIMEOUT: Duration = Duration::from_secs(10);
+const COLLECT_TIMEOUT: Duration = Duration::from_secs(15);
+const DISAPPEAR_TIMEOUT: Duration = Duration::from_secs(15);
+const CANCEL_JOIN_BOUND: Duration = Duration::from_secs(10);
+const START_POLL_INTERVAL: Duration = Duration::from_millis(50);
+const LABEL_POLL_INTERVAL: Duration = Duration::from_millis(10);
+const DISAPPEAR_POLL_INTERVAL: Duration = Duration::from_millis(100);
+
+/// Ids of running containers carrying exactly this session label,
+/// observed through `podman ps`. An `Err` is a failed observation
+/// (for example podman cannot be spawned), never a hidden pass:
+/// callers keep observing until their bound and then fail with
+/// the last observation in the diagnostic.
+fn running_labeled_containers(label: &str) -> Result<String, String> {
+    let filter = format!("label=hdb91-session={label}");
+    let output = std::process::Command::new("podman")
+        .args(["ps", "-q", "--filter", &filter])
+        .output()
+        .map_err(|error| format!("`podman ps -q --filter {filter}` spawn failed: {error}"))?;
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+}
+
+/// Bounded wait until the executor records the session label of
+/// the run in flight. The label is written before the container
+/// spawn, so this only proves the run reached spawn; the
+/// observable-start wait below proves a container exists.
+fn wait_for_session_label(executor: &PodmanExecutor, timeout: Duration) -> Result<String, String> {
+    let started = Instant::now();
+    loop {
+        if let Some(label) = executor.last_session_label() {
+            return Ok(label);
+        }
+        if started.elapsed() >= timeout {
+            return Err(format!(
+                "timed out after {timeout:?} (waited {:?}) waiting for the executor to record a session label; expected the run to reach container spawn",
+                started.elapsed()
+            ));
+        }
+        std::thread::sleep(LABEL_POLL_INTERVAL);
+    }
+}
+
+/// The observable start signal: the session container is running
+/// and visible through `podman ps` under its own label. Polling
+/// is how the signal is observed, not a retry-until-pass: when
+/// the bound elapses this returns the diagnostic and the caller
+/// must fail (after cancelling and cleaning up), never re-run
+/// the scenario silently into a pass.
+fn wait_for_observable_start(label: &str, timeout: Duration) -> Result<String, String> {
+    let started = Instant::now();
+    let mut last_observation: String;
+    loop {
+        match running_labeled_containers(label) {
+            Ok(ids) if !ids.is_empty() => return Ok(ids),
+            Ok(_) => {
+                last_observation =
+                    format!("podman ps reported no running container for label {label}");
+            }
+            Err(error) => last_observation = error,
+        }
+        if started.elapsed() >= timeout {
+            return Err(format!(
+                "timed out after {timeout:?} (waited {:?}) waiting for observable start signal: a running container visible via `podman ps -q --filter label=hdb91-session={label}`; last observation: {last_observation}",
+                started.elapsed()
+            ));
+        }
+        std::thread::sleep(START_POLL_INTERVAL);
+    }
+}
+
+/// Bounded wait until no container, running or stopped, carries
+/// the session label any more.
+fn wait_for_no_containers(label: &str, timeout: Duration) -> Result<(), String> {
+    let started = Instant::now();
+    loop {
+        let remaining = labeled_containers(label);
+        if remaining.is_empty() {
+            return Ok(());
+        }
+        if started.elapsed() >= timeout {
+            return Err(format!(
+                "timed out after {timeout:?} (waited {:?}) waiting for session containers to disappear; survivors for label {label}: {remaining}",
+                started.elapsed()
+            ));
+        }
+        std::thread::sleep(DISAPPEAR_POLL_INTERVAL);
+    }
+}
+
+/// Removes only the containers carrying exactly this session
+/// label (the test's own); foreign containers are never touched.
+/// Best effort and panic-free, so it is safe from a drop guard on
+/// success, failure and timeout paths alike.
+fn cleanup_session_containers(label: &str) {
+    let filter = format!("label=hdb91-session={label}");
+    let Ok(listed) = std::process::Command::new("podman")
+        .args(["ps", "-a", "-q", "--filter", &filter])
+        .stdin(std::process::Stdio::null())
+        .output()
+    else {
+        return;
+    };
+    let text = String::from_utf8_lossy(&listed.stdout);
+    let ids: Vec<&str> = text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect();
+    if ids.is_empty() {
+        return;
+    }
+    let _ = std::process::Command::new("podman")
+        .args(["kill", "-s", "KILL"])
+        .args(&ids)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
+    let _ = std::process::Command::new("podman")
+        .args(["rm", "-f"])
+        .args(&ids)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
+}
+
+/// Armed cleanup for one spawned run: on every exit path
+/// (success, timeout, panic) the session containers recorded by
+/// its executor are removed when the run handle drops.
+struct SessionCleanupGuard(Arc<PodmanExecutor>);
+
+impl Drop for SessionCleanupGuard {
+    fn drop(&mut self) {
+        if let Some(label) = self.0.last_session_label() {
+            cleanup_session_containers(&label);
+        }
+    }
+}
+
+/// One spawned infinite-loop recipe run: its own executor (hence
+/// its own session-label slot), cancellation flag and bounded
+/// result channel. Cancellation is only exercised against an
+/// observed state: before startup, or after the observable
+/// start signal has been seen.
+struct LoadRun {
+    tag: String,
+    holder: Arc<PodmanExecutor>,
+    cancel: CancellationFlag,
+    outcome: mpsc::Receiver<Result<(), CodeModeError>>,
+    _guard: SessionCleanupGuard,
+}
+
+impl LoadRun {
+    async fn spawn(tag: &str) -> Self {
+        let executor = Arc::new(PodmanExecutor::detect());
+        let holder = Arc::clone(&executor);
+        let (service, alice, scope) = build_service(Some(executor)).await;
+        let alice = Arc::new(alice);
+        let scope = Arc::new(scope);
+        let cancel = CancellationFlag::new();
+        let (sender, outcome) = mpsc::channel();
+        {
+            let cancel = cancel.clone();
+            std::thread::spawn(move || {
+                let outcome = service
+                    .run_code_mode_recipe(
+                        &alice,
+                        &scope,
+                        "while True:\n    pass\n",
+                        &SandboxLimits::for_tests().with_wall(Duration::from_secs(30)),
+                        &cancel,
+                    )
+                    .map(|_| ());
+                let _ = sender.send(outcome);
+            });
+        }
+        let guard = SessionCleanupGuard(Arc::clone(&holder));
+        Self {
+            tag: tag.to_string(),
+            holder,
+            cancel,
+            outcome,
+            _guard: guard,
+        }
+    }
+
+    /// Cancels the run and collects its outcome within the bound.
+    /// Used on failure paths so the worker converges before the
+    /// scenario reports its diagnostic instead of being abandoned.
+    fn abort(&self) {
+        self.cancel.cancel();
+        let _ = self.outcome.recv_timeout(COLLECT_TIMEOUT);
+    }
+
+    fn wait_label(&self) -> Result<String, String> {
+        wait_for_session_label(&self.holder, SESSION_LABEL_TIMEOUT).map_err(|diagnostic| {
+            self.abort();
+            format!(
+                "{}: {diagnostic}; run cancelled and collected before failing",
+                self.tag
+            )
+        })
+    }
+
+    fn wait_start(&self, label: &str) -> Result<String, String> {
+        wait_for_observable_start(label, START_SIGNAL_TIMEOUT).map_err(|diagnostic| {
+            self.abort();
+            format!(
+                "{}: {diagnostic}; run cancelled, and the cleanup guard removes its labeled containers",
+                self.tag
+            )
+        })
+    }
+
+    fn begin_cancel(&self) -> Instant {
+        self.cancel.cancel();
+        Instant::now()
+    }
+
+    fn collect_after_cancel(
+        &self,
+        label: &str,
+        container: &str,
+        cancel_started: Instant,
+    ) -> Result<(), String> {
+        let outcome = self
+            .outcome
+            .recv_timeout(COLLECT_TIMEOUT)
+            .map_err(|error| {
+                format!(
+                    "{}: recipe thread did not return within {COLLECT_TIMEOUT:?} after cancel (label={label}): {error}",
+                    self.tag
+                )
+            })?;
+        let elapsed = cancel_started.elapsed();
+        match outcome {
+            Ok(()) => {
+                return Err(format!(
+                    "{}: cancelled run unexpectedly succeeded (label={label}, container={container})",
+                    self.tag
+                ));
+            }
+            Err(error) if error != CodeModeError::Sandbox(SandboxError::Cancelled) => {
+                return Err(format!(
+                    "{}: cancelled run returned {error:?}, expected Cancelled (label={label})",
+                    self.tag
+                ));
+            }
+            Err(_) => {}
+        }
+        if elapsed >= CANCEL_JOIN_BOUND {
+            return Err(format!(
+                "{}: cancellation took {elapsed:?}, over the {CANCEL_JOIN_BOUND:?} bound (label={label})",
+                self.tag
+            ));
+        }
+        wait_for_no_containers(label, DISAPPEAR_TIMEOUT).map_err(|diagnostic| {
+            format!(
+                "{}: {diagnostic}; cleanup guard removes the labeled survivors on drop",
+                self.tag
+            )
+        })?;
+        eprintln!(
+            "CANCELLED tag={} label={label} container={container} elapsed={elapsed:?} survivors=none",
+            self.tag
+        );
+        Ok(())
+    }
+}
+
+/// HDB-132: cancellation after an observed start, repeated. Each
+/// repetition cancels only once the session container is visible
+/// through `podman ps`, then proves the run reported `Cancelled`
+/// within bound and no container of the session survives.
 #[tokio::test]
 async fn ac3_cancellation_leaves_no_active_resources() {
+    if podman_executor().is_none() {
+        return;
+    }
+    for iteration in 0..3 {
+        let tag = format!("seq-{iteration}");
+        let run = LoadRun::spawn(&tag).await;
+        let label = run.wait_label().unwrap_or_else(|d| panic!("{d}"));
+        let container = run.wait_start(&label).unwrap_or_else(|d| panic!("{d}"));
+        eprintln!("START-SIGNAL tag={tag} label={label} container={container}");
+        let started = run.begin_cancel();
+        run.collect_after_cancel(&label, &container, started)
+            .unwrap_or_else(|d| panic!("{d}"));
+    }
+    eprintln!("AC3-CANCEL-AFTER-START repetitions=3 survivors=none");
+}
+
+/// HDB-132: cancellation requested before startup (the flag is
+/// preset, so the run is cancelled before any container spawn).
+/// Repeated: every repetition must report `Cancelled` promptly
+/// and record no session label, proving nothing was spawned.
+#[tokio::test]
+async fn ac3_cancellation_before_start_leaves_no_resources() {
     let Some(executor) = podman_executor() else {
         return;
     };
-    let label_holder = Arc::clone(&executor);
+    let holder = Arc::clone(&executor);
     let (service, alice, scope) = build_service(Some(executor)).await;
-    let cancel = CancellationFlag::new();
-    let thread_cancel = cancel.clone();
-    let handle = std::thread::spawn(move || {
-        service.run_code_mode_recipe(
-            &alice,
-            &scope,
-            "while True:\n    pass\n",
-            &SandboxLimits::for_tests().with_wall(Duration::from_secs(30)),
-            &thread_cancel,
-        )
-    });
-    std::thread::sleep(Duration::from_millis(500));
-    let label = label_holder
-        .last_session_label()
-        .expect("session label recorded before cancel");
-    let started = std::time::Instant::now();
-    cancel.cancel();
-    let joined = handle.join().expect("recipe thread");
-    assert!(
-        started.elapsed() < Duration::from_secs(10),
-        "{:?}",
-        started.elapsed()
-    );
-    assert_eq!(
-        joined.unwrap_err(),
-        CodeModeError::Sandbox(SandboxError::Cancelled)
-    );
-    // The killed container must be reaped (with --rm it disappears).
-    let mut remaining = labeled_containers(&label);
-    for _ in 0..50 {
-        if remaining.is_empty() {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(100));
-        remaining = labeled_containers(&label);
+    for iteration in 0..3 {
+        let cancel = CancellationFlag::new();
+        cancel.cancel();
+        let started = Instant::now();
+        let outcome = service
+            .run_code_mode_recipe(
+                &alice,
+                &scope,
+                "while True:\n    pass\n",
+                &SandboxLimits::for_tests().with_wall(Duration::from_secs(30)),
+                &cancel,
+            )
+            .map(|_| ());
+        let elapsed = started.elapsed();
+        assert_eq!(
+            outcome,
+            Err(CodeModeError::Sandbox(SandboxError::Cancelled)),
+            "iteration {iteration}"
+        );
+        assert!(
+            elapsed < CANCEL_JOIN_BOUND,
+            "iteration {iteration}: {elapsed:?}"
+        );
+        assert!(
+            holder.last_session_label().is_none(),
+            "iteration {iteration}: a session label was recorded although cancellation preceded startup"
+        );
+        eprintln!("CANCEL-BEFORE-START iteration={iteration} spawned=false elapsed={elapsed:?}");
     }
-    assert!(remaining.is_empty(), "leftover containers: {remaining}");
-    eprintln!("CANCELLED label={label} elapsed={:?}", started.elapsed());
+    eprintln!("AC3-CANCEL-BEFORE-START repetitions=3 spawned=false");
+}
+
+/// HDB-132: the same after-start cancellation with three runs in
+/// flight at once (parallel container startups under load). All
+/// three start signals must be observed before any cancel lands,
+/// and no labeled container may survive.
+#[tokio::test]
+async fn ac3_cancellation_under_parallel_load_leaves_no_resources() {
+    if podman_executor().is_none() {
+        return;
+    }
+    let mut runs = Vec::new();
+    for iteration in 0..3 {
+        runs.push(LoadRun::spawn(&format!("par-{iteration}")).await);
+    }
+    let mut labels = Vec::new();
+    for run in &runs {
+        labels.push(run.wait_label().unwrap_or_else(|d| panic!("{d}")));
+    }
+    let mut containers = Vec::new();
+    for (run, label) in runs.iter().zip(&labels) {
+        let container = run.wait_start(label).unwrap_or_else(|d| panic!("{d}"));
+        eprintln!(
+            "START-SIGNAL tag={} label={label} container={container}",
+            run.tag
+        );
+        containers.push(container);
+    }
+    let started: Vec<Instant> = runs.iter().map(|run| run.begin_cancel()).collect();
+    for (((run, label), container), at) in runs.iter().zip(&labels).zip(&containers).zip(&started) {
+        run.collect_after_cancel(label, container, *at)
+            .unwrap_or_else(|d| panic!("{d}"));
+    }
+    eprintln!("AC3-CANCEL-UNDER-PARALLEL-LOAD runs=3 survivors=none");
+}
+
+/// HDB-132: a start signal that never arrives is a timed-out
+/// failure with a diagnostic (expected signal, label, bound and
+/// time waited), never a pass obtained by asking again. Runs
+/// without podman too: a failed observation still ends in the
+/// same diagnostic at the bound.
+#[test]
+fn ac3_start_signal_timeout_is_a_diagnostic_failure() {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_nanos());
+    let label = format!("hdb132-never-started-{}-{nanos}", std::process::id());
+    let started = Instant::now();
+    let diagnostic = wait_for_observable_start(&label, Duration::from_millis(400))
+        .expect_err("a start signal that never arrives must fail, not pass on retry");
+    let waited = started.elapsed();
+    assert!(diagnostic.contains("timed out"), "{diagnostic}");
+    assert!(diagnostic.contains(&label), "{diagnostic}");
+    assert!(diagnostic.contains("400ms"), "{diagnostic}");
+    assert!(diagnostic.contains("podman ps"), "{diagnostic}");
+    assert!(
+        waited >= Duration::from_millis(400),
+        "waited {waited:?} before the bound elapsed"
+    );
+    assert!(waited < Duration::from_secs(10), "waited {waited:?}");
+    assert!(
+        wait_for_observable_start(&label, Duration::from_millis(150)).is_err(),
+        "a timed-out start signal must stay a failure when asked again"
+    );
+    eprintln!("START-TIMEOUT-DIAGNOSTIC waited={waited:?} diagnostic={diagnostic}");
 }
 
 #[tokio::test]
