@@ -1,0 +1,178 @@
+{
+  "task": "HDB-126",
+  "title": "[Boards][R2-DT-16] Seleccionar gates por impacto y reutilizar compilacion compatible",
+  "baseRevision": "7028db300f13362e63a437cc20c45d031673b53a",
+  "branch": "hdb-126/work",
+  "runner": "pipeline.kts (PipelineK local), stages compat/contracts/workspace-tests/release-build/binary-identity/ops-chart/ops-image; new first stage impact-selection (shadow plan + selector unit tests). All previous stages unchanged and still run by default.",
+  "pilotJourney": "CLI task edit: crates/hodei-boards/src/cli.rs + task_edit_command.rs, suites compat + workspace-tests(pilot-edit) = cargo test --offline -p hodei-boards --test task_edit_command --test task_content_edit --test cli",
+  "selectionDemos": {
+    "pilotCliRs": "targeted; SELECT compat (pilot-edit:crates/hodei-boards/src/cli.rs), SELECT workspace-tests(pilot-edit); workspace-tests SKIP narrowed-to-pilot",
+    "unknownMysteryFile": "broad; BROAD-TRIGGER unknown:mystery/file.bin; all pipeline suites selected",
+    "sharedContractCore": "broad; BROAD-TRIGGER shared-contract:crates/hodei-boards-core/src/lib.rs",
+    "sharedContractCapabilities": "broad; BROAD-TRIGGER shared-contract:crates/hodei-boards/src/capabilities.rs",
+    "configLockfile": "broad; BROAD-TRIGGER config:Cargo.lock (also pipeline.kts, any Cargo.toml/build.rs/.cargo)",
+    "noFilesDetected": "broad fail-safe; unknown:no-changed-files-detected"
+  },
+  "cacheKey": {
+    "toolchain": "rustc 1.99.0 (b940084d7 2026-09-28)",
+    "profile": "debug",
+    "features": "",
+    "lockfile": "99b2722415e19a145b6ca243ccc008b9cb34b0331dd84fb8a021589735f704c2"
+  },
+  "cacheAxisRejections": {
+    "toolchain": "CACHE-REJECT axes=toolchain reason=key-mismatch (exit 2)",
+    "profile": "CACHE-REJECT axes=profile reason=key-mismatch (exit 2)",
+    "features": "CACHE-REJECT axes=features reason=key-mismatch (exit 2)",
+    "lockfile": "CACHE-REJECT axes=lockfile reason=key-mismatch (exit 2)",
+    "identicalKey": "CACHE-COMPATIBLE reuse allowed on all axes (exit 0)",
+    "noStoredKey": "CACHE-REJECT reason=no-stored-cache-key action=cold-rebuild-required",
+    "unitTests": "scripts/test_impact_select.py CacheKeyTest: one test per axis plus identical-accept and missing-stored-key"
+  },
+  "benchFinalSet": {
+    "cold": {
+      "runs": 5,
+      "medianWallS": 29.646,
+      "medianCpuS": 47.785,
+      "reuseRate": 0.0,
+      "exitCodes": [
+        0
+      ],
+      "wallsS": [
+        28.247,
+        29.414,
+        29.646,
+        30.35,
+        30.596
+      ],
+      "cpusS": [
+        44.684,
+        47.949,
+        46.454,
+        47.785,
+        48.879
+      ]
+    },
+    "full": {
+      "runs": 5,
+      "medianWallS": 169.204,
+      "medianCpuS": 439.116,
+      "reuseRate": 0.8,
+      "exitCodes": [
+        0,
+        101
+      ],
+      "wallsS": [
+        198.458,
+        173.015,
+        168.598,
+        164.023,
+        169.204
+      ],
+      "cpusS": [
+        509.148,
+        443.093,
+        439.116,
+        424.421,
+        438.659
+      ]
+    },
+    "selected": {
+      "runs": 5,
+      "medianWallS": 1.263,
+      "medianCpuS": 2.449,
+      "reuseRate": 0.8,
+      "exitCodes": [
+        0
+      ],
+      "wallsS": [
+        33.492,
+        4.487,
+        1.26,
+        1.238,
+        1.263
+      ],
+      "cpusS": [
+        52.071,
+        2.51,
+        2.449,
+        2.415,
+        2.418
+      ]
+    }
+  },
+  "benchNotes": [
+    "Variants run contiguously in one load window: full retry (4 pass + run1 flake, exit 101), then selected, then cold. Medians: selected wall 1.263s CPU 2.449s reuse 0.8; cold wall 29.646s CPU 47.785s reuse 0.0; full wall 169.204s CPU 439.116s reuse 0.8.",
+    "Isolated CARGO_TARGET_DIR in /tmp + rustc wrapper disabled: the machine-global config shares one target dir behind sccache across parallel worktrees, which destroys the reuse signal. First run of the set pays cold dependency build.",
+    "CPU is RUSAGE_CHILDREN user+sys delta; wall is perf_counter. Machine was under parallel-worktree load, so full-variant walls are load-inflated; medians within the set remain comparable.",
+    "First full attempt (separate file /tmp/hdb126-bench.jsonl at capture time) exited 101 x5: pre-existing timing flake ac3_cancellation_leaves_no_active_resources (code_mode.rs sleeps 500ms then expects the podman session label; passes standalone in both envs and passed in the shared-env full run below)."
+  ],
+  "shadow": {
+    "verdict": "PASS",
+    "selectedSuites": [
+      "compat",
+      "workspace-tests(pilot-edit)"
+    ],
+    "selectedResults": {
+      "compat": "pass",
+      "workspace-tests(pilot-edit)": "pass"
+    },
+    "fullResults": {
+      "compat": "pass",
+      "contracts": "pass",
+      "workspace-tests": "pass",
+      "workspace-tests(pilot-edit)": "pass",
+      "release-build": "pass",
+      "binary-identity": "pass",
+      "ops-chart": "pass",
+      "ops-image": "pass"
+    },
+    "unjustifiedOmissions": [],
+    "selectedDisagreements": [],
+    "enforceWithoutEvidence": "ENFORCE-REFUSED no-shadow-evidence-presented (exit 3)",
+    "enforceWithEvidence": "ENFORCE-OK shadow evidence PASS with matching cache key (exit 0)"
+  },
+  "stageRunsOnThisTree": {
+    "compat": "pass (python3 compat/runner/run_compat.py self-test, exit 0)",
+    "contracts": "pass (cargo test --offline --quiet -p hodei-boards-core compat, exit 0, 12 passed)",
+    "workspace-tests": "pass in shared/default env (cargo test --offline --workspace, exit 0, 112 test-result-ok lines); isolated-bench attempt hit the ac3 flake 1/5 runs",
+    "release-build": "pass (cargo build --offline --release, exit 0)",
+    "binary-identity": "pass (hodei-boards 0.1.0 (revision 7028db300f13-dirty, profile release))",
+    "ops-chart": "pass (helm lint + template greps, exit 0)",
+    "ops-image": "pass (podman build deploy/oci/Dockerfile.runtime, exit 0)",
+    "pipelinekValidate": "PASS (pipelinek validate pipeline.kts)",
+    "pipelinekRun": "NOT_RUN: stage commands executed individually with the pipeline's own commands; a full durable pipelinek run was left to review/integration"
+  },
+  "buildRsFix": "crates/hodei-boards/build.rs: in linked worktrees refs/heads/* and packed-refs live in the common git dir; watcher named nonexistent per-worktree paths, cargo treats missing rerun-if-changed as always dirty, so hodei-boards recompiled on every build and compilation reuse was 0. Fix resolves --git-common-dir and watches refs/packed-refs there; HEAD/index/root watches unchanged, dirty-suffix contract preserved (verified: revision still 7028db300f13-dirty; two consecutive runs now reuse at 0.44s).",
+  "selectorUnitTests": "python3 scripts/test_impact_select.py: 24 tests OK (pilot narrowing, broad triggers, per-axis cache rejection, shadow compare, enforce gate)",
+  "firstAttemptFullBench": {
+    "full": {
+      "runs": 5,
+      "medianWallS": 27.549,
+      "medianCpuS": 46.266,
+      "reuseRate": 0.8,
+      "exitCodes": [
+        101
+      ],
+      "wallsS": [
+        144.063,
+        25.661,
+        27.549,
+        24.186,
+        30.058
+      ],
+      "cpusS": [
+        473.436,
+        46.419,
+        46.266,
+        44.431,
+        44.188
+      ]
+    }
+  },
+  "limits": [
+    "Enforce omission is implemented and gated (plan --enforce requires PASS shadow evidence with matching cache key) but the default pipeline stays in shadow mode: no stage is skipped until the supervisor enables enforce after reviewing this evidence.",
+    "Narrow mappings beyond the pilot are intentionally small (single test files, compat/, deploy/, docs). Everything else widens to broad fail-safe; widening the map is future work, not silent narrowing.",
+    "ac3_cancellation_leaves_no_active_resources is a pre-existing load-sensitive flake (500ms podman label race); not caused by HDB-126, not fixed here.",
+    "Shared global cargo target-dir + sccache on this machine distort reuse signals across parallel worktrees; bench isolates target dir and disables the wrapper (declared in scripts/impact_bench.py)."
+  ]
+}

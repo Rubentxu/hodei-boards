@@ -1,0 +1,535 @@
+#!/usr/bin/env python3
+"""Impact-based gate selection for the local PipelineK runner (HDB-126).
+
+The runner of record is ``pipeline.kts`` at the repository root: seven
+fixed stages (compat, contracts, workspace-tests, release-build,
+binary-identity, ops-chart, ops-image) that always run everything.
+This tool adds the missing selection layer *around* that runner:
+
+- ``plan`` explains, per suite, why it is selected or skipped for a set
+  of changed files. Unknown changes, shared-contract changes and
+  active-configuration changes always widen to broad coverage (every
+  pipeline stage): the selector fails safe towards *more* tests, never
+  fewer. Only files with an explicit narrow mapping (today: the CLI
+  edit pilot journey, single test files, ``compat/``, ``deploy/`` and
+  documentation) may narrow the selection.
+- ``check-cache`` assesses whether reusing an existing compilation
+  (the Cargo target directory) is compatible with the current
+  configuration. The cache key has four axes -- toolchain, profile,
+  features and lockfile digest -- and a mismatch on any axis rejects
+  reuse; the caller must then rebuild cold instead of silently
+  reusing artifacts built under another configuration.
+- ``shadow-compare`` compares the conclusions of the impact-selected
+  suites against the full suite. It is the gate that authorizes
+  omission: ``plan --enforce`` refuses to skip any suite unless a
+  shadow evidence file with verdict PASS and a matching cache key is
+  presented. The default pipeline mode is shadow (advisory): every
+  stage still runs, so nothing is ever omitted without that proof.
+
+The CLI edit journey (``crates/hodei-boards/src/cli.rs`` together with
+``task_edit_command.rs`` and its tests) is the pilot: it narrows to the
+compat oracle (whose create-view-edit scenario exercises task edit)
+plus the pilot edit test binaries, each with a traceable reason.
+
+This module is pure standard library and never downloads anything.
+Changed files come from ``--files``, ``$HDB126_CHANGED_FILES``, or a
+best-effort ``git diff``/untracked listing; when no source yields
+files the selector treats the change as unknown and widens.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_STORED_KEY = REPO_ROOT / "target" / ".hdb126-cache-key.json"
+
+# Pipeline stages declared in pipeline.kts, in declaration order.
+PIPELINE_SUITES = [
+    "compat",
+    "contracts",
+    "workspace-tests",
+    "release-build",
+    "binary-identity",
+    "ops-chart",
+    "ops-image",
+]
+
+# Narrow sub-suite inside workspace-tests for the CLI edit pilot.
+PILOT_SUITE = "workspace-tests(pilot-edit)"
+PILOT_COMMAND = (
+    "cargo test --offline -p hodei-boards "
+    "--test task_edit_command --test task_content_edit --test cli"
+)
+
+SUITE_COMMANDS = {
+    "compat": "python3 compat/runner/run_compat.py self-test",
+    "contracts": "cargo test --offline --quiet -p hodei-boards-core compat",
+    "workspace-tests": "cargo test --offline --workspace",
+    PILOT_SUITE: PILOT_COMMAND,
+    "release-build": "cargo build --offline --release",
+    "binary-identity": "release binary --version and --help",
+    "ops-chart": "helm lint deploy/helm/hodei-boards",
+    "ops-image": "podman build -f deploy/oci/Dockerfile.runtime",
+}
+
+# Categories whose presence always widens the selection to broad.
+BROAD_CATEGORIES = {"config", "shared-contract", "unknown"}
+
+PILOT_FILES = {
+    "crates/hodei-boards/src/cli.rs",
+    "crates/hodei-boards/src/task_edit_command.rs",
+    "crates/hodei-boards/tests/task_edit_command.rs",
+    "crates/hodei-boards/tests/task_content_edit.rs",
+    "crates/hodei-boards/tests/cli.rs",
+}
+
+# Crates whose public surface is a shared contract for the composition.
+SHARED_CRATE_PREFIXES = (
+    "crates/hodei-boards-core/",
+    "crates/hodei-boards-fs/",
+    "crates/hodei-boards-backlog/",
+    "crates/hodei-boards-store/",
+)
+
+# Composition files that are contract surface rather than pilot scope.
+SHARED_FILES = {
+    "crates/hodei-boards/src/lib.rs",
+    "crates/hodei-boards/src/capabilities.rs",
+    "crates/hodei-boards/build.rs",
+}
+
+CONFIG_BASENAMES = {
+    "Cargo.lock",
+    "Cargo.toml",
+    "pipeline.kts",
+    "rust-toolchain",
+    "rust-toolchain.toml",
+    "build.rs",
+}
+
+TEST_FILE_RE = re.compile(r"^crates/(?P<crate>[^/]+)/tests/(?P<name>[^/]+)\.rs$")
+
+
+def classify(path: str) -> tuple[str, list[str]]:
+    """Map one changed path to (category, selected suite names)."""
+    normalized = path.replace("\\", "/").lstrip("./")
+    basename = normalized.rsplit("/", 1)[-1]
+    if (
+        basename in CONFIG_BASENAMES
+        or normalized.startswith(".cargo/")
+        or "/.cargo/" in normalized
+    ):
+        return "config", list(PIPELINE_SUITES)
+    if (
+        normalized.startswith(SHARED_CRATE_PREFIXES)
+        or normalized in SHARED_FILES
+        or normalized.startswith("crates/hodei-boards/proto/")
+        or TEST_FILE_RE.match(normalized) is None
+        and normalized.endswith("/src/lib.rs")
+    ):
+        return "shared-contract", list(PIPELINE_SUITES)
+    if normalized in PILOT_FILES:
+        return "pilot-edit", ["compat", PILOT_SUITE]
+    match = TEST_FILE_RE.match(normalized)
+    if match:
+        suite = f"workspace-tests({match.group('crate')}::{match.group('name')})"
+        return "test-file", [suite]
+    if normalized.startswith("compat/"):
+        return "compat-path", ["compat", "contracts"]
+    if normalized.startswith(("deploy/", "packaging/")):
+        return "ops-path", ["ops-chart", "ops-image"]
+    if normalized.endswith(".md"):
+        return "docs", ["compat"]
+    return "unknown", list(PIPELINE_SUITES)
+
+
+def build_plan(changed_files: list[str]) -> dict[str, Any]:
+    """Build the selection plan with one reason per suite decision."""
+    reasons: dict[str, list[str]] = {}
+    categories: dict[str, str] = {}
+    broad_triggers: list[str] = []
+    for path in changed_files:
+        category, suites = classify(path)
+        categories[path] = category
+        if category in BROAD_CATEGORIES:
+            broad_triggers.append(f"{category}:{path}")
+        for suite in suites:
+            reasons.setdefault(suite, []).append(f"{category}:{path}")
+    if not changed_files:
+        broad_triggers.append("unknown:no-changed-files-detected")
+    broad = bool(broad_triggers)
+    selected: list[str] = []
+    if broad:
+        selected = list(PIPELINE_SUITES)
+        for suite in selected:
+            reasons.setdefault(suite, []).extend(
+                f"broad-coverage:{trigger}" for trigger in broad_triggers
+            )
+    else:
+        selected = sorted(reasons.keys(), key=lambda s: list(SUITE_COMMANDS).index(s)
+                          if s in SUITE_COMMANDS else len(SUITE_COMMANDS))
+    decisions = []
+    for suite in PIPELINE_SUITES:
+        if broad:
+            is_selected = True
+        elif suite == "workspace-tests" and PILOT_SUITE in selected:
+            is_selected = False
+        else:
+            is_selected = suite in selected
+        suite_reasons = list(reasons.get(suite, []))
+        if suite == "workspace-tests" and PILOT_SUITE in selected and not broad:
+            suite_reasons.append(
+                f"narrowed-to-pilot:{reasons[PILOT_SUITE][0]}"
+            )
+        if not is_selected and not suite_reasons:
+            suite_reasons.append(
+                "not-selected:no-changed-file-maps-to-this-suite"
+            )
+        decisions.append(
+            {
+                "suite": suite,
+                "selected": is_selected,
+                "command": SUITE_COMMANDS[suite],
+                "reasons": suite_reasons,
+            }
+        )
+    extra_suites = [s for s in selected if s not in PIPELINE_SUITES]
+    for suite in extra_suites:
+        crate_name = suite.split("(", 1)[1].rstrip(")")
+        decisions.append(
+            {
+                "suite": suite,
+                "selected": True,
+                "command": (
+                    PILOT_COMMAND
+                    if suite == PILOT_SUITE
+                    else f"cargo test --offline -p {crate_name.split('::')[0]} "
+                    f"--test {crate_name.split('::')[1]}"
+                ),
+                "reasons": list(reasons.get(suite, [])),
+            }
+        )
+    return {
+        "mode": "broad" if broad else "targeted",
+        "broadTriggers": broad_triggers,
+        "changedFiles": changed_files,
+        "categories": categories,
+        "decisions": decisions,
+        "selectedSuites": [d["suite"] for d in decisions if d["selected"]],
+    }
+
+
+CACHE_AXES = ("toolchain", "profile", "features", "lockfile")
+
+
+def lockfile_digest(lockfile: Path) -> str:
+    digest = hashlib.sha256()
+    digest.update(lockfile.read_bytes())
+    return digest.hexdigest()
+
+
+def current_toolchain() -> str:
+    override = os.environ.get("HDB126_TOOLCHAIN")
+    if override:
+        return override.strip()
+    try:
+        out = subprocess.run(
+            ["rustc", "--version"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        first = out.stdout.strip().splitlines()[0] if out.stdout.strip() else ""
+        return first.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return "unknown"
+
+
+def current_cache_key(
+    profile: str = "debug",
+    features: str = "",
+    lockfile: Path | None = None,
+    toolchain: str | None = None,
+) -> dict[str, str]:
+    """Build the compatibility key for reusing a previous compilation."""
+    lockfile = lockfile or REPO_ROOT / "Cargo.lock"
+    try:
+        digest = lockfile_digest(lockfile)
+    except OSError:
+        digest = "missing"
+    normalized_features = ",".join(
+        sorted(part.strip() for part in features.split(",") if part.strip())
+    )
+    return {
+        "toolchain": toolchain if toolchain is not None else current_toolchain(),
+        "profile": profile,
+        "features": normalized_features,
+        "lockfile": digest,
+    }
+
+
+def assess_cache(
+    stored: dict[str, Any] | None, current: dict[str, str]
+) -> dict[str, Any]:
+    """Reject reuse when any key axis differs from the stored key."""
+    if stored is None:
+        return {
+            "compatible": False,
+            "mismatchedAxes": list(CACHE_AXES),
+            "action": "reject-reuse",
+            "reason": "no-stored-cache-key",
+        }
+    mismatched = [
+        axis for axis in CACHE_AXES if str(stored.get(axis, "")) != current[axis]
+    ]
+    return {
+        "compatible": not mismatched,
+        "mismatchedAxes": mismatched,
+        "action": "reuse" if not mismatched else "reject-reuse",
+        "reason": "key-match" if not mismatched else "key-mismatch",
+    }
+
+
+def load_json_file(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def derive_changed_files(explicit: list[str]) -> list[str]:
+    """Resolve changed files from args, environment, then git."""
+    if explicit:
+        files: list[str] = []
+        for item in explicit:
+            files.extend(part.strip() for part in item.split(",") if part.strip())
+        return files
+    env_value = os.environ.get("HDB126_CHANGED_FILES", "")
+    if env_value.strip():
+        return [part.strip() for part in env_value.split(",") if part.strip()]
+    files = []
+    for command in (
+        ["git", "-C", str(REPO_ROOT), "diff", "--name-only", "HEAD"],
+        ["git", "-C", str(REPO_ROOT), "ls-files", "--others", "--exclude-standard"],
+    ):
+        try:
+            out = subprocess.run(
+                command, capture_output=True, text=True, timeout=30, check=False
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if out.returncode == 0:
+            files.extend(
+                line.strip() for line in out.stdout.splitlines() if line.strip()
+            )
+    seen: set[str] = set()
+    unique: list[str] = []
+    for path in files:
+        if path not in seen and not path.startswith("target/"):
+            seen.add(path)
+            unique.append(path)
+    return unique
+
+
+def compare_shadow(
+    selected_results: dict[str, str],
+    full_results: dict[str, str],
+    selected_suites: list[str],
+) -> dict[str, Any]:
+    """Compare selected conclusions against the full suite (shadow mode)."""
+    unjustified_omissions = sorted(
+        suite
+        for suite, conclusion in full_results.items()
+        if conclusion == "fail" and suite not in selected_results
+    )
+    disagreements = sorted(
+        suite
+        for suite in selected_suites
+        if suite in selected_results
+        and suite in full_results
+        and selected_results[suite] != full_results[suite]
+    )
+    verdict = (
+        "PASS"
+        if not unjustified_omissions and not disagreements
+        else "FAIL"
+    )
+    return {
+        "verdict": verdict,
+        "selectedSuites": selected_suites,
+        "selectedResults": selected_results,
+        "fullResults": full_results,
+        "unjustifiedOmissions": unjustified_omissions,
+        "selectedDisagreements": disagreements,
+    }
+
+
+def render_plan_text(plan: dict[str, Any], cache: dict[str, Any], mode: str) -> str:
+    lines = [
+        f"IMPACT-SELECT mode={mode} selection={plan['mode']}",
+        "CHANGED " + (",".join(plan["changedFiles"]) or "(none)"),
+    ]
+    for trigger in plan["broadTriggers"]:
+        lines.append(f"BROAD-TRIGGER {trigger}")
+    for decision in plan["decisions"]:
+        mark = "SELECT" if decision["selected"] else "SKIP"
+        reasons = ";".join(decision["reasons"]) or "no-reason"
+        lines.append(f"{mark} {decision['suite']} :: {reasons}")
+        lines.append(f"  command: {decision['command']}")
+    if cache["compatible"]:
+        lines.append("CACHE reuse: stored key matches current key on all axes")
+    else:
+        axes = ",".join(cache["mismatchedAxes"]) or "none"
+        lines.append(
+            f"CACHE-REJECT axes={axes} reason={cache['reason']} "
+            "action=cold-rebuild-required"
+        )
+    if mode == "shadow":
+        lines.append(
+            "NOTE shadow mode: the pipeline still runs every stage; "
+            "this plan is advisory until shadow evidence authorizes omission"
+        )
+    return "\n".join(lines)
+
+
+def enforce_refusal(
+    evidence_path: Path | None, current_key: dict[str, str]
+) -> str | None:
+    """Return a refusal reason unless shadow evidence authorizes omission."""
+    if evidence_path is None:
+        return "no-shadow-evidence-presented"
+    try:
+        evidence = load_json_file(evidence_path)
+    except (OSError, json.JSONDecodeError) as error:
+        return f"shadow-evidence-unreadable:{error}"
+    if evidence.get("verdict") != "PASS":
+        return "shadow-evidence-not-pass"
+    stored_key = evidence.get("cacheKey") or {}
+    mismatched = [
+        axis for axis in CACHE_AXES if str(stored_key.get(axis, "")) != current_key[axis]
+    ]
+    if mismatched:
+        return "shadow-evidence-key-mismatch:" + ",".join(mismatched)
+    return None
+
+
+def stored_key_from(path: Path | None) -> dict[str, Any] | None:
+    candidate = path or DEFAULT_STORED_KEY
+    if not candidate.is_file():
+        return None
+    try:
+        data = load_json_file(candidate)
+    except (OSError, json.JSONDecodeError):
+        return None
+    return data.get("cacheKey", data) if isinstance(data, dict) else None
+
+
+def cmd_plan(args: argparse.Namespace) -> int:
+    changed = derive_changed_files(args.files or [])
+    plan = build_plan(changed)
+    current_key = current_cache_key(
+        profile=args.profile, features=args.features
+    )
+    cache = assess_cache(stored_key_from(args.stored_key), current_key)
+    mode = "enforce" if args.enforce else "shadow"
+    if args.enforce:
+        refusal = enforce_refusal(args.shadow_evidence, current_key)
+        if refusal is not None:
+            print(f"ENFORCE-REFUSED {refusal}")
+            return 3
+        print("ENFORCE-OK shadow evidence PASS with matching cache key")
+    if args.json:
+        payload = {"plan": plan, "cache": cache, "cacheKey": current_key, "mode": mode}
+        print(json.dumps(payload, indent=2))
+    else:
+        print(render_plan_text(plan, cache, mode))
+        print(f"CACHE-KEY {json.dumps(current_key, sort_keys=True)}")
+    return 0
+
+
+def cmd_check_cache(args: argparse.Namespace) -> int:
+    current_key = current_cache_key(
+        profile=args.profile, features=args.features
+    )
+    stored = stored_key_from(args.stored_key)
+    if args.stored_key_json:
+        stored = json.loads(args.stored_key_json)
+    cache = assess_cache(stored, current_key)
+    if cache["compatible"]:
+        print("CACHE-COMPATIBLE reuse allowed on all axes")
+        return 0
+    axes = ",".join(cache["mismatchedAxes"])
+    print(f"CACHE-REJECT axes={axes} reason={cache['reason']}")
+    return 2
+
+
+def cmd_shadow_compare(args: argparse.Namespace) -> int:
+    selected_results = load_json_file(args.selected_results)
+    full_results = load_json_file(args.full_results)
+    selected_suites = args.selected_suites or sorted(selected_results.keys())
+    if isinstance(selected_suites, str):
+        selected_suites = [s.strip() for s in selected_suites.split(",")]
+    comparison = compare_shadow(selected_results, full_results, selected_suites)
+    current_key = current_cache_key(
+        profile=args.profile, features=args.features
+    )
+    evidence = {"cacheKey": current_key, **comparison}
+    if args.out:
+        args.out.write_text(
+            json.dumps(evidence, indent=2) + "\n", encoding="utf-8"
+        )
+    print(f"SHADOW verdict={comparison['verdict']}")
+    print(f"SHADOW unjustifiedOmissions={comparison['unjustifiedOmissions']}")
+    print(f"SHADOW selectedDisagreements={comparison['selectedDisagreements']}")
+    return 0 if comparison["verdict"] == "PASS" else 4
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    plan_parser = sub.add_parser("plan", help="explain the impact selection")
+    plan_parser.add_argument("--files", action="append", default=[])
+    plan_parser.add_argument("--shadow", action="store_true", default=True)
+    plan_parser.add_argument("--enforce", action="store_true")
+    plan_parser.add_argument("--shadow-evidence", type=Path, default=None)
+    plan_parser.add_argument("--stored-key", type=Path, default=None)
+    plan_parser.add_argument("--profile", default="debug")
+    plan_parser.add_argument("--features", default="")
+    plan_parser.add_argument("--json", action="store_true")
+    plan_parser.set_defaults(func=cmd_plan)
+
+    cache_parser = sub.add_parser("check-cache", help="assess cache reuse")
+    cache_parser.add_argument("--stored-key", type=Path, default=None)
+    cache_parser.add_argument("--stored-key-json", default="")
+    cache_parser.add_argument("--profile", default="debug")
+    cache_parser.add_argument("--features", default="")
+    cache_parser.set_defaults(func=cmd_check_cache)
+
+    shadow_parser = sub.add_parser(
+        "shadow-compare", help="compare selected vs full conclusions"
+    )
+    shadow_parser.add_argument("--selected-results", type=Path, required=True)
+    shadow_parser.add_argument("--full-results", type=Path, required=True)
+    shadow_parser.add_argument("--selected-suites", default="")
+    shadow_parser.add_argument("--out", type=Path, default=None)
+    shadow_parser.add_argument("--profile", default="debug")
+    shadow_parser.add_argument("--features", default="")
+    shadow_parser.set_defaults(func=cmd_shadow_compare)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    return int(args.func(args))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

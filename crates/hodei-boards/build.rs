@@ -53,20 +53,40 @@ fn announce_git_rerun_paths(manifest_dir: &str) {
         _ => return,
     };
     let git_dir = Path::new(&git_dir);
+    // In a linked worktree the branch refs and packed-refs live in the
+    // common git dir, not the per-worktree git dir. Watching the
+    // per-worktree paths would name files that do not exist, and cargo
+    // treats a rerun-if-changed on a missing path as always dirty, so
+    // the crate would recompile on every build (HDB-126). Resolve the
+    // common dir explicitly and fall back to the git dir when the
+    // query fails (a plain clone has git_dir == common_dir anyway).
+    let common_dir = run_git(
+        manifest_dir,
+        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    )
+    .filter(|path| !path.is_empty())
+    .map(|path| Path::new(&path).to_path_buf())
+    .unwrap_or_else(|| git_dir.to_path_buf());
 
     // Re-run when HEAD, the branch it points to, or the index changes, so a
     // rebuild after a commit or status change records the current state.
+    // HEAD and the index are per-worktree; refs and packed-refs are common.
     let head = git_dir.join("HEAD");
     println!("cargo:rerun-if-changed={}", head.display());
     if let Ok(contents) = std::fs::read_to_string(&head) {
         if let Some(reference) = contents.trim().strip_prefix("ref:") {
-            let ref_path = git_dir.join(reference.trim());
+            let ref_path = common_dir.join(reference.trim());
             println!("cargo:rerun-if-changed={}", ref_path.display());
         }
     }
-    for name in ["packed-refs", "index"] {
-        println!("cargo:rerun-if-changed={}", git_dir.join(name).display());
-    }
+    println!(
+        "cargo:rerun-if-changed={}",
+        common_dir.join("packed-refs").display()
+    );
+    println!(
+        "cargo:rerun-if-changed={}",
+        git_dir.join("index").display()
+    );
     if let Some(root) = run_git(manifest_dir, &["rev-parse", "--show-toplevel"]) {
         if !root.is_empty() {
             println!("cargo:rerun-if-changed={root}");

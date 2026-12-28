@@ -1,5 +1,15 @@
 pipeline {
     stages {
+        // HDB-126: impact selection in shadow mode. The selector explains
+        // why each suite would be selected for the current change and
+        // assesses compilation-cache compatibility; every stage below
+        // still runs, so nothing is omitted without shadow evidence
+        // compared against the full suite. Unknown, shared-contract and
+        // configuration changes always widen to broad coverage.
+        stage("impact-selection") {
+            sh("python3 scripts/impact_select.py plan --shadow")
+            sh("python3 scripts/test_impact_select.py")
+        }
         stage("compat") {
             sh("python3 compat/runner/run_compat.py self-test")
         }
