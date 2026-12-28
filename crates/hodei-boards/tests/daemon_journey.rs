@@ -996,6 +996,165 @@ fn watch_unreadable_dir_is_not_empty_no_false_deletions() {
     );
 }
 
+/// HDB-185 characterization journey: pins the current watch
+/// semantics end to end through the public daemon (real
+/// process, real watched tree, status metrics) before the
+/// signature comparison is separated from notice delivery.
+/// Leg 1: one creation plus one content edit in the same cycle,
+/// within both caps, announce both changes (today's behaviour,
+/// no stronger guarantee invented). Leg 2: a dangling symlink
+/// does not freeze the tree (an edit elsewhere is announced)
+/// and removing it is announced as a deletion, with no
+/// invalidation either time. Leg 3: a burst of nine content
+/// edits exceeds the content cap of eight, so the cycle emits
+/// exactly one whole-project invalidation notice instead of a
+/// partial sample. The refactor must repeat this identical
+/// result; a mutant that drops the simultaneous creation (or
+/// the simultaneous edit) already fails leg 1.
+#[test]
+fn watch_create_edit_burst_and_dangling_symlink_semantics_journey() {
+    let fx = Fixture::new("watch185");
+    let watch_dir = fx.base.join("watched");
+    fs::create_dir_all(&watch_dir).expect("watch dir");
+    fs::write(watch_dir.join("a.md"), "# Alpha\ninitial\n").expect("write a.md");
+    for index in 0..9 {
+        fs::write(
+            watch_dir.join(format!("e{index:02}.md")),
+            format!("# E{index}\nversion one\n"),
+        )
+        .expect("seed file");
+    }
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("nowhere.md", watch_dir.join("dangling.md"))
+        .expect("create dangling symlink");
+    fx.start(&[
+        "--watch",
+        watch_dir.display().to_string().as_str(),
+        "--debounce-ms",
+        "60",
+    ]);
+    // Let the watcher take its baseline snapshot.
+    std::thread::sleep(Duration::from_millis(600));
+    let baseline = fx.status().expect("baseline status");
+    let base_notifies = metric(&baseline, "notifies_total");
+    let base_invalidations = metric(&baseline, "watch_invalidations_total");
+    eprintln!(
+        "watch185 baseline: notifies={} invalidations={}",
+        base_notifies, base_invalidations
+    );
+
+    // Leg 1: creation plus edit in the same cycle, within caps.
+    fs::write(watch_dir.join("new.md"), "# New\nbrand new\n").expect("create new.md");
+    fs::write(
+        watch_dir.join("a.md"),
+        "# Alpha\nchanged body with more text\n",
+    )
+    .expect("edit a.md");
+    let after_create_edit = wait_until(&fx, "simultaneous create and edit notices", |status| {
+        metric(status, "notifies_total") >= base_notifies + 2
+    });
+    assert_eq!(
+        metric(&after_create_edit, "notifies_total"),
+        base_notifies + 2,
+        "creation and edit in one cycle announce both changes: {after_create_edit}"
+    );
+    assert_eq!(
+        metric(&after_create_edit, "watch_invalidations_total"),
+        base_invalidations,
+        "a within-caps mixed cycle needs no invalidation: {after_create_edit}"
+    );
+    let mut expected_notifies = base_notifies + 2;
+
+    // Leg 2: the dangling symlink is an ordinary entry. An edit
+    // elsewhere is still announced (the tree is not frozen) and
+    // removing the symlink is announced as a deletion; neither
+    // leg invalidates the project.
+    #[cfg(unix)]
+    {
+        fs::write(
+            watch_dir.join("a.md"),
+            "# Alpha\nsecond change with even more text\n",
+        )
+        .expect("edit a.md again");
+        let after_edit = wait_until(&fx, "edit announced despite dangling symlink", |status| {
+            metric(status, "notifies_total") >= expected_notifies + 1
+        });
+        assert_eq!(
+            metric(&after_edit, "notifies_total"),
+            expected_notifies + 1,
+            "edit announced while the dangling symlink exists: {after_edit}"
+        );
+        assert_eq!(
+            metric(&after_edit, "watch_invalidations_total"),
+            base_invalidations,
+            "a dangling symlink is not a read failure: {after_edit}"
+        );
+        expected_notifies += 1;
+
+        fs::remove_file(watch_dir.join("dangling.md")).expect("remove dangling symlink");
+        let after_removal = wait_until(&fx, "dangling symlink removal notice", |status| {
+            metric(status, "notifies_total") >= expected_notifies + 1
+        });
+        assert_eq!(
+            metric(&after_removal, "notifies_total"),
+            expected_notifies + 1,
+            "symlink removal announced as a deletion: {after_removal}"
+        );
+        assert_eq!(
+            metric(&after_removal, "watch_invalidations_total"),
+            base_invalidations,
+            "symlink removal needs no invalidation: {after_removal}"
+        );
+        expected_notifies += 1;
+    }
+
+    // Leg 3: nine simultaneous content edits exceed the content
+    // cap of eight, so the whole cycle collapses to exactly one
+    // invalidation notice.
+    for index in 0..9 {
+        fs::write(
+            watch_dir.join(format!("e{index:02}.md")),
+            format!("# E{index}\nversion two with a longer body\n"),
+        )
+        .expect("edit burst file");
+    }
+    let after_burst = wait_until(&fx, "over-cap burst invalidation", |status| {
+        metric(status, "watch_invalidations_total") >= base_invalidations + 1
+    });
+    assert_eq!(
+        metric(&after_burst, "watch_invalidations_total"),
+        base_invalidations + 1,
+        "an over-cap burst invalidates exactly once: {after_burst}"
+    );
+    assert_eq!(
+        metric(&after_burst, "notifies_total"),
+        expected_notifies + 1,
+        "the burst announces only the single invalidation notice: {after_burst}"
+    );
+    eprintln!(
+        "watch185: notifies={} invalidations={}",
+        metric(&after_burst, "notifies_total"),
+        metric(&after_burst, "watch_invalidations_total")
+    );
+
+    // The invalidation compensated the burst: with no further
+    // edits, later polls announce nothing more.
+    let notifies = metric(&after_burst, "notifies_total");
+    let invalidations = metric(&after_burst, "watch_invalidations_total");
+    std::thread::sleep(Duration::from_millis(800));
+    let settled = fx.status().expect("settled status");
+    assert_eq!(
+        metric(&settled, "notifies_total"),
+        notifies,
+        "no further notices without new changes: {settled}"
+    );
+    assert_eq!(
+        metric(&settled, "watch_invalidations_total"),
+        invalidations,
+        "invalidation must not repeat without new changes: {settled}"
+    );
+}
+
 #[test]
 fn daemon_help_prints_usage() {
     for args in [&["daemon", "--help"][..], &["daemon"][..]] {
