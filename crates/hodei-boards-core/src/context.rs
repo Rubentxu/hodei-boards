@@ -3206,6 +3206,73 @@ mod tests {
             capsule.identity.source_hrn
         );
     }
+
+    #[test]
+    fn exact_budget_limit_and_checkpoint_from_other_source_journey() {
+        let source = source_fixture();
+        let generous = build_capsule(&source, &options(300_000)).expect("generous");
+        let minimum = generous.budget.mandatory_minimum;
+        assert!(minimum > 0);
+
+        // One byte below the mandatory minimum is refused with the
+        // exact minimum (the exact-limit edge is inclusive).
+        let refused = build_capsule(&source, &options(minimum - 1))
+            .expect_err("below mandatory minimum must fail");
+        match &refused {
+            ContextBuildError::BudgetInsufficient(error) => {
+                assert_eq!(error.minimum_budget, minimum);
+                assert_eq!(error.requested_budget, minimum - 1);
+                assert_eq!(error.unit, BUDGET_UNIT);
+                assert_eq!(error.counter, BUDGET_COUNTER);
+            }
+            other => panic!("unexpected error: {other:?}"),
+        }
+        assert_eq!(refused.to_document().code, "BUDGET_INSUFFICIENT");
+
+        // Exactly the minimum fits the mandatory block only; every
+        // optional block is declared omitted, never truncated in.
+        let exact = build_capsule(&source, &options(minimum)).expect("exact limit fits");
+        assert_eq!(exact.budget.limit, minimum);
+        assert_eq!(exact.budget.used, minimum);
+        assert_eq!(exact.budget.mandatory_minimum, minimum);
+        assert!(exact.data.description.is_none());
+        assert!(exact.data.dependencies.is_none());
+        assert!(exact.data.evidence.is_none());
+        assert_eq!(exact.data.acceptance_criteria, source.acceptance_criteria);
+        assert_eq!(exact.data.blockers.decisive, source.decisive_blockers);
+        let omitted: Vec<&str> = exact
+            .omissions
+            .iter()
+            .map(|omission| omission.field.as_str())
+            .collect();
+        assert!(omitted.contains(&"description"));
+        assert!(omitted.contains(&"dependencies"));
+        assert!(omitted.contains(&"evidence"));
+
+        // A checkpoint issued by another source is rejected for this
+        // scope, exactly as a checkpoint from another tenant is.
+        let mut foreign = generous.checkpoint.clone();
+        foreign.source_id = "src-other".to_string();
+        let mut foreign_request = options(300_000);
+        foreign_request.checkpoint = Some(foreign);
+        foreign_request.now_unix = 1_100;
+        match build_capsule(&source, &foreign_request) {
+            Err(ContextBuildError::CheckpointRejected(rejection)) => {
+                assert_eq!(rejection.reason, "scope-mismatch");
+            }
+            other => panic!("expected CHECKPOINT_REJECTED, got {other:?}"),
+        }
+
+        // The same-source checkpoint at exactly the maximum age is
+        // still fresh (age edge is inclusive); one second later it
+        // resyncs instead (covered by the checkpoint test above).
+        let mut aging_request = options(300_000);
+        aging_request.checkpoint = Some(generous.checkpoint.clone());
+        aging_request.now_unix = 1_000 + DEFAULT_CHECKPOINT_MAX_AGE_SECS;
+        let aged = build_capsule(&source, &aging_request).expect("exact max age is fresh");
+        assert!(aged.delta.is_some());
+        assert!(aged.resync.is_none());
+    }
 }
 
 #[cfg(test)]
