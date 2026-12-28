@@ -35,6 +35,21 @@
 //! claim revalidation), while presentation itself performs no
 //! authorization. See [`sync_presentation`] and
 //! [`task_changes::sync_changes`] for the full contract.
+//!
+//! # Public surface classification (HDB-139)
+//!
+//! Every module below is current surface: the binary (`main`, `cli`),
+//! the integration tests, the generated TypeScript SDK
+//! (`sdk/generated/boards.ts`, produced by `typescript`), or a
+//! feature-gated profile consumes it. Two modules are compatibility
+//! surface and must not be removed on absence of an in-crate call
+//! alone: `fabric_wire` (only under the `fabric-wire` feature) and
+//! `build_identity` (the same file is compiled directly by `build.rs`
+//! through a `#[path]` include, and its unit tests run from here).
+//! A public item with no internal caller is therefore conserved:
+//! absence of an internal call does not prove absence of an external
+//! consumer. Only proven private items (no public re-export, no
+//! caller in any target) are retired.
 
 #![forbid(unsafe_code)]
 
@@ -42,6 +57,11 @@ pub mod audit;
 pub mod authz;
 pub mod browser;
 pub mod browser_export;
+/// Build-revision formatting shared with `build.rs` (compatibility
+/// surface, HDB-139): the build script includes this file directly
+/// through `#[path]`, so it stays public here and its unit tests keep
+/// running from the library target even though no in-crate caller
+/// uses it.
 pub mod build_identity;
 pub mod build_info;
 /// Versioned capability catalog and discovery (HDB-89 / DIST-API1).

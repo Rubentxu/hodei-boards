@@ -12671,10 +12671,6 @@ fn decision_create_json(decision: &hodei_boards_backlog::decisions::Decision) ->
     Value::Object(map)
 }
 
-fn decision_json(decision: &hodei_boards_backlog::decisions::Decision) -> Value {
-    decision_full_json(decision)
-}
-
 /// Reorders a JSON object to the snapshot key order, keeping any extra
 /// keys afterwards in their original order.
 fn reorder_json_keys(value: Value, order: &[&str]) -> Value {
