@@ -4,6 +4,7 @@
 //! SECTION:QUESTIONS markers. The Markdown file keeps every question oldest
 //! first; open-question lists and Needs feedback read the same records.
 
+use crate::markdown_lines::{fence_marker, lines_outside_fences, scan_lines};
 use crate::task::Task;
 
 /// Section heading for task questions.
@@ -64,88 +65,6 @@ pub fn needs_feedback(task: &Task) -> bool {
     task.questions
         .iter()
         .any(|question| question.answer.is_none())
-}
-
-#[derive(Debug, Clone, Copy)]
-struct LineSpan {
-    start: usize,
-    content_end: usize,
-    next: usize,
-}
-
-fn scan_lines(content: &str) -> Vec<(LineSpan, &str)> {
-    let mut lines = Vec::new();
-    let bytes = content.as_bytes();
-    let mut start = 0usize;
-    loop {
-        if start >= bytes.len() {
-            break;
-        }
-        let mut end = start;
-        while end < bytes.len() && bytes[end] != b'\n' {
-            end += 1;
-        }
-        let content_end = if end > start && bytes[end - 1] == b'\r' {
-            end - 1
-        } else {
-            end
-        };
-        let next = if end < bytes.len() { end + 1 } else { end };
-        lines.push((
-            LineSpan {
-                start,
-                content_end,
-                next,
-            },
-            &content[start..content_end],
-        ));
-        start = next;
-    }
-    lines
-}
-
-fn fence_marker(line: &str) -> Option<(char, usize)> {
-    let trimmed = line.trim_start();
-    let mut chars = trimmed.chars();
-    let first = chars.next()?;
-    if first != '`' && first != '~' {
-        return None;
-    }
-    let count = trimmed.chars().take_while(|ch| *ch == first).count();
-    if count < 3 {
-        return None;
-    }
-    Some((first, count))
-}
-
-fn lines_outside_fences(content: &str) -> Vec<(LineSpan, &str)> {
-    let mut result = Vec::new();
-    let mut active: Option<(char, usize)> = None;
-    for (span, line) in scan_lines(content) {
-        if let Some((fence, length)) = fence_marker(line) {
-            match active {
-                None => {
-                    active = Some((fence, length));
-                    result.push((span, line));
-                    continue;
-                }
-                Some((open_char, open_len))
-                    if open_char == fence
-                        && length >= open_len
-                        && line.trim().trim_end_matches(fence).is_empty() =>
-                {
-                    active = None;
-                    result.push((span, line));
-                    continue;
-                }
-                _ => {}
-            }
-        }
-        if active.is_none() {
-            result.push((span, line));
-        }
-    }
-    result
 }
 
 struct QuestionsSection {
@@ -479,6 +398,11 @@ fn format_questions(questions: &[TaskQuestion]) -> String {
         .join("\n\n")
 }
 
+// Fence/comment precedence stays local to this consumer: while an HTML
+// comment is open, fence markers inside it must not open a fence, and
+// comment starts inside a fence are ignored. The shared reader in
+// markdown_lines classifies fences only, so this loop reuses its scan and
+// marker primitives but keeps the combined state machine (HDB-137).
 fn has_unclosed_markup(body: &str) -> bool {
     let mut active_fence: Option<(char, usize)> = None;
     let mut in_comment = false;
@@ -561,4 +485,76 @@ pub fn write_questions(body: &str, questions: &[TaskQuestion]) -> Result<String,
         }
     }
     Ok(format!("{block}{newline}{newline}{body}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FENCED_FAKE_SECTION_LF: &str = "# Task title\n\n```\n<!-- SECTION:QUESTIONS:BEGIN -->\n<!-- SECTION:QUESTIONS:END -->\n### Q99\n```\n";
+
+    fn body_with_real_section() -> String {
+        format!(
+            "{FENCED_FAKE_SECTION_LF}\n## Questions & answers\n<!-- SECTION:QUESTIONS:BEGIN -->\n### Q1\n\nAsked 2026-01-01 by Ana\n\n> Body?\n<!-- SECTION:QUESTIONS:END -->\n\nAfter.\n"
+        )
+    }
+
+    #[test]
+    fn section_markers_inside_fences_are_not_a_section() {
+        let tilde_only = "# Task\n\n~~~\n<!-- SECTION:QUESTIONS:BEGIN -->\n<!-- SECTION:QUESTIONS:END -->\n~~~\n";
+        assert!(
+            parse_questions(tilde_only).expect("parse").is_empty(),
+            "markers inside a tilde fence must not open a section"
+        );
+        let parsed = parse_questions(&body_with_real_section()).expect("parse");
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].index, 1);
+        assert_eq!(parsed[0].body, "Body?");
+    }
+
+    #[test]
+    fn answering_preserves_bytes_outside_the_section_crlf() {
+        let crlf = body_with_real_section().replace('\n', "\r\n");
+        let mut questions = parse_questions(&crlf).expect("parse");
+        assert_eq!(questions.len(), 1);
+        questions[0].answer = Some(TaskQuestionMessage {
+            body: "Yes.".to_string(),
+            created_date: "2026-01-02".to_string(),
+            author: Some("Beto".to_string()),
+        });
+        let output = write_questions(&crlf, &questions).expect("write");
+
+        let real_begin = crlf.rfind(QUESTIONS_BEGIN).expect("real begin");
+        let prefix_end = real_begin + QUESTIONS_BEGIN.len() + 2;
+        let suffix_start = crlf.rfind(QUESTIONS_END).expect("real end");
+        assert_eq!(&output[..prefix_end], &crlf[..prefix_end]);
+        assert_eq!(
+            &output[output.len() - (crlf.len() - suffix_start)..],
+            &crlf[suffix_start..]
+        );
+        assert!(output.contains("```\r\n<!-- SECTION:QUESTIONS:BEGIN -->\r\n"));
+        assert!(output.contains("### Q99\r\n"));
+        let reparsed = parse_questions(&output).expect("reparse");
+        assert_eq!(reparsed.len(), 1);
+        assert_eq!(reparsed[0].answer.as_ref().expect("answer").body, "Yes.");
+    }
+
+    #[test]
+    fn unclosed_fence_prepends_section_instead_of_appending() {
+        let body = "# Task\n\n```\nopen code\n";
+        let questions = vec![TaskQuestion {
+            index: 1,
+            body: "Body?".to_string(),
+            created_date: "2026-01-01".to_string(),
+            author: Some("Ana".to_string()),
+            answer: None,
+            decision_id: None,
+            pending_decision_id: None,
+            promotion_id: None,
+        }];
+        let output = write_questions(body, &questions).expect("write");
+        assert!(output.starts_with(QUESTIONS_HEADING));
+        assert!(output.ends_with(body));
+        assert_eq!(parse_questions(&output).expect("reparse").len(), 1);
+    }
 }

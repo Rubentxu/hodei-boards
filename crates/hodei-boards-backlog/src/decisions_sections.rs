@@ -1,6 +1,7 @@
 //! Managed decision Markdown sections and marker handling.
 
 use crate::decisions::{Decision, DecisionError};
+use crate::markdown_lines::{lines_outside_fences, scan_lines};
 
 /// Decision section identifiers in canonical order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,81 +58,6 @@ impl DecisionSectionKey {
     pub fn end_marker(self) -> String {
         format!("<!-- SECTION:{}:END -->", self.marker_id())
     }
-}
-
-/// Line span inside a Markdown source.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct LineSpan {
-    pub(crate) start: usize,
-    pub(crate) next: usize,
-}
-
-/// Splits source into lines keeping byte offsets without newline characters.
-pub(crate) fn scan_lines(content: &str) -> Vec<(LineSpan, &str)> {
-    let mut lines = Vec::new();
-    let bytes = content.as_bytes();
-    let mut start = 0usize;
-    loop {
-        if start >= bytes.len() {
-            break;
-        }
-        let mut end = start;
-        while end < bytes.len() && bytes[end] != b'\n' {
-            end += 1;
-        }
-        let content_end = if end > start && bytes[end - 1] == b'\r' {
-            end - 1
-        } else {
-            end
-        };
-        let next = if end < bytes.len() { end + 1 } else { end };
-        lines.push((LineSpan { start, next }, &content[start..content_end]));
-        start = next;
-    }
-    lines
-}
-
-fn fence_marker(line: &str) -> Option<(char, usize)> {
-    let trimmed = line.trim_start();
-    let first = trimmed.chars().next()?;
-    if first != '`' && first != '~' {
-        return None;
-    }
-    let count = trimmed.chars().take_while(|ch| *ch == first).count();
-    if count < 3 {
-        return None;
-    }
-    Some((first, count))
-}
-
-fn lines_outside_fences(content: &str) -> Vec<(LineSpan, &str)> {
-    let mut result = Vec::new();
-    let mut active: Option<(char, usize)> = None;
-    for (span, line) in scan_lines(content) {
-        if let Some((fence, length)) = fence_marker(line) {
-            match active {
-                None => {
-                    active = Some((fence, length));
-                    result.push((span, line));
-                    continue;
-                }
-                Some((open_char, open_len))
-                    if open_char == fence
-                        && length >= open_len
-                        && line.trim().trim_end_matches(fence).is_empty() =>
-                {
-                    active = None;
-                    result.push((span, line));
-                    continue;
-                }
-                _ => {}
-            }
-        }
-        if active.is_none() {
-            result.push((span, line));
-        }
-    }
-    result
 }
 
 struct SectionRange {
@@ -434,4 +360,77 @@ pub fn strip_decision_section_markers(content: &str) -> String {
         output.push_str(&content[span.start..span.next]);
     }
     output
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn decision_with(context: &str, decision: &str) -> Decision {
+        Decision {
+            id: "decision-1".to_string(),
+            title: "Title".to_string(),
+            date: "2026-01-01".to_string(),
+            status: "proposed".to_string(),
+            updated_date: None,
+            superseded_by: None,
+            context: context.to_string(),
+            decision: decision.to_string(),
+            consequences: String::new(),
+            alternatives: None,
+            source_question: None,
+            source_project: None,
+            source_decision_id: None,
+            promotion_id: None,
+            raw_content: String::new(),
+            archived: false,
+            path: String::new(),
+        }
+    }
+
+    #[test]
+    fn headings_and_markers_inside_fences_are_not_sections() {
+        let content = "Intro\n\n```\n## Context\n<!-- SECTION:CONTEXT:BEGIN -->\nfake\n<!-- SECTION:CONTEXT:END -->\n```\n\n## Context\n\n<!-- SECTION:CONTEXT:BEGIN -->\nreal context\n<!-- SECTION:CONTEXT:END -->\n";
+        assert_eq!(
+            decision_section_value(content, DecisionSectionKey::Context),
+            Some("real context".to_string())
+        );
+        let stripped = strip_decision_section_markers(content);
+        assert!(stripped.contains("<!-- SECTION:CONTEXT:BEGIN -->\nfake"));
+        assert!(stripped.contains("## Context\n\nreal context\n"));
+        assert!(!stripped.contains("real context\n<!-- SECTION:CONTEXT:END -->"));
+        assert_eq!(
+            stripped.matches("<!-- SECTION:CONTEXT:BEGIN -->").count(),
+            1
+        );
+    }
+
+    #[test]
+    fn updating_one_section_preserves_outside_bytes_crlf() {
+        let lf = "# Decision\n\n```md\n## Decision\n<!-- SECTION:DECISION:BEGIN -->\nfake body\n<!-- SECTION:DECISION:END -->\n```\n\n## Context\n\n<!-- SECTION:CONTEXT:BEGIN -->\nold context\n<!-- SECTION:CONTEXT:END -->\n\n## Decision\n\n<!-- SECTION:DECISION:BEGIN -->\nold decision\n<!-- SECTION:DECISION:END -->\n";
+        let crlf = lf.replace('\n', "\r\n");
+        let desired = decision_with("new context", "old decision");
+        let output = update_decision_sections(&crlf, &desired, "\r\n").expect("update");
+
+        assert_eq!(
+            decision_section_value(&output, DecisionSectionKey::Context),
+            Some("new context".to_string())
+        );
+        assert_eq!(
+            decision_section_value(&output, DecisionSectionKey::Decision),
+            Some("old decision".to_string())
+        );
+        assert!(output.contains(
+            "```md\r\n## Decision\r\n<!-- SECTION:DECISION:BEGIN -->\r\nfake body\r\n<!-- SECTION:DECISION:END -->\r\n```"
+        ));
+        let edit_start = crlf.find("old context").expect("old value");
+        let suffix_start = crlf
+            .rfind("<!-- SECTION:CONTEXT:END -->")
+            .expect("real end");
+        assert_eq!(&output[..edit_start], &crlf[..edit_start]);
+        assert_eq!(
+            &output[output.len() - (crlf.len() - suffix_start)..],
+            &crlf[suffix_start..]
+        );
+    }
 }

@@ -35,6 +35,8 @@ pub mod git_port;
 pub mod git_write;
 pub mod lifecycle;
 pub mod locks;
+/// Borrowed Markdown line spans outside fenced code blocks (HDB-137).
+pub(crate) mod markdown_lines;
 /// Milestone filter resolution for task lists.
 pub mod milestone_filter;
 /// Milestone files and planning operations.

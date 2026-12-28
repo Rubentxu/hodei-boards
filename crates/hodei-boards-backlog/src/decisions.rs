@@ -474,7 +474,7 @@ fn apply_parsed_sections(decision: &mut Decision, body: &str) {
 }
 
 fn split_decision_source(source: &str) -> Result<(&str, &str), DecisionError> {
-    let lines = crate::decisions_sections::scan_lines(source);
+    let lines = crate::markdown_lines::scan_lines(source);
     let Some((first, first_line)) = lines.first() else {
         return Err(DecisionError::Validation(
             "Decision file is empty.".to_string(),
