@@ -4125,6 +4125,322 @@ pub fn plan_batch_id(token: &str, presented: Option<&str>) -> String {
     batch_id_for(token, presented)
 }
 
+/// Dependency references of one plan item that name a node
+/// inside `within`, preserving order without duplicates. This
+/// is the shared structural edge rule of plan simulation and
+/// apply ordering: an edge to a node outside the considered
+/// set (a board task, an already-applied creation or an
+/// unknown reference) never blocks, cycles or orders inside
+/// the set — the same restriction `cyclic_dependencies`
+/// applies when it skips edges to IDs outside its graph.
+fn plan_within_set_edges(dependencies: &[String], within: &BTreeSet<String>) -> Vec<String> {
+    let mut seen: BTreeSet<&str> = BTreeSet::new();
+    let mut edges: Vec<String> = Vec::new();
+    for reference in dependencies {
+        if within.contains(reference) && seen.insert(reference.as_str()) {
+            edges.push(reference.clone());
+        }
+    }
+    edges
+}
+
+/// Structural outcome of ordering one remaining plan subset.
+/// `leftover` holds the keys that could not be ordered (a
+/// dependency cycle inside the subset) in pending order, empty
+/// when the subset ordered completely. `edge_visits` counts
+/// every dependency reference examined while building the edge
+/// index plus every reverse edge traversed while emitting, so
+/// it stays linear in the subset's dependencies instead of
+/// growing with repeated sweeps over the pending keys.
+#[allow(dead_code)] // read by the ordering unit tests
+struct PlanDependencyOrder {
+    ordered: Vec<String>,
+    leftover: Vec<String>,
+    edge_visits: usize,
+}
+
+/// Orders `remaining` so every key runs after the keys it
+/// depends on that are also in `remaining`, through an edge
+/// index plus eligible passes (HDB-118) instead of repeated
+/// sweeps over the pending keys. The pass semantics reproduce
+/// the previous sweep algorithm exactly, tie-breaks included:
+/// a pass scans the pending order, emits every key whose
+/// in-subset dependencies are done by the moment the scan
+/// reaches it, and a key unlocked after its scan position has
+/// passed waits for the next pass. A key unlocked before its
+/// scan position joins the current pass at that position.
+/// Edges to nodes outside `remaining` never block, matching
+/// the shared [`plan_within_set_edges`] rule. This is a purely
+/// structural ordering: it reads no claims and authorizes
+/// nothing; claim and revision gates stay in `apply_plan`.
+fn plan_dependency_order(
+    remaining: &[String],
+    dependencies_by_key: &BTreeMap<String, Vec<String>>,
+) -> PlanDependencyOrder {
+    let within: BTreeSet<String> = remaining.iter().cloned().collect();
+    let position: BTreeMap<&str, usize> = remaining
+        .iter()
+        .enumerate()
+        .map(|(index, key)| (key.as_str(), index))
+        .collect();
+    let mut indegree: Vec<usize> = vec![0; remaining.len()];
+    let mut dependents: Vec<Vec<usize>> = vec![Vec::new(); remaining.len()];
+    let mut edge_visits = 0usize;
+    for (index, key) in remaining.iter().enumerate() {
+        let Some(dependencies) = dependencies_by_key.get(key) else {
+            continue;
+        };
+        edge_visits += dependencies.len();
+        for reference in plan_within_set_edges(dependencies, &within) {
+            if let Some(&dependency_index) = position.get(reference.as_str()) {
+                indegree[index] += 1;
+                dependents[dependency_index].push(index);
+            }
+        }
+    }
+    let mut current: BTreeSet<usize> = (0..remaining.len())
+        .filter(|index| indegree[*index] == 0)
+        .collect();
+    let mut next: BTreeSet<usize> = BTreeSet::new();
+    let mut ordered: Vec<String> = Vec::with_capacity(remaining.len());
+    let mut emitted: Vec<bool> = vec![false; remaining.len()];
+    while let Some(&index) = current.iter().next() {
+        current.remove(&index);
+        emitted[index] = true;
+        ordered.push(remaining[index].clone());
+        for &dependent in &dependents[index] {
+            edge_visits += 1;
+            indegree[dependent] -= 1;
+            if indegree[dependent] == 0 {
+                if dependent > index {
+                    current.insert(dependent);
+                } else {
+                    next.insert(dependent);
+                }
+            }
+        }
+        if current.is_empty() && !next.is_empty() {
+            std::mem::swap(&mut current, &mut next);
+        }
+    }
+    let leftover: Vec<String> = remaining
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| !emitted[*index])
+        .map(|(_, key)| key.clone())
+        .collect();
+    PlanDependencyOrder {
+        ordered,
+        leftover,
+        edge_visits,
+    }
+}
+
+#[cfg(test)]
+mod plan_ordering_tests {
+    use super::plan_dependency_order;
+    use std::collections::{BTreeMap, BTreeSet};
+
+    /// Transcription of the pre-HDB-118 sweep algorithm that
+    /// `apply_plan` used to run, kept as the equivalence oracle:
+    /// repeated passes over the pending keys, a key blocked by
+    /// any not-yet-done in-subset dependency waits for the next
+    /// pass, and a pass without progress fails with the pending
+    /// keys of that pass. Returns the emitted prefix, the
+    /// leftover keys and the dependency references examined
+    /// (short-circuiting at the first blocker, like `.any`).
+    fn sweep_oracle(
+        remaining: &[String],
+        dependencies_by_key: &BTreeMap<String, Vec<String>>,
+    ) -> (Vec<String>, Vec<String>, usize) {
+        let remaining_set: BTreeSet<String> = remaining.iter().cloned().collect();
+        let mut ordered: Vec<String> = Vec::new();
+        let mut done: BTreeSet<String> = BTreeSet::new();
+        let mut pending: Vec<String> = remaining.to_vec();
+        let mut visits = 0usize;
+        while !pending.is_empty() {
+            let mut progressed = false;
+            let mut next_pending: Vec<String> = Vec::new();
+            for key in pending {
+                let mut blocked = false;
+                if let Some(dependencies) = dependencies_by_key.get(&key) {
+                    for reference in dependencies {
+                        visits += 1;
+                        if remaining_set.contains(reference) && !done.contains(reference) {
+                            blocked = true;
+                            break;
+                        }
+                    }
+                }
+                if blocked {
+                    next_pending.push(key);
+                } else {
+                    done.insert(key.clone());
+                    ordered.push(key);
+                    progressed = true;
+                }
+            }
+            if !progressed {
+                return (ordered, next_pending, visits);
+            }
+            pending = next_pending;
+        }
+        (ordered, Vec::new(), visits)
+    }
+
+    fn deps(entries: &[(&str, &[&str])]) -> BTreeMap<String, Vec<String>> {
+        entries
+            .iter()
+            .map(|(key, references)| {
+                (
+                    key.to_string(),
+                    references.iter().map(|value| value.to_string()).collect(),
+                )
+            })
+            .collect()
+    }
+
+    fn keys(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| value.to_string()).collect()
+    }
+
+    fn assert_matches_oracle(
+        remaining: &[String],
+        dependencies_by_key: &BTreeMap<String, Vec<String>>,
+    ) {
+        let (oracle_ordered, oracle_leftover, _) = sweep_oracle(remaining, dependencies_by_key);
+        let outcome = plan_dependency_order(remaining, dependencies_by_key);
+        assert_eq!(
+            outcome.ordered, oracle_ordered,
+            "order diverges for pending {remaining:?} deps {dependencies_by_key:?}"
+        );
+        assert_eq!(
+            outcome.leftover, oracle_leftover,
+            "leftover diverges for pending {remaining:?} deps {dependencies_by_key:?}"
+        );
+    }
+
+    #[test]
+    fn ordering_matches_sweep_oracle_on_hand_cases() {
+        // Same-pass unlock: X is scanned after A, so the old
+        // sweep emitted A, X, B (a plain FIFO queue would differ).
+        assert_matches_oracle(
+            &keys(&["A", "X", "B"]),
+            &deps(&[("A", &[]), ("X", &["A"]), ("B", &[])]),
+        );
+        // Reversed chain emits head-first.
+        assert_matches_oracle(
+            &keys(&["c", "b", "a"]),
+            &deps(&[("c", &["b"]), ("b", &["a"]), ("a", &[])]),
+        );
+        assert_eq!(
+            plan_dependency_order(
+                &keys(&["c", "b", "a"]),
+                &deps(&[("c", &["b"]), ("b", &["a"]), ("a", &[])]),
+            )
+            .ordered,
+            keys(&["a", "b", "c"])
+        );
+        // Diamond in reverse pending order: position tie-break.
+        assert_matches_oracle(
+            &keys(&["d", "c", "b", "a"]),
+            &deps(&[("d", &["b", "c"]), ("c", &["a"]), ("b", &["a"]), ("a", &[])]),
+        );
+        assert_eq!(
+            plan_dependency_order(
+                &keys(&["d", "c", "b", "a"]),
+                &deps(&[("d", &["b", "c"]), ("c", &["a"]), ("b", &["a"]), ("a", &[]),]),
+            )
+            .ordered,
+            keys(&["a", "c", "b", "d"])
+        );
+        // Cycle with a downstream dependent: nothing emits and
+        // the leftover keeps the whole pending order.
+        assert_matches_oracle(
+            &keys(&["a", "b", "c"]),
+            &deps(&[("a", &["b"]), ("b", &["a"]), ("c", &["a"])]),
+        );
+        // Self-dependency never emits.
+        assert_matches_oracle(&keys(&["a"]), &deps(&[("a", &["a"])]));
+        // External and omitted dependencies never block.
+        assert_matches_oracle(&keys(&["a", "b"]), &deps(&[("a", &["EXT"]), ("b", &["a"])]));
+        assert_matches_oracle(&keys(&["b", "c"]), &deps(&[("b", &["a"]), ("c", &["b"])]));
+        // Duplicate references behave like a single edge.
+        assert_matches_oracle(&keys(&["b", "a"]), &deps(&[("b", &["a", "a"]), ("a", &[])]));
+        // Empty subset.
+        assert_matches_oracle(&[], &deps(&[]));
+    }
+
+    #[test]
+    fn ordering_matches_sweep_oracle_on_random_small_graphs() {
+        // Deterministic LCG so the generated graphs are fixed:
+        // every tie-break divergence would fail the same way on
+        // every run.
+        let mut state: u64 = 0x9e37_79b9_7f4a_7c15;
+        let mut next = move || {
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (state >> 33) as usize
+        };
+        for _ in 0..400 {
+            let count = next() % 8 + 1;
+            let remaining: Vec<String> = (0..count).map(|index| format!("k{index}")).collect();
+            let mut dependencies_by_key: BTreeMap<String, Vec<String>> = BTreeMap::new();
+            for key in &remaining {
+                let mut references: Vec<String> = Vec::new();
+                let degree = next() % 4;
+                for _ in 0..degree {
+                    let pick = next() % (count + 1);
+                    if pick == count {
+                        references.push("EXT".to_string());
+                    } else {
+                        references.push(remaining[pick].clone());
+                    }
+                }
+                dependencies_by_key.insert(key.clone(), references);
+            }
+            assert_matches_oracle(&remaining, &dependencies_by_key);
+        }
+    }
+
+    #[test]
+    fn chain_edge_visits_are_linear_not_sweep_quadratic() {
+        for count in [100usize, 1000usize] {
+            let forward: Vec<String> = (0..count).map(|index| format!("n{index}")).collect();
+            let mut dependencies_by_key: BTreeMap<String, Vec<String>> = BTreeMap::new();
+            for (index, key) in forward.iter().enumerate() {
+                let references = if index == 0 {
+                    Vec::new()
+                } else {
+                    vec![forward[index - 1].clone()]
+                };
+                dependencies_by_key.insert(key.clone(), references);
+            }
+            let reversed: Vec<String> = forward.iter().rev().cloned().collect();
+            let outcome = plan_dependency_order(&reversed, &dependencies_by_key);
+            assert_eq!(
+                outcome.ordered, forward,
+                "chain {count} must order head-first"
+            );
+            assert!(outcome.leftover.is_empty());
+            // One examination per reference while indexing plus
+            // one reverse-edge traversal per edge while emitting.
+            assert_eq!(outcome.edge_visits, 2 * (count - 1));
+            let (_, _, oracle_visits) = sweep_oracle(&reversed, &dependencies_by_key);
+            assert!(
+                oracle_visits > count * count / 4,
+                "chain {count}: sweep visits {oracle_visits} must stay quadratic"
+            );
+            assert!(
+                oracle_visits > 10 * outcome.edge_visits,
+                "chain {count}: sweep visits {oracle_visits} must dwarf linear visits {}",
+                outcome.edge_visits
+            );
+        }
+    }
+}
+
 /// Pure logical simulation of one versioned multi-task plan
 /// proposal (HDB-92 / DIST-PLAN1). It computes the creations,
 /// edits and effective dependencies of every item, fixes each
@@ -4370,7 +4686,22 @@ pub fn simulate_plan(
         });
     }
     // Proposed dependency graph: current board edges overridden
-    // by edit items, plus one node per proposed creation.
+    // by edit items, plus one node per proposed creation. Edges
+    // are restricted to graph nodes through the same
+    // `plan_within_set_edges` rule apply ordering uses, so an
+    // edge to an unknown reference never closes a cycle here
+    // either (which `cyclic_dependencies` would skip anyway).
+    let mut graph_keys: BTreeSet<String> = board.iter().map(|task| task.id.clone()).collect();
+    for item in &stored_items {
+        match &item.task_id {
+            Some(task_id) => {
+                graph_keys.insert(task_id.clone());
+            }
+            None => {
+                graph_keys.insert(item.key.clone());
+            }
+        }
+    }
     let mut graph: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for task in &board {
         let mut edges: Vec<String> = Vec::new();
@@ -4380,15 +4711,17 @@ pub fn simulate_plan(
                 edges.push(resolved);
             }
         }
+        let edges = plan_within_set_edges(&edges, &graph_keys);
         graph.insert(task.id.clone(), edges);
     }
     for item in &stored_items {
+        let edges = plan_within_set_edges(&item.effective_dependencies, &graph_keys);
         match &item.task_id {
             Some(task_id) => {
-                graph.insert(task_id.clone(), item.effective_dependencies.clone());
+                graph.insert(task_id.clone(), edges);
             }
             None => {
-                graph.insert(item.key.clone(), item.effective_dependencies.clone());
+                graph.insert(item.key.clone(), edges);
             }
         }
     }
@@ -4848,32 +5181,22 @@ pub fn apply_plan(
         }
         // Dependency order over the remaining subset: a creation
         // runs after every creation it references that is also
-        // selected. A leftover cycle here refuses before effects.
-        let mut ordered: Vec<String> = Vec::with_capacity(remaining.len());
-        let mut done: BTreeSet<String> = BTreeSet::new();
-        let mut pending: Vec<String> = remaining.clone();
-        while !pending.is_empty() {
-            let mut progressed = false;
-            let mut next_pending: Vec<String> = Vec::new();
-            for key in pending {
-                let item = &by_key[&key];
-                let blocked = item.effective_dependencies.iter().any(|reference| {
-                    remaining_set.contains(reference) && !done.contains(reference)
-                });
-                if blocked {
-                    next_pending.push(key);
-                } else {
-                    done.insert(key.clone());
-                    ordered.push(key);
-                    progressed = true;
-                }
-            }
-            if !progressed {
-                return Err(PlanError::CyclicDependencies { keys: next_pending });
-            }
-            pending = next_pending;
+        // selected. Ordering goes through the shared edge index
+        // and eligible passes of `plan_dependency_order`, which
+        // reproduce the previous sweep order and tie-breaks in
+        // linear edge visits; a leftover cycle here refuses
+        // before effects with the same keys in pending order.
+        let dependencies_by_key: BTreeMap<String, Vec<String>> = remaining
+            .iter()
+            .map(|key| (key.clone(), by_key[key].effective_dependencies.clone()))
+            .collect();
+        let order = plan_dependency_order(&remaining, &dependencies_by_key);
+        if !order.leftover.is_empty() {
+            return Err(PlanError::CyclicDependencies {
+                keys: order.leftover,
+            });
         }
-        remaining = ordered;
+        remaining = order.ordered;
     }
     // Effects, per item in dependency order. A failed item keeps
     // its own receipt; already-applied items are never replayed.

@@ -594,3 +594,262 @@ fn receipts_and_pending_by_source_after_partial_apply() {
         vec!["new-b".to_string()]
     );
 }
+
+#[test]
+fn reversed_chain_applies_head_first() {
+    let root = rehearsal_project("reversed-chain");
+    write_task_with_dependencies(&root, "TASK-1", "Alpha", &[]);
+    let project = ProjectContext::open(&root).expect("open project");
+    let binding = local_binding(&project, "alice");
+    let claims = FileClaimSource::for_project(&project);
+    let items = vec![
+        create_item("source-a", "new-c", "Chain C", &["new-b"]),
+        create_item("source-a", "new-b", "Chain B", &["new-a"]),
+        create_item("source-a", "new-a", "Chain A", &[]),
+    ];
+    let simulation = simulate_plan(&project, &binding, &items, &claims, NOW, None)
+        .expect("simulate reversed chain");
+    assert_eq!(string_array(&simulation["cycles"]), Vec::<String>::new());
+    let plan_id = simulation["planId"].as_str().expect("plan id").to_string();
+    let applied = apply_plan(&project, &plan_id, &binding, &[], None, &claims, NOW, None)
+        .expect("apply reversed chain");
+    assert_eq!(
+        string_array(&applied["appliedNow"]),
+        vec![
+            "new-a".to_string(),
+            "new-b".to_string(),
+            "new-c".to_string()
+        ],
+        "reversed chain must execute head-first"
+    );
+    let chain_b = task_by_title(&root, "Chain B").expect("chain B created");
+    let chain_c = task_by_title(&root, "Chain C").expect("chain C created");
+    assert!(chain_c.dependencies.contains(&chain_b.id));
+    assert!(chain_b
+        .dependencies
+        .contains(&task_by_title(&root, "Chain A").expect("chain A created").id));
+}
+
+#[test]
+fn diamond_applies_in_sweep_tie_break_order() {
+    let root = rehearsal_project("diamond");
+    write_task_with_dependencies(&root, "TASK-1", "Alpha", &[]);
+    let project = ProjectContext::open(&root).expect("open project");
+    let binding = local_binding(&project, "alice");
+    let claims = FileClaimSource::for_project(&project);
+    let items = vec![
+        create_item("source-a", "new-d", "Diamond D", &["new-b", "new-c"]),
+        create_item("source-a", "new-c", "Diamond C", &["new-a"]),
+        create_item("source-a", "new-b", "Diamond B", &["new-a"]),
+        create_item("source-a", "new-a", "Diamond A", &[]),
+    ];
+    let simulation =
+        simulate_plan(&project, &binding, &items, &claims, NOW, None).expect("simulate diamond");
+    assert_eq!(string_array(&simulation["cycles"]), Vec::<String>::new());
+    let plan_id = simulation["planId"].as_str().expect("plan id").to_string();
+    let applied = apply_plan(&project, &plan_id, &binding, &[], None, &claims, NOW, None)
+        .expect("apply diamond");
+    // The former sweep order for pending [d, c, b, a] emits a in
+    // the first pass, then c and b in pending position order.
+    assert_eq!(
+        string_array(&applied["appliedNow"]),
+        vec![
+            "new-a".to_string(),
+            "new-c".to_string(),
+            "new-b".to_string(),
+            "new-d".to_string()
+        ]
+    );
+    let diamond_d = task_by_title(&root, "Diamond D").expect("diamond D created");
+    let mut deps = diamond_d.dependencies.clone();
+    deps.sort();
+    let mut expected = vec![
+        task_by_title(&root, "Diamond B").expect("B").id,
+        task_by_title(&root, "Diamond C").expect("C").id,
+    ];
+    expected.sort();
+    assert_eq!(deps, expected);
+}
+
+#[test]
+fn creation_cycle_refuses_before_effects() {
+    let root = rehearsal_project("creation-cycle");
+    write_task_with_dependencies(&root, "TASK-1", "Alpha", &[]);
+    let before = board_snapshot(&root);
+    let project = ProjectContext::open(&root).expect("open project");
+    let binding = local_binding(&project, "alice");
+    let claims = FileClaimSource::for_project(&project);
+    let items = vec![
+        create_item("source-a", "new-a", "Cycle A", &["new-b"]),
+        create_item("source-a", "new-b", "Cycle B", &["new-a"]),
+    ];
+    let simulation = simulate_plan(&project, &binding, &items, &claims, NOW, None)
+        .expect("simulation reports the cycle");
+    let cycles = string_array(&simulation["cycles"]);
+    assert!(
+        cycles.contains(&"new-a".to_string()) && cycles.contains(&"new-b".to_string()),
+        "both cycle members must be reported, got {cycles:?}"
+    );
+    let plan_id = simulation["planId"].as_str().expect("plan id").to_string();
+    let refused = apply_plan(&project, &plan_id, &binding, &[], None, &claims, NOW, None);
+    assert_eq!(plan_error_code(&refused), CODE_PLAN_CYCLIC);
+    assert_eq!(
+        board_snapshot(&root),
+        before,
+        "cycle refusal mutated the board"
+    );
+    assert_eq!(loaded_tasks(&root).len(), 1);
+}
+
+#[test]
+fn omitted_dependency_refuses_then_applied_dependency_closes() {
+    let root = rehearsal_project("omitted-node");
+    write_task_with_dependencies(&root, "TASK-1", "Alpha", &[]);
+    let project = ProjectContext::open(&root).expect("open project");
+    let binding = local_binding(&project, "alice");
+    let claims = FileClaimSource::for_project(&project);
+    let items = vec![
+        create_item("source-a", "new-a", "Omitted A", &[]),
+        create_item("source-a", "new-b", "Omitted B", &["new-a"]),
+    ];
+    let simulation = simulate_plan(&project, &binding, &items, &claims, NOW, None)
+        .expect("simulate omitted plan");
+    let plan_id = simulation["planId"].as_str().expect("plan id").to_string();
+
+    // A selected key that does not exist in the plan is invalid.
+    let ghost = apply_plan(
+        &project,
+        &plan_id,
+        &binding,
+        &["ghost".to_string()],
+        None,
+        &claims,
+        NOW,
+        None,
+    );
+    match &ghost {
+        Err(PlanError::Invalid(message)) => {
+            assert!(message.contains("unknown plan key ghost"), "got {message}");
+        }
+        other => panic!("expected invalid-selection refusal, got {other:?}"),
+    }
+
+    // Omitting the dependency from the subset refuses closure.
+    let refused = apply_plan(
+        &project,
+        &plan_id,
+        &binding,
+        &["new-b".to_string()],
+        None,
+        &claims,
+        NOW,
+        None,
+    );
+    match &refused {
+        Err(PlanError::DependencyClosure { missing }) => {
+            assert_eq!(missing, &vec!["new-a".to_string()]);
+        }
+        other => panic!("expected closure refusal, got {other:?}"),
+    }
+    assert_eq!(plan_error_code(&refused), CODE_PLAN_CLOSURE);
+    assert!(task_by_title(&root, "Omitted B").is_none());
+
+    // Once applied, the omitted node closes the subset instead
+    // of blocking its ordering.
+    apply_plan(
+        &project,
+        &plan_id,
+        &binding,
+        &["new-a".to_string()],
+        None,
+        &claims,
+        NOW,
+        None,
+    )
+    .expect("apply omitted dependency first");
+    let applied = apply_plan(
+        &project,
+        &plan_id,
+        &binding,
+        &["new-b".to_string()],
+        None,
+        &claims,
+        NOW,
+        None,
+    )
+    .expect("applied dependency closes the subset");
+    assert_eq!(
+        string_array(&applied["appliedNow"]),
+        vec!["new-b".to_string()]
+    );
+    assert!(task_by_title(&root, "Omitted B").is_some());
+}
+
+#[test]
+fn external_dependencies_close_against_board_or_refuse_unknown() {
+    let root = rehearsal_project("external-deps");
+    write_task_with_dependencies(&root, "TASK-1", "Alpha", &[]);
+    let project = ProjectContext::open(&root).expect("open project");
+    let binding = local_binding(&project, "alice");
+    let claims = FileClaimSource::for_project(&project);
+    let items = vec![
+        create_item("source-a", "new-ext", "External follower", &["TASK-1"]),
+        create_item("source-a", "new-unknown", "Unknown follower", &["TASK-99"]),
+    ];
+    let simulation = simulate_plan(&project, &binding, &items, &claims, NOW, None)
+        .expect("simulation reports unknown references");
+    let unknown = simulation["unknownDependencies"]
+        .as_array()
+        .expect("unknown dependencies array");
+    assert!(
+        unknown.iter().any(|entry| {
+            entry.get("key").and_then(Value::as_str) == Some("new-unknown")
+                && entry.get("reference").and_then(Value::as_str) == Some("TASK-99")
+        }),
+        "unknown external reference must be reported, got {unknown:?}"
+    );
+    assert!(
+        !unknown
+            .iter()
+            .any(|entry| entry.get("key").and_then(Value::as_str) == Some("new-ext")),
+        "board dependency is not unknown, got {unknown:?}"
+    );
+    let plan_id = simulation["planId"].as_str().expect("plan id").to_string();
+
+    let refused = apply_plan(
+        &project,
+        &plan_id,
+        &binding,
+        &["new-unknown".to_string()],
+        None,
+        &claims,
+        NOW,
+        None,
+    );
+    match &refused {
+        Err(PlanError::DependencyClosure { missing }) => {
+            assert_eq!(missing, &vec!["TASK-99".to_string()]);
+        }
+        other => panic!("expected closure refusal, got {other:?}"),
+    }
+    assert_eq!(plan_error_code(&refused), CODE_PLAN_CLOSURE);
+    assert!(task_by_title(&root, "Unknown follower").is_none());
+
+    let applied = apply_plan(
+        &project,
+        &plan_id,
+        &binding,
+        &["new-ext".to_string()],
+        None,
+        &claims,
+        NOW,
+        None,
+    )
+    .expect("board dependency closes externally");
+    assert_eq!(
+        string_array(&applied["appliedNow"]),
+        vec!["new-ext".to_string()]
+    );
+    let created = task_by_title(&root, "External follower").expect("external follower created");
+    assert_eq!(created.dependencies, vec!["TASK-1".to_string()]);
+}
