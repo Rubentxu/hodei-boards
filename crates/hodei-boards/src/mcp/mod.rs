@@ -9,11 +9,13 @@
 //!
 //! Tool metadata, schemas and workflow guides are versioned assets captured
 //! from the pinned oracle, so clients of the original product keep working
-//! without a protocol change. The four schemas that depend on the project
+//! without a protocol change. The schemas that depend on the project
 //! configuration are generated at runtime from the configuration of the
-//! selected project; the pilot tools (`task_list`, `task_edit`) take
-//! name, description, annotations and schema generator from their
-//! single declaration in `capabilities::PILOT_CAPABILITIES` (HDB-123).
+//! selected project; the declared tools (the pilot tools `task_list`/
+//! `task_edit` and the coordination tools `task_claim`/`task_renew`/
+//! `task_release`) take name, description, annotations and schema
+//! generator from their single declaration in `capabilities` (HDB-123,
+//! HDB-145).
 
 mod resources;
 pub(crate) mod schemas;

@@ -638,6 +638,70 @@ pub(crate) fn task_edit_schema(config: &BacklogConfig) -> Value {
     })
 }
 
+/// Builds the input schema of the task claim tool (HDB-145).
+/// Configuration-independent: the generator returns exactly the
+/// pinned-asset schema, so the catalog entry and the MCP
+/// announcement derive from this one declaration without drift.
+pub(crate) fn task_claim_schema(_config: &BacklogConfig) -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "id": {"type": "string", "minLength": 1, "maxLength": 50},
+            "actor": {"type": "string", "minLength": 1},
+            "leaseTtlSeconds": {"type": "integer", "minimum": 1}
+        },
+        "required": ["id", "actor"],
+        "additionalProperties": false
+    })
+}
+
+/// Builds the input schema of the task renew tool (HDB-145).
+/// Configuration-independent, exactly as pinned.
+pub(crate) fn task_renew_schema(_config: &BacklogConfig) -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "id": {"type": "string", "minLength": 1, "maxLength": 50},
+            "actor": {"type": "string", "minLength": 1},
+            "generation": {"type": "integer", "minimum": 0},
+            "leaseTtlSeconds": {"type": "integer", "minimum": 1}
+        },
+        "required": ["id", "actor", "generation"],
+        "additionalProperties": false
+    })
+}
+
+/// Builds the input schema of the task release tool (HDB-145).
+/// Configuration-independent, exactly as pinned.
+pub(crate) fn task_release_schema(_config: &BacklogConfig) -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "id": {"type": "string", "minLength": 1, "maxLength": 50},
+            "actor": {"type": "string", "minLength": 1},
+            "generation": {"type": "integer", "minimum": 0}
+        },
+        "required": ["id", "actor", "generation"],
+        "additionalProperties": false
+    })
+}
+
+/// Builds the versioned input contract of the CLI-only next-work
+/// capability (HDB-145). The catalog derives its published input
+/// names from this generator; output-format flags are not domain
+/// inputs and stay out, as they do for every other catalog entry.
+pub(crate) fn task_next_schema(_config: &BacklogConfig) -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "actor": {"type": "string", "minLength": 1},
+            "claim": {"type": "boolean"}
+        },
+        "required": [],
+        "additionalProperties": false
+    })
+}
+
 /// Validates tool arguments against a schema and returns the sanitized input.
 pub(crate) fn validate(input: &Value, schema: &Value) -> Result<Map<String, Value>, Vec<String>> {
     let Some(data) = input.as_object() else {

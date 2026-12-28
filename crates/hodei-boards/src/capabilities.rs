@@ -35,6 +35,19 @@
 //! Declaration is description only: it carries no authorization,
 //! and execution always revalidates profile and schema per call.
 //!
+//! The coordination family (`task.next`, `task.claim`,
+//! `task.renew`, `task.release`, HDB-145) reuses the same single
+//! declaration: each operation states its identifier, surface
+//! aliases, title, description, permission, effects, idempotency,
+//! catalog version and input-schema generator once in
+//! [`COORDINATION_CAPABILITIES`], and the catalog plus the MCP
+//! announcement derive from it exactly as the pilots do. Real
+//! transport differences stay declared: `task.next` is CLI-only
+//! (empty MCP alias, so it announces no MCP tool), and the claim
+//! operations announce no WebMCP tool. [`declaration_conflicts`]
+//! fails on any duplicate identifier or surface alias, so two
+//! operations can never announce the same alias silently.
+//!
 //! Announcement is not traversal (HDB-124 / R2-DT-10): a declared
 //! handle only counts as covered once a real call on that surface
 //! has reached its handler. [`pilot_announced_handlers`] lists
@@ -237,22 +250,25 @@ const fn mcp(
     }
 }
 
-/// Single declaration of one pilot capability (HDB-123).
+/// Single declaration of one declared capability: the HDB-123
+/// pilots and, since HDB-145, the coordination family.
 ///
 /// Both the catalog entry and the MCP announcement are derived
 /// from this declaration: identifier, surface aliases, title,
 /// description, permission, effects, idempotency, catalog version
 /// and the input-schema generator are stated here and nowhere
 /// else in live code. Real transport differences are declared
-/// explicitly (`webmcp_note`, `conditional_properties`) instead
-/// of being flattened into a false uniform description. The
-/// pinned asset stays as the compatibility record; a test pins
-/// it to this declaration.
+/// explicitly (`webmcp_note`, `conditional_properties`, an empty
+/// surface alias for a surface that does not implement the
+/// capability) instead of being flattened into a false uniform
+/// description. The pinned asset stays as the compatibility
+/// record; a test pins it to this declaration.
 #[derive(Debug, Clone, Copy)]
 pub struct PilotCapability {
     /// Stable capability identifier.
     pub id: &'static str,
-    /// MCP tool alias.
+    /// MCP tool alias, empty when the MCP surface does not
+    /// implement the capability (absent there, by declaration).
     pub mcp_tool: &'static str,
     /// CLI invocation template.
     pub cli_command: &'static str,
@@ -287,6 +303,10 @@ pub struct PilotCapability {
     pub conditional_properties: &'static [&'static str],
     /// Condition under which the conditional properties appear.
     pub conditional_note: &'static str,
+    /// Catalog output summary when the generic per-effects text
+    /// would hide what the handler returns; `None` keeps the
+    /// generic summary.
+    pub output: Option<&'static str>,
 }
 
 /// Pilot declarations (HDB-123): `task.list` and `task.edit`, over
@@ -309,6 +329,7 @@ pub const PILOT_CAPABILITIES: &[PilotCapability] = &[
         schema: crate::mcp::schemas::task_list_schema,
         conditional_properties: &["project"],
         conditional_note: "The MCP schema adds `project` only when the project configuration declares projects; the catalog publishes the base property set.",
+        output: None,
     },
     PilotCapability {
         id: "task.edit",
@@ -326,6 +347,7 @@ pub const PILOT_CAPABILITIES: &[PilotCapability] = &[
         schema: crate::mcp::schemas::task_edit_schema,
         conditional_properties: &["project"],
         conditional_note: "The MCP schema adds `project` only when the project configuration declares projects; the catalog publishes the base property set.",
+        output: None,
     },
 ];
 
@@ -335,12 +357,165 @@ pub fn pilot_capabilities() -> &'static [PilotCapability] {
     PILOT_CAPABILITIES
 }
 
-/// Finds the pilot declaration behind one MCP tool alias.
+/// Coordination declarations (HDB-145): next-work selection and the
+/// native claim reservation lifecycle (`claim`, `renew`, `release`),
+/// over the existing CLI and MCP handlers. Titles, descriptions and
+/// effects match the pinned MCP asset; `task.next` keeps the CLI-only
+/// announcement it already had (empty MCP alias).
+pub const COORDINATION_CAPABILITIES: &[PilotCapability] = &[
+    PilotCapability {
+        id: "task.next",
+        mcp_tool: "",
+        cli_command: "task next [options]",
+        cli_help: &["task", "next"],
+        webmcp_tool: "",
+        version: CATALOG_SCHEMA_VERSION,
+        title: "Choose Next Work",
+        description: "Choose the next eligible task deterministically; previews only unless --claim reserves it for the actor.",
+        webmcp_note: None,
+        permission: Permission::Write,
+        effects: "write",
+        idempotent: false,
+        schema: crate::mcp::schemas::task_next_schema,
+        conditional_properties: &[],
+        conditional_note: "",
+        output: Some(
+            "The selected task with its selection keys; with --claim, the reservation and its context capsule.",
+        ),
+    },
+    PilotCapability {
+        id: "task.claim",
+        mcp_tool: "task_claim",
+        cli_command: "task claim <id> --actor <name>",
+        cli_help: &["task", "claim"],
+        webmcp_tool: "",
+        version: CATALOG_SCHEMA_VERSION,
+        title: "Claim Task",
+        description: "Reserve a task with a native claim under the compatible file provider. The actor is the declared local principal; the assignee never substitutes it.",
+        webmcp_note: None,
+        permission: Permission::Write,
+        effects: "write",
+        idempotent: false,
+        schema: crate::mcp::schemas::task_claim_schema,
+        conditional_properties: &[],
+        conditional_note: "",
+        output: None,
+    },
+    PilotCapability {
+        id: "task.renew",
+        mcp_tool: "task_renew",
+        cli_command: "task renew <id> --actor <name> --generation <n>",
+        cli_help: &["task", "renew"],
+        webmcp_tool: "",
+        version: CATALOG_SCHEMA_VERSION,
+        title: "Renew Task Claim",
+        description: "Renew a claim lease presenting holder and generation.",
+        webmcp_note: None,
+        permission: Permission::Write,
+        effects: "write",
+        idempotent: false,
+        schema: crate::mcp::schemas::task_renew_schema,
+        conditional_properties: &[],
+        conditional_note: "",
+        output: None,
+    },
+    PilotCapability {
+        id: "task.release",
+        mcp_tool: "task_release",
+        cli_command: "task release <id> --actor <name> --generation <n>",
+        cli_help: &["task", "release"],
+        webmcp_tool: "",
+        version: CATALOG_SCHEMA_VERSION,
+        title: "Release Task Claim",
+        description: "Release a claim presenting holder and generation.",
+        webmcp_note: None,
+        permission: Permission::Write,
+        effects: "write",
+        idempotent: false,
+        schema: crate::mcp::schemas::task_release_schema,
+        conditional_properties: &[],
+        conditional_note: "",
+        output: None,
+    },
+];
+
+/// Every coordination declaration, in declaration order.
+#[must_use]
+pub fn coordination_capabilities() -> &'static [PilotCapability] {
+    COORDINATION_CAPABILITIES
+}
+
+/// Finds the single declaration behind one MCP tool alias, across
+/// the pilot and coordination families. An empty alias never
+/// matches: it declares absence on the MCP surface, not a tool.
+/// Declaration carries no authorization; the MCP surface still
+/// resolves the schema from this declaration per call.
 #[must_use]
 pub fn pilot_by_mcp_tool(tool: &str) -> Option<&'static PilotCapability> {
+    if tool.is_empty() {
+        return None;
+    }
     PILOT_CAPABILITIES
         .iter()
-        .find(|pilot| pilot.mcp_tool == tool)
+        .chain(COORDINATION_CAPABILITIES.iter())
+        .find(|declaration| declaration.mcp_tool == tool)
+}
+
+/// Conflicts that would make a set of declarations announce the
+/// same scope twice: a duplicate capability identifier, a
+/// duplicate MCP alias or a duplicate WebMCP alias within any one
+/// surface scope, and a declaration version other than the current
+/// catalog version. An empty result means the set can be announced
+/// without aliasing. Tests feed this detector the live slices and
+/// synthetic duplicates, so a duplicated alias fails by name here
+/// instead of reaching the catalog silently.
+#[must_use]
+pub fn declaration_conflicts(declarations: &[PilotCapability]) -> Vec<String> {
+    fn check_aliases(
+        conflicts: &mut Vec<String>,
+        scope: &str,
+        entries: impl Iterator<Item = (&'static str, &'static str)>,
+    ) {
+        let mut first: std::collections::HashMap<&str, &str> = std::collections::HashMap::new();
+        for (alias, capability) in entries {
+            if let Some(previous) = first.insert(alias, capability) {
+                conflicts.push(format!(
+                    "duplicate {scope} alias '{alias}' declared by {previous} and {capability}"
+                ));
+            }
+        }
+    }
+    let mut conflicts = Vec::new();
+    check_aliases(
+        &mut conflicts,
+        "capability id",
+        declarations.iter().map(|d| (d.id, d.id)),
+    );
+    check_aliases(
+        &mut conflicts,
+        "MCP",
+        declarations
+            .iter()
+            .filter(|d| !d.mcp_tool.is_empty())
+            .map(|d| (d.mcp_tool, d.id)),
+    );
+    check_aliases(
+        &mut conflicts,
+        "WebMCP",
+        declarations
+            .iter()
+            .filter(|d| !d.webmcp_tool.is_empty())
+            .map(|d| (d.webmcp_tool, d.id)),
+    );
+    for declaration in declarations {
+        if declaration.version != CATALOG_SCHEMA_VERSION {
+            conflicts.push(format!(
+                "{} declares version {} but the catalog version is {}",
+                declaration.id, declaration.version, CATALOG_SCHEMA_VERSION
+            ));
+        }
+    }
+    conflicts
 }
 
 /// One handler a pilot declaration announces on one surface
@@ -373,34 +548,52 @@ impl AnnouncedHandler {
     }
 }
 
-/// Every handler the pilot declarations announce, in declaration
-/// order: the CLI handle of each pilot, its MCP tool, and its
-/// WebMCP tool when the declaration carries one. A surface with
-/// no declared handle (`task.list` on WebMCP) announces nothing
+/// Every handler one declaration family announces, in
+/// declaration order: the CLI handle when the declaration carries
+/// one, its MCP tool when it carries one, and its WebMCP tool
+/// when it carries one. A surface with no declared handle
+/// (`task.list` on WebMCP, `task.next` on MCP) announces nothing
 /// here and stays absent by declaration.
-#[must_use]
-pub fn pilot_announced_handlers() -> Vec<AnnouncedHandler> {
+fn announced_handlers_for(declarations: &[PilotCapability]) -> Vec<AnnouncedHandler> {
     let mut announced = Vec::new();
-    for pilot in PILOT_CAPABILITIES {
-        announced.push(AnnouncedHandler {
-            capability: pilot.id,
-            surface: Surface::Cli,
-            handle: pilot.cli_command,
-        });
-        announced.push(AnnouncedHandler {
-            capability: pilot.id,
-            surface: Surface::Mcp,
-            handle: pilot.mcp_tool,
-        });
-        if !pilot.webmcp_tool.is_empty() {
+    for declaration in declarations {
+        if !declaration.cli_command.is_empty() {
             announced.push(AnnouncedHandler {
-                capability: pilot.id,
+                capability: declaration.id,
+                surface: Surface::Cli,
+                handle: declaration.cli_command,
+            });
+        }
+        if !declaration.mcp_tool.is_empty() {
+            announced.push(AnnouncedHandler {
+                capability: declaration.id,
+                surface: Surface::Mcp,
+                handle: declaration.mcp_tool,
+            });
+        }
+        if !declaration.webmcp_tool.is_empty() {
+            announced.push(AnnouncedHandler {
+                capability: declaration.id,
                 surface: Surface::WebMcp,
-                handle: pilot.webmcp_tool,
+                handle: declaration.webmcp_tool,
             });
         }
     }
     announced
+}
+
+/// Every handler the pilot declarations announce (HDB-124).
+#[must_use]
+pub fn pilot_announced_handlers() -> Vec<AnnouncedHandler> {
+    announced_handlers_for(PILOT_CAPABILITIES)
+}
+
+/// Every handler the coordination declarations announce (HDB-145):
+/// the CLI handle of each operation, plus its MCP tool where the
+/// declaration carries one (`task.next` announces CLI only).
+#[must_use]
+pub fn coordination_announced_handlers() -> Vec<AnnouncedHandler> {
+    announced_handlers_for(COORDINATION_CAPABILITIES)
 }
 
 /// The announced pilot handlers absent from `observed`, in
@@ -418,9 +611,23 @@ pub fn missing_pilot_handlers(
         .collect()
 }
 
+/// The announced coordination handlers absent from `observed`, in
+/// declaration order (HDB-145). Same contract as
+/// [`missing_pilot_handlers`], for the coordination family.
+#[must_use]
+pub fn missing_coordination_handlers(
+    observed: &std::collections::HashSet<AnnouncedHandler>,
+) -> Vec<AnnouncedHandler> {
+    coordination_announced_handlers()
+        .into_iter()
+        .filter(|handler| !observed.contains(handler))
+        .collect()
+}
+
 /// Every MCP tool of the pinned catalog, mapped to its capability.
-/// Pilot tools (`task_list`, `task_edit`) are declared once in
-/// [`PILOT_CAPABILITIES`] and intentionally absent here.
+/// Declared tools (the pilots `task_list`/`task_edit` in
+/// [`PILOT_CAPABILITIES`] and the coordination tools in
+/// [`COORDINATION_CAPABILITIES`]) are intentionally absent here.
 const MCP_MAPPINGS: &[McpMapping] = &[
     mcp(
         "get_backlog_instructions",
@@ -455,27 +662,6 @@ const MCP_MAPPINGS: &[McpMapping] = &[
         "task.explain",
         "task explain <id> [options]",
         &["task", "explain"],
-        "",
-    ),
-    mcp(
-        "task_claim",
-        "task.claim",
-        "task claim <id> --actor <name>",
-        &["task", "claim"],
-        "",
-    ),
-    mcp(
-        "task_renew",
-        "task.renew",
-        "task renew <id> --actor <name> --generation <n>",
-        &["task", "renew"],
-        "",
-    ),
-    mcp(
-        "task_release",
-        "task.release",
-        "task release <id> --actor <name> --generation <n>",
-        &["task", "release"],
         "",
     ),
     mcp(
@@ -777,9 +963,9 @@ fn classify(entry: &Value) -> (Permission, &'static str, bool) {
 /// Input contract overrides for the tools whose schema is
 /// generated from the project configuration at runtime
 /// (`mcp::schemas`), so the pinned asset carries no schema for
-/// them, except the pilot tools: `task_list` and `task_edit`
-/// derive their input contract from their single declaration in
-/// [`PILOT_CAPABILITIES`] and must not reappear here. These
+/// them, except the declared tools: `task_list`, `task_edit` and
+/// the coordination MCP tools derive their input contract from
+/// their single declaration and must not reappear here. These
 /// mirror the generators; the detector test compares them
 /// against the live `tools/list` schemas and fails on any drift.
 /// Property names are configuration-independent (only enum values
@@ -857,10 +1043,13 @@ fn schema_strings(schema: &Value, key: &str) -> Vec<String> {
     values
 }
 
-/// Builds one catalog entry from its pilot declaration (HDB-123).
-/// Required and base property names come from the declared schema
-/// generator run with the default configuration, the same
-/// generator the MCP surface announces and validates with.
+/// Builds one catalog entry from its single declaration
+/// (pilots, HDB-123; coordination, HDB-145). Required and base
+/// property names come from the declared schema generator run
+/// with the default configuration, the same generator the MCP
+/// surface announces and validates with. An empty surface alias
+/// declares absence on that surface, so the entry carries no
+/// handle there.
 fn pilot_capability(pilot: &PilotCapability) -> Capability {
     let schema = (pilot.schema)(&BacklogConfig::default());
     let mut description = pilot.description.to_string();
@@ -879,7 +1068,7 @@ fn pilot_capability(pilot: &PilotCapability) -> Capability {
             command: pilot.cli_command,
             help: pilot.cli_help,
         }),
-        mcp_tool: Some(pilot.mcp_tool),
+        mcp_tool: (!pilot.mcp_tool.is_empty()).then_some(pilot.mcp_tool),
         webmcp_tool: (!pilot.webmcp_tool.is_empty()).then_some(pilot.webmcp_tool),
         required: schema_strings(&schema, "required"),
         properties: schema
@@ -896,16 +1085,21 @@ fn pilot_capability(pilot: &PilotCapability) -> Capability {
             .iter()
             .map(|value| value.to_string())
             .collect(),
-        conditional_note: Some(pilot.conditional_note.to_string()),
-        output: output_summary(pilot.effects),
+        conditional_note: (!pilot.conditional_properties.is_empty())
+            .then(|| pilot.conditional_note.to_string()),
+        output: pilot
+            .output
+            .map(str::to_string)
+            .unwrap_or_else(|| output_summary(pilot.effects)),
     }
 }
 
 /// Builds the catalog from the pinned MCP metadata plus the CLI-only
 /// capabilities. MCP entries keep the pinned description and schema
 /// requirements; classification comes from the pinned annotations
-/// unless a documented override applies. Pilot entries come from
-/// their single declaration instead of the pinned asset.
+/// unless a documented override applies. Declared entries (pilots
+/// and coordination) come from their single declaration instead of
+/// the pinned asset.
 fn build_catalog() -> Vec<Capability> {
     let parsed: Value = serde_json::from_str(MCP_TOOLS_ASSET).unwrap_or_else(|_| json!({}));
     let tools = parsed
@@ -974,6 +1168,7 @@ fn build_catalog() -> Vec<Capability> {
         });
     }
     catalog.extend(PILOT_CAPABILITIES.iter().map(pilot_capability));
+    catalog.extend(COORDINATION_CAPABILITIES.iter().map(pilot_capability));
     catalog.extend(cli_only_capabilities());
     catalog.sort_by(|left, right| left.id.cmp(right.id));
     catalog
@@ -1002,26 +1197,6 @@ fn cli_only_capabilities() -> Vec<Capability> {
             conditional_properties: Vec::new(),
             conditional_note: None,
             output: output_summary("read-only"),
-        },
-        Capability {
-            id: "task.next",
-            title: "Choose Next Work".to_string(),
-            description: "Choose the next eligible task deterministically; previews only unless --claim reserves it for the actor.".to_string(),
-            permission: Permission::Write,
-            effects: "write",
-            offline: true,
-            idempotent: false,
-            cli: Some(CliHandle {
-                command: "task next [options]",
-                help: &["task", "next"],
-            }),
-            mcp_tool: None,
-            webmcp_tool: None,
-            required: Vec::new(),
-            properties: vec!["actor".to_string(), "claim".to_string()],
-            conditional_properties: Vec::new(),
-            conditional_note: None,
-            output: "The selected task with its selection keys; with --claim, the reservation and its context capsule.".to_string(),
         },
         Capability {
             id: "task.why",
@@ -1748,6 +1923,333 @@ mod tests {
         assert!(
             label.contains("task.edit") && label.contains("mcp") && label.contains("task_edit"),
             "gap must name the announced capability: {label}"
+        );
+    }
+
+    #[test]
+    fn coordination_declarations_are_collision_free_and_off_the_old_paths() {
+        // The live families together announce no scope twice:
+        // ids, MCP aliases and WebMCP aliases are pairwise distinct
+        // across pilots and coordination.
+        let mut all: Vec<PilotCapability> = PILOT_CAPABILITIES.to_vec();
+        all.extend(COORDINATION_CAPABILITIES.iter().copied());
+        assert!(
+            declaration_conflicts(&all).is_empty(),
+            "{:?}",
+            declaration_conflicts(&all)
+        );
+        assert_eq!(
+            COORDINATION_CAPABILITIES
+                .iter()
+                .map(|declaration| declaration.id)
+                .collect::<Vec<_>>(),
+            ["task.next", "task.claim", "task.renew", "task.release"]
+        );
+        for declaration in COORDINATION_CAPABILITIES {
+            assert_eq!(
+                declaration.version, CATALOG_SCHEMA_VERSION,
+                "{}",
+                declaration.id
+            );
+            // Coordination must not be declared again through the
+            // old two-path mapping or the dynamic override list.
+            assert!(
+                !MCP_MAPPINGS
+                    .iter()
+                    .any(|mapping| mapping.id == declaration.id
+                        || (!declaration.mcp_tool.is_empty()
+                            && mapping.tool == declaration.mcp_tool)),
+                "{} still declared in MCP_MAPPINGS",
+                declaration.id
+            );
+            assert!(
+                declaration.mcp_tool.is_empty()
+                    || dynamic_input_override(declaration.mcp_tool).is_none(),
+                "{} still declared in dynamic_input_override",
+                declaration.id
+            );
+            assert!(
+                declaration.conditional_properties.is_empty(),
+                "{} declares no conditional property",
+                declaration.id
+            );
+        }
+        // The MCP lookup finds coordination declarations by alias
+        // and never matches the empty (absent) alias.
+        assert_eq!(
+            pilot_by_mcp_tool("task_claim").map(|d| d.id),
+            Some("task.claim")
+        );
+        assert_eq!(
+            pilot_by_mcp_tool("task_release").map(|d| d.id),
+            Some("task.release")
+        );
+        assert!(pilot_by_mcp_tool("").is_none());
+        assert!(pilot_by_mcp_tool("task_next").is_none());
+    }
+
+    #[test]
+    fn a_duplicated_alias_fails_the_detector_by_name() {
+        // Constructed cases, not declarations: a second operation
+        // re-announcing an existing alias in the same scope must
+        // be reported, naming the alias and both capabilities.
+        let claim = COORDINATION_CAPABILITIES[1];
+        let duplicate_mcp = PilotCapability {
+            id: "task.copy",
+            ..claim
+        };
+        let conflicts = declaration_conflicts(&[claim, duplicate_mcp]);
+        assert!(
+            conflicts
+                .iter()
+                .any(|c| c.contains("duplicate MCP alias 'task_claim'")
+                    && c.contains("task.claim")
+                    && c.contains("task.copy")),
+            "{conflicts:?}"
+        );
+
+        let duplicate_id = PilotCapability {
+            mcp_tool: "task_copy",
+            ..claim
+        };
+        let conflicts = declaration_conflicts(&[claim, duplicate_id]);
+        assert!(
+            conflicts
+                .iter()
+                .any(|c| c.contains("duplicate capability id alias 'task.claim'")),
+            "{conflicts:?}"
+        );
+
+        let edit = PILOT_CAPABILITIES[1];
+        let duplicate_webmcp = PilotCapability {
+            id: "task.other",
+            mcp_tool: "task_other",
+            ..edit
+        };
+        let conflicts = declaration_conflicts(&[edit, duplicate_webmcp]);
+        assert!(
+            conflicts
+                .iter()
+                .any(|c| c.contains("duplicate WebMCP alias 'update_task_status'")),
+            "{conflicts:?}"
+        );
+
+        // Cross-family: a coordination id colliding with a pilot
+        // alias scope is caught when both families are checked.
+        let colliding = PilotCapability {
+            id: "task.list",
+            mcp_tool: "task_collision",
+            cli_command: "task collision",
+            cli_help: &["task", "collision"],
+            webmcp_tool: "",
+            version: CATALOG_SCHEMA_VERSION,
+            title: "Collision",
+            description: "Synthetic collision for the detector test.",
+            webmcp_note: None,
+            permission: Permission::Write,
+            effects: "write",
+            idempotent: false,
+            schema: claim.schema,
+            conditional_properties: &[],
+            conditional_note: "",
+            output: None,
+        };
+        let mut all: Vec<PilotCapability> = PILOT_CAPABILITIES.to_vec();
+        all.push(colliding);
+        assert!(
+            declaration_conflicts(&all)
+                .iter()
+                .any(|c| c.contains("'task.list'")),
+            "{:?}",
+            declaration_conflicts(&all)
+        );
+    }
+
+    #[test]
+    fn coordination_catalog_entries_match_the_single_declaration() {
+        for declaration in COORDINATION_CAPABILITIES {
+            let capability = find_capability(declaration.id)
+                .unwrap_or_else(|| panic!("{} missing from catalog", declaration.id));
+            assert_eq!(capability.title, declaration.title, "{}", declaration.id);
+            assert_eq!(
+                capability.description, declaration.description,
+                "{}",
+                declaration.id
+            );
+            assert_eq!(
+                capability.permission, declaration.permission,
+                "{}",
+                declaration.id
+            );
+            assert_eq!(
+                capability.effects, declaration.effects,
+                "{}",
+                declaration.id
+            );
+            assert_eq!(
+                capability.idempotent, declaration.idempotent,
+                "{}",
+                declaration.id
+            );
+            assert!(capability.offline, "{}", declaration.id);
+            assert_eq!(
+                capability.cli.expect("coordination CLI handle").command,
+                declaration.cli_command,
+                "{}",
+                declaration.id
+            );
+            assert_eq!(
+                capability.mcp_tool,
+                (!declaration.mcp_tool.is_empty()).then_some(declaration.mcp_tool),
+                "{}",
+                declaration.id
+            );
+            assert_eq!(capability.webmcp_tool, None, "{}", declaration.id);
+            let schema = (declaration.schema)(&BacklogConfig::default());
+            assert_eq!(
+                capability.required,
+                schema_strings(&schema, "required"),
+                "{}",
+                declaration.id
+            );
+            let mut expected_properties: Vec<String> = schema["properties"]
+                .as_object()
+                .expect("schema properties")
+                .keys()
+                .cloned()
+                .collect();
+            expected_properties.sort();
+            assert_eq!(
+                capability.properties, expected_properties,
+                "{}",
+                declaration.id
+            );
+            assert!(
+                capability.conditional_properties.is_empty(),
+                "{}",
+                declaration.id
+            );
+            assert!(capability.conditional_note.is_none(), "{}", declaration.id);
+            let expected_output = declaration
+                .output
+                .map(str::to_string)
+                .unwrap_or_else(|| output_summary(declaration.effects));
+            assert_eq!(capability.output, expected_output, "{}", declaration.id);
+        }
+        // task.next keeps its pre-declaration catalog contract:
+        // CLI-only, no required input, actor/claim properties.
+        let next = find_capability("task.next").expect("task.next in catalog");
+        assert!(next.required.is_empty());
+        assert_eq!(next.properties, ["actor", "claim"]);
+        assert_eq!(next.mcp_tool, None);
+    }
+
+    #[test]
+    fn coordination_discovery_is_limited_to_what_the_profile_can_run() {
+        let coordination = ["task.next", "task.claim", "task.renew", "task.release"];
+
+        // Hosted profile announces none of the family.
+        let hosted_ids = listed_ids(&discover(&DiscoveryRequest::new(Profile::Hosted)));
+        for id in coordination {
+            assert!(!hosted_ids.contains(&id.to_string()), "{id} in hosted");
+        }
+
+        // A read-only actor receives no coordination capability:
+        // every operation of the family needs the write permission.
+        let mut read_request = local_request();
+        read_request.presented = Some(Permission::Read);
+        let read_ids = listed_ids(&discover(&read_request));
+        for id in coordination {
+            assert!(!read_ids.contains(&id.to_string()), "{id} leaked to read");
+        }
+        for id in coordination {
+            let denied = describe(id, &read_request);
+            assert_eq!(denied.status, DescribeStatus::Denied, "{id}");
+            assert_eq!(denied.reason, "permission-denied", "{id}");
+        }
+
+        // A write actor sees the whole family on its surfaces.
+        let mut write_request = local_request();
+        write_request.presented = Some(Permission::Write);
+        let write_ids = listed_ids(&discover(&write_request));
+        for id in coordination {
+            assert!(
+                write_ids.contains(&id.to_string()),
+                "{id} missing for write"
+            );
+        }
+
+        // No coordination operation is implemented on WebMCP:
+        // absent there by declaration, never denied.
+        let mut webmcp_request = local_request();
+        webmcp_request.surface = Some(Surface::WebMcp);
+        for id in coordination {
+            let absent = describe(id, &webmcp_request);
+            assert_eq!(absent.status, DescribeStatus::Absent, "{id}");
+            assert_eq!(absent.reason, "not-on-surface", "{id}");
+        }
+
+        // task.next stays CLI-only on announcement too: asking on
+        // the MCP surface is absent, while claim is available.
+        let mut mcp_request = local_request();
+        mcp_request.surface = Some(Surface::Mcp);
+        let next_absent = describe("task.next", &mcp_request);
+        assert_eq!(next_absent.status, DescribeStatus::Absent);
+        assert_eq!(next_absent.reason, "not-on-surface");
+        assert_eq!(
+            describe("task.claim", &mcp_request).status,
+            DescribeStatus::Available
+        );
+    }
+
+    #[test]
+    fn announced_coordination_handlers_cover_every_declared_surface() {
+        let announced = coordination_announced_handlers();
+        let triples: Vec<(&str, Surface, &str)> = announced
+            .iter()
+            .map(|handler| (handler.capability, handler.surface, handler.handle))
+            .collect();
+        assert_eq!(
+            triples,
+            [
+                ("task.next", Surface::Cli, "task next [options]"),
+                ("task.claim", Surface::Cli, "task claim <id> --actor <name>"),
+                ("task.claim", Surface::Mcp, "task_claim"),
+                (
+                    "task.renew",
+                    Surface::Cli,
+                    "task renew <id> --actor <name> --generation <n>"
+                ),
+                ("task.renew", Surface::Mcp, "task_renew"),
+                (
+                    "task.release",
+                    Surface::Cli,
+                    "task release <id> --actor <name> --generation <n>"
+                ),
+                ("task.release", Surface::Mcp, "task_release"),
+            ]
+        );
+        // task.next announces no MCP handler: absent there by
+        // declaration, so it can never be a traversal gap.
+        assert!(!announced
+            .iter()
+            .any(|handler| handler.capability == "task.next" && handler.surface == Surface::Mcp));
+
+        let mut observed: std::collections::HashSet<AnnouncedHandler> =
+            coordination_announced_handlers().into_iter().collect();
+        assert!(missing_coordination_handlers(&observed).is_empty());
+        let removed = AnnouncedHandler {
+            capability: "task.release",
+            surface: Surface::Mcp,
+            handle: "task_release",
+        };
+        assert!(observed.remove(&removed));
+        let missing = missing_coordination_handlers(&observed);
+        assert_eq!(missing, [removed]);
+        assert!(
+            missing[0].label().contains("task.release"),
+            "{}",
+            missing[0].label()
         );
     }
 }

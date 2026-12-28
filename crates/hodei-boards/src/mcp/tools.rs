@@ -77,10 +77,11 @@ fn pilot_annotations(pilot: &crate::capabilities::PilotCapability) -> Value {
     Value::Object(annotations)
 }
 
-/// Lists the project tools of the pinned oracle. Pilot tools
-/// (`task_list`, `task_edit`) are announced from their single
-/// declaration in `capabilities::PILOT_CAPABILITIES` (HDB-123);
-/// every other tool keeps the pinned metadata.
+/// Lists the project tools of the pinned oracle. Declared tools
+/// (the pilots `task_list`/`task_edit` and the coordination tools
+/// `task_claim`/`task_renew`/`task_release`) are announced from
+/// their single declaration (HDB-123, HDB-145); every other tool
+/// keeps the pinned metadata.
 pub(crate) fn list_tools(project: Option<&ProjectContext>) -> Value {
     let Some(project) = project else {
         return json!({"tools": []});
@@ -265,10 +266,11 @@ fn call_tool_inner(
         return Err(ToolFailure::Rpc(-32602, format!("Tool not found: {name}")));
     };
     let config = &project.config;
-    // Pilot tools validate against the schema of their single
-    // declaration (HDB-123), regenerated from the fresh project
-    // configuration on every call: discovery never shares a
-    // cached schema or authorization with execution.
+    // Declared tools (pilots and coordination, HDB-123/HDB-145)
+    // validate against the schema of their single declaration,
+    // regenerated from the fresh project configuration on every
+    // call: discovery never shares a cached schema or
+    // authorization with execution.
     let schema = match crate::capabilities::pilot_by_mcp_tool(name) {
         Some(pilot) => (pilot.schema)(config),
         None => match name {
