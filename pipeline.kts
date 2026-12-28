@@ -31,14 +31,17 @@ pipeline {
             sh("python3 scripts/impact_select.py gate --suite workspace-tests")
             sh("python3 scripts/test_impact_select.py")
             sh("python3 scripts/test_impact_bench.py")
-            // HDB-128: new-debt warning beside the shadow selector.
-            // Static scan of the CLI-edit pilot and the capability
-            // catalog: legacy debt in debt-baseline.json is reported
-            // but never fails; only NEW blocking findings fail (an
-            // announced capability without handler, duplicated
-            // declarations, or growth of a known-expensive pattern).
-            // Size/timing noise stays advisory. No compilation is
-            // repeated. Rule retirement: scripts/debt-warn.md.
+            // HDB-128/HDB-145: new-debt warning beside the shadow
+            // selector. Static scan of the CLI-edit pilot and the
+            // capability catalog over live code (comments, literals
+            // and #[cfg(test)] fixtures are inert): legacy debt in
+            // debt-baseline.json is reported but never fails; only
+            // NEW blocking findings fail (an announced capability
+            // without handler or duplicated declarations; a cost
+            // regression only as measured by gate-cost metrics).
+            // Textual/size/timing noise stays advisory, and check
+            // runs no suite and never rewrites the baseline. Rule
+            // retirement: scripts/debt-warn.md.
             sh("python3 scripts/test_debt_warn.py")
             sh("python3 scripts/debt_warn.py check")
         }

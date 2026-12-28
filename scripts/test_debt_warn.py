@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""Unit tests for the HDB-128 new-debt warning (scripts/debt_warn.py).
+"""Unit tests for the HDB-128/HDB-145 new-debt warning (scripts/debt_warn.py).
 
 Run with: python3 scripts/test_debt_warn.py
 
 Seeded fixtures are synthetic trees in a temp directory: one announces
-a capability without handler, one grows an expensive pattern, one
-carries only legacy debt. The shipped baseline and the real catalog
-are checked against the real tree as well.
+a capability without handler, one grows an expensive pattern in live
+code, one carries only legacy debt. HDB-145 cases pin that comments,
+string contents and #[cfg(test)] fixtures are inert, that textual
+counts are advisory while measured regressions block, and that
+missing metrics are declared as no measurement. The shipped baseline
+and the real catalog are checked against the real tree as well.
 """
 
 import json
@@ -115,17 +118,27 @@ class SeededDetectionTest(unittest.TestCase):
         self.assertIn("teleport", finding.detail)
         text = dw.render(report, tree, Path("baseline.json"))
         self.assertIn("rule=unhandled-capability", text)
+        self.assertIn("kind=structural", text)
         self.assertIn("file=crates/hodei-boards/src/capabilities.rs", text)
         self.assertIn("repro: python3 scripts/debt_warn.py check", text)
+        self.assertNotIn("--metrics-current", finding.repro(tree, Path("b.json")))
 
-    def test_seeded_cost_regression_blocks(self):
+    def test_seeded_textual_cost_signal_is_advisory_not_blocking(self):
+        # HDB-145: a textual count increase in live code is contextual
+        # evidence only. Blocking cost evidence is measured metrics
+        # (gate-cost-regression), never text volume.
         costly = EDIT_OK + "fn wait() { std::thread::sleep(x); }\n"
         tree = make_tree(self, edit=costly)
         baseline = baseline_for(make_tree(self))  # counts: sleep = 0
         report = dw.evaluate(tree, baseline)
-        self.assertEqual(report.verdict, "FAIL")
-        subjects = {(f.rule, f.subject) for f in report.new_blocking}
-        self.assertIn(("cost-regression", "thread::sleep"), subjects)
+        self.assertEqual(report.verdict, "PASS")
+        self.assertEqual(report.new_blocking, [])
+        signal = [f for f in report.warnings
+                  if f.rule == "textual-cost-signal"]
+        self.assertEqual(len(signal), 1)
+        self.assertEqual(signal[0].subject, "thread::sleep")
+        self.assertEqual(signal[0].kind, "textual")
+        self.assertIn("not a measured regression", signal[0].detail)
 
     def test_baselined_expensive_pattern_does_not_block(self):
         # cli.rs already carries one baselined sleep in the real tree;
@@ -134,6 +147,10 @@ class SeededDetectionTest(unittest.TestCase):
         baseline = baseline_for(tree)
         report = dw.evaluate(tree, baseline)
         self.assertEqual(report.new_blocking, [])
+        self.assertEqual(
+            [f for f in report.warnings if f.rule == "textual-cost-signal"],
+            [],
+        )
 
     def test_duplicate_capability_blocks(self):
         catalog = GOOD_CATALOG + "\n" + \
@@ -204,10 +221,22 @@ class RetirementTest(unittest.TestCase):
     def test_functional_rule_retirement_is_refused(self):
         path = self.write_baseline(baseline_for(make_tree(self)))
         for rule in ("unhandled-capability", "duplicate-capability",
-                     "cost-regression", "gate-cost-regression"):
+                     "gate-cost-regression"):
             with self.assertRaises(dw.DebtError):
                 dw.retire_rule(path, rule, "trying to hide it",
                                "hodei-boards team", "2026-12-26")
+
+    def test_textual_cost_signal_rule_retires(self):
+        # The textual signal is advisory noise by design (HDB-145),
+        # so retiring it is allowed; the finding stays visible.
+        tree = make_tree(self, edit=EDIT_OK + "fn wait() { std::thread::sleep(x); }\n")
+        path = self.write_baseline(baseline_for(make_tree(self)))
+        dw.retire_rule(path, "textual-cost-signal", "noise while seeded",
+                       "hodei-boards team", "2026-12-26")
+        report = dw.evaluate(tree, dw.load_baseline(path))
+        self.assertEqual(report.verdict, "PASS")
+        self.assertTrue(any(f.rule == "textual-cost-signal"
+                            for f in report.retired))
 
     def test_retirement_requires_reason_owner_and_date(self):
         path = self.write_baseline(baseline_for(make_tree(self)))
@@ -238,6 +267,199 @@ class TypedErrorTest(unittest.TestCase):
         self.assertEqual(code, 2)
 
 
+class InertTextTest(unittest.TestCase):
+    """HDB-145 AC#1: comments and fixtures are innocuous, never blocking."""
+
+    def test_commented_expensive_pattern_is_not_counted(self):
+        tree = make_tree(self, edit=EDIT_OK + "// never std::thread::sleep(x)\n")
+        report = dw.evaluate(tree, baseline_for(make_tree(self)))
+        self.assertEqual(report.verdict, "PASS")
+        self.assertEqual(
+            [f for f in report.warnings if f.rule == "textual-cost-signal"],
+            [],
+        )
+
+    def test_string_expensive_pattern_is_not_counted(self):
+        tree = make_tree(self, edit=EDIT_OK + 'fn f() { let _ = "thread::sleep"; }\n')
+        report = dw.evaluate(tree, baseline_for(make_tree(self)))
+        self.assertEqual(report.verdict, "PASS")
+        self.assertEqual(
+            [f for f in report.warnings if f.rule == "textual-cost-signal"],
+            [],
+        )
+
+    def test_commented_out_declaration_is_not_a_capability(self):
+        catalog = GOOD_CATALOG + (
+            '// PilotCapability { id: "task.ghost", '
+            'cli_help: &["task", "ghost"] }\n'
+            '/* PilotCapability { id: "task.blockghost", '
+            'cli_help: &["task", "blockghost"] } */\n'
+        )
+        tree = make_tree(self, catalog=catalog)
+        report = dw.evaluate(tree, baseline_for(tree))
+        self.assertEqual(report.verdict, "PASS", dw.render(
+            report, tree, Path("baseline.json")))
+        self.assertEqual(report.new_blocking, [])
+
+    def test_cfg_test_fixture_declarations_and_patterns_are_inert(self):
+        # Mirrors the real-tree failure that motivated HDB-145: a
+        # synthetic colliding capability built inside #[cfg(test)].
+        catalog = GOOD_CATALOG + '''
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn fixture() {
+        let ghost = PilotCapability { id: "task.ghost", cli_help: &["task", "ghost"] };
+        let dupe = PilotCapability { id: "task.edit", cli_help: &["task", "edit"] };
+        let _ = (ghost, dupe);
+    }
+}
+'''
+        edit = EDIT_OK + '''
+#[cfg(test)]
+mod tests {
+    fn wait() { std::thread::sleep(x); }
+}
+'''
+        tree = make_tree(self, catalog=catalog, edit=edit)
+        baseline = baseline_for(make_tree(self))
+        report = dw.evaluate(tree, baseline)
+        self.assertEqual(report.verdict, "PASS", dw.render(
+            report, tree, Path("baseline.json")))
+        self.assertEqual(report.new_blocking, [])
+        self.assertEqual(
+            [f for f in report.warnings if f.rule == "textual-cost-signal"],
+            [],
+        )
+
+    def test_raw_string_contents_are_inert(self):
+        # A pattern or declaration inside a raw string is data, not
+        # code; the // inside it must not blank what follows either.
+        edit = EDIT_OK + 'fn f() { let _ = r#"thread::sleep // x"#; }\n'
+        catalog = GOOD_CATALOG + (
+            'const DOC: &str = r#"PilotCapability { id: "task.ghost", '
+            'cli_help: &["task", "ghost"] }"#;\n'
+        )
+        tree = make_tree(self, catalog=catalog, edit=edit)
+        report = dw.evaluate(tree, baseline_for(make_tree(self)))
+        self.assertEqual(report.verdict, "PASS", dw.render(
+            report, tree, Path("baseline.json")))
+        self.assertEqual(report.new_blocking, [])
+        self.assertEqual(
+            [f for f in report.warnings if f.rule == "textual-cost-signal"],
+            [],
+        )
+
+    def test_handler_literal_only_in_comment_still_blocks(self):
+        # The inverse inertness: a comment cannot satisfy a handler.
+        cli = GOOD_CLI + '// "teleport" used to be dispatched here\n'
+        tree = make_tree(self, catalog=SEEDED_CATALOG, cli=cli)
+        report = dw.evaluate(tree, baseline_for(tree))
+        self.assertEqual(report.verdict, "FAIL")
+        self.assertEqual(report.new_blocking[0].rule,
+                         "unhandled-capability")
+        self.assertEqual(report.new_blocking[0].kind, "structural")
+
+
+class MeasurementDeclarationTest(unittest.TestCase):
+    """HDB-145 AC#2: absent/thin data is declared, never invented."""
+
+    def test_no_metrics_is_declared_no_measurement(self):
+        tree = make_tree(self)
+        baseline = baseline_for(
+            tree, metrics={"debt-scan": {"samplesS": [0.1, 0.2, 0.3]}})
+        report = dw.evaluate(tree, baseline)
+        self.assertEqual(report.verdict, "PASS")
+        self.assertEqual(report.measurement, "no-measurement")
+        text = dw.render(report, tree, Path("baseline.json"))
+        self.assertIn("MEASUREMENT no-measurement", text)
+        self.assertIn("status=no-measurement", text)
+        self.assertIn("baselineMedian=0.200s", text)
+        drift = [f for f in report.warnings if f.rule == "gate-cost-drift"]
+        self.assertEqual(len(drift), 1)
+        self.assertEqual(drift[0].kind, "measured")
+
+    def test_thin_samples_are_declared_insufficient(self):
+        tree = make_tree(self)
+        baseline = baseline_for(
+            tree, metrics={"debt-scan": {"samplesS": [0.10, 0.11, 0.12]}})
+        report = dw.evaluate(
+            tree, baseline, {"debt-scan": {"samplesS": [9.99]}}, "m.json")
+        self.assertEqual(report.verdict, "PASS")
+        self.assertEqual(report.measurement, "insufficient-samples")
+        text = dw.render(report, tree, Path("baseline.json"))
+        self.assertIn("MEASUREMENT insufficient-samples", text)
+        self.assertIn("status=insufficient-samples", text)
+
+    def test_missing_samples_on_one_side_are_declared(self):
+        tree = make_tree(self)
+        baseline = baseline_for(
+            tree, metrics={"debt-scan": {"samplesS": [0.10, 0.11, 0.12]}})
+        report = dw.evaluate(tree, baseline, {}, "m.json")
+        self.assertEqual(report.measurement, "insufficient-samples")
+        self.assertEqual(report.comparisons[0].status, "missing-samples")
+        self.assertIn("status=missing-samples",
+                      dw.render(report, tree, Path("baseline.json")))
+
+    def test_current_only_metric_is_declared_no_baseline(self):
+        tree = make_tree(self)
+        baseline = baseline_for(tree, metrics={})
+        report = dw.evaluate(
+            tree, baseline,
+            {"future-step": {"samplesS": [0.1, 0.2, 0.3]}}, "m.json")
+        self.assertEqual(report.measurement, "no-measurement")
+        self.assertEqual(report.comparisons[0].status, "no-baseline")
+
+    def test_non_numeric_samples_are_a_typed_error(self):
+        tree = make_tree(self)
+        baseline = baseline_for(
+            tree, metrics={"debt-scan": {"samplesS": ["soon"]}})
+        with self.assertRaises(dw.DebtError):
+            dw.evaluate(tree, baseline,
+                        {"debt-scan": {"samplesS": [0.1]}}, "m.json")
+
+    def test_check_never_rewrites_the_baseline(self):
+        tree = make_tree(self)
+        path = Path(tempfile.mkdtemp()) / "baseline.json"
+        path.write_text(json.dumps(baseline_for(tree)), encoding="utf-8")
+        before = path.read_bytes()
+        code = dw.main(["check", "--root", str(tree),
+                        "--baseline", str(path)])
+        self.assertEqual(code, 0)
+        self.assertEqual(path.read_bytes(), before)
+
+
+class EvidenceKindTest(unittest.TestCase):
+    """HDB-145 AC#1: missing handler vs measured regression, distinct."""
+
+    def test_structural_and_measured_findings_carry_distinct_repro(self):
+        structural_tree = make_tree(self, catalog=SEEDED_CATALOG)
+        structural = dw.evaluate(
+            structural_tree, baseline_for(structural_tree))
+        finding = structural.new_blocking[0]
+        self.assertEqual(finding.kind, "structural")
+        self.assertNotIn("--metrics-current",
+                         finding.repro(structural_tree, Path("b.json")))
+
+        tree = make_tree(self)
+        baseline = baseline_for(
+            tree, metrics={"debt-scan": {"samplesS": [0.10, 0.11, 0.12]}})
+        measured = dw.evaluate(
+            tree, baseline,
+            {"debt-scan": {"samplesS": [1.10, 1.20, 1.30]}}, "metrics.json")
+        self.assertEqual(measured.verdict, "FAIL")
+        self.assertEqual(measured.measurement, "measured")
+        regression = measured.new_blocking[0]
+        self.assertEqual(regression.rule, "gate-cost-regression")
+        self.assertEqual(regression.kind, "measured")
+        self.assertIn("--metrics-current metrics.json",
+                      regression.repro(tree, Path("b.json")))
+        text = dw.render(measured, tree, Path("b.json"))
+        self.assertIn("name=debt-scan status=stable", text)
+        self.assertIn("baselineMedian=0.110s", text)
+        self.assertIn("currentMedian=1.200s", text)
+
+
 class RealTreeTest(unittest.TestCase):
     def test_shipped_baseline_accepts_real_tree(self):
         baseline = dw.load_baseline(dw.DEFAULT_BASELINE)
@@ -251,6 +473,15 @@ class RealTreeTest(unittest.TestCase):
         unhandled = [f for f in findings
                      if f.rule == "unhandled-capability"]
         self.assertEqual(unhandled, [])
+
+    def test_real_counts_are_live_code_counts(self):
+        # The one baselined sleep in cli.rs is live code (bounded
+        # retry), so the live-code count matches the shipped baseline.
+        _findings, counts = dw.scan(REPO_ROOT)
+        self.assertEqual(
+            counts[dw.CLI_FILE]["expensive"]["thread::sleep"], 1)
+        self.assertEqual(
+            counts[dw.CATALOG_FILE]["expensive"]["Command::new("], 0)
 
 
 if __name__ == "__main__":
