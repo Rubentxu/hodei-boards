@@ -18,6 +18,8 @@ use std::process::{Command, Output};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use hodei_boards::task_dossier;
+use hodei_boards_backlog::project::ProjectContext;
 use serde_json::{json, Value};
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -641,5 +643,152 @@ fn recovering_context_never_transfers_reservation_and_timeout_releases_nothing()
     assert_eq!(
         fs::read_to_string(&path).expect("task bytes after reads"),
         task_bytes
+    );
+}
+
+/// Characterization (HDB-192): a new session that resumes through
+/// the public dossier API does not inherit the previous session's
+/// claim. The recorded holder and generation stay alice/1 in the
+/// adoption assessment, in the briefing reservation and in the
+/// plain presentation, `transferred` stays false, and the claim
+/// record on disk is byte-identical after the reads.
+#[test]
+fn new_session_resume_does_not_inherit_previous_claim() {
+    let root = unique_project("new-session");
+    let path = write_task(&root, &["Guarded criterion holds"]);
+    let task_bytes_before = fs::read_to_string(&path).expect("task bytes before");
+    let claimed = run_json(
+        &root,
+        &[
+            "task", "claim", "TASK-1", "--actor", "alice", "--ttl", "3600", "--json",
+        ],
+    );
+    assert_eq!(claimed["generation"], json!(1), "{claimed}");
+    let expires = claimed["leaseExpiresAtUnix"]
+        .as_i64()
+        .expect("claimed lease expiry");
+    let now = expires - 60;
+
+    let project = ProjectContext::open(&root).expect("open project");
+    let tasks = hodei_boards_backlog::task::load_all_tasks(&project).expect("load tasks");
+    let task = tasks
+        .iter()
+        .find(|task| task.id == "TASK-1")
+        .expect("task TASK-1");
+    let (claim_before, known_before) = task_dossier::claim_for(&project, task);
+    assert!(known_before, "claim store must be readable before");
+    let claim_before = claim_before.expect("alice claim before new session");
+    assert_eq!(claim_before.holder_subject.as_deref(), Some("alice"));
+    assert_eq!(claim_before.generation, 1);
+    assert_eq!(claim_before.lease_expires_at_unix, expires);
+
+    // New session: bob presents himself without alice's checkpoint
+    // or claim; resuming must assess, never inherit, her reservation.
+    let resume = task_dossier::resume_local(
+        &project,
+        "TASK-1",
+        None,
+        hodei_boards_core::DEFAULT_CHECKPOINT_MAX_AGE_SECS,
+        Some("bob"),
+        now,
+    )
+    .expect("resume for new session");
+    assert_eq!(resume.adoption.actor.as_deref(), Some("bob"));
+    assert_eq!(resume.adoption.verdict, "refused");
+    assert_eq!(resume.adoption.reason.as_deref(), Some("wrong-holder"));
+    assert_eq!(resume.adoption.holder_subject.as_deref(), Some("alice"));
+    assert_ne!(
+        resume.adoption.holder_subject, resume.adoption.actor,
+        "bob must not become the holder by resuming"
+    );
+    assert_eq!(resume.adoption.generation, Some(1));
+    assert!(!resume.adoption.transferred);
+    assert!(resume.adoption.requires_revalidation_before_effect);
+    assert_eq!(
+        resume.briefing.reservation.holder_subject.as_deref(),
+        Some("alice")
+    );
+    assert_eq!(resume.briefing.reservation.generation, Some(1));
+    assert!(!resume.briefing.reservation.transferred);
+    assert!(
+        resume
+            .briefing
+            .reservation
+            .requires_revalidation_before_effect
+    );
+    assert!(!resume.briefing.creates_reservation);
+    assert!(!resume.briefing.reexecutes_work);
+
+    // The plain presentation of the resume reflects that same state.
+    let rendered = task_dossier::render_resume_plain(&resume);
+    assert!(
+        rendered.contains(
+            "Adoption: actor=bob verdict=refused reason=wrong-holder holder=alice generation=1 transferred=false requires-revalidation=true"
+        ),
+        "{rendered}"
+    );
+    let reservation_line = rendered
+        .lines()
+        .find(|line| line.starts_with("Reservation:"))
+        .expect("reservation line in resume presentation");
+    assert!(
+        reservation_line.contains("holder=alice"),
+        "{reservation_line}"
+    );
+    assert!(
+        !reservation_line.contains("holder=bob"),
+        "{reservation_line}"
+    );
+    assert!(
+        reservation_line.contains("generation=1"),
+        "{reservation_line}"
+    );
+    assert!(
+        reservation_line.contains("transferred=false"),
+        "{reservation_line}"
+    );
+    assert!(
+        reservation_line.contains("requires-revalidation=true"),
+        "{reservation_line}"
+    );
+
+    // Building the handoff for the new session references the same
+    // untouched reservation and still creates nothing.
+    let (briefing, checkpoint) =
+        task_dossier::handoff_local(&project, "TASK-1", now).expect("handoff for new session");
+    assert!(checkpoint.is_some(), "handoff must offer a confirmed point");
+    assert_eq!(
+        briefing.reservation.holder_subject.as_deref(),
+        Some("alice")
+    );
+    assert_eq!(briefing.reservation.generation, Some(1));
+    assert!(!briefing.reservation.transferred);
+    assert!(!briefing.creates_reservation);
+    let transfer_text = task_dossier::render_transfer_plain(&briefing);
+    let transfer_reservation_line = transfer_text
+        .lines()
+        .find(|line| line.starts_with("Reservation:"))
+        .expect("reservation line in transfer presentation");
+    assert!(
+        transfer_reservation_line.contains("holder=alice"),
+        "{transfer_reservation_line}"
+    );
+    assert!(
+        transfer_reservation_line.contains("generation=1"),
+        "{transfer_reservation_line}"
+    );
+    assert!(
+        transfer_reservation_line.contains("transferred=false"),
+        "{transfer_reservation_line}"
+    );
+
+    // Neither read revived or moved the previous session's claim,
+    // and no task byte changed.
+    let (claim_after, known_after) = task_dossier::claim_for(&project, task);
+    assert!(known_after, "claim store must be readable after");
+    assert_eq!(claim_after, Some(claim_before));
+    assert_eq!(
+        fs::read_to_string(&path).expect("task bytes after reads"),
+        task_bytes_before
     );
 }
