@@ -1,0 +1,101 @@
+{
+  "task": "HDB-141",
+  "title": "[Boards][R3-04] Aplicar seleccion efectiva solo al piloto acreditado",
+  "baseRevision": "b325b0f0cb9e49f053cd7b8b7379c80762f312a6",
+  "branch": "hdb-141/work",
+  "implementationRevisions": [
+    "58ac1cc22e129fbf349413b934440f91fbf85d26 (feat gate + pipeline.kts + bench pairs)",
+    "393b3353ca1f4d63fbc701a6a01bf3195967e5e4 (test isolation for default evidence path)"
+  ],
+  "benchRevision": "58ac1cc22e129fbf349413b934440f91fbf85d26",
+  "runner": "pipeline.kts (PipelineK local 0.103.0, pipelinek version). validate: pipelinek validate pipeline.kts -> VALIDATION SUCCESSFUL.",
+  "anchorConfirmedBeforeChange": {
+    "pipelineMode": "shadow only: pipeline.kts ran plan --shadow and every stage always executed its original command; plan --enforce existed as authorization check but omitted nothing",
+    "enforceWithoutEvidence": "python3 scripts/impact_select.py plan --enforce --files crates/hodei-boards/src/task_edit_command.rs -> ENFORCE-REFUSED no-shadow-evidence-presented (exit 3)",
+    "pilotPlan": "plan --shadow for task_edit_command.rs -> targeted SELECT compat + workspace-tests(pilot-edit), SKIP narrowed workspace-tests, binding candidate b325b0f, NOTE shadow mode advisory"
+  },
+  "design": {
+    "selectorGate": "scripts/impact_select.py gate --suite <suite> prints exactly one line HDB141-GATE suite=<s> decision=<run-full|run-selected|run-pilot-subset|omit-justified> reason=<reason> and exits 0; uncertainty widens, never fails the stage",
+    "failSafeOrder": "force-full (flag or HDB141_FORCE_FULL=1|true|yes) > broad plan incl provider motives > non-pilot target > enforce refusal (absent/unreadable/legacy/not-PASS/compilation or binding mismatch/not covered) > accredited pilot per-suite decision double-checked via assess_acceptance ExecutionDecision",
+    "evidencePath": "--shadow-evidence, else $HDB141_SHADOW_EVIDENCE, else target/hdb141-evidence.json when present; absent executes everything",
+    "pipelineWiring": "each delivery stage in pipeline.kts consults gate first; omit-justified echoes OMITTED and skips the stage command; run-pilot-subset makes workspace-tests run only the pilot binaries; all other decisions run the stage original command byte-identical inside the guard branch"
+  },
+  "ac1ShadowDemo": {
+    "sameChangeAndEnvironment": "pilot file crates/hodei-boards/src/task_edit_command.rs, base b325b0f..., candidate 393b335..., one ambient effective environment for candidate and base sides",
+    "shadowCompareCommand": "python3 scripts/impact_select.py shadow-compare --selected-results /tmp/hdb141-candidate-results.json --full-results /tmp/hdb141-full-results.json --files crates/hodei-boards/src/task_edit_command.rs --base-revision b325b0f0cb9e49f053cd7b8b7379c80762f312a6 --candidate-revision 393b3353ca1f4d63fbc701a6a01bf3195967e5e4 --selected-suites \"compat,workspace-tests(pilot-edit)\" --out target/hdb141-evidence.json",
+    "shadowCompareOutput": "SHADOW verdict=PASS unjustifiedOmissions=[] selectedDisagreements=[] missingSelectedSuites=[] notRunSuites=[] sameEnvironment=True (exit 0)",
+    "enforceCommand": "python3 scripts/impact_select.py plan --enforce --files crates/hodei-boards/src/task_edit_command.rs --base-revision <base> --candidate-revision <candidate> --shadow-evidence target/hdb141-evidence.json",
+    "enforceOutput": "ENFORCE-OK acceptance evidence PASS bound to base, candidate, changes and selection (exit 0)",
+    "unjustifiedOmissionBlocks": "python3 scripts/test_impact_select.py GateDecisionTest.test_shadow_pilot_vs_total_blocks_unjustified_omission -> Ran 1 test OK. Inside: matched pilot-vs-total PASS authorizes gate omit-justified for contracts; total workspace-tests=fail skipped by pilot gives verdict FAIL unjustifiedOmissions=[workspace-tests] and gate widens every suite to run-full",
+    "absentEvidenceExecutesAll": "gate matrix with no evidence (base/candidate explicit): all seven suites decision=run-full reason=uncertainty:no-shadow-evidence-presented; durable test test_absent_evidence_executes_full_for_every_suite covers all suites plus pilot"
+  },
+  "ac2AuthorizedPilot": {
+    "forceFullPipelineRun": {
+      "command": "HDB141_FORCE_FULL=1 pipelinek run --workspace <worktree> --db /tmp/hdb141-pk/forcefull.sqlite --control-root /tmp/hdb141-pk/forcefull-control <worktree>/pipeline.kts",
+      "runId": "58702892-d750-4de9-804f-6b3c83f08c61",
+      "wallS": 504,
+      "outcome": "RC=0 Finished success; every HDB141 gate line decision=run-full reason=forced-full-suite; stages impact-selection, compat, contracts, workspace-tests, release-build, binary-identity, ops-chart, ops-image all success with original commands"
+    },
+    "firstPilotAttempt": {
+      "runId": "8de5213a-b014-4e81-86c5-f6bc1b688e25",
+      "outcome": "RC=1 at impact-selection/sh-2: GateDecisionTest absent-evidence CLI assumed default evidence absent while demo target/hdb141-evidence.json existed (binding-mismatch). Fixed in 393b335 by isolating/restoring the default path in that test; rerun below on the fix candidate"
+    },
+    "pilotAuthorizedPipelineRun": {
+      "command": "HDB126_CHANGED_FILES=crates/hodei-boards/src/task_edit_command.rs HDB131_BASE=b325b0f0cb9e49f053cd7b8b7379c80762f312a6 HDB141_SHADOW_EVIDENCE=<worktree>/target/hdb141-evidence.json pipelinek run --workspace <worktree> --db /tmp/hdb141-pk/pilot2.sqlite --control-root /tmp/hdb141-pk/pilot2-control <worktree>/pipeline.kts",
+      "runId": "9b5531a5-c33e-4dd6-8e63-1ffa8142be61",
+      "wallS": 83,
+      "outcome": "RC=0 Finished success. Executed: compat run-selected, workspace-tests run-pilot-subset (cargo pilot binaries, Finished test profile in 28.50s), impact-selection always. Really omitted (OMITTED log line, stage command not executed): contracts, release-build, binary-identity, ops-chart, ops-image, all decision=omit-justified reason=pilot-accredited:evidence-covered",
+      "speedupVsForceFull": "504s -> 83s end-to-end PipelineK wall on this loaded machine (6.1x)"
+    },
+    "immediateReturnToFull": {
+      "corruptedEvidence": "overwrite target/hdb141-evidence.json with {\"format\":2,\"verdict\":\"FAIL\"} -> gate contracts decision=run-full reason=uncertainty:shadow-evidence-not-pass; restore -> omit-justified again. Binding mismatch, absent evidence, broad/provider motive, non-pilot and force-full paths are each covered by GateDecisionTest (9 tests)",
+      "forceFullOption": "HDB141_FORCE_FULL=1 (or gate --force-full) proven in force-full PipelineK run above and test_force_full_overrides_accredited_pilot"
+    },
+    "benchPairs": {
+      "procedure": "scripts/hdb141_bench_pairs.py interleaves per pair: cold pilot (cargo clean -p hodei-boards then pilot command), cold total (clean then cargo test --offline --workspace), hot pilot, hot total; one isolated CARGO_TARGET_DIR=/tmp/hdb141-bench-target, rustc wrapper disabled (impact_bench hygiene; machine-global shared target behind sccache destroys reuse signal)",
+      "command": "python3 scripts/hdb141_bench_pairs.py --pairs 5 --target-dir /tmp/hdb141-bench-target --out /tmp/hdb141-bench-pairs.jsonl --summary-out /tmp/hdb141-bench-summary.json",
+      "revision": "58ac1cc (cargo suites unchanged by later test-only fix 393b335)",
+      "summaryMedians": {
+        "cold-pilot": {"runs": 5, "medianWallS": 34.633, "medianCpuS": 51.392, "reuseRate": 0.0, "exitCodes": [0], "wallsS": [136.368, 56.318, 34.633, 31.498, 33.614]},
+        "cold-total": {"runs": 5, "medianWallS": 263.82, "medianCpuS": 655.816, "reuseRate": 0.0, "exitCodes": [0, 101], "wallsS": [296.037, 109.131, 315.636, 235.66, 263.82]},
+        "hot-pilot": {"runs": 5, "medianWallS": 31.894, "medianCpuS": 50.62, "reuseRate": 0.0, "exitCodes": [0], "wallsS": [31.553, 31.894, 36.197, 34.501, 31.404]},
+        "hot-total-med": {"runs": 5, "medianWallS": 177.05, "medianCpuS": 467.533, "reuseRate": 1.0, "exitCodes": [0, 101], "wallsS": [141.994, 205.238, 258.87, 39.221, 177.05]}
+      },
+      "notes": "Pilot exit 0 in 10/10 runs; total exit 101 in 3/10 runs under heavy parallel-worktree load (pre-existing load flake family documented in HDB-126 evidence: ac3 timing race; force-full PipelineK workspace run on same tree passed). Medians compare pilot vs total within the same interleaved load window: cold 34.6s vs 263.8s, hot 31.9s vs 177.1s. Raw JSONL kept at /tmp/hdb141-bench-pairs.jsonl (outside repo by design, not committed)."
+    }
+  },
+  "ac3CandidateVsBase": {
+    "command": "same shadow-compare command as ac1 (candidate results vs full/base results, one shared effective environment)",
+    "result": "verdict PASS, sameEnvironment=true, coveredSuites=[compat, contracts, workspace-tests, release-build, binary-identity, ops-chart, ops-image, workspace-tests(pilot-edit)], notRun=[] in format-2 evidence target/hdb141-evidence.json bound base=b325b0f candidate=393b335 changeFingerprint=bd5799ca... selected=compat,workspace-tests(pilot-edit) selector=impact-select-v2",
+    "suiteCommands": {
+      "compat": "python3 compat/runner/run_compat.py self-test",
+      "contracts": "cargo test --offline --quiet -p hodei-boards-core compat",
+      "workspace-tests": "cargo test --offline --workspace",
+      "workspace-tests(pilot-edit)": "cargo test --offline -p hodei-boards --test task_edit_command --test task_content_edit --test cli",
+      "release-build": "cargo build --offline --release",
+      "binary-identity": "release binary --version and --help",
+      "ops-chart": "helm lint deploy/helm/hodei-boards",
+      "ops-image": "podman build -f deploy/oci/Dockerfile.runtime"
+    },
+    "provenance": "candidate pilot results observed on candidate tree (bench selected runs exit 0; compat stage pass in force-full run); full/base results observed in force-full PipelineK run 58702892 (all stages success) on same tree. Bench used isolated CARGO_TARGET_DIR for timing hygiene only; comparison binding environment is the ambient effective environment on both sides"
+  },
+  "testsRun": [
+    "python3 scripts/test_impact_select.py -> Ran 80 tests OK (includes 9 new GateDecisionTest: absent->full, accredited omit/narrow, force-full, binding mismatch->full, broad+provider motive->full, non-pilot->full, shadow unjustified blocks, CLI absent line, CLI accredited+force)",
+    "python3 scripts/test_impact_select.py GateDecisionTest (also under pilot env HDB126_CHANGED_FILES+HDB141_SHADOW_EVIDENCE) -> 9 OK",
+    "python3 scripts/test_debt_warn.py -> OK; python3 scripts/debt_warn.py check -> VERDICT PASS newBlocking=0",
+    "pipelinek validate pipeline.kts -> VALIDATION SUCCESSFUL; extracted shell guards pass sh -n (12 programs)",
+    "PipelineK force-full run 58702892 RC=0 (504s); PipelineK pilot-authorized run 9b5531a5 RC=0 (83s) which itself re-ran all 80 selector tests inside impact-selection"
+  ],
+  "notRun": [
+    "NOT_RUN pipelinek cold pair at PipelineK level: bench cold pairs (isolated target, cargo clean -p per run) cover cold measurement; ambient shared target was not cleaned to avoid destroying parallel worktree artifacts",
+    "NOT_RUN separate absent-evidence full PipelineK run: decision-level absent matrix executed for all suites and force-full run executed every original stage command; a distinct absent-evidence run would repeat the force-full wall without new information",
+    "NOT_RUN: nothing else. helm/podman stages executed in force-full run (podman 6.2.1, helm v4.3.3)"
+  ],
+  "limits": [
+    "Effective omission exists only for the accredited pilot (targeted pilot-edit plan + enforce-grade format-2 evidence bound to exact base/candidate/fingerprint/selection/selector/environment). Evidence for the current candidate must be produced shadow-first; a first-time candidate always runs full.",
+    "Omitted release-build/binary-identity/ops-image stages are omitted together only when evidence covers them; without authorization all run in original order, so the release binary dependency chain is unchanged on the full path.",
+    "Machine ran under parallel-worktree load during bench and PipelineK runs; walls are load-inflated vs HDB-126 quiet-window numbers, pair-wise medians remain comparable. Total-run exit 101 flakes (3/10 bench) mirror the pre-existing HDB-126 flake note; pilot runs 10/10 exit 0 and force-full workspace passed.",
+    "compat self-test rewrites compat/evidence/latest receipts on every run (observed); those generated changes were reverted before each HDB-141 commit and are not part of this change.",
+    "Commits printed an unrelated reference-transaction hook DENY about immutable backup tags during pack-refs; commits landed normally (58ac1cc, 393b335) and no tag was moved by this task."
+  ]
+}
